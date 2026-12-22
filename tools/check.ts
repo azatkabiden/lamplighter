@@ -83,6 +83,8 @@ const simPart = (file: string): string => /^src\/sim\/([^/]+)\//.exec(file)?.[1]
 function checkImports(file: string, code: string, bad: (line: number, text: string) => void): void {
   const layer = layerOf(file), rule = LAYERS[layer], isTest = file.endsWith('.test.ts');
   if (file.startsWith('src/') && !rule) { bad(1, `незнакомый слой: ${file}`); return; }
+  // Путь из переменной или шаблона обошёл бы границы слоёв.
+  if (rule && layer !== 'app' && !isTest) for (const m of code.matchAll(/\bimport\s*\((?!\s*['"])/g)) bad(code.slice(0, m.index).split('\n').length, 'import( только с обычной строкой');
   for (const m of code.matchAll(/\b(import|export)\b(\s+type\b(?!\s*,|\s+from\s*['"]))?[^'";()]*?\bfrom\s*(['"])([^'"\n]+)\3|\bimport\s*\(?\s*(['"])([^'"\n]+)\5/g)) {
     const path = m[4] ?? m[6], typeOnly = !!m[2], line = code.slice(0, m.index).split('\n').length;
     if (!isTest && /\.test\.ts(\?|$)/.test(path)) bad(line, `обычный файл не берёт код из теста: ${path}`);
@@ -104,7 +106,7 @@ function checkImports(file: string, code: string, bad: (line: number, text: stri
 
 // ───────────── Запреты
 
-const GLOBALS = 'Date|Temporal|performance|window|document|navigator|location|screen|localStorage|sessionStorage|crypto|fetch|XMLHttpRequest|WebSocket|WeakRef|FinalizationRegistry|setTimeout|setInterval|setImmediate|queueMicrotask|requestAnimationFrame|process|console|globalThis|self|Intl|WebAssembly|eval|Function';
+const GLOBALS = 'Date|Temporal|performance|window|document|navigator|location|screen|localStorage|sessionStorage|crypto|fetch|XMLHttpRequest|WebSocket|EventSource|Worker|SharedWorker|WeakRef|FinalizationRegistry|setTimeout|setInterval|setImmediate|queueMicrotask|requestAnimationFrame|process|console|globalThis|self|Intl|WebAssembly|eval|Function';
 const BANS: [RegExp, string][] = [
   // Можно свойство (x.window) и ключ ({ window: 1 }), но не развёртка (...self) и не ветка (x ? Date : null).
   [new RegExp(`(?<!(?<!\\.\\.)\\.\\s*|[\\w$])(?<!(?:[{,;(]|\\breadonly)\\s*(?=\\w+\\s*\\??:))(?:${GLOBALS})\\b`, 'g'), 'в sim нет'],

@@ -60,8 +60,12 @@ export function serveHost(base = ''): Host {
     remove: async (key) => void (await ask('DELETE', save(key))),
     backups: async (key) => (await ask('GET', `${save(key)}/backups`)).json() as Promise<Backup[]>,
     async fullscreen(on) {
-      if (on) await document.documentElement.requestFullscreen();
-      else if (document.fullscreenElement) await document.exitFullscreen();
+      if (on) {
+        await document.documentElement.requestFullscreen();
+        // Esc ставит паузу, а из полного экрана выводит долгое нажатие. Умеет только Chromium.
+        const { keyboard } = navigator as Navigator & { keyboard?: { lock?(keys: string[]): Promise<void> } };
+        await keyboard?.lock?.(['Escape']).catch(() => {});
+      } else if (document.fullscreenElement) await document.exitFullscreen();
       return on;
     },
     quit: async () => void (await ask('POST', '/api/quit')),

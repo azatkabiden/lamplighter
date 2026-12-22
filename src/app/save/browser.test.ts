@@ -27,14 +27,19 @@ before(async () => {
 after(() => rmSync(work, { recursive: true, force: true }));
 
 interface Server { url: string; dir: string; kill(signal?: NodeJS.Signals): Promise<void> }
-async function server(dir: string): Promise<Server> {
-  const p: ChildProcess = spawn('python3', [join(ROOT, 'shell/serve.py'), '--dist', join(work, 'dist')], { env: { ...process.env, FONAR_SAVES: dir }, stdio: ['ignore', 'pipe', 'ignore'] });
+/** Медленный диск: каждая запись ждёт до 0,6 с, как настоящий fsync под нагрузкой. */
+const SLOW = `import sys, time, random; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv.pop(1)); import serve
+real = serve.Saves.save
+def save(*a): time.sleep(random.random() * .6); real(*a)
+serve.Saves.save = save; serve.main()`;
+async function server(dir: string, slow = false): Promise<Server> {
+  const p: ChildProcess = spawn('python3', [...(slow ? ['-c', SLOW, join(ROOT, 'shell')] : [join(ROOT, 'shell/serve.py')]), '--dist', join(work, 'dist')], { env: { ...process.env, FONAR_SAVES: dir }, stdio: ['ignore', 'pipe', 'ignore'] });
   const gone = new Promise<void>((ok) => p.once('exit', () => ok()));
   const url = await new Promise<string>((ok, no) => { p.stdout!.once('data', (d: Buffer) => ok(d.toString().trim().replace(/\/$/, ''))); void gone.then(() => no(new Error('serve.py не запустился'))); });
   return { url, dir, async kill(signal = 'SIGKILL') { p.kill(signal); await gone; } };
 }
 const chrome = (): Promise<BrowserServer> => chromium.launchServer({ executablePath: bin });
-type Result = { state: string; count: number; tick: number; hp: number; flash: number; removed?: boolean; created?: string };
+type Result = { state: string; count: number; tick: number; hp: number; flash: number; removed?: string; created?: string };
 
 /** Остались следы незаконченной записи: обрыв пришёлся на неё. */
 function torn(dir: string): boolean {
@@ -123,12 +128,40 @@ test('закрытие, перезагрузка и уход со страниц
   }
 });
 
+const HANDOVERS = Number(process.env.HANDOVERS ?? 16);
+test(`передача места другому окну: ${HANDOVERS}, последний миг цел`, { timeout: 900_000 }, async (t) => {
+  let done = 0, lost = 0;
+  await Promise.all(Array.from({ length: 4 }, async (_, id) => {
+    const dir = join(work, `relay-${id}`), s = await server(dir, id % 2 === 1), b = await chromium.launch({ executablePath: bin }), c = await b.newContext();
+    try {
+      await c.exposeFunction('acked', () => {});
+      const first = await result(c, `${s.url}/?hold`);
+      await first.p.evaluate(() => { const { writer, sim } = window as unknown as { writer: { flush(): Promise<boolean>; close(): Promise<void> }; sim: import('../../core/api.ts').Sim }; sim.w.profile.counters.try = 0; return writer.flush().then(() => writer.close()); });
+      const idle = async () => (await result(c, `${s.url}/?relay`)).p;
+      const grab = (p: Awaited<ReturnType<typeof idle>>): Promise<number> => p.evaluate(() => (window as unknown as { grab(): Promise<number> }).grab());
+      let now = await idle(), count = await grab(now);
+      while (done++ < HANDOVERS) {
+        const next = await idle(), n = done;
+        let got: Promise<number>;
+        // Второе окно то уже ждёт, то приходит сразу после ухода первого.
+        if (n % 2) { got = grab(next); await new Promise((r) => setTimeout(r, Math.random() * 60)); await now.close({ runBeforeUnload: true }); } else { await now.close({ runBeforeUnload: true }); await new Promise((r) => setTimeout(r, Math.random() * 60)); got = grab(next); }
+        const came = await got;
+        if (came !== count + 1) lost++;
+        count = came;
+        now = next;
+      }
+    } finally { await b.close(); await s.kill(); }
+  }));
+  t.diagnostic(`передач ${HANDOVERS}, потерян последний миг: ${lost}`);
+  assert.equal(lost, 0);
+});
+
 test('две вкладки: вторая не открывает, не удаляет и не создаёт, после закрытия первой открывает', async (t) => {
   const { s, c } = await game(t, 'tabs');
   const one = await result(c, `${s.url}/?hold`);
   assert.equal(one.r.state, 'ok');
   const two = await result(c, `${s.url}/?hold`);
-  assert.deepEqual(two.r, { state: 'busy', removed: false, created: 'busy' });
+  assert.deepEqual(two.r, { state: 'busy', removed: 'busy', created: 'busy' });
   await one.p.close({ runBeforeUnload: true });
   await two.p.reload();
   assert.equal((await result(c, s.url, two.p)).r.state, 'ok');

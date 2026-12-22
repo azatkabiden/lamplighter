@@ -25,7 +25,7 @@ export const charms = byId<CharmDef>([
   r('stock', 'Запасливость', 'Запас +{ammo}.', { ammo: [0.15, 0.3, 0.45] }),
   r('ricochet', 'Рикошет', '{chance}, что снаряд отскочит в соседа до 5 м с 60% урона.', { chance: [0.15, 0.3, 0.45], radius: flat(5), share: flat(0.6) }),
   r('pierce', 'Пробой', 'Пробивает ещё одну цель с {share} урона.', { share: [0.4, 0.6, 0.8], targets: flat(1) }),
-  r('fuel', 'Горючее', '{chance} выстрелов поджигают.', { chance: [0.4, 0.7, 1] }),
+  r('fuel', 'Горючее', '{chance} выстрелов поджигают на 50% урона выстрела.', { chance: [0.4, 0.7, 1], fire: flat(0.5) }),
   r('ice-tip', 'Ледяной наконечник', '{chance} выстрелов дают холод.', { chance: [0.2, 0.35, 0.5] }),
   r('farsight', 'Дальнозоркость', 'Дальше 6 м урон +{damage}.', { damage: [0.08, 0.15, 0.2], from: flat(6) }),
   r('quick-hands', 'Быстрые руки', 'Темп и натяжение +{speed}.', { speed: [0.07, 0.14, 0.21] }),
@@ -66,7 +66,7 @@ export const lenses = byId<LensDef>([
   { id: 'plain', name: 'Обычная линза', boss: '', damage: 60, push: 2, about: 'Отталкивает врагов.', numbers: {} },
   { id: 'heat', name: 'Жар', boss: 'stump', damage: 45, push: 0, about: 'Поджигает на 4 с.', numbers: { time: 4 } },
   { id: 'tide', name: 'Прилив', boss: 'toad', damage: 35, push: 5, about: 'Отбрасывает на 5 м и замедляет на 4 с.', numbers: { time: 4, slow: 0.3 } },
-  { id: 'prism', name: 'Призма', boss: 'drill', damage: 45, push: 0, about: '5 лучей, отражаются от стен один раз.', numbers: { rays: 5, bounce: 1, perTarget: 2, reach: 12 } },
+  { id: 'prism', name: 'Призма', boss: 'drill', damage: 45, push: 0, about: '5 лучей, отражаются от стен один раз.', numbers: { rays: 5, bounce: 1, perTarget: 2, reach: 12, width: 0.6 } },
   { id: 'rime', name: 'Иней', boss: 'owl', damage: 25, push: 0, about: 'Сразу 4 заряда холода.', numbers: { stacks: 4 } },
   { id: 'sunrise', name: 'Рассвет', boss: 'snuffer', damage: 30, push: 0, about: 'Круг света 5 с лечит 3% в секунду.', numbers: { time: 5, heal: 0.03 } },
 ]);

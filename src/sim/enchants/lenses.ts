@@ -10,8 +10,8 @@ import { FLASH } from '../../data/rules.ts';
 import { stateOf } from './state.ts';
 
 const L = data.lenses;
-/** Ширина луча, м, и сколько секунд он виден. */
-const RAY = { width: 0.6, time: 0.3 };
+/** Сколько секунд виден луч. */
+const RAY_TIME = 0.3;
 /** Раз в столько секунд лечит круг Рассвета. */
 const PULSE = 0.5;
 
@@ -63,7 +63,7 @@ const by = (s: Sim, me: Actor, o: Partial<HitFrom> = {}): HitFrom => ({ source: 
 const burst = (b: Blow) => ({ flash(s: Sim, me: Actor, r: number): void { s.combat.strike(shape({ r }), me.x, me.z, 0, b, by(s, me)); } });
 
 function prism(s: Sim, me: Actor, r: number): void {
-  const { rays, bounce, perTarget, reach } = L.prism.numbers, h = s.w.hero;
+  const { rays, bounce, perTarget, reach, width } = L.prism.numbers, h = s.w.hero;
   const done: Id[] = [], times = new Map<Id, number>();
   s.combat.strike(shape({ r }), me.x, me.z, 0, blows.glare, by(s, me));
   // Предметы круга уже получили свою вспышку, лучу остаются дальние.
@@ -74,7 +74,7 @@ function prism(s: Sim, me: Actor, r: number): void {
     let x = me.x, z = me.z, dx = cos(face), dz = sin(face), left = reach, index = 0;
     for (let part = 0; part <= bounce && left > 0.1; part++) {
       const k = s.nav.ray(x, z, x + dx * left, z + dz * left, false), n = { ...s.nav.normal() }, len = left * k;
-      const line = shape({ kind: 'line', len, w: RAY.width }), at = atan2(dz, dx);
+      const line = shape({ kind: 'line', len, w: width }), at = atan2(dz, dx);
       // Каждый отрезок может задеть цель заново: луч, вернувшийся от стены, это второе попадание.
       const hits = [...done], known = hits.length;
       index += s.combat.strike(line, x, z, at, blows.prism, by(s, me, { x, z, swing, hits, index }));
@@ -83,7 +83,7 @@ function prism(s: Sim, me: Actor, r: number): void {
         times.set(id, count);
         if (count >= perTarget || s.prop(id)) done.push(id);
       }
-      s.addZone({ def: 'prism-ray', owner: me.id, team: me.team, x, z, face: at, shape: line, light: true, until: s.w.time + RAY.time });
+      s.addZone({ def: 'prism-ray', owner: me.id, team: me.team, x, z, face: at, shape: line, light: true, until: s.w.time + RAY_TIME });
       if (k >= 1) break;
       const turn = 2 * (dx * n.x + dz * n.z);
       // Чуть отойти от стены, иначе отражённый луч начнётся внутри неё.

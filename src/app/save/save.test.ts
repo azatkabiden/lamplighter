@@ -11,7 +11,7 @@ import { starter } from '../../sim/loot/index.ts';
 import { modules } from '../../sim/modules.ts';
 import { createSim, loadSim, newProfile, SAVE_VERSION } from '../../sim/sim.ts';
 import type { SimOptions } from '../../sim/sim.ts';
-import { HostError, memoryHost } from '../host.ts';
+import { findHost, HostError, memoryHost } from '../host.ts';
 import type { Host } from '../host.ts';
 import { makeWriter } from './autosave.ts';
 import { crowded } from './crowd.ts';
@@ -325,4 +325,154 @@ test('настройки: разделы, копия вместо битого �
   c.set('sound', 1);
   await c.flush();
   assert.equal(log.length, before);
+});
+
+// ───────────── Находки приёмки
+
+const files = (host: Host): Promise<(string | null)[]> => Promise.all([0, 1, 2, 3].map((n) => host.load('slot1', n)));
+
+test('мир новее при том же формате: future всюду, писателя нет, файл цел', async () => {
+  const s = quiet(), body = capture(s).replace(/^\{"v":\d+/, `{"v":${SAVE_VERSION + 1}`);
+  for (const world of [SAVE_VERSION + 1, undefined]) {
+    const { host } = disk();
+    await put(host, text(1), seal({ ...head(2, { world }), card: cardOf(s.w) }, body));
+    const saves = makeSaves(host), before = await files(host);
+    assert.equal((await saves.list())[0].state, 'future');
+    assert.deepEqual(await saves.open(1), { state: 'future' });
+    assert.equal((await saves.create(1)).state, 'taken');
+    assert.deepEqual(await files(host), before);
+  }
+  assert.throws(() => resume(JSON.parse(body) as Body), /future/);
+});
+
+test('host: память только у сервера разработки, сбой связи повторяется и виден', async (t) => {
+  const real = globalThis.fetch, page = globalThis.document, wait = globalThis.setTimeout;
+  t.after(() => { globalThis.fetch = real; globalThis.document = page; globalThis.setTimeout = wait; });
+  globalThis.setTimeout = ((f: () => void) => wait(f, 0)) as typeof setTimeout;
+  const shown: { textContent?: string }[] = [];
+  globalThis.document = { createElement: () => ({ style: {}, setAttribute() {} }), body: { append: (p: object) => shown.push(p) } } as unknown as Document;
+  let calls = 0;
+  const answer = (...list: (Response | null)[]): void => { calls = 0; globalThis.fetch = async () => { const r = list[Math.min(calls++, list.length - 1)]; if (!r) throw new Error('сеть'); return r.clone(); }; };
+  const good = Response.json({ kind: 'serve' });
+  answer(new Response('', { status: 404 }));
+  assert.equal((await (await findHost()).info()).kind, 'memory');
+  answer(null, new Response('{"error":"io"}', { status: 500 }), good);
+  assert.equal((await (await findHost()).info()).kind, 'serve');
+  assert.equal(shown.length, 0);
+  answer(null);
+  await assert.rejects(findHost(), HostError);
+  assert.equal(calls, 5);
+  assert.match(shown[0].textContent!, /Нет связи/);
+});
+
+test('команда интерфейса на паузе пишется через touch', async () => {
+  const { log, w, sim, play } = writing();
+  await play(2);
+  const frames = async (from: number): Promise<void> => { for (let k = 0; k < 5; k++) { w.frame(from + k * 16); await rest(); } };
+  const before = log.length, uid = sim.w.profile.bag[0].uid;
+  sim.w.profile.bag[0].locked = true;
+  w.touch();
+  await frames(5000);
+  assert.equal(log.length, before + 1);
+  const b = JSON.parse(okFile(unseal(log.at(-1)!)).body) as Body;
+  assert.equal(b.w.profile.bag.find((it) => it.uid === uid)!.locked, true);
+});
+
+test('проигранная Бездна и проигранная вылазка не становятся победой при смене генератора', () => {
+  for (const kind of ['abyss', 'campaign'] as const) for (const over of ['lost', 'left'] as const) {
+    const s = quiet({}, { kind, level: kind === 'abyss' ? 'floor-7' : '1-2' });
+    s.w.run.over = over;
+    const b = JSON.parse(capture(s)) as Body;
+    b.map++;
+    const { ended } = resume(b);
+    assert.deepEqual([ended?.over, ended?.run.over, ended?.run.done], [over, over, false]);
+  }
+});
+
+test('настройки не читаются: прежние не вытесняются, позже сливаются с новыми', async () => {
+  const { host, log, bad } = disk();
+  await host.save('settings', seal(head(5), '{"sound":{"music":3},"keys":1}'));
+  bad.load = [0];
+  const s = await loadSettings(host);
+  s.set('keys', 2);
+  await s.flush();
+  await s.flush(true);
+  assert.equal(log.length, 1);
+  bad.load = [];
+  await s.flush();
+  assert.deepEqual([s.get('sound'), s.get('keys')], [{ music: 3 }, 2]);
+  const f = okFile(unseal(log.at(-1)!));
+  assert.deepEqual([f.head.seq, JSON.parse(f.body)], [6, { sound: { music: 3 }, keys: 2 }]);
+});
+
+test('настройки: запись в пути повторяется с last при закрытии', async () => {
+  const { host } = disk(), sent: boolean[] = [];
+  let finish = (): void => {};
+  const s = await loadSettings({ ...host, save: (_k, _t, last = false) => { sent.push(last); return last ? Promise.resolve() : new Promise((ok) => { finish = ok; }); } });
+  s.set('sound', 1);
+  const first = s.flush();
+  await rest();
+  await s.flush(true);
+  finish();
+  await first;
+  assert.deepEqual(sent, [false, true]);
+  await s.flush(true);
+  assert.equal(sent.length, 2);
+});
+
+test('текущий файл не читается: копию берут только явно, её продолжение свежее нечитаемого', async () => {
+  const { host, bad } = disk(), saves = makeSaves(host);
+  await put(host, text(7), text(9));
+  bad.load = [0];
+  const info = (await saves.list())[0];
+  assert.ok(info.state === 'error' && info.copy?.card.level === 'test');
+  assert.equal((await saves.open(1)).state, 'error');
+  const got = await saves.open(1, {}, true);
+  assert.ok(got.state === 'ok' && got.loaded.sim && got.recovered);
+  got.writer.use(got.loaded.sim);
+  assert.ok(await got.writer.flush());
+  bad.load = [];
+  const f = await find(host, 'slot1');
+  assert.ok(f.state === 'ok' && f.head.seq > 9);
+});
+
+test('отказ удаления возвращается, а не бросается', async () => {
+  const { host } = disk();
+  const saves = makeSaves({ ...host, remove: async () => { throw new HostError('io'); } });
+  assert.deepEqual(await saves.remove(1), { state: 'error', code: 'io' });
+  assert.deepEqual(await makeSaves(host).remove(1), { state: 'ok' });
+});
+
+test('выход не ждёт молчащую запись дольше 2,5 с, а живую оболочку не ждёт из-за неё вовсе', async () => {
+  let n = 0;
+  for (const alive of [false, true]) {
+    n = 0;
+    const host: Host = { ...memoryHost(), save: () => (alive && n++ ? Promise.resolve() : new Promise(() => {})) };
+    const w = makeWriter(host, 'slot1', null, () => {});
+    w.use(quiet());
+    for (let k = 0; k < 4; k++) w.frame(k * 16);
+    const t = performance.now(), ok = await w.flush(), ms = performance.now() - t;
+    assert.equal(ok, alive);
+    assert.ok(ms < (alive ? 1500 : 2900), `${ms} мс`);
+  }
+});
+
+test('спрятанная вкладка пишет обычной записью, один раз', async (t) => {
+  const old = globalThis.document, page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  globalThis.document = page as unknown as Document;
+  t.after(() => { globalThis.document = old; });
+  const { log, w, sim, play } = writing();
+  await play(2);
+  const before = log.length;
+  page.visibilityState = 'hidden';
+  page.dispatchEvent(new Event('visibilitychange'));
+  page.dispatchEvent(new Event('visibilitychange'));
+  await rest();
+  assert.equal(log.length, before + 1);
+  assert.equal((JSON.parse(okFile(unseal(log.at(-1)!)).body) as Body).w.tick, sim.w.tick);
+  await w.close();
+  sim.step(emptyInput());
+  page.dispatchEvent(new Event('visibilitychange'));
+  await rest();
+  assert.equal(log.length, before + 1);
 });

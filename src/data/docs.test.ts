@@ -187,7 +187,7 @@ test('ITEMS: артефакты, чары, линзы; GAME: зелья', () => 
 
   const charms: Record<string, string> = {
     sharp: 'damage', tempo: 'speed', precise: 'crit', finale: 'damage', coal: 'chance fire', frost: 'chance', venom: 'chance', sweep: 'area damage', 'life-spark': 'heal', execute: 'below damage', opener: 'above damage', 'lantern-steel': 'gain time damage',
-    aim: 'damage', stock: 'ammo', ricochet: 'chance radius share', pierce: 'targets share', fuel: 'chance', 'ice-tip': 'chance', farsight: 'from damage', 'quick-hands': 'speed', mark: 'chance',
+    aim: 'damage', stock: 'ammo', ricochet: 'chance radius share', pierce: 'targets share', fuel: 'chance fire', 'ice-tip': 'chance', farsight: 'from damage', 'quick-hands': 'speed', mark: 'chance',
     tough: 'health', temper: 'taken', 'light-step': 'move', nimble: 'rate', 'second-wind': 'regen spark', thorns: 'share', mastery: 'rate', bounty: 'embers', calm: 'time',
   };
   match(ITEMS, 'Чара', 'charms', (id, row) => read(`charms/${id}/levels`, row['Ступени 1 / 2 / 3'], charms[id]));
@@ -195,7 +195,7 @@ test('ITEMS: артефакты, чары, линзы; GAME: зелья', () => 
     for (const name of rows(part(ITEMS, from, to), 'Чара').keys()) assert.equal(data.charms[idOf('charms', name)].slot, slot, name);
   }
 
-  const lenses: Record<string, string> = { plain: 'damage', heat: 'damage numbers/time', tide: 'damage push numbers/time', prism: 'numbers/rays damage', rime: 'damage numbers/stacks', sunrise: 'damage numbers/time numbers/heal' };
+  const lenses: Record<string, string> = { plain: 'damage', heat: 'damage numbers/time', tide: 'damage push numbers/time', prism: 'numbers/rays damage numbers/width', rime: 'damage numbers/stacks', sunrise: 'damage numbers/time numbers/heal' };
   match(ITEMS, 'Линза', 'lenses', (id, row) => {
     read(`lenses/${id}`, row['Вспышка'], lenses[id]);
     is(`lenses/${id}/boss`, row['Босс'] ? idOf('bosses', row['Босс']) : '');

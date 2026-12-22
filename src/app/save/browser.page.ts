@@ -2,9 +2,11 @@
 import type { Sim } from '../../core/api.ts';
 import { emptyInput } from '../../sim/examples/fight.ts';
 import { findHost } from '../host.ts';
+import type { Host } from '../host.ts';
 import { crowded } from './crowd.ts';
 import { unseal } from './format.ts';
 import { makeSaves } from './index.ts';
+import type { Saves } from './index.ts';
 
 const query = new URLSearchParams(location.search);
 /** Записано на диск точно: проверка берёт это до обрыва. */
@@ -18,10 +20,25 @@ function progress(s: Sim): void {
   s.w.profile.embers = c.try * 10;
 }
 
+/** Передача места: окно ждёт, пока его позовут, а уходя прибавляет 1 в самый последний миг. */
+function relay(host: Host, saves: Saves): void {
+  const grab = async (): Promise<number> => {
+    const got = await saves.open(1);
+    if (got.state !== 'ok' || !got.loaded.sim) throw new Error(got.state);
+    const { writer, loaded: { sim } } = got, c = sim.w.profile.counters, came = c.try ?? 0;
+    host.listen((e) => { if (e.type === 'before-quit') { c.try = came + 1; writer.last(); } });
+    writer.use(sim);
+    void writer.flush();
+    return came;
+  };
+  Object.assign(window, { grab, result: {} });
+}
+
 async function main(): Promise<void> {
   const host = await findHost(), saves = makeSaves(host);
+  if (query.has('relay')) return relay(host, saves);
   const opening = await saves.open(1);
-  if (opening.state === 'busy') return void Object.assign(window, { result: { state: 'busy', removed: await saves.remove(1), created: (await saves.create(1)).state } });
+  if (opening.state === 'busy') return void Object.assign(window, { result: { state: 'busy', removed: (await saves.remove(1)).state, created: (await saves.create(1)).state } });
   let sim: Sim, writer;
   if (opening.state === 'empty') {
     const made = await saves.create(1);

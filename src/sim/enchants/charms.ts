@@ -70,7 +70,7 @@ const ranged: Record<string, PerkBehaviour> = {
   stock: stats('stock', ['ammo', 'ammo']),
   ricochet: ricochet((p) => num('ricochet', 'chance', p), data.charms.ricochet.levels.share[0]),
   pierce: extra((p) => num('pierce', 'share', p), data.charms.pierce.levels.targets[0]),
-  fuel: inflict('fuel', 'ranged', 'fire'),
+  fuel: inflict('fuel', 'ranged', 'fire', data.charms.fuel.levels.fire[0]),
   'ice-tip': inflict('ice-tip', 'ranged', 'cold'),
   farsight: when('farsight', 'ranged', (s, me, a, hit) => range(s, me, a, hit) > data.charms.farsight.levels.from[0]),
   'quick-hands': stats('quick-hands', ['shotSpeed', 'speed']),

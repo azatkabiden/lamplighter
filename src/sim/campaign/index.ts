@@ -60,7 +60,7 @@ function prize(s: Sim): void {
   if (!data.levels[run.level].boss) return;
   const item = s.loot.rollItem(run.power, 'boss', run.difficulty === 'dusk' ? 'rare' : 'legendary');
   s.loot.give(item);
-  s.emit('pickup', { kind: 'item', amount: 1, ref: '', item });
+  s.emit('pickup', { kind: 'item', amount: 1, ref: '', item, ...(s.w.profile.wagon.includes(item) ? { wagon: true } : {}) });
 }
 
 /** Обещанный артефакт, если его сундук остался закрытым. Только в лагере и на итогах: там находка сразу у героя. */

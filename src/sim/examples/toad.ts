@@ -26,7 +26,7 @@ export const toad: Content = {
           for (const a of s.w.actors) if (a.master === me.id && !a.dead) { s.combat.kill(a, 0, 'toad.eat'); s.combat.heal(me, me.maxHp * 0.03, 'other'); }
         }
         if (me.restUntil > s.w.time) return;
-        const n = (me.data.turn = (me.data.turn ?? 0) + 1) % 3;
+        const n = (me.data.order = (me.data.order ?? 0) + 1) % 3;
         if (phase === 2 && n === 0) s.ai.attack(me, 'toad.inhale');
         else if (n === 1) s.ai.attack(me, 'toad.tongue');
         else if (n === 2) s.ai.attack(me, 'toad.spit');

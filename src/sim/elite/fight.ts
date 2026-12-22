@@ -86,13 +86,15 @@ export const fight: Content = {
     },
     'elite.magnet': {
       step(s, me, p) {
-        const t = foeOf(s, me), now = s.w.time;
+        const t = foeOf(s, me), now = s.w.time, z = p.data.zone ? s.zone(p.data.zone) : null;
+        // До начала тяги combat зону не двигает, а круг должен быть там, откуда потянет.
+        if (z && now < z.from) { if (t) { z.x = me.x; z.z = me.z; } else z.dead = true; }
         if (!t) return;
         p.data.at ??= now + FIRST;
         if (now < p.data.at || hypot(t.x - me.x, t.z - me.z) > magnet.radius) return;
         p.data.at = now + magnet.every;
         const from = now + magnet.windup;
-        s.addZone({ def: 'elite.magnet', owner: me.id, team: me.team, x: me.x, z: me.z, follow: me.id, shape: { r: magnet.radius }, pull: magnet.pull, from, until: from + magnet.time });
+        p.data.zone = s.addZone({ def: 'elite.magnet', owner: me.id, team: me.team, x: me.x, z: me.z, follow: me.id, shape: { r: magnet.radius }, pull: magnet.pull, from, until: from + magnet.time }).id;
       },
     },
     'elite.mirror': {

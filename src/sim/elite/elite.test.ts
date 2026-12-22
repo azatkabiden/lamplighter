@@ -274,3 +274,71 @@ test('сохранение посреди боя с двойником, магн
   assert.ok(s.w.actors.filter((a) => a.perks.some((p) => p.id === 'elite.twin')).length === 2);
   assert.equal(again.save(), s.save());
 });
+
+test('Магнит: круг предупреждения едет за хозяином, оглушили до начала: тяги не будет', () => {
+  const s = field(), a = put(s, ['magnet'], 5, 0), me = s.hero.actor();
+  const circle = () => s.w.zones.find((z) => z.def === 'elite.magnet' && !z.dead);
+  for (let n = 0; n < 300 && !circle(); n++) run(s, 1 / 60);
+  s.place(a, 5, 3);
+  run(s, 2 / 60);
+  const z = circle()!;
+  assert.ok(z.from > s.w.time && hypot(z.x - a.x, z.z - a.z) < 0.05, `${z.x} ${z.z}`);
+  s.combat.status(a, { id: 'stun', chance: 1, stacks: 1, time: 0.2, power: 0, scripted: true }, 0, 0);
+  const { x } = me;
+  run(s, 2);
+  near(me.x, x, 0.01);
+});
+
+test('Телепорт: не ближе 3 м от старого места, героя оттуда видно, с плота и на плот не прыгает', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const s = field(), a = put(s, ['teleport'], 3, 0), me = s.hero.actor();
+    for (let n = 0; n < seed; n++) s.rnd('ai');
+    // Стена рядом с героем: за ней он не виден.
+    s.level.wall({ def: 'try', x: -1.5, z: -6, x2: -1.5, z2: 6, r: 0.2 });
+    const at = { x: a.x, z: a.z };
+    let spot: { x: number; z: number } | undefined;
+    run(s, 2.5, {}, () => { immortal(s)(); spot ??= s.w.zones.filter((z) => z.def === 'elite.blink').map((z) => ({ x: z.x, z: z.z }))[0]; });
+    if (!spot) continue;
+    assert.ok(hypot(spot.x - at.x, spot.z - at.z) > 3, `${seed}: прыгнул на месте`);
+    assert.ok(s.nav.ray(spot.x, spot.z, me.x, me.z, true) === 1, `${seed}: за стеной`);
+  }
+  for (const who of ['foe', 'hero']) {
+    const s = field(), a = put(s, ['teleport'], 8, 0), me = s.hero.actor(), it = who === 'foe' ? a : me;
+    s.w.platforms.push({ id: s.newId(), def: 'try', x: it.x, z: it.z, px: it.x, pz: it.z, hw: 2, hd: 2, face: 0, speed: 0, path: [], at: 0, moving: false, closed: false, dead: false, data: {} });
+    run(s, 0.1);
+    assert.ok(it.platform, who);
+    assert.ok(!run(s, 6, {}, immortal(s)).some((e) => e.type === 'zone' && e.def === 'elite.blink'), who);
+  }
+});
+
+test('Вожак не помогает чужой стороне', () => {
+  const s = field(), a = put(s, ['leader']), b = s.ai.spawn('dummy', a.x + 1, 0, { team: 'hero' });
+  s.place(s.hero.actor(), a.x - 1, 0);
+  run(s, 1 / 60);
+  near(b.mods.damage, 0);
+  near(s.hero.actor().mods.damage, 0);
+});
+
+test('Метатель ждёт, пока бьют два стрелка', () => {
+  const s = field(), a = put(s, ['thrower']), shooters = [put(s, ['thrower'], 6, 4), put(s, ['thrower'], 6, -4)];
+  const busy = (): void => { immortal(s)(); for (const b of shooters) { b.perks = b.perks.filter((p) => p.id !== 'elite.thrower'); if (!b.action) s.ai.attack(b, 'elite.throw'); } };
+  busy();
+  const thrown = (list: ReturnType<typeof run>) => list.some((e) => e.type === 'windup' && e.actor === a.id);
+  let most = 0;
+  const count = (): void => { busy(); most = Math.max(most, s.w.actors.filter((b) => b.action?.id === 'elite.throw').length); };
+  assert.ok(!thrown(run(s, 5, {}, count)));
+  assert.equal(most, 2);
+  shooters.forEach((b) => { b.dead = true; });
+  assert.ok(thrown(run(s, 1, {}, immortal(s))));
+});
+
+test('Двойник делится, только приземлившись', () => {
+  const s = field(), a = put(s, ['twin']), count = () => s.w.actors.filter((b) => b.def === 'dummy').length;
+  hurt(s, a, a.maxHp);
+  s.nav.leap(a, 9, 0, 1);
+  run(s, 0.8);
+  assert.equal(count(), 1);
+  near(a.hp, a.maxHp / 2);
+  run(s, 0.4);
+  assert.equal(count(), 2);
+});

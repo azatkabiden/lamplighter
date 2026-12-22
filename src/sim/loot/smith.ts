@@ -75,7 +75,7 @@ export function upgrade(s: Sim, c: CommandMap['upgrade']): void {
 /** Сила, счётчик и вложенное переходят к легендарной, отданная исчезает. */
 export function transfer(s: Sim, c: CommandMap['transfer']): void {
   const p = s.w.profile, to = find(p, c.legend), from = find(p, c.from);
-  if (!to || !from || to === from || !inCamp(s, 'service:transfer') || to.rarity !== 'legendary' || to.slot !== from.slot || to.temporary || !canScrap(s, from) || isPending(p, to.uid)
+  if (!to || !from || to === from || !inCamp(s, 'service:transfer') || to.rarity !== 'legendary' || to.slot !== from.slot || from.power <= to.power || to.temporary || !canScrap(s, from) || isPending(p, to.uid)
     || !spend(s, transferCost(to.power, from.power), 'transfer')) return s.emit('denied', { what: 'transfer' });
   Object.assign(to, { power: from.power, upgrades: from.upgrades, invested: from.invested });
   for (const list of lists(p)) if (list.includes(from)) list.splice(list.indexOf(from), 1);

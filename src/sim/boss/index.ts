@@ -2,7 +2,7 @@ import type { Module, Sim } from '../../core/api.ts';
 import { cos, sin, TAU } from '../../core/math.ts';
 import type { Actor } from '../../core/types.ts';
 import { FOES } from '../../data/rules.ts';
-import { active, blankFight, calm, engaged, heroNow, repay, restart, start, step } from './core/fight.ts';
+import { active, blankFight, calm, engaged, heroNow, hush, repay, restart, settings, start, step } from './core/fight.ts';
 import { guards } from './core/guard.ts';
 
 /**
@@ -16,9 +16,31 @@ import { guards } from './core/guard.ts';
  *   const row = data.attacks['kosolap.roar'];
  *   attacks: { 'kosolap.roar': { windup: row.windup, tail: row.tail, seat: 'free', touch(s, me) { s.boss.summon(me, 'shoroh', row.numbers.summon); } } }
  *
- * bosses.<страж> занят каркасом. Добавки идут в mobs.<страж>: spawn, died и think. think зовётся до каркаса: начал там
- * атаку, каркас промолчит. me.data.own = 1: каркас не водит совсем, всё решает think. Тела с общим здоровьем (Хор,
- * Близнецы) ставятся по numbers.bodies, think зовётся для каждого, бьют по очереди.
+ * bosses.<страж> занят каркасом. Добавки идут в mobs.<страж>:
+ *   spawn        своё здоровье (учесть foeHealth), размер, скорость, me.data.turn: каркас их не перепишет;
+ *   start(s, me, again), resume(s, me)   расставить предметы арены и вернуть их в начало, раз на бой, me — главное тело;
+ *   think        зовётся каждый шаг до каркаса, и во время атаки тоже: проверить me.action и me.restUntil. Начал там атаку,
+ *                каркас промолчит. me.data.own = 1: каркас не водит совсем, всё решает think;
+ *   together     атаки, в которых все тела бьют разом.
+ *
+ * Два тела с общим здоровьем (numbers.bodies ставит их само, у второго body — id главного). think зовётся для каждого,
+ * бьют по очереди, клещи вместе. Близнецы: пока герой смотрит, тело стоит:
+ *
+ *   mobs: { bliznetsy: {
+ *     together: ['bliznetsy.pincer'],
+ *     think(s, me) { me.data.own = !me.action && seen(s.hero.actor(), me) ? 1 : 0; if (me.data.own) me.move.mode = 'stay'; },
+ *   } },
+ *   attacks: { 'bliznetsy.pincer': { windup: row.windup, tail: row.tail, seat: 'free', warn: row.warn!, atTarget: true, blow: hurt } }
+ *
+ * Свой think: Дворник раз в 8 с идёт к горящему фонарю и гасит его, в остальное время дерётся как все:
+ *
+ *   think(s, me) {
+ *     const lamp = s.w.props.find((p) => p.def === 'lamp' && p.light > 0);
+ *     me.data.own = lamp && (me.data.snuffAt ??= s.w.time + 8) <= s.w.time ? 1 : 0;
+ *     if (!me.data.own || me.action || me.restUntil > s.w.time) return;
+ *     if (hypot(lamp!.x - me.x, lamp!.z - me.z) > 2) Object.assign(me.move, { mode: 'to', x: lamp!.x, z: lamp!.z, stop: 1.5, speed: 1 });
+ *     else if (s.ai.attack(me, 'fonarnik.snuff', lamp!)) me.data.snuffAt = s.w.time + 8;
+ *   }
  *
  * БОСС: bosses.<id> с phases, start, phase, resume и think. think зовётся, когда босс может действовать, но и во время
  * атаки и передышки: проверить me.action и me.restUntil. Помощники лежат в core/arena.ts:
@@ -31,7 +53,8 @@ import { guards } from './core/guard.ts';
  *   // в tailStep рывка: врезался в ствол, ствол пропал, босс сидит 4 с
  *   const trunk = crash(s, me, 'trunk', 4); if (trunk) trunk.dead = true;
  *
- * me.data принадлежит боссу, кроме phase, link, acted. На resume она пуста. me.data.peace = 1: бой кончен миром,
+ * me.data принадлежит боссу, кроме phase, link, acted, order, used, since, helpAt и настроек ai (turn, notice, near, far).
+ * На resume в ней только эти настройки. me.data.peace = 1: бой кончен миром,
  * свойства элитных молчат.
  */
 function summon(s: Sim, a: Actor, def: string, count: number): number {
@@ -52,7 +75,7 @@ function resume(s: Sim): void {
   for (const a of loose) {
     if (a.dead || a.ai.state === 'boss') continue;
     calm(s, a);
-    a.data = {};
+    a.data = settings(a);
     a.ai.state = 'idle';
   }
   restart(s);
@@ -71,10 +94,17 @@ export const boss: Module<'boss'> = {
   steps: { think: step },
   resume,
   on: {
+    // Возврат оплачен попыткой: полное здоровье выходом не отнять. Страж за него уже получил своё.
+    revive(s) { Object.assign(s.w.mod.boss.enter, { hp: 1, shield: 0 }); },
     kill(s, e) {
-      if (e.target !== s.w.mod.boss.id) return;
-      s.w.mod.boss.id = 0;
-      for (const a of s.w.actors) if (a.master === e.target && !a.dead) s.combat.kill(a, 0, 'boss.end');
+      const f = s.w.mod.boss;
+      if (e.target !== f.id) return;
+      f.id = 0;
+      delete f.props[e.def];
+      for (const a of s.w.actors) {
+        if (a.master === e.target && !a.dead) s.combat.kill(a, 0, 'boss.end');
+        if (a.id === e.target || a.master === e.target || a.body === e.target) hush(s, a.id);
+      }
       s.emit('bossEnd', { actor: e.target, def: e.def });
     },
   },

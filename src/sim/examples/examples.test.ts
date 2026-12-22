@@ -108,7 +108,7 @@ test('Царь-Жаба: язык тянет, прыжок по воздуху, 
   s.combat.hit(boss, lethalBlow, mine(s));
   wait(s, 1.8);
   assert.equal(s.boss.phase(boss), 2);
-  boss.action = null; boss.restUntil = 0; boss.data.turn = 2;
+  boss.action = null; boss.restUntil = 0; boss.data.order = 2;
   s.place(me, boss.x - 8, boss.z > 0 ? -8 : 8);
   const d = hypot(me.x - boss.x, me.z - boss.z);
   wait(s, 1);

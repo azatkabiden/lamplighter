@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Command } from '../../core/commands.ts';
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
-import type { Item, Profile, Rarity, Run, RunSpec, Slot } from '../../core/types.ts';
+import type { Drop, Item, Profile, Rarity, Run, RunSpec, Slot } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { artifactCost, embersPerWeight, incomePerRun, refreshCost, scrapValue, shopCost, transferCost, upgradeCost, xpPerWeight, xpToNext } from '../../data/formulas.ts';
 import { createSim, fingerprint, loadSim, newProfile } from '../sim.ts';
@@ -126,6 +126,78 @@ test('маяк: десятая часть дохода один раз; за п�
     assert.deepEqual(items, first && rarity ? [rarity] : [], `${difficulty} ${level} ${first}`);
     assert.equal(p.lenses.length - lenses, first && difficulty === 'dusk' && rarity ? 1 : 0);
   }
+});
+
+test('Второе дыхание: искра лечит 7,2, 8,4 и 9,6%', () => {
+  [0.072, 0.084, 0.096].forEach((share, n) => {
+    const p = starter(newProfile()), cloak = p.bag.find((it) => it.slot === 'armor')!;
+    cloak.charms = [{ options: ['second-wind', 'thorns'], pick: 0, level: (n + 1) as 1 | 2 | 3 }];
+    const { s } = lab({}, p), me = s.hero.actor();
+    steps(s, 1);
+    me.hp = me.maxHp * 0.5;
+    // В бою нет восстановления от чары, а бить героя некому.
+    s.w.hero.combatUntil = me.safeUntil = 1e9;
+    s.loot.drop('spark', me.x, me.z);
+    // За секунду лечит не больше 5%, остаток приходит следом.
+    steps(s, 180);
+    assert.ok(Math.abs(me.hp / me.maxHp - 0.5 - share) < 1e-6, `${me.hp / me.maxHp}`);
+  });
+});
+
+// ───────────── На земле
+
+/** Омут вокруг начала координат, герой далеко на суше. */
+function pond(level: number): Sim {
+  const { s } = lab();
+  s.map.walls.length = s.map.grounds.length = 0;
+  s.map.grounds.push({ kind: level ? 'floor' : 'deep', x: 0, z: 0, hw: 6, hd: 6, face: 0, level });
+  s.place(s.hero.actor(), 12, 12);
+  return s;
+}
+const lay = (s: Sim, x: number, z: number): Drop => Object.assign(s.loot.drop('artifact', x, z, { ref: 'bell' }), { x, z });
+
+test('лежащее на плоту едет с ним, и на повёрнутом тоже', () => {
+  for (const face of [0, 0.7]) {
+    const s = pond(0), raft = s.level.platform({ def: 'raft', path: [{ x: -3, z: 0 }, { x: 3, z: 1 }], hw: 2, hd: 1, face, speed: 2, moving: true });
+    const at = (u: number, v: number): Drop => lay(s, raft.x + Math.cos(face) * u - Math.sin(face) * v, raft.z + Math.sin(face) * u + Math.cos(face) * v);
+    const near = at(0, 0), edge = at(1.9, 0.9), was = [near, edge].map((d) => [d.x - raft.x, d.z - raft.z]);
+    steps(s, 120);
+    assert.ok(raft.x > 0);
+    [near, edge].forEach((d, i) => {
+      assert.ok(Math.abs(d.x - raft.x - was[i][0]) < 1e-9 && Math.abs(d.z - raft.z - was[i][1]) < 1e-9, `поворот ${face}`);
+      assert.equal(s.nav.ground(d.x, d.z), 'floor');
+    });
+  }
+});
+
+test('прилив: лежащее отходит на сухое место, сухое не трогают', () => {
+  const s = pond(1), wet = lay(s, 5, 0), dry = lay(s, 9, 0);
+  steps(s, 2);
+  assert.deepEqual([wet.x, wet.z], [5, 0]);
+  s.level.water(3, 2);
+  steps(s, 120);
+  assert.equal(s.nav.ground(5, 0), 'deep');
+  assert.ok(s.nav.free(wet.x, wet.z, 0.3) && Math.hypot(wet.x - 5, wet.z) < 3, `${wet.x} ${wet.z}`);
+  assert.deepEqual([dry.x, dry.z], [9, 0]);
+});
+
+test('артефакт с земли приходит на итогах', () => {
+  const { s } = lab(), d = s.loot.drop('artifact', 30, 30, { ref: 'bell' });
+  steps(s, 1);
+  assert.ok(!s.w.profile.artifacts.includes('bell'));
+  s.command({ type: 'goHome' });
+  steps(s, 1);
+  assert.ok(s.w.profile.artifacts.includes('bell') && d.dead);
+});
+
+test('подбор сообщает, что вещь ушла в повозку', () => {
+  const p = starter(newProfile());
+  while (p.bag.length < 59) put(p);
+  const { s, seen } = lab({}, p), me = s.hero.actor();
+  for (let n = 0; n < 2; n++) s.loot.drop('item', me.x, me.z, { item: s.loot.rollItem(14, 'elite') });
+  steps(s, 60);
+  assert.deepEqual(of(seen, 'pickup').map((e) => e.wagon), [undefined, true]);
+  assert.deepEqual([p.bag.length, p.wagon.length], [60, 1]);
 });
 
 // ───────────── Находки
@@ -323,6 +395,7 @@ test('ждущую разбора нельзя улучшить, заперет�
   s.command({ type: 'scrap', uids: [a.uid, b.uid] });
   for (const cmd of [{ type: 'upgrade', uid: a.uid }, { type: 'lock', uid: a.uid, on: true }, { type: 'take', uid: a.uid, from: 'bag', to: 'chest' }, { type: 'scrap', uids: [a.uid] }] as Command[]) refused(l, cmd);
   s.command({ type: 'equip', uid: a.uid });
+  assert.deepEqual([p.worn.melee, p.parts.loot!.scrap!.uids], [a.uid, [b.uid]]);
   s.command({ type: 'scrap', uids: [c.uid] });
   assert.deepEqual([s.loot.find(a.uid), s.loot.find(b.uid), s.loot.find(c.uid)], [a, null, c]);
   s.command({ type: 'scrapCommit' });
@@ -405,6 +478,14 @@ test('переплавка: Сила, счётчик и вложенное пе�
   const bow = put(p, 'ranged', 40), locked = put(p, 'melee', 40), plain = put(p, 'melee', 40);
   locked.locked = true;
   for (const [legend, from] of [[a.uid, bow.uid], [a.uid, locked.uid], [a.uid, p.worn.melee], [a.uid, a.uid], [plain.uid, a.uid]]) refused(l, { type: 'transfer', legend, from });
+  // Равная и слабейшая только испортили бы легендарную.
+  for (const power of [30, 29, 1]) refused(l, { type: 'transfer', legend: a.uid, from: put(p, 'melee', power).uid }, `Сила ${power}`);
+  const good = put(p, 'melee', 31);
+  s.command({ type: 'scrap', uids: [a.uid] });
+  refused(l, { type: 'transfer', legend: a.uid, from: good.uid }, 'легендарная ждёт разбора');
+  s.command({ type: 'scrapUndo' });
+  s.command({ type: 'transfer', legend: a.uid, from: good.uid });
+  assert.deepEqual([a.power, s.loot.find(good.uid)], [31, null]);
 });
 
 // ───────────── Лавка

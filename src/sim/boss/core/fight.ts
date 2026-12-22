@@ -1,6 +1,7 @@
 import type { Sim } from '../../../core/api.ts';
 import type { Actor, Id } from '../../../core/types.ts';
 import { FOREVER } from '../../../core/types.ts';
+import { blankActor } from '../../../core/make.ts';
 import { range } from '../../../core/rng.ts';
 import { data } from '../../../data/index.ts';
 import { foeHealth } from '../../../data/formulas.ts';
@@ -15,6 +16,8 @@ export interface Fight {
   away: boolean;
   /** Герой на входе в бой: здоровье и щит долями, заряд вспышки. */
   enter: Enter;
+  /** Свойства элитных выпадают раз на бой: выходом из игры их не перебросить. */
+  props: Record<string, string[]>;
 }
 export interface Enter { hp: number; shield: number; flash: number }
 declare module '../../../core/types.ts' {
@@ -22,7 +25,7 @@ declare module '../../../core/types.ts' {
   /** met — с кем бой уже начинали: вступление показывают один раз. */
   interface ProfileParts { boss?: { met: string[] } }
 }
-export const blankFight = (): Fight => ({ id: 0, introUntil: 0, away: false, enter: { hp: 1, shield: 0, flash: 0 } });
+export const blankFight = (): Fight => ({ id: 0, introUntil: 0, away: false, enter: { hp: 1, shield: 0, flash: 0 }, props: {} });
 
 /** Секунд: вступление босса, стража и повторного боя; между атаками одной связки; после возвращения героя. */
 export const TIME = { boss: 3, guard: 1.5, again: 0.6, gap: 0.35, back: 1 };
@@ -57,12 +60,25 @@ export function bounds(s: Sim, a: Actor): void {
   a.hpCap = n > 0 ? at[n - 1] * a.maxHp : FOREVER;
 }
 
-/** Размер, скорость и здоровье из таблиц. */
+const FRESH = blankActor();
+/** Размер, скорость и здоровье из таблиц. Что mobs.<страж>.spawn поставил сам, остаётся. */
 export function fit(a: Actor): void {
   const guard = data.guards[a.def], row = guard ?? data.bosses[a.def];
   const base = guard ? data.foes[guard.base].speed : 4;
-  Object.assign(a, { weight: 'heavy', r: row?.r ?? 1.5, speed: Math.max(3, Math.min(4.5, base)), hp: (row?.hp ?? 3400) * foeHealth(a.power) });
-  a.maxHp = a.hp;
+  a.weight = 'heavy';
+  if (a.r === FRESH.r) a.r = row?.r ?? 1.5;
+  if (a.speed === FRESH.speed) a.speed = Math.max(3, Math.min(4.5, base));
+  const own = a.maxHp !== FRESH.maxHp ? a.maxHp : a.hp !== FRESH.hp ? a.hp : 0;
+  a.hp = a.maxHp = own || (row?.hp ?? 3400) * foeHealth(a.power);
+}
+
+/** Настройки поворота и чутья из spawn переживают начало заново, остальное в data нажито боем. */
+export const settings = (a: Actor): Record<string, number> =>
+  Object.fromEntries(Object.entries(a.data).filter(([k]) => k === 'turn' || k === 'notice' || k === 'near' || k === 'far'));
+
+/** Бой выигран: снаряды, зоны и отложенное этого существа больше не ранят. Круг холода Ледяного остаётся, он и есть посмертный. */
+export function hush(s: Sim, id: Id): void {
+  for (const list of [s.w.shots, s.w.zones, s.w.timers]) for (const o of list) if (o.owner === id && o.def !== 'elite.icy') o.dead = true;
 }
 
 /** Снять с существа всё, что нажил бой: замах, призванных, снаряды, зоны, состояния. */
@@ -86,7 +102,7 @@ export function start(s: Sim, def: string, x: number, z: number): Actor {
   if (!active(s)) remember(s);
   const a = s.ai.spawn(def, x, z, { rank });
   fit(a);
-  const props = s.elite.roll(-1, rank);
+  const props = (s.w.mod.boss.props[def] ??= s.elite.roll(-1, rank));
   s.elite.make(a, props);
   const crowd = [a];
   for (let i = 1; i < (guard?.numbers.bodies ?? 1); i++) {
@@ -112,13 +128,15 @@ export function restart(s: Sim): void {
   if (!f.id) return;
   // Арену уже убрал генератор: он позовёт start, когда герой войдёт.
   if (!a) { f.id = 0; return; }
-  for (const b of bodies(s, a)) { calm(s, b); b.data = {}; b.ai.state = 'boss'; }
+  for (const b of bodies(s, a)) { calm(s, b); b.data = settings(b); b.ai.state = 'boss'; }
   a.data.phase = 0;
   bounds(s, a);
   Object.assign(f, { introUntil: s.w.time + TIME.again, away: false });
   s.reg.bosses[a.def].resume?.(s, a);
   s.emit('bossStart', { actor: a.id, def: a.def, again: true });
 }
+
+const rise = (a: Actor): void => { if (a.layer === 'under') a.layer = 'ground'; };
 
 function nextPhase(s: Sim, a: Actor): void {
   const f = s.w.mod.boss, until = s.w.time + FOES.boss.phaseSafe;
@@ -128,7 +146,7 @@ function nextPhase(s: Sim, a: Actor): void {
     s.ai.interrupt(b);
     b.wardUntil = b.restUntil = until;
     b.move.mode = 'stay';
-    if (b.layer === 'under') b.layer = 'ground';
+    rise(b);
     b.statuses = b.statuses.filter((st) => st.id !== 'stun' && st.id !== 'frozen');
     b.data.acted = b.data.link = 0;
     for (const z of s.w.zones) if (z.owner === b.id && z.pull) z.dead = true;
@@ -148,6 +166,7 @@ function left(s: Sim, a: Actor): boolean {
 function waitHome(s: Sim, f: Fight, all: Actor[]): void {
   for (const b of all) {
     if (!f.away) s.ai.interrupt(b);
+    rise(b);
     // Из дверей его не расстрелять.
     b.wardUntil = Math.max(b.wardUntil, s.w.time + 0.1);
     if (b.rank === 'boss') b.ai.state = 'idle';
@@ -183,8 +202,8 @@ export function step(s: Sim, dt: number): void {
   if (left(s, a)) { waitHome(s, f, all); return; }
   if (f.away) {
     f.away = false;
-    // Полное здоровье после возврата оплачено попыткой, а заряд набран в этом же бою.
-    f.enter.hp = heroNow(s).hp;
+    // Оплаченное здоровье записал крючок revive. Пришёл обратно раненым: вход считается отсюда.
+    f.enter.hp = Math.min(f.enter.hp, heroNow(s).hp);
     for (const it of all) { it.ai.state = 'boss'; it.restUntil = now + TIME.back; }
     s.emit('bossStart', { actor: a.id, def: a.def, again: true });
   }

@@ -6,6 +6,8 @@ import { hypot } from '../../../core/math.ts';
 import type { Difficulty } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import { foeHealth } from '../../../data/formulas.ts';
+import { blow, status } from '../../../core/make.ts';
+import type { MobBehaviour } from '../../../core/api.ts';
 import { emptyInput, quiet } from '../../examples/fight.ts';
 import { field, hurt, immortal, pairs, run, smart } from '../../elite/probe.test.ts';
 import { loadSim } from '../../sim.ts';
@@ -234,4 +236,218 @@ test('выходом не вылечиться: зелье, выпитое в б
   me.hp = me.maxHp;
   const h = loadSim(s.save(), { ...o, resume: true }).hero.actor();
   near(h.hp, h.maxHp * 0.3, 0.01);
+});
+
+const room = (s: Sim): void => { s.map.pieces.push({ piece: 'x', x: 10, z: 0, quarter: 0, mirror: false, w: 18, d: 24, layout: 0, role: 'arena' }); };
+const zoneOf = (s: Sim, owner: number, def = 'try', more = {}) => s.addZone({ def, owner, team: 'foe', x: 0, z: 0, shape: { r: 2 }, until: s.w.time + 60, ...more });
+const mob = (s: Sim, id: string, it: MobBehaviour): void => { s.reg.mobs[id] = it; };
+
+test('страж с data.turn из spawn: скорость поворота и номер атаки не мешают друг другу', () => {
+  const s = quiet(o);
+  mob(s, 'kosolap', { spawn(_s, me) { me.data.turn = 2.5; } });
+  const a = s.boss.start('kosolap', 6, 0), ids = new Set<string>();
+  run(s, 30, {}, () => { immortal(s)(); for (const e of s.events) if (e.type === 'windup') ids.add(e.id); });
+  assert.equal(a.data.turn, 2.5);
+  assert.ok(ids.has('guard.swing') && ids.has('kosolap.roar'));
+  const again = loadSim(s.save(), { ...o, resume: true });
+  assert.deepEqual(again.boss.active()!.data, { turn: 2.5, phase: 0 });
+});
+
+test('оплаченный возврат: здоровье выходом не теряется, щит из боя не остаётся, раненому на входе лишнего не дают', () => {
+  const s = quiet(o), me = s.hero.actor();
+  room(s);
+  s.w.run.tries = 3;
+  s.place(me, 5, 0);
+  me.hp = me.maxHp * 0.15; me.shield = me.maxHp * 0.2;
+  const a = s.boss.start('try', 10, 0);
+  a.wardUntil = s.w.mod.boss.introUntil = 0;
+  me.wardUntil = me.safeUntil = 0;
+  s.combat.kill(me, a.id, 'try');
+  for (let n = 0; n < 900 && me.hp <= 0; n++) run(s, 1 / 60);
+  assert.equal(me.hp, me.maxHp);
+  assert.deepEqual([s.w.mod.boss.enter.hp, s.w.mod.boss.enter.shield], [1, 0]);
+  s.map.pieces.pop();
+  const h = loadSim(s.save(), { ...o, resume: true }).hero.actor();
+  near(h.hp, h.maxHp);
+  room(s);
+  me.hp = me.maxHp * 0.6; me.shield = 0;
+  s.place(me, -10, 0);
+  run(s, 1 / 60);
+  s.place(me, 6, 0);
+  run(s, 1 / 60);
+  near(s.w.mod.boss.enter.hp, me.hp / me.maxHp, 0.01);
+  me.hp = me.maxHp; me.shield = 50;
+  s.map.pieces.pop();
+  const late = loadSim(s.save(), { ...o, resume: true }).hero.actor();
+  near(late.hp, late.maxHp * 0.6, late.maxHp * 0.01);
+  assert.equal(late.shield, 0);
+});
+
+test('выходом свойства не перебросить, а после победы они выпадают заново', () => {
+  const s = arena('dark'), of = (a: { perks: { id: string }[] }) => a.perks.filter((p) => p.id.startsWith('elite.')).map((p) => p.id).join();
+  const a = s.boss.start('kosolap', 6, 0), was = of(a);
+  for (let n = 0; n < 8; n++) {
+    // Так делает level: тело убрано, у двери start зовётся снова.
+    s.boss.active()!.dead = true;
+    s.w.mod.boss.id = 0;
+    run(s, 1 / 60);
+    assert.equal(of(s.boss.start('kosolap', 6, 0)), was);
+  }
+  s.combat.kill(s.boss.active()!, 0, 'try');
+  run(s, 1 / 60);
+  assert.equal(s.w.mod.boss.props.kosolap, undefined);
+});
+
+test('победа: снаряды, зоны и отложенное всех тел и призванных гаснут, круг Ледяного остаётся', () => {
+  const s = arena(), me = s.hero.actor();
+  const a = s.boss.start('hor', 6, 0), all = s.w.actors.filter((b) => b.def === 'hor');
+  assert.equal(s.boss.summon(all[1], 'shoroh', 2), 2);
+  const called = s.w.actors.filter((b) => b.def === 'shoroh');
+  assert.ok(called.every((b) => b.master === a.id), 'призвало второе тело, хозяин главный');
+  const own = [...all, ...called];
+  // Последнее слово тела тоже гаснет.
+  mob(s, 'hor', { died(s2, b) { zoneOf(s2, b.id); } });
+  for (const b of own) {
+    s.ranged.fire({ def: 'try', owner: b.id, team: 'foe', x: -5, z: 0, face: 0, speed: 1, maxDist: 40, blow: blow({ tag: 'try', base: 9999 }) });
+    zoneOf(s, b.id);
+    s.after(1, 'try', { owner: b.id });
+  }
+  const ice = zoneOf(s, a.id, 'elite.icy'), mine = zoneOf(s, me.id);
+  s.combat.kill(a, me.id, 'try');
+  run(s, 1 / 60);
+  assert.ok(own.every((b) => b.dead));
+  const live = (list: { owner: number; dead: boolean }[]) => list.filter((it) => !it.dead && own.some((b) => b.id === it.owner));
+  assert.deepEqual([live(s.w.shots).length, live(s.w.timers).length], [0, 0]);
+  assert.deepEqual(live(s.w.zones), [ice]);
+  assert.ok(!mine.dead);
+});
+
+test('смена фазы: оглушение, лёд и тяга сняты, из-под земли вышел', () => {
+  const s = arena(), a = s.boss.start('try', 8, 0);
+  awake(s);
+  s.ai.interrupt(a);
+  s.combat.status(a, status({ id: 'stun', time: 9, scripted: true }), 0, 0);
+  const pull = zoneOf(s, a.id, 'try', { pull: 3 }), plain = zoneOf(s, a.id);
+  hurt(s, a, 1e6);
+  a.layer = 'under';
+  run(s, 1 / 60);
+  assert.equal(s.boss.phase(a), 1);
+  assert.ok(!s.combat.has(a, 'stun') && pull.dead && !plain.dead);
+  assert.equal(a.layer, 'ground');
+});
+
+test('герой погиб на арене: страж неуязвим, идёт домой и выходит из-под земли', () => {
+  const s = arena(), me = s.hero.actor();
+  room(s);
+  s.place(me, 5, 0);
+  const a = s.boss.start('kosolap', 10, 0);
+  awake(s);
+  s.place(a, 5, 6);
+  a.layer = 'under';
+  me.hp = 0;
+  s.w.hero.reviveAt = 1e6;
+  run(s, 3);
+  assert.equal(hurt(s, a, 50), 0);
+  assert.ok(s.actor(a.id)!.layer === 'ground' && !a.action && hypot(a.x - 10, a.z) < 0.6, `${a.x} ${a.z}`);
+});
+
+test('страж без s.boss.start: после выхода цел, дома и спокоен, герой не богаче', () => {
+  const s = quiet(o), me = s.hero.actor();
+  me.hp = me.maxHp * 0.4;
+  run(s, 1 / 60);
+  const was = me.hp / me.maxHp, a = s.ai.spawn('rogach', 6, 0, { rank: 'guard' });
+  a.ai.state = 'chase';
+  hurt(s, a, 30);
+  s.place(a, 3, 3);
+  a.data.trash = 1;
+  me.hp = me.maxHp; me.shield = 40; s.w.hero.flash = 80;
+  const again = loadSim(s.save(), { ...o, resume: true }), b = again.actor(a.id)!, h = again.hero.actor();
+  assert.deepEqual([b.hp, b.x, b.z, b.ai.state, b.data.trash], [b.maxHp, 6, 0, 'idle', undefined]);
+  near(h.hp / h.maxHp, was, 0.01);
+  assert.deepEqual([h.shield, again.w.hero.flash], [0, 0]);
+});
+
+test('страж не достал за 3 с: берётся за следующую атаку', () => {
+  const s = arena(), a = s.boss.start('prikazchik', 6, 0), me = s.hero.actor();
+  s.reg.attacks['kamenschik.slam'] ??= { windup: 1, tail: 0.5, seat: 'free', warn: { r: 2 } };
+  awake(s);
+  a.data.order = 0; a.restUntil = 0;
+  let gone = 0;
+  const from = s.w.time;
+  run(s, 5, {}, () => {
+    immortal(s)();
+    // Герой всё время в восьми метрах.
+    if (!a.action) s.place(me, a.x - 8, a.z);
+    if (!gone && a.data.order !== 0) gone = s.w.time - from;
+  });
+  near(gone, 3, 0.1);
+});
+
+test('страж: здоровье, размер и скорость из spawn остаются, start и resume зовутся раз на бой', () => {
+  const s = arena(), calls: string[] = [];
+  const own: MobBehaviour = {
+    spawn(_s, me) { me.hp = 500; me.r = 1.7; me.speed = 5; },
+    start(s2, me, again) { calls.push(`start ${me.body} ${again} ${s2.w.actors.filter((b) => b.body === me.id).length}`); },
+    resume(_s, me) { calls.push(`resume ${me.body}`); },
+  };
+  mob(s, 'hor', own);
+  const a = s.boss.start('hor', 6, 0);
+  assert.deepEqual([a.hp, a.maxHp, a.r, a.speed], [500, 500, 1.7, 5]);
+  s.boss.start('hor', 6, 0);
+  const next = quiet(o);
+  mob(next, 'hor', own);
+  next.boss.start('hor', 6, 0);
+  next.reg.bosses.hor.resume!(next, next.boss.active()!);
+  assert.deepEqual(calls, ['start 0 false 2', 'start 0 true 2', 'start 0 false 2', 'resume 0']);
+});
+
+test('клещи: оба Близнеца замахиваются в один шаг, остальное по очереди', () => {
+  const s = arena();
+  mob(s, 'bliznetsy', { together: ['bliznetsy.pincer'] });
+  s.reg.attacks['bliznetsy.pincer'] = { windup: 0.9, tail: 0.4, seat: 'free', warn: { r: 3 }, atTarget: true, blow: blow({ tag: 'bliznetsy.pincer', base: 22 }) };
+  s.boss.start('bliznetsy', 6, 0);
+  const pincers: number[] = [];
+  let mixed = 0;
+  run(s, 40, {}, () => {
+    immortal(s)();
+    const n = s.events.filter((e) => e.type === 'windup' && e.id === 'bliznetsy.pincer').length;
+    if (n) pincers.push(n);
+    const acts = s.w.actors.filter((b) => b.def === 'bliznetsy' && b.action?.phase === 'windup').map((b) => b.action!.id);
+    if (acts.length > 1 && acts.some((id) => id !== 'bliznetsy.pincer')) mixed++;
+  });
+  assert.ok(pincers.length > 3 && pincers.every((n) => n === 2), pincers.join());
+  assert.equal(mixed, 0);
+});
+
+test('клещи ждут второе тело: пока оно оглушено, первое не начинает', () => {
+  const s = arena();
+  mob(s, 'bliznetsy', { together: ['bliznetsy.pincer'] });
+  s.reg.attacks['bliznetsy.pincer'] = { windup: 0.9, tail: 0.4, seat: 'free', warn: { r: 3 }, atTarget: true };
+  const a = s.boss.start('bliznetsy', 6, 0), b = s.w.actors.find((it) => it.body === a.id)!;
+  awake(s);
+  for (const it of [a, b]) { it.data.order = 2; it.restUntil = 0; }
+  s.combat.status(b, status({ id: 'stun', time: 1, scripted: true }), 0, 0);
+  run(s, 0.8, {}, immortal(s));
+  assert.equal(a.action, null);
+  run(s, 0.4, {}, immortal(s));
+  assert.deepEqual([a.action?.id, b.action?.id], ['bliznetsy.pincer', 'bliznetsy.pincer']);
+});
+
+test('страж со своим think из шапки: Дворник гасит фонарь и дерётся дальше', () => {
+  const s = arena(), lamp = s.level.prop('lamp', 12, 6, { light: 5 }), ids = new Set<string>();
+  mob(s, 'dvornik', {
+    think(s2, me) {
+      const p = s2.w.props.find((it) => it.def === 'lamp' && it.light > 0);
+      me.data.own = p && (me.data.snuffAt ??= s2.w.time + 8) <= s2.w.time ? 1 : 0;
+      if (!me.data.own || me.action || me.restUntil > s2.w.time) return;
+      if (hypot(p!.x - me.x, p!.z - me.z) > 2) Object.assign(me.move, { mode: 'to', x: p!.x, z: p!.z, stop: 1.5, speed: 1 });
+      else if (s2.ai.attack(me, 'fonarnik.snuff', p!)) me.data.snuffAt = s2.w.time + 8;
+    },
+  });
+  s.reg.attacks['fonarnik.snuff'] = { windup: 1.5, tail: 0.3, seat: 'free', touch() { lamp.light = 0; } };
+  s.boss.start('dvornik', 6, 0);
+  run(s, 25, {}, immortal(s));
+  assert.equal(lamp.light, 0);
+  run(s, 10, {}, () => { immortal(s)(); for (const e of s.events) if (e.type === 'windup' && e.def === 'dvornik') ids.add(e.id); });
+  assert.ok(ids.size > 0 && !ids.has('fonarnik.snuff'), [...ids].join());
 });

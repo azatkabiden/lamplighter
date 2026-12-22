@@ -49,7 +49,7 @@ export const snuffer: Content = {
         if (!t || me.action) return;
         Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop: 2 });
         if (me.restUntil > s.w.time) return;
-        const n = (me.data.turn = (me.data.turn ?? 0) + 1) % 4;
+        const n = (me.data.order = (me.data.order ?? 0) + 1) % 4;
         if (n === 3) { s.nav.dash(me, 2 * me.x - t.x, 2 * me.z - t.z, 0.38, true); me.safeUntil = s.w.time + 0.25; }
         else s.ai.attack(me, n === 2 ? (phase === 2 ? 'snuffer.fist' : 'snuffer.bolt') : 'snuffer.combo');
       },

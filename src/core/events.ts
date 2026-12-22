@@ -49,7 +49,8 @@ export interface EventMap {
   travel: { spec: RunSpec };
   // Прогресс
   drop: { drop: Id; kind: string; x: number; z: number };
-  pickup: { kind: string; amount: number; ref: string; item: Item | null };
+  /** wagon: сумка полна, вещь ушла в повозку. */
+  pickup: { kind: string; amount: number; ref: string; item: Item | null; wagon?: boolean };
   embers: { amount: number; total: number; why: string };
   xp: { amount: number; level: number };
   levelUp: { level: number };

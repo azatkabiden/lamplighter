@@ -7,6 +7,17 @@ import { guardDamage } from '../../../data/foes.ts';
 import type { AttackDef } from '../../../data/types.ts';
 import { pause, TIME } from './fight.ts';
 
+declare module '../../../core/api.ts' {
+  interface MobBehaviour {
+    /** Только страж. Начало боя, все тела уже стоят; me — главное, у остальных body === me.id. */
+    start?(s: Sim, me: Actor, again: boolean): void;
+    /** Только страж. Бой начат заново после выхода из игры, start не зовётся: вернуть предметы арены. */
+    resume?(s: Sim, me: Actor): void;
+    /** Только страж. Атаки, в которых все тела бьют разом. */
+    together?: string[];
+  }
+}
+
 const SWING = 'guard.swing', swing = data.attacks[SWING];
 
 /** Что умеет страж: атаки основы, удар вблизи, своя, поддержка (без урона, раз в every). Собирается из таблиц один раз. */
@@ -46,20 +57,32 @@ function think(s: Sim, me: Actor, _phase: number, dt: number): void {
     return;
   }
   for (const id of kit.help) if ((d.helpAt ?? 0) <= now && s.ai.attack(me, id)) { d.helpAt = now + data.attacks[id].numbers.every; return; }
-  const turns = [kit.base, kit.swing, kit.own], turn = d.turn ?? 0, ids = turns[turn];
-  const next = (): void => { d.turn = (turn + 1) % 3; d.since = now; };
+  const turns = [kit.base, kit.swing, kit.own], turn = d.order ?? 0, ids = turns[turn];
+  const next = (): void => { d.order = (turn + 1) % 3; d.since = now; };
   if (!ids.length) { next(); return; }
   const id = ids[(d.used ?? 0) % ids.length], reach = reachOf(data.attacks[id]) + t.r;
   // Удар вблизи идёт вдогонку к атаке основы. Без основы за ним подходит.
   if (turn === 1 && far > reach && kit.base.length) { next(); me.restUntil = now + pause(s, me); return; }
   if (far <= reach && s.nav.sees(me, t)) {
+    // Тела с общим здоровьем бьют по очереди, а клещи сжимают разом.
+    const main = me.body || me.id, others = s.w.actors.filter((o) => o !== me && !o.dead && (o.id === main || o.body === main));
+    const together = others.length > 0 && s.reg.mobs[me.def]?.together?.includes(id);
+    if (together && others.some((o) => o.action || o.tempo === 0 || o.drive || !s.nav.sees(o, t))) {
+      // Ждёт остальных: свою атаку никто из них не начнёт.
+      for (const o of others) o.restUntil = Math.max(o.restUntil, now + 0.1);
+      me.move.mode = 'stay';
+      if (now - (d.since ?? now) > 3) next();
+      d.since ??= now;
+      return;
+    }
     d.link = turn === 0 && kit.swing.length ? 1 : 0;
     if (s.ai.attack(me, id)) {
       if (turn === 2) d.used = (d.used ?? 0) + 1;
       next();
-      // Тела с общим здоровьем бьют по очереди.
-      const main = me.body || me.id;
-      for (const o of s.w.actors) if (o !== me && !o.dead && (o.id === main || o.body === main)) o.restUntil = Math.max(o.restUntil, now + me.action!.windup + TIME.gap);
+      for (const o of others) {
+        if (together && s.ai.attack(o, id)) Object.assign(o.data, { order: 0, link: 0, since: now });
+        else o.restUntil = Math.max(o.restUntil, now + me.action!.windup + TIME.gap);
+      }
       return;
     }
   }
@@ -68,7 +91,11 @@ function think(s: Sim, me: Actor, _phase: number, dt: number): void {
   d.since ??= now;
 }
 
-const guard: BossBehaviour = { phases: [], think };
+const guard: BossBehaviour = {
+  phases: [], think,
+  start(s, me, again) { s.reg.mobs[me.def]?.start?.(s, me, again); },
+  resume(s, me) { s.reg.mobs[me.def]?.resume?.(s, me); },
+};
 
 export const guards: Content = {
   bosses: Object.fromEntries(Object.keys(data.guards).map((id) => [id, guard])),

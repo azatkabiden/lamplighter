@@ -7,6 +7,7 @@ import { data } from '../../data/index.ts';
 import { embersPerWeight, INCOME, incomePerRun, WEIGHT, xpPerWeight, xpToNext } from '../../data/formulas.ts';
 import { HERO } from '../../data/rules.ts';
 import { give, lend, lock, lose, seen, take, unlend } from './bag.ts';
+import { settleDrops } from './ground.ts';
 import { planOf } from './plan.ts';
 import { memoryOf, named, roll } from './roll.ts';
 import { buy, refreshShop, reshelve, restock } from './shop.ts';
@@ -28,7 +29,7 @@ function grant(s: Sim, d: Drop): void {
   else if (d.kind === 'item') give(s, d.item!);
   else if (d.kind === 'artifact') { s.artifacts.own(d.ref); reshelve(s); }
   else { const list = d.kind === 'note' ? p.notes : p.lenses; if (!list.includes(d.ref)) list.push(d.ref); }
-  s.emit('pickup', { kind: d.kind, amount: d.amount, ref: d.ref, item: d.item });
+  s.emit('pickup', { kind: d.kind, amount: d.amount, ref: d.ref, item: d.item, ...(d.item && p.wagon.includes(d.item) ? { wagon: true } : {}) });
 }
 
 function drop(s: Sim, kind: Drop['kind'], x: number, z: number, o: Partial<Drop> = {}): Drop {
@@ -127,6 +128,7 @@ export const loot: Module<'loot'> = {
     // На первом шаге, а не в start: abyss и trials успевают поставить bonus и barren.
     input(s) { planOf(s); if (state(s).barren) parts(s.w.profile).done = true; },
     settle(s) {
+      settleDrops(s);
       pickup(s);
       const { scrap: wait } = parts(s.w.profile);
       if (wait && wait.until <= s.w.time) scrapCommit(s);

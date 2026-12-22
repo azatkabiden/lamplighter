@@ -27,6 +27,8 @@ export interface LootState {
   bonus: number;
   /** Вылазка без наград: испытание, уже пройденное сегодня. trials ставит в start. */
   barren: boolean;
+  /** navVersion, при котором лежащее проверено на воду. */
+  nav: number;
 }
 export interface LootParts {
   /** Семейства последних находок. */
@@ -59,7 +61,7 @@ declare module '../../core/api.ts' {
   }
 }
 
-export const freshState = (): LootState => ({ plan: null, change: 0, bonus: 0, barren: false });
+export const freshState = (): LootState => ({ plan: null, change: 0, bonus: 0, barren: false, nav: -1 });
 /** Записи, сделанные до появления раздела, получают его на ходу. */
 export const state = (s: Sim): LootState => (s.w.mod.loot ??= freshState());
 export const parts = (p: Profile): LootParts =>

@@ -16,7 +16,7 @@ export const elites = byId<EliteDef>([
   elite('icy', 'Ледяной', 'night', 'Погибнув, оставляет круг холода 3 м, он виден заранее.', { radius: 3, windup: 0.8, stacks: 3 }, [], false),
   elite('teleport', 'Телепорт', 'night', 'Раз в 8 с меняет место, точка видна.', { every: 8, windup: 0.6, distance: 6 }, ['magnet'], false),
   elite('magnet', 'Магнит', 'dark', 'Раз в 10 с тянет к себе.', { every: 10, time: 1.5, windup: 0.6, pull: 3, radius: 8 }, ['teleport']),
-  elite('mirror', 'Зеркало', 'dark', 'Первые 2 с после замаха отражает снаряды.', { time: 2 }),
+  elite('mirror', 'Зеркало', 'dark', 'Первые 2 с после замаха отражает снаряды.', { time: 2, damage: 22 }),
   elite('last-breath', 'Последний вздох', 'dark', 'После гибели бьётся ещё 3 с, вспышка гасит сразу.', { time: 3 }, ['twin'], false),
 ]);
 

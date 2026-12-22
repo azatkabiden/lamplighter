@@ -102,7 +102,12 @@ export const fight: Content = {
         p.data.until = s.w.time + mirror.time;
         s.emit('cue', { id: 'elite.mirror', actor: me.id, x: me.x, z: me.z, value: mirror.time });
       },
-      shotMeet(s, me, p, shot) { if ((p.data.until ?? 0) > s.w.time && me.tempo > 0) s.ranged.reflect(shot, me); },
+      shotMeet(s, me, p, shot) {
+        if ((p.data.until ?? 0) <= s.w.time || me.tempo === 0) return;
+        s.ranged.reflect(shot, me);
+        // Натянутая стрела иначе сняла бы герою две трети здоровья.
+        if (shot.blow.base * shot.mul > mirror.damage) shot.mul = mirror.damage / shot.blow.base;
+      },
     },
   },
   attacks: {

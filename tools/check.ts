@@ -96,6 +96,8 @@ function checkImports(file: string, code: string, bad: (line: number, text: stri
     }
     if (!/\.\w+(\?\w+)?$/.test(path)) bad(line, `импорт без расширения: ${path}`);
     const to = posix.join(posix.dirname(file), path), target = layerOf(to) || to;
+    // Бот в игре: режим --bot и страница повтора.
+    if (layer === 'app' && to === 'tools/bot/index.ts') continue;
     if (!rule.from.includes(target) && !(typeOnly && rule.typesFrom?.includes(target))) {
       bad(line, rule.typesFrom?.includes(target) ? `слой ${layer} берёт из ${target} только типы: ${path}` : `слою ${layer} нельзя ${target}: ${path}`);
     }

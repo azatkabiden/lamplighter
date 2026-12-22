@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Повтор</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; background: #14161c; color: #dfe3ea; font: 14px/1.45 system-ui, sans-serif; }
+  header { display: flex; gap: 8px; padding: 10px; }
+  button { padding: 6px 12px; }
+  canvas { display: block; background: #1d212a; margin: 0 10px; }
+  pre { margin: 10px; white-space: pre-wrap; }
+</style>
+<header>
+  <button data-steps="1">Шаг</button>
+  <button data-steps="10">10 шагов</button>
+  <button data-steps="60">Секунда</button>
+  <button data-steps="600">10 секунд</button>
+</header>
+<canvas id="map" width="900" height="600"></canvas>
+<pre id="text">Считаю…</pre>
+<script type="module" src="./page.ts"></script>
+</html>

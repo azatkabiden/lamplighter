@@ -1,0 +1,106 @@
+import type { Sim } from '../../src/core/api.ts';
+import type { GameEvent } from '../../src/core/events.ts';
+import { hypot } from '../../src/core/math.ts';
+import { int, makeRng } from '../../src/core/rng.ts';
+import type { Input } from '../../src/core/commands.ts';
+import type { Vec } from '../../src/core/types.ts';
+import { makeEyes } from './eyes.ts';
+import type { Eyes } from './eyes.ts';
+import { makeFight } from './fight.ts';
+import type { Act, Fight } from './fight.ts';
+import { errand, outfit, route } from './menu.ts';
+import { skills } from './skill.ts';
+import { makeWalk } from './walk.ts';
+import type { Walk } from './walk.ts';
+import { DIFFICULTIES, makeInput, STAY } from './words.ts';
+import type { Op, Turn } from './words.ts';
+
+/** Сколько собирать остатки после маяка, с; пауза между нажатиями в меню, шагов. */
+const LOOT = 45, CLICK = 12;
+
+/** Игрок: смотрит на экран, решает раз в несколько шагов, между решениями держит то же самое. */
+export function makeBot(kind: string, seed: number, goal: { diff: string; until: number }) {
+  const skill = skills[kind], rng = makeRng(seed, 'bot'), diff = DIFFICULTIES.findIndex((d) => d === goal.diff);
+  if (!skill) throw new Error(`Нет бота ${kind}, есть: ${Object.keys(skills).join(', ')}, hooligan`);
+  let s: Sim | null = null, eyes: Eyes, fight: Fight, walk: Walk, run = '', memory = { skip: new Map<string, number>(), fails: new Map<string, number>(), ask: new Map<string, boolean>() };
+  let wait = 0, click = 0, last: Input = makeInput(STAY, 0, 0), done = new Set<string>(), bag = -1, doneAt = 0, idle = 0, losses = 0, counted = false, restUntil = 0, using = 0, useAfter = 0;
+
+  function bind(next: Sim): void {
+    const r = next.w.run, id = `${r.level} ${r.difficulty} ${r.seed}`, same = id === run;
+    if (!same) { memory = { skip: new Map(), fails: new Map(), ask: new Map() }; done = new Set(); doneAt = 0; counted = false; restUntil = 0; }
+    run = id;
+    eyes = makeEyes(next, skill, rng, same && s ? eyes : null);
+    fight = makeFight(next, eyes, skill, rng);
+    walk = makeWalk(next, eyes, skill, rng, memory);
+    s = next; bag = -1; wait = 0; idle = 0; using = 0; useAfter = 0;
+  }
+  const show = (a: Act): Input => (last = makeInput(a.dir, a.aim.x, a.aim.z, a.held, a.pressed));
+  const stay = (at: Vec): Act => ({ dir: STAY, aim: { x: at.x, z: at.z }, held: [], pressed: [] });
+
+  function menu(s: Sim): Op[] {
+    if (--click > 0) return [];
+    click = CLICK;
+    const { run: r } = s.w, send = (c: Op & { op: 'command' }): Op[] => [c];
+    if (r.over) {
+      if (!counted) { counted = true; losses = r.over === 'win' ? 0 : losses + 1; }
+      return send({ op: 'command', c: { type: 'goHome' } });
+    }
+    if (r.kind === 'camp') { const c = errand(s, skill, rng, done) ?? route(s, losses, goal.until, diff); return c ? send({ op: 'command', c }) : []; }
+    // Инвентарь открывают, когда в сумке прибавилось и врагов не видно.
+    const p = s.w.profile, n = p.bag.length * 100 + p.level * 10000 + p.artifacts.length;
+    if (n === bag || s.hero.inCombat() || eyes.live.length) return [];
+    const c = outfit(s, skill, rng);
+    if (c) return send({ op: 'command', c });
+    bag = n;
+    return [];
+  }
+
+  function decide(s: Sim): Act {
+    const me = s.hero.actor(), foes = fight.foes();
+    if (foes.length) {
+      idle = 0;
+      // Бить бесполезно или главного врага не видно: ищем, что на арене можно включить. Мелочь под ногами сначала, и одно дело за раз.
+      const close = foes.some((a) => a.rank === 'plain' && hypot(a.x - me.x, a.z - me.z) < 4);
+      if (!s.w.hero.useProp && using) { using = 0; useAfter = s.w.time + 6; }
+      if (!close && s.w.time >= useAfter && (using || fight.stalled() || (s.w.env.dark && !foes.some((a) => a.rank !== 'plain')))) {
+        const p = [...eyes.things.values()].filter((t) => t.kind === 'use' && hypot(t.x - me.x, t.z - me.z) < 14).sort((a, b) => hypot(a.x - me.x, a.z - me.z) - hypot(b.x - me.x, b.z - me.z))[0];
+        if (p) {
+          const at = s.w.hero.useProp === p.id;
+          if (at) using = p.id;
+          const step = fight.dodge(at ? STAY : fight.toward(p.x, p.z));
+          return { dir: step.dir, aim: p, held: at ? ['use'] : [], pressed: [...(step.roll ? ['dodge' as const] : []), ...(at && !s.w.hero.held.use ? ['use' as const] : [])] };
+        }
+      }
+      const a = fight.act(foes);
+      if (a) return a;
+    }
+    // Вокруг опасно и без врагов: ловушки, лужи, снаряды издали.
+    const hp = me.hp / me.maxHp, out = !s.w.run.done && hp < skill.rest && !s.ready('potion') && s.w.time < (restUntil ||= s.w.time + 25) ? stay(me) : (walk.act() ?? stay(me));
+    if (hp >= skill.rest) restUntil = 0;
+    if (hp < skill.rest && s.ready('potion')) out.pressed.push('potion');
+    if (eyes.threatened()) { const step = fight.dodge(out.dir); out.dir = step.dir; if (step.roll) out.pressed.push('dodge'); }
+    if (out.dir === STAY && !out.held.length) idle++; else idle = 0;
+    // Некуда идти: обойти всё заново, вдруг что-то открылось.
+    if (idle > 40) { idle = 0; memory.skip.clear(); out.dir = int(rng, 0, 8); }
+    return out;
+  }
+
+  return {
+    get goal(): string { return s ? walk.goal() : ''; },
+    turn(now: Sim, events: readonly GameEvent[]): Turn {
+      if (now !== s) bind(now);
+      fight.hear(events);
+      const me = now.hero.actor(), ops = menu(now), r = now.w.run;
+      if (r.done && !r.over) {
+        doneAt ||= now.w.time;
+        if (now.w.time - doneAt > LOOT || (now.w.time - doneAt > 3 && !walk.goal())) return { ops: [...ops, { op: 'command', c: { type: 'goHome' } }], input: show(stay(me)) };
+      }
+      if (r.kind === 'camp' || r.over || me.hp <= 0) return { ops, input: show(stay(me)) };
+      if (--wait > 0) return { ops, input: { ...last, held: { ...last.held }, pressed: [] } };
+      wait = skill.think;
+      eyes.look();
+      return { ops, input: show(decide(now)) };
+    },
+  };
+}
+export type Bot = ReturnType<typeof makeBot>;

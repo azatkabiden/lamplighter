@@ -20,6 +20,7 @@ const BAD: [string, string, string, RegExp][] = [
   ['динамический импорт', 'src/sim/a.ts', "const f = () => import('../ui/x.ts');", /sim нельзя ui/],
   ['импорт в несколько строк', 'src/sim/a.ts', "import {\n  a,\n  b,\n} from '../app/x.ts';", /sim нельзя app/],
   ['view берёт код sim', 'src/view/a.ts', "import { createSim } from '../sim/sim.ts';", /только типы/],
+  ['app тянет чужое из tools', 'src/app/a.ts', "import { x } from '../../tools/bot/run.ts';", /app нельзя/],
   ['view тянет ui', 'src/view/a.ts', "import { x } from '../ui/x.ts';", /view нельзя ui/],
   ['audio тянет sim', 'src/audio/a.ts', "import type { x } from '../sim/x.ts';", /audio нельзя sim/],
   ['ui тянет three', 'src/ui/a.ts', "import * as T from 'three';", /нельзя пакет three/],

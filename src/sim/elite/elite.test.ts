@@ -234,6 +234,21 @@ test('Зеркало: 2 с после замаха снаряд летит на�
   assert.equal(shoot(), false);
 });
 
+test('Зеркало: отражённый бьёт не сильнее тяжёлого удара, слабый остаётся своим', () => {
+  const s = field(), a = put(s, ['mirror'], 6, 0), me = s.hero.actor(), b = s.reg.attacks['elite.throw'].blow!;
+  me.wardUntil = 1e9;
+  assert.ok(s.ai.attack(a, 'elite.throw'));
+  run(s, 0.9);
+  for (const [base, mul, want] of [[42, 1.6, 22], [5, 1, 5]]) {
+    s.ranged.fire({ def: 'try', owner: me.id, team: 'hero', x: a.x - 1.5, z: 0, face: 0, speed: 20, mul, blow: { ...b, base, tag: 'try' } });
+    let got = 0;
+    run(s, 0.2, {}, () => { const o = s.w.shots.find((it) => it.team === 'foe'); if (o) got ||= o.blow.base * o.mul; });
+    near(got, want, 1e-9);
+    for (const o of s.w.shots) o.dead = true;
+    run(s, 0.05);
+  }
+});
+
 test('Последний вздох: после гибели бьётся 3 с, не лечится, вспышка гасит сразу', () => {
   const w = witness(), s = field('dusk', w), a = put(s, ['last-breath', 'vampire']), start = s.w.time;
   hurt(s, a, 1e5);

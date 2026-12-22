@@ -1,0 +1,110 @@
+import type { Sim } from '../../src/core/api.ts';
+import { hypot } from '../../src/core/math.ts';
+import { chance, int } from '../../src/core/rng.ts';
+import type { RngState } from '../../src/core/rng.ts';
+import type { Id, Vec } from '../../src/core/types.ts';
+import { tileOf } from './eyes.ts';
+import type { Eyes } from './eyes.ts';
+import type { Act } from './fight.ts';
+import type { Skill } from './skill.ts';
+import { STAY } from './words.ts';
+
+interface Goal { key: string; id: Id; kind: 'use' | 'hit' | 'drop' | 'foe' | 'edge' | 'look'; x: number; z: number; r: number }
+/** Общие предметы уровня: насколько к ним тянет, м пути. Остальное с подсказкой E — по дороге. */
+const PULL: Record<string, number> = { rest: 25, rescue: 12, chest: 12 };
+/** Ими только играют в лагере и Бездне. */
+const SKIP = new Set(['descent']);
+
+/** Меньше стольких клеток вокруг — это карман, а не место. */
+const BOXED = 100;
+
+/** Обход: находки, предметы, враги, край известного. Память общая на вылазку. */
+export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory: { skip: Map<string, number>; fails: Map<string, number>; ask: Map<string, boolean> }) {
+  const { road, things, foes } = eyes, { skip, fails, ask } = memory;
+  let goal: Goal | null = null, way: Vec[] = [], until = 0, bestLeft = 1e9, bestAt = 0, roam = { dir: STAY, until: 0 };
+
+  const wants = (key: string): boolean => { let v = ask.get(key); if (v === undefined) ask.set(key, v = chance(rng, skill.curious)); return v; };
+  const banned = (key: string): boolean => (skip.get(key) ?? 0) > s.w.time;
+
+  function choose(): Goal | null {
+    const me = s.hero.actor();
+    if (!road.flood(me)) return null;
+    let best: Goal | null = null, low = 1e9;
+    const offer = (g: Goal, near: number, pull: number): void => {
+      if (banned(g.key)) return;
+      const n = road.length(g.x, g.z, near);
+      if (n >= 0 && n - pull < low) { low = n - pull; best = g; }
+    };
+    for (const t of things.values()) {
+      const key = `${t.kind}${t.id}`;
+      if (SKIP.has(t.def) || (t.kind === 'use' && t.def !== 'rest' && t.def !== 'rescue' && !wants(key))) continue;
+      if (t.kind === 'hit' && t.r <= 0) continue;
+      offer({ key, id: t.id, kind: t.kind, x: t.x, z: t.z, r: t.r }, t.kind === 'drop' ? 1.2 : t.r + 1.2, t.kind === 'drop' ? 14 : (PULL[t.def] ?? 4));
+    }
+    if (s.w.run.done) return best;
+    for (const m of foes.values()) offer({ key: `foe${m.id}`, id: m.id, kind: 'foe', x: m.x, z: m.z, r: m.r }, 2.5, 6);
+    let n = 0;
+    for (const c of road.edge()) {
+      // Край идёт от ближних к дальним, дальше смысла нет.
+      if (road.far(c) >= low || n > 400) break;
+      if (road.far(c) < 1.5) continue;
+      n++;
+      const at = road.at(c), key = `edge${Math.floor(at.x / 2)},${Math.floor(at.z / 2)}`;
+      if (!banned(key)) { low = road.far(c); best = { key, id: 0, kind: 'edge', x: at.x, z: at.z, r: 0 }; break; }
+    }
+    // Всё известно, а конца нет: обойти места, куда не смотрел дольше всего. Враг мог отойти.
+    if (!best) {
+      let old = 6;
+      for (const c of road.reached()) {
+        const at = road.at(c), tile = tileOf(at.x, at.z), age = s.w.time - (eyes.looked.get(tile) ?? -60) - road.far(c) * 0.5;
+        if (age > old && !banned(`look${tile}`)) { old = age; best = { key: `look${tile}`, id: 0, kind: 'look', x: at.x, z: at.z, r: 0 }; }
+      }
+    }
+    if (best) { const g = best as Goal, c = road.cell(g.x, g.z, g.kind === 'foe' ? 2.5 : g.kind === 'edge' || g.kind === 'look' ? 0.4 : g.kind === 'drop' ? 1.2 : g.r + 1.2); way = c < 0 ? [] : road.path(c, me); bestLeft = 1e9; bestAt = s.w.time; }
+    return best;
+  }
+
+  function quit(): void {
+    if (goal) { const n = (fails.get(goal.key) ?? 0) + 1; fails.set(goal.key, n); skip.set(goal.key, s.w.time + (n > 2 ? 600 : 10 * n)); }
+    goal = null;
+    roam = { dir: int(rng, 0, 8), until: s.w.time + 0.5 };
+  }
+
+  return {
+    goal: (): string => goal?.key ?? '',
+    /** null — идти больше некуда. */
+    act(): Act | null {
+      const me = s.hero.actor(), now = s.w.time, out: Act = { dir: STAY, aim: { x: me.x, z: me.z }, held: [], pressed: [] };
+      if (now < roam.until) { out.dir = roam.dir; return out; }
+      if (goal && goal.id && goal.kind !== 'foe' && !things.has(goal.id)) goal = null;
+      if (goal?.kind === 'foe' && !foes.has(goal.id)) goal = null;
+      if (!goal || (now > until && !out.held.length && !s.w.hero.useLeft)) { goal = choose(); until = now + (goal?.kind === 'edge' ? 1.5 : goal?.kind === 'look' ? 6 : 3); }
+      if (!goal) {
+        // По сетке заперт в кармане, куда протиснулся: толкаться во все стороны.
+        if (road.reached().length < BOXED) roam = { dir: int(rng, 0, 8), until: now + 1 };
+        return null;
+      }
+      const d = hypot(goal.x - me.x, goal.z - me.z) - goal.r - me.r;
+      out.aim = { x: goal.x, z: goal.z };
+      if (goal.kind === 'use' && s.w.hero.useProp === goal.id) {
+        out.held = ['use'];
+        if (!s.w.hero.held.use) out.pressed = ['use'];
+        if (now - bestAt > 6) quit();
+        return out;
+      }
+      if (goal.kind === 'hit' && d < 0.9) { out.held = ['melee']; if (now - bestAt > 8) quit(); return out; }
+      if (!goal.id && (d < 0.3 || (goal.kind === 'look' && eyes.visible(goal.x, goal.z) && d < 5))) { skip.set(goal.key, now + 5); goal = null; return out; }
+      while (way.length > 1 && (hypot(way[0].x - me.x, way[0].z - me.z) < 0.3 || road.open(me.x, me.z, way[1].x, way[1].z))) way.shift();
+      const to = way.length ? way[0] : goal;
+      let left = hypot(to.x - me.x, to.z - me.z);
+      for (let i = 1; i < way.length; i++) left += hypot(way[i].x - way[i - 1].x, way[i].z - way[i - 1].z);
+      if (left < bestLeft - 0.3) { bestLeft = left; bestAt = now; }
+      if (now - bestAt > 2.5) { quit(); return out; }
+      const last = way.length <= 1 && left < 0.3;
+      out.dir = last ? road.steer(me.x, me.z, goal.x - me.x, goal.z - me.z, 0.2) : road.steer(me.x, me.z, to.x - me.x, to.z - me.z, Math.min(0.5, left));
+      return out;
+    },
+    reset(): void { goal = null; },
+  };
+}
+export type Walk = ReturnType<typeof makeWalk>;

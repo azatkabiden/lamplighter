@@ -20,11 +20,16 @@ const bell: Use = (s, me) => { s.combat.strike(shape({ r: N.bell.radius }), me.x
 const near = (at: Vec) => (a: Actor, b: Actor): number => hypot(a.x - at.x, a.z - at.z) - hypot(b.x - at.x, b.z - at.z) || a.id - b.id;
 const sees = (s: Sim, p: Vec, a: Actor): boolean => s.nav.ray(p.x, p.z, a.x, a.z, false) === 1;
 
+/** Спрятанного не берут ни крюк, ни гром, как и удары героя. */
+const seen = (s: Sim, a: Actor): boolean => !a.hidden || a.revealUntil > s.w.time;
+
 const thunder: Use = (s, me, aim) => {
+  // Прыгает от места прицела, но первая цель не дальше самого броска.
+  const first = (o: Actor): boolean => hypot(o.x - me.x, o.z - me.z) <= N.jar.reach + o.r;
   const n = N.jar, at = toss(s, me, aim, n.reach), swing = s.newId(), done: number[] = [];
   let from: Vec = at, mul = 1;
   for (let i = 0; i < n.targets; i++) {
-    const a = s.near(from.x, from.z, n.radius).filter((o) => !done.includes(o.id) && s.combat.canHit(me.team, o, bolt) && sees(s, from, o)).sort(near(from))[0];
+    const a = s.near(from.x, from.z, n.radius).filter((o) => !done.includes(o.id) && (i > 0 || first(o)) && seen(s, o) && s.combat.canHit(me.team, o, bolt) && sees(s, from, o)).sort(near(from))[0];
     if (!a) break;
     done.push(a.id);
     // Погибший уйдёт в запас, место нужно и после удара.
@@ -42,7 +47,7 @@ const hook: Use = (s, me, aim) => {
   const n = N.hook, to = toward(me, aim);
   const along = (a: Actor): number => (a.x - me.x) * to.x + (a.z - me.z) * to.z;
   const list = s.near(me.x, me.z, n.reach).filter((a) =>
-    s.combat.canHit(me.team, a, grab) && a.drive?.mode !== 'leap' && along(a) > 0 &&
+    seen(s, a) && s.combat.canHit(me.team, a, grab) && a.drive?.mode !== 'leap' && along(a) > 0 &&
     Math.abs((a.z - me.z) * to.x - (a.x - me.x) * to.z) <= a.r + n.width && sees(s, me, a)).sort((a, b) => along(a) - along(b) || a.id - b.id);
   for (const a of list) {
     const light = a.rank === 'plain' && a.weight !== 'heavy', mover = light ? a : me, rest = light ? me : a;
@@ -68,7 +73,7 @@ export function stepHook(s: Sim): void {
 const fireflies: Use = (s, me) => {
   const n = N.fireflies;
   for (let i = 0; i < n.count; i++) {
-    s.addZone({ def: 'artifact.firefly', owner: me.id, team: me.team, x: me.x, z: me.z, shape: { r: 0.2 }, until: s.w.time + n.time, data: { i, target: 0, next: s.w.time + n.every } });
+    s.addZone({ def: 'artifact.firefly', owner: me.id, team: me.team, x: me.x, z: me.z, shape: { r: 0.2 }, until: s.w.time + n.time, data: { i, target: 0, next: s.w.time } });
   }
 };
 function fly(s: Sim, z: Zone, dt: number): void {

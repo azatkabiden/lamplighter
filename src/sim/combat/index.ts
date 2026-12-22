@@ -42,8 +42,8 @@ function markShots(s: Sim): void {
 }
 
 // Ближайшие раньше, равные по id. Точка общая на модуль: сортировка мгновенная, вложенной не бывает.
-let nearX = 0, nearZ = 0;
-const away = (a: Actor): number => (a.x - nearX) * (a.x - nearX) + (a.z - nearZ) * (a.z - nearZ);
+const eye = { x: 0, z: 0 };
+const away = (a: Actor): number => (a.x - eye.x) * (a.x - eye.x) + (a.z - eye.z) * (a.z - eye.z);
 const byAway = (a: Actor, b: Actor): number => away(a) - away(b) || a.id - b.id;
 
 function api(s: Sim): CombatApi {
@@ -218,8 +218,8 @@ function api(s: Sim): CombatApi {
         let n = 0;
         for (const a of list) if (it.canHit(from.team, a, blow) && !from.hits?.includes(a.id) && inside(shape, x, z, face, a.x, a.z, a.r)) list[n++] = a;
         list.length = n;
-        nearX = from.x;
-        nearZ = from.z;
+        eye.x = from.x;
+        eye.z = from.z;
         if (n > 1) list.sort(byAway);
         let count = 0;
         for (const a of list) {

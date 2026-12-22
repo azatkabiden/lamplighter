@@ -123,7 +123,7 @@ const summary = (run: Run, result: Summary['result'], seconds: number, levelFrom
  * Обычная вылазка — добровольный возврат, Бездна — «забрать». Опыт и подобранное уже в прогрессе,
  * лежавшее на земле отдаётся здесь. Итоги в mod.campaign.summary лагеря.
  */
-export function conclude(s: Sim, ended: { run: Run; over: 'win' | 'left'; drops: Drop[]; seconds: number }): void {
+export function conclude(s: Sim, ended: { run: Run; over: 'win' | 'left' | 'lost'; drops: Drop[]; seconds: number }): void {
   const { over: how } = ended, { profile, mod } = s.w, closed = profile.parts.campaign?.closed, home = s.w.run.kind === 'camp';
   let { run } = ended;
   // Закрыли на экране итогов: всё засчитано ещё там.

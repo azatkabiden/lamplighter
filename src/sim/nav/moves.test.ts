@@ -104,6 +104,9 @@ test('distance: пути нет — FOREVER; stuck растёт у заперт�
   go(a, 6, 0);
   run(s, 6);
   assert.ok(a.move.stuck > 2, `stuck ${a.move.stuck}`);
+  const x = a.x, z = a.z;
+  run(s, 1);
+  assert.ok(a.move.stuck > 3 && hypot(a.x - x, a.z - z) < 0.5, 'ждёт у стены, а не кружит');
   go(a, -8, 0);
   run(s, 1);
   assert.equal(a.move.stuck, 0);

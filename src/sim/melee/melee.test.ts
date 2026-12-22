@@ -337,11 +337,11 @@ test('ходьба в ударе 40%, топор ставит на месте', 
 
 test('удар отбивает снаряд Плевуна', () => {
   const s = arena(), me = s.hero.actor();
-  s.ai.spawn('plevun', 9, 0);
+  const foe = s.ai.spawn('plevun', 9, 0);
   let parried = 0, shots = 0;
   for (let n = 0; n < 60 * 30; n++) {
     const danger = s.w.shots.some((o) => o.team === 'foe' && hypot(o.x - me.x, o.z - me.z) < 4);
-    for (const e of run(s, 1, danger ? HOLD : {})) {
+    for (const e of run(s, 1, { ...(danger ? HOLD : {}), aimX: foe.x, aimZ: foe.z })) {
       if (e.type === 'shot') shots++;
       if (e.type === 'shotEnd' && e.why === 'parried') parried++;
     }
@@ -507,6 +507,8 @@ test('хвост прежнего оружия прерывают вспышка
 
 test('вспышка не снимает чужую паузу дальнего боя', () => {
   const s = arena(), me = s.hero.actor();
+  // Своя пауза уже была, но дальний бой поставил поверх неё более долгую.
+  s.w.mod.melee.rest = 4;
   me.restUntil = 5;
   s.melee.cancel('flash');
   s.melee.cancel('dodge');

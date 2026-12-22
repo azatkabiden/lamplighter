@@ -220,6 +220,9 @@ test('слабое долгое замедление отработает пос
   put(s, a, { id: 'slow', power: 0.2, time: 1 });
   put(s, a, { id: 'slow', power: 0.4, time: 2 });
   assert.equal(a.statuses.length, 1, 'сильное и долгое заменяет');
+  put(s, a, { id: 'slow', power: 0.6, time: 1 });
+  run(s, 1.1);
+  assert.ok(near(move(), -0.4), 'сильное короткое поверх долгого его не стирает');
 });
 
 test('темп мира: foeTempo на обычных и элитных, bossTempo на стражах и боссах, герой при своём', () => {

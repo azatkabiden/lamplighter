@@ -131,9 +131,16 @@ const lamps = memo((n, taken): Vec[] => {
   const { r, legs } = view(n, taken), out: Vec[] = [];
   // У стены фонарь не мешает бою. Посреди поляны он встаёт, только когда от стен дорогу не осветить.
   const posts: Vec[] = [], open: Vec[] = [];
-  r.clear.forEach((c, k) => { if (c >= 0.5) (c < 1.1 ? posts : open).push(pointOf(r, k)); });
+  // Места стража, сундуков и привала не занимать.
+  const busy = spotsOf(n).filter((p) => p.kind !== 'foe' && p.kind !== 'decor' && p.kind !== 'track');
+  r.clear.forEach((c, k) => {
+    const at = pointOf(r, k);
+    if (c >= 0.5 && !busy.some((p) => hypot(p.x - at.x, p.z - at.z) < (p.kind === 'boss' ? 4 : 1.5))) (c < 1.1 ? posts : open).push(at);
+  });
+  // У стража и спуска фонарь уже не нужен: сама цель видна.
+  const last = n.outs.length ? 20 : 90;
   for (const { left, cells } of legs) {
-    const way = cells.filter((k) => left[k] >= 20).map((k) => ({ at: pointOf(r, k), left: left[k] })).sort((a, b) => b.left - a.left);
+    const way = cells.filter((k) => left[k] >= last).map((k) => ({ at: pointOf(r, k), left: left[k] })).sort((a, b) => b.left - a.left);
     const known = new Map<Vec, number>();
     const ahead = (p: Vec): number => {
       let to = known.get(p);

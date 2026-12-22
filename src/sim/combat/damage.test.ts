@@ -405,6 +405,9 @@ test('доля здоровья: броня один раз, со множите
   a.mods.taken = 0.5;
   s.combat.hit(a, plain({ scale: 'percent', kind: 'hazard', base: 0.2, statuses: [status({ id: 'fire' })] }), mine(s));
   assert.ok(near(a.statuses[0].power * 3, 200 * 0.3), 'огонь считается до брони');
+  const b = dummy(s);
+  s.combat.hit(b, plain({ scale: 'percent', kind: 'hazard', base: 0.2, statuses: [status({ id: 'poison' })] }), mine(s, { mul: -1 }));
+  assert.equal(b.statuses[0].power, 0, 'и отрицательным не бывает');
 });
 
 test('передышку даёт только прямой удар: лужа и состояние её не дают', () => {

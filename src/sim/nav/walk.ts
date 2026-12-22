@@ -148,6 +148,8 @@ export function makeWalk(s: Sim, paths: Paths) {
       if (into < 0) { a.vx -= P.nx * into; a.vz -= P.nz * into; }
     }
     const want = hypot(tx, tz);
+    // Стоит у конца пути, что не довёл до цели: тоже упёрся, ai должен узнать.
+    if (ag && speed && ag.rest === GOING && m.mode === 'to' && !ag.dx && !ag.dz) { m.stuck += dt; return; }
     if (ag ? !speed || ag.rest !== GOING || (!ag.dx && !ag.dz) : !want) { m.stuck = 0; return; }
     if (!ag) { m.stuck = ((a.x - x) * tx + (a.z - z) * tz) / want < 0.2 * want * dt ? m.stuck + dt : 0; return; }
     ag.gain = mm(ag.gain + (((a.x - x) * ag.dx + (a.z - z) * ag.dz) / dt - ag.gain) * dt * 4);

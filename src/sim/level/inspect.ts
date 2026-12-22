@@ -56,7 +56,7 @@ export function inspect(map: GameMap, spec: RunSpec): string[] {
         if (!cells.length) bad(`кусок ${i}: нет дороги`);
         cells.forEach((c, n) => {
           road.add(c);
-          if (n % 4 || home[c] < 40) return;
+          if (n % 4 || home[c] < (outs.length ? 40 : 100)) return;
           const p = pointOf(shut, c);
           if (!near.some(({ l, left }) => left < home[c] - 10 && hypot(l.x - p.x, l.z - p.z) < 18 && visible(shut, p, l))) dark++;
         });
@@ -64,6 +64,7 @@ export function inspect(map: GameMap, spec: RunSpec): string[] {
     }
   });
   for (const e of deadEnds(shut, [...road])) if (!of(...REWARDS).some((s) => hypot(s.x - e.x, s.z - e.z) <= REWARD_NEAR)) bad(`тупик без награды у ${e.x},${e.z}`);
+  for (const l of lamps) if (of('boss', 'chest', 'rest', 'beacon').some((p) => hypot(p.x - l.x, p.z - l.z) < 1.4)) bad(`${l.id} стоит на чужом месте`);
   if (dark) bad(`с ${dark} мест дороги не видно фонаря впереди`);
   return out;
 }

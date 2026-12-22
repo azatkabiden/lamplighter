@@ -153,11 +153,19 @@ const barred = (s: Sim, a: Prop, b: Prop): boolean => s.w.walls.some((w) => {
   for (let i = 0; i <= 50; i++) if (away(a.x + ((b.x - a.x) * i) / 50, a.z + ((b.z - a.z) * i) / 50, w.x, w.z, w.x2, w.z2) < w.r + 0.1) return true;
   return false;
 });
-/** Свободное место у выхода. Засыпало совсем: null, герой остаётся где был. */
-function exit(s: Sim, me: Actor, p: Prop): Vec | null {
-  if (s.nav.free(p.x, p.z, me.r)) return { x: p.x, z: p.z };
-  const at = s.nav.nearest(p.x, p.z, me.r);
-  return s.nav.free(at.x, at.z, me.r) && hypot(at.x - p.x, at.z - p.z) <= N.burrow.aside ? at : null;
+/** С закрытого плота на ходу не сойти, и нора не помогает. Нора могла остаться и на берегу, над которым он плывёт. */
+const aboard = (s: Sim, me: Actor, a: Prop, b: Prop): boolean => {
+  const on = [me.platform, a.data.raft, b.data.raft];
+  return on.some((id) => id !== on[0]) && on.some((id) => { const p = id ? s.platform(id) : null; return !!p && p.closed && p.moving; });
+};
+/** Свободное место у выхода, если он засыпан: ближе к первой норе, чтобы не вывести за стену. Нет такого: null, герой остаётся где был. */
+function exit(s: Sim, me: Actor, from: Prop, p: Prop): Vec | null {
+  const len = hypot(from.x - p.x, from.z - p.z), last = Math.min(N.burrow.aside, len - from.r - 0.2);
+  for (let d = 0; d === 0 || d <= last; d += 0.1) {
+    const x = p.x + ((from.x - p.x) * d) / (len || 1), z = p.z + ((from.z - p.z) * d) / (len || 1);
+    if (s.nav.free(x, z, me.r)) return { x, z };
+  }
+  return null;
 }
 /** После движения: кто наступил, тот вышел из другой. Обратно только сойдя с норы. */
 export function stepBurrows(s: Sim): void {
@@ -169,7 +177,7 @@ export function stepBurrows(s: Sim): void {
     if (was || !p.data.inside || me.hp <= 0 || me.layer !== 'ground') continue;
     const other = s.prop(p.data.other);
     if (!other || other.dead) continue;
-    const at = barred(s, p, other) ? null : exit(s, me, other);
+    const at = barred(s, p, other) || aboard(s, me, p, other) ? null : exit(s, me, p, other);
     if (!at) { s.emit('denied', { what: 'burrow' }); continue; }
     cue(s, 'burrow.in', me.id, p);
     s.place(me, at.x, at.z);

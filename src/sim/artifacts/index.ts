@@ -16,7 +16,8 @@ const keyOf = (id: string): string => `artifact:${id}`;
 function use(s: Sim, slot: 0 | 1 | 2): boolean {
   const id = s.w.profile.artifactSlots[slot], me = s.hero.actor(), act = s.reg.artifacts[id], key = keyOf(id), st = s.w.mod.artifacts;
   const no = (): boolean => { s.emit('denied', { what: 'artifact' }); return false; };
-  st.wait = -1;
+  // Чужое ожидание не сбиваем: оно от другой кнопки.
+  if (st.wait === slot) st.wait = -1;
   if (!id || !act || me.hp <= 0) return no();
   if (!s.ready(key)) {
     if (s.w.cooldowns[key].ready - s.w.time > HERO.buffer) return no();

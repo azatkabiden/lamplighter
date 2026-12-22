@@ -4,7 +4,7 @@ import type { PieceDef } from '../types.ts';
 import { CELL, tag } from './format.ts';
 import { flood, indexOf, slits, snap, snapAll, ways } from './raster.ts';
 import { EDGE } from './place.ts';
-import { blockOf, BODY, deadEnds, mouth, pieceRaster, REWARD_NEAR, REWARDS, road, survey, WIDE } from './survey.ts';
+import { blockOf, BODY, deadEnds, mouth, nooksOf, pieceRaster, REWARD_NEAR, REWARDS, road, survey, WIDE } from './survey.ts';
 
 export const KINDS = [
   'start', 'rest', 'foe', 'chest', 'note', 'rescue', 'boss', 'beacon', 'descent',
@@ -82,6 +82,11 @@ function validateLayout(p: PieceDef, layout: number, bad: (text: string) => void
   // Щели ищем между стенами: сундук посреди поляны проход не сужает, а дорогу мимо него уже проверили выше.
   const bare = pieceRaster(p, layout, [], true, () => 0), from = snap(bare, mouths[0].x, mouths[0].z, WIDE, 1.5);
   for (const s of slits(bare, WIDE, 0.45, flood(bare, WIDE, from < 0 ? [] : [from])).slice(0, 4)) bad(`щель у ${s.x},${s.z}: герой пройдёт, тяжёлый враг нет. Расширь до 3 м или закрой`);
+
+  // Сундук встаёт не всегда, поэтому каждый по одному и все вместе. На месте записки в Бездне тоже сундук.
+  const boxes = list.filter((s) => ['chest', 'note', 'rescue'].includes(s.kind)), holes = new Map<string, string>();
+  for (const set of [[], ...boxes.map((s) => [s]), boxes]) for (const h of nooksOf(p, layout, set)) if (!holes.has(at(h))) holes.set(at(h), set.length ? ` за ${set.map((s) => `${s.kind} ${at(s)}`).join(', ')}` : '');
+  for (const [h, by] of holes) bad(`карман у ${h}${by}: герой протиснется, а врагам не дойти. Закрой щель или оставь проход от 1,5 м`);
 
   const reach = (s: { x: number; z: number }, min: number, r: number): boolean => snap(shut, s.x, s.z, min, r, hero) >= 0;
   for (const s of list) {

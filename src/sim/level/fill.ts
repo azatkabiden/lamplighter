@@ -7,7 +7,7 @@ import { BUILD } from '../../data/worlds/norms.ts';
 import { edges, faceOnMap, groundOnMap, toMap, wallOnMap } from '../../data/worlds/place.ts';
 import { flood, indexOf, pointOf, snapAll, visible, ways } from '../../data/worlds/raster.ts';
 import type { Raster } from '../../data/worlds/raster.ts';
-import { bar, BODY, deadEnds, DOOR, pieceRaster, REWARD_NEAR, REWARDS, SEAM, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
+import { bar, BODY, deadEnds, DOOR, nooksOf, pieceRaster, REWARD_NEAR, REWARDS, SEAM, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
 import { placed, shuffle } from './frame.ts';
 import type { Node } from './frame.ts';
 import { plan } from './foes.ts';
@@ -76,6 +76,9 @@ const view = memo((n, taken): View => {
   return { r, legs, dead: all.size ? deadEnds(r, [...all]) : [] };
 });
 
+/** Остаётся ли за сундуками карман. */
+const hollow = memo((n, taken): boolean => nooksOf(n.pose.piece, n.layout, taken).length > 0);
+
 interface Prize { node: number; spot: PieceSpot; kind: string; must: boolean }
 /** Награды куска; must — та, что оправдывает тупик; plain — записок нет, на их местах сундуки. */
 function prizes(n: Node, node: number, plain: boolean): Prize[] {
@@ -125,9 +128,9 @@ function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; sec
     const spread = (i: number): Spots => (chests ?? []).filter((p) => p.node === i).map((p) => p.spot);
     const calm = chests && secrets && notes && detour(nodes, spread) >= BUILD.detour && nodes.every((it, i) => {
       const own = [...chests, ...secrets, ...notes].filter((p) => p.node === i);
-      const { legs, dead } = view(it, own.filter((p) => p.kind !== 'note' && p.kind !== 'secret').map((p) => p.spot));
-      // Сундук на месте записки не должен перегородить дорогу.
-      return legs.length === Math.max(1, it.ins.length) * goals(it).length && dead.every((e) => own.some((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR));
+      const boxes = own.filter((p) => p.kind !== 'note' && p.kind !== 'secret').map((p) => p.spot), { legs, dead } = view(it, boxes);
+      // Сундук не должен ни перегородить дорогу, ни оставить за собой щель, куда врагам не дойти.
+      return legs.length === Math.max(1, it.ins.length) * goals(it).length && dead.every((e) => own.some((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR)) && !hollow(it, boxes);
     });
     if (calm && !lure) return { chests, secrets, notes };
     for (const it of nodes) it.layout = int(rng, 0, it.pose.piece.layouts.length - 1);

@@ -93,9 +93,9 @@ export const forks = [
     walls: ['9,7 10,8 2.6'],
     spots: ['foe 13,5 14,18 23,4 23,20 31,5 32,19', 'foe 35,11 far'],
     layouts: [
-      ['foe 7,17 34,13', 'chest 22,12.5', 'note 20,20'],
-      ['foe 12,12 29,20', 'foe 24,3 far', 'chest 22,12.5', 'secret 37,14 tracks', 'track 31,18 34,16'],
-      ['foe 18,4 28,4', 'chest 22,12.5', 'note 5,18'],
+      ['foe 7,17 34,13', 'chest 21,12.5', 'note 20,20'],
+      ['foe 12,12 29,20', 'foe 24,3 far', 'chest 21,12.5', 'secret 37,14 tracks', 'track 31,18 34,16'],
+      ['foe 18,4 28,4', 'chest 21,12.5', 'note 5,18'],
     ],
   }),
 ];

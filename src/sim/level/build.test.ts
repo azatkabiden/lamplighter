@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hypot } from '../../core/math.ts';
 import { hashText } from '../../core/rng.ts';
-import type { GameMap, RunSpec } from '../../core/types.ts';
+import type { Sim } from '../../core/api.ts';
+import type { GameMap, RunSpec, Vec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { HERO } from '../../data/rules.ts';
 import { byId } from '../../data/units.ts';
+import { toMap } from '../../data/worlds/place.ts';
 import { sampleOf } from '../../data/worlds/sample/index.ts';
+import { drowned, raster } from '../../data/worlds/raster.ts';
+import { PATH, solidOf } from '../../data/worlds/survey.ts';
+import { makeGrid } from '../nav/grid.ts';
+import { passable } from '../nav/search.ts';
 import type { Bank } from './build.ts';
 import { build, floorWorld, GENERATOR, pools } from './build.ts';
 import { inspect } from './inspect.ts';
@@ -36,6 +42,36 @@ test('проверка замечает испорченную карту', () =
   assert.match(spoil((m) => { m.pieces[1].x = m.pieces[0].x; m.pieces[1].z = m.pieces[0].z; }), /перекрываются/);
 });
 
+test('за сундуком нет кармана, куда герой протиснется, а враги не дойдут', () => {
+  // Сундук в нише куска tongue: между ним и стеной щель, которую сетка путей не видит.
+  const pieces = structuredClone(bank.pieces), spoilt: Bank = { ...bank, pieces }, chests = Object.values(pieces).filter((p) => p.id.endsWith('.tongue')).flatMap((p) => p.layouts.slice(1).flatMap((l) => l.spots.filter((s) => s.kind === 'chest')));
+  for (const s of chests) s.x = 22;
+  // Других развилок нет: ниша попадает в каждую карту.
+  for (const p of Object.values(pieces)) if (p.role === 'fork' && !p.id.endsWith('.tongue')) delete pieces[p.id];
+  let spot: Vec | null = null;
+  for (let seed = 1; seed <= 12; seed++) {
+    const spec = run('1-3', seed), m = build(spec, spoilt), room = m.pieces.findIndex((p) => p.piece.endsWith('.tongue') && p.layout === 0);
+    assert.deepEqual(inspect(m, spec), [], `зерно ${seed}`);
+    const chest = m.spots.find((s) => s.kind === 'chest' && s.tags.includes(`room=${room}`));
+    if (!chest) continue;
+    // Тот же сундук на плохом месте: проверка готовой карты это видит.
+    spot = toMap(m.pieces[room], 22, 12.5);
+    Object.assign(chest, spot);
+    assert.match(inspect(m, spec).join('\n'), /карман у .*врагам не дойти/);
+  }
+  assert.ok(spot);
+});
+
+test('сетка карманов совпадает с сеткой путей nav', () => {
+  for (const [level, seed] of [['1-3', 1], ['2-1', 2], ['floor-7', 3]] as const) {
+    const m = build(run(level, seed), bank), solids = m.spots.filter((s) => solidOf(s) > 0).map((s) => ({ x: s.x, z: s.z, x2: s.x, z2: s.z, r: solidOf(s), low: false })), walls = [...m.walls, ...solids];
+    const real = makeGrid({ w: { walls: [], props: [], platforms: [], env: { water: 0 } } } as unknown as Sim, { ...m, walls }), own = raster(m.bounds, walls, []), wet = drowned(own, m.grounds);
+    assert.deepEqual([own.w, own.d], [real.cols, real.rows]);
+    // Самый край карты nav закрывает сам.
+    for (let k = 0; k < real.count; k++) if (k % own.w && (k + 1) % own.w && k >= own.w && k < real.count - own.w) assert.equal(own.clear[k] >= PATH && !wet[k], passable(real, k, HERO.radius, false), `${level}, клетка ${k}`);
+  }
+});
+
 test('одинаковое зерно даёт одинаковую карту, другое другую', () => {
   const text = (seed: number): string => JSON.stringify(build(run('2-2', seed), bank));
   assert.equal(text(5), text(5));
@@ -61,7 +97,7 @@ test('спокойная дорога длиннее опасной хотя б�
 test('та же версия генератора даёт те же карты', () => {
   const prints = [['1-1', 1], ['1-2', 2], ['2-1', 3], ['3-3', 62], ['4-2', 5], ['5-3', 6], ['floor-7', 7], ['floor-20', 8]].map(([level, seed]) => hashText(JSON.stringify(build(run(level as string, seed as number), bank))));
   // Отпечатки разошлись: карты в сохранениях больше не те. Подними GENERATOR и впиши новые.
-  assert.deepEqual([GENERATOR, ...prints], [3, 1513960781, 2631620611, 103455131, 3448490509, 2185515354, 3761327959, 4183200449, 351150570]);
+  assert.deepEqual([GENERATOR, ...prints], [4, 815095666, 2944181874, 1630295104, 2873302070, 460556679, 3900143674, 1871860792, 3194713913]);
 });
 
 test('соседние уровни делят не больше половины боевых кусков, место и арена свои', () => {

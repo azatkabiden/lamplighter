@@ -1,5 +1,6 @@
 import type { Ground, Vec, Wall } from '../../core/types.ts';
 import { cos, hypot, sin } from '../../core/math.ts';
+import { HERO } from '../rules.ts';
 
 /** Клетчатая карта проходимости: в каждой клетке расстояние до ближайшей преграды, но не больше FAR. */
 export interface Raster { x0: number; z0: number; w: number; d: number; clear: Float32Array }
@@ -13,6 +14,19 @@ export function gap(w: Wall, x: number, z: number): number {
 }
 
 const cellOf = (at: number, from: number, size: number): number => Math.max(0, Math.min(size - 1, Math.floor((at - from) / STEP)));
+
+/** Клетки глубины, пропасти и лавы. Прямоугольник, что позже в списке, лежит сверху. */
+export function drowned({ x0, z0, w, d }: Omit<Raster, 'clear'>, grounds: readonly Ground[], water = 0): Uint8Array {
+  const bad = new Uint8Array(w * d);
+  for (const g of grounds) {
+    const c = cos(g.face), n = sin(g.face), r = hypot(g.hw, g.hd), dry = g.kind !== 'deep' && g.kind !== 'pit' && g.kind !== 'lava' && water - g.level <= 1;
+    for (let j = cellOf(g.z - r, z0, d); j <= cellOf(g.z + r, z0, d); j++) for (let i = cellOf(g.x - r, x0, w); i <= cellOf(g.x + r, x0, w); i++) {
+      const dx = x0 + (i + 0.5) * STEP - g.x, dz = z0 + (j + 0.5) * STEP - g.z;
+      if (Math.abs(dx * c + dz * n) <= g.hw && Math.abs(dz * c - dx * n) <= g.hd) bad[j * w + i] = dry ? 0 : 1;
+    }
+  }
+  return bad;
+}
 
 /** base — готовая сетка той же рамки: преграды добавляются к ней. */
 export function raster(box: { x0: number; z0: number; x1: number; z1: number }, walls: readonly Wall[], grounds: readonly Ground[], water = 0, base?: Raster): Raster {
@@ -28,14 +42,7 @@ export function raster(box: { x0: number; z0: number; x1: number; z1: number }, 
   };
   for (const it of walls) stamp(it);
   if (grounds.some((g) => g.kind === 'deep' || g.kind === 'pit' || g.kind === 'lava' || g.level < water - 1)) {
-    const bad = new Uint8Array(w * d);
-    for (const g of grounds) {
-      const c = cos(g.face), n = sin(g.face), r = hypot(g.hw, g.hd), dry = g.kind !== 'deep' && g.kind !== 'pit' && g.kind !== 'lava' && water - g.level <= 1;
-      for (let j = cellOf(g.z - r, z0, d); j <= cellOf(g.z + r, z0, d); j++) for (let i = cellOf(g.x - r, x0, w); i <= cellOf(g.x + r, x0, w); i++) {
-        const dx = x0 + (i + 0.5) * STEP - g.x, dz = z0 + (j + 0.5) * STEP - g.z;
-        if (Math.abs(dx * c + dz * n) <= g.hw && Math.abs(dz * c - dx * n) <= g.hd) bad[j * w + i] = dry ? 0 : 1;
-      }
-    }
+    const bad = drowned({ x0, z0, w, d }, grounds, water);
     for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
       const k = j * w + i;
       if (!bad[k]) continue;
@@ -179,5 +186,53 @@ export function pockets(r: Raster, inside: (k: number) => boolean, outside: (k: 
     }
     out.push({ cells, mouths });
   }
+  return out;
+}
+
+/** Щель щупаем точками, FINE на сторону клетки, и кругом чуть меньше героя, чтобы не пропустить её между точками. */
+const FINE = 5, THIN = HERO.radius - 0.05;
+/**
+ * Карманы: герой туда протиснется, а сетка путей дороги не видит, и врагам не дойти. open — клетка проходима для путей, from — клетки дороги.
+ * Глухое место за стеной не карман. Одна точка на карман.
+ */
+export function nooks(r: Raster, open: (k: number) => boolean, from: readonly number[], walls: readonly Wall[], bad: Uint8Array): Vec[] {
+  const area = new Int8Array(r.w * r.d), out: Vec[] = [];
+  /** Как в поиске пути: только по четырём сторонам. */
+  const fill = (start: readonly number[], mark: number): number[] => {
+    const list = start.filter((k) => open(k) && !area[k]);
+    for (const k of list) area[k] = mark;
+    for (const k of list) for (const n of [k % r.w ? k - 1 : -1, (k + 1) % r.w ? k + 1 : -1, k - r.w, k + r.w]) if (n >= 0 && n < area.length && !area[n] && open(n)) { area[n] = mark; list.push(n); }
+    return list;
+  };
+  const cols = r.w * FINE, seen = new Uint8Array(r.w * r.d * FINE * FINE), close = new Map<number, Wall[]>();
+  /** Свободна ли для героя точка в клетке at. */
+  const free = (at: number, i: number, j: number): boolean => {
+    if (bad[at]) return false;
+    let list = close.get(at);
+    if (!list) { const p = pointOf(r, at); close.set(at, list = walls.filter((w) => gap(w, p.x, p.z) < THIN + STEP)); }
+    const x = r.x0 + ((i + 0.5) * STEP) / FINE, z = r.z0 + ((j + 0.5) * STEP) / FINE;
+    return list.every((w) => gap(w, x, z) >= THIN);
+  };
+  /** Есть ли из клеток cells ход к дороге через клетки, закрытые для путей. */
+  const leads = (cells: readonly number[]): boolean => {
+    const list: number[] = [];
+    let found = false;
+    const step = (i: number, j: number): void => {
+      if (i < 0 || j < 0 || i >= cols || j >= r.d * FINE || seen[j * cols + i]) return;
+      const at = Math.floor(j / FINE) * r.w + Math.floor(i / FINE);
+      if (area[at] === 2) return;
+      seen[j * cols + i] = 1;
+      if (!free(at, i, j)) return;
+      if (area[at] === 1) found = true; else list.push(j * cols + i);
+    };
+    for (const k of cells) {
+      const i = (k % r.w) * FINE, j = Math.floor(k / r.w) * FINE;
+      for (let n = 0; n < FINE; n++) { step(i - 1, j + n); step(i + FINE, j + n); step(i + n, j - 1); step(i + n, j + FINE); }
+    }
+    for (const c of list) { if (found) break; const i = c % cols, j = Math.floor(c / cols); step(i - 1, j); step(i + 1, j); step(i, j - 1); step(i, j + 1); }
+    return found;
+  };
+  fill(from, 1);
+  for (let k = 0; k < area.length; k++) if (!area[k] && open(k)) { seen.fill(0); if (leads(fill([k], 2))) out.push(pointOf(r, k)); }
   return out;
 }

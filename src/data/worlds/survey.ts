@@ -1,9 +1,10 @@
 import type { Vec, Wall } from '../../core/types.ts';
 import { hypot, PI, cos, sin } from '../../core/math.ts';
+import { HERO } from '../rules.ts';
 import type { PieceDef } from '../types.ts';
 import { tag } from './format.ts';
 import { edges, groundOnMap, wallOnMap } from './place.ts';
-import { flood, pockets, pointOf, raster, snap, snapAll, visible, ways } from './raster.ts';
+import { drowned, flood, indexOf, nooks, pockets, pointOf, raster, snap, snapAll, visible, ways } from './raster.ts';
 import type { Raster } from './raster.ts';
 
 /** Запас вокруг середины прохода: 3 м ширины, тяжёлый элитный проходит кругом. */
@@ -39,23 +40,29 @@ export interface Survey {
 }
 const HOME = { x: 0, z: 0, quarter: 0, mirror: false } as const;
 
-const closed = new WeakMap<PieceDef, Raster>();
-export function pieceRaster(p: PieceDef, layout: number, open: PieceDef['exits'], doors = true, radius: (s: Spot) => number = solidOf): Raster {
-  const at = { ...HOME, x: p.w / 2, z: p.d / 2, w: p.w, d: p.d }, list = p.layouts[layout].spots;
-  const box = { x0: 0, z0: 0, x1: p.w, z1: p.d }, walls: Wall[] = [];
-  // Стены и вода куска не меняются: у закрытого куска они считаются один раз.
-  let base = open.length ? undefined : closed.get(p);
-  if (!base) {
-    base = raster(box, [...p.walls, ...edges(p, open)].map((w) => wallOnMap(at, w)), p.grounds.map((g) => groundOnMap(at, g)));
-    if (!open.length) closed.set(p, base);
-  }
+/** Всё, что стоит на местах расстановки и не пускает. */
+function solids(list: readonly Spot[], doors: boolean, radius: (s: Spot) => number): Wall[] {
+  const walls: Wall[] = [];
   for (const s of list) {
     const r = radius(s);
     if (r) walls.push({ x: s.x, z: s.z, x2: s.x, z2: s.z, r, low: false });
     if (s.kind === 'block') walls.push(blockOf(s));
     if (s.kind === 'door' && doors) walls.push(bar(s, DOOR));
   }
-  return raster(box, walls, [], 0, base);
+  return walls;
+}
+
+const closed = new WeakMap<PieceDef, Raster>();
+export function pieceRaster(p: PieceDef, layout: number, open: PieceDef['exits'], doors = true, radius: (s: Spot) => number = solidOf): Raster {
+  const at = { ...HOME, x: p.w / 2, z: p.d / 2, w: p.w, d: p.d }, list = p.layouts[layout].spots;
+  const box = { x0: 0, z0: 0, x1: p.w, z1: p.d };
+  // Стены и вода куска не меняются: у закрытого куска они считаются один раз.
+  let base = open.length ? undefined : closed.get(p);
+  if (!base) {
+    base = raster(box, [...p.walls, ...edges(p, open)].map((w) => wallOnMap(at, w)), p.grounds.map((g) => groundOnMap(at, g)));
+    if (!open.length) closed.set(p, base);
+  }
+  return raster(box, solids(list, doors, radius), [], 0, base);
 }
 
 const INWARD = { n: [0, 1], e: [-1, 0], s: [0, -1], w: [1, 0] } as const;
@@ -72,6 +79,18 @@ export function survey(p: PieceDef, layout: number): Survey {
     return (exit) => { const m = mouths[exit]; if (done[exit]) return done[exit]; return (done[exit] = flood(shut, min, snapAll(shut, m.x, m.z, min, 1.5))); };
   };
   return (list[layout] = { shut, mouths, wide: from(WIDE), body: from(BODY), roads: new Map() });
+}
+
+/** Свободный радиус клетки, с которого src/sim/nav ведёт по ней путь героя. */
+export const PATH = HERO.radius + 0.02;
+/** Карманы куска, когда из сундуков стоят только taken. Тайник проверяется и закрытым, и открытым. */
+export function nooksOf(p: PieceDef, layout: number, taken: readonly Spot[]): Vec[] {
+  const at = { ...HOME, x: p.w / 2, z: p.d / 2, w: p.w, d: p.d }, list = p.layouts[layout].spots, own = [...p.walls, ...edges(p, [])].map((w) => wallOnMap(at, w));
+  const grounds = p.grounds.map((g) => groundOnMap(at, g)), radius = (s: Spot): number => (taken.includes(s) ? 0.5 : s.kind === 'chest' || s.kind === 'rescue' ? 0 : solidOf(s));
+  return (list.some((s) => s.kind === 'door') ? [true, false] : [true]).flatMap((doors) => {
+    const walls = [...own, ...solids(list, doors, radius)], r = raster({ x0: 0, z0: 0, x1: p.w, z1: p.d }, walls, []), bad = drowned(r, grounds);
+    return nooks(r, (k) => r.clear[k] >= PATH && !bad[k], p.exits.map((e) => { const m = mouth(e); return indexOf(r, m.x, m.z); }), walls, bad);
+  });
 }
 
 /** Дорога внутри куска между выходами. */

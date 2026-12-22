@@ -152,8 +152,12 @@ export const kitCss = `
 .notices{position:absolute;z-index:40;left:8rem;bottom:calc(var(--floor,12rem) + 1rem);display:grid;gap:var(--s2);justify-items:start;width:min(38rem,50vw - 15rem)}
 /* Без экрана боя (заставка) ни полки, ни находок: места больше. */
 .ui:not(:has(.hud)):not(:has(.screen)) .notices{left:var(--s3);bottom:var(--s3);width:min(60rem,100vw - 3.2rem)}
-/* Над открытым экраном: по верху, кнопки внизу и слева остаются на виду. */
+/* Над открытым экраном место выбирает makeNotices: туда, где не закрыты заголовки и кнопки. */
 .ui:has(.screen) .notices{width:min(44rem,100vw - 3.2rem);left:50%;top:var(--s3);bottom:auto;transform:translateX(-50%);justify-items:center}
+.ui:has(.screen) .notices[data-at*='-']{width:min(34rem,50vw - 2rem);left:auto;right:var(--s3);transform:none;justify-items:end}
+.ui:has(.screen) .notices[data-at*=left]{left:var(--s3);right:auto;justify-items:start}
+.ui:has(.screen) .notices[data-at^=low]{top:auto;bottom:var(--s3)}
+.ui:has(.screen) .notices[data-at$=slim]{width:min(26rem,50vw - 2rem)}
 .notice{position:relative;display:flex;align-items:center;gap:var(--s3);pointer-events:auto;border:solid transparent;border-width:1rem 1.4rem;border-image:var(--m-shelf) 24 42 fill/1rem 1.4rem;padding:.2rem .4rem;animation:ui-in .12s ease-out;text-shadow:0 .1rem .2rem var(--night)}
 .notice .words b{display:block;color:var(--brass-light)}
 .notice.error .words b{color:var(--bad)}

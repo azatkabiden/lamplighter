@@ -10,9 +10,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...k
   return node;
 }
 /** Рисунок из строки SVG: свои рисунки, чужого текста здесь не бывает. */
-export function svg(markup: string, cls = ''): HTMLElement {
+export function svg(markup: string | undefined, cls = ''): HTMLElement {
   const box = el('span', cls);
-  box.innerHTML = markup;
+  box.innerHTML = markup ?? '';
   box.setAttribute('aria-hidden', 'true');
   return box;
 }

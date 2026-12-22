@@ -33,6 +33,8 @@ export function makeBoss() {
 
   return {
     root,
+    /** Другой мир: тот же номер может достаться другому. */
+    reset(): void { key = ''; },
     /** Плотная при появлении, смене фазы и пока держится щит. */
     update(s: Sim, dt: number): void {
       const f = s.w.mod.boss, a = f?.id ? s.actor(f.id) : null, on = !!a && !a.dead && a.hp > 0;

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cell, glue } from './dom.ts';
+import type { IconName } from './icons.ts';
+import type { button, Notice } from './parts.ts';
 import { step } from './focus.ts';
 import type { Box } from './focus.ts';
 import { clock, count, num, percent, plural, short, shortKey, signed, WORDS } from './format.ts';
@@ -101,4 +103,14 @@ test('масштаб: растёт с окном и держится в свои
   assert.ok(unit(1728, 1117) > 11 && unit(2560, 1440) > unit(1728, 1117));
   assert.equal(unit(1280, 720, 9), 14);
   assert.equal(unit(1280, 720, 0.1), 8);
+});
+
+test('опечатку в имени значка ловит проверка типов', () => {
+  type Icon<I extends string> = Parameters<typeof button<I>>[0]['icon'];
+  const good: [Icon<'lamp'>, Notice['icon'], IconName] = ['lamp', 'warn', 'hunter'];
+  // @ts-expect-error такого значка нет
+  const bad: [Icon<'nope'>] = ['nope'];
+  // @ts-expect-error такого значка нет
+  const note: Notice['icon'] = 'nope';
+  assert.deepEqual([good.length, bad.length, note], [3, 1, 'nope']);
 });

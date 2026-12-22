@@ -4,6 +4,8 @@ import { FOCUSABLE, focusables, walk } from './focus.ts';
 /** Имена из src/audio/sfx: сборка играет их сама. */
 export type UiSound = 'ui.focus' | 'ui.accept' | 'ui.back' | 'ui.error';
 export type MenuKey = 'bag' | 'map' | 'pause';
+/** Событие корня: экран открылся или закрылся. Сообщения ищут себе место заново. */
+export const SCREENS = 'ui-screens';
 
 export interface Screen {
   id: string;
@@ -76,6 +78,7 @@ export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
       live();
       aim(screen.first?.() ?? focusables(screen.root)[0]);
       if (stack.length === 1) o.onChange?.(true);
+      host.dispatchEvent(new Event(SCREENS));
     },
     /** Без id закрывает верхний. */
     close(id?: string): void {
@@ -91,6 +94,7 @@ export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
       gone.screen.onClose?.();
       if (i === stack.length) { if (gone.back?.isConnected) aim(gone.back); mend(); }
       if (!stack.length) { (document.activeElement as HTMLElement | null)?.blur(); o.onChange?.(false); }
+      host.dispatchEvent(new Event(SCREENS));
     },
     closeAll(): void { while (stack.length) screens.close(); },
     /**

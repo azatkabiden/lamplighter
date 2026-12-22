@@ -12,7 +12,7 @@ export const draw = (...parts: Part[]): string => `<svg viewBox="0 0 48 48" fill
 /** Круг для draw. */
 export const ball = (x: number, y: number, r: number): string => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
 
-export const icons: Record<string, string> = {
+const drawn = {
   // Ближнее
   sword: draw(['l', 'M39 5l4 1-1 6-20 21-6-6z'], ['m', 'M43 6l-1 6-20 21-3-3z'], ['g', 'M11 24l4-2 11 11-2 4-4-1-9-9z'], ['w', 'M13 31l4 4-7 8-5-5z']),
   daggers: draw(['l', 'M42 5l-3 12-13 13-5-5L34 9z'], ['g', 'M18 24l9 9-3 3-9-9z'], ['w', 'M15 31l4 4-6 7-5-5z'], ['l', 'M6 5l3 12 9 9 4-6L14 9z'], ['g', 'M29 30l4-4 3 3-4 4z'], ['w', 'M33 33l3-3 6 7-4 5z']),
@@ -91,7 +91,11 @@ export const icons: Record<string, string> = {
   burrow: draw(['w', 'M3 38c4-20 14-26 21-26s17 6 21 26z'], ['k', 'M12 38c0-18 24-18 24 0z'], ['c', 'M18 30h4v3h-4zM26 30h4v3h-4z'], ['p', 'M4 38h40v5H4z']),
   'glow-jar': draw(['w', 'M15 4h18v7H15z'], ['b', 'M13 11h22c6 6 6 27 0 33H13c-6-6-6-27 0-33z'], ['f', ball(20, 22, 4)], ['f', ball(29, 29, 5)], ['f', ball(18, 36, 3)]),
 };
-for (const [id, like] of Object.entries({ chain: 'shell', hunter: 'jacket', herbalist: 'cloak', miner: 'jacket', mantle: 'cloak' })) icons[id] = icons[like];
+const same = { chain: drawn.shell, hunter: drawn.jacket, herbalist: drawn.cloak, miner: drawn.jacket, mantle: drawn.cloak };
+/** Имя знака из набора: опечатку в кнопке и сообщении ловит проверка типов. */
+export type IconName = keyof typeof drawn | keyof typeof same;
+/** По id вещи или предмета рисунка может не быть: svg() тогда оставит место пустым. */
+export const icons: Record<string, string> = { ...drawn, ...same };
 
 /** Вид картинки: вещь по семейству или легенде, остальное по id. */
 export type PictureKind = 'item' | 'artifact' | 'lens' | 'potion' | 'foe' | 'person' | 'decor';

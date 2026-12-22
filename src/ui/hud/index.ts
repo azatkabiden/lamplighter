@@ -46,7 +46,14 @@ export function makeHud(root: HTMLElement, kit: Kit) {
 
   return {
     root: hud,
-    world(next: Sim): void { s = next; tick = -1; shown = null; news.clear(); bar.wake(); map.wake(); kit.screens.close('results'); kit.screens.close('pause'); resize(); },
+    /** Новый мир: от прежнего не остаётся ничего своего, ни чисел, ни экранов, ни сообщений. */
+    world(next: Sim): void {
+      s = next; tick = walk = -1; still = 0; shown = null; walkText = '';
+      news.clear(); marks.reset(); boss.reset(); bar.wake(); map.wake();
+      for (const id of ['leave', 'pause', 'results']) kit.screens.close(id);
+      for (const id of ['quit', 'home', 'refused', 'scrap']) kit.notices.drop(id);
+      resize();
+    },
     event(e: GameEvent): void {
       if (!s) return;
       if (e.type === 'windup') marks.windup(s, e);

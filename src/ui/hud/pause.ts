@@ -34,7 +34,7 @@ export function openPause(s: Sim, { host, screens, notices }: Kit): void {
   const go = away && button({
     label: away.label, note: away.note, icon: 'rest',
     onPress: () => void (async () => {
-      if (away.ask && !(await confirm(screens, { title: `${away.label}?`, text: away.ask, yes: away.label }))) return;
+      if (away.ask && !(await confirm(screens, { id: 'leave', title: `${away.label}?`, text: away.ask, yes: away.label }))) return;
       screens.close('pause');
       host.send({ type: 'goHome' });
     })(),

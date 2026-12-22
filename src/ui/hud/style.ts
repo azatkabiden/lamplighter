@@ -1,3 +1,6 @@
+/** Итоги выше окна, когда масштаб больше 110%: щит ужимается ровно до вида при 110%, мельче обычного не бывает. Ступени по 1 rem. */
+const SNUG = Array.from({ length: 14 }, (_, i) => 65 - i).map((h) => { const z = (h / 65.5).toFixed(3); return `@container (max-height:${h}rem){.panel.results{zoom:${z};max-width:calc((100vw - 3rem)/${z});max-height:calc((100vh - 3rem)/${z})}}`; }).join('\n');
+
 export const hudCss = `
 .hud,.marks{position:absolute;inset:0}
 .hud{z-index:1}
@@ -194,7 +197,8 @@ export const hudCss = `
 .acts{grid-column:3;display:flex;gap:.8rem;justify-content:flex-end}
 .screen{container-type:size}
 /* Крупный масштаб в маленьком окне: предупреждение своей строкой, панель плотнее. */
-@container (max-height:60rem){.panel.results{zoom:.8;max-width:calc((100vw - 3rem)/.8);max-height:calc((100vh - 3rem)/.8)}.panel.results .wagon{grid-column:1/-1!important}.panel.results .foot{gap:1rem;padding-top:1rem}.panel.results .head{padding:0 0 .6rem}}
+${SNUG}
+@container (max-height:60rem){.panel.results .wagon{grid-column:1/-1!important}.panel.results .foot{gap:1rem;padding-top:1rem}.panel.results .head{padding:0 0 .6rem}}
 .wagon{display:flex;align-items:center;gap:1rem;padding:.6rem 1.2rem!important;border-radius:.8rem;background:#130c1199}
 .fresh-news{grid-column:1/3;grid-row:2}
 .fresh-news .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(28rem,1fr));gap:.8rem 1.6rem}
@@ -212,7 +216,9 @@ export const hudCss = `
 @keyframes hud-lost{from{filter:brightness(4)}}
 @keyframes hud-from-left{from{opacity:0;transform:translateX(-2rem)}}
 @keyframes hud-from-top{from{opacity:0;transform:translateY(-1.4rem)}}
-.calm .find,.calm .herald,.calm .fallen,.calm .fallen .lamp,.calm .edge.foe>span,.calm .bar.low .pipe,.calm .flash.full.awake::before,.calm [data-play^=deny]{animation:none}
+.calm .find,.calm .herald,.calm .fallen,.calm .fallen .lamp,.calm .edge.foe>span,.calm .bar.low .pipe,.calm .flash.full.awake::before{animation:none}
 .calm .pulse.on{animation:none;opacity:.7}
-.calm [data-play^=deny]{filter:brightness(1.5)}
+/* Без движения отказ виден вспышкой: гаснет сама, вторая загорается заново. */
+.calm [data-play^=deny]{animation:deny-lit-a .5s}.calm [data-play=deny-b]{animation-name:deny-lit-b}
+@keyframes deny-lit-a{0%,60%{filter:brightness(1.7)}}@keyframes deny-lit-b{0%,60%{filter:brightness(1.7)}}
 `;

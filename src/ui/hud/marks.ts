@@ -78,6 +78,8 @@ export function makeMarks(host: HudHost) {
   return {
     root,
     resize(w: number, h: number, unit: number, z: Readonly<Zones>): void { wide = w; tall = h; rem = unit; zones = z; },
+    /** Другой мир: номера врагов и маяка в нём чужие. */
+    reset(): void { goalId = 0; refill = -1; since = 0; for (const f of foes) f.actor = f.until = 0; },
     windup(s: Sim, e: EventMap['windup']): void {
       const f = foes.find((o) => o.actor === e.actor) ?? foes.reduce((a, b) => (b.until < a.until ? b : a));
       f.actor = e.actor;

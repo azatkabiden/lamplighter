@@ -4,6 +4,9 @@ import { focusables } from './focus.ts';
 import { num, plural, short, shortKey } from './format.ts';
 import type { Forms } from './format.ts';
 import { icons } from './icons.ts';
+import type { IconName } from './icons.ts';
+import { LOOK } from './mount.ts';
+import { SCREENS } from './screens.ts';
 import type { Screens } from './screens.ts';
 
 /** Подпись клавиши. Функция живая: () => host.key('KeyE') перечитает relabel(), строка останется какой была. */
@@ -22,8 +25,10 @@ export function keycap(label: KeyLabel = ''): { root: HTMLElement; set(label: Ke
   return { root, set(v) { from = v; read(); } };
 }
 
-export interface ButtonOptions {
-  label: string; icon?: string; kind?: 'plain' | 'main' | 'quiet';
+/** Имя, написанное в коде, сверяется с набором. Строку, пришедшую переменной, проверить нельзя: без рисунка кнопка останется без значка. */
+type Known<I extends string> = I & (string extends I ? string : IconName);
+export interface ButtonOptions<I extends string = IconName> {
+  label: string; icon?: Known<I>; kind?: 'plain' | 'main' | 'quiet';
   /** Подпись клавиши справа. */
   key?: KeyLabel;
   /** Вторая строка мельче: последствия. */
@@ -35,10 +40,10 @@ export interface ButtonOptions {
 }
 /** Кнопка из DOM и set: что назвали, то и сменится. note: '' убирает вторую строку. */
 export type Button = HTMLButtonElement & { set(o: { label?: string; note?: string; key?: KeyLabel; disabled?: boolean }): void };
-export function button(o: ButtonOptions): Button {
+export function button<I extends string = IconName>(o: ButtonOptions<I>): Button {
   let key = o.key ? keycap(o.key) : null;
   const label = el('span', 'label'), now = { label: o.label, note: o.note ?? '' };
-  const node = el('button', `button ${o.kind ?? 'plain'}`, o.icon && svg(icons[o.icon], 'glyph'), label, key?.root) as Button;
+  const node = el('button', `button ${o.kind ?? 'plain'}`, o.icon && icons[o.icon] && svg(icons[o.icon], 'glyph'), label, key?.root) as Button;
   const write = cell((_: string) => label.replaceChildren(now.label, ...(now.note ? [el('small', '', now.note)] : [])));
   node.set = (v) => {
     if (v.label !== undefined) now.label = v.label;
@@ -249,8 +254,8 @@ export function panel(o: { title: string; note?: string; body: Child[]; foot?: C
 }
 let asked = 0;
 /** Вопрос перед опасным делом. text называет последствия, выбор стоит на отказе. Вопрос поверх вопроса ждёт свой ответ. */
-export function confirm(screens: Screens, o: { title: string; text: string; yes: string; no?: string; hold?: number }): Promise<boolean> {
-  const id = `confirm-${++asked}`;
+export function confirm(screens: Screens, o: { title: string; text: string; yes: string; no?: string; hold?: number; /** Чтобы закрыть вопрос снаружи: это отказ. */ id?: string }): Promise<boolean> {
+  const id = o.id ?? `confirm-${++asked}`;
   return new Promise((done) => {
     let answer = false;
     const end = (v: boolean): void => { answer = v; screens.sound(v ? 'ui.accept' : 'ui.back'); screens.close(id); };
@@ -261,13 +266,40 @@ export function confirm(screens: Screens, o: { title: string; text: string; yes:
   });
 }
 
-export interface Notice { id: string; text: string; title?: string; icon?: string; kind?: 'plain' | 'error'; /** Секунд; 0: висит, пока не уберут. */ time?: number; action?: { label: string; onPress(): void; /** event.code: нажатие делает то же, что кнопка, если экран сверху не взял клавишу себе. */ code?: string; /** Подпись этой клавиши: () => host.key('KeyZ'). */ key?: KeyLabel }; /** Время вышло само. */ onEnd?(): void }
+export interface Notice { id: string; text: string; title?: string; icon?: IconName; kind?: 'plain' | 'error'; /** Секунд; 0: висит, пока не уберут. */ time?: number; action?: { label: string; onPress(): void; /** event.code: нажатие делает то же, что кнопка, если экран сверху не взял клавишу себе. */ code?: string; /** Подпись этой клавиши: () => host.key('KeyZ'). */ key?: KeyLabel }; /** Время вышло само. */ onEnd?(): void }
+/** Места сообщений над открытым экраном, первые лучше. */
+const SPOTS = ['top', 'low-right', 'low-left', 'top-right', 'top-left', 'low', 'low-right slim', 'low-left slim', 'top-right slim', 'top-left slim'];
 /** Сообщения поверх всего: отмена разбора, сбой записи. Повтор с тем же id обновляет старое. С клавиатуры дело сообщения делает его клавиша: action.code. */
 export function makeNotices(host: HTMLElement) {
   const root = el('div', 'notices'), live = new Map<string, { node: HTMLElement; timer: number; n: Notice }>(), off = new AbortController();
   root.setAttribute('role', 'status');
   host.append(root);
-  const drop = (id: string): void => { const it = live.get(id); if (!it) return; clearTimeout(it.timer); it.node.remove(); live.delete(id); };
+  const drop = (id: string): void => { const it = live.get(id); if (!it) return; clearTimeout(it.timer); it.node.remove(); live.delete(id); place(); };
+  const words = document.createRange();
+  /** Над экраном: туда, где не закрыты заголовки и кнопки. Стоит на месте, пока там чисто. */
+  const place = (): void => {
+    const box = [...host.querySelectorAll('.screen:not(.leaving)')].pop();
+    if (!box || !live.size) { delete root.dataset.at; return; }
+    const busy = [...box.querySelectorAll('h2,h3,button,input,p')].map((n) => {
+      // Заголовок во всю ширину щита, а слов в нём на треть: меряем слова.
+      words.selectNodeContents(n);
+      const r = (n.matches('button,input') ? n : words).getBoundingClientRect(), view = n.closest('.list')?.getBoundingClientRect(), body = n.closest('.body')?.getBoundingClientRect();
+      const top = Math.max(r.top, view?.top ?? 0, body?.top ?? 0), bottom = Math.min(r.bottom, view?.bottom ?? innerHeight, body?.bottom ?? innerHeight);
+      // Обычный текст закрыть можно, если иначе никак.
+      return { r: new DOMRect(r.left, top, r.width, Math.max(0, bottom - top)), k: n.matches('p:not(.head p)') ? 0.1 : 1 };
+    });
+    let best = Infinity, at = '';
+    for (const spot of root.dataset.at ? [root.dataset.at, ...SPOTS] : SPOTS) {
+      root.dataset.at = spot;
+      const r = root.getBoundingClientRect(), cost = busy.reduce((v, b) => v + b.k * cover(b.r, r.left, r.top, r.width, r.height), 0);
+      if (cost < best - 1) { best = cost; at = spot; }
+    }
+    root.dataset.at = at;
+  };
+  let settle = 0;
+  // Щит въезжает десятую секунды: после этого меряем ещё раз.
+  const again = (): void => { place(); clearTimeout(settle); settle = window.setTimeout(place, 130); };
+  for (const type of [LOOK, SCREENS]) host.addEventListener(type, again, { signal: off.signal });
   const act = (n: Notice): void => { drop(n.id); n.action!.onPress(); };
   // На window: экран на document успевает первым.
   addEventListener('keydown', (e) => {
@@ -286,8 +318,9 @@ export function makeNotices(host: HTMLElement) {
       if (time && n.action) { const i = el('i', 'left'); i.style.animationDuration = `${time}s`; node.append(i); }
       if (old) { clearTimeout(old.timer); old.node.replaceWith(node); } else root.append(node);
       live.set(n.id, { node, n, timer: time ? window.setTimeout(() => { drop(n.id); n.onEnd?.(); }, time * 1000) : 0 });
+      again();
     },
     drop,
-    dispose(): void { off.abort(); for (const id of [...live.keys()]) drop(id); root.remove(); },
+    dispose(): void { off.abort(); clearTimeout(settle); for (const id of [...live.keys()]) drop(id); root.remove(); },
   };
 }

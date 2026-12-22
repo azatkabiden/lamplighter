@@ -12,7 +12,7 @@ export const legends: Content = {
     // Коновязь: третий удар прибивает врага к земле, соседи получают 30% его урона.
     'legend.hitch': {
       dealt(s, me, _perk, hit, target) {
-        if (hit.blow.kind !== 'melee' || !hit.blow.last || hit.blow.secondary) return;
+        if (hit.blow.kind !== 'melee' || !hit.blow.last || hit.secondary) return;
         s.combat.status(target, pinned, me.id, 0);
         for (const a of [...s.near(target.x, target.z, pin.radius)]) {
           if (a.id !== target.id) s.combat.hit(a, share, { source: me.id, team: me.team, x: target.x, z: target.z, swing: hit.swing, mul: hit.amount * pin.share });
@@ -26,7 +26,7 @@ export const legends: Content = {
         if (!s.ready(key)) return;
         s.cooldown(key, door.cooldown);
         me.hp = 1;
-        me.safeUntil = s.w.time + door.safe;
+        me.wardUntil = s.w.time + door.safe;
       },
     },
     // Созвездие лиса: третий артефакт за 10 с перезаряжается сразу, раз в 20 с.

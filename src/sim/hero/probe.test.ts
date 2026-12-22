@@ -15,7 +15,7 @@ export const probe: Content = {
     },
     'try.kill'(s, t) { s.combat.kill(s.actor(t.target)!, s.w.hero.id, 'try'); },
   },
-  props: { lever: { hold: 0.5, use(_s, p) { p.uses++; } }, button: { use(_s, p) { p.uses++; } } },
+  props: { 'test-lever': { hold: 0.5, use(_s, p) { p.uses++; } }, button: { use(_s, p) { p.uses++; } } },
   bosses: { 'try.boss': { phases: [0.5], think() {} } },
 };
 export const options = { extra: [probe] };

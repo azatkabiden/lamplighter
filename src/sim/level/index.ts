@@ -1,40 +1,20 @@
 import type { LevelApi, Module, Sim } from '../../core/api.ts';
-import { cos, hypot, sin, TAU } from '../../core/math.ts';
-import { makeRng, range } from '../../core/rng.ts';
-import type { GameMap, Prop, RunSpec, Wall } from '../../core/types.ts';
+import { hypot } from '../../core/math.ts';
+import type { Prop } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
+import { LEVEL } from '../../data/rules.ts';
+import { build } from './build.ts';
+import { furnish, props } from './furnish.ts';
+import { arenaWaves, blankRoom, resetBoss, stepRooms } from './rooms.ts';
+import type { RoomState } from './rooms.ts';
 
-export const GENERATOR = 1;
+export { GENERATOR } from './build.ts';
 
 declare module '../../core/types.ts' {
-  interface ModuleState { level: { wave: number } }
-}
-
-/** Пробная арена 40 × 30: стены по краю, несколько камней по зерну, вход, фонарь-привал, сундук. */
-function build(spec: RunSpec): GameMap {
-  const rng = makeRng(spec.seed, 'map');
-  const walls: Wall[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU + range(rng, 0, 0.5), d = range(rng, 7, 11), x = cos(a) * d, z = sin(a) * d * 0.7;
-    walls.push({ x, z, x2: x + range(rng, -2, 2), z2: z + range(rng, -2, 2), r: 0.6, low: false });
+  interface ModuleState {
+    /** seen — номера открытых кусков map.pieces для карты; rooms — бои по тем же номерам. */
+    level: { wave: number; seen: number[]; rooms: RoomState[] };
   }
-  const spot = (id: string, kind: string, x: number, z: number) => ({ id, kind, x, z, face: 0, tags: [] });
-  return {
-    version: GENERATOR, world: spec.kind === 'camp' ? 'camp' : 'forest', bounds: { x0: -20, z0: -15, x1: 20, z1: 15 }, walls, grounds: [],
-    spots: [spot('start', 'start', 0, 0), spot('rest-1', 'rest', -16, 0), spot('chest-1', 'chest', 16, 0)],
-    pieces: [{ piece: 'arena', x: 0, z: 0, quarter: 0, mirror: false, w: 40, d: 30, layout: 0, role: 'fight' }],
-  };
-}
-
-/** Проба: шесть врагов, потом новая волна. */
-function waves(s: Sim): void {
-  if (s.w.run.kind !== 'campaign' || s.w.run.over || s.boss.active() || s.ai.alive(1) > 0) return;
-  const n = ++s.w.mod.level.wave;
-  for (let i = 0; i < 6; i++) {
-    const a = s.rnd('level') * TAU, at = s.nav.nearest(cos(a) * 14, sin(a) * 11, 0.6);
-    s.ai.spawn(i % 3 === 2 ? 'plevun' : 'shoroh', at.x, at.z, { group: 1, elite: n % 4 === 0 && i === 0 ? s.elite.roll(1, 'elite') : undefined });
-  }
-  s.emit('wave', { room: 'arena', wave: n, state: 'start' });
 }
 
 function step(s: Sim, dt: number): void {
@@ -45,7 +25,7 @@ function step(s: Sim, dt: number): void {
     s.w.navVersion++;
     if (env.water === env.waterTarget) s.emit('water', { level: env.water });
   }
-  env.warm = env.warm < env.warmTarget ? Math.min(env.warmTarget, env.warm + dt / 4) : env.warm;
+  env.warm = env.warm < env.warmTarget ? Math.min(env.warmTarget, env.warm + dt / LEVEL.warmTime) : env.warm;
   for (const p of s.w.props) {
     if (p.dead) continue;
     const b = s.reg.props[p.def];
@@ -67,12 +47,12 @@ function step(s: Sim, dt: number): void {
     s.emit('platform', { platform: p.id, moving: p.moving });
   }
   for (const w of s.w.walls) if (!w.dead && w.until <= time) s.level.dropWall(w.id);
-  s.reg.levels[s.w.run.level]?.step?.(s, dt);
-  waves(s);
+  for (const b of mechanics(s)) b.step?.(s, dt);
+  if (s.map.pieces[0].role === 'test') arenaWaves(s); else stepRooms(s);
 }
 
 const api = (s: Sim): LevelApi => ({
-  build,
+  build: (spec) => build(spec),
   spot: (kind) => s.map.spots.filter((p) => p.kind === kind || p.id === kind),
   prop(def, x, z, o = {}) {
     const p: Prop = { id: s.newId(), def, x, z, face: 0, px: x, pz: z, vx: 0, vz: 0, r: 0.5, state: 'idle', since: s.w.time, until: FOREVER, hp: 0, uses: 0, light: 0, solid: false, spot: '', dead: false, data: {}, ...o };
@@ -112,31 +92,25 @@ const api = (s: Sim): LevelApi => ({
     s.w.zones.some((k) => !k.dead && k.light && hypot(k.x - x, k.z - z) <= k.shape.r),
 });
 
-/** Заглушка T17: одна арена и волны врагов. */
+/** Механика мира и уникальное место уровня. */
+const mechanics = (s: Sim) => [...new Set([s.map.world as string, s.w.run.level])].map((id) => s.reg.levels[id]).filter((b) => !!b);
+
 export const level: Module<'level'> = {
   name: 'level', api,
   start(s) {
-    s.w.mod.level = { wave: 0 };
-    for (const p of s.level.spot('rest')) s.level.prop('rest', p.x, p.z, { spot: p.id, light: 5 });
-    for (const p of s.level.spot('chest')) s.level.prop('chest', p.x, p.z, { spot: p.id });
+    s.w.mod.level = { wave: 0, seen: [], rooms: s.map.pieces.map(blankRoom) };
+    furnish(s);
   },
+  resume: resetBoss,
   steps: {
     world(s, dt) {
-      if (s.w.tick === 1) s.reg.levels[s.w.run.level]?.start?.(s);
+      // На первом шаге, а не в start: герой и остальные модули уже готовы.
+      if (s.w.tick === 1) for (const b of mechanics(s)) b.start?.(s);
       step(s, dt);
     },
   },
-  content: {
-    props: {
-      rest: { usable: (_s, p) => p.uses === 0, use(s, p) { p.uses = 1; s.hero.rest(p); s.level.setProp(p, 'used'); } },
-      chest: {
-        usable: (_s, p) => p.state === 'idle',
-        use(s, p) {
-          s.level.setProp(p, 'open');
-          s.w.run.opened.push(p.spot);
-          s.loot.drop('item', p.x, p.z, { item: s.loot.rollItem(s.w.run.power, 'plain') });
-        },
-      },
-    },
+  on: {
+    beacon(s) { for (const p of s.w.props) if (p.def === 'beacon') { p.light = 20; s.level.setProp(p, 'lit'); } },
   },
+  content: { props },
 };

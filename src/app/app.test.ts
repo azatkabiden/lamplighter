@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { HostError, macHost, memoryHost, serveHost, toHostError } from './host.ts';
@@ -62,12 +62,14 @@ test('host оболочки Mac: сообщения по договору, ош�
   assert.equal(got, 'before-quit');
 });
 
-test('host через serve.py', async (t) => {
+const serve = join(import.meta.dirname, '../../shell/serve.py');
+// Папки shell может ещё не быть, сам сервер проверяет T21.
+test('host через serve.py', { skip: !existsSync(serve) }, async (t) => {
   const dir = join(import.meta.dirname, '../../.cache/host-test');
   mkdirSync(dir, { recursive: true });
   const saves = mkdtempSync(join(dir, 's-'));
   writeFileSync(join(saves, 'index.html'), '');
-  const server = spawn('python3', [join(import.meta.dirname, '../../shell/serve.py'), '--dist', saves], { env: { ...process.env, FONAR_SAVES: join(saves, 'saves') }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const server = spawn('python3', [serve, '--dist', saves], { env: { ...process.env, FONAR_SAVES: join(saves, 'saves') }, stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => { server.kill(); rmSync(saves, { recursive: true, force: true }); });
   const url = await new Promise<string>((ok, no) => {
     server.stdout.once('data', (d: Buffer) => ok(d.toString().trim().replace(/\/$/, '')));

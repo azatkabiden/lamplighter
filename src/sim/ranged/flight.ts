@@ -1,0 +1,300 @@
+import type { Sim } from '../../core/api.ts';
+import type { EventMap } from '../../core/events.ts';
+import { shape } from '../../core/make.ts';
+import { hypot } from '../../core/math.ts';
+import type { Actor, Prop, Shot } from '../../core/types.ts';
+import { data } from '../../data/index.ts';
+
+type Why = EventMap['shotEnd']['why'];
+
+/**
+ * Необязательные поля shot.data, которые понимает полёт:
+ * back: долетев, возвращается к хозяину; wait: столько секунд висит перед возвратом; speed: скорость возврата (ставит fire);
+ * part: доля полного запаса, которую вернёт ловля; full: полный урон выстрела в долях base, если это не 1 (диск туда и обратно: 2);
+ * area: радиус взрыва при падении; radius: на сколько отскакивает к соседу;
+ * share: доля урона после отскока, такой отскок вторичный; clean: сколько первых отскоков идут без потери.
+ */
+const RADIUS = data.ranged.disc.numbers.radius;
+/** Самый быстрый рывок за шаг, м: насколько цель могла уйти от пути снаряда. */
+const REACH = 1;
+const EPS = 1e-6;
+
+// ───────────── Встречи на отрезке
+
+/**
+ * Доля шага, на которой круги радиусов в сумме R сойдутся, −1: мимо. (x, z) место снаряда относительно цели, (dx, dz) их сближение за шаг.
+ * Начал внутри круга и улетает: мимо, если не из самого тела (body).
+ */
+export function meet(x: number, z: number, dx: number, dz: number, R: number, body: number): number {
+  const dd = x * x + z * z, c = dd - R * R, b = x * dx + z * dz;
+  if (c <= 0) return b < 0 || dd < body * body ? 0 : -1;
+  if (b >= 0) return -1;
+  const a = dx * dx + dz * dz, disc = b * b - a * c;
+  if (disc < 0) return -1;
+  const t = (-b - Math.sqrt(disc)) / a;
+  return t <= 1 ? t : -1;
+}
+
+interface Contact { t: number; a: Actor | null; p: Prop | null }
+// Черновики одного вызова, между шагами в них ничего нет.
+const contacts: Contact[] = [], around: Actor[] = [], solid: Prop[] = [], within: Actor[] = [];
+let count = 0;
+
+function note(t: number, a: Actor | null, p: Prop | null): void {
+  const c = (contacts[count] ??= { t: 0, a: null, p: null });
+  c.t = t; c.a = a; c.p = p;
+  // Раньше встреченный идёт раньше, их почти всегда не больше двух.
+  let i = count++;
+  for (; i > 0 && contacts[i - 1].t > t; i--) contacts[i] = contacts[i - 1];
+  contacts[i] = c;
+}
+
+/** Предметы, которых касаются снаряды. Один раз на шаг. */
+function gather(s: Sim): void {
+  solid.length = 0;
+  for (const p of s.w.props) if (!p.dead && (p.solid || s.reg.props[p.def]?.hit)) solid.push(p);
+}
+
+/** Кого снаряд встретит на пути (dx, dz), не дальше доли limit. Цели тоже двигались этот шаг, доля их пути part. */
+function scan(s: Sim, shot: Shot, dx: number, dz: number, limit: number, part: number): void {
+  count = 0;
+  const { x, z, r } = shot, mx = x + dx / 2, mz = z + dz / 2;
+  for (const a of s.near(mx, mz, hypot(dx, dz) / 2 + r + REACH, around)) {
+    if (!s.combat.canHit(shot.team, a, shot.blow) || shot.hits.includes(a.id)) continue;
+    const ax = (a.x - a.px) * part, az = (a.z - a.pz) * part;
+    const t = meet(x - (a.x - ax), z - (a.z - az), dx - ax, dz - az, a.r + r, a.r);
+    if (t >= 0 && t <= limit) note(t, a, null);
+  }
+  for (const p of solid) {
+    if (p.dead || shot.hits.includes(p.id)) continue;
+    const ax = (p.x - p.px) * part, az = (p.z - p.pz) * part;
+    const t = meet(x - (p.x - ax), z - (p.z - az), dx - ax, dz - az, p.r + r, p.r);
+    if (t >= 0 && t <= limit) note(t, null, p);
+  }
+}
+
+// ───────────── Попадание
+
+const safe = (a: Actor, now: number): boolean => a.safeUntil > now || a.wardUntil > now;
+/** Перекат, передышка, смена фазы: снаряд летит дальше. */
+function immune(s: Sim, a: Actor): boolean {
+  const body = a.body ? s.actor(a.body) : null;
+  return safe(a, s.w.time) || (body !== null && safe(body, s.w.time));
+}
+
+const from = (shot: Shot) => ({
+  // Откуда прилетел: по этой точке щит решает, спереди ли удар.
+  source: shot.owner, team: shot.team, x: shot.x - shot.vx, z: shot.z - shot.vz, via: shot.id, swing: shot.swing, mul: shot.mul, secondary: shot.data.second === 1,
+  ...(shot.grown ? { grown: shot.grown, add: shot.add } : null),
+});
+
+function hitActor(s: Sim, shot: Shot, a: Actor): void {
+  shot.hits.push(a.id);
+  // Удар отменит combat: ему ещё сказать об увороте.
+  if (immune(s, a)) { s.combat.hit(a, shot.blow, from(shot)); return; }
+  const { team } = shot;
+  s.fire(a, 'shotMeet', shot);
+  if (shot.team !== team || shot.dead) return;
+  s.combat.hit(a, shot.blow, from(shot));
+  s.reg.shots[shot.def]?.hit?.(s, shot, a);
+  const owner = s.actor(shot.owner);
+  if (owner) s.fire(owner, 'shotHit', shot, a);
+  if (shot.dead || shot.returning || shot.team !== team) return;
+  if (shot.pierce > 0) { shot.pierce--; return; }
+  // Вернётся сам, поэтому без соседа летит дальше.
+  if (shot.bounce > 0 && (toNeighbour(s, shot) || shot.data.back)) return;
+  end(s, shot, 'hit');
+}
+
+const POINT = shape({ r: 0.01 });
+/** Предмет получает удар, а существа рядом с ним нет. */
+function hitProp(s: Sim, shot: Shot, p: Prop): void {
+  shot.hits.push(p.id);
+  if (s.reg.props[p.def]?.hit) {
+    const skip = s.near(p.x, p.z, 0.02, within).map((a) => a.id);
+    s.combat.strike(POINT, p.x, p.z, 0, shot.blow, { ...from(shot), hits: skip });
+  }
+  if (!p.solid || shot.ghost || shot.dead) return;
+  const dx = shot.x - p.x, dz = shot.z - p.z, d = hypot(dx, dz) || 1;
+  hitWall(s, shot, dx / d, dz / d);
+}
+
+// ───────────── Отскок, возврат, конец
+
+function weaken(shot: Shot): void {
+  const d = shot.data;
+  shot.bounce--;
+  if (d.clean > 0) d.clean--;
+  else if (d.share) { shot.mul *= d.share; d.second = 1; }
+}
+
+function toNeighbour(s: Sim, shot: Shot): boolean {
+  const radius = shot.data.radius ?? RADIUS;
+  let best: Actor | null = null, dist = 0;
+  for (const a of s.near(shot.x, shot.z, radius, around)) {
+    if (shot.hits.includes(a.id) || !s.combat.canHit(shot.team, a, shot.blow)) continue;
+    const d = hypot(a.x - shot.x, a.z - shot.z);
+    if ((best && (d > dist || (d === dist && a.id > best.id))) || (!shot.ghost && s.nav.ray(shot.x, shot.z, a.x, a.z, false) < 1)) continue;
+    best = a;
+    dist = d;
+  }
+  const v = hypot(shot.vx, shot.vz);
+  if (!best || !v) return false;
+  // С упреждением: иначе бегущего соседа не догнать.
+  const dx = best.x + (best.vx * dist) / v - shot.x, dz = best.z + (best.vz * dist) / v - shot.z, d = hypot(dx, dz) || 1;
+  shot.vx = (dx / d) * v;
+  shot.vz = (dz / d) * v;
+  shot.maxDist = shot.dist + d + 1;
+  weaken(shot);
+  return true;
+}
+
+function hitWall(s: Sim, shot: Shot, nx: number, nz: number): void {
+  s.reg.shots[shot.def]?.wall?.(s, shot);
+  if (shot.dead) return;
+  const k = 2 * (shot.vx * nx + shot.vz * nz);
+  if (shot.data.back || shot.bounce <= 0 || k >= 0) { end(s, shot, 'wall'); return; }
+  shot.vx -= k * nx;
+  shot.vz -= k * nz;
+  weaken(shot);
+}
+
+/** Обратно летит сквозь стены: потерять диск нельзя. Задетых по пути туда ранит ещё раз. */
+function turnBack(shot: Shot): void {
+  shot.returning = shot.ghost = true;
+  shot.hits.length = 0;
+  shot.data.hover = 0;
+}
+
+export function end(s: Sim, shot: Shot, why: Why): void {
+  if (shot.dead) return;
+  const out = !shot.returning, owner = s.actor(shot.owner), caught = why === 'caught';
+  if (caught) {
+    shot.dead = true;
+    if (shot.data.part && shot.owner === s.w.hero.id) s.ranged.addAmmo(shot.data.part * s.w.hero.ammoMax);
+  }
+  s.reg.shots[shot.def]?.end?.(s, shot, why);
+  if (owner) s.fire(owner, caught ? 'shotReturn' : 'shotEnd', shot);
+  if (out && !caught && !shot.dead && owner) {
+    // Поведение или крючок мог развернуть снаряд сам.
+    if (!shot.returning && shot.data.back) {
+      if (shot.data.wait > 0) { shot.data.hover = 1; shot.vx = shot.vz = 0; } else turnBack(shot);
+      return;
+    }
+    if (shot.returning) return;
+  }
+  shot.dead = true;
+  s.emit('shotEnd', { shot: shot.id, def: shot.def, why, x: shot.x, z: shot.z });
+}
+
+// ───────────── Полёт
+
+function land(s: Sim, shot: Shot): void {
+  shot.x = shot.tx;
+  shot.z = shot.tz;
+  s.combat.strike(shape({ r: Math.max(shot.r, shot.data.area ?? 0) }), shot.x, shot.z, 0, shot.blow, { ...from(shot), x: shot.x, z: shot.z, hits: shot.hits });
+  const owner = s.actor(shot.owner);
+  for (const id of [...shot.hits]) {
+    const a = s.actor(id);
+    if (!a) continue;
+    s.reg.shots[shot.def]?.hit?.(s, shot, a);
+    if (owner) s.fire(owner, 'shotHit', shot, a);
+  }
+  end(s, shot, 'landed');
+}
+
+/** Прямой путь одного шага. Всё встреченное разбирается по порядку, поэтому скорость не важна. */
+function advance(s: Sim, shot: Shot, dt: number): void {
+  const { x, z, dist, returning } = shot;
+  let why: Why | '' = '', part = 1;
+  if (returning) {
+    const o = s.actor(shot.owner);
+    if (!o) { end(s, shot, 'range'); return; }
+    const dx = o.x - x, dz = o.z - z, d = hypot(dx, dz), v = shot.data.speed || hypot(shot.vx, shot.vz);
+    if (d > 0) { shot.vx = (dx / d) * v; shot.vz = (dz / d) * v; }
+    if (d - o.r <= v * dt) { why = 'caught'; part = v > 0 && dt > 0 ? Math.max(0, d - o.r) / (v * dt) : 1; }
+  }
+  const { vx, vz } = shot, step = hypot(vx, vz) * dt;
+  if (!returning && dist + step >= shot.maxDist - EPS) { why = 'range'; part = step > 0 ? Math.max(0, shot.maxDist - dist) / step : 1; }
+  const dx = vx * dt * part, dz = vz * dt * part, len = step * part;
+  const wall = shot.ghost || !len ? 1 : s.nav.ray(x, z, x + dx, z + dz, false);
+  let nx = 0, nz = 0;
+  if (wall < 1) { const n = s.nav.normal(); nx = n.x; nz = n.z; }
+  if (len) scan(s, shot, dx, dz, wall, part); else count = 0;
+  for (let i = 0; i < count; i++) {
+    const { t, a, p } = contacts[i];
+    shot.x = x + dx * t;
+    shot.z = z + dz * t;
+    shot.dist = dist + len * t;
+    if (a) { if (s.combat.canHit(shot.team, a, shot.blow)) hitActor(s, shot, a); } else if (!p!.dead) hitProp(s, shot, p!);
+    // Кончился, отражён, отскочил или повернул: остаток шага не нужен.
+    if (shot.dead || shot.vx !== vx || shot.vz !== vz || shot.returning !== returning) return;
+  }
+  shot.x = x + dx * wall;
+  shot.z = z + dz * wall;
+  shot.dist = dist + len * wall;
+  if (wall < 1) hitWall(s, shot, nx, nz);
+  else if (why) end(s, shot, why);
+}
+
+export function fly(s: Sim, step: number): void {
+  const { shots, env } = s.w;
+  if (!shots.length) return;
+  gather(s);
+  // Осколки, рождённые в полёте, ждут следующего шага.
+  for (let i = 0, n = shots.length; i < n; i++) {
+    const shot = shots[i];
+    if (shot.dead) continue;
+    const dt = step * shot.tempo * (shot.team === 'foe' ? env.foeTempo : 1);
+    shot.t += dt;
+    s.reg.shots[shot.def]?.step?.(s, shot, dt);
+    if (shot.dead) continue;
+    if (shot.total > 0) {
+      if (shot.t >= shot.total - EPS) { land(s, shot); continue; }
+      shot.x += shot.vx * dt;
+      shot.z += shot.vz * dt;
+    } else if (shot.data.hover) {
+      shot.data.wait -= dt;
+      if (shot.data.wait <= EPS) turnBack(shot);
+    } else advance(s, shot, dt);
+  }
+}
+
+/** Луч: вся дальность за один миг. Возвращает первую задетую цель, снаряд стоит там, где луч кончился. */
+export function beam(s: Sim, shot: Shot): Actor | null {
+  gather(s);
+  const { x, z, vx, vz, maxDist } = shot, v = hypot(vx, vz), dx = (vx / v) * maxDist, dz = (vz / v) * maxDist;
+  const wall = s.nav.ray(x, z, x + dx, z + dz, false);
+  // Луч мгновенный: цели стоят там, где есть.
+  scan(s, shot, dx, dz, wall, 0);
+  let first: Actor | null = null;
+  const at = (t: number): void => { shot.x = x + dx * t; shot.z = z + dz * t; shot.dist = maxDist * t; };
+  for (let i = 0; i < count && !shot.dead && shot.team === 'hero'; i++) {
+    const { t, a, p } = contacts[i];
+    at(t);
+    if (!a) hitProp(s, shot, p!);
+    else if (s.combat.canHit(shot.team, a, shot.blow)) {
+      // Отскок лучу не нужен: у него свои соседи.
+      shot.bounce = 0;
+      hitActor(s, shot, a);
+      if (!immune(s, a)) first ??= a;
+    }
+  }
+  if (!shot.dead) { at(wall); end(s, shot, wall < 1 ? 'wall' : 'range'); }
+  return first;
+}
+
+/** Соседи главной цели луча: ближайшие, кого не закрывает стена. */
+export function chain(s: Sim, shot: Shot, main: Actor, n: number, share: number, radius: number): number[] {
+  const list = s.near(main.x, main.z, radius, []).filter((a) => a !== main && !shot.hits.includes(a.id) && s.combat.canHit(shot.team, a, shot.blow));
+  const dist = (a: Actor): number => (a.x - main.x) * (a.x - main.x) + (a.z - main.z) * (a.z - main.z);
+  list.sort((a, b) => dist(a) - dist(b) || a.id - b.id);
+  const ids: number[] = [];
+  for (const a of list) {
+    if (ids.length >= n) break;
+    if (s.nav.ray(main.x, main.z, a.x, a.z, false) < 1 || !s.combat.canHit(shot.team, a, shot.blow)) continue;
+    ids.push(a.id);
+    s.combat.hit(a, shot.blow, { ...from(shot), x: main.x, z: main.z, mul: shot.mul * share, secondary: true });
+  }
+  return ids;
+}

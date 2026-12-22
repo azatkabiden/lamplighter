@@ -1,83 +1,196 @@
-import type { Content, Sim } from '../../core/api.ts';
-import { STATS } from '../../core/types.ts';
-import { blow } from '../../core/make.ts';
-import type { Actor, Id, StatusId, StatusSpec } from '../../core/types.ts';
+import type { Sim } from '../../core/api.ts';
+import { blow, status } from '../../core/make.ts';
+import { clamp } from '../../core/math.ts';
+import type { Actor, Id, Mods, Status, StatusId, StatusSpec } from '../../core/types.ts';
+import { DT } from '../../core/types.ts';
+import { data } from '../../data/index.ts';
+import { FOES } from '../../data/rules.ts';
+import { BIG_SLOW } from '../../data/statuses.ts';
+import { capMods } from './damage.ts';
+import { EPS, isBig } from './state.ts';
 
-const TIME: Record<StatusId, number> = { fire: 3, cold: 4, frozen: 1.5, 'chill-immune': 6, poison: 5, stun: 1, slow: 3, light: 4, smolder: 3 };
-const MAX: Partial<Record<StatusId, number>> = { cold: 5, poison: 4 };
+const T = data.statuses, POISON_MAX = T.poison.max, COLD_MAX = T.cold.max;
 const TICK = 0.5;
 
-const ticks = {
-  fire: blow({ tag: 'status.fire', kind: 'status', element: 'fire', scale: 'raw', base: 1, secondary: true, hitsAir: true }),
-  poison: blow({ tag: 'status.poison', kind: 'status', element: 'poison', scale: 'raw', base: 1, secondary: true, hitsAir: true }),
-  smolder: blow({ tag: 'status.smolder', kind: 'status', element: 'fire', scale: 'raw', base: 1, secondary: true, hitsAir: true }),
-};
-export const content: Content = {};
+const dot = (id: StatusId, element: 'fire' | 'poison') => blow({ tag: `status.${id}`, kind: 'status', element, scale: 'raw', base: 1, secondary: true, hitsAir: true });
+const ticks: Partial<Record<StatusId, ReturnType<typeof dot>>> = { fire: dot('fire', 'fire'), poison: dot('poison', 'poison'), smolder: dot('smolder', 'fire') };
+const freeze = status({ id: 'frozen' });
+
+export function findStatus(a: Actor, id: StatusId): Status | null {
+  for (const st of a.statuses) if (st.id === id) return st;
+  return null;
+}
+const say = (s: Sim, a: Actor, id: StatusId, stacks: number): void => s.emit('status', { target: a.id, status: id, stacks, on: stacks > 0 });
+
+function drop(s: Sim, a: Actor, st: Status): void {
+  a.statuses.splice(a.statuses.indexOf(st), 1);
+  say(s, a, st.id, 0);
+}
+
+/** Одно состояние каждого вида, кроме тления. better решает, заменит ли новое прежнее. */
+function put(s: Sim, a: Actor, id: StatusId, time: number, power: number, stacks: number, source: Id, scripted: boolean): void {
+  const until = s.w.time + time;
+  const old = id === 'smolder' ? null : findStatus(a, id);
+  if (!old) {
+    a.statuses.push({ id, stacks, until, power, source, nextTick: s.w.time + TICK - earlyOf(a), scripted });
+    say(s, a, id, stacks);
+    return;
+  }
+  const had = old.stacks;
+  if (id === 'fire' || id === 'slow') {
+    // Остаётся сильнейшее: слабое не продлевает сильное.
+    if (power < old.power) return;
+    old.until = power > old.power ? until : Math.max(old.until, until);
+    old.power = power;
+    old.source = source;
+  } else if (id === 'poison') {
+    // Сила заряда средняя: один тяжёлый удар и три слабых не равны четырём тяжёлым.
+    const kept = Math.min(old.stacks, POISON_MAX - Math.min(stacks, POISON_MAX - 1)), total = Math.min(POISON_MAX, old.stacks + stacks);
+    const fresh = old.stacks + stacks <= POISON_MAX ? (old.power * old.stacks + power * stacks) / total : Math.max(old.power, (old.power * kept + power * (total - kept)) / total);
+    old.power = fresh;
+    old.stacks = total;
+    old.until = Math.max(old.until, until);
+    old.source = source;
+  } else {
+    old.until = Math.max(old.until, until);
+    if (id === 'cold') old.stacks = Math.min(COLD_MAX, old.stacks + stacks);
+    old.source = source;
+    old.scripted ||= scripted;
+  }
+  // Продление без перемены не событие: лужа продлевает яд дважды в секунду.
+  if (old.stacks !== had) say(s, a, id, old.stacks);
+}
 
 export function applyStatus(s: Sim, a: Actor, given: StatusSpec, source: Id, damage: number): void {
-  const spec = { ...given };
+  if (a.dead || a.hp <= 0) return;
+  // Крючки меняют описание, а given общее у всех ударов.
+  const spec = a.perks.length ? { ...given } : given;
   s.fire(a, 'statusOn', spec);
-  if (spec.chance < 1 && s.rnd('combat') >= spec.chance) return;
-  const big = a.rank === 'guard' || a.rank === 'boss';
-  let { id, power } = spec;
-  let time = spec.time || TIME[id];
-  if (id === 'cold' && s.combat.has(a, 'chill-immune')) return;
-  if (id === 'stun' && a.id === s.w.hero.id) return;
-  if ((id === 'stun' || id === 'frozen') && big && !spec.scripted) { id = 'slow'; power = 0.2; }
-  if (id === 'fire') power = ((power || 0.3) * damage) / time;
-  else if (id === 'poison') power = (power || 0.08) * damage;
-  else if (id === 'smolder') power = (power * damage) / time;
-  else if (id === 'slow') power ||= 0.3;
-  time *= 1 - Math.min(0.9, a.mods.statusTime);
-  const until = s.w.time + time;
-  const old = a.statuses.find((it) => it.id === id);
-  if (old) {
-    old.stacks = Math.min(MAX[id] ?? 1, old.stacks + spec.stacks);
-    old.until = Math.max(old.until, until);
-    old.power = Math.max(old.power, power);
-    old.source = source;
-  } else a.statuses.push({ id, stacks: Math.min(MAX[id] ?? 1, spec.stacks), until, power, source, nextTick: s.w.time + TICK, scripted: spec.scripted });
-  const now = a.statuses.find((it) => it.id === id)!;
-  s.emit('status', { target: a.id, status: id, stacks: now.stacks, on: true });
-  if (id === 'cold' && now.stacks >= 5) {
-    a.statuses = a.statuses.filter((it) => it !== now);
-    applyStatus(s, a, { ...spec, id: 'frozen', time: a.id === s.w.hero.id ? 0.8 : 0, chance: 1 }, source, 0);
-    applyStatus(s, a, { ...spec, id: 'chill-immune', time: 0, chance: 1 }, source, 0);
-  }
+  if (spec.chance <= 0 || (spec.chance < 1 && s.rnd('combat') >= spec.chance)) return;
+  const { id, scripted } = spec, hero = a.id === s.w.hero.id, big = isBig(a);
+  // На герое не действует совсем, сколько бы ни просили.
+  if (hero && T[id].heroTime === 0) return;
+  let time = spec.time || (hero ? T[id].heroTime : T[id].time);
+  const short = id === 'chill-immune' || id === 'light' ? 1 : 1 - Math.min(0.9, a.mods.statusTime);
+  if (id === 'fire') put(s, a, id, time * short, spec.power ? (spec.power * damage) / time : (T.fire.power / T.fire.time) * damage, 1, source, scripted);
+  else if (id === 'smolder') put(s, a, id, time * short, ((spec.power || T.smolder.power) * damage) / time, 1, source, scripted);
+  else if (id === 'poison') put(s, a, id, time * short, (spec.power || T.poison.power) * damage, clamp(spec.stacks, 1, POISON_MAX), source, scripted);
+  else if (id === 'slow') put(s, a, id, time * short, spec.power || T.slow.power, 1, source, scripted);
+  else if (id === 'cold') {
+    if (findStatus(a, 'chill-immune')) return;
+    put(s, a, id, time * short, 0, clamp(spec.stacks, 1, COLD_MAX), source, scripted);
+    const now = findStatus(a, 'cold')!;
+    if (now.stacks < COLD_MAX) return;
+    drop(s, a, now);
+    applyStatus(s, a, freeze, source, 0);
+  } else if (id === 'frozen') {
+    if (!scripted && findStatus(a, 'chill-immune')) return;
+    time *= short;
+    if (big && !scripted) put(s, a, 'slow', time, BIG_SLOW, 1, source, false);
+    else put(s, a, id, time, 0, 1, source, scripted);
+    put(s, a, 'chill-immune', time + T['chill-immune'].time, 0, 1, source, false);
+  } else if (id === 'stun') {
+    if (!scripted && big) { put(s, a, 'slow', time * short, BIG_SLOW, 1, source, false); return; }
+    if (!scripted) {
+      const d = a.data;
+      d.stuns = d.stunAt !== undefined && s.w.time - d.stunAt < T.stun.numbers.window ? d.stuns + 1 : 0;
+      d.stunAt = s.w.time;
+      time *= a.rank === 'elite' ? FOES.elite.stun : 1;
+      for (let i = 0; i < d.stuns; i++) time *= T.stun.numbers.half;
+    }
+    put(s, a, id, time * short, 0, 1, source, scripted);
+    s.ai.interrupt(a);
+  } else put(s, a, id, time, spec.power, 1, source, scripted);
+}
+
+/** Снимает вредное. Невосприимчивость к холоду остаётся. */
+export function cleanse(s: Sim, a: Actor): void {
+  for (let i = a.statuses.length - 1; i >= 0; i--) if (a.statuses[i].id !== 'chill-immune') drop(s, a, a.statuses[i]);
+}
+
+/** По именам, а не циклом по STATS: на сотне врагов это втрое быстрее. Полноту сверяет тест. */
+function clear(m: Mods): Mods {
+  m.damage = m.meleeDamage = m.rangedDamage = m.areaDamage = m.flashDamage = m.artifactDamage = m.attackSpeed =
+  m.shotSpeed = m.critChance = m.critMul = m.area = m.reach = m.health = m.taken =
+  m.move = m.attackMove = m.light = m.dodgeRate = m.dodgeFlat = m.potionFlat = m.artifactRate =
+  m.flashGain = m.flashFlat = m.ammo = m.statusTime = m.potionFull = m.regen = m.sparkHeal =
+  m.embers = m.windup = m.steady = 0;
+  return m;
 }
 
 export function stepMods(s: Sim): void {
+  const { env } = s.w, potion = data.potions[s.w.profile.potion]?.numbers.cooldown ?? 0;
   for (const a of s.w.actors) {
-    const m = a.mods;
-    for (const k of STATS) m[k] = 0;
-    a.tempo = a.team !== 'foe' ? 1 : a.rank === 'boss' || a.rank === 'guard' ? s.w.env.bossTempo : s.w.env.foeTempo;
+    if (a.dead) continue;
+    const m = clear(a.mods);
+    a.tempo = a.team !== 'foe' ? 1 : isBig(a) ? env.bossTempo : env.foeTempo;
+    let slow = 0;
     for (const st of a.statuses) {
       if (st.id === 'stun' || st.id === 'frozen') a.tempo = 0;
-      else if (st.id === 'slow') m.move -= st.power;
-      else if (st.id === 'cold') m.move -= 0.1 * st.stacks;
+      else if (st.id === 'slow') slow = Math.max(slow, st.power);
+      else if (st.id === 'cold') slow = Math.max(slow, T.cold.power * st.stacks);
     }
-    s.fire(a, 'mods', m);
-    s.fire(a, 'step', 1 / 60);
+    if (a.perks.length) s.fire(a, 'mods', m);
+    capMods(m, potion);
+    // После потолка: иначе избыток бега съедал бы замедление.
+    m.move -= slow;
+    if (a.perks.length) s.fire(a, 'step', DT);
   }
 }
 
+const from = { source: 0, team: 'foe' as 'foe' | 'hero', x: 0, z: 0, mul: 0 };
+function burn(s: Sim, a: Actor, id: StatusId, source: Id, amount: number): void {
+  if (amount <= 0 || a.dead) return;
+  from.source = source;
+  from.team = a.team === 'hero' ? 'foe' : 'hero';
+  from.x = a.x;
+  from.z = a.z;
+  from.mul = amount;
+  s.combat.hit(a, ticks[id]!, from);
+}
+
+/**
+ * Сколько секунд урона пора заплатить. Срок не кратен тику: остаток платится в конце, итог точный.
+ * Тик платит вперёд на early: у каждого существа свой сдвиг, и сотня подожжённых одним взмахом не бьётся в один шаг.
+ */
+function due(st: Status, early: number, now: number): number {
+  let time = 0;
+  if (st.nextTick <= now) {
+    time = Math.min(TICK, st.until - st.nextTick - early + TICK);
+    st.nextTick += TICK;
+  }
+  if (st.until <= now) time += Math.max(0, st.until - (st.nextTick + early - TICK));
+  return Math.max(0, time);
+}
+const earlyOf = (a: Actor): number => (a.id % 6) / 30;
+
 export function stepStatuses(s: Sim): void {
-  const now = s.w.time;
+  const now = s.w.time + EPS;
   for (const a of s.w.actors) {
+    if (a.dead) continue;
     if (a.shield > 0 && a.shieldUntil <= now) a.shield = 0;
-    if (!a.statuses.length) continue;
-    for (const st of a.statuses) {
-      if (st.id !== 'fire' && st.id !== 'poison' && st.id !== 'smolder') continue;
-      if (st.nextTick > now || a.dead) continue;
-      st.nextTick += TICK;
-      const team = a.team === 'hero' ? 'foe' : 'hero';
-      s.combat.hit(a, ticks[st.id], { source: st.source, team, x: a.x, z: a.z, mul: st.power * st.stacks * TICK, secondary: true });
+    // Тления одного хозяина, совпавшие по времени, бьют одним ударом: число на экране одно, итог тот же.
+    let smolder = 0, by = 0, over = false;
+    // Тик может добавить или снять состояние, поэтому длина читается заново.
+    for (let i = 0; i < a.statuses.length && !a.dead; i++) {
+      const st = a.statuses[i];
+      if (st.until <= now) over = true;
+      else if (st.nextTick > now) continue;
+      if (!ticks[st.id]) continue;
+      const amount = st.power * st.stacks * due(st, earlyOf(a), now);
+      if (st.id !== 'smolder') { burn(s, a, st.id, st.source, amount); continue; }
+      if (by !== st.source) { burn(s, a, 'smolder', by, smolder); smolder = 0; by = st.source; }
+      smolder += amount;
     }
-    let n = 0;
+    burn(s, a, 'smolder', by, smolder);
+    if (!over) continue;
+    let n = 0, smoldered = false;
     for (const st of a.statuses) {
       if (st.until > now) a.statuses[n++] = st;
-      else s.emit('status', { target: a.id, status: st.id, stacks: 0, on: false });
+      else if (st.id === 'smolder') smoldered = true;
+      else say(s, a, st.id, 0);
     }
     a.statuses.length = n;
+    if (smoldered && !findStatus(a, 'smolder')) say(s, a, 'smolder', 0);
   }
 }

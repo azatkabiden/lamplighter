@@ -1,0 +1,23 @@
+import type { Sim } from '../../core/api.ts';
+import type { Actor } from '../../core/types.ts';
+
+/**
+ * Где враг заведомо виден игроку, в метрах от героя: за этой границей атаку не начинают.
+ * Счёт по камере F2-0: наклон 34,6°, поле зрения 36,5°, 21,2 м до героя в центре кадра, экран 16:10.
+ * Видно 8,3 м к игроку, 11,2 м вбок на линии героя, у нижнего края вбок меньше, вверх больше 20 м.
+ * Из этого вычтены сдвиг к курсору 1,5 м и полметра на тело. Камера изменилась (T22): менять только здесь.
+ */
+export const VIEW = { up: 14, down: 6, side: 9, /** Сужение вбок на метр к игроку. */ narrow: 0.43 };
+
+const sideAt = (dz: number): number => VIEW.side - VIEW.narrow * Math.max(0, dz);
+
+export function inView(s: Sim, x: number, z: number): boolean {
+  const h = s.hero.actor(), dz = z - h.z;
+  return dz >= -VIEW.up && dz <= VIEW.down && Math.abs(x - h.x) <= sideAt(dz);
+}
+
+/** Ближайшее видимое место для me. */
+export function intoView(s: Sim, me: Actor): { x: number; z: number } {
+  const h = s.hero.actor(), dz = Math.max(0.5 - VIEW.up, Math.min(VIEW.down - 0.5, me.z - h.z)), side = sideAt(dz) - 0.5;
+  return { x: h.x + Math.max(-side, Math.min(side, me.x - h.x)), z: h.z + dz };
+}

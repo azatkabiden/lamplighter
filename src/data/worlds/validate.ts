@@ -52,13 +52,15 @@ function validateLayout(p: PieceDef, layout: number, bad: (text: string) => void
     if (go[indexOf(open, edge.x, edge.z)] < 0) bad(`выход ${i + 1} (${e.side}) завален: у края нужен проход 3 м`);
     p.exits.forEach((_, j) => { if (j > i && road(p, layout, i, j).length < 0) bad(`от выхода ${i + 1} до выхода ${j + 1} нет дороги шириной 3 м`); });
   });
-  const main = wide[0], hero = flood(shut, 0.45, [...main.keys()].filter((k) => main[k] >= 0));
-  for (const s of slits(shut, WIDE, 0.45, main).slice(0, 4)) bad(`щель у ${s.x},${s.z}: герой пройдёт, тяжёлый враг нет. Расширь до 3 м или закрой`);
+  const main = wide(0), hero = flood(shut, 0.45, [...main.keys()].filter((k) => main[k] >= 0));
+  // Щели ищем между стенами: сундук посреди поляны проход не сужает, а дорогу мимо него уже проверили выше.
+  const bare = pieceRaster(p, layout, [], true, false), from = snap(bare, mouths[0].x, mouths[0].z, WIDE, 1.5);
+  for (const s of slits(bare, WIDE, 0.45, flood(bare, WIDE, from < 0 ? [] : [from])).slice(0, 4)) bad(`щель у ${s.x},${s.z}: герой пройдёт, тяжёлый враг нет. Расширь до 3 м или закрой`);
 
   const reach = (s: { x: number; z: number }, min: number, r: number): boolean => snap(shut, s.x, s.z, min, r, hero) >= 0;
   for (const s of list) {
-    if (['start', 'rest', 'boss', 'beacon', 'descent', 'rescue', 'platform'].includes(s.kind) && !reach(s, WIDE, 1.5)) bad(`${s.kind} ${at(s)}: нужно свободное место 3 м`);
-    if (['chest', 'note', 'lever', 'deadlamp', 'npc'].includes(s.kind) && !reach(s, 0.45, 1.6)) bad(`${s.kind} ${at(s)}: герой не подойдёт`);
+    if (['start', 'rest', 'boss', 'beacon', 'descent', 'platform'].includes(s.kind) && !reach(s, WIDE, 1.5)) bad(`${s.kind} ${at(s)}: нужно свободное место 3 м`);
+    if (['chest', 'note', 'rescue', 'lever', 'deadlamp', 'npc'].includes(s.kind) && !reach(s, 0.45, 1.6)) bad(`${s.kind} ${at(s)}: герой не подойдёт`);
     if (s.kind === 'foe' && !(shut.clear[indexOf(shut, s.x, s.z)] >= FOE_ROOM && reach(s, FOE_ROOM, 0.8))) bad(`foe ${at(s)}: врагу тесно, нужен круг ${FOE_ROOM} м вдали от стен и воды`);
   }
   if (['fight', 'fork', 'special'].includes(p.role) && of('foe').length < 8) bad(`мест для врагов ${of('foe').length}, нужно не меньше 8`);

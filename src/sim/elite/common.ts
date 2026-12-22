@@ -1,0 +1,14 @@
+import type { Sim } from '../../core/api.ts';
+import type { Actor } from '../../core/types.ts';
+
+/** Черта, общая для всех элитных. Без приставки «elite.», чтобы не попасть в список свойств. */
+export const BASE = 'elite-base';
+export const isBig = (a: Actor): boolean => a.rank === 'guard' || a.rank === 'boss';
+export const hasPerk = (a: Actor, id: string): boolean => a.perks.some((p) => p.id === id);
+
+/** Кого бьёт сейчас. null: спит, оглушён, под землёй, в неуязвимости смены фазы или бой кончен миром (data.peace). */
+export function foeOf(s: Sim, me: Actor): Actor | null {
+  const { state } = me.ai;
+  if ((state !== 'chase' && state !== 'boss') || me.tempo === 0 || me.layer !== 'ground' || me.wardUntil > s.w.time || me.data.peace) return null;
+  return s.ai.target(me);
+}

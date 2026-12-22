@@ -63,8 +63,9 @@ export const toad: Content = {
     // Вдох: тянет к себе, пасть открыта. Бомба или вспышка в неё бьёт на 6%.
     'toad.inhale': {
       windup: 3, tail: 0.5, seat: 'free',
-      start(s, me, act) { act.data.wind = s.addZone({ def: 'inhale', owner: me.id, team: me.team, x: me.x, z: me.z, shape: { r: 30 }, pull: 3, until: s.w.time + 3 }).id; me.data.mouth = 1; },
+      start(s, me, act) { act.data.wind = s.addZone({ def: 'inhale', owner: me.id, team: me.team, x: me.x, z: me.z, shape: { r: 30 }, pull: 3, swing: act.swing, until: s.w.time + 3 }).id; me.data.mouth = 1; },
       touch(_s, me) { me.data.mouth = 0; },
+      cancel(s, me, act) { me.data.mouth = 0; const wind = s.zone(act.data.wind); if (wind) wind.dead = true; },
     },
   },
   perks: {

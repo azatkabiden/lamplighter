@@ -87,6 +87,7 @@ declare module '../../core/types.ts' { interface ModuleState { loot: { shop: Ite
 15. **Время зоны.** Зона с `tempo` каждый шаг сдвигает `from`, `hitAt`, `until`, `nextTick` на `dt * (1 - tempo)`, движение и рост умножает на `tempo`. ai ставит зоне замаха `tempo * speed` хозяина, поэтому заполнение и удар совпадают и под замедлением. Урон зоны умножается на `zone.mul`.
 16. **Сорванный замах.** `s.ai.interrupt` зовёт `cancel` атаки (вместо `touch` и `end`) и гасит ещё не сработавшие (`hitAt > 0`) зоны с тем же `swing`. Гибель делает то же самое. Своим зонам атака ставит `swing: act.swing`; зоны без `hitAt` (вдох) гасит сам `cancel`.
 17. **ai зовёт `swingStart`, `swingTouch`, `swingDone`, `swingEnd` и для врагов**, как melee для героя: на них держатся свойства элитных и условия. `s.ai.repeat(me, act, delay)` повторяет атаку с новым предупреждением (Эхо).
+18. **Стык с app.** Событие `travel` несёт готовый `spec: RunSpec`: app создаёт по нему новый мир. Команду `clock` app шлёт при запуске и раз в минуту, исполняет trials. `env.accel` (0,1 с) это разгон героя, лёд его меняет.
 
 ## Порядок шага
 
@@ -147,7 +148,7 @@ declare module '../../core/types.ts' { interface ModuleState { loot: { shop: Ite
 
 ## Проверка и снимки
 
-- `node tools/check.ts --ticket T26`: код, размеры моделей и сборки, типы и тесты своих папок. Полный прогон без флага, он меряет и всю папку проекта. Папки тикета: `tools/tickets.ts`.
+- `node tools/check.ts --ticket T26`: код, размеры моделей и сборки, типы и тесты своих папок. В `src` лежат только `.ts` (примеры и страницы в `tools`), в core, data и sim нет `let` на верхнем уровне. Полный прогон без флага, он меряет и всю папку проекта. Папки тикета: `tools/tickets.ts`.
 - `node tools/shot.ts '/?new&seed=3' --out T26/имя.png --keys KeyD --hold 800`: снимок игры или любой страницы проекта. Страница ставит `window.__ready = true`, когда готова. Ошибка или предупреждение в консоли: код выхода 1.
 - `node tools/fingerprint.ts 36000 7`: один бой в Node и Chromium.
 - Тест модуля: `quiet()` из `sim/examples/fight.ts` даёт пустую арену, `emptyInput()` пустой ввод, `extra` подключает своё содержимое.

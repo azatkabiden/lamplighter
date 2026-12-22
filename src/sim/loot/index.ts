@@ -1,101 +1,168 @@
 import type { LootApi, Module, Sim } from '../../core/api.ts';
-import { hypot } from '../../core/math.ts';
-import { int, pick, weighted } from '../../core/rng.ts';
-import type { Item, Profile, Rarity, Slot } from '../../core/types.ts';
+import { cos, hypot, sin } from '../../core/math.ts';
+import { chance } from '../../core/rng.ts';
+import type { Drop, Rank, Rarity, Slot } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import { WEIGHT, xpToNext } from '../../data/formulas.ts';
+import { embersPerWeight, INCOME, incomePerRun, WEIGHT, xpPerWeight, xpToNext } from '../../data/formulas.ts';
+import { HERO } from '../../data/rules.ts';
+import { give, lend, lock, lose, seen, take, unlend } from './bag.ts';
+import { planOf } from './plan.ts';
+import { memoryOf, named, roll } from './roll.ts';
+import { buy, refreshShop, reshelve, restock } from './shop.ts';
+import { earn, junk, keep, scrap, scrapCommit, scrapUndo, spend, transfer, upgrade } from './smith.ts';
+import { find, freshState, lootFrom, parts, state } from './state.ts';
 
-const CHANCE: Record<string, [number, number, number]> = { plain: [70, 27, 3], guard: [70, 27, 3], elite: [0, 90, 10], boss: [0, 80, 20] };
-const CHARMS = { common: 1, rare: 2, legendary: 3 };
+export { makeItem, starter } from './roll.ts';
 
-export function makeItem(profile: Profile, slot: Slot, family: string, power: number, rarity: Rarity = 'common', legend = ''): Item {
-  return { uid: `i${profile.nextUid++}`, slot, family, legend, rarity, power, charms: [], upgrades: 0, invested: 0, locked: false, fresh: true, temporary: false };
+/** Подбор: как близко и через сколько секунд после выпадения, чтобы вещь успела вылететь. */
+const REACH = 1.5, POP = 0.4;
+
+/** Отдать находку герою. */
+function grant(s: Sim, d: Drop): void {
+  const p = s.w.profile, me = s.hero.actor();
+  d.dead = true;
+  // Пока лежал, такой же вручил маяк.
+  if (d.kind === 'artifact' && p.artifacts.includes(d.ref)) return;
+  if (d.kind === 'embers') earn(s, d.amount, 'drop');
+  else if (d.kind === 'spark') s.combat.heal(me, me.maxHp * HERO.spark.heal * (1 + me.mods.sparkHeal), 'spark');
+  else if (d.kind === 'item') give(s, d.item!);
+  else if (d.kind === 'artifact') { s.artifacts.own(d.ref); reshelve(s); }
+  else { const list = d.kind === 'note' ? p.notes : p.lenses; if (!list.includes(d.ref)) list.push(d.ref); }
+  s.emit('pickup', { kind: d.kind, amount: d.amount, ref: d.ref, item: d.item });
 }
 
-/** Стартовый набор новой игры. */
-export function starter(profile: Profile): Profile {
-  const kit: [Slot, string][] = [['melee', 'sword'], ['ranged', 'bow'], ['armor', 'cloak']];
-  for (const [slot, family] of kit) {
-    const item = makeItem(profile, slot, family, 1);
-    profile.bag.push(item);
-    profile.worn[slot] = item.uid;
+function drop(s: Sim, kind: Drop['kind'], x: number, z: number, o: Partial<Drop> = {}): Drop {
+  const { run, time, profile } = s.w, mine = state(s), d: Drop = { id: s.newId(), kind, x, z, from: { x, z }, amount: 0, ref: '', item: null, bornAt: time, until: FOREVER, dead: false, ...o };
+  if (kind === 'embers') {
+    const sum = d.amount * (1 + s.hero.actor().mods.embers) * (1 + mine.bonus) + mine.change;
+    d.amount = Math.floor(sum);
+    mine.change = sum - d.amount;
   }
-  return profile;
+  if ((mine.barren && kind !== 'spark') || (kind === 'embers' && d.amount <= 0) || (kind === 'item' && !d.item)) { d.dead = true; return d; }
+  if (d.item) named(profile, d.item);
+  // Рядом, но не в стене, воде или пропасти. Угол от номера: несколько находок не ложатся друг на друга.
+  const a = d.id * 2.4, at = s.nav.nearest(x + cos(a) * 0.7, z + sin(a) * 0.7, 0.3);
+  d.x = at.x;
+  d.z = at.z;
+  s.w.drops.push(d);
+  s.emit('drop', { drop: d.id, kind, x: d.x, z: d.z });
+  // В лагере и на итогах подбирать некому.
+  if (run.kind === 'camp' || run.over) grant(s, d);
+  return d;
+}
+
+function xp(s: Sim, amount: number): void {
+  const p = s.w.profile;
+  p.xp += amount;
+  s.w.run.xp += amount;
+  s.emit('xp', { amount, level: p.level });
+  while (p.xp >= xpToNext(p.level)) {
+    p.xp -= xpToNext(p.level);
+    if (p.level < HERO.maxLevel) { p.level++; s.emit('levelUp', { level: p.level }); continue; }
+    // Дар огня.
+    const me = s.hero.actor(), item = s.loot.rollItem(s.w.run.power, 'elite', 'rare');
+    s.emit('cue', { id: 'loot.gift', actor: me.id, x: me.x, z: me.z, value: 0 });
+    s.loot.drop('item', me.x, me.z, { item });
+  }
 }
 
 const api = (s: Sim): LootApi => ({
-  drop(kind, x, z, o = {}) {
-    const d = { id: s.newId(), kind, x, z, from: { x, z }, amount: 0, ref: '', item: null, bornAt: s.w.time, until: FOREVER, dead: false, ...o };
-    s.w.drops.push(d);
-    s.emit('drop', { drop: d.id, kind, x, z });
-    return d;
+  drop: (kind, x, z, o) => drop(s, kind, x, z, o),
+  rollItem(power: number, rank: Rank, rarity?: Rarity, slot?: Slot) {
+    const { run, profile, rng } = s.w, plan = rank === 'plain' && !rarity && !slot && power === run.power ? planOf(s) : null;
+    const next = plan?.chests.shift();
+    if (next && plan!.hammer) { plan!.hammer = false; parts(profile).hammer = true; }
+    return named(profile, next ?? roll(rng.loot, profile, memoryOf(profile), { power, rank, rarity, slot, from: lootFrom(s) }));
   },
-  rollItem(power, rank) {
-    const rng = s.w.rng.loot;
-    const slot = pick(rng, ['melee', 'ranged', 'armor'] as const);
-    let rarity = (['common', 'rare', 'legendary'] as const)[weighted(rng, CHANCE[rank])];
-    const legends = Object.values(data.legends).filter((l) => l.slot === slot);
-    if (rarity === 'legendary' && !legends.length) rarity = 'rare';
-    const legend = rarity === 'legendary' ? pick(rng, legends) : null;
-    const item = makeItem(s.w.profile, slot, legend?.family ?? pick(rng, Object.keys(data[slot])), Math.max(1, Math.floor(power + int(rng, -3, 4))), rarity, legend?.id);
-    const charms = Object.values(data.charms).filter((c) => c.slot === slot);
-    if (charms.length) for (let i = 0; i < CHARMS[rarity]; i++) item.charms.push({ options: [pick(rng, charms).id, pick(rng, charms).id], pick: -1, level: 0 });
-    return item;
-  },
-  give(item) {
-    const p = s.w.profile;
-    (p.bag.length < 60 ? p.bag : p.wagon).push(item);
-    s.w.run.found.push(item.uid);
-  },
+  give: (item) => give(s, item),
   embers(amount, why) {
-    const p = s.w.profile;
-    if (p.embers + amount < 0) return false;
-    p.embers += amount;
-    if (amount > 0) s.w.run.embers += amount;
-    s.emit('embers', { amount, total: p.embers, why });
+    const whole = Math.floor(amount);
+    if (whole < 0) return spend(s, -whole, why);
+    if (whole > 0) earn(s, whole, why);
     return true;
   },
-  xp(amount) {
-    const p = s.w.profile;
-    p.xp += amount;
-    s.w.run.xp += amount;
-    s.emit('xp', { amount, level: p.level });
-    while (p.level < 60 && p.xp >= xpToNext(p.level)) { p.xp -= xpToNext(p.level); p.level++; s.emit('levelUp', { level: p.level }); }
-  },
-  find: (uid) => {
-    const p = s.w.profile;
-    for (const list of [p.bag, p.chest, p.wagon]) for (const it of list) if (it.uid === uid) return it;
-    return null;
-  },
+  xp: (amount) => { if (amount > 0) xp(s, amount); },
+  find: (uid) => find(s.w.profile, uid),
+  junk: () => junk(s),
+  lend: (slot, family, power) => lend(s, slot, family, power),
+  lose: (uids) => lose(s, uids),
 });
 
 function pickup(s: Sim): void {
-  const me = s.hero.actor();
+  const me = s.hero.actor(), { time, drops } = s.w;
   if (me.hp <= 0) return;
-  for (const d of s.w.drops) {
-    if (d.dead || hypot(d.x - me.x, d.z - me.z) > 1.5) continue;
-    d.dead = true;
-    if (d.kind === 'embers') s.loot.embers(d.amount, 'drop');
-    else if (d.kind === 'spark') s.combat.heal(me, me.maxHp * 0.06 * (1 + me.mods.sparkHeal), 'spark');
-    else if (d.item) s.loot.give(d.item);
-    else if (d.kind === 'artifact') s.artifacts.own(d.ref);
-    s.emit('pickup', { kind: d.kind, amount: d.amount, ref: d.ref, item: d.item });
+  for (const d of [...drops]) {
+    if (d.dead || time - d.bornAt < POP || hypot(d.x - me.x, d.z - me.z) > REACH || (d.kind === 'spark' && me.hp >= me.maxHp)) continue;
+    grant(s, d);
   }
 }
 
-/** Заглушка T18: угольки, искры, опыт, находки. */
+/** Вылазка завершена: счёт до обещанной легендарной и новый завоз у Галки. */
+function complete(s: Sim): boolean {
+  const { run, profile } = s.w, mine = parts(profile), now = state(s);
+  if (now.done || now.barren || run.kind === 'camp') return false;
+  now.done = true;
+  // Вещь на земле ещё станет находкой.
+  mine.dry = mine.legend || s.w.drops.some((d) => !d.dead && d.item?.rarity === 'legendary') ? 0 : mine.dry + 1;
+  mine.legend = false;
+  restock(s, run.power);
+  return true;
+}
+
 export const loot: Module<'loot'> = {
   name: 'loot', api,
-  steps: { settle: pickup },
-  on: {
-    kill(s, e) {
-      if (!e.reward || e.source === 0) return;
-      const weight = e.rank === 'plain' ? WEIGHT[e.weight] : WEIGHT[e.rank];
-      s.loot.xp(weight * e.reward);
-      s.loot.drop('embers', e.x, e.z, { amount: weight * e.reward });
-      if (s.rnd('loot') < 0.08) s.loot.drop('spark', e.x, e.z);
-      if (e.rank !== 'plain') s.loot.drop('item', e.x, e.z, { item: s.loot.rollItem(e.power + 3, e.rank) });
+  start(s) {
+    s.w.mod.loot = freshState();
+    const mine = parts(s.w.profile);
+    scrapCommit(s);
+    unlend(s);
+    // Спуск в Бездну это много этажей, у остальных вылазок счёт свой.
+    if (s.w.run.kind !== 'abyss') mine.legend = false;
+  },
+  steps: {
+    // На первом шаге, а не в start: abyss и trials успевают поставить bonus и barren.
+    input: (s) => { planOf(s); },
+    settle(s) {
+      pickup(s);
+      const { scrap: wait } = parts(s.w.profile);
+      if (wait && wait.until <= s.w.time) scrapCommit(s);
     },
   },
+  on: {
+    kill(s, e) {
+      const { run, rng } = s.w;
+      if (e.reward <= 0) return;
+      // Голод: искра чаще.
+      const luck = run.conditions.reduce((v, id) => Math.max(v, data.conditions[id]?.numbers.spark ?? 0), HERO.spark.chance);
+      if (chance(rng.loot, luck)) s.loot.drop('spark', e.x, e.z);
+      if (state(s).barren || run.kind === 'camp') return;
+      const weight = (e.rank === 'plain' ? WEIGHT[e.weight] : WEIGHT[e.rank]) * e.reward, plan = planOf(s)!;
+      s.loot.xp(weight * xpPerWeight(run.power, s.hero.power()));
+      s.loot.drop('embers', e.x, e.z, { amount: weight * embersPerWeight(run.power) });
+      const final = e.rank === 'guard' || e.rank === 'boss';
+      for (const item of final ? plan.final.splice(0) : e.rank === 'elite' ? (plan.elites.shift() ?? []) : []) s.loot.drop('item', e.x, e.z, { item });
+      if (final && plan.artifact) { s.loot.drop('artifact', e.x, e.z, { ref: plan.artifact }); plan.artifact = ''; }
+    },
+    prop(s, e) {
+      if (e.def !== 'chest' || e.state !== 'open') return;
+      const ref = planOf(s)?.boxes.shift();
+      if (ref) s.loot.drop('artifact', e.x, e.z, { ref });
+    },
+    // Награды первой победы вручает campaign.
+    beacon(s) {
+      if (!complete(s)) return;
+      const me = s.hero.actor();
+      s.loot.drop('embers', me.x, me.z, { amount: incomePerRun(s.w.run.power) * INCOME.beacon });
+    },
+    runOver(s, e) {
+      // Что выпало, то найдено: забывать на земле нечего.
+      for (const d of [...s.w.drops]) if (!d.dead && d.kind !== 'spark') grant(s, d);
+      if (s.w.run.kind !== 'campaign' && e.result === 'win') complete(s);
+      if (e.result !== 'win') parts(s.w.profile).legend = false;
+      if (s.w.run.kind === 'trial') unlend(s);
+    },
+    equipped(s, e) { keep(s, e.uid); },
+  },
+  commands: { take, scrap, scrapUndo, scrapCommit, upgrade, transfer, buy, refreshShop, lock, seen },
 };

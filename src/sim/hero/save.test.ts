@@ -73,7 +73,7 @@ test('сохранение вокруг смены брони и оружия п
 });
 
 test('сохранение лёжа, в заморозке и с наполовину нажатым рычагом', () => {
-  const s = arena(), lever = s.level.prop('lever', 1, 0);
+  const s = arena(), lever = s.level.prop('test-lever', 1, 0);
   everyMoment(s, {
     20: (to) => strike(to, 1, { heavy: 1 }),
     100: (to) => to.combat.status(to.hero.actor(), { id: 'frozen', chance: 1, stacks: 1, time: 0, power: 0, scripted: false }, 0, 0),

@@ -5,6 +5,7 @@ import { artifacts } from './artifacts/index.ts';
 import { boss } from './boss/index.ts';
 import { campaign } from './campaign/index.ts';
 import { combat } from './combat/index.ts';
+import { difficulty } from './difficulty/index.ts';
 import { elite } from './elite/index.ts';
 import { enchants } from './enchants/index.ts';
 import { hero } from './hero/index.ts';
@@ -18,5 +19,5 @@ import { trials } from './trials/index.ts';
 
 /** Порядок внутри фазы и порядок получения событий. */
 export const modules: Module[] = [
-  level, combat, hero, enchants, melee, ranged, artifacts, ai, elite, boss, nav, loot, campaign, abyss, trials, meta,
+  level, combat, hero, enchants, melee, ranged, artifacts, ai, difficulty, elite, boss, nav, loot, campaign, abyss, trials, meta,
 ] as Module[];

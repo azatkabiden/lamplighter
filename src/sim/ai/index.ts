@@ -1,48 +1,45 @@
 import type { AiApi, Module, Sim } from '../../core/api.ts';
-import { atan2, hypot } from '../../core/math.ts';
-import type { Action, Actor } from '../../core/types.ts';
+import { hypot } from '../../core/math.ts';
+import type { Actor } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { foeHealth } from '../../data/formulas.ts';
-import { attacks, mobs } from './common/mobs.ts';
+import { attack, drop, flinch, interrupt, repeat } from './attack.ts';
+import { alarm, step } from './brain.ts';
+import { mindOf } from './mind.ts';
 
-const SEATS = { melee: 3, ranged: 2, free: 99 };
-
-function progress(s: Sim, me: Actor, act: Action, dt: number): void {
-  const a = s.reg.attacks[act.id];
-  act.t += dt * me.tempo * act.speed;
-  if (act.phase === 'windup') {
-    a.windupStep?.(s, me, act, dt);
-    if (act.t < act.windup) return;
-    act.phase = 'tail';
-    const zone = s.zone(act.zone);
-    if (a.touch) a.touch(s, me, act);
-    else if (a.blow && zone) s.combat.strike(zone.shape, zone.x, zone.z, zone.face, a.blow, { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, mul: act.power });
-    if (zone) zone.dead = true;
-    s.emit('touch', { actor: me.id, id: act.id, step: act.step, targets: 0 });
-  } else {
-    a.tailStep?.(s, me, act, dt);
-    if (act.t < act.total) return;
-    a.end?.(s, me, act);
-    if (me.action === act) me.action = null;
-    me.restUntil = Math.max(me.restUntil, s.w.time + 0.8 + 0.8 * s.rnd('ai'));
-  }
-}
-
-function step(s: Sim, dt: number): void {
-  for (const me of s.w.actors) {
-    if (me.dead || me.id === s.w.hero.id) continue;
-    if (me.action) progress(s, me, me.action, dt);
-    const busy = me.drive && me.drive.t < me.drive.time;
-    if (busy || me.tempo === 0 || me.team !== 'foe') { if (me.tempo === 0) me.move.mode = 'stay'; continue; }
-    const target = s.ai.target(me);
-    if (me.ai.state === 'idle' && target && hypot(target.x - me.x, target.z - me.z) < 14) {
-      me.ai.state = 'chase';
-      me.ai.since = s.w.time;
-      s.emit('noticed', { actor: me.id });
-    }
-    if (me.rank !== 'boss' && me.ai.state !== 'idle') s.reg.mobs[me.def]?.think?.(s, me, dt);
-  }
-}
+/**
+ * Каркас повадок. Врагу мира обычно хватает строки data.foes, строк data.attacks и удара: сон, замечание, путь,
+ * кружение, очередь, замах с зоной, передышку, прерывание и возврат домой ведёт каркас.
+ *
+ * Состояния me.ai.state: sleep, idle (бродит) → notice → chase; home, scatter (рассыпался). 'boss': каркас не вмешивается.
+ * numbers.far в таблице делает врага стрелком: держит near…far. numbers.reach: с какого расстояния бьёт, иначе по зоне.
+ * Атаки с местом melee и ranged каркас начинает сам. Атаки free (поддержка) зовёт think.
+ * think идёт после движения каркаса и может его переписать. Поставил move.mode = 'stay': враг намеренно стоит и не бьёт.
+ * Настройка под себя в spawn: me.data.notice (на каком расстоянии замечает), near, far, turn (поворот, рад/с).
+ * Нужна новая волна сразу в бой: s.ai.spawn(…).ai.state = 'chase'.
+ *
+ * Пример: Рогач целиком.
+ *
+ *   const row = data.attacks['rogach.charge'];
+ *   const hurt = blow({ tag: row.id, base: row.damage, heavy: row.heavy, push: 1.5 });
+ *   export const content: Content = {
+ *     mobs: { rogach: { spawn(_s, me) { me.data.turn = 2.5; } } },
+ *     attacks: {
+ *       'rogach.charge': {
+ *         windup: row.windup, tail: row.tail, seat: 'melee', warn: row.warn!,
+ *         touch(s, me, act) {
+ *           s.nav.dash(me, me.x + cos(act.face) * 9, me.z + sin(act.face) * 9, row.numbers.dash);
+ *         },
+ *         tailStep(s, me, act) {
+ *           if (!me.drive) return;
+ *           const from = { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, hits: me.drive.passed };
+ *           s.combat.strike(shape({ r: me.r + 0.2 }), me.x, me.z, 0, hurt, from);
+ *           if (me.drive.hitWall) s.combat.status(me, status({ id: 'stun', time: 2.5, scripted: true }), me.id, 0);
+ *         },
+ *       },
+ *     },
+ *   };
+ */
 
 function api(s: Sim): AiApi {
   const it: AiApi = {
@@ -54,59 +51,93 @@ function api(s: Sim): AiApi {
       Object.assign(a, { power, team: o.team ?? 'foe', rank: o.rank ?? 'plain', master: o.master ?? 0, face: o.face ?? 0, layer: o.layer ?? 'ground' });
       a.pface = a.face;
       a.ai.group = o.group ?? 0;
+      a.ai.since = s.w.time;
       a.charge = a.master ? 0.5 : 1;
       a.reward = a.master ? 0 : 1;
+      if (a.team === 'foe') {
+        const m = mindOf(s, a);
+        m.reachAt = s.w.time;
+        if (foe) {
+          m.side = s.rnd('ai') < 0.5 ? -1 : 1;
+          m.ring = 3.4 + 1.2 * s.rnd('ai');
+          if (s.rnd('ai') < 0.4) a.ai.state = 'sleep';
+        }
+        s.addPerk(a, 'ai.flinch');
+      }
       if (o.elite) s.elite.make(a, o.elite);
       s.reg.mobs[def]?.spawn?.(s, a);
       s.fire(a, 'spawned');
       s.emit('spawn', { actor: a.id, def, rank: a.rank, x, z });
       return a;
     },
-    attack(me, id, at) {
-      const a = s.reg.attacks[id], target = at ?? it.target(me);
-      if (!a) throw new Error(`Нет атаки ${id}`);
-      if (me.action || !target || (a.seat !== 'free' && me.restUntil > s.w.time)) return false;
-      if (s.w.actors.filter((o) => o.action && s.reg.attacks[o.action.id]?.seat === a.seat).length >= SEATS[a.seat]) return false;
-      const face = atan2(target.z - me.z, target.x - me.x);
-      const act: Action = { id, step: 0, phase: 'windup', t: 0, windup: a.windup * (1 + me.mods.windup), total: a.windup + a.tail, speed: 1, held: 0, area: 1, power: 1, swing: s.newId(), face, x: target.x, z: target.z, zone: 0, data: {} };
-      me.action = act;
-      me.face = face;
-      me.move.mode = 'stay';
-      if (a.warn) {
-        const p = a.atTarget ? target : me;
-        const until = s.w.time + act.windup;
-        act.zone = s.addZone({ def: 'warn', owner: me.id, team: me.team, x: p.x, z: p.z, face, shape: a.warn, hitAt: until, until: until + 0.1 }).id;
-      }
-      a.start?.(s, me, act);
-      s.emit('windup', { actor: me.id, def: me.def, id, time: act.windup, x: me.x, z: me.z });
-      return true;
-    },
-    interrupt(me) {
-      if (!me.action) return;
-      const zone = s.zone(me.action.zone);
-      if (zone) zone.dead = true;
-      s.emit('interrupted', { actor: me.id, id: me.action.id });
-      me.action = null;
-    },
+    attack: (me, id, at) => attack(s, me, id, at),
+    interrupt: (me) => interrupt(s, me),
+    repeat: (me, act, delay) => repeat(s, me, act, delay),
     lure(by, r, time, bosses = false) {
-      for (const a of s.near(by.x, by.z, r)) if (a.team !== by.team && a.id !== by.id && (bosses || a.rank !== 'boss')) { a.lure = by.id; a.lureUntil = s.w.time + time; }
+      for (const a of [...s.near(by.x, by.z, r)]) {
+        if (a.team === by.team || a.id === by.id || a.id === s.w.hero.id || (!bosses && a.rank === 'boss')) continue;
+        a.lure = by.id;
+        a.lureUntil = s.w.time + time;
+        alarm(s, a);
+      }
     },
     target(me) {
       const lure = me.lure && me.lureUntil > s.w.time ? s.actor(me.lure) : null;
-      const a = lure ?? (me.target ? s.actor(me.target) : null) ?? s.hero.actor();
-      return a.hp > 0 && (!a.hidden || a.revealUntil > s.w.time) ? a : null;
+      const seen = (a: Actor | null): Actor | null => (a && !a.dead && a.hp > 0 && (!a.hidden || a.revealUntil > s.w.time) ? a : null);
+      return seen(lure) ?? seen(me.target ? s.actor(me.target) : null) ?? seen(s.hero.actor());
     },
     alive: (group) => s.w.actors.filter((a) => a.team === 'foe' && !a.dead && (group === undefined || a.ai.group === group)).length,
   };
   return it;
 }
 
-/** Куст прячет стоящих внутри. */
+/** Куст прячет стоящих внутри. Чужую невидимость не трогает. */
 function hide(s: Sim): void {
-  const cover = s.w.zones.filter((z) => z.cover && !z.dead);
-  if (!cover.length) return;
-  for (const a of s.w.actors) a.hidden = cover.some((z) => hypot(z.x - a.x, z.z - a.z) < z.shape.r);
+  const m = s.w.mod.ai, cover = s.w.zones.filter((z) => z.cover && !z.dead);
+  if (!cover.length && !m.covered.length) return;
+  const now = s.w.actors.filter((a) => cover.some((z) => hypot(z.x - a.x, z.z - a.z) < z.shape.r)).map((a) => a.id);
+  for (const id of m.covered) if (!now.includes(id)) { const a = s.actor(id); if (a) a.hidden = false; }
+  for (const id of now) s.actor(id)!.hidden = true;
+  m.covered = now;
 }
 
-/** Заглушка T15: Шорох и Плевун, очередь атак. */
-export const ai: Module<'ai'> = { name: 'ai', api, steps: { think: (s, dt) => { hide(s); step(s, dt); } }, content: { mobs, attacks } };
+const reveal = (s: Sim, a: Actor | null, time: number): void => { if (a) a.revealUntil = Math.max(a.revealUntil, s.w.time + time); };
+
+export const ai: Module<'ai'> = {
+  name: 'ai', api,
+  start(s) { s.w.mod.ai = { minds: {}, covered: [], searched: 0, echoes: [] }; },
+  // Продолжение вылазки: герой уже на привале, начатые замахи сняты.
+  resume(s) {
+    for (const a of s.w.actors) if (a.id !== s.w.hero.id) interrupt(s, a);
+    for (const e of s.w.mod.ai.echoes) { const a = s.actor(e.owner); if (a && e.go) drop(s, a, e.act); }
+    s.w.mod.ai.echoes = [];
+  },
+  steps: { think(s, dt) { hide(s); step(s, dt); } },
+  on: {
+    hit(s, e) {
+      const a = s.actor(e.target), by = s.actor(e.source);
+      if (a?.team === 'foe') alarm(s, a);
+      if (by?.hidden) reveal(s, by, 2);
+    },
+    status(s, e) {
+      const a = e.on && (e.status === 'stun' || e.status === 'frozen') ? s.actor(e.target) : null;
+      if (a && a.id !== s.w.hero.id && a.action?.phase === 'windup') interrupt(s, a);
+    },
+    swing(s, e) { const a = s.actor(e.actor); if (a?.hidden) reveal(s, a, 2); },
+    shot(s, e) { const a = s.actor(e.owner); if (a?.hidden) reveal(s, a, 2); },
+    flash(s, e) {
+      for (const a of [...s.near(e.x, e.z, e.r)]) {
+        if (a.team !== 'foe') continue;
+        reveal(s, a, 4);
+        // Теневой щит простых врагов гаснет. Щит элитного ломает его свойство.
+        if (a.rank === 'plain' && a.shield > 0) { a.shield = 0; a.shieldUntil = 0; s.emit('shield', { target: a.id, amount: 0, broken: true }); }
+      }
+    },
+    kill(s, e) {
+      const a = s.actor(e.target);
+      if (a?.action) { drop(s, a, a.action); a.action = null; }
+      delete s.w.mod.ai.minds[e.target];
+    },
+  },
+  content: { perks: { 'ai.flinch': flinch } },
+};

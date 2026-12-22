@@ -43,6 +43,27 @@ const BAD: [string, string, string, RegExp][] = [
   ['поле в конструкторе', 'src/view/a.ts', 'export class A { constructor(private b: number) {} }', /Node не запустит/],
   ['длинный файл', 'src/app/a.ts', '\n'.repeat(801), /предел 800/],
   ['.only', 'src/sim/a.test.ts', "test.only('x', () => {});", /only/],
+  ['ветка с Date', 'src/sim/a.ts', 'const a = x ? Date : null;', /Date/],
+  ['ветка с новой строки', 'src/sim/a.ts', 'const a = x ?\n  Date : null;', /a\.ts:2 .*Date/],
+  ['развёртка', 'src/sim/a.ts', 'const a = { ...self };', /self/],
+  ['import(', 'src/sim/a.ts', "const a = import('./b.ts');", /import\(/],
+  ['import( с переменной', 'src/sim/a.ts', 'const a = import\n(b);', /import\(/],
+  ['import.meta', 'src/sim/a.ts', 'const a = import.meta.url;', /import\.meta/],
+  ['constructor', 'src/sim/a.ts', "const a = f.constructor('return 1');", /constructor/],
+  ['constructor в скобках', 'src/sim/a.ts', "const a = f['constructor'];", /constructor/],
+  ['constructor из разбора', 'src/sim/a.ts', 'const { constructor: F } = f;', /constructor/],
+  ...['Temporal', 'WeakRef', 'location', 'screen', 'XMLHttpRequest', 'WebSocket'].map((n): [string, string, string, RegExp] => [n, 'src/sim/a.ts', `const a = ${n};`, new RegExp(n)]),
+  ['.stack', 'src/sim/a.ts', 'const a = new Error().stack;', /stack/],
+  ['let наверху', 'src/sim/a.ts', 'const f = () => { let a = 1; return a; };\nexport let b = 0;', /a\.ts:2 let на верхнем/],
+  ['var наверху', 'src/core/a.ts', 'var b = 0;', /var на верхнем/],
+  ['импорт теста', 'src/sim/a.ts', "import { x } from './b.test.ts';", /из теста/],
+  ['импорт теста в tools', 'tools/a.ts', "import { x } from './b.test.ts';", /из теста/],
+  ['деление с новой строки', 'src/sim/a.ts', 'const a = b\n  / Date.now() / 2;', /Date/],
+  ['деление после i++', 'src/sim/a.ts', 'const a = i++ / Date.now() / 2;', /Date/],
+  ['деление после x!', 'src/sim/a.ts', 'const a = x! / Date.now() / 2;', /Date/],
+  ['кавычка в регулярке', 'src/sim/a.ts', "if (a) /'/.test(b);\nconst c = Date.now(); // '", /Date/],
+  ['import type, {', 'src/view/a.ts', "import type, { x } from '../sim/x.ts';", /только типы/],
+  ['import type from', 'src/view/a.ts', "import type from '../sim/x.ts';", /только типы/],
 ];
 for (const [name, file, text, want] of BAD) test(`нарушение: ${name}`, () => assert.match(checkFile(root, put(file, text)).join('\n'), want));
 
@@ -51,7 +72,10 @@ test('правильный код проходит', () => {
 import { data } from '../data/index.ts';
 // Math.sin, Date и document в комментарии можно
 /* await ** */
-export const a = 'Math.random() Date', r = /Date\\/[/]/, t = { window: 10, ok: Math.floor(1.5) };
+export const a = 'Math.random() Date', r = /Date\\/[/]/, t = { window: 10, ok: Math.floor(1.5) }, q = t.window / 2, w = [1].map((x) => /'Date/);
+export interface W { readonly screen: number; location?: string }
+export class K { a: number; constructor() { let b = 1; this.a = b; } }
+for (let i = 0; i < 1; i++);
 export const b = \`Date \${Math.sqrt(t.window)}\`;
 export type Y = X;`);
   assert.deepEqual(checkFile(root, 'src/sim/ok.ts'), []);
@@ -91,4 +115,12 @@ test('команда: типы, тесты, чужие ошибки тикету
   assert.equal(r.code, 1);
   assert.match(r.text, /✗ тесты[\s\S]*нарочно/);
   assert.notEqual(run('--ticket', 'T999').code, 0);
+  assert.equal(run('--ticket', 'T21').code, 0, 'папки shell ещё нет');
+  rmSync(join(root, 'src/sim/hero/a.test.ts'));
+  const strays = ['b.js', 'b.d.ts', 'b.json', 'out/b.mjs'];
+  for (const f of strays) put(`src/sim/hero/${f}`, '');
+  put('src/sim/hero/out/c.ts', 'export const a = Date;');
+  const text = run('--ticket', 'T10').text;
+  for (const f of strays) assert.ok(text.includes(`src/sim/hero/${f}: в src только .ts`), text);
+  assert.match(text, /out\/c\.ts:1 в sim нет Date/);
 });

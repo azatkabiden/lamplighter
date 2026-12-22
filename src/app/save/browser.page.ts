@@ -3,6 +3,7 @@ import type { Sim } from '../../core/api.ts';
 import { emptyInput } from '../../sim/examples/fight.ts';
 import { findHost } from '../host.ts';
 import { crowded } from './crowd.ts';
+import { unseal } from './format.ts';
 import { makeSaves } from './index.ts';
 
 const query = new URLSearchParams(location.search);
@@ -43,7 +44,9 @@ async function main(): Promise<void> {
   });
   if (query.has('hold')) { writer.use(sim); await writer.flush(); return; }
 
-  const costs: number[] = [];
+  /** Запись идёт четырьмя кадрами подряд, между записями кадр ничего не стоит. costs[шаг] — цены этого шага. */
+  const costs: number[][] = [[], [], [], []];
+  let step = 0;
   Object.assign(window, { costs });
   writer.use(sim);
   // Кадры чаще экрана: обрыв должен попадать в запись, а не между ними.
@@ -55,13 +58,12 @@ async function main(): Promise<void> {
     const t = performance.now();
     writer.frame((now += 1000));
     const spent = performance.now() - t;
-    if (spent > 0.05) costs.push(spent);
+    if (spent > 0.05) costs[step++ % 4].push(spent); else step = 0;
     setTimeout(() => loop.port2.postMessage(0), 1);
   };
   loop.port2.postMessage(0);
   // Что уже точно на диске, спрашиваем у самого диска.
   if (!query.has('calm')) {
-    const { unseal } = await import('./format.ts');
     for (;;) {
       const f = unseal((await host.load('slot1')) ?? '');
       if (f.state === 'ok') acked((JSON.parse(f.body) as { w: Sim['w'] }).w.profile.counters.try ?? 0);

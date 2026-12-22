@@ -1,13 +1,19 @@
 import type { Content, Sim } from '../../core/api.ts';
 import { blow } from '../../core/make.ts';
 import { cos, sin, TAU } from '../../core/math.ts';
-import type { Prop } from '../../core/types.ts';
+import type { Actor, Prop } from '../../core/types.ts';
 
 const swing = blow({ tag: 'snuffer.swing', base: 14 });
 const bolt = blow({ tag: 'snuffer.bolt', kind: 'ranged', base: 14 });
 const fist = blow({ tag: 'snuffer.fist', base: 28, heavy: true, area: true });
 
 const lamp = (s: Sim, p: Prop, on: boolean): void => { p.light = on ? 5 : 0; s.level.setProp(p, on ? 'lit' : 'dark', on && s.w.env.dark ? 15 : undefined); };
+
+function relight(s: Sim, me: Actor): void {
+  s.w.env.dark = false;
+  for (const p of s.w.props) { if (p.def === 'lamp') lamp(s, p, true); else if (p.def === 'offer') p.dead = true; }
+  me.data.snuffAt = s.w.time + 12;
+}
 
 /** Набросок Гасильщика: серия, перекат, лампы, −40% в темноте, призыв Теней, чужая атака, мирный конец. Образец для T79. */
 export const snuffer: Content = {
@@ -16,9 +22,10 @@ export const snuffer: Content = {
       phases: [0.7, 0.35],
       start(s, me) {
         s.addPerk(me, 'snuffer.dark');
-        for (let i = 0; i < 8; i++) lamp(s, s.level.prop('lamp', me.x + cos((i / 8) * TAU) * 9, me.z + sin((i / 8) * TAU) * 9), true);
-        me.data.snuffAt = s.w.time + 12;
+        for (let i = 0; i < 8; i++) lamp(s, s.level.prop('lamp', me.x + cos((i / 8) * TAU) * 9, me.z + sin((i / 8) * TAU) * 9), false);
+        relight(s, me);
       },
+      resume: relight,
       phase(s, me, n) {
         if (n === 1) {
           s.w.env.dark = true;

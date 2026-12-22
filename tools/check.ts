@@ -14,8 +14,17 @@ function walk(dir: string, each: (file: string, size: number) => void, skip = SK
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     // Рядом работают другие: файл мог исчезнуть между чтением папки и размера.
-    if (e.isDirectory()) { if (!skip.has(e.name)) walk(p, each, skip); } else if (e.isFile()) { const st = statSync(p, { throwIfNoEntry: false }); if (st) each(p, st.size); }
+    if (e.isDirectory()) { if (!skip.has(e.name)) walk(p, each, e.name === 'src' ? new Set() : skip); } else if (e.isFile()) { const st = statSync(p, { throwIfNoEntry: false }); if (st) each(p, st.size); }
   }
+}
+
+/** `/` начинает регулярку, а не деление. Сомнение решаем в пользу деления: тогда код остаётся на виду. */
+function opensRegex(out: string): boolean {
+  let end = out.length;
+  while (end && /\s/.test(out[end - 1])) end--;
+  const before = out.slice(Math.max(0, end - 12), end);
+  if (/(\+\+|--|[\w$)\]]!)$/.test(before)) return false;
+  return /(^|[(,=:[!&|?{;+\-*%<~^]|=>|(^|[^.\w$])(return|typeof|case|in|of|do|else|void|delete|throw))$/.test(before);
 }
 
 /** Код без комментариев; strings = false убирает и содержимое строк. Переводы строк остаются на месте. */
@@ -39,10 +48,10 @@ export function strip(code: string, strings: boolean): string {
       i = to;
     } else if (c === "'" || c === '"') {
       let j = i + 1;
-      while (j < code.length && code[j] !== c) j += code[j] === '\\' ? 2 : 1;
+      while (j < code.length && code[j] !== c && code[j] !== '\n') j += code[j] === '\\' ? 2 : 1;
       out += strings ? code.slice(i, j + 1) : c + blank(code.slice(i + 1, j)) + c;
       i = j + 1;
-    } else if (c === '`') { out += c; i++; template(); } else if (c === '}' && braces.at(-1) === 0) { braces.pop(); out += c; i++; template(); } else if (c === '/' && /(^|[(,=:[!&|?{};+\n]|return|=>)\s*$/.test(out.slice(-40))) {
+    } else if (c === '`') { out += c; i++; template(); } else if (c === '}' && braces.at(-1) === 0) { braces.pop(); out += c; i++; template(); } else if (c === '/' && opensRegex(out)) {
       let j = i + 1, set = false;
       while (j < code.length && code[j] !== '\n' && (set || code[j] !== '/')) { if (code[j] === '[') set = true; else if (code[j] === ']') set = false; j += code[j] === '\\' ? 2 : 1; }
       out += '/' + blank(code.slice(i + 1, j)) + '/';
@@ -74,9 +83,10 @@ const simPart = (file: string): string => /^src\/sim\/([^/]+)\//.exec(file)?.[1]
 function checkImports(file: string, code: string, bad: (line: number, text: string) => void): void {
   const layer = layerOf(file), rule = LAYERS[layer], isTest = file.endsWith('.test.ts');
   if (file.startsWith('src/') && !rule) { bad(1, `незнакомый слой: ${file}`); return; }
-  if (!rule) return;
-  for (const m of code.matchAll(/\b(import|export)\b(\s+type\b)?[^'";()]*?\bfrom\s*(['"])([^'"\n]+)\3|\bimport\s*\(?\s*(['"])([^'"\n]+)\5/g)) {
+  for (const m of code.matchAll(/\b(import|export)\b(\s+type\b(?!\s*,|\s+from\s*['"]))?[^'";()]*?\bfrom\s*(['"])([^'"\n]+)\3|\bimport\s*\(?\s*(['"])([^'"\n]+)\5/g)) {
     const path = m[4] ?? m[6], typeOnly = !!m[2], line = code.slice(0, m.index).split('\n').length;
+    if (!isTest && /\.test\.ts(\?|$)/.test(path)) bad(line, `обычный файл не берёт код из теста: ${path}`);
+    if (!rule) continue;
     if (!path.startsWith('.')) {
       const name = path.startsWith('node:') ? 'node:' : path.split('/')[0];
       if (!rule.packages.includes(name) && !isTest) bad(line, `слою ${layer} нельзя пакет ${path}`);
@@ -94,20 +104,31 @@ function checkImports(file: string, code: string, bad: (line: number, text: stri
 
 // ───────────── Запреты
 
+const GLOBALS = 'Date|Temporal|performance|window|document|navigator|location|screen|localStorage|sessionStorage|crypto|fetch|XMLHttpRequest|WebSocket|WeakRef|FinalizationRegistry|setTimeout|setInterval|setImmediate|queueMicrotask|requestAnimationFrame|process|console|globalThis|self|Intl|WebAssembly|eval|Function';
 const BANS: [RegExp, string][] = [
-  [/(?<![.\w$])(Date|performance|window|document|navigator|localStorage|sessionStorage|crypto|fetch|setTimeout|setInterval|setImmediate|queueMicrotask|requestAnimationFrame|process|console|globalThis|self|Intl|WebAssembly|eval|Function)\b(?!\s*\??:)/, 'в sim нет'],
-  [/\b(async|await|Promise)\b/, 'в sim нет'],
-  [/\.(toLocale\w*|localeCompare)\b/, 'зависит от языка системы:'],
-  [/\*\*/, 'степень считает core/math pow, а не'],
+  // Можно свойство (x.window) и ключ ({ window: 1 }), но не развёртка (...self) и не ветка (x ? Date : null).
+  [new RegExp(`(?<!(?<!\\.\\.)\\.\\s*|[\\w$])(?<!(?:[{,;(]|\\breadonly)\\s*(?=\\w+\\s*\\??:))(?:${GLOBALS})\\b`, 'g'), 'в sim нет'],
+  [/\b(async|await|Promise)\b/g, 'в sim нет'],
+  [/\bimport\s*(\(|\.\s*meta\b)/g, 'в sim нет'],
+  [/\.\s*(constructor|stack)\b|(?<!\.\s*)\bconstructor\b(?!\s*\()/g, 'в sim нет'],
+  [/\.\s*(toLocale\w*|localeCompare)\b/g, 'зависит от языка системы:'],
+  [/\*\*/g, 'степень считает core/math pow, а не'],
 ];
-function checkBans(file: string, code: string, bad: (line: number, text: string) => void): void {
-  code.split('\n').forEach((text, i) => {
-    const math = file.startsWith('src/core/') ? /\bMath\b(?!\.(sqrt|abs|min|max|floor|imul)\b)(\.\w+)?/ : /\bMath\b(?!\.(sqrt|abs|min|max|floor)\b)(\.\w+)?/;
-    const m = math.exec(text);
-    if (m) bad(i + 1, `только своя математика из core, а не ${m[0]}`);
-    for (const [re, why] of BANS) { const hit = re.exec(text); if (hit) bad(i + 1, `${why} ${hit[0]}`); }
-  });
+function checkBans(file: string, code: string, quoted: string, bad: (line: number, text: string) => void): void {
+  const lineAt = (i: number): number => code.slice(0, i).split('\n').length;
+  const math = file.startsWith('src/core/') ? /\bMath\b(?!\.(sqrt|abs|min|max|floor|imul)\b)(\.\w+)?/g : /\bMath\b(?!\.(sqrt|abs|min|max|floor)\b)(\.\w+)?/g;
+  for (const m of code.matchAll(math)) bad(lineAt(m.index), `только своя математика из core, а не ${m[0]}`);
+  for (const [re, why] of BANS) for (const m of code.matchAll(re)) bad(lineAt(m.index), `${why} ${m[0].replace(/\s+/g, '')}`);
+  for (const m of quoted.matchAll(/\[\s*(['"`])(constructor|stack)\1\s*\]/g)) bad(lineAt(m.index), `в sim нет ${m[0]}`);
+  // Состояние модуля не попадёт в сохранение.
+  let depth = 0;
+  for (const m of code.matchAll(/[{([]|[})\]]|(?<![.\w$])(?:let|var)\b(?=\s*[\w${[])/g)) {
+    if ('{(['.includes(m[0])) depth++; else if ('})]'.includes(m[0])) depth--; else if (!depth) bad(lineAt(m.index), `${m[0]} на верхнем уровне: состояние живёт в s.w`);
+  }
 }
+
+/** В src только .ts: остальное прошло бы мимо проверок. */
+const stray = (file: string): boolean => /^src\/(.*\/)?[^/.][^/]*$/.test(file) && (!file.endsWith('.ts') || file.endsWith('.d.ts'));
 
 export function checkFile(root: string, file: string): string[] {
   const out: string[] = [];
@@ -117,8 +138,9 @@ export function checkFile(root: string, file: string): string[] {
   if (lines > MAX_LINES && !file.startsWith('src/data/')) bad(lines, `${lines} строк, предел ${MAX_LINES}`);
   try { stripTypeScriptTypes(source); } catch (e) { bad(1, `Node не запустит (enum, namespace, поля в конструкторе): ${(e as Error).message.trim().split('\n')[0]}`); }
   const code = strip(source, false);
-  checkImports(file, strip(source, true), bad);
-  if (/^src\/(core|data|sim)\//.test(file) && !file.endsWith('.test.ts')) checkBans(file, code, bad);
+  const quoted = strip(source, true);
+  checkImports(file, quoted, bad);
+  if (/^src\/(core|data|sim)\//.test(file) && !file.endsWith('.test.ts')) checkBans(file, code, quoted, bad);
   if (file.endsWith('.test.ts') && /\b(test|it|describe)\.only\b/.test(code)) bad(1, 'забыт .only');
   return out;
 }
@@ -157,10 +179,10 @@ export async function check(root: string, ticket = ''): Promise<Record<string, s
   if (ticket && !tickets[ticket]) throw new Error(`Нет тикета ${ticket} в tools/tickets.ts`);
   const own = ticket ? tickets[ticket] : [''];
   const mine = (f: string): boolean => own.some((d) => d === '' || f === d || f.startsWith(`${d}/`));
-  const files: string[] = [];
-  walk(root, (f) => { const r = relative(root, f).replaceAll('\\', '/'); if (r.endsWith('.ts') && !r.endsWith('.d.ts') && mine(r)) files.push(r); });
+  const files: string[] = [], strays: string[] = [];
+  walk(root, (f) => { const r = relative(root, f).replaceAll('\\', '/'); if (!mine(r)) return; if (stray(r)) strays.push(`${r}: в src только .ts`); else if (r.endsWith('.ts') && !r.endsWith('.d.ts')) files.push(r); });
   files.sort();
-  const result: Record<string, string[]> = { код: files.flatMap((f) => checkFile(root, f)), размеры: checkSizes(root, !ticket), типы: [], тесты: [] };
+  const result: Record<string, string[]> = { код: [...strays.sort(), ...files.flatMap((f) => checkFile(root, f))], размеры: checkSizes(root, !ticket), типы: [], тесты: [] };
 
   const info = join(root, `.cache/check/${ticket || 'all'}.tsbuildinfo`);
   mkdirSync(dirname(info), { recursive: true });

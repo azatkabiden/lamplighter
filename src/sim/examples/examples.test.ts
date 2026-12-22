@@ -50,7 +50,12 @@ test('Дверь маяка: раз в 30 с спасает от смерти, �
   s.combat.hit(me, lethalBlow, foe);
   assert.equal(me.hp, 1);
   assert.equal(s.combat.hit(me, lethalBlow, foe), 0, 'две секунды неуязвим');
-  wait(s, 2.1);
+  s.combat.hit(me, blow({ tag: 'fire', kind: 'status', element: 'fire', scale: 'raw', base: 9 }), foe);
+  assert.equal(me.hp, 1, 'огонь тоже ждёт');
+  wait(s, 1.8);
+  s.combat.hit(me, blow({ tag: 'fire', kind: 'zone', element: 'fire', scale: 'raw', base: 9 }), foe);
+  assert.equal(me.hp, 1, 'и лужа');
+  wait(s, 0.3);
   const door = s.w.profile.worn.armor;
   s.command({ type: 'equip', uid: s.w.profile.bag[2].uid });
   s.command({ type: 'equip', uid: door });
@@ -82,7 +87,7 @@ test('Царь-Жаба: язык тянет, прыжок по воздуху, 
   for (let i = 0; i < 60 * 12; i++) { keep(); wait(s, 1 / 60); air ||= boss.layer === 'air'; pulled ||= me.drive?.mode === 'pull'; }
   assert.ok(air && pulled);
   assert.ok(s.w.zones.some((z) => z.def === 'poison'));
-  boss.safeUntil = 0;
+  boss.wardUntil = boss.safeUntil = 0;
   s.combat.hit(boss, lethalBlow, mine(s));
   assert.equal(boss.hp, boss.maxHp * 0.65, 'порог фазы держит');
   wait(s, 0.1);
@@ -108,6 +113,11 @@ test('Царь-Жаба: язык тянет, прыжок по воздуху, 
   wait(s, 1);
   assert.equal(boss.action!.id, 'toad.inhale');
   assert.ok(hypot(me.x - boss.x, me.z - boss.z) < d - 2, 'вдох тянет');
+  const wind = s.zone(boss.action!.data.wind)!;
+  assert.ok(boss.data.mouth);
+  s.ai.interrupt(boss);
+  assert.ok(boss.data.mouth === 0 && wind.dead, 'прерванный вдох закрывает пасть');
+  assert.ok(s.ai.attack(boss, 'toad.inhale'));
   const hp = boss.hp;
   s.w.hero.flash = 100;
   s.place(me, boss.x - 3, boss.z);
@@ -124,13 +134,13 @@ test('Гасильщик: лампы, темнота, призыв, серия, 
   const steps = new Set<number>();
   for (let i = 0; i < 60 * 8; i++) { me.hp = me.maxHp; wait(s, 1 / 60); if (boss.action?.id === 'snuffer.combo') steps.add(boss.action.step); }
   assert.deepEqual([...steps].sort(), [0, 1, 2]);
-  boss.safeUntil = 0;
+  boss.wardUntil = boss.safeUntil = 0;
   s.combat.hit(boss, lethalBlow, mine(s));
   me.hp = me.maxHp;
   wait(s, 1.6);
   assert.ok(lamps.every((p) => p.light === 0));
   const dry = blow({ tag: 'test', scale: 'raw', base: 10 });
-  boss.safeUntil = 0;
+  boss.wardUntil = boss.safeUntil = 0;
   assert.equal(s.combat.hit(boss, dry, mine(s)), 6, 'в темноте −40%');
   me.hp = me.maxHp;
   s.place(me, lamps[2].x + 0.8, lamps[2].z);
@@ -138,16 +148,33 @@ test('Гасильщик: лампы, темнота, призыв, серия, 
   wait(s, 1.1, { held: { ...emptyInput().held, use: true } });
   assert.equal(lamps[2].state, 'lit');
   s.place(boss, lamps[2].x, lamps[2].z);
-  boss.safeUntil = 0;
+  boss.wardUntil = boss.safeUntil = 0;
   assert.equal(s.combat.hit(boss, dry, mine(s)), 10);
   s.combat.hit(boss, lethalBlow, mine(s));
   wait(s, 1.6);
-  boss.safeUntil = 0;
+  boss.wardUntil = boss.safeUntil = 0;
   s.combat.hit(boss, lethalBlow, mine(s));
   assert.equal(boss.hp, boss.maxHp * 0.05);
   wait(s, 0.5);
   s.place(me, boss.x + 1.5, boss.z);
   assert.ok(wait(s, 0.2, { pressed: ['use'] }).includes('bossEnd'));
+});
+
+test('Гасильщик после загрузки: точная копия, а продолжение начинает бой заново без вторых ламп', () => {
+  const o = { extra: [snuffer] }, s = quiet(o), boss = s.boss.start('snuffer', 6, 0);
+  s.w.hero.flash = 30;
+  s.combat.hit(boss, lethalBlow, mine(s));
+  wait(s, 0.1);
+  assert.ok(s.w.env.dark && s.w.actors.some((a) => a.master === boss.id));
+  const text = s.save(), same = loadSim(text, o), again = loadSim(text, { ...o, resume: true }), b = again.boss.active()!;
+  assert.equal(same.save(), text);
+  assert.deepEqual([b.hp, again.boss.phase(b), again.w.hero.flash, again.w.env.dark], [b.maxHp, 0, 0, false]);
+  const lamps = again.w.props.filter((p) => p.def === 'lamp');
+  assert.equal(lamps.length, 8);
+  assert.ok(lamps.every((p) => p.light > 0));
+  wait(again, 0.1);
+  assert.ok(!again.w.actors.some((a) => a.master === b.id));
+  assert.equal(b.perks.filter((p) => p.id === 'snuffer.dark').length, 1);
 });
 
 test('Плот везёт героя над омутом 60 с, сойти нельзя', () => {

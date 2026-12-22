@@ -3,13 +3,15 @@ import { hypot, PI, cos, sin } from '../../core/math.ts';
 import type { PieceDef } from '../types.ts';
 import { tag } from './format.ts';
 import { edges, groundOnMap, wallOnMap } from './place.ts';
-import { flood, pointOf, raster, snap, trace } from './raster.ts';
+import { flood, pockets, pointOf, raster, snap, trace, visible } from './raster.ts';
 import type { Raster } from './raster.ts';
 
 /** Запас вокруг середины прохода: 3 м ширины, тяжёлый элитный проходит кругом. */
 export const WIDE = 1.45, BODY = 0.6;
 /** Дальше этого от дороги место обязано вести к награде. */
 export const DEAD_END = 15, REWARD_NEAR = 8;
+/** Половина ширины, с которой место уже поляна, а не проход. */
+const OPEN = 2.5;
 export const REWARDS = ['chest', 'secret', 'note', 'rescue'];
 
 type Spot = PieceDef['layouts'][number]['spots'][number];
@@ -26,18 +28,19 @@ export interface Survey {
   shut: Raster;
   /** Точка в 2 м от каждого выхода. */
   mouths: Vec[];
-  /** Дорога от каждого выхода по широким местам и по местам героя. */
-  wide: Int32Array[];
-  body: Int32Array[];
+  /** Дорога от выхода по широким местам и по местам героя. Считается, когда спросят. */
+  wide(exit: number): Int32Array;
+  body(exit: number): Int32Array;
+  roads: Map<number, { cells: number[]; length: number }>;
 }
 const HOME = { x: 0, z: 0, quarter: 0, mirror: false } as const;
 
-export function pieceRaster(p: PieceDef, layout: number, open: PieceDef['exits'], doors = true): Raster {
+export function pieceRaster(p: PieceDef, layout: number, open: PieceDef['exits'], doors = true, things = true): Raster {
   const at = { ...HOME, x: p.w / 2, z: p.d / 2, w: p.w, d: p.d }, list = p.layouts[layout].spots;
   const walls = [...p.walls, ...edges(p, open)].map((w) => wallOnMap(at, w));
   for (const s of list) {
     const r = solidOf(s);
-    if (r) walls.push({ x: s.x, z: s.z, x2: s.x, z2: s.z, r, low: false });
+    if (r && things) walls.push({ x: s.x, z: s.z, x2: s.x, z2: s.z, r, low: false });
     if (s.kind === 'door' && doors) walls.push(bar(s, DOOR));
   }
   return raster({ x0: 0, z0: 0, x1: p.w, z1: p.d }, walls, p.grounds.map((g) => groundOnMap(at, g)));
@@ -52,24 +55,35 @@ export function survey(p: PieceDef, layout: number): Survey {
   if (!list) known.set(p, list = []);
   if (list[layout]) return list[layout];
   const shut = pieceRaster(p, layout, []), mouths = p.exits.map((e) => mouth(e));
-  const from = (min: number): Int32Array[] => mouths.map((m) => { const k = snap(shut, m.x, m.z, min, 1.5); return flood(shut, min, k < 0 ? [] : [k]); });
-  return (list[layout] = { shut, mouths, wide: from(WIDE), body: from(BODY) });
+  const from = (min: number): (exit: number) => Int32Array => {
+    const done: Int32Array[] = [];
+    return (exit) => { const m = mouths[exit]; if (done[exit]) return done[exit]; const k = snap(shut, m.x, m.z, min, 1.5); return (done[exit] = flood(shut, min, k < 0 ? [] : [k])); };
+  };
+  return (list[layout] = { shut, mouths, wide: from(WIDE), body: from(BODY), roads: new Map() });
 }
 
 /** Дорога внутри куска между выходами. */
 export function road(p: PieceDef, layout: number, from: number, to: number): { cells: number[]; length: number } {
-  const s = survey(p, layout), m = s.mouths[to], k = snap(s.shut, m.x, m.z, WIDE, 1.5, s.wide[from]);
-  return k < 0 ? { cells: [], length: -1 } : { cells: trace(s.shut, s.wide[from], k), length: s.wide[from][k] / 10 };
+  const s = survey(p, layout), m = s.mouths[to], key = from * 8 + to, old = s.roads.get(key);
+  if (old) return old;
+  const dist = s.wide(from), k = snap(s.shut, m.x, m.z, WIDE, 1.5, dist), way = k < 0 ? { cells: [], length: -1 } : { cells: trace(s.shut, dist, k), length: dist[k] / 10 };
+  s.roads.set(key, way);
+  return way;
 }
 
-/** Концы тупиков: места дальше DEAD_END от дороги, дальше всех соседей. */
-export function deadEnds(r: Raster, cells: Iterable<number>): Vec[] {
-  const dist = flood(r, BODY, cells), out: Vec[] = [], order: number[] = [];
-  for (let k = 0; k < dist.length; k++) if (dist[k] > DEAD_END * 10) order.push(k);
-  order.sort((a, b) => dist[b] - dist[a] || a - b);
-  for (const k of order) {
-    const p = pointOf(r, k);
-    if (!out.some((o) => hypot(o.x - p.x, o.z - p.z) < REWARD_NEAR * 1.5)) out.push(p);
+/**
+ * Концы тупиков: карман дальше DEAD_END от дороги с одним входом. Если за камнем можно обойти кругом, это не тупик.
+ * Дальний угол открытой поляны, видный с дороги, тоже не тупик.
+ */
+export function deadEnds(r: Raster, road: readonly number[]): Vec[] {
+  const dist = flood(r, BODY, road), far = DEAD_END * 10, out: Vec[] = [];
+  const list = pockets(r, (k) => dist[k] > far, (k) => dist[k] >= 0 && dist[k] <= far).filter((p) => p.mouths === 1);
+  if (!list.length) return out;
+  const roomy = flood(r, OPEN, road.flatMap((k) => { const p = pointOf(r, k), n = snap(r, p.x, p.z, OPEN, 3); return n < 0 ? [] : [n]; }));
+  for (const { cells } of list) {
+    const end = pointOf(r, cells.reduce((a, b) => (dist[b] > dist[a] ? b : a)));
+    const open = snap(r, end.x, end.z, OPEN, 4, roomy) >= 0;
+    if (!open || !road.some((c, i) => i % 3 === 0 && visible(r, pointOf(r, c), end))) out.push(end);
   }
   return out;
 }

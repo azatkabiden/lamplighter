@@ -14,7 +14,7 @@ import { modules as allModules } from './modules.ts';
 
 export const SAVE_VERSION = 1;
 export type Listener = (e: GameEvent) => void;
-export interface SimOptions { listeners?: Listener[]; modules?: Module[]; extra?: Module['content'][] }
+export interface SimOptions { listeners?: Listener[]; modules?: Module[]; extra?: Module['content'][]; /** Только loadSim: продолжить вылазку. Без него мир восстанавливается точь-в-точь (повтор, сверка). */ resume?: boolean }
 
 const REGISTRIES: readonly (keyof Registry)[] = [
   'perks', 'mobs', 'attacks', 'bosses', 'shots', 'zones', 'props', 'platforms', 'timers', 'artifacts', 'lenses', 'potions', 'conditions', 'levels',
@@ -35,7 +35,7 @@ function blankWorld(spec: RunSpec, profile: Profile): World {
     tick: 0, time: 0, nextId: 1,
     rng: Object.fromEntries(STREAMS.map((k) => [k, makeRng(spec.seed, k)])) as Record<Stream, RngState>,
     run: { ...spec, startedAt: 0, tries: 3, rest: '', done: false, over: '', opened: [], kills: 0, secrets: 0, xp: 0, embers: 0, found: [] },
-    env: { water: 0, waterTarget: 0, waterSpeed: 0, sight: FOREVER, shootRange: FOREVER, dark: false, warm: 0, warmTarget: 0, weather: '', foeTempo: 1, bossTempo: 1 },
+    env: { water: 0, waterTarget: 0, waterSpeed: 0, sight: FOREVER, shootRange: FOREVER, dark: false, warm: 0, warmTarget: 0, weather: '', foeTempo: 1, bossTempo: 1, accel: 0.1 },
     hero: {
       id: 0, aimX: 0, aimZ: 0, buffered: buttons(-1), held: buttons(false), dodge: { charges: 2, refillAt: 0 }, flash: 0,
       ammo: 0, ammoMax: 0, ammoRefillAt: 0, combo: 0, comboUntil: 0, combatUntil: 0, downUntil: 0, downAgainAt: 0, reviveAt: 0, useProp: 0, useLeft: 0, useTime: 0,
@@ -46,7 +46,7 @@ function blankWorld(spec: RunSpec, profile: Profile): World {
   };
 }
 
-function build(w: World, o: SimOptions): { s: Sim; start: () => void } {
+function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: () => void } {
   const modules = o.modules ?? allModules;
   const reg = register([...modules.map((m) => m.content), ...content, ...(o.extra ?? [])]);
   const listeners = o.listeners ?? [];
@@ -54,8 +54,10 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void } {
   const grid = makeGrid();
   const events: GameEvent[] = [];
   const spare: { actors: Actor[]; shots: Shot[]; zones: Zone[] } = { actors: [], shots: [], zones: [] };
-  let delivered = 0;
+  let delivered = 0, delivering = false;
+  const queued: Command[] = [];
   let map: GameMap;
+  let started = 0, stepping = false; // первый id этого шага
 
   const steps = Object.fromEntries(PHASES.map((p) => [p, modules.filter((m) => m.steps?.[p]).map((m) => m.steps![p]!)])) as Record<Phase, NonNullable<NonNullable<Module['steps']>[Phase]>[]>;
 
@@ -73,12 +75,17 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void } {
   }
 
   function deliver(): void {
-    for (; delivered < events.length; delivered++) {
-      if (delivered > 20000) throw new Error(`События порождают друг друга: ${events[delivered].type}`);
-      const e = events[delivered];
-      for (const m of modules) (m.on?.[e.type] as ((s: Sim, e: GameEvent) => void) | undefined)?.(s, e);
-      for (const l of listeners) l(e);
-    }
+    if (delivering) return;
+    delivering = true;
+    try {
+      while (delivered < events.length) {
+        if (delivered > 20000) throw new Error(`События порождают друг друга: ${events[delivered].type}`);
+        // Сдвиг до раздачи: упавший слушатель не получит то же событие снова.
+        const e = events[delivered++];
+        for (const m of modules) (m.on?.[e.type] as ((s: Sim, e: GameEvent) => void) | undefined)?.(s, e);
+        for (const l of listeners) l(e);
+      }
+    } finally { delivering = false; }
   }
 
   function command(c: Command): void {
@@ -87,8 +94,16 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void } {
     else s.emit('denied', { what: c.type });
   }
 
+  function runQueued(): void {
+    if (stepping || delivering) return;
+    for (let c = queued.shift(); c; c = queued.shift()) { command(c); deliver(); }
+  }
+
   function runTimers(): void {
+    // Таймер, заведённый в этом шаге, ждёт следующего даже с нулевой задержкой: иначе два таймера зациклят шаг.
+    const last = started;
     for (const t of w.timers) {
+      if (t.id >= last) break;
       if (t.dead || t.at > w.time) continue;
       t.dead = true;
       if (reg.timers[t.def]) {
@@ -101,38 +116,49 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void } {
     }
   }
 
+  function advance(input: Input): void {
+    w.tick++;
+    w.time = w.tick / 60;
+    for (const a of w.actors) { a.px = a.x; a.pz = a.z; a.pface = a.face; a.fx = 0; a.fz = 0; }
+    for (const list of [w.shots, w.zones, w.props, w.platforms]) for (const it of list) { it.px = it.x; it.pz = it.z; }
+    grid.dirty = true;
+    for (const c of input.commands) command(c);
+    for (const phase of PHASES) {
+      for (const fn of steps[phase]) fn(s, DT, input);
+      if (phase === 'move') grid.dirty = true;
+      if (phase === 'settle') runTimers();
+    }
+    deliver();
+    sweep(w.actors, spare.actors, (a) => byId.delete(a.id));
+    sweep(w.shots, spare.shots);
+    sweep(w.zones, spare.zones);
+    sweep(w.props, null);
+    sweep(w.platforms, null);
+    sweep(w.walls, null);
+    sweep(w.drops, null);
+    sweep(w.timers, null);
+    grid.dirty = true;
+  }
+
   const s = {
     get w() { return w; },
     get map() { return map; },
     reg, events,
 
     step(input: Input) {
+      // Что случилось между шагами (s.emit из app, замена вещи на паузе), сначала раздать.
+      deliver();
       events.length = 0;
       delivered = 0;
-      w.tick++;
-      w.time = w.tick / 60;
-      for (const a of w.actors) { a.px = a.x; a.pz = a.z; a.pface = a.face; a.fx = 0; a.fz = 0; }
-      for (const list of [w.shots, w.zones, w.props, w.platforms]) for (const it of list) { it.px = it.x; it.pz = it.z; }
-      grid.dirty = true;
-      for (const c of input.commands) command(c);
-      for (const phase of PHASES) {
-        for (const fn of steps[phase]) fn(s, DT, input);
-        if (phase === 'move') grid.dirty = true;
-        if (phase === 'settle') runTimers();
-      }
-      deliver();
-      sweep(w.actors, spare.actors, (a) => byId.delete(a.id));
-      sweep(w.shots, spare.shots);
-      sweep(w.zones, spare.zones);
-      sweep(w.props, null);
-      sweep(w.platforms, null);
-      sweep(w.walls, null);
-      sweep(w.drops, null);
-      sweep(w.timers, null);
-      grid.dirty = true;
+      started = w.nextId;
+      stepping = true;
+      try { advance(input); } finally { stepping = false; }
+      runQueued();
     },
-    command(c: Command) { command(c); deliver(); },
+    // Из слушателя посреди шага команда ждёт его конца.
+    command(c: Command) { queued.push(c); runQueued(); },
     save() {
+      if (!stepping) deliver();
       return JSON.stringify({ v: SAVE_VERSION, map: hashText(JSON.stringify(map)), w }, (key, value) => {
         if (typeof value === 'number' && !Number.isFinite(value)) throw new Error(`В мире ${value} в поле ${key}`);
         return key === 'mods' ? Object.fromEntries(Object.entries(value as object).filter(([, v]) => v !== 0)) : value;
@@ -218,7 +244,11 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void } {
   // Отдельный объект: генератор не должен зависеть от хода вылазки.
   const { kind, level, difficulty, power, seed, conditions } = w.run;
   map = s.level.build({ kind, level, difficulty, power, seed, conditions });
-  return { s, start: () => { for (const m of modules) m.start?.(s); deliver(); } };
+  return {
+    s,
+    start: () => { for (const m of modules) m.start?.(s); deliver(); runQueued(); },
+    resume: () => { for (const m of modules) m.resume?.(s); deliver(); runQueued(); },
+  };
 }
 
 export function createSim(spec: RunSpec, profile: Profile, o: SimOptions = {}): Sim {
@@ -235,8 +265,9 @@ export function loadSim(text: string, o: SimOptions = {}): Sim {
   w.actors = w.actors.map((a) => { const b = blankActor(); return Object.assign(b, a, { mods: Object.assign(b.mods, a.mods) }); });
   w.shots = w.shots.map((o) => Object.assign(blankShot(), o));
   w.zones = w.zones.map((o) => Object.assign(blankZone(), o));
-  const { s } = build(w, o);
+  const { s, resume } = build(w, o);
   if (hashText(JSON.stringify(s.map)) !== saved.map) throw new Error('map');
+  if (o.resume) resume();
   return s;
 }
 

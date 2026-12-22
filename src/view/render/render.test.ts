@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { BoneTexture, Crowd, MAX_ACTORS, MAX_BONES } from './crowd.ts';
+import { MAT, packModel, triangles, UNIT, unpackModel, type Group, type Model } from './model.ts';
+import { FOREST, skyLight } from './mood.ts';
+import { chooseLevel, QUALITY, SIMPLIFY } from './quality.ts';
+import { REACH, snap } from './shadows.ts';
+import { Batch, CHUNK, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, type Scatter } from './world.ts';
+
+/** Один треугольник со стороной 1 м у начала координат. */
+function piece(o: { skin?: boolean; wide?: boolean } = {}): Group {
+  const m = 1 / UNIT;
+  return {
+    position: Int16Array.from([0, 0, 0, 7, m, 0, 0, 7, 0, m, 0, 7]), normal: Int8Array.from([0, 0, 127, 5, 0, 0, 127, 5, 0, 0, 127, 5]),
+    color: new Uint8Array(12).fill(200), bake: Uint8Array.from([255, 0, 0, MAT.wood, 255, 0, 0, MAT.wood, 255, 0, 0, MAT.wood]), paint: Int16Array.from([1, 2, 3, 9, 1, 2, 3, 9, 1, 2, 3, 9]),
+    ...(o.skin ? { skin: new Uint8Array(12).fill(1) } : {}), index: o.wide ? Uint32Array.of(0, 1, 2) : Uint16Array.of(0, 1, 2),
+  };
+}
+const model = (g = piece()): Model => ({ lods: [{ solid: g }], radius: 1 });
+
+test('модель: сборка и разбор возвращают то же самое, в том числе со сдвигом в общем файле', () => {
+  const m: Model = { lods: [{ solid: piece({ skin: true }), glass: piece({ wide: true }) }, { leaf: piece() }], bones: [{ name: 'корень', parent: -1, at: [0, 1, 0] }], points: { grip: [1, 2, 3] }, radius: 2 };
+  const bytes = packModel(m), shifted = new Uint8Array(bytes.length + 8);
+  shifted.set(bytes, 8);
+  assert.deepEqual(unpackModel(bytes.buffer as ArrayBuffer), m);
+  assert.deepEqual(unpackModel(shifted.buffer, 8), m);
+  assert.equal(triangles(m.lods[0]), 2);
+  assert.throws(() => unpackModel(new ArrayBuffer(16)), /не модель/);
+});
+
+test('«Авто» берёт лучшее гладкое, иначе лучшее терпимое, иначе низкое', async () => {
+  const pick = async (high: number, medium: number, low: number): Promise<string> => (await chooseLevel(async (l) => ({ high, medium, low })[l])).level;
+  assert.equal(await pick(6, 4, 3), 'high');
+  assert.equal(await pick(9, 6, 3), 'medium');
+  assert.equal(await pick(9, 8, 7), 'high');
+  assert.equal(await pick(20, 12, 8), 'medium');
+  assert.equal(await pick(50, 40, 30), 'low');
+});
+
+test('каждое упрощение что-то убавляет и ничего не прибавляет', () => {
+  for (const q of Object.values(QUALITY)) for (const s of SIMPLIFY) for (const [k, v] of Object.entries(s.set(q))) assert.ok(Number(v) <= Number(q[k as keyof typeof q]), `${s.name}: ${k}`);
+  for (const s of SIMPLIFY) assert.ok(Object.entries(s.set(QUALITY.high)).some(([k, v]) => Number(v) < Number(QUALITY.high[k as keyof typeof QUALITY.high])), s.name);
+});
+
+test('склейка: предметы одного куска в одной сетке, точка и опора на своих местах, мелочь отдельно', () => {
+  const at = (x: number, z: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, 0.5, z), m = model();
+  const chunks = mergeStatic([{ model: m, at: at(1, 1), id: 4 }, { model: m, at: at(6, 3) }, { model: m, at: at(-1, 1) }, { model: m, at: at(2, 2), far: 20 }]);
+  assert.equal(chunks.length, 3);
+  const c = chunks[0], p = c.geometry.getAttribute('position'), step = UNIT * CHUNK_SCALE;
+  assert.equal(p.count, 6);
+  assert.deepEqual(c.origin.toArray(), [CHUNK / 2, 0, CHUNK / 2]);
+  const world = (i: number): number[] => [p.getX(i) * step + c.origin.x, p.getY(i) * step, p.getZ(i) * step + c.origin.z];
+  world(4).forEach((v, k) => assert.ok(Math.abs(v - [7, 0.5, 3][k]) < 0.001));
+  assert.deepEqual(Array.from(c.geometry.index!.array), [0, 1, 2, 3, 4, 5]);
+  // по этой точке шейдер узнаёт преграду, расхождение недопустимо
+  assert.deepEqual(c.marks, [{ id: 4, x: p.getW(0) * step + c.origin.x, z: c.geometry.getAttribute('aUvw').getW(0) * step + c.origin.z }]);
+  assert.equal(c.geometry.boundingSphere!.containsPoint(new THREE.Vector3(p.getX(4), p.getY(4), p.getZ(4)).multiplyScalar(UNIT)), true);
+});
+
+function scatter(at: [number, number][]): Scatter {
+  const items = new Float32Array(at.length * ITEM);
+  at.forEach(([x, z], i) => items.set([x, 0, z, 1, 0, 0, 0, 1, 1, 1, 1], i * ITEM));
+  return { lods: [{ group: piece(), until: 10 }, { group: piece(), until: 30 }], items, shadow: false, height: 1 };
+}
+
+test('расстановка: каждая копия попадает ровно в одну пачку, дальние и невидимые пропадают', () => {
+  const s = scatter([[1, 0], [9.9, 0], [10.1, 0], [29, 0], [31, 0], [-20, 0]]), f = new ScatterField(s), b = [0, 1].map(() => new Batch(geometryOf(piece()), f.count)), eye = new THREE.Vector3();
+  f.fill(b, [10, 30], () => true, eye);
+  assert.deepEqual(b.map((x) => x.count), [2, 3]);
+  assert.deepEqual(b.map((x) => x.geometry.instanceCount), [2, 3]);
+  f.fill(b, [10, 30], (box) => box.max.x > 0, eye);
+  assert.deepEqual(b.map((x) => x.count), [2, 2]);
+  f.fill(b, [10, 30], () => false, eye);
+  assert.deepEqual(b.map((x) => x.count), [0, 0]);
+});
+
+test('прозрачная копия кладётся в пачку теми же числами, что и обычная', () => {
+  const s = scatter([[3.25, -2]]), f = new ScatterField(s), a = new Batch(geometryOf(piece()), 1), b = new Batch(geometryOf(piece()), 1);
+  f.fill([a], [99], () => true, new THREE.Vector3());
+  b.put(s.items, 0);
+  for (const k of ['pos', 'rot'] as const) assert.deepEqual(b[k].array, a[k].array);
+  assert.deepEqual(Array.from(b.col.array).slice(0, 3), Array.from(a.col.array).slice(0, 3));
+});
+
+test('кости: матрица ложится строками, место живого возвращается', () => {
+  const t = new BoneTexture(), row = t.take(), m = new THREE.Matrix4().makeTranslation(1, 2, 3);
+  t.set(row, 5, m.elements);
+  const o = row * MAX_BONES * 12 + 60;
+  assert.deepEqual(Array.from(t.data.slice(o, o + 12)), [1, 0, 0, 1, 0, 1, 0, 2, 0, 0, 1, 3]);
+  t.give(row);
+  assert.equal(t.take(), row);
+  for (let i = 1; i < MAX_ACTORS; i++) t.take();
+  assert.throws(() => t.take(), /живых больше/);
+});
+
+test('толпа: рисуются только видимые, убранный освобождает место', () => {
+  const c = new Crowd([geometryOf(piece({ skin: true }))], new BoneTexture(), 1, 2), a = c.add(), b = c.add();
+  assert.throws(() => c.add(), /полна/);
+  a.visible = false;
+  b.position.set(4, 0, 0);
+  c.update(() => true);
+  assert.equal(c.geometries[0].instanceCount, 1);
+  assert.equal(c.geometries[0].getAttribute('iPos').getX(0), 4);
+  assert.equal(c.geometries[0].getAttribute('iBone').getX(0), b.row);
+  c.remove(a);
+  c.add();
+});
+
+test('тень солнца ходит только целыми текселями', () => {
+  const cam = new THREE.OrthographicCamera(), size = 1024, texel = (REACH * 2) / size;
+  cam.position.set(-9, 15, -6);
+  cam.lookAt(0, 0, 0);
+  const back = cam.quaternion.clone().invert();
+  for (const x of [0, 0.013, 1.7, 12.345]) {
+    const p = snap(new THREE.Vector3(x, 0.4, -x / 3), cam, size).applyQuaternion(back);
+    for (const v of [p.x / texel, p.y / texel]) assert.ok(Math.abs(v - Math.round(v)) < 1e-6);
+  }
+});
+
+test('холодный и тёплый лес: свет конечен, тёплый ярче и рыжее', () => {
+  const [cold, warm] = [FOREST.cold, FOREST.warm].map(skyLight);
+  for (const l of [cold, warm]) for (const v of [...l.ambient, l.sun, l.fill, l.haze]) assert.ok(v.toArray().every(Number.isFinite));
+  assert.ok(warm.sun.x > cold.sun.x && warm.sun.x > warm.sun.z && cold.sun.z > cold.sun.x);
+});

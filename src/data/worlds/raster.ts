@@ -121,20 +121,22 @@ export function slits(r: Raster, wide: number, hero: number, main: Int32Array): 
       if (i + u >= 0 && i + u < w && j + v >= 0 && j + v < d && hypot(u, v) * STEP <= span) near[k + v * w + u] = 1;
     }
   }
-  const out: Vec[] = [], seen = new Uint8Array(w * d);
+  return pockets(r, (k) => clear[k] >= hero && !near[k], (k) => clear[k] >= hero && near[k] === 1)
+    .filter((p) => p.mouths > 1).map((p) => pointOf(r, p.cells[Math.floor(p.cells.length / 2)]));
+}
+
+/** Связные области inside и сколько у каждой раздельных входов из outside. */
+export function pockets(r: Raster, inside: (k: number) => boolean, outside: (k: number) => boolean): { cells: number[]; mouths: number }[] {
+  const { w, d } = r, seen = new Uint8Array(w * d), out: { cells: number[]; mouths: number }[] = [];
   const around = (k: number, each: (n: number) => void): void => {
     const i = k % w;
-    for (let v = -w; v <= w; v += w) for (let u = -1; u <= 1; u++) if ((u || v) && i + u >= 0 && i + u < w && k + u + v >= 0 && k + u + v < near.length) each(k + u + v);
+    for (let v = -w; v <= w; v += w) for (let u = -1; u <= 1; u++) if ((u || v) && i + u >= 0 && i + u < w && k + u + v >= 0 && k + u + v < seen.length) each(k + u + v);
   };
-  for (let k = 0; k < near.length; k++) {
-    if (near[k] || seen[k] || clear[k] < hero) continue;
-    const touch = new Set<number>(), list = [k];
+  for (let k = 0; k < seen.length; k++) {
+    if (seen[k] || !inside(k)) continue;
+    const touch = new Set<number>(), cells = [k];
     seen[k] = 1;
-    for (const c of list) around(c, (n) => {
-      if (clear[n] < hero) return;
-      if (near[n]) touch.add(n); else if (!seen[n]) { seen[n] = 1; list.push(n); }
-    });
-    // Сколько раздельных входов у узкого места.
+    for (const c of cells) around(c, (n) => { if (inside(n)) { if (!seen[n]) { seen[n] = 1; cells.push(n); } } else if (outside(n)) touch.add(n); });
     let mouths = 0;
     while (touch.size) {
       mouths++;
@@ -142,7 +144,7 @@ export function slits(r: Raster, wide: number, hero: number, main: Int32Array): 
       touch.delete(wave[0]);
       for (const c of wave) around(c, (n) => { if (touch.delete(n)) wave.push(n); });
     }
-    if (mouths > 1) out.push(pointOf(r, list[Math.floor(list.length / 2)]));
+    out.push({ cells, mouths });
   }
   return out;
 }

@@ -1,0 +1,90 @@
+/** Общее для проб ближнего боя, самих проб здесь нет. Имя .test.ts: только тестам можно брать из соседних модулей. */
+import type { Content, Sim } from '../../core/api.ts';
+import type { Input } from '../../core/commands.ts';
+import type { EventType, EventOf, GameEvent } from '../../core/events.ts';
+import { blow, buttons, shape } from '../../core/make.ts';
+import { lerp } from '../../core/math.ts';
+import type { Actor, Button } from '../../core/types.ts';
+import { DT } from '../../core/types.ts';
+import { data } from '../../data/index.ts';
+import { emptyInput, quiet } from '../examples/fight.ts';
+import { makeItem } from '../loot/index.ts';
+
+const breath = data.legends['deep-breath'].numbers, stars = data.legends.constellation.numbers, smoke = data.legends['two-smokes'].numbers;
+const third = data.melee.hammer.hits[2], round = data.melee.censer.hits, chop = data.melee.axe.hits[2];
+const orbit = blow({ tag: 'try.stars', kind: 'echo', scale: 'melee', base: (stars.share * round.reduce((n, h) => n + h.damage, 0)) / round.length, secondary: true, area: true });
+const echo = blow({ tag: 'try.smoke', kind: 'echo', scale: 'melee', base: chop.damage * smoke.share, secondary: true, area: true });
+
+/** Подопечные черты. Свои id: настоящие легендарные лягут под legend.*, а повтор запрещён. */
+const probe: Content = {
+  perks: {
+    /** Без крита числа точные, а speed ускоряет удары. */
+    'try.calm': { mods(_s, _me, p, m) { m.critChance -= 1; m.attackSpeed += p.data.speed ?? 0; m.area += p.data.area ?? 0; m.reach += p.data.reach ?? 0; } },
+    'try.haste': { swingStart(_s, _me, _p, act) { act.speed *= 9; } },
+    /** Тяжёлый вздох: пока держат кнопку, третий замах длится, круг и урон растут. */
+    'try.breath': {
+      swingHold(_s, _me, _p, act) {
+        if (act.step !== 2 || act.held > breath.hold) return;
+        const more = Math.max(0, act.t + DT * act.speed - act.windup), k = act.held / breath.hold;
+        act.windup += more;
+        act.total += more;
+        act.power = 1 + breath.damage * k;
+        act.area = lerp(1, breath.radius / third.reach, k) ** 2;
+      },
+    },
+    /** Созвездие: после серии кадило летает вокруг. */
+    'try.stars': {
+      comboEnd(s, me) { s.addZone({ def: 'try.stars', owner: me.id, team: me.team, x: me.x, z: me.z, follow: me.id, shape: { r: stars.radius }, blow: orbit, every: stars.every, nextTick: s.w.time + stars.every, until: s.w.time + stars.time }); },
+    },
+    /** Два дыма: третий удар повторяется на том же месте. */
+    'try.smoke': {
+      swingDone(s, me, _p, act) { if (act.step === 2) s.after(smoke.delay, 'try.smoke', { owner: me.id, x: me.x, z: me.z, data: { face: act.face, reach: act.data.reach, power: act.power } }); },
+      timer(s, me, _p, t) { s.combat.strike(shape({ kind: 'sector', r: t.data.reach, arc: chop.arc }), t.x, t.z, t.data.face, echo, { source: me.id, team: me.team, x: t.x, z: t.z, swing: s.newId(), mul: t.data.power }); },
+    },
+  },
+};
+
+/** Герой с оружием Силы 0 обычной редкости: урон ровно по таблице. */
+export function arena(family = 'sword', more: Content = {}): Sim {
+  const s = quiet({ extra: [probe, more] });
+  s.map.walls.length = 0;
+  s.addPerk(s.hero.actor(), 'try.calm');
+  wear(s, family);
+  // Смена рук нужна не каждой пробе.
+  s.w.mod.melee.drawn = true;
+  return s;
+}
+export function wear(s: Sim, family: string): void {
+  const item = makeItem(s.w.profile, 'melee', family, 0);
+  s.w.profile.bag.push(item);
+  s.command({ type: 'equip', uid: item.uid });
+}
+export const tune = (s: Sim, what: 'speed' | 'area' | 'reach', v: number): void => { s.hero.actor().perks.find((p) => p.id === 'try.calm')!.data[what] = v; };
+/** Манекен лицом к герою: стоит, не бьёт, не умирает. */
+export function doll(s: Sim, x: number, z = 0): Actor {
+  const a = s.ai.spawn('dummy', x, z, { face: Math.PI });
+  a.hp = a.maxHp = 1e6;
+  return a;
+}
+export const lost = (a: Actor): number => a.maxHp - a.hp;
+export const held = (...on: Button[]): Record<Button, boolean> => ({ ...buttons(false), ...Object.fromEntries(on.map((b) => [b, true])) });
+export const HOLD: Partial<Input> = { held: held('melee') };
+
+/** Шаги: нажатия и команды только в первом. */
+export function run(s: Sim, steps: number, i: Partial<Input> = {}): GameEvent[] {
+  const seen: GameEvent[] = [];
+  for (let n = 0; n < steps; n++) {
+    s.step({ ...emptyInput(), ...i, pressed: n ? [] : (i.pressed ?? []), commands: n ? [] : (i.commands ?? []) });
+    seen.push(...s.events);
+  }
+  return seen;
+}
+/** До события своего героя, не дольше 10 с. */
+export function until<K extends EventType>(s: Sim, type: K, i: Partial<Input> = {}, fits: (e: EventOf<K>) => boolean = () => true): EventOf<K> {
+  for (let n = 0; n < 600; n++) {
+    s.step({ ...emptyInput(), ...i, pressed: n ? [] : (i.pressed ?? []) });
+    for (const e of s.events) if (e.type === type && fits(e as EventOf<K>)) return e as EventOf<K>;
+  }
+  throw new Error(`Не дождались ${type}`);
+}
+export const only = <K extends EventType>(list: GameEvent[], type: K): EventOf<K>[] => list.filter((e) => e.type === type) as EventOf<K>[];

@@ -8,7 +8,7 @@ import type { RunSpec } from '../../core/types.ts';
 import { emptyInput, fightInput, longFight, quiet } from '../../sim/examples/fight.ts';
 import { starter } from '../../sim/loot/index.ts';
 import { modules } from '../../sim/modules.ts';
-import { createSim, newProfile, SAVE_VERSION } from '../../sim/sim.ts';
+import { createSim, loadSim, newProfile, SAVE_VERSION } from '../../sim/sim.ts';
 import type { SimOptions } from '../../sim/sim.ts';
 import { HostError, memoryHost } from '../host.ts';
 import type { Host } from '../host.ts';
@@ -61,7 +61,7 @@ test('сжатие возвращает тот же текст', () => {
 });
 
 test('образец есть для каждой версии, прогресс переносится с каждой', () => {
-  const dir = join(import.meta.dirname, 'fixtures'), names = readdirSync(dir);
+  const dir = join(import.meta.dirname, '../../../tools/fixtures/save'), names = readdirSync(dir);
   for (let v = 1; v <= FORMAT; v++) assert.ok(names.includes(`v${v}.txt`), `нет образца версии ${v}`);
   for (const name of names) {
     const f = okFile(unseal(readFileSync(join(dir, name), 'utf8')));
@@ -84,6 +84,12 @@ test('шаги переноса мира идут по порядку, без ш
     assert.ok(moved.sim);
     assert.equal(moved.profile.embers, 60);
   } finally { delete steps[SAVE_VERSION - 2]; delete steps[SAVE_VERSION - 1]; }
+});
+
+test('сокращённый мир загружается точь-в-точь', () => {
+  const s = crowded();
+  assert.ok(s.w.actors.length > 100);
+  assert.equal(loadSim(capture(s)).save(), s.save());
 });
 
 // ───────────── Выбор копии
@@ -158,7 +164,7 @@ test('расписание: сразу, раз в 30 с, частые событ
   const before = log.length;
   sim.emit('heroDown', { triesLeft: 1 });
   sim.command({ type: 'seen', uid: '' });
-  for (let k = 0; k < 3; k++) w.frame(1e7 + k * 16);
+  for (let k = 0; k < 4; k++) w.frame(1e7 + k * 16);
   await rest();
   assert.equal(log.length, before + 1);
   assert.ok(log.map((t) => okFile(unseal(t)).head.seq).every((s, i, all) => !i || s > all[i - 1]));

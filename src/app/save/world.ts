@@ -1,8 +1,8 @@
 import type { Sim } from '../../core/api.ts';
 import type { Input } from '../../core/commands.ts';
-import { buttons } from '../../core/make.ts';
+import { blankActor, blankShot, blankZone, buttons } from '../../core/make.ts';
 import { hashText } from '../../core/rng.ts';
-import type { Mods, Profile, Run, World } from '../../core/types.ts';
+import type { Profile, Run, World } from '../../core/types.ts';
 import { SAVE_VERSION, loadSim, newProfile } from '../../sim/sim.ts';
 import type { SimOptions } from '../../sim/sim.ts';
 import type { Card } from './format.ts';
@@ -23,19 +23,26 @@ function mapHash(s: Sim): number {
 export function checkNumbers(v: unknown, path: string): void {
   if (typeof v === 'number') { if (!Number.isFinite(v)) throw new Error(`В мире ${v} в поле ${path}`); } else if (v && typeof v === 'object') for (const k in v) checkNumbers((v as Record<string, unknown>)[k], k);
 }
-function used(mods: Mods): Partial<Mods> {
-  const out: Partial<Mods> = {};
-  for (const k in mods) if (mods[k as keyof Mods] !== 0) out[k as keyof Mods] = mods[k as keyof Mods];
+const ACTOR = blankActor(), SHOT = blankShot(), ZONE = blankZone();
+/** Без полей, равных пустому образцу: loadSim вернёт их сам. Сменил значение образца в core/make: нужен шаг переноса. */
+function lean<T extends object>(it: T, blank: T): Partial<T> {
+  const out: Partial<T> = {};
+  for (const k in it) if (it[k] !== blank[k]) out[k] = it[k];
   return out;
 }
 
 /** То же, что s.save(), но дешевле: зовётся посреди боя. Проверка чисел отдельно, checkNumbers. short: до 4 знаков после запятой, чтобы последняя запись влезла в keepalive. */
 export function capture(s: Sim, short = false): string {
-  const actors = s.w.actors.map((a) => (short ? { ...a, mods: used(a.mods), px: a.x, pz: a.z, pface: a.face } : { ...a, mods: used(a.mods) }));
+  const w = {
+    ...s.w,
+    actors: s.w.actors.map((a) => { const o = { ...lean(a, ACTOR), mods: lean(a.mods, ACTOR.mods) }; if (short) { o.px = a.x; o.pz = a.z; o.pface = a.face; } return o; }),
+    shots: s.w.shots.map((o) => lean(o, SHOT)),
+    zones: s.w.zones.map((o) => lean(o, ZONE)),
+  };
   // Вниз, а не до ближайшего: здоровья от округления не прибавится.
   const round = short ? (_k: string, v: unknown): unknown => (typeof v === 'number' && !Number.isInteger(v) ? Math.floor(v * 1e4) / 1e4 || v : v) : undefined;
   // По полям, а не целиком: одно неудобное поле переводит JSON.stringify в V8 на путь впятеро медленнее для всего объекта.
-  const parts = Object.entries({ ...s.w, actors }).map(([k, v]) => `"${k}":${JSON.stringify(v, round)}`);
+  const parts = Object.entries(w).map(([k, v]) => `"${k}":${JSON.stringify(v, round)}`);
   return `{"v":${SAVE_VERSION},"map":${mapHash(s)},"w":{${parts.join()}}}`;
 }
 
@@ -46,7 +53,7 @@ export const cardOf = (w: World): Card => ({
 
 // ───────────── Перенос со старых версий мира
 
-/** steps[n] переводит мир версии n в n + 1. Новая SAVE_VERSION: добавить сюда шаг и образец в fixtures. */
+/** steps[n] переводит мир версии n в n + 1. Новая SAVE_VERSION: добавить сюда шаг и образец в tools/fixtures/save. */
 export const steps: Record<number, (w: World) => void> = {};
 
 export function migrate(body: Body): Body {

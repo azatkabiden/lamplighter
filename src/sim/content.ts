@@ -20,7 +20,6 @@ import { content as legendRanged } from './legend/ranged/index.ts';
 import { content as legendArmor } from './legend/armor/index.ts';
 import { content as camp } from './camp/index.ts';
 import { content as decor } from './decor/index.ts';
-import { content as difficulty } from './difficulty/index.ts';
 
 /** Папки содержимого. Пустые ждут своих тикетов, список менять не нужно. */
 export const content: Content[] = [
@@ -45,5 +44,4 @@ export const content: Content[] = [
   legendArmor,
   camp,
   decor,
-  difficulty,
 ];

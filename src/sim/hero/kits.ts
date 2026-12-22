@@ -24,9 +24,10 @@ function ring(s: Sim, me: Actor, perk: Perk): void {
   else s.emit('cue', { id: 'kit.chain', actor: me.id, x: me.x, z: me.z, value: n.radius });
 }
 
-/** Комплекты брони. kit.cloak пока держит заглушка sim/enchants, повтор id запрещён. */
+/** Комплекты брони. */
 export const kits: Content = {
   perks: {
+    'kit.cloak': kit('cloak', (m, n) => { m.flashGain += n.flashGain; }),
     'kit.jacket': kit('jacket', (m, n) => { m.dodgeFlat += n.dodges; }),
     'kit.shell': kit('shell', (m, n) => { m.steady += n.steady; }),
     'kit.chain': kit('chain', undefined, {

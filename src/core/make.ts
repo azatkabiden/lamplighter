@@ -20,7 +20,7 @@ export const blankActor = (): Actor => ({
   id: 0, def: '', team: 'foe', rank: 'plain', weight: 'normal', power: 0, bornAt: 0,
   x: 0, z: 0, face: 0, px: 0, pz: 0, pface: 0, vx: 0, vz: 0, fx: 0, fz: 0, kx: 0, kz: 0,
   r: 0.4, speed: 0, layer: 'ground', platform: 0, safeX: 0, safeZ: 0,
-  hp: 1, maxHp: 1, shield: 0, shieldUntil: 0, hpFloor: 0, hpCap: FOREVER, body: 0, safeUntil: 0, tempo: 1,
+  hp: 1, maxHp: 1, shield: 0, shieldUntil: 0, hpFloor: 0, hpCap: FOREVER, body: 0, safeUntil: 0, wardUntil: 0, tempo: 1,
   statuses: [], perks: [], mods: emptyMods(),
   move: { mode: 'stay', x: 0, z: 0, speed: 1, stop: 0, stuck: 0 },
   drive: null, action: null, restUntil: 0, target: 0, lure: 0, lureUntil: 0, hidden: false, revealUntil: 0,
@@ -31,11 +31,11 @@ const noBlow = blow({ tag: '' });
 export const blankShot = (): Shot => ({
   id: 0, def: '', owner: 0, team: 'none', x: 0, z: 0, px: 0, pz: 0, vx: 0, vz: 0, r: 0.15,
   total: 0, tx: 0, tz: 0, t: 0, dist: 0, maxDist: 12, pierce: 0, bounce: 0, returning: false, parry: false, ghost: false,
-  tempo: 1, blow: noBlow, mul: 1, swing: 0, hits: [], dead: false, data: {},
+  tempo: 1, blow: noBlow, mul: 1, grown: 0, add: 0, swing: 0, hits: [], dead: false, data: {},
 });
 export const blankZone = (): Zone => ({
   id: 0, def: '', owner: 0, team: 'none', shape: shape({}), x: 0, z: 0, face: 0, px: 0, pz: 0, vx: 0, vz: 0, grow: 0, follow: 0,
-  from: 0, hitAt: 0, until: 0, every: 0, nextTick: 0, blow: null, windX: 0, windZ: 0, pull: 0, light: false, cover: false,
+  from: 0, hitAt: 0, until: 0, every: 0, nextTick: 0, blow: null, mul: 1, tempo: 1, windX: 0, windZ: 0, pull: 0, light: false, cover: false,
   hits: null, swing: 0, dead: false, data: {},
 });
 

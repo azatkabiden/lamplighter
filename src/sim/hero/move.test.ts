@@ -162,7 +162,7 @@ test('перекат вырывает из хватки, но не прерыв�
 
 test('E: нажатие, удержание, сброс при отпускании, второй раз только после отпускания', () => {
   const s = arena(), h = s.w.hero;
-  const lever = s.level.prop('lever', 1, 0), button = s.level.prop('button', 0, -1.6);
+  const lever = s.level.prop('test-lever', 1, 0), button = s.level.prop('button', 0, -1.6);
   run(s, 1);
   assert.equal(h.useProp, lever.id);
   near(h.useTime, 0.5);

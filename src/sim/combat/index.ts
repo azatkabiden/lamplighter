@@ -1,69 +1,126 @@
 import type { CombatApi, HitFrom, Module, Sim } from '../../core/api.ts';
-import { inside } from '../../core/make.ts';
-import type { Actor, Blow, Hit, Id, StatusId, Team } from '../../core/types.ts';
-import { content } from './statuses.ts';
-import { applyStatus, stepMods, stepStatuses } from './statuses.ts';
-import { stepZones } from './zones.ts';
-import { foeDamage, growth, RARITY } from '../../data/formulas.ts';
+import { blow as makeBlow, emptyMods, inside } from '../../core/make.ts';
+import { hypot } from '../../core/math.ts';
+import type { Actor, Blow, Hit, Id, Shape } from '../../core/types.ts';
+import { COMBAT, HERO } from '../../data/rules.ts';
+import { addCrit, addOf, measure, out, scaleOf } from './damage.ts';
+import { forget, ghostOf, haunt } from './ghosts.ts';
+import { healActor, stepHeal } from './heal.ts';
+import { blankState, EPS, isBig } from './state.ts';
+import { applyStatus, cleanse, findStatus, stepMods, stepStatuses } from './statuses.ts';
+import { reach, stepZones } from './zones.ts';
+
+/** Начальная скорость толчка на метр пути: nav гасит её как exp(−8t), весь путь это скорость / 8. */
+const PUSH = 8;
+const PUSH_MAX = 5;
+const none = makeBlow({ tag: '' });
 
 const blankHit = (): Hit => ({
-  blow: null!, source: 0, target: 0, via: 0, swing: 0, x: 0, z: 0, dirX: 0, dirZ: 0, index: 0,
-  add: 0, cond: 0, mul: 1, critChance: 0, critMul: 1.5, crit: false, amount: 0, absorbed: 0, cancelled: false,
+  blow: none, source: 0, target: 0, via: 0, swing: 0, x: 0, z: 0, dirX: 0, dirZ: 0, index: 0,
+  add: 0, cond: 0, mul: 1, critChance: 0, critMul: 1.5, crit: false, amount: 0, absorbed: 0, cancelled: false, secondary: false,
 });
 
-function scaleOf(s: Sim, blow: Blow, source: Actor | null, target: Actor): number {
-  if (blow.scale === 'raw') return 1;
-  if (blow.scale === 'percent') return target.maxHp;
-  if (blow.scale === 'foe') return foeDamage(source && source.team === 'foe' ? source.power : s.w.run.power);
-  if (blow.scale === 'hero') return growth(s.hero.power());
-  const item = s.hero.weapon(blow.scale);
-  return item ? growth(item.power) * RARITY[item.rarity] : 1;
+function setHit(h: Hit, blow: Blow, from: HitFrom, target: Id, x: number, z: number, index: number, secondary: boolean): void {
+  const dx = x - from.x, dz = z - from.z, d = hypot(dx, dz);
+  h.blow = blow; h.source = from.source; h.target = target; h.via = from.via ?? 0; h.swing = from.swing ?? 0;
+  h.x = from.x; h.z = from.z; h.dirX = d > 0 ? dx / d : 0; h.dirZ = d > 0 ? dz / d : 0; h.index = index;
+  h.add = h.cond = h.critChance = h.amount = h.absorbed = 0;
+  h.mul = from.mul ?? 1; h.critMul = 1.5; h.crit = h.cancelled = false; h.secondary = secondary;
 }
 
-function addMods(h: Hit, source: Actor): void {
-  const m = source.mods, kind = h.blow.kind;
-  h.add += m.damage;
-  if (kind === 'melee') h.add += m.meleeDamage;
-  else if (kind === 'ranged') h.add += m.rangedDamage;
-  else if (kind === 'flash') h.add += m.flashDamage;
-  else if (kind === 'artifact') h.add += m.artifactDamage;
-  if (h.blow.area) h.add += m.areaDamage;
-  h.critChance += m.critChance + h.blow.critBonus;
-  h.critMul += m.critMul;
+// Тот же удар с пометкой «вторичный». Собирается из описания, поэтому хранить его в мире не нужно.
+const marked = new WeakMap<Blow, Blow>();
+function asSecondary(blow: Blow): Blow {
+  if (blow.secondary) return blow;
+  let b = marked.get(blow);
+  if (!b) marked.set(blow, (b = { ...blow, secondary: true }));
+  return b;
 }
 
 function api(s: Sim): CombatApi {
+  // Загрузка: сохранение выбрасывает нулевые прибавки. В новом мире состояния ещё нет.
+  for (const g of s.w.mod.combat?.ghosts ?? []) g.mods = Object.assign(emptyMods(), g.mods);
   // Удар внутри крючка удара (шипы, эхо) берёт следующий объект.
-  const hits: Hit[] = [];
-  const lists: Actor[][] = [];
+  const hits: Hit[] = [], lists: Actor[][] = [];
   let hitDepth = 0, listDepth = 0;
+  /**
+   * Чьи крючки сейчас идут: 0 — ничьи, 1 — первичного удара, 2 — вторичного, 3 — тика состояния или толчка без урона из вторичного.
+   * Всё, что бьёт из крючков первичного, становится вторичным, а из крючков вторичного урона уже не выходит.
+   * Тик не вешает и состояний: иначе огонь поджигал бы сам себя вечно.
+   */
+  let chain = 0;
+  const stopped = (blow: Blow): boolean => chain > 2 || (chain === 2 && blow.base !== 0);
 
-  function die(target: Actor, h: Hit, source: Actor | null): void {
-    target.hp = 0;
-    if (target.id === s.w.hero.id) return;
-    target.dead = true;
-    s.fire(target, 'died', h);
-    s.reg.mobs[target.def]?.died?.(s, target, h);
-    if (source) s.fire(source, 'kill', h, target);
-    s.emit('kill', {
-      source: h.source, target: target.id, def: target.def, rank: target.rank, weight: target.weight, kind: h.blow.kind, tag: h.blow.tag,
-      reward: target.reward, charge: target.charge, power: target.power, x: target.x, z: target.z,
-      elite: target.perks.filter((p) => p.id.startsWith('elite.')).map((p) => p.id),
-    });
-    for (const a of s.w.actors) if (a.body === target.id && !a.dead) die(a, h, null);
+  /** Снаряды и зоны, рождённые крючками удара, подчиняются тому же правилу. */
+  function tame(since: Id, level: number): void {
+    if (s.w.nextId === since) return;
+    for (const list of [s.w.shots, s.w.zones]) for (let i = list.length - 1; i >= 0 && list[i].id >= since; i--) {
+      const it = list[i];
+      if (!it.blow) continue;
+      if (level > 1) it.dead = true;
+      else it.blow = asSecondary(it.blow);
+    }
   }
 
-  function resolve(h: Hit, target: Actor, blow: Blow, from: HitFrom): number {
-    const source = s.actor(from.source);
-    const dx = target.x - from.x, dz = target.z - from.z, d = Math.sqrt(dx * dx + dz * dz);
-    Object.assign(h, blankHit(), {
-      blow, source: from.source, target: target.id, via: from.via ?? 0, swing: from.swing ?? 0, x: from.x, z: from.z,
-      dirX: d > 0 ? dx / d : 0, dirZ: d > 0 ? dz / d : 0, index: from.index ?? 0, mul: from.mul ?? 1, critChance: source?.id === s.w.hero.id ? 0.05 : 0,
+  const bodyOf = (a: Actor): Actor => {
+    const b = a.body ? s.actor(a.body) : null;
+    return b && !b.dead ? b : a;
+  };
+
+  /** Замах погибшего не ударит, а то, что уже сработало, остаётся. */
+  function quench(a: Actor): void {
+    const act = a.action;
+    if (!act) return;
+    for (const z of s.w.zones) if (z.hitAt > 0 && (z.id === act.zone || (z.owner === a.id && z.swing !== 0 && z.swing === act.swing))) z.dead = true;
+  }
+
+  function die(target: Actor, h: Hit, source: Actor | null, paid: boolean): void {
+    const hero = target.id === s.w.hero.id, was = chain;
+    target.hp = 0;
+    target.dead = !hero;
+    // Предсмертный взрыв это своя атака погибшего, а не вторичный удар. Каждый гибнет один раз, цепочка конечна.
+    if (!hero) quench(target);
+    chain = 0;
+    try {
+      s.fire(target, 'died', h);
+      if (hero) return;
+      s.reg.mobs[target.def]?.died?.(s, target, h);
+      if (source && source !== target && paid) {
+        const since = s.w.nextId, level = h.secondary ? 2 : 1;
+        chain = level;
+        s.fire(source, 'kill', h, target);
+        tame(since, level);
+      }
+    } finally { chain = was; }
+    haunt(s, target);
+    s.emit('kill', {
+      source: h.source, target: target.id, def: target.def, rank: target.rank, weight: target.weight, kind: h.blow.kind, tag: h.blow.tag,
+      reward: paid ? target.reward : 0, charge: paid ? target.charge : 0, power: target.power, x: target.x, z: target.z,
+      elite: target.perks.filter((p) => p.id.startsWith('elite.')).map((p) => p.id),
     });
+    // Общее здоровье: остальные гибнут вместе с ним, награда одна.
+    for (const a of s.w.actors) if (a.body === target.id && a !== target && !a.dead) die(a, h, source, false);
+  }
+
+  function push(target: Actor, h: Hit): void {
+    let far = h.blow.push;
+    // Притянуть не дальше, чем вплотную к точке.
+    if (far < 0) far = -Math.min(-far, Math.max(0, hypot(target.x - h.x, target.z - h.z) - target.r - 0.4));
+    target.kx += h.dirX * far * PUSH;
+    target.kz += h.dirZ * far * PUSH;
+    const v = hypot(target.kx, target.kz), max = PUSH_MAX * PUSH;
+    if (v > max) { target.kx *= max / v; target.kz *= max / v; }
+  }
+
+  function resolve(h: Hit, target: Actor, level: number, from: HitFrom): number {
+    const { blow } = h, now = s.w.time, hero = target.id === s.w.hero.id, body = bodyOf(target);
     const direct = blow.kind !== 'status' && blow.kind !== 'zone';
-    if (direct && target.safeUntil > s.w.time) {
+    const warded = target.wardUntil > now || body.wardUntil > now;
+    if (warded || (direct && (target.safeUntil > now || body.safeUntil > now))) {
       h.cancelled = true;
-      const rolling = target.drive?.mode === 'dash' && target.drive.ghost;
+      if (!direct) return 0;
+      // Конец переката уже уязвим: спасла передышка после удара, а не уворот.
+      const d = target.drive, rolling = d !== null && d.mode === 'dash' && d.ghost && d.t < HERO.dodge.safe;
       if (rolling) {
         s.fire(target, 'dodgeThrough', h);
         s.emit('dodgedThrough', { actor: target.id, source: h.source });
@@ -71,105 +128,144 @@ function api(s: Sim): CombatApi {
       s.emit('blocked', { source: h.source, target: target.id, why: rolling ? 'dodge' : 'invulnerable', x: target.x, z: target.z });
       return 0;
     }
-    if (source) {
-      addMods(h, source);
-      s.fire(source, 'dealing', h, target);
+    const rare = blow.scale === 'percent' && isBig(body);
+    if (rare && (body.data.percentAt ?? 0) > now + EPS) { h.cancelled = true; return 0; }
+    const source = s.actor(from.source), striker = source ?? ghostOf(s, from.source), own = striker?.team === 'hero' && target.team === 'hero', since = s.w.nextId;
+    chain = level;
+    // Готовое число и доля здоровья прибавок не получают: они уже посчитаны.
+    if (!own && blow.scale !== 'raw' && blow.scale !== 'percent') {
+      // У снаряда прибавки запечены при пуске, крит и крючок остаются за живым хозяином.
+      h.add = from.grown ? (from.add ?? 0) : striker ? addOf(striker.mods, blow) : 0;
+      if (striker && !(from.grown && striker.dead)) {
+        addCrit(h, striker.mods, striker.id === s.w.hero.id);
+        s.fire(striker, 'dealing', h, target);
+      }
     }
+    const mulBefore = h.mul;
     s.fire(target, 'taking', h, source);
-    if (h.cancelled) return 0;
-    h.crit = s.rnd('combat') < Math.min(0.4, h.critChance);
-    let amount = blow.base * scaleOf(s, blow, source, target) * h.mul * (1 + h.cond);
-    if (blow.scale !== 'raw' && blow.scale !== 'percent') {
-      amount *= 1 + Math.min(1, h.add);
-      if (h.crit) amount *= Math.min(2, h.critMul);
-      if (blow.area && h.index >= 5) amount *= Math.max(0.4, 1 - 0.15 * (h.index - 4));
-      if (s.combat.has(target, 'light')) amount *= 1.1;
-    }
-    amount *= 1 - Math.min(0.6, Math.max(-1, target.mods.taken));
+    if (h.cancelled) { tame(since, level); return 0; }
+    if (rare) body.data.percentAt = now + COMBAT.percentCaps.bigEvery;
+    measure(s, h, from, striker, target, body, own, mulBefore);
+    const { amount, status } = out;
 
-    const body = target.body ? (s.actor(target.body) ?? target) : target;
-    if (target.shield > 0) {
-      h.absorbed = Math.min(target.shield, amount);
-      target.shield -= h.absorbed;
-      s.emit('shield', { target: target.id, amount: h.absorbed, broken: target.shield <= 0 });
+    const holder = target.shield > 0 ? target : body;
+    if (holder.shield > 0) {
+      // Вспышка гасит щит врага целиком и бьёт в полную силу.
+      const flash = blow.kind === 'flash' && target.team !== 'hero', gone = flash ? holder.shield : Math.min(holder.shield, amount);
+      if (!flash) h.absorbed = gone;
+      holder.shield -= gone;
+      if (gone > 0) s.emit('shield', { target: holder.id, amount: gone, broken: holder.shield <= 0 });
     }
     // Ровно на порог: вычитание с округлением могло бы остановиться чуть выше, и фаза не сменилась бы.
     const left = Math.min(body.hp, Math.max(body.hpFloor, body.hp - (amount - h.absorbed)));
     h.amount = body.hp - left;
-    body.hp = left;
-    if (direct && target.id === s.w.hero.id) target.safeUntil = s.w.time + 0.35;
-    if (target.rank !== 'guard' && target.rank !== 'boss') {
-      target.kx += h.dirX * blow.push * 8;
-      target.kz += h.dirZ * blow.push * 8;
-    }
+    body.hp = Math.max(0, left);
+    // Дальше здоровье может упасть только во вложенном ударе, и гибель разберёт он сам.
+    const fell = body.hp <= 0;
+    if (direct && hero && amount > 0) target.safeUntil = Math.max(target.safeUntil, now + HERO.safeAfterHit);
+    if (blow.push && !fell && !isBig(target)) push(target, h);
     s.emit('hit', {
       source: h.source, target: target.id, targetDef: target.def, tag: blow.tag, kind: blow.kind, element: blow.element, amount: h.amount, absorbed: h.absorbed,
-      crit: h.crit, heavy: blow.heavy, secondary: blow.secondary, last: blow.last, x: target.x, z: target.z, dirX: h.dirX, dirZ: h.dirZ,
+      crit: h.crit, heavy: blow.heavy, secondary: h.secondary!, last: blow.last, x: target.x, z: target.z, dirX: h.dirX, dirZ: h.dirZ,
     });
-    for (const spec of blow.statuses) s.combat.status(target, spec, h.source, amount);
-    if (source) s.fire(source, 'dealt', h, target);
+    if (!fell) for (const spec of blow.statuses) applyStatus(s, target, spec, h.source, status);
+    if (source && !own) s.fire(source, 'dealt', h, target);
     s.fire(target, 'taken', h, source);
-    if (body.hp <= 0 && !body.dead) {
-      s.fire(body, 'lethal', h);
-      if (body.hp <= 0) die(body, h, source);
-    }
+    if (fell && body.hp <= 0) s.fire(body, 'lethal', h);
+    tame(since, level);
+    if (fell && body.hp <= 0 && !body.dead) die(body, h, own ? null : source, true);
     return h.amount;
   }
 
+  /** Последний land дошёл до цели: не увёрнут, не отражён, не упёрся в неуязвимость. */
+  let landed = false;
+  function land(target: Actor, blow: Blow, from: HitFrom, index: number): number {
+    landed = false;
+    if (stopped(blow) || !it.canHit(from.team, target, blow)) return 0;
+    const was = chain, level = was >= 2 || blow.kind === 'status' ? 3 : was === 1 || blow.secondary || from.secondary ? 2 : 1;
+    const h = (hits[hitDepth] ??= blankHit());
+    setHit(h, blow, from, target.id, target.x, target.z, index, level > 1);
+    hitDepth++;
+    try {
+      const amount = resolve(h, target, level, from);
+      landed = !h.cancelled;
+      return amount;
+    } finally { hitDepth--; chain = was; }
+  }
+
+  function strikeProps(shape: Shape, x: number, z: number, face: number, blow: Blow, from: HitFrom): void {
+    const { props } = s.w;
+    for (let i = 0, n = props.length; i < n; i++) {
+      const p = props[i], react = s.reg.props[p.def]?.hit;
+      if (!react || p.dead || from.hits?.includes(p.id) || !inside(shape, x, z, face, p.x, p.z, p.r)) continue;
+      from.hits?.push(p.id);
+      const h = blankHit();
+      setHit(h, blow, from, p.id, p.x, p.z, 0, chain > 0 || blow.secondary || from.secondary === true);
+      if (blow.scale !== 'percent') h.amount = blow.base * (from.grown || scaleOf(s, blow, s.actor(from.source) ?? ghostOf(s, from.source), false)) * h.mul;
+      react(s, p, h);
+    }
+  }
+
   const it: CombatApi = {
-    canHit: (team: Team, target: Actor, blow: Blow) =>
+    canHit: (team, target, blow) =>
       !target.dead && target.hp > 0 && target.layer !== 'under' && (target.layer !== 'air' || blow.hitsAir) && target.team !== 'none' && target.team !== team,
-    hit(target, blow, from) {
-      if (!it.canHit(from.team, target, blow)) return 0;
-      if (hitDepth > 8) throw new Error(`Удары порождают друг друга: ${blow.tag}`);
-      const h = (hits[hitDepth] ??= blankHit());
-      hitDepth++;
-      try { return resolve(h, target, blow, from); } finally { hitDepth--; }
-    },
+    bake: (blow, source) => ({ grown: scaleOf(s, blow, source, false), add: addOf(source.mods, blow) }),
+    hit: (target, blow, from) => land(target, blow, from, from.index ?? 0),
     strike(shape, x, z, face, blow, from) {
+      if (stopped(blow)) return 0;
       const list = (lists[listDepth] ??= []);
       listDepth++;
       try {
-        s.near(x, z, Math.max(shape.r, shape.len + shape.w), list);
+        s.near(x, z, reach(shape), list);
+        let n = 0;
+        for (const a of list) if (it.canHit(from.team, a, blow) && !from.hits?.includes(a.id) && inside(shape, x, z, face, a.x, a.z, a.r)) list[n++] = a;
+        list.length = n;
         const dist = (a: Actor): number => (a.x - from.x) * (a.x - from.x) + (a.z - from.z) * (a.z - from.z);
-        list.sort((a, b) => dist(a) - dist(b) || a.id - b.id);
+        if (n > 1) list.sort((a, b) => dist(a) - dist(b) || a.id - b.id);
         let count = 0;
         for (const a of list) {
-          if (!it.canHit(from.team, a, blow) || from.hits?.includes(a.id) || !inside(shape, x, z, face, a.x, a.z, a.r)) continue;
+          // Соседа мог убить вторичный удар по предыдущей цели.
+          if (!it.canHit(from.team, a, blow)) continue;
           from.hits?.push(a.id);
-          it.hit(a, blow, { ...from, index: count });
-          count++;
+          land(a, blow, from, (from.index ?? 0) + count);
+          if (landed) count++;
         }
-        for (const p of s.w.props) {
-          const react = s.reg.props[p.def]?.hit;
-          if (!react || p.dead || from.hits?.includes(p.id) || !inside(shape, x, z, face, p.x, p.z, p.r)) continue;
-          from.hits?.push(p.id);
-          react(s, p, Object.assign(blankHit(), { blow, source: from.source, target: p.id, via: from.via ?? 0, swing: from.swing ?? 0, x: from.x, z: from.z }));
-        }
+        strikeProps(shape, x, z, face, blow, from);
         return count;
       } finally { listDepth--; }
     },
     heal(target, amount, why) {
+      // Вторичные удары не лечат.
+      if (chain >= 2 && why !== 'potion' && why !== 'rest') return 0;
+      const body = bodyOf(target);
+      if (body.dead || body.hp <= 0) return 0;
       const ctx = { amount, why };
       s.fire(target, 'healing', ctx);
-      const before = target.hp;
-      target.hp = Math.max(before, Math.min(before + ctx.amount, target.maxHp, target.hpCap));
-      if (target.hp > before) s.emit('heal', { target: target.id, amount: target.hp - before, why });
-      return target.hp - before;
+      return healActor(s, body, ctx.amount, why);
     },
-    status: (target, spec, source, damage) => applyStatus(s, target, spec, source, damage),
-    cleanse(target) { target.statuses.length = 0; },
-    has: (target, id: StatusId) => target.statuses.some((it2) => it2.id === id),
-    shield(target, amount, time) { target.shield = amount; target.shieldUntil = s.w.time + time; },
-    kill(target, source: Id, tag) {
-      const h = Object.assign(blankHit(), { source, target: target.id });
-      h.blow = { ...NO_BLOW, tag };
-      if (!target.dead) die(target, h, s.actor(source));
+    status(target, spec, source, damage) { if (chain < 3) applyStatus(s, target, spec, source, damage); },
+    cleanse: (target) => cleanse(s, target),
+    has: (target, id) => findStatus(target, id) !== null,
+    shield(target, amount, time) {
+      // Слабый щит не сбивает сильный.
+      if (amount < target.shield) return;
+      target.shield = amount;
+      target.shieldUntil = s.w.time + time;
+    },
+    kill(target, source, tag) {
+      const body = bodyOf(target);
+      if (body.dead || body.hp <= 0) return;
+      const h = blankHit();
+      setHit(h, makeBlow({ tag, kind: 'hazard', scale: 'raw', secondary: true, hitsAir: true }), { source, team: 'none', x: body.x, z: body.z }, body.id, body.x, body.z, 0, true);
+      die(body, h, s.actor(source), true);
     },
   };
   return it;
 }
-const NO_BLOW: Blow = { tag: '', kind: 'hazard', element: 'none', scale: 'raw', base: 0, secondary: true, area: false, heavy: false, hitsAir: true, push: 0, critBonus: 0, step: -1, last: false, statuses: [] };
 
-/** Заглушка T11: урон, состояния, зоны. */
-export const combat: Module<'combat'> = { name: 'combat', api, steps: { mods: stepMods, zones: stepZones, settle: stepStatuses }, content };
+/** Урон, состояния, лечение, зоны. */
+export const combat: Module<'combat'> = {
+  name: 'combat', api,
+  start(s) { s.w.mod.combat = blankState(); },
+  steps: { mods: stepMods, zones: stepZones, settle(s) { stepStatuses(s); stepHeal(s); forget(s); } },
+};

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { blow } from '../core/make.ts';
 import type { PerkBehaviour } from '../core/hooks.ts';
 import { emptyInput, fightInput, longFight, quiet } from './examples/fight.ts';
+import { modules as all } from './modules.ts';
 import { fingerprint, loadSim } from './sim.ts';
 
 test('сохранение посреди боя: дальше отпечаток тот же', () => {
@@ -100,4 +101,48 @@ test('приманка, прыжок, подземелье, временная �
   s.addZone({ def: 'wind', x: 0, z: 0, shape: { r: 50 }, windX: 2, until: s.w.time + 1 });
   for (let n = 0; n < 60; n++) s.step(i);
   assert.ok(Math.abs(me.x - x - 2) < 0.1);
+});
+
+test('таймер с нулевой задержкой, заведённый таймером, ждёт следующего шага', () => {
+  let runs = 0;
+  const s = quiet({ extra: [{ timers: { again(it) { runs++; it.after(0, 'again'); } } }] }), i = emptyInput();
+  s.after(0, 'again');
+  for (let n = 1; n <= 5; n++) { s.step(i); assert.equal(runs, n); }
+});
+
+test('события вне шага и команды из слушателя не теряются и приходят один раз', () => {
+  const seen: string[] = [];
+  let asked = false;
+  const s = quiet({ listeners: [(e) => {
+    if (e.type === 'say') seen.push(e.id);
+    if (e.type === 'cue' && !asked) { asked = true; s.command({ type: 'clock', date: '2026-01-02', now: 5 }); s.emit('say', { who: '', id: 'из слушателя' }); }
+  }] });
+  s.emit('say', { who: '', id: 'между шагами' });
+  s.step(emptyInput());
+  assert.deepEqual(seen, ['между шагами']);
+  s.emit('cue', { id: 'x', actor: 0, x: 0, z: 0, value: 0 });
+  s.command({ type: 'clock', date: '2026-01-01', now: 1 });
+  assert.deepEqual(seen, ['между шагами', 'из слушателя']);
+  assert.deepEqual(s.w.mod.trials, { date: '2026-01-02', now: 5 });
+  s.step(emptyInput());
+  assert.equal(seen.length, 2);
+});
+
+test('resume зовётся по порядку модулей и только при продолжении', () => {
+  const order: string[] = [], modules = all.map((m) => ({ ...m, resume: () => { order.push(m.name); } }));
+  const text = quiet().save();
+  loadSim(text, { modules });
+  assert.deepEqual(order, []);
+  loadSim(text, { modules, resume: true });
+  assert.deepEqual(order, all.map((m) => m.name));
+});
+
+test('черту сложности врагу вешает difficulty, герою нет', () => {
+  const s = quiet({ extra: [{ perks: { 'difficulty.dusk': {} } }] });
+  s.w.run.difficulty = 'dusk';
+  s.ai.spawn('dummy', 4, 0);
+  s.step(emptyInput());
+  const has = (id: number) => s.actor(id)!.perks.some((p) => p.id === 'difficulty.dusk');
+  const foe = s.w.actors.find((a) => a.team === 'foe')!;
+  assert.deepEqual([has(foe.id), has(s.w.hero.id)], [true, false]);
 });

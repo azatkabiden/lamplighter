@@ -2,7 +2,7 @@ import type { Command, CommandMap, CommandType, Input } from './commands.ts';
 import type { EventMap, EventType, GameEvent } from './events.ts';
 import type { HealCtx, HookArgs, HookName, PerkBehaviour } from './hooks.ts';
 import type {
-  Action, Actor, Blow, Drop, GameMap, Hit, Id, Item, Layer, Mods, Platform, Profile, Prop, Rank, RunSpec, Shape, Shot, StatusSpec,
+  Action, Actor, Blow, Difficulty, Drop, GameMap, Hit, Id, Item, Layer, Mods, Platform, Profile, Prop, Rank, RunSpec, Shape, Shot, StatusSpec,
   Stream, Team, TempWall, Timer, Vec, World, Zone,
 } from './types.ts';
 
@@ -25,6 +25,8 @@ export interface AttackBehaviour {
   /** Зона стоит у цели, а не у врага. */
   atTarget?: boolean;
   start?(s: Sim, me: Actor, act: Action): void;
+  /** Замах сорван: прерван или хозяин погиб. Вместо touch и end. */
+  cancel?(s: Sim, me: Actor, act: Action): void;
   /** Каждый шаг замаха. */
   windupStep?(s: Sim, me: Actor, act: Action, dt: number): void;
   /** Удар. Нет — blow по фигуре warn. */
@@ -37,6 +39,8 @@ export interface BossBehaviour {
   /** Пороги здоровья следующих фаз: [0.65, 0.30]. Смену, неуязвимость 1,5 с, hpFloor и hpCap ведёт boss. */
   phases: number[];
   start?(s: Sim, me: Actor, again: boolean): void;
+  /** Продолжение вылазки, бой начинается заново: здоровье, фазу и призванных boss уже сбросил, start не зовётся. Предметы и черты на месте, вернуть их в начало. */
+  resume?(s: Sim, me: Actor): void;
   phase?(s: Sim, me: Actor, phase: number): void;
   think(s: Sim, me: Actor, phase: number, dt: number): void;
 }
@@ -110,6 +114,8 @@ export interface Module<Name extends keyof Apis = keyof Apis> {
   api(s: Sim): Apis[Name];
   /** Новый мир: положить своё начальное состояние. При загрузке не зовётся. */
   start?(s: Sim): void;
+  /** Продолжение вылазки (loadSim с resume: true): по порядку модулей, до первого шага. */
+  resume?(s: Sim): void;
   steps?: { [P in Phase]?: (s: Sim, dt: number, input: Input) => void };
   on?: { [K in EventType]?: (s: Sim, e: EventMap[K]) => void };
   commands?: { [K in CommandType]?: (s: Sim, c: CommandMap[K]) => void };
@@ -143,8 +149,10 @@ export interface CombatApi {
   kill(target: Actor, source: Id, tag: string): void;
   /** Можно ли сейчас ранить: слой, смерть, сторона. */
   canHit(team: Team, target: Actor, blow: Blow): boolean;
+  /** Рост и сумма прибавок хозяина сейчас: ranged.fire кладёт их в снаряд. Необязателен, пока его нет в combat. */
+  bake?(blow: Blow, source: Actor): { grown: number; add: number };
 }
-export interface HitFrom { source: Id; team: Team; x: number; z: number; via?: Id; swing?: Id; mul?: number; index?: number; hits?: Id[] | null; secondary?: boolean }
+export interface HitFrom { source: Id; team: Team; x: number; z: number; via?: Id; swing?: Id; mul?: number; index?: number; hits?: Id[] | null; secondary?: boolean; /** Запечено при пуске снаряда: рост вместо роста источника и сумма его прибавок вместо mods. */ grown?: number; add?: number }
 export interface MeleeApi { cancel(why: 'dodge' | 'flash' | 'down' | 'swap'): void; busy(): boolean }
 export interface RangedApi {
   /** Любой снаряд, героя и врагов. */
@@ -176,7 +184,10 @@ export interface AiApi {
   spawn(def: string, x: number, z: number, o?: SpawnOptions): Actor;
   /** Начать атаку, если есть место в очереди. */
   attack(me: Actor, id: string, target?: Vec): boolean;
+  /** Сорвать замах: cancel атаки, событие, и гаснут не сработавшие зоны с тем же swing. */
   interrupt(me: Actor): void;
+  /** Повторить начатую атаку через delay секунд с новым предупреждением (Эхо). */
+  repeat(me: Actor, act: Action, delay: number): void;
   /** Приманка: чужие в круге бьют это существо. Боссы не поддаются, если не сказано. */
   lure(by: Actor, r: number, time: number, bosses?: boolean): void;
   /** Кого бить сейчас: приманка, цель, герой. null — некого. */
@@ -210,11 +221,12 @@ export interface ArtifactsApi { use(slot: 0 | 1 | 2): boolean; own(id: string): 
 export interface CampaignApi { beacon(): void; over(result: 'win' | 'lost' | 'left'): void; unlocked(id: string): boolean }
 export interface AbyssApi { depth(): number }
 export interface TrialsApi { active(): boolean }
+export interface DifficultyApi { /** Чьи правила поведения действуют: в Бездне и испытаниях зависит от Р. */ rules(): Difficulty }
 export interface MetaApi { count(id: string, add: number): void }
 
 export interface Apis {
   hero: HeroApi; combat: CombatApi; melee: MeleeApi; ranged: RangedApi; nav: NavApi; ai: AiApi; elite: EliteApi; boss: BossApi;
-  level: LevelApi; loot: LootApi; enchants: EnchantsApi; artifacts: ArtifactsApi; campaign: CampaignApi; abyss: AbyssApi; trials: TrialsApi; meta: MetaApi;
+  level: LevelApi; loot: LootApi; enchants: EnchantsApi; artifacts: ArtifactsApi; campaign: CampaignApi; abyss: AbyssApi; trials: TrialsApi; meta: MetaApi; difficulty: DifficultyApi;
 }
 
 // ───────────── Sim: мир и всё, чем им пользуются модули

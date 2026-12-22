@@ -34,6 +34,8 @@ export interface CommandMap {
   trialStart: { index: 0 | 1 | 2; date: string };
   trialPick: { index: 0 | 1 | 2 };
   decor: { id: string };
+  /** app присылает дату YYYY-MM-DD и часы (мс с 1970) при запуске и раз в минуту: своих часов у sim нет. Исполняет trials. */
+  clock: { date: string; now: number };
   // только для разработки: app принимает их лишь с ?dev
   dev: { what: string; value: number; ref: string };
 }

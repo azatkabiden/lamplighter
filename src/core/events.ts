@@ -1,4 +1,4 @@
-import type { DamageKind, Difficulty, Element, Id, Item, Layer, Rank, StatusId, Weight } from './types.ts';
+import type { DamageKind, Difficulty, Element, Id, Item, Layer, Rank, RunSpec, StatusId, Weight } from './types.ts';
 
 /** Что случилось за шаг. Слушают картинка, звук, интерфейс и модули sim (поле on). Ничего не меняют сами. */
 export interface EventMap {
@@ -46,7 +46,7 @@ export interface EventMap {
   beacon: { level: string; difficulty: Difficulty; first: boolean };
   runOver: { result: 'win' | 'lost' | 'left' };
   /** Просьба к app сменить место. */
-  travel: { to: string };
+  travel: { spec: RunSpec };
   // Прогресс
   drop: { drop: Id; kind: string; x: number; z: number };
   pickup: { kind: string; amount: number; ref: string; item: Item | null };

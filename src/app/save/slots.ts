@@ -5,6 +5,7 @@ import { makeWriter } from './autosave.ts';
 import type { Writer } from './autosave.ts';
 import { unseal } from './format.ts';
 import type { Card, Head } from './format.ts';
+import { makeSend } from './send.ts';
 import { cardOf, resume } from './world.ts';
 import type { Body, Loaded } from './world.ts';
 
@@ -71,6 +72,7 @@ async function lock(key: string): Promise<(() => void) | null> {
 }
 
 export function makeSaves(host: Host): Saves {
+  const send = makeSend(host);
   return {
     list: () => Promise.all(SLOTS.map(async (slot): Promise<SlotInfo> => {
       const f = await find(host, keyOf(slot));
@@ -83,7 +85,7 @@ export function makeSaves(host: Host): Saves {
       if (!free) return { state: 'busy' };
       const f = await find(host, keyOf(slot));
       if (f.state !== 'ok') { free(); return { state: f.state }; }
-      const writer = makeWriter(host, keyOf(slot), f.head, free);
+      const writer = makeWriter(host, keyOf(slot), f.head, free, send);
       try {
         return { state: 'ok', loaded: resume(JSON.parse(f.body) as Body, { ...o, listeners: [writer.hear, ...(o?.listeners ?? [])] }), recovered: f.recovered, writer };
       } catch { free(); return { state: 'broken' }; }
@@ -94,7 +96,7 @@ export function makeSaves(host: Host): Saves {
       if (!free) return { state: 'busy' };
       const f = await find(host, keyOf(slot));
       if (f.state !== 'empty') { free(); return { state: f.state === 'error' ? 'error' : 'taken' }; }
-      return { state: 'ok', writer: makeWriter(host, keyOf(slot), null, free) };
+      return { state: 'ok', writer: makeWriter(host, keyOf(slot), null, free, send) };
     },
 
     async remove(slot) {

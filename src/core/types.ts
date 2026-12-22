@@ -96,6 +96,8 @@ export interface Hit {
   dirX: number; dirZ: number;
   /** Какая по счёту цель взмаха, с 0. */
   index: number;
+  /** blow.secondary или from.secondary. Крючки смотрят сюда, а не в blow. */
+  secondary: boolean;
   /** Прибавки одного рода складываются, роды перемножаются. */
   add: number;
   cond: number;
@@ -119,7 +121,7 @@ export const STATS = [
   'attackSpeed', 'shotSpeed', 'critChance', 'critMul', 'area', 'reach',
   'health', 'taken', 'move', 'attackMove', 'light',
   'dodgeRate', 'dodgeFlat', 'potionFlat', 'artifactRate', 'flashGain', 'flashFlat', 'ammo',
-  'statusTime', 'regen', 'sparkHeal', 'embers', 'windup', 'steady',
+  'statusTime', 'potionFull', 'regen', 'sparkHeal', 'embers', 'windup', 'steady',
 ] as const;
 export type Stat = (typeof STATS)[number];
 export type Mods = Record<Stat, number>;
@@ -219,7 +221,10 @@ export interface Actor {
   hpCap: number;
   /** Общее здоровье: урон получает это существо (Хор, Близнецы). */
   body: Id;
+  /** Перекат и передышка после удара: закрывает прямые удары, но не состояния и лужи. */
   safeUntil: number;
+  /** Закрывает любой урон, включая состояния и лужи: Дверь маяка, смена фазы, возврат к привалу. */
+  wardUntil: number;
   /** Множитель времени: замедление, песочные часы. Ставит combat. */
   tempo: number;
   statuses: Status[];
@@ -266,6 +271,8 @@ export interface Shot {
   blow: Blow;
   /** Множитель урона этого полёта: пробой, рикошет, натяжение. */
   mul: number;
+  /** Рост и сумма прибавок хозяина в миг пуска, идут в HitFrom. grown 0 — не запечено. */
+  grown: number; add: number;
   swing: Id;
   hits: Id[];
   dead: boolean;
@@ -295,6 +302,10 @@ export interface Zone {
   /** Тик урона раз в every секунд; 0 — урона нет. */
   every: number; nextTick: number;
   blow: Blow | null;
+  /** Множитель урона зоны. */
+  mul: number;
+  /** Множитель времени: зона замаха идёт вместе с замахом (ai ставит tempo × speed). Сдвигает from, hitAt, until, nextTick. */
+  tempo: number;
   /** Ветер: постоянная сила. Вдох: pull к центру (минус отталкивает), м/с. */
   windX: number; windZ: number; pull: number;
   /** Свет: здесь светло. */
@@ -403,6 +414,8 @@ export interface Env {
   weather: string;
   /** Множители времени: враги и их снаряды, отдельно стражи и боссы (песочные часы). */
   foeTempo: number; bossTempo: number;
+  /** Секунд на разгон и остановку: гололёд 0,5. */
+  accel: number;
 }
 
 // ───────────── Прогресс
@@ -429,6 +442,8 @@ export interface Item {
   fresh: boolean;
   /** Выдана на время испытания. */
   temporary: boolean;
+  /** Стартовая замена пропавшей в Бездне вещи: разбирается за 0. Поля нет у обычных вещей. */
+  starter?: true;
 }
 
 /** Всё, что переживает вылазку. Отдельные разделы ведут свои модули, см. CONTRACTS. */

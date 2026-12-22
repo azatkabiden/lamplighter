@@ -1,0 +1,7 @@
+node_modules/
+.cache/
+shots/
+dist/
+build/
+saves/
+.DS_Store

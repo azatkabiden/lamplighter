@@ -1,0 +1,94 @@
+import { button, choice, confirm, el, icons, keycap, panel, percent, slider, svg, tabs, toggle } from '../kit/index.ts';
+import type { Action, MenuKit } from './host.ts';
+import { OPTIONS, TABS } from './options.ts';
+import type { OptionDef, Tab } from './options.ts';
+
+const ACTIONS: [title: string, list: [Action, string][]][] = [
+  ['Ходьба и бой', [['up', 'Вверх'], ['left', 'Влево'], ['down', 'Вниз'], ['right', 'Вправо'], ['melee', 'Ближний бой'], ['ranged', 'Дальний бой'], ['dodge', 'Перекат'], ['flash', 'Вспышка']]],
+  ['Вещи и экраны', [['potion', 'Зелье'], ['use', 'Действие'], ['art1', 'Артефакт 1'], ['art2', 'Артефакт 2'], ['art3', 'Артефакт 3'], ['bag', 'Инвентарь'], ['map', 'Карта'], ['pause', 'Пауза']]],
+];
+const NAME = Object.fromEntries(ACTIONS.flatMap(([, l]) => l)) as Record<Action, string>;
+
+export function openSettings({ screens, notices, options }: Pick<MenuKit, 'screens' | 'notices' | 'options'>, at: Tab = 'picture'): void {
+  let tab = at, waiting: Action | null = null;
+  const page = el('div', 'options'), off = new AbortController();
+
+  /** Масштаб меняется, когда мышь отпустила ползунок. */
+  let later: (() => void) | null = null, held = false;
+  addEventListener('pointerdown', () => { held = true; }, { signal: off.signal, capture: true });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { held = false; later?.(); later = null; }, { signal: off.signal, capture: true });
+
+  function row(d: OptionDef): HTMLElement {
+    const set = (v: unknown): void => options.set(d.id, v as never), now = options.values[d.id];
+    const node = d.kind === 'toggle' ? toggle({ label: d.label, note: d.note, value: now as boolean, onChange: (v) => { screens.sound('ui.accept'); set(v); } })
+      : d.kind === 'choice' ? choice({ label: d.label, items: d.items, value: now as string, onChange: (v) => { screens.sound('ui.focus'); set(v); } })
+      : slider({ label: d.label, min: d.min, max: d.max, step: d.step, value: now as number, show: (v) => percent(v / 100), onChange: (v) => { if (d.late && held) later = () => set(v); else set(v); } });
+    // У переключателя пояснение ставит набор, у остальных своего места для него нет.
+    if (d.note && d.kind !== 'toggle') node.querySelector('.label')!.append(el('small', '', d.note));
+    node.dataset.option = d.id;
+    return node;
+  }
+
+  // ─── Клавиши
+  function keyRow(a: Action, twins: Action[]): HTMLElement {
+    const wait = waiting === a, node = el('button', `row key-row${twins.length ? ' twin' : ''}${wait ? ' waits' : ''}`, el('span', 'label', NAME[a], twins.length > 0 && !wait && el('small', '', `и ${twins.map((t) => NAME[t].toLowerCase()).join(', ')}`)),
+      wait ? el('b', 'press', 'Нажми клавишу') : keycap(() => options.keys.label(options.controls.keys[a])).root);
+    node.type = 'button';
+    node.dataset.action = a;
+    node.addEventListener('click', () => void rebind(a));
+    return node;
+  }
+  async function rebind(a: Action): Promise<void> {
+    if (waiting) return;
+    waiting = a;
+    screens.sound('ui.accept');
+    paint(a);
+    const code = await options.keys.capture();
+    waiting = null;
+    if (off.signal.aborted) return;
+    // Esc отменяет, но самой паузе он годится.
+    if (code && (code !== 'Escape' || a === 'pause')) { screens.sound('ui.accept'); options.bind(a, code); } else screens.sound('ui.back');
+    paint(a);
+  }
+  function keysPage(): HTMLElement[] {
+    const twins = options.keys.doubles(options.controls.keys), of = (a: Action): Action[] => twins.find((t) => t.actions.includes(a))?.actions.filter((x) => x !== a) ?? [];
+    const text = waiting ? `«${NAME[waiting]}»: нажми клавишу или кнопку мыши.${waiting === 'pause' ? '' : ' Esc оставит как было.'}`
+      : twins.length ? 'У отмеченных дел одна клавиша: сработают все сразу.' : 'Выбери действие, потом нажми новую клавишу.';
+    const say = el('p', `say${!waiting && twins.length ? ' bad' : ''}`, !waiting && twins.length > 0 && svg(icons.warn, 'glyph'), text);
+    say.setAttribute('role', 'status');
+    return [say, el('div', 'binds', ...ACTIONS.map(([title, list]) => el('section', '', el('h3', '', title), ...list.map(([a]) => keyRow(a, of(a))))))];
+  }
+
+  function paint(focus?: string): void {
+    // Кнопку под выбором сейчас заменят: выбор вернётся на такую же.
+    const was = document.activeElement instanceof HTMLElement && page.contains(document.activeElement) ? document.activeElement : null;
+    const key = focus ?? was?.dataset.action ?? was?.closest<HTMLElement>('[data-option]')?.dataset.option;
+    page.className = `options ${tab}`;
+    page.replaceChildren(...(tab === 'keys' ? keysPage() : OPTIONS.filter((d) => d.tab === tab).map(row)));
+    if (!key || screens.top?.id !== 'settings') return;
+    const node = page.querySelector<HTMLElement>(`[data-action="${key}"],[data-option="${key}"]`);
+    (node?.matches('button') ? node : node?.querySelector<HTMLElement>('input'))?.focus({ preventScroll: true });
+  }
+
+  const label = (): string => TABS.find((t) => t.id === tab)!.label;
+  const reset = button({
+    label: 'Как было вначале', kind: 'quiet', onPress: () => void (async () => {
+      if (!(await confirm(screens, { title: 'Вернуть обычные настройки?', text: `Раздел «${label()}» станет таким, как в новой игре. Другие разделы не изменятся.`, yes: 'Вернуть' }))) return;
+      options.reset(tab);
+      paint();
+    })(),
+  });
+  const root = panel({
+    title: 'Настройки', cls: 'settings',
+    body: [page], foot: [reset, button({ label: 'Готово', kind: 'main', icon: 'check', onPress: () => { screens.sound('ui.back'); screens.close('settings'); } })],
+  });
+  const bar = tabs<Tab>({ label: 'Разделы настроек', items: TABS, value: tab, onChange: (id) => { screens.sound('ui.focus'); tab = id; paint(); root.querySelector('.body')!.scrollTop = 0; } });
+  root.querySelector('.body')!.before(bar);
+  // Своё нажатие строка уже показала. Чужое (зелёная кнопка окна, отказ) показываем здесь. Подписи клавиш перечитает relabel набора.
+  const stop = options.onChange((id) => {
+    if (id === 'keys') { if (tab === 'keys' && !waiting) paint(); } else if (id === 'fullscreen' && tab === 'picture') paint();
+  });
+  options.onRefused(() => notices.show({ id: 'fullscreen', kind: 'error', title: 'Полный экран не включился', text: 'Система не разрешила. Попробуй ещё раз.' }));
+  paint();
+  screens.show({ id: 'settings', root, first: () => bar.querySelector<HTMLElement>('[aria-selected=true]'), onClose() { later?.(); off.abort(); stop(); options.keys.cancelCapture(); options.onRefused(() => {}); } });
+}

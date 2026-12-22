@@ -294,7 +294,7 @@ test('ENEMIES: элитные', () => {
   match(part(ENEMIES, '## Элитные', '## Стражи'), 'Свойство', 'elites', (id, row) => {
     read(`elites/${id}/numbers`, row['Что делает'], spec[id]);
     is(`elites/${id}/from`, FROM[row['С какой сложности']]);
-    assert.equal(data.elites[id].bossAllowed, !['twin', 'teleport', 'last-breath'].includes(id), id);
+    assert.equal(data.elites[id].bossAllowed, !['twin', 'icy', 'teleport', 'last-breath'].includes(id), id);
   });
   is('elites/twin/numbers/at', 0.5);
   is('elites/fire-trail/numbers/damage', 4);

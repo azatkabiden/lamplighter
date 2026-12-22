@@ -13,7 +13,7 @@ export const elites = byId<EliteDef>([
   elite('thrower', 'Метатель', 'dusk', 'Раз в 6 с кидает ком, круг виден.', { every: 6, radius: 3, damage: 12, windup: 0.8 }),
   elite('leader', 'Вожак', 'dusk', 'Соседи бьют на 20% сильнее, пока он жив.', { damage: 0.2, radius: 8 }),
   elite('vampire', 'Вампир', 'night', 'Лечится за каждое попадание.', { heal: 0.04, bossHeal: 0.005 }, ['light-shield']),
-  elite('icy', 'Ледяной', 'night', 'Погибнув, оставляет круг холода 3 м, он виден заранее.', { radius: 3, windup: 0.8, stacks: 3 }),
+  elite('icy', 'Ледяной', 'night', 'Погибнув, оставляет круг холода 3 м, он виден заранее.', { radius: 3, windup: 0.8, stacks: 3 }, [], false),
   elite('teleport', 'Телепорт', 'night', 'Раз в 8 с меняет место, точка видна.', { every: 8, windup: 0.6, distance: 6 }, ['magnet'], false),
   elite('magnet', 'Магнит', 'dark', 'Раз в 10 с тянет к себе.', { every: 10, time: 1.5, windup: 0.6, pull: 3, radius: 8 }, ['teleport']),
   elite('mirror', 'Зеркало', 'dark', 'Первые 2 с после замаха отражает снаряды.', { time: 2 }),

@@ -6,7 +6,7 @@ import type { makeNotices, Screens, UiSound } from '../kit/index.ts';
 export interface Point { x: number; y: number; seen: boolean }
 /** Всё, что экрану боя нужно от сборки. */
 export interface HudHost {
-  /** Подпись клавиши действия: (a) => input.label(input.controls.keys[a]). */
+  /** Подписи только из ввода, по текущей раскладке. Действие: (a) => input.label(input.controls.keys[a]). onLabels: () => hud.relabel(). */
   label(action: Button | 'bag' | 'map' | 'pause'): string;
   /** Подпись клавиши по её месту: input.label. */
   key(code: string): string;

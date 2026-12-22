@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:,">
+<title>Интерфейс: набор и бой</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c101c center/cover no-repeat; }
+  #pick { position: fixed; left: 8px; top: 8px; z-index: 99; font: 14px system-ui; display: flex; gap: 6px; opacity: .25; }
+  #pick:hover, #pick:focus-within { opacity: 1; }
+</style>
+<script type="module">
+  // Слой ui берёт из sim только типы, поэтому настоящий мир странице приносит эта разметка.
+  import { makeInput } from '/src/app/input/index.ts';
+  import { data } from '/src/data/index.ts';
+  import { byId } from '/src/data/units.ts';
+  import { sampleOf } from '/src/data/worlds/sample/index.ts';
+  import { emptyInput, fightInput } from '/src/sim/examples/fight.ts';
+  import { makeItem, starter } from '/src/sim/loot/index.ts';
+  import { createSim, newProfile } from '/src/sim/sim.ts';
+  import { start } from '/src/ui/kit/page/index.ts';
+  Object.assign(data.pieces, byId(['forest', 'swamp', 'mines', 'pass', 'city'].flatMap(sampleOf)));
+  start({ createSim, newProfile, starter, makeItem, emptyInput, fightInput, makeInput });
+</script>
+</html>

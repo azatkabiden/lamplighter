@@ -6,5 +6,5 @@ export * from './parts.ts';
 export * from './screens.ts';
 export { schemes } from './tokens.ts';
 export type { Scheme } from './tokens.ts';
-export { mount } from './mount.ts';
+export { LOOK, mount } from './mount.ts';
 export type { Look, Ui } from './mount.ts';

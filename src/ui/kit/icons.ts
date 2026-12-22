@@ -2,12 +2,15 @@ import { color } from './tokens.ts';
 
 /**
  * Рисунки 48 × 48: пока нет картинок с моделей (T41), они стоят на месте вещей, а знаки интерфейса останутся.
- * Краска: w дерево, m металл, l светлый металл, g латунь, f огонь, r красное, b холод, p зелёное, k тёмная щель. Контур у всех один.
+ * Краска: w дерево, m металл, l светлый металл, g латунь, f огонь, r красное, b холод, p зелёное, k тёмная щель, + лучше и ! хуже по цветовой схеме. Контур у всех один.
+ * Свой знак экран рисует так же: draw(['w', 'M4 5h40v5H4z'], ['-', 'M8 8v9']), ведущий минус значит линию без заливки. Чтобы его
+ * находили button, counter и picture, положи в icons['мой-знак'] до первого показа.
  */
-const INK: Record<string, string> = { w: '#9a6236', m: '#8f9bb0', l: '#dfe7f2', g: '#e0a53f', f: '#ffb347', r: '#d4502f', b: '#8fd0f5', p: '#94c455', k: '#3a2418', v: '#8d64c9', c: '#f5e3bd' };
-type Part = [ink: string, d: string];
-const draw = (...parts: Part[]): string => `<svg viewBox="0 0 48 48" fill="none" stroke="${color.night}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${parts.map(([i, d]) => (i === '-' ? `<path d="${d}"/>` : i.startsWith('-') ? `<path stroke="${INK[i[1]]}" d="${d}"/>` : `<path fill="${INK[i]}" d="${d}"/>`)).join('')}</svg>`;
-const ball = (x: number, y: number, r: number): string => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+export const INK: Readonly<Record<string, string>> = { w: '#9a6236', m: '#8f9bb0', l: '#dfe7f2', g: '#e0a53f', f: '#ffb347', r: '#d4502f', b: '#8fd0f5', p: '#94c455', k: '#3a2418', v: '#8d64c9', c: '#f5e3bd', '+': 'var(--good)', '!': 'var(--bad)' };
+export type Part = [ink: string, d: string];
+export const draw = (...parts: Part[]): string => `<svg viewBox="0 0 48 48" fill="none" stroke="${color.night}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${parts.map(([i, d]) => (i === '-' ? `<path d="${d}"/>` : i.startsWith('-') ? `<path stroke="${INK[i[1]]}" d="${d}"/>` : `<path fill="${INK[i]}" d="${d}"/>`)).join('')}</svg>`;
+/** Круг для draw. */
+export const ball = (x: number, y: number, r: number): string => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
 
 export const icons: Record<string, string> = {
   // Ближнее
@@ -65,8 +68,10 @@ export const icons: Record<string, string> = {
   poison: draw(['p', 'M24 4c10 13 14 19 14 26 0 18-28 18-28 0 0-7 4-13 14-26z'], ['k', 'M16 27h5v5h-5zM27 27h5v5h-5zM20 36h8v3h-8z']),
   slow: draw(['w', 'M4 38c4-6 5-9 10-9h18c5 0 7-4 7-10l5 1c1 12-3 20-12 20H6z'], ['g', ball(21, 21, 12)], ['-', 'M21 21c0-5 7-3 6 2-1 6-12 6-12-2'], ['-w', 'M40 19l-2-8M43 20l3-7']),
   'chill-immune': draw(['f', ball(24, 24, 18)], ['r', 'M24 38C10 28 13 16 20 16c3 0 4 3 4 3s1-3 4-3c7 0 10 12-4 22z']),
-  up: draw(['p', 'M24 5l17 19H31v19H17V24H7z']),
-  down: draw(['r', 'M24 43L7 24h10V5h14v19h10z']),
+  up: draw(['+', 'M24 5l17 19H31v19H17V24H7z']),
+  down: draw(['!', 'M24 43L7 24h10V5h14v19h10z']),
+  /** Неизвестное: в книге, в гнезде, вместо портрета. */
+  unknown: draw(['-c', 'M15 17c0-15 20-14 19-1-1 7-10 7-10 16'], ['c', ball(24, 41, 2.6)]),
   same: draw(['g', 'M7 14h34v7H7zM7 27h34v7H7z']),
   check: draw(['p', 'M5 26l8-8 7 8L36 8l7 7-23 26z']),
   cross: draw(['r', 'M12 5l12 12L36 5l7 7-12 12 12 12-7 7-12-12-12 12-7-7 12-12L5 12z']),
@@ -89,7 +94,7 @@ export const icons: Record<string, string> = {
 for (const [id, like] of Object.entries({ chain: 'shell', hunter: 'jacket', herbalist: 'cloak', miner: 'jacket', mantle: 'cloak' })) icons[id] = icons[like];
 
 /** Вид картинки: вещь по семейству или легенде, остальное по id. */
-export type PictureKind = 'item' | 'artifact' | 'lens' | 'potion' | 'foe' | 'person';
+export type PictureKind = 'item' | 'artifact' | 'lens' | 'potion' | 'foe' | 'person' | 'decor';
 type Finder = (kind: PictureKind, id: string, size: 48 | 96) => string | null;
 const source: { find: Finder } = { find: () => null };
 /** T41 отдаёт сюда адреса снимков с моделей, null: снимка нет, останется рисунок. */
@@ -98,7 +103,7 @@ export function picture(kind: PictureKind, id: string, size: 48 | 96, fallback =
   const url = source.find(kind, id, size), box = document.createElement('span');
   box.className = `picture p${size}`;
   box.setAttribute('aria-hidden', 'true');
-  const drawn = icons[fallback] ?? icons[{ item: 'bag', artifact: 'artifact', lens: 'lens', potion: 'resin', foe: 'skull', person: 'person' }[kind]];
+  const drawn = icons[fallback] ?? icons[{ item: 'bag', artifact: 'artifact', lens: 'lens', potion: 'resin', foe: 'skull', person: 'person', decor: 'star' }[kind]];
   if (!url) { box.innerHTML = drawn; return box; }
   const img = new Image();
   img.alt = '';

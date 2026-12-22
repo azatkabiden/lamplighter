@@ -4,23 +4,18 @@ import { data } from '../../data/index.ts';
 import { FLASH, HERO } from '../../data/rules.ts';
 import { bar, cell, classCell, el, icons, itemName, itemPicture, keycap, num, picture, replay, svg, textCell } from '../kit/index.ts';
 import type { HudHost } from './host.ts';
+import { sweep } from './sweep.ts';
 
-/** Перезарядка: шторка едет сама (CSS), страница трогается только при запуске и раз в секунду ради числа. */
-function cooldown(box: HTMLElement): (from: number, ready: number, now: number) => void {
-  const veil = el('i', 'veil'), left = el('b', 'left'), write = textCell(left), wait = classCell(box, 'wait');
+/** Перезарядка: шторка идёт по времени мира, страница трогается при запуске и раз в секунду ради числа. Отдаёт, идёт ли она. */
+function cooldown(box: HTMLElement): (from: number, ready: number, now: number) => boolean {
+  const veil = el('i', 'veil'), left = el('b', 'left'), write = textCell(left), wait = classCell(box, 'wait'), move = sweep(veil, 'scaleY(1)', 'scaleY(0)');
   box.append(veil, left);
-  let began = -1, till = -1;
   return (from, ready, now) => {
     const on = ready > now;
     wait(on);
-    if (!on) { write(''); return; }
-    if (from !== began || ready !== till) {
-      began = from; till = ready;
-      veil.style.animationDuration = `${(ready - from).toFixed(2)}s`;
-      veil.style.animationDelay = `${(from - now).toFixed(2)}s`;
-      replay(veil, 'veil');
-    }
-    write(num(Math.ceil(ready - now)));
+    move(on ? (now - from) / Math.max(1e-3, ready - from) : null);
+    write(on ? num(Math.ceil(ready - now)) : '');
+    return on;
   };
 }
 
@@ -31,13 +26,15 @@ function statusToken(id: StatusId) {
   root.setAttribute('role', 'img');
   root.hidden = true;
   const show = cell((on: boolean) => { root.hidden = !on; });
-  let till = -1;
+  const move = sweep(veil, 'scaleY(1)', 'scaleY(0)');
+  let till = -1, since = 0;
   return {
     root,
     set(on: boolean, until: number, stacks: number, now: number): void {
       show(on);
-      if (!on) { till = -1; return; }
-      if (until !== till) { till = until; veil.style.animationDuration = `${Math.max(0.1, until - now).toFixed(2)}s`; replay(veil, 'drain'); root.setAttribute('aria-label', data.statuses[id].name); }
+      if (!on) { till = -1; move(null); return; }
+      if (until !== till) { till = until; since = now; root.setAttribute('aria-label', data.statuses[id].name); }
+      move((now - since) / Math.max(0.1, until - since));
       write(stacks > 1 ? String(stacks) : '');
     },
   };
@@ -45,8 +42,7 @@ function statusToken(id: StatusId) {
 
 /** Полка внизу: оружие, здоровье и зелье, артефакты, фонарь. */
 export function makeBar(host: HudHost) {
-  const keys: { action: Button; set(v: string): void }[] = [];
-  const key = (action: Button): HTMLElement => { const k = keycap(host.label(action)); keys.push({ action, set: k.set }); return k.root; };
+  const key = (action: Button): HTMLElement => keycap(() => host.label(action)).root;
   const slot = (action: Button, cls: string) => {
     const pic = el('span', 'pic'), root = el('div', `slot nest ${cls}`, pic, key(action));
     root.setAttribute('role', 'img');
@@ -108,12 +104,11 @@ export function makeBar(host: HudHost) {
   const where: Record<string, HTMLElement> = { potion: potion.root, flash: lamp, ammo: ranged.root };
   return {
     root,
-    relabel(): void { for (const k of keys) k.set(host.label(k.action)); },
     /** Крупный масштаб в маленьком окне: полка ужимается, но не уходит за край. */
     resize(): void {
-      root.style.setProperty('zoom', '1');
+      root.style.setProperty('--fit', '1');
       const [left, mid, right] = [...root.children].map((c) => (c as HTMLElement).offsetWidth), need = mid + 2 * Math.max(left, right) + 2 * parseFloat(getComputedStyle(root).columnGap || '0') + 16;
-      root.style.setProperty('zoom', Math.min(1, root.offsetWidth / need).toFixed(3));
+      root.style.setProperty('--fit', Math.min(1, innerWidth / need).toFixed(3));
     },
     /** Отказ: гнездо качнётся. */
     deny(what: string): void {
@@ -121,9 +116,10 @@ export function makeBar(host: HudHost) {
       if (s) replay(s, 'deny');
     },
     denySlot(i: number): void { replay(arts[i].root, 'deny'); },
-    update(s: Sim): void {
+    /** true: на полке что-то происходит, гасить её нельзя. */
+    update(s: Sim): boolean {
       const { hero: h, profile: p, cooldowns: cd, time: now } = s.w, me = s.actor(h.id);
-      if (!me) return;
+      if (!me) return false;
       const bow = p.worn.ranged ? s.loot.find(p.worn.ranged) : null;
       melee.set(p.worn.melee ? s.loot.find(p.worn.melee) : null);
       ranged.set(bow);
@@ -134,25 +130,29 @@ export function makeBar(host: HudHost) {
       const max = Math.max(1, Math.round(me.maxHp)), hp = me.hp > 0 ? Math.min(max, Math.max(1, Math.ceil(me.hp - 1e-6))) : 0, shield = me.shieldUntil > now ? me.shield : 0;
       life.set(hp / max, shieldText(hp, max, Math.ceil(shield)));
       guard(Math.round(Math.min(1, shield / max) * 1000));
-      low(hp > 0 && hp / max < HERO.lowHealth);
+      const weak = hp > 0 && hp / max < HERO.lowHealth;
+      let busy = weak || shield > 0;
+      low(weak);
       potionPic(p.potion);
-      potionWait(cd.potion?.from ?? 0, cd.potion?.ready ?? 0, now);
+      busy = potionWait(cd.potion?.from ?? 0, cd.potion?.ready ?? 0, now) || busy;
 
       for (let i = 0; i < 3; i++) {
         const id = p.artifactSlots[i], c = id ? cd[`artifact:${id}`] : undefined;
         arts[i].put(id || (p.level < HERO.artifactSlotLevels[i] ? 'closed' : ''));
-        arts[i].wait(c?.from ?? 0, c?.ready ?? 0, now);
+        busy = arts[i].wait(c?.from ?? 0, c?.ready ?? 0, now) || busy;
       }
       const v = Math.min(100, Math.floor((h.flash / FLASH.cost) * 100 + 1e-6)), rest = cd.flash?.ready ?? 0;
       charge(v);
       full(v >= 100 && rest <= now);
-      lampWait(cd.flash?.from ?? 0, v >= 100 ? rest : 0, now);
+      busy = lampWait(cd.flash?.from ?? 0, v >= 100 ? rest : 0, now) || busy;
 
       for (const t of tokens) {
         let best = null;
         for (const st of me.statuses) if (st.id === t.id && st.until > now && (!best || st.power > best.power)) best = st;
         t.set(!!best && me.hp > 0, best?.until ?? 0, best?.stacks ?? 0, now);
+        busy ||= !!best;
       }
+      return busy;
     },
   };
 }

@@ -8,9 +8,11 @@ import { difficultyName, placeName } from './words.ts';
 export function leaving(s: Sim): { label: string; note: string; ask: string } | null {
   const { run, profile, mod } = s.w, abyss = run.kind === 'abyss';
   if (run.kind === 'camp') return null;
-  if (run.done) return { label: 'Закончить прогулку', note: 'Маяк горит, всё найденное твоё', ask: '' };
+  if (run.done && run.kind === 'campaign') return { label: 'Закончить прогулку', note: 'Маяк горит, всё найденное твоё', ask: '' };
   if (abyss) return { label: 'Вернуться в лагерь', note: `Пропадёт ${num(ABYSS.loss * 100)}% находок спуска`, ask: `Между привалами уйти можно только налегке: пропадёт ${num(ABYSS.loss * 100)}% угольков и вещей этого спуска. Опыт останется.` };
-  const kept = `Останется всё, что при тебе: ${count(run.embers, WORDS.ember)} и ${count(run.found.length, WORDS.item)}.`;
+  const have = [run.embers > 0 && count(run.embers, WORDS.ember), run.found.length > 0 && count(run.found.length, WORDS.item)].filter(Boolean).join(' и ');
+  const kept = have ? `Останется всё, что при тебе: ${have}.` : 'Опыт останется.';
+  if (run.kind === 'trial') return { label: 'Вернуться в лагерь', note: 'Испытание не засчитается', ask: `Испытание не засчитается, начать его можно заново. ${kept}` };
   if (run.kind === 'campaign' && !(mod.campaign?.light ?? profile.beacons.dusk)) return { label: 'Начать тропу заново', note: 'Опыт, угольки и вещи останутся', ask: `${kept} Тропа начнётся сначала, враги вернутся.` };
   return { label: 'Вернуться в лагерь', note: 'Опыт, угольки и вещи останутся', ask: `${kept} Маяк так и не загорится, уровень придётся пройти заново.` };
 }
@@ -39,7 +41,7 @@ export function openPause(s: Sim, { host, screens, notices }: Kit): void {
   });
   const root = panel({
     title: 'Пауза', note: `${placeName(run)}${run.kind === 'campaign' ? ` · ${difficultyName(run.difficulty)}` : ''}`, cls: 'pause',
-    body: [el('div', 'halves', el('nav', 'stack', button({ label: 'Продолжить', kind: 'main', icon: 'lamp', key: host.label('pause'), onPress: close }), button({ label: 'Настройки', icon: 'tool', onPress: () => { screens.sound('ui.accept'); host.settings(); } }), go, quit), facts)],
+    body: [el('div', 'halves', el('nav', 'stack', button({ label: 'Продолжить', kind: 'main', icon: 'lamp', key: () => host.label('pause'), onPress: close }), button({ label: 'Настройки', icon: 'tool', onPress: () => { screens.sound('ui.accept'); host.settings(); } }), go, quit), facts)],
   });
   screens.show({ id: 'pause', key: 'pause', root });
 }

@@ -14,7 +14,8 @@ export const difficultyName = (d: Difficulty): string => DIFFICULTY[d].name;
 export function placeName(run: Sim['w']['run']): string {
   if (run.kind === 'camp') return 'Лагерь';
   if (run.kind === 'abyss') return `Бездна, этаж ${run.level.replace(/\D/g, '')}`;
-  return data.levels[run.level]?.name ?? 'Неизвестное место';
+  const name = data.levels[run.level]?.name ?? 'Неизвестное место';
+  return run.kind === 'trial' ? `Испытание: ${name}` : name;
 }
 
 const PEOPLE: Record<string, [name: string, what: string]> = {

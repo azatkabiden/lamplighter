@@ -9,12 +9,12 @@ export function makeDown() {
   root.setAttribute('role', 'alert');
   root.hidden = true;
   const build = (s: Sim): void => {
-    const { run } = s.w, left = run.done ? 1 : Math.max(0, run.tries), alive = run.done || left > 0, max = run.kind === 'abyss' ? 1 : HERO.tries;
+    const { run } = s.w, trial = run.kind === 'trial', left = run.done ? 1 : Math.max(0, run.tries), alive = run.done || left > 0, max = run.kind === 'abyss' ? 1 : HERO.tries;
     title.textContent = alive ? 'Огонь ещё держит' : 'Огонь погас';
-    lamps.replaceChildren(...(run.done ? [svg(icons.beacon, 'lamp')] : Array.from({ length: max }, (_, i) => svg(icons[i < left ? 'lamp' : 'lamp-off'], `lamp${i === left ? ' lost' : ''}`))));
-    text.textContent = run.done ? 'Маяк горит, попытка не тратится.'
+    lamps.replaceChildren(...(run.done ? [svg(icons[trial ? 'star' : 'beacon'], 'lamp')] : Array.from({ length: max }, (_, i) => svg(icons[i < left ? 'lamp' : 'lamp-off'], `lamp${i === left ? ' lost' : ''}`))));
+    text.textContent = run.done ? (trial ? 'Испытание пройдено, попытка не тратится.' : 'Маяк горит, попытка не тратится.')
       : alive ? `${attempts(left)}. ${run.rest ? 'Возврат к привалу.' : 'Возврат ко входу.'}`
-      : run.kind === 'abyss' ? 'Часть находок спуска останется внизу. Опыт с тобой.' : run.kind === 'trial' ? 'Испытание можно начать заново.' : 'Опыт, угольки и вещи остаются с тобой.';
+      : run.kind === 'abyss' ? 'Часть находок спуска останется внизу. Опыт с тобой.' : run.kind === 'trial' ? 'Испытание не пройдено. Начать его можно заново.' : 'Опыт, угольки и вещи остаются с тобой.';
     root.classList.toggle('last', !alive);
   };
   let sim: Sim | null = null;

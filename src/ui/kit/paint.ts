@@ -1,4 +1,5 @@
 import { color } from './tokens.ts';
+import type { Color } from './tokens.ts';
 
 /** Материалы рисуются один раз при запуске: доски, латунь, бумага. Ни одной готовой картинки. */
 type Ctx = CanvasRenderingContext2D;
@@ -12,7 +13,7 @@ function dice(seed: number): (a: number, b: number) => number {
 }
 const mix = (a: string, b: string, k: number): string => {
   const at = (h: string, i: number): number => parseInt(h.slice(i, i + 2), 16);
-  return `rgb(${[1, 3, 5].map((i) => Math.round(at(a, i) + (at(b, i) - at(a, i)) * k)).join(' ')})`;
+  return `#${[1, 3, 5].map((i) => Math.round(at(a, i) + (at(b, i) - at(a, i)) * k).toString(16).padStart(2, '0')).join('')}`;
 };
 const alpha = (hex: string, a: number): string => `${hex}${Math.round(a * 255).toString(16).padStart(2, '0')}`;
 
@@ -197,4 +198,10 @@ export function materials(): Record<string, string> {
     'nest-common': nest('#7b5537', '#a87c52', 0, color.common), 'nest-rare': nest('#3d6cb0', '#9cc8ff', 1, color.rare), 'nest-legendary': nest('#c98420', '#ffe08c', 2, color.legendary), 'nest-empty': nest('#46301f', '#624630', 0, color.common),
     trough: trough(), 'fill-health': liquid(color.health, color.healthLight, 12), 'fill-shield': liquid('#8fb6ea', '#eaf4ff', 14), 'fill-lamp': liquid('#f0a02c', '#ffe08c', 15), 'fill-boss': liquid('#8c4bd0', '#c896ff', 16), 'fill-wound': liquid('#f2c37a', '#ffe9bf', 18),
   };
+}
+
+/** Ободки редкости для схемы, где цвета редкости другие. Остальные материалы общие. */
+export function schemeMaterials(own: Partial<Record<Color, string>>): Record<string, string> {
+  const rim = (id: 'rare' | 'legendary', gems: number): Record<string, string> => { const c = own[id]; return c ? { [`nest-${id}`]: nest(mix(c, color.night, 0.3), mix(c, '#ffffff', 0.45), gems, c) } : {}; };
+  return { ...rim('rare', 1), ...rim('legendary', 2) };
 }

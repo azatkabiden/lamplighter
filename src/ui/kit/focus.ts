@@ -21,15 +21,25 @@ export const focusables = (root: ParentNode): HTMLElement[] => [...root.querySel
 
 const boxOf = (e: Element): Box => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
 const WAYS: Record<string, Way> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
+/** Спрятано прокруткой соседнего списка: туда стрелка не прыгает. Свой список листается сам. */
+function rolledAway(e: Element, now: Element): boolean {
+  const r = e.getBoundingClientRect();
+  for (let box = e.parentElement; box && !box.contains(now); box = box.parentElement) {
+    if (box.scrollHeight <= box.clientHeight + 1 || getComputedStyle(box).overflowY === 'visible') continue;
+    const b = box.getBoundingClientRect();
+    if (r.top + r.height / 2 < b.top || r.top + r.height / 2 > b.bottom) return true;
+  }
+  return false;
+}
 const isText = (e: Element | null): boolean => !!e?.matches('textarea,[contenteditable],input:not([type=range],[type=checkbox])');
 
 function scroll(root: HTMLElement, way: 'up' | 'down'): boolean {
-  const body = root.querySelector('.panel>.body');
+  const body = [...root.querySelectorAll('.panel>.body,.panel [data-roll]')].find((b) => b.scrollHeight > b.clientHeight + 1);
   if (!body || (way === 'up' ? body.scrollTop < 1 : body.scrollTop + body.clientHeight > body.scrollHeight - 1)) return false;
   body.scrollBy({ top: body.clientHeight * (way === 'up' ? -0.6 : 0.6) });
   return true;
 }
-/** Ход стрелками, WASD и Tab внутри root. true: клавиша наша. */
+/** Ход стрелками, WASD и Tab внутри root. Нет кнопок или дальше кнопок нет: стрелки листают тело панели и блоки с data-roll. true: клавиша наша. */
 export function walk(root: HTMLElement, e: KeyboardEvent): boolean {
   if (e.metaKey || e.ctrlKey || e.altKey) return false;
   const now = document.activeElement as HTMLElement | null, way = WAYS[e.code];
@@ -38,12 +48,13 @@ export function walk(root: HTMLElement, e: KeyboardEvent): boolean {
   // Ползунок и вкладки сами водят влево и вправо.
   if ((way === 'left' || way === 'right') && now?.matches('input[type=range],[data-own-x]') && root.contains(now)) return false;
   const list = focusables(root), at = now ? list.indexOf(now) : -1;
-  if (!list.length) return true;
+  // Читать нечего выбирать: стрелки листают.
+  if (!list.length) { if (way === 'up' || way === 'down') scroll(root, way); return true; }
   let to: HTMLElement | undefined;
   if (e.code === 'Tab') to = list[(at + (e.shiftKey ? -1 : 1) + list.length + (at < 0 && e.shiftKey ? 1 : 0)) % list.length];
   else if (at < 0) to = list[0];
   else {
-    const rest = list.filter((x) => x !== now), boxes = rest.map(boxOf), here = boxOf(now!), i = step(here, boxes, way, false);
+    const rest = list.filter((x) => x !== now && !rolledAway(x, now!)), boxes = rest.map(boxOf), here = boxOf(now!), i = step(here, boxes, way, false);
     // Дальше кнопок нет, но текст ещё не дочитан: листаем его.
     if (i < 0 && (way === 'up' || way === 'down') && scroll(root, way)) return true;
     to = rest[i < 0 ? step(here, boxes, way) : i];

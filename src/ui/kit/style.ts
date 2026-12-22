@@ -29,6 +29,7 @@ export const kitCss = `
 .ui .button:focus{border-image-source:var(--m-button-lit)}
 .ui .button.main:focus{border-image-source:var(--m-button-main-lit)}
 .button:focus::after,.tile:focus::after,.row:focus::after,.row:focus-within::after,.tab:focus::after{content:'';position:absolute;inset:-1.4rem;pointer-events:none;border:.25rem solid var(--brass-light);border-radius:1.2rem 1rem 1.3rem .9rem;filter:drop-shadow(0 0 .5rem var(--lamp)) drop-shadow(0 0 0 var(--night))}
+.button:hover:not(:disabled),.tile:hover,.ui .row:hover,.tab:hover{filter:brightness(1.18)}
 .button:active .label{transform:translateY(.2rem)}
 .ui .button:disabled{border-image-source:var(--m-button-off);color:var(--faint);text-shadow:none}
 .button:disabled .glyph{opacity:.5}
@@ -48,7 +49,7 @@ export const kitCss = `
 .fill-lamp{background-image:var(--m-fill-lamp)}
 .fill-shield{background-image:var(--m-fill-shield)}
 .bar .notch{position:absolute;top:0;bottom:0;width:.4rem;margin-left:-.2rem;background:var(--brass-light);border:solid var(--night);border-width:0 .1rem}
-.bar .value{position:relative;color:var(--cream);font-weight:800;line-height:1;white-space:nowrap;text-shadow:0 0 .3rem var(--night),0 .1rem .2rem var(--night),0 0 .2rem var(--night),0 0 .1rem var(--night)}
+.bar .value{position:relative;color:var(--cream);font-weight:800;line-height:1;white-space:nowrap;-webkit-text-stroke:.45rem var(--night);paint-order:stroke fill}
 
 .counter{display:inline-flex;align-items:center;gap:.6rem;font-size:var(--t-l);line-height:1;white-space:nowrap}
 .counter .glyph{width:2.8rem;height:2.8rem}
@@ -84,6 +85,7 @@ export const kitCss = `
 .ui button.tile{background:var(--m-nest-common) center/100% 100%;text-align:center}
 .ui button.tile.rare{background-image:var(--m-nest-rare)}
 .ui button.tile.legendary{background-image:var(--m-nest-legendary)}
+.ui button.tile.empty{background-image:var(--m-nest-empty)}
 .tile:focus::after{inset:-.5rem}
 .tile .power{position:absolute;left:.4rem;top:.2rem;padding:0 .4rem;font-size:var(--t-s);line-height:1.3;background:var(--night);border-radius:.5rem}
 .tile .fresh{position:absolute;right:.1rem;top:.1rem;width:1.4rem;height:1.4rem;border-radius:50%;background:var(--flame);border:.2rem solid var(--night)}
@@ -111,6 +113,11 @@ export const kitCss = `
 .pips i{width:1.2rem;height:1.2rem;border:.2rem solid var(--ink);transform:rotate(45deg) scale(.8)}
 .pips .full{background:var(--flame)}
 
+/* Прокрутка внутри экрана */
+[data-roll]{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--brass) transparent;--up:0rem;--low:0rem;-webkit-mask-image:linear-gradient(#0000,#000 var(--up),#000 calc(100% - var(--low)),#0000);mask-image:linear-gradient(#0000,#000 var(--up),#000 calc(100% - var(--low)),#0000)}
+[data-roll].more-above{--up:3rem}
+[data-roll].more-below{--low:3rem}
+
 /* Вкладки, списки, строки настроек */
 .tabs{display:flex;flex-wrap:wrap;gap:.4rem;padding:0 var(--s2);border-bottom:.4rem solid var(--plank)}
 .tab{position:relative;padding:.6rem 1.6rem .8rem!important;font-weight:700;color:var(--straw)!important;background:linear-gradient(#4a2b1bcc,#24150fcc)!important;border-radius:1rem .8rem 0 0;white-space:nowrap}
@@ -119,8 +126,8 @@ export const kitCss = `
 .badge{display:inline-block;min-width:2rem;margin-left:.7rem;padding:0 .5rem;text-align:center;font-size:var(--t-s);line-height:1.4;color:var(--cream);background:var(--hood);border-radius:1rem}
 .list{display:grid;gap:var(--s2)}
 .list.grid{grid-template-columns:repeat(auto-fill,6rem);gap:var(--s2);justify-content:start;padding:.6rem}
-.list .empty{grid-column:1/-1;padding:var(--s3) 0;color:var(--straw);text-align:center}
-.paper .list .empty{color:var(--ink-soft)}
+.list>p.empty{grid-column:1/-1;padding:var(--s3) 0;color:var(--straw);text-align:center}
+.paper .list>p.empty{color:var(--ink-soft)}
 .ui .row{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:0 var(--s3);width:100%;min-height:4.4rem;padding:.4rem 1.2rem;background:#130c1166;border-radius:.8rem}
 .row .label small{display:block;color:var(--straw)}
 .row .value{min-width:7ch;text-align:right;font-weight:700}
@@ -141,9 +148,12 @@ export const kitCss = `
 
 /* Подсказка и сообщения */
 .tip{position:absolute;z-index:30;max-width:36rem;color:var(--ink);border:solid transparent;border-width:1.4rem;border-image:var(--m-paper) 42 fill/1.4rem;animation:ui-in .08s ease-out}
-.notices{position:absolute;z-index:40;left:var(--s4);bottom:13rem;display:grid;gap:var(--s2);justify-items:start;width:min(44rem,calc(100vw - 3.2rem))}
+/* В бою левее героя, над полкой: --floor ставит экран боя. */
+.notices{position:absolute;z-index:40;left:8rem;bottom:calc(var(--floor,12rem) + 1rem);display:grid;gap:var(--s2);justify-items:start;width:min(38rem,50vw - 15rem)}
+/* Без экрана боя (заставка) ни полки, ни находок: места больше. */
+.ui:not(:has(.hud)):not(:has(.screen)) .notices{left:var(--s3);bottom:var(--s3);width:min(60rem,100vw - 3.2rem)}
 /* Над открытым экраном: по верху, кнопки внизу и слева остаются на виду. */
-.ui:has(.screen) .notices{left:50%;top:var(--s3);bottom:auto;transform:translateX(-50%);justify-items:center}
+.ui:has(.screen) .notices{width:min(44rem,100vw - 3.2rem);left:50%;top:var(--s3);bottom:auto;transform:translateX(-50%);justify-items:center}
 .notice{position:relative;display:flex;align-items:center;gap:var(--s3);pointer-events:auto;border:solid transparent;border-width:1rem 1.4rem;border-image:var(--m-shelf) 24 42 fill/1rem 1.4rem;padding:.2rem .4rem;animation:ui-in .12s ease-out;text-shadow:0 .1rem .2rem var(--night)}
 .notice .words b{display:block;color:var(--brass-light)}
 .notice.error .words b{color:var(--bad)}
@@ -152,7 +162,7 @@ export const kitCss = `
 
 /* Экран */
 .screens{position:absolute;inset:0;z-index:20;pointer-events:none}
-.screen{position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;background:radial-gradient(90% 90% at 50% 45%,#130c1180,#130c11e0);animation:ui-fade .08s ease-out}
+.screen{isolation:isolate;position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;background:radial-gradient(90% 90% at 50% 45%,#130c1180,#130c11e0);animation:ui-fade .08s ease-out}
 .screen>.panel{animation:ui-in .1s ease-out}
 .screen.leaving{opacity:0;transition:opacity .08s;pointer-events:none}
 @keyframes ui-fade{from{opacity:0}}

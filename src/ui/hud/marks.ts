@@ -2,9 +2,11 @@ import type { Sim } from '../../core/api.ts';
 import type { EventMap } from '../../core/events.ts';
 import type { Prop } from '../../core/types.ts';
 import { HERO } from '../../data/rules.ts';
-import { cell, classCell, el, icons, keycap, replay, svg, textCell } from '../kit/index.ts';
+import { cell, classCell, el, icons, keycap, svg, textCell } from '../kit/index.ts';
 import type { HudHost, Point } from './host.ts';
+import { sweep } from './sweep.ts';
 import { verb } from './words.ts';
+import type { Zones } from './zones.ts';
 
 /** Двигает узел, только когда он сдвинулся на целую точку. */
 function mover(node: HTMLElement): (x: number, y: number, turn?: number) => void {
@@ -35,27 +37,31 @@ export function makeMarks(host: HudHost) {
   const foes = Array.from({ length: ATTACKERS }, () => ({ ...edge('foe', 'skull', 'Враг замахнулся'), actor: 0, until: 0 }));
   const goal = edge('goal', 'beacon', 'Маяк'), camp = edge('camp', 'rest', 'Привал');
 
-  const cap = keycap(host.label('use')), word = el('span'), hold = el('i', 'hold'), prompt = el('div', 'prompt', el('span', 'cap', cap.root, hold), word);
+  const cap = keycap(() => host.label('use')), word = el('span'), hold = el('i', 'hold'), prompt = el('div', 'prompt', el('span', 'cap', cap.root, hold), word);
   root.append(prompt);
   const ask = { show: hidden(prompt), move: mover(prompt), word: textCell(word), long: classCell(prompt, 'long'), hold: cell((v: number) => { hold.style.transform = `scaleX(${v / 100})`; }) };
 
-  const pips = el('div', 'dodges'), row: { node: HTMLElement; full(v: boolean): void }[] = [];
+  const pips = el('div', 'dodges'), row: { full(v: boolean): void; fill(v: number | null): void }[] = [];
   root.append(pips);
-  const dodge = { move: mover(pips), show: hidden(pips), max: cell((n: number) => { row.length = 0; pips.replaceChildren(...Array.from({ length: n }, () => { const node = el('i', '', el('b')); row.push({ node, full: classCell(node, 'full') }); return node; })); }) };
+  const dodge = { move: mover(pips), show: hidden(pips), max: cell((n: number) => { row.length = 0; pips.replaceChildren(...Array.from({ length: n }, () => { const b = el('b'), node = el('i', '', b); row.push({ full: classCell(node, 'full'), fill: sweep(b, 'scale(0)', 'scale(1)') }); return node; })); }) };
   const quiet = classCell(pips, 'quiet');
-  let refill = -1, tall = 720, wide = 1280, rem = 10;
+  let refill = -1, since = 0, tall = 720, wide = 1280, rem = 10, zones: Readonly<Zones> = { roof: 0, roofHalf: 0, floor: 600 };
+  /** Метки этого кадра: вторая на том же месте встаёт рядом. */
+  const taken: Point[] = [];
 
   /** Ставит метку на край, если место за экраном. Углы карты и полки обходит. */
   function rim(m: { show(on: boolean): void; move(x: number, y: number, turn?: number): void }, x: number, z: number): void {
     host.project(x, 1, z, at);
-    const pad = 4.8 * rem, top = 4.8 * rem, low = tall - 12.5 * rem, cx = wide / 2, cy = (top + low) / 2;
+    const pad = 4.8 * rem, top = 4.8 * rem, low = zones.floor - 3.4 * rem, cx = wide / 2, cy = (top + low) / 2;
     if (at.seen && at.x > pad * 0.4 && at.x < wide - pad * 0.4 && at.y > 0 && at.y < tall - 6 * rem) { m.show(false); return; }
     const dx = (at.x - cx) * (at.seen ? 1 : -1), dy = (at.y - cy) * (at.seen ? 1 : -1);
     const k = Math.min((cx - pad) / Math.max(1e-3, Math.abs(dx)), (low - top) / 2 / Math.max(1e-3, Math.abs(dy)));
     let ex = cx + dx * k, ey = cy + dy * k;
     // Мини-карта справа сверху, полоса босса по центру сверху.
     if (ex > wide - 23 * rem && ey < 27 * rem) { if (ey <= top + 1) ex = wide - 23 * rem; else ey = 27 * rem; }
-    if (ey < 11 * rem && Math.abs(ex - cx) < 30 * rem) ey = 11 * rem;
+    if (zones.roof && ey < zones.roof + 3.4 * rem && Math.abs(ex - cx) < zones.roofHalf + 3.4 * rem) ey = zones.roof + 3.4 * rem;
+    for (let i = 0; i < taken.length; i++) if (Math.hypot(taken[i].x - ex, taken[i].y - ey) < 5 * rem) { if (ey < low - 5 * rem) ey = taken[i].y + 5.2 * rem; else ex = taken[i].x + (ex < cx ? 5.2 : -5.2) * rem; i = -1; if (taken.length > 9) break; }
+    taken.push({ x: ex, y: ey, seen: true });
     m.show(true);
     m.move(ex, ey, Math.atan2(dy, dx) || 0.001);
   }
@@ -71,8 +77,7 @@ export function makeMarks(host: HudHost) {
 
   return {
     root,
-    relabel(): void { cap.set(host.label('use')); },
-    resize(w: number, h: number, unit: number): void { wide = w; tall = h; rem = unit; },
+    resize(w: number, h: number, unit: number, z: Readonly<Zones>): void { wide = w; tall = h; rem = unit; zones = z; },
     windup(s: Sim, e: EventMap['windup']): void {
       const f = foes.find((o) => o.actor === e.actor) ?? foes.reduce((a, b) => (b.until < a.until ? b : a));
       f.actor = e.actor;
@@ -81,6 +86,7 @@ export function makeMarks(host: HudHost) {
     update(s: Sim): void {
       const { hero: h, time: now, run } = s.w, me = s.actor(h.id);
       if (!me) return;
+      taken.length = 0;
       for (const f of foes) {
         const a = f.until > now ? s.actor(f.actor) : null;
         if (a && !a.dead) rim(f, a.x, a.z); else { f.show(false); f.until = 0; }
@@ -95,9 +101,12 @@ export function makeMarks(host: HudHost) {
       const p = h.useProp && me.hp > 0 ? s.prop(h.useProp) : null;
       ask.show(!!p);
       if (p) {
-        host.project(p.x, 1.6, p.z, at);
-        ask.move(at.x, at.y);
         ask.word(verb(p.def));
+        // Предмет рядом с героем, подсказка всегда справа от него: слева находки и сообщения.
+        host.project(me.x, 0.9, me.z, at);
+        const right = at.x + 6 * rem;
+        host.project(p.x, 1.6, p.z, at);
+        ask.move(Math.max(at.x, right), at.y);
         ask.long(h.useTime > 0);
         // −1: удержание потрачено, ждём отпускания.
         ask.hold(h.useTime > 0 && h.useLeft >= 0 ? Math.round((1 - h.useLeft / h.useTime) * 100) : 0);
@@ -108,11 +117,8 @@ export function makeMarks(host: HudHost) {
       dodge.max(max);
       row.forEach((r, i) => r.full(i < d.charges));
       quiet(d.charges >= max);
-      if (d.refillAt !== refill) {
-        refill = d.refillAt;
-        const next = row[Math.min(max - 1, d.charges)];
-        if (refill > now && next) { const b = next.node.firstElementChild as HTMLElement; b.style.animationDuration = `${(refill - now).toFixed(2)}s`; replay(b, 'fill'); }
-      }
+      if (d.refillAt !== refill) { refill = d.refillAt; since = now; }
+      row.forEach((r, i) => r.fill(i === d.charges && refill > now ? (now - since) / (refill - since) : null));
       host.project(me.x, 0, me.z, at);
       dodge.move(at.x, at.y + 1.2 * rem);
     },

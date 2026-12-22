@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cell } from './dom.ts';
+import { cell, glue } from './dom.ts';
 import { step } from './focus.ts';
 import type { Box } from './focus.ts';
 import { clock, count, num, percent, plural, short, shortKey, signed, WORDS } from './format.ts';
@@ -39,6 +39,12 @@ test('окончания', () => {
   const forms = WORDS.item, want: [number, string][] = [[0, 'вещей'], [1, 'вещь'], [2, 'вещи'], [4, 'вещи'], [5, 'вещей'], [11, 'вещей'], [14, 'вещей'], [21, 'вещь'], [22, 'вещи'], [111, 'вещей'], [112, 'вещей'], [121, 'вещь'], [1.5, 'вещи']];
   for (const [n, word] of want) assert.equal(plural(n, forms), word, String(n));
   assert.equal(count(1000, WORDS.ember), `1${N}000${N}угольков`);
+});
+
+test('число не отрывается от слова', () => {
+  assert.equal(glue('Домой через 10 с, 2 из 3, 80 % силы, 1 000 и x'), `Домой через 10${N}с, 2${N}из 3, 80 %${N}силы, 1 000${N}и x`);
+  assert.equal(glue('Уровень 5'), 'Уровень 5');
+  assert.deepEqual([count(3, WORDS.floor), count(5, WORDS.condition)], [`3${N}этажа`, `5${N}условий`]);
 });
 
 test('время и клавиши', () => {

@@ -4,7 +4,7 @@ export const hudCss = `
 .hud .top{position:absolute;left:0;right:0;top:1.4rem;display:grid;justify-items:center;gap:var(--s2)}
 
 /* Полка */
-.dock{position:absolute;left:0;right:0;bottom:1.4rem;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:0 1.4rem}
+.dock{position:absolute;left:50%;width:calc(100%/var(--fit,1));transform:translateX(-50%) scale(var(--fit,1));transform-origin:50% 100%;bottom:1.4rem;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:0 1.4rem}
 .dock .wing{display:flex;gap:.8rem;align-items:flex-end;padding:0 1.6rem .4rem;border:solid transparent;border-width:0 1.4rem;position:relative}
 .dock .weapons{justify-self:end}.dock .arts{justify-self:start}
 .dock .wing::before,.dock .life::before{content:'';position:absolute;left:0;right:0;bottom:-.4rem;height:4.4rem;border:solid transparent;border-width:1.2rem 1.6rem;border-image:var(--m-shelf) 36 48 fill/1.2rem 1.6rem;filter:drop-shadow(0 .4rem .6rem #0009)}
@@ -96,15 +96,17 @@ export const hudCss = `
 .dodges{display:flex;gap:.5rem;width:0;justify-content:center}
 .dodges i{flex:none;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--night);border:.25rem solid var(--night);overflow:hidden;box-shadow:0 0 0 .1rem #fdf0d266;transition:opacity .3s}
 .dodges b{display:block;height:100%;border-radius:50%;background:var(--faint);transform:scale(0)}
-.dodges .full b{background:var(--cream);transform:none;animation:none!important}
+.dodges .full b{background:var(--cream);transform:none!important}
 .dodges.quiet{opacity:.7}
 
 /* Находки и строка событий */
-.loot{position:absolute;left:8rem;top:43%;transform:translateY(-50%);display:grid;gap:.8rem;justify-items:start;max-width:34rem}
-.find{display:flex;align-items:center;gap:1rem;padding:0 .6rem 0 0;border:solid transparent;border-width:.7rem 1.4rem .7rem .7rem;border-image:var(--m-shelf) 21 42 21 21 fill/.7rem 1.4rem .7rem .7rem;animation:hud-from-left .18s ease-out;text-shadow:0 .1rem .2rem var(--night)}
+.loot{position:absolute;left:8rem;top:24vh;display:grid;gap:.8rem;justify-items:start;width:min(34rem,50vw - 15rem)}
+.find.spare{visibility:hidden}
+.find{max-width:100%;display:flex;align-items:center;gap:1rem;padding:0 .6rem 0 0;border:solid transparent;border-width:.7rem 1.4rem .7rem .7rem;border-image:var(--m-shelf) 21 42 21 21 fill/.7rem 1.4rem .7rem .7rem;animation:hud-from-left .18s ease-out;text-shadow:0 .1rem .2rem var(--night)}
 .find>div{display:grid;min-width:0}
 .find b{line-height:1.15;overflow-wrap:anywhere}
 .find small{color:var(--straw)}
+.versus.away{color:var(--brass-light)}
 .find.rare b{color:var(--rare)}.find.legendary b{color:var(--legendary)}
 .leaving{opacity:0;transition:opacity .22s}
 .herald{display:grid;justify-items:center;gap:.4rem;max-width:min(110rem,62vw,100vw - 42rem);border:solid transparent;border-width:.9rem 1.8rem;border-image:var(--m-shelf) 27 54 fill/.9rem 1.8rem;animation:hud-from-top .18s ease-out;text-shadow:0 .1rem .2rem var(--night);filter:drop-shadow(0 .4rem .6rem #0009)}
@@ -116,6 +118,18 @@ export const hudCss = `
 .line>span:last-child{display:grid;line-height:1.2}
 .line small{color:var(--straw)}
 .herald .more{color:var(--straw)}
+
+/* Тесно: крупный масштаб в маленьком окне. Верх и левый столбец плотнее, событие одной строкой. */
+.tight .top{transform:scale(.8);transform-origin:50% 0;top:.8rem}
+.tight .loot{gap:.4rem;transform:scale(.8);transform-origin:0 0;width:calc((50vw - 15rem)/.8)}
+.ui:has(.tight):not(:has(.screen)) .notices{transform:scale(.8);transform-origin:0 100%;width:calc((50vw - 15rem)/.8)}
+.tight .find{border-width:.5rem 1.2rem .5rem .5rem}
+.tight .boss{grid-template-columns:auto auto;justify-content:center;gap:0 .6rem;width:min(60rem,58vw)}
+.tight .boss h2,.tight .boss .bar,.tight .boss .gems{grid-column:1/-1}
+.tight .boss .traits,.tight .boss .line{margin-top:.5rem}
+.tight .herald{grid-auto-flow:column;align-items:center;gap:1.2rem;border-width:.6rem 1.6rem}
+.tight .herald .line .picture{width:2.8rem;height:2.8rem}
+.tight .herald .line small{display:none}
 
 /* Мало здоровья и гибель */
 .pulse{position:absolute;inset:0;opacity:0;background:radial-gradient(75% 75% at 50% 50%,#a8331f00 60%,#a8331fb0)}
@@ -146,11 +160,12 @@ export const hudCss = `
 .columns{display:grid;grid-template-columns:29rem minmax(0,1fr) 36rem;grid-template-rows:auto 1fr;gap:var(--s3) var(--s4);align-items:start}
 .columns .side{grid-column:3;grid-row:1/3}
 .finds h3,.fresh-news h3{font-size:var(--t-m);color:var(--brass-light);margin-bottom:.2rem}
-.finds .list{max-height:32rem;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--brass) transparent}
+.finds .list{max-height:32rem}
 .columns:has(.fresh-news) .finds .list{max-height:21rem}
 .tile.picked{filter:brightness(1.18)}
 .tile.picked::before{content:'';position:absolute;left:1rem;right:1rem;bottom:-.7rem;height:.4rem;border-radius:.2rem;background:var(--lamp)}
 .tile.waits{opacity:.45}
+.finds .missing{margin-top:.6rem;color:var(--straw)}
 .detail .empty{padding:1rem 0;text-wrap:pretty}
 .panel.results .foot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
 .panel.results .foot>:nth-child(2){grid-column:2}
@@ -168,13 +183,7 @@ export const hudCss = `
 .less .dock,.less .compass{transition:opacity .3s}
 .still *{animation-play-state:paused!important}
 
-[data-play^=veil]{animation:veil-a linear forwards}[data-play=veil-b]{animation-name:veil-b}
-[data-play^=drain]{animation:drain-a linear forwards}[data-play=drain-b]{animation-name:drain-b}
-[data-play^=fill]{animation:fill-a linear forwards}[data-play=fill-b]{animation-name:fill-b}
 [data-play^=deny]{animation:deny-a .28s}[data-play=deny-b]{animation-name:deny-b}
-@keyframes veil-a{to{transform:scaleY(0)}}@keyframes veil-b{to{transform:scaleY(0)}}
-@keyframes drain-a{to{transform:scaleY(0)}}@keyframes drain-b{to{transform:scaleY(0)}}
-@keyframes fill-a{from{transform:scale(0)}to{transform:scale(1)}}@keyframes fill-b{from{transform:scale(0)}to{transform:scale(1)}}
 @keyframes deny-a{25%{transform:translateX(-.5rem)}75%{transform:translateX(.5rem)}}@keyframes deny-b{25%{transform:translateX(-.5rem)}75%{transform:translateX(.5rem)}}
 @keyframes hud-beat{50%{filter:brightness(1.45)}}
 @keyframes hud-glow{50%{opacity:.55}}

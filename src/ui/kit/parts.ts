@@ -1,21 +1,31 @@
 import type { Child } from './dom.ts';
 import { cell, el, svg, textCell } from './dom.ts';
+import { focusables } from './focus.ts';
 import { num, plural, short, shortKey } from './format.ts';
 import type { Forms } from './format.ts';
 import { icons } from './icons.ts';
 import type { Screens } from './screens.ts';
 
+/** Подпись клавиши. Функция живая: () => host.key('KeyE') перечитает relabel(), строка останется какой была. */
+export type KeyLabel = string | (() => string);
+const alive = new WeakMap<Element, () => void>();
+/** Раскладка или назначения сменились: перечитать все живые подписи внутри root, открытые экраны тоже. */
+export function relabel(root: ParentNode = document): void { for (const n of root.querySelectorAll('.key')) alive.get(n)?.(); }
+
 /** Клавиша. Рисуется деревянной фишкой, надпись меняет раскладка. */
-export function keycap(label = ''): { root: HTMLElement; set(label: string): void } {
-  const root = el('kbd', 'key', shortKey(label)), put = textCell(root), set = (v: string): void => { const short = shortKey(v); put(short); root.classList.toggle('long', short.length > 4); };
-  set(label);
-  return { root, set };
+export function keycap(label: KeyLabel = ''): { root: HTMLElement; set(label: KeyLabel): void } {
+  const root = el('kbd', 'key'), put = textCell(root);
+  let from = label;
+  const read = (): void => { const short = shortKey(typeof from === 'string' ? from : from()); put(short); root.classList.toggle('long', short.length > 4); };
+  alive.set(root, read);
+  read();
+  return { root, set(v) { from = v; read(); } };
 }
 
 export interface ButtonOptions {
   label: string; icon?: string; kind?: 'plain' | 'main' | 'quiet';
   /** Подпись клавиши справа. */
-  key?: string;
+  key?: KeyLabel;
   /** Вторая строка мельче: последствия. */
   note?: string;
   disabled?: boolean;
@@ -23,13 +33,26 @@ export interface ButtonOptions {
   hold?: number;
   onPress(): void;
 }
-export function button(o: ButtonOptions): HTMLButtonElement {
-  const node = el('button', `button ${o.kind ?? 'plain'}`, o.icon && svg(icons[o.icon], 'glyph'), el('span', 'label', o.label, o.note && el('small', '', o.note)), o.key && keycap(o.key).root);
+/** Кнопка из DOM и set: что назвали, то и сменится. note: '' убирает вторую строку. */
+export type Button = HTMLButtonElement & { set(o: { label?: string; note?: string; key?: KeyLabel; disabled?: boolean }): void };
+export function button(o: ButtonOptions): Button {
+  let key = o.key ? keycap(o.key) : null;
+  const label = el('span', 'label'), now = { label: o.label, note: o.note ?? '' };
+  const node = el('button', `button ${o.kind ?? 'plain'}`, o.icon && svg(icons[o.icon], 'glyph'), label, key?.root) as Button;
+  const write = cell((_: string) => label.replaceChildren(now.label, ...(now.note ? [el('small', '', now.note)] : [])));
+  node.set = (v) => {
+    if (v.label !== undefined) now.label = v.label;
+    if (v.note !== undefined) now.note = v.note;
+    write(`${now.label}\n${now.note}`);
+    if (v.disabled !== undefined) node.disabled = v.disabled;
+    if (v.key !== undefined) { if (key) key.set(v.key); else { key = keycap(v.key); label.after(key.root); } }
+  };
+  node.set({});
   node.type = 'button';
   node.disabled = !!o.disabled;
   if (!o.hold) { node.addEventListener('click', () => o.onPress()); return node; }
   let timer = 0;
-  const time = o.hold * 1000, press = (e: KeyboardEvent): boolean => e.code === 'Enter' || e.code === 'Space';
+  const time = o.hold * 1000, press = (e: KeyboardEvent): boolean => e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space';
   const start = (): void => { if (timer || node.disabled) return; node.classList.add('holding'); timer = window.setTimeout(() => { stop(); o.onPress(); }, time); };
   const stop = (): void => { clearTimeout(timer); timer = 0; node.classList.remove('holding'); };
   node.style.setProperty('--hold', `${o.hold}s`);
@@ -93,27 +116,41 @@ export function counter(icon: string, forms: Forms): { root: HTMLElement; set(n:
   return { root, set };
 }
 
-/** Подсказка у вещи или кнопки: по наведению и по выбору с клавиатуры. */
+const cover = (a: DOMRect, x: number, y: number, w: number, h: number): number => Math.max(0, Math.min(a.right, x + w) - Math.max(a.left, x)) * Math.max(0, Math.min(a.bottom, y + h) - Math.max(a.top, y));
+/** Подсказка у вещи или кнопки: по наведению и по выбору с клавиатуры. Встаёт туда, где не закроет цель и соседей. Одна на весь экран. */
 export function tip(target: HTMLElement, content: () => Child): void {
-  let box: HTMLElement | null = null, timer = 0;
-  const hide = (): void => { clearTimeout(timer); box?.remove(); box = null; target.removeAttribute('aria-describedby'); };
+  let box: HTMLElement | null = null, timer = 0, over = false;
+  // Строку перерисовали под курсором: ухода не будет, подсказка уходит сама.
+  const watch = new MutationObserver(() => { if (!target.isConnected) hide(); });
+  const hide = (): void => { clearTimeout(timer); watch.disconnect(); box?.remove(); box = null; target.removeAttribute('aria-describedby'); };
   const show = (): void => {
-    const kid = content();
+    const kid = content(), host = target.closest('.screen') ?? target.closest('.ui') ?? document.body;
     if (!kid || !target.isConnected || box) return;
+    document.querySelector('.tip')?.remove();
     box = el('div', 'tip', kid);
     box.id = 'ui-tip';
     box.setAttribute('role', 'tooltip');
-    (target.closest('.ui') ?? document.body).append(box);
+    host.append(box);
+    watch.observe(host, { childList: true, subtree: true });
     target.setAttribute('aria-describedby', box.id);
-    const at = target.getBoundingClientRect(), me = box.getBoundingClientRect(), gap = 12;
-    // Над целью, не влезла: под ней. По бокам не вылезает.
-    const y = at.top - me.height - gap >= 8 ? at.top - me.height - gap : Math.min(innerHeight - me.height - 8, at.bottom + gap);
-    box.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - me.width - 8, at.left + at.width / 2 - me.width / 2)))}px`;
-    box.style.top = `${Math.round(Math.max(8, y))}px`;
+    const at = target.getBoundingClientRect(), { width: w, height: h } = box.getBoundingClientRect(), gap = 12, edge = 8;
+    const group = target.closest('.list') ?? target.parentElement!, all = group.getBoundingClientRect(), near = focusables(group).filter((n) => n !== target).map((n) => n.getBoundingClientRect());
+    const midX = at.left + at.width / 2 - w / 2, midY = at.top + at.height / 2 - h / 2;
+    const spots = [[midX, at.top - h - gap], [midX, at.bottom + gap], [at.right + gap, midY], [at.left - w - gap, midY], [all.right + gap, midY], [all.left - w - gap, midY], [midX, all.top - h - gap], [midX, all.bottom + gap]];
+    let best = Infinity, left = 0, top = 0;
+    for (const [px, py] of spots) {
+      const x = Math.max(edge, Math.min(innerWidth - w - edge, px)), y = Math.max(edge, Math.min(innerHeight - h - edge, py));
+      const cost = cover(at, x, y, w, h) * 100 + near.reduce((v, r) => v + cover(r, x, y, w, h), 0);
+      if (cost < best - 1) { best = cost; left = x; top = y; }
+    }
+    box.style.left = `${Math.round(left)}px`;
+    box.style.top = `${Math.round(top)}px`;
   };
-  target.addEventListener('focus', () => { hide(); timer = window.setTimeout(show, 250); });
-  target.addEventListener('blur', hide);
-  target.addEventListener('pointerleave', () => { if (document.activeElement !== target) hide(); });
+  const wait = (): void => { hide(); timer = window.setTimeout(show, 250); };
+  target.addEventListener('focus', wait);
+  target.addEventListener('blur', () => { if (!over) hide(); });
+  target.addEventListener('pointerenter', () => { over = true; if (!box) wait(); });
+  target.addEventListener('pointerleave', () => { over = false; if (document.activeElement !== target) hide(); });
 }
 
 export interface ListOptions<T> { key(item: T): string; row(item: T): HTMLElement; /** Меняется вид строки, хотя ключ прежний. */ stamp?(item: T): string; empty: string; label: string; grid?: boolean }
@@ -126,7 +163,9 @@ export function list<T>(o: ListOptions<T>): { root: HTMLElement; set(items: read
   return {
     root,
     set(items) {
-      const held = root.contains(document.activeElement) ? [...root.children].indexOf(document.activeElement as Element) : -1, keep = new Set(items.map(o.key));
+      // Выбор может стоять и на самой строке, и на кнопке внутри неё.
+      const now = document.activeElement, held = root.contains(now) ? [...root.children].findIndex((n) => n.contains(now)) : -1, inner = held < 0 || root.children[held] === now ? -1 : focusables(root.children[held]).indexOf(now as HTMLElement);
+      const same = [...rows].find(([, v]) => v.node === root.children[held])?.[0], keep = new Set(items.map(o.key));
       for (const [k, r] of rows) if (!keep.has(k)) { r.node.remove(); rows.delete(k); }
       items.forEach((it, i) => {
         const k = o.key(it), stamp = o.stamp?.(it) ?? '', old = rows.get(k);
@@ -135,8 +174,11 @@ export function list<T>(o: ListOptions<T>): { root: HTMLElement; set(items: read
         if (root.children[i] !== node) root.insertBefore(node, root.children[i] ?? null);
       });
       if (items.length) none.remove(); else root.append(none);
-      // Строку с выбором убрали или перерисовали: выбор на соседней.
-      if (held >= 0 && !root.contains(document.activeElement)) (root.children[Math.min(held, items.length - 1)] as HTMLElement | undefined)?.focus();
+      // Строку с выбором перерисовали: выбор на ней же, убрали: на соседней. В строке с кнопками на той же по счёту.
+      if (held < 0 || root.contains(document.activeElement)) return;
+      const row = rows.get(same ?? '')?.node ?? (root.children[Math.min(held, items.length - 1)] as HTMLElement | undefined);
+      const kids = row && inner >= 0 ? focusables(row) : [];
+      (kids[Math.min(inner, kids.length - 1)] ?? row)?.focus();
     },
   };
 }
@@ -181,6 +223,16 @@ export function choice<T extends string>(o: { label: string; items: { id: T; lab
   return node;
 }
 
+/** Вложенный список или лист с прокруткой: край тает, пока за ним есть ещё. Стрелки листают его сами, если дальше кнопок нет. Отдаёт тот же узел. */
+export function roll<T extends HTMLElement>(node: T): T {
+  const look = (): void => { node.classList.toggle('more-below', node.scrollTop + node.clientHeight < node.scrollHeight - 4); node.classList.toggle('more-above', node.scrollTop > 4); };
+  node.dataset.roll = '';
+  node.addEventListener('scroll', look, { passive: true });
+  new ResizeObserver(look).observe(node);
+  new MutationObserver(look).observe(node, { childList: true, subtree: true });
+  return node;
+}
+
 /** Щит экрана: рама с заголовком, тело прокручивается, низ с кнопками стоит. */
 export function panel(o: { title: string; note?: string; body: Child[]; foot?: Child[]; cls?: string }): HTMLElement {
   const body = el('div', 'body', ...o.body), more = el('i', 'more');
@@ -195,34 +247,47 @@ export function panel(o: { title: string; note?: string; body: Child[]; foot?: C
   for (const kid of body.children) watch.observe(kid);
   return root;
 }
-/** Вопрос перед опасным делом. text называет последствия, выбор стоит на отказе. */
+let asked = 0;
+/** Вопрос перед опасным делом. text называет последствия, выбор стоит на отказе. Вопрос поверх вопроса ждёт свой ответ. */
 export function confirm(screens: Screens, o: { title: string; text: string; yes: string; no?: string; hold?: number }): Promise<boolean> {
+  const id = `confirm-${++asked}`;
   return new Promise((done) => {
     let answer = false;
-    const end = (v: boolean): void => { answer = v; screens.sound(v ? 'ui.accept' : 'ui.back'); screens.close('confirm'); };
+    const end = (v: boolean): void => { answer = v; screens.sound(v ? 'ui.accept' : 'ui.back'); screens.close(id); };
     const no = button({ label: o.no ?? 'Не надо', onPress: () => end(false) });
     const root = panel({ title: o.title, body: [el('p', '', o.text)], foot: [no, button({ label: o.yes, kind: 'main', hold: o.hold, onPress: () => end(true) })], cls: 'small' });
     root.setAttribute('role', 'alertdialog');
-    screens.show({ id: 'confirm', root, first: () => no, onClose: () => done(answer) });
+    screens.show({ id, root, first: () => no, onClose: () => done(answer) });
   });
 }
 
-export interface Notice { id: string; text: string; title?: string; icon?: string; kind?: 'plain' | 'error'; /** Секунд; 0: висит, пока не уберут. */ time?: number; action?: { label: string; onPress(): void }; /** Время вышло само. */ onEnd?(): void }
-/** Сообщения поверх всего: отмена разбора, сбой записи. Повтор с тем же id обновляет старое. */
+export interface Notice { id: string; text: string; title?: string; icon?: string; kind?: 'plain' | 'error'; /** Секунд; 0: висит, пока не уберут. */ time?: number; action?: { label: string; onPress(): void; /** event.code: нажатие делает то же, что кнопка, если экран сверху не взял клавишу себе. */ code?: string; /** Подпись этой клавиши: () => host.key('KeyZ'). */ key?: KeyLabel }; /** Время вышло само. */ onEnd?(): void }
+/** Сообщения поверх всего: отмена разбора, сбой записи. Повтор с тем же id обновляет старое. С клавиатуры дело сообщения делает его клавиша: action.code. */
 export function makeNotices(host: HTMLElement) {
-  const root = el('div', 'notices'), live = new Map<string, { node: HTMLElement; timer: number }>();
+  const root = el('div', 'notices'), live = new Map<string, { node: HTMLElement; timer: number; n: Notice }>(), off = new AbortController();
   root.setAttribute('role', 'status');
   host.append(root);
   const drop = (id: string): void => { const it = live.get(id); if (!it) return; clearTimeout(it.timer); it.node.remove(); live.delete(id); };
+  const act = (n: Notice): void => { drop(n.id); n.action!.onPress(); };
+  // На window: экран на document успевает первым.
+  addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element | null)?.closest?.('input:not([type=range],[type=checkbox]),textarea')) return;
+    const hit = [...live.values()].filter((it) => it.n.action?.code === e.code).pop();
+    if (hit) { e.preventDefault(); act(hit.n); }
+  }, { signal: off.signal });
+  // Щелчок по сообщению не уводит выбор с экрана под ним.
+  root.addEventListener('mousedown', (e) => e.preventDefault());
   return {
+    root,
     show(n: Notice): void {
       const old = live.get(n.id), time = n.time ?? 5;
-      const act = n.action && button({ label: n.action.label, kind: 'quiet', onPress: () => { drop(n.id); n.action!.onPress(); } });
-      const node = el('div', `notice ${n.kind ?? 'plain'}`, svg(icons[n.icon ?? (n.kind === 'error' ? 'warn' : 'lamp')], 'glyph'), el('div', 'words', n.title && el('b', '', n.title), el('span', '', n.text)), act);
+      const press = n.action && button({ label: n.action.label, key: n.action.key, kind: 'quiet', onPress: () => act(n) });
+      const node = el('div', `notice ${n.kind ?? 'plain'}`, svg(icons[n.icon ?? (n.kind === 'error' ? 'warn' : 'lamp')], 'glyph'), el('div', 'words', n.title && el('b', '', n.title), el('span', '', n.text)), press);
       if (time && n.action) { const i = el('i', 'left'); i.style.animationDuration = `${time}s`; node.append(i); }
       if (old) { clearTimeout(old.timer); old.node.replaceWith(node); } else root.append(node);
-      live.set(n.id, { node, timer: time ? window.setTimeout(() => { drop(n.id); n.onEnd?.(); }, time * 1000) : 0 });
+      live.set(n.id, { node, n, timer: time ? window.setTimeout(() => { drop(n.id); n.onEnd?.(); }, time * 1000) : 0 });
     },
     drop,
+    dispose(): void { off.abort(); for (const id of [...live.keys()]) drop(id); root.remove(); },
   };
 }

@@ -25,7 +25,15 @@ export function versus(it: Item, worn: Item | null | undefined): HTMLElement {
   return el('span', `versus ${way}`, svg(icons[way]), word);
 }
 
-export interface TileOptions { worn?: Item | null; /** Надета сейчас. */ on?: boolean; size?: 48 | 96; onPress?(): void }
+export interface TileOptions {
+  worn?: Item | null; /** Надета сейчас. */ on?: boolean; size?: 48 | 96;
+  /** Любое нажатие: щелчок, Enter, пробел. */
+  onPress?(): void;
+  /** Вещь выбрана: щелчок или приход с клавиатуры. Наведение не выбирает. */
+  onPick?(): void;
+  /** Дело с вещью: Enter, пробел или двойной щелчок. */
+  onUse?(): void;
+}
 /** Гнездо с вещью: картинка, Сила, редкость ободом и ромбиками, метки «новое», «надето», замок, стрелка. */
 export function itemTile(it: Item, o: TileOptions = {}): HTMLButtonElement {
   const d = o.worn && !o.on ? Math.round(it.power) - Math.round(o.worn.power) : 0;
@@ -35,10 +43,18 @@ export function itemTile(it: Item, o: TileOptions = {}): HTMLButtonElement {
   const trend = o.on ? 'надета' : !o.worn ? '' : d > 0 ? 'сильнее надетой' : d < 0 ? 'слабее надетой' : 'вровень с надетой';
   node.setAttribute('aria-label', [itemName(it), RARITY_WORD[it.rarity].toLowerCase(), `Сила ${num(it.power)}`, trend, it.fresh && 'новая', it.locked && 'под замком'].filter(Boolean).join(', '));
   if (o.onPress) node.addEventListener('click', o.onPress);
+  if (o.onPick) node.addEventListener('focus', o.onPick);
+  // detail 0: щелчок сделала клавиша.
+  if (o.onUse) { node.addEventListener('click', (e) => { if (e.detail === 0) o.onUse!(); }); node.addEventListener('dblclick', o.onUse); }
   return node;
 }
-/** Пустое гнездо: место есть, вещи нет; или закрыто до поры. */
-export const emptyTile = (label: string, icon?: string): HTMLElement => { const n = el('span', 'tile nest empty', icon ? svg(icons[icon], 'picture p48') : null); n.setAttribute('role', 'img'); n.setAttribute('aria-label', label); return n; };
+/** Пустое гнездо: место есть, вещи нет; или закрыто до поры. С onPress это кнопка: в неё приходит выбор с клавиатуры. */
+export function emptyTile(label: string, icon?: string, onPress?: () => void): HTMLElement {
+  const n = el(onPress ? 'button' : 'span', 'tile nest empty', icon ? svg(icons[icon], 'picture p48') : null);
+  n.setAttribute('aria-label', label);
+  if (onPress) { (n as HTMLButtonElement).type = 'button'; n.addEventListener('click', onPress); } else n.setAttribute('role', 'img');
+  return n;
+}
 
 function charmRow(c: Charm): HTMLElement {
   const id = c.pick >= 0 ? c.options[c.pick as 0 | 1] : '', pips = el('span', 'pips', ...[1, 2, 3].map((n) => el('i', n <= c.level ? 'full' : '')));

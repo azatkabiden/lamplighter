@@ -15,7 +15,7 @@ export function showKit(ui: Ui, screens: Screens, notices: ReturnType<typeof mak
     const items = all.map(([slot, f], i) => make(slot, f, 12 + ((i * 9) % 30), i % 6 === 1 ? 'legendary' : i % 3 === 1 ? 'rare' : 'common', '', { fresh: i % 4 === 0, locked: i % 7 === 2 }));
     const grid = list<Item>({ key: (it) => it.uid, label: 'Сумка', empty: 'Сумка пуста.', grid: true, row: (it) => { const n = itemTile(it, { worn, on: it === items[0] }); tip(n, () => itemCard(it, { worn, on: it === items[0] })); return n; } });
     grid.set(items);
-    const signs = el('div', 'list grid', ...[...Object.keys(data.artifacts), ...Object.keys(data.potions), 'lens', 'ember', 'beacon', 'rest', 'chest', 'note', 'level', 'star', 'person', 'key', 'tool', 'world', 'secret', 'skull', 'bag', 'clock', 'xp', 'warn', 'fire', 'cold', 'frozen', 'poison', 'slow', 'chill-immune'].map((i) => svg(icons[i], 'picture p48')));
+    const signs = el('div', 'list grid', ...[...Object.keys(data.artifacts), ...Object.keys(data.potions), 'lens', 'ember', 'beacon', 'rest', 'chest', 'note', 'level', 'star', 'person', 'key', 'tool', 'world', 'secret', 'skull', 'bag', 'clock', 'xp', 'warn', 'fire', 'cold', 'frozen', 'poison', 'slow', 'chill-immune', 'unknown'].map((i) => svg(icons[i], 'picture p48')));
     const root = panel({ title: 'Вещи и знаки', body: [grid.root, el('div', 'list grid', emptyTile('Пусто'), emptyTile('Закрыто', 'lock')), signs, el('div', 'show-cards', el('div', 'paper', itemCard(best, { worn })), el('div', 'paper', itemCard(weak, { worn })), el('div', 'paper', itemCard(worn, { on: true })))] });
     root.style.width = '118rem';
     screens.show({ id: 'kit', root });

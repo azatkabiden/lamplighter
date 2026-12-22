@@ -6,9 +6,9 @@ import type { UiSound } from '../kit/index.ts';
 import { newsLine } from './words.ts';
 import type { Line } from './words.ts';
 
-/** Находка видна 3 с. Больше четырёх сразу не читают: старшая уходит раньше. */
-const LOOT_TIME = 3, LOOT_MAX = 4;
-const HERALD_TIME = 3.2, HERALD_ROWS = 3;
+/** Находка видна 3 с. Больше четырёх сразу не читают: старшая уходит раньше. В тесном окне две находки и одна строка событий. */
+export const LOOT_TIME = 3;
+const LOOT_MAX = [4, 2], HERALD_ROWS = [3, 1], HERALD_TIME = 3.2;
 const LEAVE = 0.25;
 
 interface Call { group: string; title: string; lines: Line[] }
@@ -19,13 +19,13 @@ export function makeNews(sound: (name: UiSound) => void) {
   herald.setAttribute('role', 'status');
   herald.hidden = true;
   const cards: { node: HTMLElement; left: number }[] = [], queue: Call[] = [];
-  let left = 0;
+  let left = 0, few: 0 | 1 = 0;
 
   function card(pic: HTMLElement, rarity: string, title: string, ...rest: (HTMLElement | string)[]): void {
     const node = el('div', `find ${rarity}`, el('span', `nest ${rarity}`, pic), el('div', '', el('b', '', title), ...rest));
     loot.prepend(node);
     cards.push({ node, left: LOOT_TIME });
-    while (cards.filter((c) => c.left > LEAVE).length > LOOT_MAX) cards.find((c) => c.left > LEAVE)!.left = LEAVE;
+    while (cards.filter((c) => c.left > LEAVE).length > LOOT_MAX[few]) cards.find((c) => c.left > LEAVE)!.left = LEAVE;
   }
   function call(group: string, title: string, line: Line): void {
     const last = queue.at(-1);
@@ -35,8 +35,8 @@ export function makeNews(sound: (name: UiSound) => void) {
     const c = queue.shift();
     herald.hidden = !c;
     if (!c) return;
-    const more = c.lines.length - HERALD_ROWS;
-    herald.replaceChildren(el('b', 'title', c.title), el('div', 'rows', ...c.lines.slice(0, HERALD_ROWS).map((l) => el('div', 'line', l.icon, el('span', '', el('b', '', l.title), l.text && el('small', '', l.text)))), ...(more > 0 ? [el('small', 'more', `и ещё ${num(more)}`)] : [])));
+    const more = c.lines.length - HERALD_ROWS[few];
+    herald.replaceChildren(el('b', 'title', c.title), el('div', 'rows', ...c.lines.slice(0, HERALD_ROWS[few]).map((l) => el('div', 'line', l.icon, el('span', '', el('b', '', l.title), l.text && el('small', '', l.text)))), ...(more > 0 ? [el('small', 'more', `и ещё ${num(more)}`)] : [])));
     herald.classList.remove('leaving');
     left = HERALD_TIME + Math.min(2, c.lines.length - 1) * 0.8;
   }
@@ -44,12 +44,13 @@ export function makeNews(sound: (name: UiSound) => void) {
 
   return {
     loot, herald,
+    tight(on: boolean): void { few = on ? 1 : 0; },
     event(s: Sim, e: GameEvent): void {
       if (e.type === 'pickup') {
         if (e.kind === 'item' && e.item) {
           // Надетая уже сменилась, если вещь пришла вместо пропавшей: сравнивать не с чем.
           const uid = s.w.profile.worn[e.item.slot], worn = uid && uid !== e.item.uid ? s.loot.find(uid) : null;
-          card(itemPicture(e.item, 48), e.item.rarity, itemName(e.item), el('small', '', `${RARITY_WORD[e.item.rarity]} · Сила ${num(e.item.power)}`), versus(e.item, worn));
+          card(itemPicture(e.item, 48), e.item.rarity, itemName(e.item), el('small', '', `${RARITY_WORD[e.item.rarity]} · Сила ${num(e.item.power)}`), e.wagon ? el('span', 'versus away', svg(icons.bag), 'в повозку Галки') : versus(e.item, worn));
         } else if (e.kind === 'artifact') card(picture('artifact', e.ref, 48), 'legendary', data.artifacts[e.ref]?.name ?? 'Артефакт', el('small', '', 'Артефакт'));
         else if (e.kind === 'note') card(sign('note'), 'common', 'Записка', el('small', '', 'Прочесть можно в книге'));
         else if (e.kind === 'lens') card(picture('lens', e.ref, 48), 'legendary', data.lenses[e.ref]?.name ?? 'Линза', el('small', '', 'Линза фонаря'));

@@ -159,7 +159,7 @@ export function makeGrid(s: Sim, map: GameMap) {
       for (const w of walls) if (!w.dead) now.push(w.x, w.z, w.x2, w.z2, w.r);
       for (const p of props) {
         if (!p.solid || p.dead) continue;
-        if (p.vx || p.vz || p.x !== p.px || p.z !== p.pz) movers.push({ x: p.x, z: p.z, ux: 1, uz: 0, len: 0, r: p.r, low: true });
+        if (p.vx || p.vz || p.x !== p.px || p.z !== p.pz || platforms.some((it) => it.moving && !it.dead && onPlatform(it, p.x, p.z))) movers.push({ x: p.x, z: p.z, ux: 1, uz: 0, len: 0, r: p.r, low: true });
         else now.push(p.x, p.z, p.x, p.z, p.r);
       }
       const decks = now.length;
@@ -260,14 +260,23 @@ export function makeGrid(s: Sim, map: GameMap) {
         const ox = P.x, oz = P.z;
         P.x += sx;
         P.z += sz;
-        if (clear[cellAt(P.x, P.z)] >= r + HALF_CELL || grid.settle(P, r)) continue;
+        if (clear[cellAt(P.x, P.z)] >= r + HALF_CELL) continue;
+        if (grid.settle(P, r)) {
+          if (!through(P, ox, oz, r)) continue;
+          P.jammed = true;
+          break;
+        }
         // Клин: сюда не влезть. Остаться на прошлом месте, если оно было свободно.
         const before = grid.gapAt(ox, oz, r) - r;
         if (before > -0.01 || before > grid.gapAt(P.x, P.z, r) - r) { P.x = ox; P.z = oz; }
         P.jammed = before <= -0.01;
         break;
       }
-      for (const e of movers) if (gap(e, P.x, P.z) < r) { push(P, e, r); if (!grid.settle(P, r)) P.jammed = true; }
+      for (const e of movers) if (gap(e, P.x, P.z) < r) {
+        const ox = P.x, oz = P.z;
+        push(P, e, r);
+        if (!grid.settle(P, r) || through(P, ox, oz, r)) P.jammed = true;
+      }
       if (P.x < x0 || P.x > x1 || P.z < z0 || P.z > z1) P.jammed = true;
     },
     /** Вытолкнуть из стен. false: за несколько проходов не вышло. */
@@ -282,8 +291,10 @@ export function makeGrid(s: Sim, map: GameMap) {
       return false;
     },
 
+    /** Стоит ли на отрезке постоянная стена. */
+    blocked: (ax: number, az: number, bx: number, bz: number): boolean => grid.ray(ax, az, bx, bz, true, SIDEWAYS, false) < 1,
     /** Доля отрезка до первой стены и её нормаль в N. */
-    ray(ax: number, az: number, bx: number, bz: number, low: boolean, N: { x: number; z: number }): number {
+    ray(ax: number, az: number, bx: number, bz: number, low: boolean, N: { x: number; z: number }, temporary = true): number {
       const dx = bx - ax, dz = bz - az, len = hypot(dx, dz);
       let best = 1;
       // Край карты не стена, а сторона: стоящий ровно на нём внутрь идёт свободно. В углу отвечает та сторона, в которую бьют прямее.
@@ -306,10 +317,13 @@ export function makeGrid(s: Sim, map: GameMap) {
         const b = blockAt(ax + dx * k, az + dz * k);
         for (let i = near.from[b]; i < near.from[b + 1]; i++) if (near.items[i] < wallCount) test(edges[near.items[i]]);
       }
-      for (const w of s.w.walls) if (!w.dead) test(edge(w));
+      if (temporary) for (const w of s.w.walls) if (!w.dead) test(edge(w));
       return best;
     },
   };
+
+  /** Перекинуло ли P из (ox, oz) сквозь постоянную стену: так далеко за шажок сдвигает только выросшее на существе. */
+  const through = (P: Point, ox: number, oz: number, r: number): boolean => hypot(P.x - ox, P.z - oz) > r && grid.blocked(ox, oz, P.x, P.z);
 
   function push(P: Point, e: Edge, r: number): number {
     const dx = P.x - e.x, dz = P.z - e.z, t = dx * e.ux + dz * e.uz, k = t < 0 ? 0 : t > e.len ? e.len : t;
@@ -330,7 +344,7 @@ export function makeGrid(s: Sim, map: GameMap) {
 }
 
 /** Нормаль последнего найденного входа. */
-const HIT = { x: 0, z: 0 };
+const HIT = { x: 0, z: 0 }, SIDEWAYS = { x: 0, z: 0 };
 /** Где отрезок P + D·t входит в стену раньше best. Начало внутри стены мешает, только если лететь глубже. */
 function cross(e: Edge, px: number, pz: number, dx: number, dz: number, best: number): number {
   const ox = px - e.x, oz = pz - e.z, R = e.r;

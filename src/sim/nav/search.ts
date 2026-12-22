@@ -32,6 +32,23 @@ export function snap(g: Grid, x: number, z: number, r: number, fly: boolean, lim
   return best;
 }
 
+/** Номера связных областей для существа r, 0: стена. Наискосок ходят, только если свободны обе соседние, поэтому хватает четырёх сторон. */
+export function regions(g: Grid, r: number, fly: boolean): Int32Array {
+  const out = new Int32Array(g.count), stack = new Int32Array(g.count), steps = [1, -1, g.cols, -g.cols];
+  for (let c = 0; c < g.count; c++) out[c] = passable(g, c, r, fly) ? -1 : 0;
+  for (let start = 0, id = 0; start < g.count; start++) {
+    if (out[start] >= 0) continue;
+    let n = 1;
+    stack[0] = start;
+    out[start] = ++id;
+    while (n) {
+      const c = stack[--n];
+      for (const d of steps) if (out[c + d] === -1) { out[c + d] = id; stack[n++] = c + d; }
+    }
+  }
+  return out;
+}
+
 /** A* по клеткам. Можно считать частями: run отдаёт 'more', пока не хватило бюджета. */
 export function makeSearch(g: Grid) {
   const cost = new Float32Array(g.count), from = new Int32Array(g.count);

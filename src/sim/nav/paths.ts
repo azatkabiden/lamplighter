@@ -2,9 +2,10 @@ import type { Sim } from '../../core/api.ts';
 import { hypot } from '../../core/math.ts';
 import type { Id, Vec } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
+import { HERO } from '../../data/rules.ts';
 import { makeGrid } from './grid.ts';
 import type { Grid } from './grid.ts';
-import { makeSearch, snap, straighten } from './search.ts';
+import { makeSearch, regions, snap, straighten } from './search.ts';
 import type { Search } from './search.ts';
 
 /** Память об идущем враге. Лежит в сохранении, поэтому короткая: стоящим и герою не нужна, числа округлены, остальное считается заново. */
@@ -49,10 +50,12 @@ export interface NavState {
   sealed: { cell: number; r: number; fly: boolean }[];
   /** До этого времени упавший герой сам в воду не шагнёт. */
   dry: number;
+  /** Зоны и предметы, что стоят на платформах, и первый id, которого прошлый шаг ещё не видел. */
+  cargo: Id[]; next: Id;
 }
 declare module '../../core/types.ts' { interface ModuleState { nav: NavState } }
 
-export const blankState = (): NavState => ({ sign: 0, agents: {}, queue: [], job: null, sealed: [], dry: 0 });
+export const blankState = (): NavState => ({ sign: 0, agents: {}, queue: [], job: null, sealed: [], dry: 0, cargo: [], next: 0 });
 const blankAgent = (): Agent => ({ path: [], made: 0, dx: 0, dz: 0, tx: 0, tz: 0, gain: 0, rest: GOING, mode: 'to', mx: 0, mz: 0, trouble: null });
 
 /** Клеток поиска за шаг на всех: держит худший шаг в пределах. */
@@ -67,6 +70,8 @@ export function makePaths(s: Sim) {
   let g: Grid | null = null, seen = 0;
   let live: Search | null = null, liveJob: Job | null = null, spare: Search | null = null;
   let masks: Uint8Array[] = [];
+  /** Связные области пешего и летучего размером с героя. Считаются, когда спросили. */
+  let land: Int32Array | null = null, sky: Int32Array | null = null;
 
   const state = (): NavState => (s.w.mod.nav ??= blankState());
 
@@ -76,7 +81,7 @@ export function makePaths(s: Sim) {
     /** Сетка, верная на сейчас. */
     grid(): Grid {
       if (!g?.fits(s.map)) { g = makeGrid(s, s.map); live = spare = null; seen = 0; } else g.sync();
-      if (seen !== g.version) { seen = g.version; masks = []; liveJob = null; }
+      if (seen !== g.version) { seen = g.version; masks = []; land = sky = liveJob = null; }
       return g;
     },
     /** Только карта: временное может отставать. Для лучей этого довольно. */
@@ -87,6 +92,7 @@ export function makePaths(s: Sim) {
       if (sign !== st.sign) {
         st.sign = sign;
         st.sealed = [];
+        masks = [];
         if (st.job) st.job.n = 0;
         for (const id of Object.keys(st.agents)) { const ag = st.agents[Number(id)]; if (ag.trouble) ag.trouble.again = 0; if (ag.path.length) it.ask(Number(id)); }
       }
@@ -96,11 +102,31 @@ export function makePaths(s: Sim) {
       const st = state();
       if (st.job?.id !== id && !st.queue.includes(id)) st.queue.push(id);
     },
-    distance(from: Vec, to: Vec, r: number): number {
-      const grid = it.grid(), straight = hypot(to.x - from.x, to.z - from.z);
+    /** Есть ли ход между клетками. */
+    joined(a: number, b: number, fly: boolean): boolean {
+      const grid = it.grid(), map = fly ? (sky ??= regions(grid, HERO.radius, true)) : (land ??= regions(grid, HERO.radius, false));
+      return map[a] === map[b];
+    },
+    /** Куда из from приземлиться, целясь в to: за стену, откуда нет хода, не прыгают. Тогда последнее достижимое место на отрезке. */
+    landing(from: Vec, to: Vec, r: number, fly: boolean): Vec {
+      const grid = it.grid();
+      if (grid.open(from.x, from.z, to.x, to.z, r, fly)) return to;
+      const a = snap(grid, from.x, from.z, HERO.radius, fly, 2);
+      if (a < 0) return to;
+      const len = hypot(to.x - from.x, to.z - from.z);
+      for (let d = len; d > 0; d -= 0.25) {
+        const x = from.x + ((to.x - from.x) * d) / len, z = from.z + ((to.z - from.z) * d) / len;
+        if (d < len && !s.nav.free(x, z, r)) continue;
+        const c = snap(grid, x, z, HERO.radius, fly, 1);
+        if (c >= 0 && it.joined(a, c, fly) && !grid.blocked(x, z, grid.cellX(c), grid.cellZ(c))) return { x, z };
+      }
+      return { x: from.x, z: from.z };
+    },
+    distance(from: Vec, to: Vec): number {
+      const r = HERO.radius, grid = it.grid(), straight = hypot(to.x - from.x, to.z - from.z);
       if (grid.open(from.x, from.z, to.x, to.z, r, false)) return straight;
       const a = snap(grid, from.x, from.z, r, false, 2), b = snap(grid, to.x, to.z, r, false, 2);
-      if (a < 0 || b < 0 || closed(grid, a, b, r, false)) return FOREVER;
+      if (a < 0 || b < 0 || !it.joined(a, b, false)) return FOREVER;
       spare ??= makeSearch(grid);
       spare.start(a, b, r, false, 1);
       if (spare.run(FOREVER) !== 'found') return FOREVER;
@@ -151,7 +177,7 @@ export function makePaths(s: Sim) {
         if (job.n) live.run(job.n);
       }
       const result = live!.run(left);
-      if (result === 'more') { job.n += left; return; }
+      if (result === 'more') { job.n += live!.spent(); return; }
       left -= live!.spent();
       finish(grid, st, job, result === 'found');
       st.job = liveJob = null;

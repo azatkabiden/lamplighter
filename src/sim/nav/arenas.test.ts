@@ -10,7 +10,7 @@ import { createSim, newProfile } from '../sim.ts';
 import { arena, crowdIn, distance, maze, yard } from './proving.ts';
 
 /** 1000 случайных мест, 40 существ шести размеров. Всё меряется своими формулами, а не признаками nav. */
-const COUNT = 1000, THREADS = 4, SECONDS = 9;
+const COUNT = 1000, THREADS = 3, SECONDS = 9;
 type Kind = 'погоня на арене' | 'погоня в лабиринте' | 'встречные на арене' | 'встречные в лабиринте';
 const KINDS: Kind[] = ['погоня на арене', 'погоня в лабиринте', 'встречные на арене', 'встречные в лабиринте'];
 interface Trial { seed: number; kind: Kind; /** За стеной, м. */ out: number; /** Перекрытие тел, м. */ over: number; /** Сколько тел стояло друг в друге, протискиваясь, тело × шаг. */ squeezed: number; shakes: number; stuck: number; lost: number; arrived: number; first: string }

@@ -1,7 +1,7 @@
 import type { Sim } from '../../core/api.ts';
 import { blow } from '../../core/make.ts';
-import { cos, exp, hypot, sin } from '../../core/math.ts';
-import type { Actor, Platform } from '../../core/types.ts';
+import { cos, exp, hypot, sin, TAU } from '../../core/math.ts';
+import type { Actor, Platform, Vec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { COMBAT, HERO } from '../../data/rules.ts';
 import { inside, makeCrowd, part, push } from './crowd.ts';
@@ -73,10 +73,19 @@ export function makeWalk(s: Sim, paths: Paths) {
     P.x = a.x; P.z = a.z;
     g.slide(P, a.r, dx, dz);
     if (P.jammed) {
-      const at = s.nav.nearest(P.x, P.z, a.r);
+      const at = s.nav.nearest(a.x, a.z, a.r);
       P.x = at.x; P.z = at.z;
     }
     a.x = P.x; a.z = P.z;
+  }
+  /** То же, но стена не вытолкнет в воду того, кто туда не шёл. */
+  function tread(a: Actor, dx: number, dz: number): void {
+    const x = a.x, z = a.z;
+    slide(a, dx, dz);
+    if (a.layer !== 'ground' || !deadlyAt(a.x, a.z) || deadlyAt(x, z) || (!big(a) && deadlyAt(x + dx, z + dz))) return;
+    a.x = x; a.z = z;
+    // Стена выросла прямо здесь: на прежнем месте не остаться.
+    if (g.gapAt(x, z, a.r) < a.r - 0.01) { const at = s.nav.nearest(x, z, a.r); a.x = at.x; a.z = at.z; }
   }
 
   // ───────────── Навязанное движение
@@ -88,7 +97,7 @@ export function makeWalk(s: Sim, paths: Paths) {
     const k = d.time > 0 ? d.t / d.time : 1, dx = d.x - d.x0, dz = d.z - d.z0;
     if (d.mode === 'leap') { a.x = d.x0 + dx * k; a.z = d.z0 + dz * k; return; }
     if (d.mode === 'dash' && a.id !== s.w.hero.id && shore(a, dx * (k - before), dz * (k - before))) { d.t = d.time; return; }
-    slide(a, dx * (k - before), dz * (k - before));
+    (a.id === s.w.hero.id ? slide : tread)(a, dx * (k - before), dz * (k - before));
     // Вскользь едет вдоль стены, в лоб останавливается.
     if (P.jammed || (P.hit && P.nx * dx + P.nz * dz < -0.64 * hypot(dx, dz))) { d.hitWall = true; d.t = d.time; }
   }
@@ -143,7 +152,7 @@ export function makeWalk(s: Sim, paths: Paths) {
     if ((ox || oz) && big(a)) { const px = go.x, pz = go.z; shore(a, ox, oz); ox = go.x; oz = go.z; go.x = px; go.z = pz; }
     // Стоящего тоже проверить: стена могла вырасти на нём, предмет наехать.
     if (go.x || go.z || ox || oz || g.busy() || g.clear[g.cellAt(x, z)] < a.r + 0.4) {
-      slide(a, go.x + ox, go.z + oz);
+      (hero && paths.state().dry <= s.w.time ? slide : tread)(a, go.x + ox, go.z + oz);
       const into = P.hit ? a.vx * P.nx + a.vz * P.nz : 0;
       if (into < 0) { a.vx -= P.nx * into; a.vz -= P.nz * into; }
     }
@@ -159,6 +168,22 @@ export function makeWalk(s: Sim, paths: Paths) {
 
   // ───────────── Платформы и падение
 
+  /** Неподвижные зоны и предметы едут с платформой, на которой стоят. Берег, на который она наехала, остаётся на месте, поэтому груз помним. */
+  function haul(): void {
+    const st = paths.state(), { zones, props, platforms } = s.w, was = new Set(st.cargo);
+    st.cargo.length = 0;
+    if (platforms.length) for (const list of [zones, props]) for (const it of list) {
+      if (it.dead || 'raft' in it.data || ('follow' in it && it.follow)) continue;
+      const p = platforms.find((o) => !o.dead && onPlatform(o, it.x, it.z, o.px, o.pz));
+      if (!p) continue;
+      const dx = p.x - p.px, dz = p.z - p.pz, free = it.vx || it.vz || it.x !== it.px || it.z !== it.pz;
+      // Грузом становятся, появившись на платформе или въехав самому, но не под наехавшей и причалившей.
+      if (!was.has(it.id) && !free && it.id < st.next && p.id < st.next) continue;
+      if (!free) { it.x += dx; it.z += dz; }
+      st.cargo.push(it.id);
+    }
+    st.next = s.w.nextId;
+  }
   function carry(a: Actor): void {
     for (const p of s.w.platforms) {
       const dx = p.x - p.px, dz = p.z - p.pz, d = a.drive;
@@ -185,6 +210,19 @@ export function makeWalk(s: Sim, paths: Paths) {
     a.z = p.z + nu * n + nv * co;
   }
 
+  /** Место возврата занято: сдвинуть at на ближайшее свободное от тел по эту сторону стен. Нет такого: останется как есть, толпа разведёт. */
+  function elbow(a: Actor, at: Vec): void {
+    const { x, z } = at;
+    const taken = (px: number, pz: number): boolean => list.some((o) => o !== a && !o.dead && o.layer === 'ground' && hypot(o.x - px, o.z - pz) < o.r + a.r);
+    if (!taken(x, z)) return;
+    for (let d = 0.5; d <= 3; d += 0.5) for (let i = 0, n = Math.floor(d * 6) + 5; i < n; i++) {
+      const px = x + cos((i / n) * TAU) * d, pz = z + sin((i / n) * TAU) * d;
+      if (taken(px, pz) || !s.nav.free(px, pz, a.r) || s.nav.ray(x, z, px, pz, true) < 1) continue;
+      at.x = px; at.z = pz;
+      return;
+    }
+  }
+
   function fall(a: Actor, ag: Agent | null): void {
     if (a.layer !== 'ground' || (a.drive && a.drive.mode !== 'dash' && a.drive.t < a.drive.time)) return;
     if (!g.risky(a.x, a.z)) { a.safeX = a.x; a.safeZ = a.z; return; }
@@ -199,6 +237,7 @@ export function makeWalk(s: Sim, paths: Paths) {
     const at = s.nav.free(a.safeX, a.safeZ, a.r * 0.9) ? { x: a.safeX, z: a.safeZ } : s.nav.nearest(a.safeX, a.safeZ, a.r);
     // Совсем негде стоять: оставить как есть, не роняя каждый шаг.
     if (deadlyAt(at.x, at.z)) return;
+    elbow(a, at);
     s.place(a, at.x, at.z);
     a.vx = a.vz = 0;
     a.platform = deck(at.x, at.z)?.id ?? 0;
@@ -244,6 +283,7 @@ export function makeWalk(s: Sim, paths: Paths) {
   }
 
   return function step(dt: number): void {
+    haul();
     paths.step();
     g = paths.grid();
     mind.use(g);
@@ -267,8 +307,11 @@ export function makeWalk(s: Sim, paths: Paths) {
     for (let i = 0; i < n; i++) {
       const a = list[i];
       if (a.drive) {
+        const flew = a.drive.mode === 'leap';
         drive(a, dt);
         land(a);
+        // Платформа могла привезти место приземления к стене.
+        if (flew && a.layer === 'ground' && g.clear[g.cellAt(a.x, a.z)] < a.r + 0.4) slide(a, 0, 0);
         a.vx = a.vz = 0;
       } else walk(i, a, minds[i], dt);
       a.kx *= fade; a.kz *= fade;
@@ -282,7 +325,7 @@ export function makeWalk(s: Sim, paths: Paths) {
       const a = list[i], dx = c.x[i] - a.x, dz = c.z[i] - a.z;
       if (!dx && !dz) continue;
       shore(a, dx, dz);
-      slide(a, go.x, go.z);
+      tread(a, go.x, go.z);
       // Прижатому к стене или воде отступать некуда: дальше пусть подвинется сосед.
       if (hypot(c.x[i] - a.x, c.z[i] - a.z) > 0.3 * hypot(dx, dz)) c.w[i] *= 0.1;
       c.x[i] = a.x; c.z[i] = a.z;
@@ -292,7 +335,11 @@ export function makeWalk(s: Sim, paths: Paths) {
       if (!a.drive) { a.vx = c.vx[i]; a.vz = c.vz[i]; }
       if (platforms.length) {
         const p = a.platform ? s.platform(a.platform) : null, flying = a.drive?.mode === 'leap' && a.drive.t < a.drive.time;
-        if (p?.closed && p.moving && !p.dead && !flying) aboard(p, a);
+        if (p?.closed && p.moving && !p.dead && !flying) {
+          aboard(p, a);
+          // Борт прижал к стене, мимо которой едут: искать место на палубе, где нет ни того, ни другого. Нет такого: борт главнее.
+          for (let k = 0; k < 4 && !a.drive?.ghost && g.gapAt(a.x, a.z, a.r) < a.r - 0.01; k++) { slide(a, 0, 0); aboard(p, a); }
+        }
         a.platform = deck(a.x, a.z)?.id ?? 0;
       }
       fall(a, minds[i]);

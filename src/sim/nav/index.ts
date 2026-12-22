@@ -1,8 +1,7 @@
 import type { Module, NavApi, Sim } from '../../core/api.ts';
 import { cos, hypot, sin, TAU } from '../../core/math.ts';
 import { inside } from '../../core/make.ts';
-import type { Actor, Drive } from '../../core/types.ts';
-import { HERO } from '../../data/rules.ts';
+import type { Actor, Drive, Vec } from '../../core/types.ts';
 import { isDeadly, onPlatform } from './grid.ts';
 import { blankState, makePaths } from './paths.ts';
 import type { Paths } from './paths.ts';
@@ -31,16 +30,17 @@ function api(s: Sim): NavApi {
   const start = (a: Actor, mode: Drive['mode'], x: number, z: number, time: number, ghost: boolean): void => {
     a.drive = { mode, x0: a.x, z0: a.z, x, z, t: 0, time, ghost, hitWall: false, passed: [] };
   };
+  const raft = (at: Vec): boolean => s.w.platforms.some((p) => !p.dead && onPlatform(p, at.x, at.z));
   const it: NavApi = {
     free: (x, z, r) => paths.grid().gapAt(x, z, r) >= r - 1e-6 && !isDeadly(it.ground(x, z)),
     nearest(x, z, r) {
       if (it.free(x, z, r)) return { x, z };
-      // Сначала по эту сторону стен, потом хоть где.
-      for (let pass = paths.grid().gapAt(x, z, 1) > 0 ? 0 : 1; pass < 2; pass++) for (let d = 0.25; d < (pass ? 20 : 6); d += d < 3 ? 0.25 : 0.5) {
+      // Сначала по эту сторону всех стен, потом хотя бы постоянных, потом хоть где.
+      for (let pass = 0; pass < 3; pass += s.w.walls.length ? 1 : 2) for (let d = 0.25; d < (pass < 2 ? 6 : 20); d += d < 3 ? 0.25 : 0.5) {
         const n = Math.max(8, Math.floor(d * 6));
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU, px = x + cos(a) * d, pz = z + sin(a) * d;
-          if (it.free(px, pz, r) && (pass || it.ray(x, z, px, pz, true) === 1)) return { x: px, z: pz };
+          if (it.free(px, pz, r) && (pass === 2 || (pass ? !paths.still().blocked(x, z, px, pz) : it.ray(x, z, px, pz, true) === 1))) return { x: px, z: pz };
         }
       }
       return { x, z };
@@ -49,20 +49,20 @@ function api(s: Sim): NavApi {
     normal: () => normal,
     sees: (a, b) => it.ray(a.x, a.z, b.x, b.z, false) === 1,
     ground(x, z) {
-      for (const p of s.w.platforms) if (!p.dead && onPlatform(p, x, z)) return 'floor';
-      return paths.grid().groundAt(x, z);
+      return raft({ x, z }) ? 'floor' : paths.grid().groundAt(x, z);
     },
     dash: (a, x, z, time, ghost = false) => start(a, 'dash', x, z, time, ghost),
     leap(a, x, z, time) {
       // Внутрь стены и в воду никто не прыгает: ближайшее место рядом.
-      const at = it.nearest(x, z, a.r);
+      let at = it.nearest(x, z, a.r);
+      if (!raft(a) && !raft(at)) at = paths.landing(a, at, a.r, a.layer === 'air');
       start(a, 'leap', at.x, at.z, time, true);
       a.data.leap ||= a.layer === 'air' ? 2 : 1;
       a.layer = 'air';
       s.emit('layer', { actor: a.id, layer: 'air' });
     },
     pull: (a, x, z, time) => start(a, 'pull', x, z, time, true),
-    distance: (from, to) => paths.distance(from, to, HERO.radius),
+    distance: paths.distance,
   };
   return it;
 }
@@ -79,7 +79,8 @@ export const nav: Module<'nav'> = {
       if (a.data.leap === 1) a.layer = 'ground';
       delete a.data.leap;
     }
-    s.w.mod.nav = blankState();
+    const { cargo, next } = s.w.mod.nav ?? blankState();
+    s.w.mod.nav = { ...blankState(), cargo, next };
   },
   steps: { zones: forces, move: (s, dt) => cores.get(s)!.walk(dt) },
 };

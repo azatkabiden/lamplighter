@@ -316,7 +316,8 @@ test('отпечаток: сохранение посреди толпы и по
     for (let n = 0; n < 900; n++) {
       a.step(i); b.step(i);
       if (a.w.mod.nav.job) searching++;
-      if (n % 7 === 0) { assert.equal(fingerprint(b), fingerprint(a), `зерно ${seed}, шаг ${n}`); b = load(); }
+      assert.equal(fingerprint(b), fingerprint(a), `зерно ${seed}, шаг ${n}`);
+      if (n % 7 === 0) b = load();
     }
     assert.ok(searching > 0, 'поймали незаконченный поиск');
     assert.ok(JSON.stringify(a.w.mod.nav).length < 20_000);

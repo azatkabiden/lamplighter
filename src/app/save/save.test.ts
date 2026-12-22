@@ -354,8 +354,10 @@ test('host: память только у сервера разработки, с
   let calls = 0;
   const answer = (...list: (Response | null)[]): void => { calls = 0; globalThis.fetch = async () => { const r = list[Math.min(calls++, list.length - 1)]; if (!r) throw new Error('сеть'); return r.clone(); }; };
   const good = Response.json({ kind: 'serve' });
-  answer(new Response('', { status: 404 }));
-  assert.equal((await (await findHost()).info()).kind, 'memory');
+  for (const dev of [new Response('', { status: 404 }), new Response('<html>', { headers: { 'Content-Type': 'text/html' } })]) {
+    answer(dev);
+    assert.equal((await (await findHost()).info()).kind, 'memory');
+  }
   answer(null, new Response('{"error":"io"}', { status: 500 }), good);
   assert.equal((await (await findHost()).info()).kind, 'serve');
   assert.equal(shown.length, 0);

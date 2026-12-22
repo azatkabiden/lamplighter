@@ -2,7 +2,7 @@ import type { MeleeApi, Module, Sim } from '../../core/api.ts';
 import type { Input } from '../../core/commands.ts';
 import { blow, inside, shape, status, takePress } from '../../core/make.ts';
 import { atan2, clamp, hypot } from '../../core/math.ts';
-import type { Action, Actor, Blow, Shape } from '../../core/types.ts';
+import type { Action, Actor, Blow, Id, Prop, Shape } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { COMBAT, HERO } from '../../data/rules.ts';
 import type { MeleeFamily } from '../../data/types.ts';
@@ -10,8 +10,8 @@ import { families } from './families.ts';
 
 declare module '../../core/types.ts' {
   interface ModuleState {
-    /** drawn: ближнее оружие уже в руке. hits: сколько врагов задела текущая серия. */
-    melee: { drawn: boolean; hits: number };
+    /** drawn: ближнее оружие уже в руке. hits: сколько врагов задела текущая серия. rest: пауза в restUntil, которую поставил ближний бой (дальний ставит туда свою). */
+    melee: { drawn: boolean; hits: number; rest: number };
   }
 }
 
@@ -45,16 +45,48 @@ function shapeOf(me: Actor, f: MeleeFamily, step: number, area: number): Shape {
 
 const familyOf = (act: Action | null): MeleeFamily | null => (act && data.melee[act.id]) || null;
 
+// ───────────── Стены
+
+/** Видна ли из героя хоть часть тела: середина или бока. Низкая стена тоже держит удар. */
+function open(s: Sim, me: Actor, x: number, z: number, r: number): boolean {
+  const dx = x - me.x, dz = z - me.z, d = hypot(dx, dz);
+  if (s.nav.ray(me.x, me.z, x, z, true) === 1) return true;
+  const k = d > 0 ? (0.8 * r) / d : 0;
+  return [k, -k].some((n) => s.nav.ray(me.x, me.z, x - dz * n, z + dx * n, true) === 1);
+}
+
+/** Предмет меряется по ближнему краю. Стена, в которой он сам стоит (дверь тайника), со стороны героя не мешает. */
+function bare(s: Sim, me: Actor, p: Prop): boolean {
+  const dx = me.x - p.x, dz = me.z - p.z, d = hypot(dx, dz);
+  if (d <= p.r) return true;
+  const edge = p.r / d, out = 0.05 / d;
+  return s.nav.ray(me.x, me.z, p.x + dx * edge, p.z + dz * edge, true) === 1 || s.nav.ray(p.x + dx * out, p.z + dz * out, me.x, me.z, true) === 1;
+}
+
+/** Кого и что закрывает от удара стена. */
+function covered(s: Sim, me: Actor, wide: Shape, face: number): Id[] {
+  const list: Id[] = [], within = (o: { x: number; z: number; r: number }): boolean => inside(wide, me.x, me.z, face, o.x, o.z, o.r);
+  for (const a of s.near(me.x, me.z, wide.r)) if (a.team !== me.team && within(a) && !open(s, me, a.x, a.z, a.r)) list.push(a.id);
+  for (const p of s.w.props) if (s.reg.props[p.def]?.hit && within(p) && !bare(s, me, p)) list.push(p.id);
+  return list;
+}
+
 // ───────────── Доводка
 
-/** Ближайший видимый враг в узком секторе вокруг прицела. */
+/** Можно ли вести удар на врага: виден, на земле, не за стеной, в узком секторе вокруг прицела. */
+function fits(s: Sim, me: Actor, a: Actor, reach: number, aim: number): boolean {
+  if (a.dead || a.team !== 'foe' || a.layer !== 'ground' || (a.hidden && a.revealUntil <= s.w.time)) return false;
+  return inside(shape({ kind: 'sector', r: reach * HERO.aimReach, arc: HERO.aimArc }), me.x, me.z, aim, a.x, a.z, a.r) && open(s, me, a.x, a.z, a.r);
+}
+
+/** Враг, на чьём теле курсор, а если такого нет, ближайший к герою. */
 function mark(s: Sim, me: Actor, reach: number, aim: number): Actor | null {
-  const cone = shape({ kind: 'sector', r: reach * HERO.aimReach, arc: HERO.aimArc });
-  let best: Actor | null = null, dist = 0;
-  for (const a of s.near(me.x, me.z, cone.r)) {
-    if (a.team !== 'foe' || a.layer !== 'ground' || (a.hidden && a.revealUntil <= s.w.time) || !inside(cone, me.x, me.z, aim, a.x, a.z, a.r)) continue;
-    const d = hypot(a.x - me.x, a.z - me.z) - a.r;
-    if (!best || d < dist || (d === dist && a.id < best.id)) { best = a; dist = d; }
+  const { aimX, aimZ } = s.w.hero;
+  let best: Actor | null = null, on = false, dist = 0;
+  for (const a of s.near(me.x, me.z, reach * HERO.aimReach)) {
+    if (!fits(s, me, a, reach, aim)) continue;
+    const d = hypot(a.x - me.x, a.z - me.z) - a.r, under = hypot(a.x - aimX, a.z - aimZ) <= a.r;
+    if (!best || (under !== on ? under : d < dist || (d === dist && a.id < best.id))) { best = a; dist = d; on = under; }
   }
   return best;
 }
@@ -62,7 +94,7 @@ function mark(s: Sim, me: Actor, reach: number, aim: number): Actor | null {
 /** Весь замах удар идёт за выбранным врагом, но не дальше сектора доводки от прицела. */
 function follow(s: Sim, me: Actor, act: Action): void {
   const a = act.data.mark ? s.actor(act.data.mark) : null;
-  if (!a || a.dead || !inside(shape({ kind: 'sector', r: HERO.aimReach * act.data.reach, arc: HERO.aimArc }), me.x, me.z, act.data.aim, a.x, a.z, a.r)) return;
+  if (!a || !fits(s, me, a, act.data.reach, act.data.aim)) return;
   act.x = a.x;
   act.z = a.z;
   if (hypot(a.x - me.x, a.z - me.z) > 0.01) me.face = act.face = atan2(a.z - me.z, a.x - me.x);
@@ -74,7 +106,7 @@ function follow(s: Sim, me: Actor, act: Action): void {
 function begin(s: Sim, me: Actor, f: MeleeFamily, over: number, assist: boolean): void {
   const h = s.w.hero, st = s.w.mod.melee;
   if (h.comboUntil < s.w.time) h.combo = 0;
-  const step = h.combo % f.hits.length, { time, reach } = f.hits[step], dx = h.aimX - me.x, dz = h.aimZ - me.z;
+  const step = h.combo % f.hits.length, { time } = f.hits[step], dx = h.aimX - me.x, dz = h.aimZ - me.z;
   if (step === 0) st.hits = 0;
   const aim = hypot(dx, dz) > 0.1 ? atan2(dz, dx) : me.face;
   const act: Action = {
@@ -103,7 +135,7 @@ function begin(s: Sim, me: Actor, f: MeleeFamily, over: number, assist: boolean)
 function parry(s: Sim, me: Actor, wide: Shape, face: number): void {
   // Копия: поведение снаряда может породить новые.
   for (const shot of [...s.w.shots]) {
-    if (shot.dead || !shot.parry || shot.team === me.team || !inside(wide, me.x, me.z, face, shot.x, shot.z, shot.r)) continue;
+    if (shot.dead || !shot.parry || shot.team === me.team || !inside(wide, me.x, me.z, face, shot.x, shot.z, shot.r) || !open(s, me, shot.x, shot.z, shot.r)) continue;
     shot.dead = true;
     s.reg.shots[shot.def]?.end?.(s, shot, 'parried');
     const owner = s.actor(shot.owner);
@@ -119,7 +151,7 @@ function touch(s: Sim, me: Actor, act: Action, f: MeleeFamily): void {
   const wide = shapeOf(me, f, act.step, act.area);
   act.data.reach = wide.r;
   parry(s, me, wide, act.face);
-  const targets = s.combat.strike(wide, me.x, me.z, act.face, blowsOf(f)[act.step], { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, mul: act.power * (f.numbers.now ?? 1) });
+  const targets = s.combat.strike(wide, me.x, me.z, act.face, blowsOf(f)[act.step], { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, mul: act.power * (f.numbers.now ?? 1), hits: covered(s, me, wide, act.face) });
   act.data.targets = targets;
   s.w.mod.melee.hits += targets;
   const ammo = data.ranged[s.hero.weapon('ranged')?.family ?? '']?.ammoPerSwing ?? 0;
@@ -159,18 +191,30 @@ function step(s: Sim, dt: number, input: Input): void {
   if (item && !me.action && !rolling && me.restUntil <= now && (takePress(h, 'melee', now) || h.held.melee)) begin(s, me, data.melee[item.family], over, input.assist);
 }
 
+function rest(s: Sim, me: Actor, until: number): void {
+  if (until > me.restUntil) me.restUntil = s.w.mod.melee.rest = until;
+}
+
 const api = (s: Sim): MeleeApi => ({
   busy: () => familyOf(s.hero.actor().action) !== null,
   cancel(why) {
-    const h = s.w.hero, me = s.hero.actor(), act = me.action, f = familyOf(act), tail = act?.phase === 'tail';
+    const h = s.w.hero, st = s.w.mod.melee, me = s.hero.actor(), act = me.action, f = familyOf(act), tail = act?.phase === 'tail', now = s.w.time;
+    // Перекат обрывает хвост, но сам бывает короче: в стену он кончается сразу. Поэтому пауза не меньше целого переката.
+    const rolled = now + HERO.dodge.time;
     // Вспышка мгновенна и начатому замаху не мешает.
     if (act && f && (tail || why !== 'flash')) {
       // Хвост прерывают только перекат и вспышка, поэтому новое оружие дожидается его конца.
-      if (tail && why === 'swap') me.restUntil = s.w.time + (act.total - act.t) / act.speed;
+      const end = now + (act.total - act.t) / act.speed;
+      if (tail && why === 'swap') rest(s, me, end);
+      if (tail && why === 'dodge') rest(s, me, Math.min(rolled, end));
       if (tail && me.hp > 0) finish(s, me, act, f);
       else me.action = null;
+    } else if (!act && st.rest > now && me.restUntil === st.rest) {
+      // Хвост прежнего оружия прерывается так же, как свой.
+      if (why === 'flash') me.restUntil = now;
+      if (why === 'dodge') me.restUntil = st.rest = Math.min(st.rest, rolled);
     }
-    if (why === 'swap') s.w.mod.melee.drawn = false;
+    if (why === 'swap') st.drawn = false;
     if (why !== 'flash') h.combo = h.comboUntil = 0;
   },
 });
@@ -178,7 +222,7 @@ const api = (s: Sim): MeleeApi => ({
 /** Ближний бой героя: серии, замах, касание, хвост. */
 export const melee: Module<'melee'> = {
   name: 'melee', api,
-  start(s) { s.w.mod.melee = { drawn: true, hits: 0 }; },
+  start(s) { s.w.mod.melee = { drawn: true, hits: 0, rest: 0 }; },
   steps: { act: step },
   on: {
     shot(s, e) { if (e.owner === s.w.hero.id && data.ranged[e.def]) s.w.mod.melee.drawn = false; },

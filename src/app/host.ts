@@ -56,7 +56,8 @@ export function serveHost(base = ''): Host {
   return {
     async info() {
       const r = await ask('GET', '/api/info');
-      if (r.status === 404) throw new HostError('badop');
+      // Сервер разработки отвечает 404 или страницей игры.
+      if (r.status === 404 || r.headers.get('Content-Type')?.includes('text/html')) throw new HostError('badop');
       return r.json() as Promise<HostInfo>;
     },
     async load(key, backup = 0) { const r = await ask('GET', `${save(key)}?backup=${backup}`); return r.status === 404 ? null : r.text(); },

@@ -24,20 +24,19 @@ export interface RoomState {
 }
 export const blankRoom = (): RoomState => ({ state: 'asleep', wave: 0, at: 0, queue: [], gates: [], doors: [], boss: 0, from: 0, water: 0 });
 
-interface RoomPlan { waves: string[][]; gates: Spot[]; boss: Spot | null; entry: Spot | null }
+interface RoomPlan { waves: string[][]; gates: Spot[]; boss: Spot | null }
 /** Собрано из карты и не меняется: в мир не кладём. */
 const plans = new WeakMap<GameMap, RoomPlan[]>();
 function planOf(map: GameMap): RoomPlan[] {
   let list = plans.get(map);
   if (list) return list;
-  plans.set(map, list = map.pieces.map(() => ({ waves: [], gates: [], boss: null, entry: null })));
+  plans.set(map, list = map.pieces.map(() => ({ waves: [], gates: [], boss: null })));
   for (const p of map.spots) {
     const r = list[roomOf(p)];
     if (!r) continue;
     if (p.kind === 'foe') (r.waves[tag(p.tags, 'wave', 1) - 1] ??= []).push(p.id);
     else if (p.kind === 'gate') r.gates.push(p);
     else if (p.kind === 'boss') r.boss = p;
-    else if (p.kind === 'exit' && p.tags.includes('in')) r.entry ??= p;
   }
   return list;
 }
@@ -139,7 +138,7 @@ export function stepRooms(s: Sim): void {
   });
 }
 
-/** Вылазку продолжили посреди боя со стражем или боссом: бой начинается сначала, герой у входа. */
+/** Вылазку продолжили посреди боя со стражем или боссом: бой начинается сначала. Героя ставит на привал hero. */
 export function resetBoss(s: Sim): void {
   // Уровень уже пройден: страж погиб в кадр сохранения, начинать заново нечего.
   if (s.w.run.done) return;
@@ -151,9 +150,6 @@ export function resetBoss(s: Sim): void {
     for (const w of s.w.walls) if (w.id >= r.from && !w.dead) s.level.dropWall(w.id);
     if (s.w.env.water !== r.water || s.w.env.waterTarget !== r.water) { s.w.env.water = s.w.env.waterTarget = r.water; s.w.navVersion++; }
     s.w.mod.level.rooms[room] = { ...blankRoom(), doors: r.doors };
-    const door = planOf(s.map)[room].entry, p = s.map.pieces[room];
-    if (!door || !within(p, s.hero.actor().x, s.hero.actor().z)) return;
-    s.place(s.hero.actor(), door.x - cos(door.face) * 2, door.z - sin(door.face) * 2);
   });
 }
 

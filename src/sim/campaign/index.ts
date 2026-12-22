@@ -129,7 +129,6 @@ export function conclude(s: Sim, ended: { run: Run; over: 'win' | 'left'; drops:
   // Закрыли на экране итогов: всё засчитано ещё там.
   if (!closed) {
     run = { ...run, ...collect(s, ended.drops.splice(0), run) };
-    // После раздачи: легендарная с земли обрывает счёт до обещанной.
     if (how === 'win') s.loot.complete(run);
     if (run.kind === 'abyss') { s.meta.count('runs', 1); s.abyss.ended?.(run, how); }
     if (run.kind === 'trial') s.trials.ended?.(run, how);

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Sim } from '../../core/api.ts';
 import type { Input } from '../../core/commands.ts';
 import type { PerkBehaviour } from '../../core/hooks.ts';
-import { status } from '../../core/make.ts';
+import { blow, status } from '../../core/make.ts';
 import { cos, hypot, PI, sin } from '../../core/math.ts';
 import type { Weight } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
@@ -21,7 +21,7 @@ const touchOf = (s: Sim, step: number, i: Partial<Input> = {}) => until(s, 'touc
 /** ITEMS: урон, время, длина, сектор. */
 const TABLE: Record<string, [number[], number[], number[], number[]]> = {
   sword: [[15, 15, 22], [0.38, 0.38, 0.54], [2.2, 2.2, 2.2], [110, 110, 143]],
-  daggers: [[10, 10, 10, 18], [0.22, 0.22, 0.22, 0.34], [1.4, 1.4, 1.4, 1.4], [75, 75, 75, 75]],
+  daggers: [[10, 10, 10, 18], [0.22, 0.22, 0.22, 0.34], [1.3, 1.3, 1.3, 1.3], [80, 80, 80, 80]],
   hammer: [[27, 27, 41], [0.75, 0.75, 1], [2.2, 2.2, 2.5], [120, 120, 360]],
   spear: [[18, 18, 26], [0.42, 0.42, 0.56], [4, 4, 4], [30, 30, 30]],
   scythe: [[22, 22, 31], [0.65, 0.65, 0.9], [2.8, 2.8, 2.8], [225, 225, 225]],
@@ -407,6 +407,187 @@ test('на любой скорости те же удары и цели, вре�
       assert.ok(Math.abs(fast.time * (1 + speed) - slow.time) < 3 / 60, `${id} +${speed}: ${fast.time * (1 + speed)} и ${slow.time}`);
     }
   }
+});
+
+// ───────────── Стены
+
+/** Стена поперёк взгляда, проём от z = from до z = to. */
+function gapWall(s: Sim, x: number, from: number, to: number, low = false): void {
+  s.level.wall({ def: 'try', x, z: -6, x2: x, z2: from - 0.2, r: 0.2, low });
+  s.level.wall({ def: 'try', x, z: to + 0.2, x2: x, z2: 6, r: 0.2, low });
+}
+
+test('сквозь стену не бьёт никто из семейств, в том числе сквозь низкую', () => {
+  for (const id of Object.keys(data.melee)) for (const low of [false, true]) {
+    const s = arena(id), a = doll(s, 1.6);
+    s.level.wall({ def: 'try', x: 0.8, z: -3, x2: 0.8, z2: 3, r: 0.2, low });
+    run(s, 200, HOLD);
+    assert.equal(lost(a), 0, id);
+  }
+});
+
+test('в проёме бьёт того, у кого виден хоть бок, а соседа за косяком нет', () => {
+  const s = arena('scythe'), side = doll(s, 1.7, 0.75), hid = doll(s, 1.7, 1.9);
+  gapWall(s, 1, -0.5, 0.5);
+  assert.equal(s.nav.ray(0, 0, side.x, side.z, true) === 1, true);
+  side.z = 0.98;
+  assert.ok(s.nav.ray(0, 0, side.x, side.z, true) < 1, 'середина закрыта');
+  touchOf(s, 0, { assist: false });
+  assert.ok(lost(side) > 0);
+  assert.equal(lost(hid), 0);
+});
+
+test('доводка не ведёт к врагу за стеной и бросает зашедшего за неё', () => {
+  const s = arena('spear');
+  s.level.wall({ def: 'try', x: 1.5, z: 0.2, x2: 1.5, z2: 3, r: 0.1 });
+  doll(s, 2.5, 0.7);
+  close(until(s, 'swing', { pressed: ['melee'] }).face, 0);
+  const b = arena('hammer'), me = b.hero.actor(), a = doll(b, 2);
+  until(b, 'swing', { pressed: ['melee'] });
+  b.level.wall({ def: 'try', x: 1, z: -3, x2: 1, z2: 3, r: 0.1 });
+  a.z = 0.3;
+  run(b, 3);
+  close(me.action!.face, 0);
+});
+
+test('снаряд за стеной не отбить', () => {
+  const s = arena(), me = s.hero.actor();
+  s.level.wall({ def: 'try', x: 0.8, z: -3, x2: 0.8, z2: 3, r: 0.1 });
+  until(s, 'swing', { pressed: ['melee'] });
+  while (me.action!.t + 1 / 60 < me.action!.windup) run(s, 1);
+  s.ranged.fire({ def: 'spit', owner: 0, team: 'foe', x: 1.6, z: 0, face: 0, speed: 0, parry: true, blow: blow({ tag: 'try' }) });
+  assert.ok(!only(run(s, 1), 'shotEnd').some((e) => e.why === 'parried'));
+});
+
+test('предмет за стеной не бьётся, дверь тайника в самой стене ломается', () => {
+  const struck: number[] = [];
+  const s = arena('sword', { props: { 'try.vase': { hit(_s, p) { struck.push(p.id); } } } });
+  s.level.wall({ def: 'try', x: 1.2, z: -2, x2: 1.2, z2: 2, r: 0.5 });
+  const near = s.level.prop('try.vase', 0.3, 0.6, { r: 0.2 }), wide = s.level.prop('try.vase', 1.2, 0, { r: 1 }), slim = s.level.prop('try.vase', 1.2, 0.3, { r: 0.3 });
+  s.level.prop('try.vase', 2.1, 0, { r: 0.3 });
+  touchOf(s, 0);
+  assert.deepEqual(struck, [near.id, wide.id, slim.id]);
+});
+
+test('перекат в стену не съедает хвост: паузы между ударами не короче', () => {
+  const s = arena('hammer'), me = s.hero.actor();
+  s.level.wall({ def: 'try', x: 0, z: 0.7, x2: 3, z2: 0.7, r: 0.2 });
+  touchOf(s, 1);
+  const from = s.w.time;
+  run(s, 1, { ...HOLD, pressed: ['dodge'], moveZ: 1 });
+  assert.equal(me.action, null);
+  until(s, 'swing', HOLD);
+  assert.ok(s.w.time - from >= HERO.dodge.time - 1e-6, `${s.w.time - from}`);
+  // Хвост короче переката: ждать дольше него незачем.
+  const b = arena('daggers');
+  b.level.wall({ def: 'try', x: 0, z: 0.7, x2: 3, z2: 0.7, r: 0.2 });
+  touchOf(b, 1);
+  const left = b.w.time + 0.22 * 0.55;
+  run(b, 1, { ...HOLD, pressed: ['dodge'], moveZ: 1 });
+  until(b, 'swing', HOLD);
+  assert.ok(b.w.time - left < 3 / 60);
+});
+
+test('хвост прежнего оружия прерывают вспышка и перекат', () => {
+  const wait = (press: Partial<Input>): number => {
+    const s = arena('hammer');
+    touchOf(s, 2);
+    const from = s.w.time;
+    wear(s, 'sword');
+    s.w.hero.flash = 100;
+    const seen = run(s, 1, { ...HOLD, ...press });
+    if (!only(seen, 'swing').length) until(s, 'swing', HOLD);
+    return s.w.time - from;
+  };
+  assert.ok(wait({}) >= 0.55 - 2 / 60);
+  assert.ok(wait({ pressed: ['flash'] }) < 2 / 60);
+  const rolled = wait({ pressed: ['dodge'], moveZ: 1 });
+  assert.ok(rolled >= HERO.dodge.time - 1e-6 && rolled < 0.45, `${rolled}`);
+});
+
+test('вспышка не снимает чужую паузу дальнего боя', () => {
+  const s = arena(), me = s.hero.actor();
+  me.restUntil = 5;
+  s.melee.cancel('flash');
+  s.melee.cancel('dodge');
+  assert.equal(me.restUntil, 5);
+});
+
+// ───────────── Доводка: кого и докуда
+
+test('доводка сначала берёт того, на ком курсор', () => {
+  const pick = (x: number, z: number): number => {
+    const s = arena('spear');
+    doll(s, 1.5, -0.2);
+    doll(s, 3.5, 0.5);
+    return s.actor(until(s, 'swing', { pressed: ['melee'], aimX: x, aimZ: z }) && s.hero.actor().action!.data.mark)!.x;
+  };
+  close(pick(3.6, 0.6), 3.5, 0.01);
+  close(pick(2.5, 0.1), 1.5, 0.01);
+  close(pick(1.5, 0), 1.5, 0.01);
+});
+
+test('доводка не идёт за взлетевшим, спрятавшимся и вышедшим из сектора', () => {
+  const go = (change: (a: ReturnType<typeof doll>) => void): number => {
+    const s = arena('hammer'), a = doll(s, 2, 0.1);
+    until(s, 'swing', { pressed: ['melee'] });
+    const was = s.hero.actor().action!.face;
+    change(a);
+    run(s, 2);
+    return s.hero.actor().action!.face - was;
+  };
+  assert.ok(go((a) => { a.z = 0.4; }) > 0.05, 'за обычным идёт');
+  close(go((a) => { a.z = 0.4; a.layer = 'air'; }), 0);
+  close(go((a) => { a.z = 0.4; a.hidden = true; }), 0);
+  close(go((a) => { a.x = 0.5; a.z = 1.9; }), 0);
+  const s = arena('spear');
+  doll(s, 3, 0.4).layer = 'air';
+  close(until(s, 'swing', { pressed: ['melee'] }).face, 0);
+});
+
+test('особенность кинжалов не усиливает вторичные удары', () => {
+  const s = arena('daggers'), a = doll(s, 1.2), me = s.hero.actor();
+  a.face = 0;
+  const echo = (secondary: boolean): number => s.combat.hit(a, blow({ tag: 'daggers', scale: 'melee', base: 10, secondary }), { source: me.id, team: me.team, x: me.x, z: me.z });
+  close(echo(true), 10);
+  close(echo(false), 12.5);
+});
+
+test('счёт целей начинается с каждой серией заново, и после сорванной тоже', () => {
+  const sums: number[] = [];
+  const s = arena('sword', { perks: { 'try.sum': { comboEnd: (_s, _me, _p, ctx) => { sums.push(ctx.hits); } } } });
+  s.addPerk(s.hero.actor(), 'try.sum');
+  doll(s, 1.5);
+  for (let n = 0; n < 2; n++) touchOf(s, 2);
+  touchOf(s, 0);
+  s.melee.cancel('down');
+  touchOf(s, 2);
+  run(s, 40);
+  assert.deepEqual(sums, [3, 3, 3]);
+});
+
+test('об отбитом снаряде узнают он сам и его хозяин', () => {
+  const told: string[] = [];
+  const s = arena('sword', { shots: { 'try.shot': { end: (_s, _o, why) => { told.push(why); } } }, perks: { 'try.owner': { shotEnd: (_s, a) => { told.push(a.def); } } } });
+  const me = s.hero.actor(), far = doll(s, 9);
+  s.addPerk(far, 'try.owner');
+  until(s, 'swing', { pressed: ['melee'] });
+  while (me.action!.t + 1 / 60 < me.action!.windup) run(s, 1);
+  s.ranged.fire({ def: 'try.shot', owner: far.id, team: 'foe', x: 1.5, z: 0, face: 0, speed: 0, parry: true, blow: blow({ tag: 'try' }) });
+  run(s, 1);
+  assert.deepEqual(told, ['parried', 'dummy']);
+});
+
+test('темп героя замедляет замах, хвост и удержание', () => {
+  const s = arena('sword', { perks: { 'try.slow': { mods: (_s, me) => { me.tempo = 0.5; } } } }), me = s.hero.actor();
+  s.addPerk(me, 'try.slow');
+  until(s, 'swing', HOLD);
+  const from = s.w.time;
+  until(s, 'touch', HOLD);
+  assert.ok(Math.abs(s.w.time - from - 0.38 * 0.45 * 2) <= 1.01 / 60);
+  assert.ok(Math.abs(me.action!.held - 0.38 * 0.45) <= 1.01 / 60);
+  until(s, 'swing', HOLD);
+  assert.ok(Math.abs(s.w.time - from - 0.76) <= 1.01 / 60);
 });
 
 // ───────────── Крючки

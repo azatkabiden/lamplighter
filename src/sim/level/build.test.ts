@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { hypot } from '../../core/math.ts';
 import type { GameMap, RunSpec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
+import { HERO } from '../../data/rules.ts';
 import { sample } from '../../data/worlds/sample/index.ts';
 import type { Bank } from './build.ts';
 import { build, floorWorld, pools } from './build.ts';
@@ -87,8 +88,8 @@ test('карта лагеря: от входа до любого жителя н
   assert.equal(m.world, 'camp');
   const people = m.spots.filter((s) => s.kind === 'npc');
   assert.ok(people.length >= 7);
-  // Шаг героя 5 м/с и пятая часть на обход.
-  for (const p of people) assert.ok((hypot(p.x - start.x, p.z - start.z) * 1.2) / 5 <= 6, p.tags.join());
+  // Пятая часть пути на обход.
+  for (const p of people) assert.ok((hypot(p.x - start.x, p.z - start.z) * 1.2) / HERO.run <= 6, p.tags.join());
 });
 
 test('без кусков мира строится пробная арена', () => {

@@ -59,6 +59,28 @@ test('30 с не бил и на виду: сначала уходит из ка�
   assert.ok(p.s.w.time > LOST.watched && !seen, `${p.s.w.time}`);
 });
 
+test('уйти из кадра не вышло: срок даётся один раз, потом рассыпается на виду', () => {
+  const p = field(), a = foe(p, 'shoroh', 5, 0);
+  a.restUntil = 1e9; a.speed = 0;
+  const starts = new Set<number>();
+  assert.ok(until(p, () => { if (a.ai.state === 'scatter') return true; const m = mind(p, a); m.missed = 1; if (m.hideAt) starts.add(m.hideAt); return false; }, 60), 'рассыпался');
+  assert.equal(starts.size, 1);
+  assert.ok(near(p.s.w.time - [...starts][0], LOST.hide, 0.05), `${p.s.w.time - [...starts][0]}`);
+});
+
+test('другого места, кроме как на виду, нет: ждёт угольками весь срок и только потом собирается', () => {
+  const p = field();
+  // Снаружи загона не дойти, внутри всё видно.
+  pen(p, 0, 0, 9);
+  const a = foe(p, 'shoroh', 6, 0);
+  run(p, 0.1);
+  a.ai.state = 'scatter'; a.ai.since = p.s.w.time;
+  mind(p, a).way = { x: 7, z: 0, until: 0, next: 0, home: false };
+  const from = p.s.w.time;
+  assert.ok(until(p, () => cue(p, 'foe.gather') > 0, 10));
+  assert.ok(near(p.s.w.time - from, LOST.gone + LOST.wait, 0.05), `${p.s.w.time - from}`);
+});
+
 test('идёт домой на глазах: не рассыпается, пока может идти', () => {
   for (const hidden of [false, true]) {
     const p = probe(), a = foe(p, 'schitnik', hidden ? 24 : 8, 0, 'home');
@@ -189,6 +211,24 @@ test('кто-то не может пробиться: сытые отходят 
       far = Math.max(far, hypot(a.x, a.z));
     });
     assert.ok(missed ? far > 6.5 : far < 5.8, `${missed}: ${far}`);
+  }
+});
+
+test('кто-то не может пробиться: недавно бивший права на удар не получает', () => {
+  for (const jammed of [false, true]) {
+    const p = field();
+    run(p, 10);
+    const a = foe(p, 'schitnik', 4, 0), b = foe(p, 'schitnik', 8, 0);
+    let turn = false;
+    a.restUntil = p.s.w.time + 0.1;
+    // Пока отдыхает, в очередь не встаёт: к первому запросу расстановка уже готова.
+    run(p, 1, () => {
+      mind(p, a).struckAt = p.s.w.time - 3;
+      mind(p, b).struckAt = p.s.w.time - (jammed ? 7 : 1);
+      b.restUntil = p.s.w.time + 1;
+      turn ||= mind(p, a).turn > 0 || !!a.action;
+    });
+    assert.equal(turn, !jammed);
   }
 });
 

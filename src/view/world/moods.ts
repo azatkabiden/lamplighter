@@ -35,7 +35,7 @@ export type AirLook = {
   /** Тени облаков, 0…1. */
   clouds: Two<number>;
 };
-export type PlaceLook = { mood: { cold: Mood; warm: Mood }; water: WaterLook; air: AirLook; plan: { cold: Plan; warm: Plan } };
+export type PlaceLook = { /** Во сколько раз слабее светит фонарь героя: на снегу иначе всё выгорает. */ lantern: number; mood: { cold: Mood; warm: Mood }; water: WaterLook; air: AirLook; plan: { cold: Plan; warm: Plan } };
 
 type Soil = Mood['soil'];
 const F = FOREST, GLOW_WARM = F.warm.glow;
@@ -44,7 +44,7 @@ const tinted = (s: Soil, k: C3): Soil => s.map((c): C3 => [c[0] * k[0], c[1] * k
 
 const MARSH: Soil = [[0.045, 0.1, 0.05], [0.13, 0.2, 0.065], [0.045, 0.125, 0.095], [0.2, 0.2, 0.065], [0.13, 0.095, 0.06], [0.24, 0.18, 0.11], [0.07, 0.06, 0.045], [0.15, 0.13, 0.085]];
 const SLATE: Soil = [[0.1, 0.09, 0.13], [0.19, 0.17, 0.23], [0.085, 0.095, 0.15], [0.21, 0.16, 0.17], [0.16, 0.13, 0.15], [0.29, 0.24, 0.25], [0.09, 0.08, 0.11], [0.18, 0.15, 0.19]];
-const SNOW: Soil = [[0.5, 0.57, 0.7], [0.74, 0.78, 0.86], [0.44, 0.55, 0.72], [0.7, 0.72, 0.76], [0.46, 0.47, 0.54], [0.66, 0.66, 0.71], [0.3, 0.36, 0.46], [0.5, 0.56, 0.66]];
+const SNOW: Soil = [[0.42, 0.49, 0.62], [0.62, 0.67, 0.76], [0.37, 0.47, 0.64], [0.58, 0.61, 0.67], [0.4, 0.42, 0.5], [0.55, 0.56, 0.62], [0.27, 0.33, 0.43], [0.44, 0.5, 0.6]];
 const STREET: Soil = [[0.1, 0.105, 0.125], [0.17, 0.17, 0.19], [0.09, 0.11, 0.14], [0.18, 0.165, 0.155], [0.14, 0.13, 0.13], [0.23, 0.21, 0.2], [0.09, 0.09, 0.105], [0.16, 0.15, 0.16]];
 
 const RIVER: WaterLook = {
@@ -59,6 +59,7 @@ const AIR: AirLook = {
 };
 
 const forest: PlaceLook = {
+  lantern: 1,
   mood: F, water: RIVER, air: AIR,
   plan: {
     cold: [['туман', 50, { mist: 0.65, motes: 0.8, leaves: 0.15 }], ['ясно', 40, { mist: 0.25, motes: 1, leaves: 0.25 }], ['дождь', 55, { mist: 0.45, rain: 0.7, motes: 0.15, leaves: 0.2, breeze: 0.4 }]],
@@ -67,6 +68,7 @@ const forest: PlaceLook = {
 };
 
 const swamp: PlaceLook = {
+  lantern: 1,
   mood: {
     cold: mood(F.cold, { sun: { color: '#a8d8c0', power: 1.45, from: [-9, 15, -6], shade: 0.42 }, sky: '#4f8f86', ground: '#1c2c26', hemi: 0.78, haze: '#25483f', fog: 0.0175, exposure: 1.14, env: 0.26, grade: [0.95, 1.04, 0.97], soil: MARSH }),
     warm: mood(F.warm, { sun: { color: '#ffb09a', power: 3.7, from: [-15, 10.5, -7], shade: 0.32 }, sky: '#e9c0e0', ground: '#80607a', hemi: 1.6, haze: '#eba6a8', fog: 0.0155, exposure: 0.88, env: 0.35, grade: [1.05, 0.98, 0.99], soil: tinted(MARSH, [1.5, 1.35, 1.25]) }),
@@ -76,16 +78,17 @@ const swamp: PlaceLook = {
     glint: [[0.75, 1.35, 1.1], [2.8, 1.7, 1.5]], weed: 0.75, flow: 0.05, mirror: 1.25, wet: [0, 0],
   },
   air: {
-    ...AIR, mist: [[0.1, 0.19, 0.155], [0.85, 0.5, 0.47]], motes: [[[1.5, 2.1, 0.45], [0.7, 2, 1]], [[2.7, 2, 0.8], [2.4, 1.3, 1.1]]],
+    ...AIR, mist: [[0.062, 0.13, 0.108], [0.7, 0.4, 0.39]], motes: [[[1.5, 2.1, 0.45], [0.7, 2, 1]], [[2.7, 2, 0.8], [2.4, 1.3, 1.1]]],
     leaves: [[[0.1, 0.14, 0.05], [0.16, 0.15, 0.05]], [[0.62, 0.36, 0.12], [0.75, 0.4, 0.33]]], fall: [0.42, 0.66, 0.58],
   },
   plan: {
-    cold: [['туман', 60, { mist: 1, motes: 0.7 }], ['морось', 45, { mist: 0.75, rain: 0.4, motes: 0.3 }], ['светлячки', 45, { mist: 0.6, motes: 1 }]],
+    cold: [['туман', 60, { mist: 0.8, motes: 0.7 }], ['морось', 45, { mist: 0.65, rain: 0.4, motes: 0.3 }], ['светлячки', 45, { mist: 0.6, motes: 1 }]],
     warm: [['рассвет', 80, { mist: 0.55, motes: 1, leaves: 0.2 }], ['ясно', 50, { mist: 0.3, motes: 0.8, leaves: 0.3 }]],
   },
 };
 
 const mines: PlaceLook = {
+  lantern: 0.9,
   mood: {
     cold: mood(F.cold, { sun: { color: '#9a8cff', power: 0.95, from: [-7, 17, -5], shade: 0.5 }, sky: '#5a48b8', ground: '#2a1c40', hemi: 0.72, haze: '#150c2c', fog: 0.017, exposure: 1.16, env: 0.24, grade: [1.01, 0.96, 1.07], soil: SLATE, rim: { hero: ['#9a8cff', 1.6], mob: ['#8f9cff', 2.6] } }),
     warm: mood(F.warm, { sun: { color: '#ffb468', power: 2.5, from: [-10, 14, -6], shade: 0.45 }, sky: '#a68ad0', ground: '#7a4a3c', hemi: 1.15, haze: '#6a3a35', fog: 0.0125, exposure: 0.98, env: 0.32, grade: [1.05, 0.98, 0.93], soil: tinted(SLATE, [1.35, 1.15, 1.02]) }),
@@ -96,12 +99,13 @@ const mines: PlaceLook = {
   },
   air: {
     ...AIR, mist: [[0.045, 0.028, 0.1], [0.3, 0.16, 0.09]], motes: [[[0.55, 0.42, 1.3], [0.3, 0.75, 1.4]], [[1.7, 1.1, 0.5], [1.3, 0.8, 0.9]]], leaves: [[[0.1, 0.09, 0.13], [0.1, 0.09, 0.13]], [[0.3, 0.2, 0.12], [0.3, 0.2, 0.12]]],
-    dark: [0.035, 0.022, 0.075], rainbow: [0.12, 0.85], clouds: [0, 0],
+    dark: [0.12, 0.085, 0.2], rainbow: [0.1, 0.65], clouds: [0, 0],
   },
   plan: { cold: [['тьма', 60, { mist: 0.4, motes: 0.7 }], ['сквозняк', 25, { mist: 0.55, motes: 1, breeze: 0.6 }]], warm: [['лампы', 80, { mist: 0.18, motes: 1 }]] },
 };
 
 const pass: PlaceLook = {
+  lantern: 0.42,
   mood: {
     cold: mood(F.cold, { sun: { color: '#bcd6ff', power: 1.5, from: [-9, 14, -6], shade: 0.62 }, sky: '#86a8e8', ground: '#4a5a88', hemi: 0.72, haze: '#6f8fc4', fog: 0.0185, exposure: 1, env: 0.22, grade: [0.96, 1, 1.05], soil: SNOW }),
     warm: mood(F.cold, {
@@ -110,7 +114,7 @@ const pass: PlaceLook = {
     }),
   },
   water: {
-    deep: [[0.07, 0.19, 0.31], [0.05, 0.13, 0.23]], shallow: [[0.34, 0.52, 0.66], [0.24, 0.36, 0.48]], foam: [[0.74, 0.84, 0.95], [0.7, 0.74, 0.88]],
+    deep: [[0.1, 0.24, 0.35], [0.06, 0.15, 0.25]], shallow: [[0.34, 0.52, 0.66], [0.24, 0.36, 0.48]], foam: [[0.74, 0.84, 0.95], [0.7, 0.74, 0.88]],
     glint: [[1.3, 1.6, 2], [0.8, 1.9, 1.6]], weed: 0, flow: 0, mirror: 0.7, wet: [0, 0],
   },
   air: {
@@ -124,13 +128,14 @@ const pass: PlaceLook = {
 };
 
 const city: PlaceLook = {
+  lantern: 0.95,
   mood: {
     cold: mood(F.cold, { sun: { color: '#9fb4d4', power: 1.45, from: [-9, 15, -6], shade: 0.4 }, sky: '#6a7da8', ground: '#2a2e40', hemi: 0.85, haze: '#26304a', fog: 0.0145, exposure: 1.12, env: 0.36, grade: [0.97, 0.99, 1.05], soil: STREET }),
-    warm: mood(F.warm, { sun: { color: '#ff9a78', power: 1.9, from: [-15, 10.5, -7], shade: 0.36 }, sky: '#a878c8', ground: '#6a3a58', hemi: 1.3, haze: '#7a3f6a', fog: 0.0125, exposure: 0.98, env: 0.34, grade: [1.05, 0.96, 1], soil: tinted(STREET, [1.25, 1.05, 1.05]) }),
+    warm: mood(F.warm, { sun: { color: '#ff9a78', power: 1.9, from: [-15, 10.5, -7], shade: 0.36 }, sky: '#a070c4', ground: '#5a3050', hemi: 1.05, haze: '#7a3f6a', fog: 0.0125, exposure: 0.98, env: 0.34, grade: [1.05, 0.96, 1], soil: tinted(STREET, [1.25, 1.05, 1.05]) }),
   },
   water: {
     deep: [[0.006, 0.012, 0.026], [0.045, 0.026, 0.055]], shallow: [[0.03, 0.05, 0.08], [0.17, 0.1, 0.14]], foam: [[0.3, 0.38, 0.5], [0.85, 0.56, 0.48]],
-    glint: [[0.9, 1.15, 1.7], [2.6, 1.4, 0.9]], weed: 0, flow: 0.12, mirror: 1.5, wet: [1, 0.55],
+    glint: [[0.9, 1.15, 1.7], [2.6, 1.4, 0.9]], weed: 0, flow: 0.12, mirror: 1.8, wet: [1, 0.75],
   },
   air: {
     ...AIR, mist: [[0.07, 0.095, 0.15], [0.34, 0.14, 0.23]], motes: [[[0.5, 0.6, 0.8], [0.5, 0.6, 0.8]], [[2.6, 1.5, 0.55], [2.4, 1.1, 0.7]]],
@@ -143,6 +148,7 @@ const city: PlaceLook = {
 };
 
 const camp: PlaceLook = {
+  lantern: 1,
   mood: { cold: mood(F.cold, { sun: { ...F.cold.sun, power: 1.9 }, hemi: 0.75, haze: '#1d2c5c', fog: 0.0105 }), warm: mood(F.warm, { sun: { color: '#ffb878', power: 3.7, from: [-15, 10.5, -7], shade: 0.35 }, sky: '#c8b8ee', haze: '#e29a78', fog: 0.0095 }) },
   water: RIVER, air: AIR,
   plan: { cold: [['тихо', 90, { mist: 0.3, motes: 0.7, leaves: 0.2 }]], warm: [['вечер', 60, { mist: 0.1, motes: 1, leaves: 0.4 }], ['листопад', 40, { mist: 0.08, motes: 0.8, leaves: 0.9, breeze: 0.4 }]] },
@@ -150,6 +156,7 @@ const camp: PlaceLook = {
 
 /** Бездна: обгоревший фиолетовый сумрак, вместо листьев пепел, тепло там янтарное и слабое. */
 const abyss: PlaceLook = {
+  lantern: 0.95,
   mood: {
     cold: mood(F.cold, { sun: { color: '#c08cff', power: 1.35, from: [-9, 15, -6], shade: 0.5 }, sky: '#6a3ca8', ground: '#30163a', hemi: 0.78, haze: '#2a1040', fog: 0.0175, exposure: 1.12, env: 0.26, grade: [1.03, 0.94, 1.07], soil: tinted(SLATE, [1.1, 0.88, 1.12]) }),
     warm: mood(F.warm, { sun: { color: '#ff9a5a', power: 2.3, from: [-12, 12, -7], shade: 0.42 }, sky: '#8a5ac0', ground: '#7a3038', hemi: 1.1, haze: '#5a2440', fog: 0.0135, exposure: 1, env: 0.3, grade: [1.06, 0.96, 0.96], soil: tinted(SLATE, [1.45, 1.02, 0.98]) }),

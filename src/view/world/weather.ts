@@ -47,7 +47,7 @@ type ZoneView = DeepReadonly<Zone>;
 const covers = (z: ZoneView, x: number, y: number): boolean => {
   const dx = x - z.x, dz = y - z.z, s = z.shape;
   if (s.kind !== 'line') return dx * dx + dz * dz <= s.r * s.r;
-  const f = Math.sin(z.face) * dx + Math.cos(z.face) * dz, a = Math.cos(z.face) * dx - Math.sin(z.face) * dz;
+  const f = Math.cos(z.face) * dx + Math.sin(z.face) * dz, a = Math.cos(z.face) * dz - Math.sin(z.face) * dx;
   return f >= -1 && f <= s.len + 1 && Math.abs(a) <= s.w / 2 + 1;
 };
 

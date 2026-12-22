@@ -1,0 +1,258 @@
+// Вода, погода и настроение мира. Одна функция: мир sim и настройки на входе, картинка на выходе.
+//   const world = openWorld(canvas, { map, place, quality: 'high', calm: false });
+//   world.view.addStatic(…); world.setLamps([…]);          наполнение и лампы мира
+//   world.frame(s.w, camera, rig.focus, dt);                каждый кадр
+import * as THREE from 'three';
+import type { GameMap, WorldView } from '../../core/types.ts';
+import { createView, type Lamp, type View } from '../render/index.ts';
+import type { Mood } from '../render/mood.ts';
+import type { Level } from '../render/quality.ts';
+import { DETAIL, CLOUDS, makeLayers, makeValues, RINGS, type Layers } from './layers.ts';
+import { attach } from './link.ts';
+import { PLACES, type Place } from './moods.ts';
+import { levelY, makeShores, type Shores } from './shores.ts';
+import { baseWarm, EDGE, makeAir, smooth, waveAt, waveRadius, weatherAt, windAt, type Air, type Wind } from './weather.ts';
+
+export { PLACES, type Place } from './moods.ts';
+export { levelY, makeShores, type Shores } from './shores.ts';
+
+/** Лампа мира. cold и warm: доля силы до маяка и после; по умолчанию горит только в тёплом. */
+export type WorldLamp = Lamp & { cold?: number; warm?: number; /** живой огонь подрагивает */ flicker?: number; /** кристалл: в тёплом свете бросает радугу */ prism?: boolean };
+export type WorldSettings = {
+  map: Pick<GameMap, 'world' | 'grounds' | 'spots'>;
+  /** Бездна рисуется своим местом, остальные по map.world. */
+  place?: Place;
+  quality: Level;
+  /** «Меньше движения»: без зарниц и бегущей волны, осадков и листьев меньше. */
+  calm?: boolean;
+  /** Готовая вода вместо расчёта по карте. */
+  shores?: Shores;
+};
+/** Что картинке нужно от sim. Подходит s.w целиком. */
+export type WorldState = Pick<WorldView, 'time' | 'env' | 'zones' | 'props' | 'actors'> & { hero: { id: number } };
+
+/** Сколько света отдаёт ровная земля: по отношению двух таких чисел слой волны превращает холодное место в тёплое. */
+function brightness(m: Mood): THREE.Vector3 {
+  const c = (h: THREE.ColorRepresentation, k: number): THREE.Vector3 => { const q = new THREE.Color(h); return new THREE.Vector3(q.r, q.g, q.b).multiplyScalar(k); };
+  const y = m.sun.from[1] / Math.hypot(...m.sun.from), sky = m.warm ? 1.25 : 0.4;
+  return c(m.sun.color, (m.sun.power / Math.PI) * y * 0.62).add(c(m.sky, (m.hemi / Math.PI) * 0.9)).addScalar(m.env * sky * 0.55).multiplyScalar(m.exposure).multiply(new THREE.Vector3(...m.grade));
+}
+const other = new THREE.Vector3(), way = new THREE.Vector2(), at = new THREE.Vector3();
+
+export function openWorld(canvas: HTMLCanvasElement, o: WorldSettings) {
+  const place = o.place ?? o.map.world, look = PLACES[place], { air: A, water: W } = look;
+  const view: View = createView(canvas, { quality: o.quality, ...look.mood });
+  const shores = o.shores ?? makeShores(o.map), values = makeValues(), calm = o.calm ?? false;
+  let detail = DETAIL[o.quality], layers: Layers | null = null, shared: Record<string, THREE.IUniform> | null = null, put: ((m: THREE.Mesh, order: number) => void) | null = null;
+  const hasWet = Math.max(...W.wet) > 0, hasGas = place === 'swamp' || place === 'abyss';
+  const build = (): void => { if (shared && put) layers = makeLayers(shared, values, detail, { sheet: shores.sheet, wet: hasWet, gas: hasGas, add: put }); };
+  const link = attach(view, (s, add) => { shared = s; put = add; build(); apply(); });
+  // Свои буферы после потери видеокарты принадлежат мёртвому контексту: освобождаем, Three зальёт заново.
+  const onLost = (): void => layers?.dispose();
+  canvas.addEventListener('webglcontextlost', onLost);
+
+  // ---------- состояние кадра, всё заведено заранее ----------
+  const air: Air = makeAir(), wind: Wind = { x: 0, z: 0, gust: 0 };
+  const beacon = o.map.spots.find((s) => s.kind === 'beacon');
+  const [coldLight, warmLight] = [brightness(look.mood.cold), brightness(look.mood.warm)], nowLight = new THREE.Vector3();
+  let lamps: readonly WorldLamp[] = [];
+  const lit: Lamp[] = [], shine: Lamp[] = [];
+  let mixed = -1, fogBase = 0, exposure = 1, ring = 0, soaked = levelY(0), gust = 0, ringsDirty = false, lastRing = -99, waveOn = false, gasCount = 0, amount = 0;
+  const steps = new Map<number, { x: number; z: number; seen: number }>();
+  let tick = 0, started = false;
+  view.setLamps(shine);
+
+  const two = (out: THREE.Vector3, c: readonly [readonly number[], readonly number[]], w: number): THREE.Vector3 => out.set(c[0][0] + (c[1][0] - c[0][0]) * w, c[0][1] + (c[1][1] - c[0][1]) * w, c[0][2] + (c[1][2] - c[0][2]) * w);
+
+  /** Круг на воде в этом месте. Шаг 0,3; падение предмета 0,6; падение врага 1. На суше ничего. */
+  let level0 = 0;
+  function ripple(x: number, z: number, power: number, water = -1e9): void {
+    if (!layers) return;
+    const level = water > -1e8 ? water : level0, d = shores.depth(x, z, level);
+    if (d <= 0.01) return;
+    const i = ring, at = layers.ringAt.array as Float32Array;
+    ring = (ring + 1) % RINGS;
+    at[i * 4] = x;
+    at[i * 4 + 1] = shores.bed(x, z) + d;
+    at[i * 4 + 2] = z;
+    at[i * 4 + 3] = values.uT.value;
+    layers.ringPower.array[i] = power;
+    lastRing = values.uT.value;
+    ringsDirty = true;
+  }
+
+  function walkers(s: WorldState): void {
+    tick++;
+    for (const a of s.actors) {
+      const old = steps.get(a.id);
+      if (!old) { if (!a.dead) steps.set(a.id, { x: a.x, z: a.z, seen: tick }); continue; }
+      old.seen = tick;
+      const dx = a.x - old.x, dz = a.z - old.z, d = dx * dx + dz * dz;
+      if (d < 0.3) continue;
+      if (d < 9 && a.layer === 'ground') ripple(a.x, a.z, 0.22 + Math.min(0.5, a.r * 0.45), s.env.water);
+      old.x = a.x;
+      old.z = a.z;
+    }
+    if (tick % 120 === 0) for (const [id, v] of steps) if (v.seen < tick - 60) steps.delete(id);
+  }
+
+  function lampsNow(warm: number, reach: number, t: number): void {
+    shine.length = 0;
+    for (let i = 0; i < lamps.length; i++) {
+      const l = lamps[i], w = waveOn && beacon ? waveAt(warm, reach, Math.hypot(l.at[0] - beacon.x, l.at[2] - beacon.z)) : warm;
+      let k = (l.cold ?? 0) + ((l.warm ?? 1) - (l.cold ?? 0)) * w;
+      if (k <= 0.01) continue;
+      if (l.flicker && !calm) k *= 1 - l.flicker * (0.5 + 0.3 * Math.sin(t * 9.1 + i * 2.3) + 0.2 * Math.sin(t * 15.7 + i));
+      lit[i].power = l.power * k;
+      shine.push(lit[i]);
+    }
+  }
+
+  /** Ближние к кадру кристаллы. Переставляет только при смене места, без новых массивов. */
+  let prismX = 1e9, prismZ = 1e9;
+  function prisms(x: number, z: number): void {
+    if (Math.abs(x - prismX) + Math.abs(z - prismZ) < 1) return;
+    prismX = x; prismZ = z;
+    const P = values.uPrism.value;
+    for (const p of P) p.z = 0;
+    for (const l of lamps) {
+      if (!l.prism) continue;
+      const d = Math.hypot(l.at[0] - x, l.at[2] - z);
+      let worst = P[0], far = -1;
+      for (const p of P) { const q = p.z ? Math.hypot(p.x - x, p.y - z) : 1e9; if (q > far) { far = q; worst = p; } }
+      if (d < far) worst.set(l.at[0], l.at[2], l.range * 0.85);
+    }
+  }
+
+  function update(s: WorldState, focus: { x: number; z: number }, dt: number): void {
+    const env = s.env, V = values, warm = env.warm;
+    V.uT.value += dt;
+    const t = V.uT.value;
+    let hx = focus.x, hz = focus.z;
+    for (const a of s.actors) if (a.id === s.hero.id) { hx = a.x; hz = a.z; break; }
+    V.uHero.value.set(hx, 0.9, hz, place === 'swamp' ? 7 : 5.5);
+    V.uCenter.value.set(focus.x, 0, focus.z - 11);
+
+    // свет
+    const reach = beacon ? Math.hypot(beacon.x - focus.x, beacon.z - focus.z) + 34 : 60;
+    waveOn = !calm && !!beacon && warm > 0 && warm < 1;
+    const base = waveOn ? baseWarm(warm) : warm;
+    if (base !== mixed) {
+      mixed = base;
+      view.setWarm(base);
+      fogBase = look.mood.cold.fog + (look.mood.warm.fog - look.mood.cold.fog) * base;
+      exposure = view.look.exposure;
+      two(V.uDeep.value, W.deep, base); two(V.uShallow.value, W.shallow, base); two(V.uFoam.value, W.foam, base); two(V.uGlint.value, W.glint, base);
+      two(V.uMistCol.value, A.mist, base);
+      V.uMoteA.value.set(...A.motes[0][0]).lerp(other.set(...A.motes[1][0]), base);
+      V.uMoteB.value.set(...A.motes[0][1]).lerp(other.set(...A.motes[1][1]), base);
+      V.uLeafA.value.set(...A.leaves[0][0]).lerp(other.set(...A.leaves[1][0]), base);
+      V.uLeafB.value.set(...A.leaves[0][1]).lerp(other.set(...A.leaves[1][1]), base);
+      nowLight.lerpVectors(coldLight, warmLight, base);
+      V.uOuter.value.copy(coldLight).divide(nowLight);
+      V.uInner.value.copy(warmLight).divide(nowLight);
+    }
+    if (waveOn) { V.uWave.value.set(beacon!.x, beacon!.z, waveRadius(warm, reach), EDGE); V.uCrest.value = smooth(0, 0.08, warm) * smooth(1, 0.8, warm); } else V.uCrest.value = 0;
+    lampsNow(warm, reach, t);
+
+    if (A.rainbow[1]) prisms(focus.x, focus.z - 5);
+
+    // погода
+    weatherAt(look.plan, s.time, base, env.weather, air);
+    windAt(s.zones, s.time, hx, hz, wind);
+    const follow = started ? 1 - Math.exp(-dt * 6) : 1;
+    gust += (wind.gust - gust) * follow;
+    const breeze = 0.35 + air.breeze * 1.6, snow = air.snow > air.rain, speed = snow ? 1.5 + air.breeze : 12.5, push = snow ? 2.6 : 1.5;
+    const W3 = V.uWind.value, tx = breeze * 0.9 + wind.x * push, tz = breeze * 0.35 + wind.z * push;
+    W3.set(W3.x + (tx - W3.x) * follow, -speed, W3.z + (tz - W3.z) * follow);
+    V.uDrift.value.addScaledVector(W3, dt);
+    V.uBreeze.value.x += W3.x * 0.8 * dt; V.uBreeze.value.z += W3.z * 0.8 * dt; V.uBreeze.value.y -= 0.75 * dt;
+    const windy = Math.hypot(W3.x, W3.z) || 1, less = calm ? 0.55 : 1;
+    if (windy > 1.2) V.uWay.value.lerp(way.set(W3.x / windy, W3.z / windy), follow).normalize();
+    amount = Math.max(air.rain, air.snow + gust * 0.5) * less;
+    V.uKind.value.set(Math.min(1, amount) * ((snow ? detail.snow : detail.rain) / Math.max(detail.snow, detail.rain)), snow ? 1 : 0, snow ? 0.42 : 0, snow ? 0.9 : 0.46);
+    V.uFall.value.set(...A.fall);
+    V.uAmount.value.set(air.rain * less, 0.75);
+    V.uLeaf.value.set(air.leaves * less, place === 'abyss' ? 0.6 : 1);
+    V.uMotes.value = air.motes * less;
+    const thick = Math.min(1.25, air.mist + gust * 0.45);
+    V.uMist.value.set(thick, calm ? 0 : Math.min(1, gust * 1.2), gust * 0.35, 0);
+    if (shared) shared.uFog.value = fogBase * (0.82 + 0.3 * thick);
+
+    // темнота, облака, сияние
+    const sight = env.sight < 60 ? env.sight : 0, dark = sight ? 1 - base * 0.75 : env.dark ? 0.8 : 0;
+    V.uDarkness.value.set(sight || 7, dark, 0, 0);
+    V.uDark.value.set(...A.dark);
+    if (env.dark && !sight) V.uDark.value.multiplyScalar(3);
+    const of = (k: readonly [number, number]): number => k[0] + (k[1] - k[0]) * base;
+    V.uTint.value.set(detail.clouds ? of(A.clouds) : 0, of(A.aurora), of(A.rainbow), waveOn ? 1 : 0);
+    // зарница: двойная вспышка раз в 14 с, место в круге от времени sim
+    const f = s.time % 14;
+    V.uFlash.value = calm ? 0 : air.storm * 0.75 * Math.max(Math.exp(-Math.abs(f - 9) * 16), 0.7 * Math.exp(-Math.abs(f - 9.22) * 9));
+    view.look.exposure = exposure;
+
+    // вода
+    level0 = env.water;
+    V.uLevel.value = levelY(env.water);
+    soaked = started ? Math.max(V.uLevel.value, soaked - dt * 0.035) : V.uLevel.value;
+    V.uSoaked.value = soaked;
+    V.uFlow.value.set(shores.flow[0], shores.flow[1], W.flow, V.uFlow.value.w + W.flow * dt);
+    V.uWeed.value = W.weed;
+    V.uMirror.value = W.mirror;
+    V.uWet.value.set(of(W.wet) * (0.75 + 0.25 * air.rain), air.rain, 0, 0);
+    if (shores.sheet && dt > 0) walkers(s);
+
+    if (hasGas && layers) {
+      const at = layers.gasAt.array as Float32Array;
+      gasCount = 0;
+      for (const p of s.props) {
+        if (p.def !== 'gas' || p.dead || gasCount >= CLOUDS) continue;
+        const i = gasCount++ * 4;
+        at[i] = p.x; at[i + 1] = Math.max(0, shores.bed(p.x, p.z) + shores.depth(p.x, p.z, env.water)); at[i + 2] = p.z; at[i + 3] = p.id % 97;
+      }
+      layers.gasAt.needsUpdate = gasCount > 0;
+    }
+    started = true;
+    apply();
+  }
+
+  function apply(): void {
+    if (!layers || !started) return;
+    const V = values, L = layers;
+    if (L.water) L.water.visible = true;
+    if (L.wet) L.wet.visible = V.uWet.value.x > 0.01;
+    L.rings.visible = V.uT.value - lastRing < 2;
+    if (ringsDirty) { L.ringAt.needsUpdate = L.ringPower.needsUpdate = true; ringsDirty = false; }
+    L.fall.visible = amount > 0.01;
+    L.splash.visible = V.uAmount.value.x > 0.01;
+    L.leaves.visible = V.uLeaf.value.x > 0.01;
+    L.motes.visible = V.uMotes.value > 0.01 || V.uCrest.value > 0;
+    L.mist.visible = V.uMist.value.x > 0.02;
+    const T = V.uTint.value;
+    L.tint.visible = T.x + T.y + T.z + T.w + V.uDarkness.value.y > 0.01 || V.uFlash.value > 0.01;
+    if (L.gas) { L.gas.visible = gasCount > 0; (L.gas.geometry as THREE.InstancedBufferGeometry).instanceCount = gasCount; }
+  }
+
+  return {
+    view, shores, values,
+    /** Лампы мира: рендер берёт ближние, волна зажигает их по очереди. */
+    setLamps(list: readonly WorldLamp[]): void { lamps = list; prismX = 1e9; lit.length = 0; for (const l of list) lit.push({ at: l.at, color: l.color, power: l.power, range: l.range, under: l.under }); },
+    ripple,
+    /** Все слои и лампы по миру sim. Время картинки идёт через dt: на паузе 0. */
+    update,
+    frame(s: WorldState, camera: THREE.PerspectiveCamera, focus: { x: number; y: number; z: number }, dt: number): void { update(s, focus, dt); view.render(camera, at.set(focus.x, focus.y, focus.z), dt); },
+    setQuality(q: Level): void { view.setQuality(q); detail = DETAIL[q]; for (const m of layers?.all ?? []) m.removeFromParent(); layers?.dispose(); build(); apply(); },
+    /** Свои вызовы этого кадра и треугольники. */
+    cost(): { calls: number; triangles: number; names: string[] } {
+      let calls = 0, triangles = 0;
+      const names: string[] = [];
+      for (const m of layers?.all ?? []) if (m.visible) { const g = m.geometry as THREE.InstancedBufferGeometry, n = g.index?.count ?? 3; calls++; triangles += (n / 3) * (g.isInstancedBufferGeometry ? g.instanceCount : 1); names.push(m.name); }
+      return { calls, triangles, names };
+    },
+    air, wind,
+    /** Свои сетки: для замеров и проверок. */
+    get meshes(): readonly THREE.Mesh[] { return layers?.all ?? []; },
+    dispose(): void { canvas.removeEventListener('webglcontextlost', onLost); link.detach(); layers?.dispose(); view.dispose(); },
+  };
+}
+export type World = ReturnType<typeof openWorld>;

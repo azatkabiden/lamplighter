@@ -60,7 +60,8 @@ const broken = (): Promise<string[]> => page.evaluate(() => {
     if (r.left < -1 || r.right > innerWidth + 1 || (!roll && (r.top < -1 || r.bottom > innerHeight + 1))) bad.push(`за окном: ${words}`);
     const frame = box.closest('button,.key,.herald,.find,.panel,.notice,.purse,.bar')?.getBoundingClientRect();
     if (frame && (r.left < frame.left - 1 || r.right > frame.right + 1)) bad.push(`шире рамки: ${words}`);
-    if (size < 13.9) bad.push(`мелко ${size.toFixed(1)}: ${words}`);
+    // Клавиша на полке стоит под своим значком: ей хватает 12.
+    if (size < (box.matches('.dock .key') ? 11.9 : 13.9)) bad.push(`мелко ${size.toFixed(1)}: ${words}`);
   }
   if (document.querySelector('.screen') || !document.querySelector('.hud')) return bad;
   const parts = [...document.querySelectorAll<HTMLElement>('.boss,.herald,.find,.notice,.compass,.purse,.note,.weapons,.life,.arts,.status,.edge>span,.prompt,.dodges')].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden' && n.textContent !== undefined && n.getBoundingClientRect().height > 2)
@@ -94,7 +95,7 @@ test('все состояния: ничего не вылезло, не обре
 
 test('худший случай: сколько находок и строк видно', async () => {
   const seen = (): Promise<number[]> => run(() => [[...document.querySelectorAll('.find')].filter((n) => getComputedStyle(n).visibility !== 'hidden').length, document.querySelectorAll('.herald .line').length]);
-  for (const [query, want] of [['', [3, 3]], ['&scale=1.4&big', [2, 1]], ['&scale=1.4&big&long', [2, 1]]] as [string, number[]][]) {
+  for (const [query, want] of [['', [4, 3]], ['&scale=1.4&big', [2, 1]], ['&scale=1.4&big&long', [2, 1]]] as [string, number[]][]) {
     await go(`state=worst${query}`);
     await page.waitForTimeout(60);
     assert.deepEqual(await seen(), want, query);
@@ -212,9 +213,12 @@ test('щелчок по погашенной кнопке и мимо кнопо
   for (const spot of ['button >> nth=1', 'h2']) {
     const r = (await page.locator(`[data-screen=own] ${spot}`).boundingBox())!;
     await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
-    await page.waitForTimeout(20);
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Три', undefined, { timeout: 2000 }).catch(() => {});
     assert.equal(await focused(), 'Три', spot);
   }
+  // Клавиша раньше таймера: ход всё равно от прежнего места.
+  assert.equal(await run(() => { (document.activeElement as HTMLElement).blur(); document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab', shiftKey: true, bubbles: true })); return document.activeElement!.textContent; }), 'Раз');
+  await press('Tab');
   await press('Tab');
   assert.equal(await focused(), 'Раз');
 });
@@ -531,17 +535,109 @@ test('подписи клавиш по раскладке: полка, откр�
   assert.match(await text('.notice'), /ВернутьZ/);
 });
 
-test('«меньше интерфейса»: полка гаснет, но не когда на ней важное', async () => {
-  await go('state=fight-full&less');
-  const quiet = (prep: string): Promise<boolean> => run((ui, code) => {
-    const { sim: s, hud, stage } = ui, me = s.hero.actor(); let on = false;
-    for (let i = 0; i < 420; i++) { s.step(stage.t.emptyInput()); me.hp = me.maxHp; me.statuses.length = 0; s.w.cooldowns = {}; (0, eval)(`(s, me) => { ${code} }`)(s, me); hud.update(1 / 60); on = document.querySelector('.hud')!.classList.contains('quiet'); }
-    return on;
-  }, prep);
-  assert.equal(await quiet(''), true);
-  assert.equal(await quiet('me.hp = me.maxHp * 0.2'), false, 'мало здоровья');
-  assert.equal(await quiet('s.w.cooldowns.potion = { from: 0, ready: 1e6 }'), false, 'зелье');
-  assert.equal(await quiet("me.statuses.push({ id: 'fire', stacks: 1, until: 1e6, power: 0, source: 0, nextTick: 1e9, scripted: false })"), false, 'горит');
+/** Прогоняет кадры неподвижного мира: время идёт только у экрана боя. */
+const idle = (seconds: number): Promise<void> => run((ui, n) => { for (let i = 0; i < n; i++) { ui.sim.w.tick++; ui.hud.update(1 / 60); } }, Math.round(seconds * 60));
+/** Какие части сейчас плотные. */
+const awake = (): Promise<string[]> => run(() => {
+  const name = (n: Element): string => (n.closest('.weapons') ? (n.nextElementSibling ? 'ближнее' : 'дальнее') : n.closest('.arts') && !n.matches('.flash') ? `артефакт ${[...n.parentElement!.children].indexOf(n) + 1}`
+    : n.matches('.life .bar') ? 'здоровье' : n.matches('.status') ? `состояние ${n.className.split(' ')[1]}` : [['.potion', 'зелье'], ['.flash', 'вспышка'], ['.compass', 'карта'], ['.purse', 'угольки'], ['.boss', 'босс']].find(([q]) => n.matches(q))?.[1] ?? n.className);
+  return [...document.querySelectorAll('.part.awake')].filter((n) => !n.closest('[hidden]')).map(name).sort();
+});
+const dense = (sel: string): Promise<number> => run((_ui, q) => { for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish(); return Number(getComputedStyle(document.querySelector(q)!).opacity); }, sel);
+
+test('постоянные панели занимают не больше 4% экрана вместе с боссом', async () => {
+  await page.setViewportSize({ width: 1728, height: 1117 });
+  await go('state=boss');
+  const share = await run(() => {
+    const of = (q: string): number => { const r = document.querySelector(q)!.getBoundingClientRect(); return (r.width * r.height * (q === '.compass' ? Math.PI / 4 : 1)) / innerWidth / innerHeight * 100; };
+    return Object.fromEntries(['.compass', '.purse', '.weapons', '.life', '.arts', '.boss'].map((q) => [q, of(q)]));
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const sum = Object.values(share).reduce((a, b) => a + b, 0);
+  console.log(`площадь панелей: ${sum.toFixed(2)}%, из них босс ${share['.boss'].toFixed(2)}%`);
+  assert.ok(Object.values(share).every((v) => v > 0.05), JSON.stringify(share));
+  assert.ok(sum <= 4 && sum - share['.boss'] <= 3.1, JSON.stringify(share));
+});
+
+test('каждая перемена делает плотной только своё, потом гаснет', async () => {
+  await go('state=boss');
+  assert.ok((await awake()).length > 8, 'на новом месте полка видна целиком');
+  const causes: [string, string, string[]][] = [
+    ['урон', 'me.hp -= 20', ['здоровье']],
+    ['лечение', 'me.hp += 10', ['здоровье']],
+    ['щит героя', 'me.shield = 30; me.shieldUntil = 1e9', ['здоровье']],
+    ['зелье выпито', 'w.cooldowns.potion = { from: w.time, ready: w.time + 20 }', ['зелье']],
+    ['зелье готово', 'w.cooldowns.potion.ready = w.time', ['зелье']],
+    ['вспышка потрачена', 'w.hero.flash = 0', ['вспышка']],
+    ['вспышка готова', 'w.hero.flash = 100', ['вспышка']],
+    ['артефакт потрачен', "w.cooldowns['artifact:bell'] = { from: w.time, ready: w.time + 9 }", ['артефакт 2']],
+    ['артефакт готов', "w.cooldowns['artifact:bell'].ready = w.time", ['артефакт 2']],
+    ['выстрелов мало', 'w.hero.ammo = 2', ['дальнее']],
+    ['выстрелы есть', 'w.hero.ammo = 7', ['дальнее']],
+    ['выстрел из полного запаса', 'w.hero.ammo = 6', []],
+    ['сменил оружие', "const it = ui.stage.t.makeItem(w.profile, 'melee', 'axe', 20, 'rare', ''); w.profile.bag.push(it); w.profile.worn.melee = it.uid", ['ближнее']],
+    ['новое состояние', "me.statuses.push({ id: 'fire', stacks: 1, until: 1e9, power: 1, source: 0, nextTick: 1e9, scripted: false })", ['состояние fire']],
+    ['ещё одно', "me.statuses.push({ id: 'cold', stacks: 2, until: 1e9, power: 1, source: 0, nextTick: 1e9, scripted: false })", ['состояние cold']],
+    ['угольки', 'w.profile.embers += 5', ['угольки']],
+    ['новое место', 'w.mod.level.seen.pop()', ['карта']],
+    ['фаза босса', 'ui.sim.boss.active().data.phase = 2', ['босс']],
+    ['урон по боссу', 'ui.sim.boss.active().hp *= 0.9', []],
+    ['отказ', "ui.hud.event({ type: 'denied', what: 'potion' })", ['зелье']],
+  ];
+  for (const [name, code, want] of causes) {
+    await idle(3.2);
+    assert.deepEqual(await awake(), [], `перед «${name}» всё погасло`);
+    await run((ui, body) => { (0, eval)(`(ui, w, me) => { ${body} }`)(ui, ui.sim.w, ui.sim.hero.actor()); }, code);
+    await idle(0.05);
+    assert.deepEqual(await awake(), want, name);
+    await idle(1.9);
+    assert.deepEqual(await awake(), want, `${name}: держится две секунды`);
+  }
+  await idle(3.2);
+  await run((ui) => { const a = ui.sim.boss.active(); a.shield = 100; a.shieldUntil = 1e9; });
+  await idle(8);
+  assert.deepEqual(await awake(), ['босс'], 'щит босса держит полосу');
+});
+
+test('мало здоровья и пустой запас не гаснут, частый урон не мигает', async () => {
+  await go('state=fight-full');
+  await run((ui) => { const me = ui.sim.hero.actor(); me.hp = me.maxHp * 0.2; ui.sim.w.hero.ammo = 0; });
+  await idle(20);
+  assert.deepEqual(await awake(), ['дальнее', 'здоровье']);
+  await run((ui) => { const me = ui.sim.hero.actor(); me.hp = me.maxHp; ui.sim.w.hero.ammo = 8; });
+  await idle(4);
+  assert.deepEqual(await awake(), []);
+  const flips = await run((ui) => {
+    const { sim, hud } = ui, bar = document.querySelector('.life .bar')!; let n = 0, was = bar.classList.contains('awake');
+    for (let i = 0; i < 900; i++) { if (i < 600 && i % 40 === 0) sim.hero.actor().hp -= 3; sim.w.tick++; hud.update(1 / 60); const on = bar.classList.contains('awake'); if (on !== was) n++; was = on; }
+    return n;
+  });
+  assert.equal(flips, 2, 'зажглась и погасла по разу');
+  // Пауза: срок стоит.
+  await run((ui) => { ui.sim.hero.actor().hp -= 3; });
+  await idle(0.05);
+  await run((ui) => { for (let i = 0; i < 900; i++) ui.hud.update(1 / 60); });
+  assert.deepEqual(await awake(), ['здоровье']);
+});
+
+test('заметность панелей: 30%, обычная, 100% и «меньше интерфейса»', async () => {
+  const rest = async (query: string): Promise<number[]> => { await go(`state=worst${query}`); await run((ui) => { ui.sim.hero.actor().statuses.length = 0; ui.sim.w.mod.boss.id && (ui.sim.boss.active().wardUntil = 0); }); await idle(4); return [await dense('.potion'), await dense('.compass'), await dense('.life .bar'), await dense('.boss')].map((v) => Math.round(v * 100)); };
+  assert.deepEqual(await rest(''), [55, 55, 70, 70]);
+  assert.deepEqual(await rest('&panels=0.3'), [30, 30, 45, 45]);
+  assert.deepEqual(await rest('&panels=0'), [30, 30, 45, 45], 'ниже 30% не бывает');
+  assert.deepEqual(await rest('&panels=1'), [100, 100, 100, 100]);
+  assert.deepEqual(await rest('&less'), [0, 0, 0, 0]);
+  // Подсказка и ошибка записи плотные даже тогда. Сообщение ещё появляется.
+  await page.waitForTimeout(250);
+  assert.deepEqual([await dense('.prompt'), await dense('.notice')], [1, 1]);
+  await run((ui) => { ui.sim.hero.actor().hp -= 9; });
+  await idle(0.05);
+  assert.deepEqual([await dense('.life .bar'), await dense('.potion')], [1, 0], 'своё событие видно и в этом режиме');
+  await run((ui) => { ui.sim.w.cooldowns.potion = { from: 0, ready: 1e6 }; });
+  await idle(4);
+  assert.deepEqual([await dense('.life .bar'), await dense('.potion')], [0, 0.55], 'идущая перезарядка не прячется');
+  await go('state=fight-busy&panels=0.3');
+  assert.equal(await dense('.edge.foe'), 1, 'враг за краем плотный');
 });
 
 test('масштаб и размер надписей пересчитывают экран боя сами', async () => {
@@ -589,8 +685,7 @@ test('спокойный кадр не трогает страницу, живо
     return { calm: [...new Set(log)], hit: o.takeRecords().map((m) => { const e = m.target instanceof Element ? m.target : m.target.parentElement!; return e.closest('.life') ? 'life' : String(e.className); }) };
   });
   assert.deepEqual(calm, []);
-  // hud: герой снова в деле, режим «меньше интерфейса» просыпается.
-  assert.deepEqual([...new Set(hit)].sort(), ['hud', 'life'], 'удар по герою меняет только полоску');
+  assert.deepEqual([...new Set(hit)].sort(), ['life'], 'удар по герою меняет только полоску');
   await go('state=live');
   const cost = await run((ui) => {
     const { sim, hud, stage, still } = ui, input = stage.t.emptyInput(), me = sim.hero.actor();

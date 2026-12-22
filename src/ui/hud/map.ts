@@ -1,4 +1,5 @@
 import type { Sim } from '../../core/api.ts';
+import { makeWake } from './wake.ts';
 import type { GameMap, Ground } from '../../core/types.ts';
 import { color } from '../kit/tokens.ts';
 import { cell, counter, el, icons, textCell, WORDS } from '../kit/index.ts';
@@ -36,9 +37,10 @@ const REACH = 26;
 const MOVE = 0.35;
 const SIGNS: Record<string, string> = { beacon: 'beacon', rest: 'rest', chest: 'chest', rescue: 'person', descent: 'key' };
 
-/** Мини-карта 180 точек в латунном круге, под ней угольки и строка вылазки. */
+/** Мини-карта в тонком латунном ободке, под ней угольки и строка вылазки. Карту будит новое место, угольки их приход. */
 export function makeMap() {
-  const canvas = el('canvas'), embers = counter('ember', WORDS.ember), note = el('p', 'note'), root = el('div', 'corner', el('div', 'compass', canvas), el('div', 'purse', embers.root), note);
+  const canvas = el('canvas'), embers = counter('ember', WORDS.ember), note = el('p', 'note'), disc = el('div', 'compass', canvas), purse = el('div', 'purse', embers.root), root = el('div', 'corner', disc, purse, note);
+  const mapWake = makeWake(disc), purseWake = makeWake(purse), roomNews = cell((_: number) => mapWake.poke()), emberNews = cell((_: number) => purseWake.poke());
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Мини-карта');
   const say = textCell(note), show = cell((on: boolean) => { root.classList.toggle('nomap', !on); });
@@ -85,9 +87,12 @@ export function makeMap() {
   return {
     root,
     resize(): void { size = Math.round(Math.max(1, canvas.clientWidth) * Math.min(2, devicePixelRatio)); canvas.width = canvas.height = size; stale = true; },
-    update(s: Sim, text: string): void {
+    wake(): void { mapWake.poke(); purseWake.poke(); },
+    update(s: Sim, text: string, dt: number): void {
       const me = s.actor(s.w.hero.id), level = s.w.mod.level;
       embers.set(s.w.profile.embers);
+      emberNews(s.w.profile.embers); purseWake.tick(dt);
+      roomNews(level?.seen.length ?? 0); mapWake.tick(dt);
       say(text);
       const on = s.w.run.kind !== 'camp' && !!level && s.map.pieces.length > 0;
       show(on);

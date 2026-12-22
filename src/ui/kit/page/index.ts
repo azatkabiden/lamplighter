@@ -4,7 +4,7 @@ import type { Sim } from '../../../core/api.ts';
 import type { GameEvent } from '../../../core/events.ts';
 import type { RunSpec } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
-import { makeNotices, makeScreens, mount } from '../index.ts';
+import { makeNotices, makeScreens, mount, PANELS } from '../index.ts';
 import * as parts from '../index.ts';
 import type { Scheme } from '../index.ts';
 import { showKit } from './gallery.ts';
@@ -19,14 +19,14 @@ const LONG: Record<string, string> = { melee: 'ShiftRight', ranged: 'NumpadEnter
 const PITCH = Math.atan2(12.75, Math.hypot(2.6, 18.3)), FAR = Math.hypot(2.2, 13.3, 16.4), TAN = Math.tan((36.5 * Math.PI) / 360);
 
 /**
- * Страница просмотра: ?state=boss&bg=dark|light|…&scale=1.4&big&scheme=red-green&calm&less&long&ru. Ввод настоящий: Esc, раскладка и подписи как в игре.
+ * Страница просмотра: ?state=boss&bg=dark|light|…&scale=1.4&big&scheme=red-green&calm&less&panels=0.3&long&ru. Ввод настоящий: Esc, раскладка и подписи как в игре.
  * fast: готова сразу, не дожидаясь конца появления. live: настоящий бой, __ui.cost() отдаёт цену кадра и число правок страницы.
  */
 export function start(t: Tools): void {
   const q = new URLSearchParams(location.search), id = q.get('state') ?? 'fight-full';
   document.body.style.backgroundImage = `url(${q.get('bg') === 'light' ? '/shots/T02/look-1.jpg' : '/references/img/F2-0.jpg'})`;
   const ui = mount([hudCss]);
-  ui.look({ scale: Number(q.get('scale') ?? 1), bigText: q.has('big'), scheme: (q.get('scheme') ?? 'plain') as Scheme, calm: q.has('calm'), less: q.has('less') });
+  ui.look({ scale: Number(q.get('scale') ?? 1), bigText: q.has('big'), scheme: (q.get('scheme') ?? 'plain') as Scheme, calm: q.has('calm'), less: q.has('less'), panels: Number(q.get('panels') ?? PANELS) });
   let sim: Sim | null = null, hud: Hud | null = null;
   const log: string[] = [], sent: string[] = [], sound = (n: string): void => { log.push(n); };
   const input = t.makeInput(() => ({ x: 0, z: 0 }), {

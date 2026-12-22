@@ -1,3 +1,4 @@
+import { PANELS } from '../kit/index.ts';
 import type { Look, Scheme } from '../kit/index.ts';
 import type { Action, Bus, Controls, Gear, KeysPort, Store } from './host.ts';
 
@@ -5,7 +6,7 @@ import type { Action, Bus, Controls, Gear, KeysPort, Store } from './host.ts';
 export interface Values {
   quality: 'auto' | 'low' | 'medium' | 'high'; fps: '60' | '120' | 'free'; fullscreen: boolean; blur: boolean; scale: number;
   all: number; music: number; combat: number; ambient: number; background: boolean;
-  mode: 'hold' | 'press'; assist: boolean; shake: boolean; lessFlashes: boolean; numbers: boolean; hints: boolean; less: boolean;
+  mode: 'hold' | 'press'; assist: boolean; shake: boolean; lessFlashes: boolean; numbers: boolean; hints: boolean; panels: number; less: boolean;
   outline: boolean; scheme: Scheme; bigText: boolean; calm: boolean; pace: number;
 }
 export type OptionId = keyof Values;
@@ -35,6 +36,7 @@ export const OPTIONS: readonly OptionDef[] = [
   { id: 'lessFlashes', tab: 'game', label: 'Меньше ярких вспышек', effect: 'lessFlashes', kind: 'toggle', value: false },
   { id: 'numbers', tab: 'game', label: 'Числа урона', effect: 'numbers', kind: 'toggle', value: true },
   { id: 'hints', tab: 'game', label: 'Подсказки', note: 'Что делать и какой клавишей', effect: 'hints', kind: 'toggle', value: true },
+  { id: 'panels', tab: 'game', label: 'Заметность панелей в бою', note: 'Что изменилось, на пару секунд яркое всегда', effect: 'look', kind: 'slider', value: Math.round(PANELS * 100), min: 30, max: 100, step: 5 },
   { id: 'less', tab: 'game', label: 'Меньше интерфейса', note: 'Прячет то, что сейчас не меняется', effect: 'look', kind: 'toggle', value: false },
   { id: 'outline', tab: 'ease', label: 'Контур врагов и опасных зон', effect: 'outline', kind: 'toggle', value: false },
   { id: 'scheme', tab: 'ease', label: 'Цвета', note: 'Для тех, кто путает пары цветов', effect: 'look', kind: 'choice', value: 'plain', items: [{ id: 'plain', label: 'Обычные' }, { id: 'red-green', label: 'Красный и зелёный' }, { id: 'blue-yellow', label: 'Синий и жёлтый' }] },
@@ -51,7 +53,7 @@ const EFFECTS: Record<Effect, (g: Gear, v: Values, c: Controls) => void | Promis
   quality: (g, v) => g.quality(v.quality, v.blur),
   fps: (g, v) => g.fps(v.fps === 'free' ? 0 : v.fps === '60' ? 60 : 120),
   fullscreen: (g, v) => g.fullscreen(v.fullscreen),
-  look: (g, v) => g.look({ scale: v.scale / 100, bigText: v.bigText, scheme: v.scheme, calm: v.calm, less: v.less } satisfies Look),
+  look: (g, v) => g.look({ scale: v.scale / 100, bigText: v.bigText, scheme: v.scheme, calm: v.calm, less: v.less, panels: v.panels / 100 } satisfies Look),
   sound(g, v) { const own: Record<Bus, number> = { music: v.music, combat: v.combat, ambient: v.ambient, ui: 100, voices: 100 }; for (const bus in own) g.volume(bus as Bus, gain(v.all) * gain(own[bus as Bus])); },
   background: (g, v) => g.background(v.background),
   controls: (g, _v, c) => g.controls(c),

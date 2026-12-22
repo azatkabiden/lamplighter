@@ -1,7 +1,7 @@
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 import { data } from '../../data/index.ts';
-import { el, icons, itemName, itemPicture, num, picture, plural, RARITY_WORD, svg, versus } from '../kit/index.ts';
+import { el, icons, itemName, itemPicture, num, picture, plural, svg, versus } from '../kit/index.ts';
 import type { UiSound } from '../kit/index.ts';
 import { newsLine } from './words.ts';
 import type { Line } from './words.ts';
@@ -22,7 +22,7 @@ export function makeNews(sound: (name: UiSound) => void) {
   let left = 0, few: 0 | 1 = 0;
 
   function card(pic: HTMLElement, rarity: string, title: string, ...rest: (HTMLElement | string)[]): void {
-    const node = el('div', `find ${rarity}`, el('span', `nest ${rarity}`, pic), el('div', '', el('b', '', title), ...rest));
+    const node = el('div', `find ${rarity}`, el('span', `nest ${rarity}`, pic), el('div', '', el('b', '', title), el('span', 'rest', ...rest)));
     loot.prepend(node);
     cards.push({ node, left: LOOT_TIME });
     while (cards.filter((c) => c.left > LEAVE).length > LOOT_MAX[few]) cards.find((c) => c.left > LEAVE)!.left = LEAVE;
@@ -37,6 +37,7 @@ export function makeNews(sound: (name: UiSound) => void) {
     if (!c) return;
     const more = c.lines.length - HERALD_ROWS[few];
     herald.replaceChildren(el('b', 'title', c.title), el('div', 'rows', ...c.lines.slice(0, HERALD_ROWS[few]).map((l) => el('div', 'line', l.icon, el('span', '', el('b', '', l.title), l.text && el('small', '', l.text)))), ...(more > 0 ? [el('small', 'more', `и ещё ${num(more)}`)] : [])));
+    herald.classList.toggle('many', c.lines.length > 1);
     herald.classList.remove('leaving');
     left = HERALD_TIME + Math.min(2, c.lines.length - 1) * 0.8;
   }
@@ -50,7 +51,7 @@ export function makeNews(sound: (name: UiSound) => void) {
         if (e.kind === 'item' && e.item) {
           // Надетая уже сменилась, если вещь пришла вместо пропавшей: сравнивать не с чем.
           const uid = s.w.profile.worn[e.item.slot], worn = uid && uid !== e.item.uid ? s.loot.find(uid) : null;
-          card(itemPicture(e.item, 48), e.item.rarity, itemName(e.item), el('small', '', `${RARITY_WORD[e.item.rarity]} · Сила ${num(e.item.power)}`), e.wagon ? el('span', 'versus away', svg(icons.bag), 'в повозку Галки') : versus(e.item, worn));
+          card(itemPicture(e.item, 48), e.item.rarity, itemName(e.item), el('small', '', `Сила ${num(e.item.power)}`), e.wagon ? el('span', 'versus away', svg(icons.bag), 'в повозку Галки') : versus(e.item, worn));
         } else if (e.kind === 'artifact') card(picture('artifact', e.ref, 48), 'legendary', data.artifacts[e.ref]?.name ?? 'Артефакт', el('small', '', 'Артефакт'));
         else if (e.kind === 'note') card(sign('note'), 'common', 'Записка', el('small', '', 'Прочесть можно в книге'));
         else if (e.kind === 'lens') card(picture('lens', e.ref, 48), 'legendary', data.lenses[e.ref]?.name ?? 'Линза', el('small', '', 'Линза фонаря'));

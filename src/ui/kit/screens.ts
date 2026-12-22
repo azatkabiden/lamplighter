@@ -113,6 +113,8 @@ export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
   document.addEventListener('keydown', (e) => {
     const s = stack.at(-1);
     if (!s || e.defaultPrevented) return;
+    // Выбор только что сняли, а таймер ещё не вернул его: ход от прежнего места, не с первой кнопки.
+    mend();
     const press = e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter';
     // Держали клавишу в бою, и она же нажала бы кнопку на выскочившем экране.
     if (fresh() || (press && e.repeat)) { e.preventDefault(); return; }

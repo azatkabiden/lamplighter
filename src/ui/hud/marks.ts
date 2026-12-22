@@ -52,15 +52,15 @@ export function makeMarks(host: HudHost) {
   /** Ставит метку на край, если место за экраном. Углы карты и полки обходит. */
   function rim(m: { show(on: boolean): void; move(x: number, y: number, turn?: number): void }, x: number, z: number): void {
     host.project(x, 1, z, at);
-    const pad = 4.8 * rem, top = 4.8 * rem, low = zones.floor - 3.4 * rem, cx = wide / 2, cy = (top + low) / 2;
+    const pad = 3.6 * rem, top = 3.6 * rem, low = zones.floor - 6 * rem, cx = wide / 2, cy = (top + low) / 2;
     if (at.seen && at.x > pad * 0.4 && at.x < wide - pad * 0.4 && at.y > 0 && at.y < tall - 6 * rem) { m.show(false); return; }
     const dx = (at.x - cx) * (at.seen ? 1 : -1), dy = (at.y - cy) * (at.seen ? 1 : -1);
     const k = Math.min((cx - pad) / Math.max(1e-3, Math.abs(dx)), (low - top) / 2 / Math.max(1e-3, Math.abs(dy)));
     let ex = cx + dx * k, ey = cy + dy * k;
     // Мини-карта справа сверху, полоса босса по центру сверху.
-    if (ex > wide - 23 * rem && ey < 27 * rem) { if (ey <= top + 1) ex = wide - 23 * rem; else ey = 27 * rem; }
-    if (zones.roof && ey < zones.roof + 3.4 * rem && Math.abs(ex - cx) < zones.roofHalf + 3.4 * rem) ey = zones.roof + 3.4 * rem;
-    for (let i = 0; i < taken.length; i++) if (Math.hypot(taken[i].x - ex, taken[i].y - ey) < 5 * rem) { if (ey < low - 5 * rem) ey = taken[i].y + 5.2 * rem; else ex = taken[i].x + (ex < cx ? 5.2 : -5.2) * rem; i = -1; if (taken.length > 9) break; }
+    if (ex > wide - 16 * rem && ey < 19 * rem) { if (ey <= top + 1) ex = wide - 16 * rem; else ey = 19 * rem; }
+    if (zones.roof && ey < zones.roof + 2.4 * rem && Math.abs(ex - cx) < zones.roofHalf + 2.4 * rem) ey = zones.roof + 2.4 * rem;
+    for (let i = 0; i < taken.length; i++) if (Math.hypot(taken[i].x - ex, taken[i].y - ey) < 3.6 * rem) { if (ey < low - 3.6 * rem) ey = taken[i].y + 3.8 * rem; else ex = taken[i].x + (ex < cx ? 3.8 : -3.8) * rem; i = -1; if (taken.length > 9) break; }
     taken.push({ x: ex, y: ey, seen: true });
     m.show(true);
     m.move(ex, ey, Math.atan2(dy, dx) || 0.001);

@@ -2,6 +2,7 @@ import type { Sim } from '../../core/api.ts';
 import { data } from '../../data/index.ts';
 import { bar, cell, classCell, el, textCell } from '../kit/index.ts';
 import type { Bar } from '../kit/index.ts';
+import { makeWake } from './wake.ts';
 
 /** Полоса стража или босса: имя, свойства, пороги фаз, щит, вступление, «ждёт». */
 export function makeBoss() {
@@ -10,6 +11,7 @@ export function makeBoss() {
   root.append(name, strip.root, gems, traits, line);
   root.hidden = true;
   const show = cell((on: boolean) => { root.hidden = !on; }), say = textCell(line), safe = classCell(root, 'safe'), away = classCell(root, 'away');
+  const wake = makeWake(root), phaseNews = cell((_: number) => wake.poke()), moodNews = cell((_: string) => wake.poke());
   const guard = cell((v: number) => { ward.style.transform = `translateX(${(v - 1000) / 10}%)`; });
   const stage = cell((n: number) => { [...gems.children].forEach((g, i) => { g.className = i < n ? 'past' : i === n ? 'now' : ''; }); gems.setAttribute('aria-label', `Фаза ${n + 1} из ${phases}`); });
 
@@ -31,19 +33,23 @@ export function makeBoss() {
 
   return {
     root,
-    update(s: Sim): void {
+    /** Плотная при появлении, смене фазы и пока держится щит. */
+    update(s: Sim, dt: number): void {
       const f = s.w.mod.boss, a = f?.id ? s.actor(f.id) : null, on = !!a && !a.dead && a.hp > 0;
       show(on);
       if (!on) return;
       const props = f.props?.[a.def], id = `${a.id}:${a.def}:${props?.length ?? 0}`;
-      if (id !== key) { key = id; build(s, a.def, props ?? []); }
+      if (id !== key) { key = id; build(s, a.def, props ?? []); wake.poke(); }
       const now = s.w.time, intro = f.introUntil > now;
       strip.set(a.hp / a.maxHp);
-      guard(Math.round(Math.min(1, (a.shieldUntil > now ? a.shield : 0) / a.maxHp) * 1000));
+      const shield = a.shieldUntil > now ? a.shield : 0, sealed = a.wardUntil > now;
+      guard(Math.round(Math.min(1, shield / a.maxHp) * 1000));
       stage(a.data.phase ?? 0);
+      phaseNews(a.data.phase ?? 0); moodNews(f.away ? 'away' : sealed ? 'ward' : shield > 0 ? 'shield' : '');
+      wake.tick(dt, intro || (!f.away && (sealed || shield > 0)));
       away(f.away);
-      safe(!intro && !f.away && a.wardUntil > now);
-      say(f.away ? 'Ждёт на своём месте' : intro ? (data.bosses[a.def]?.intro ?? '') : a.wardUntil > now ? 'Неуязвим' : '');
+      safe(!intro && !f.away && sealed);
+      say(f.away ? 'Ждёт на своём месте' : intro ? (data.bosses[a.def]?.intro ?? '') : sealed ? 'Неуязвим' : '');
     },
   };
 }

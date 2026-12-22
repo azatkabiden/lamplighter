@@ -5,6 +5,8 @@ import { FLASH, HERO } from '../../data/rules.ts';
 import { bar, cell, classCell, el, icons, itemName, itemPicture, keycap, num, picture, replay, svg, textCell } from '../kit/index.ts';
 import type { HudHost } from './host.ts';
 import { sweep } from './sweep.ts';
+import { makeWake } from './wake.ts';
+import type { Wake } from './wake.ts';
 
 /** Перезарядка: шторка идёт по времени мира, страница трогается при запуске и раз в секунду ради числа. Отдаёт, идёт ли она. */
 function cooldown(box: HTMLElement): (from: number, ready: number, now: number) => boolean {
@@ -19,6 +21,14 @@ function cooldown(box: HTMLElement): (from: number, ready: number, now: number) 
   };
 }
 
+/** Трата и готовность: то и другое будит. */
+function news(wake: Wake): (spent: number, ready: boolean) => void {
+  const a = cell((_: number) => wake.poke()), b = cell((_: boolean) => wake.poke());
+  return (spent, ready) => { a(spent); b(ready); };
+}
+/** Выстрелов мало, когда осталась такая доля запаса. */
+const FEW = 0.25;
+
 const SHOWN: readonly StatusId[] = ['fire', 'cold', 'frozen', 'poison', 'slow', 'chill-immune'];
 /** Состояние на герое. Двух замедлений не бывает: сборка мира держит и сильное, и долгое, а видно одно, сильнейшее. */
 function statusToken(id: StatusId) {
@@ -26,12 +36,14 @@ function statusToken(id: StatusId) {
   root.setAttribute('role', 'img');
   root.hidden = true;
   const show = cell((on: boolean) => { root.hidden = !on; });
-  const move = sweep(veil, 'scaleY(1)', 'scaleY(0)');
+  const move = sweep(veil, 'scaleY(1)', 'scaleY(0)'), wake = makeWake(root), news = cell((_: number) => wake.poke());
   let till = -1, since = 0;
   return {
     root,
-    set(on: boolean, until: number, stacks: number, now: number): void {
+    set(on: boolean, until: number, stacks: number, now: number, dt: number): void {
       show(on);
+      news(on ? stacks : 0);
+      wake.tick(dt, false, on);
       if (!on) { till = -1; move(null); return; }
       if (until !== till) { till = until; since = now; root.setAttribute('aria-label', data.statuses[id].name); }
       move((now - since) / Math.max(0.1, until - since));
@@ -46,7 +58,7 @@ export function makeBar(host: HudHost) {
   const slot = (action: Button, cls: string) => {
     const pic = el('span', 'pic'), root = el('div', `slot nest ${cls}`, pic, key(action));
     root.setAttribute('role', 'img');
-    return { root, pic };
+    return { root, pic, wake: makeWake(root) };
   };
 
   // ─── Оружие
@@ -59,40 +71,43 @@ export function makeBar(host: HudHost) {
       set(item: Item | null): void {
         if (item === shown || (item && shown && item.family === family && item.legend === legend && item.rarity === shown.rarity)) { shown = item; return; }
         shown = item; family = item?.family ?? ''; legend = item?.legend ?? '';
-        it.root.className = `slot nest weapon ${item?.rarity ?? 'empty'}`;
+        for (const r of ['common', 'rare', 'legendary', 'empty']) it.root.classList.toggle(r, r === (item?.rarity ?? 'empty'));
+        it.wake.poke();
         it.pic.replaceChildren(...(item ? [itemPicture(item, 48)] : []));
         it.root.setAttribute('aria-label', item ? itemName(item) : 'Пусто');
       },
     };
   };
-  const melee = weapon('melee'), ranged = weapon('ranged'), ammo = el('b', 'ammo'), ammoText = textCell(ammo), dry = classCell(ammo, 'dry');
+  const melee = weapon('melee'), ranged = weapon('ranged'), ammo = el('b', 'ammo'), ammoText = textCell(ammo), dry = classCell(ammo, 'dry'), few = classCell(ammo, 'few'), ammoLow = cell((_: number) => ranged.wake.poke());
   ranged.root.append(ammo);
 
   // ─── Здоровье и зелье
   const life = bar('health', 'Здоровье'), ward = el('i', 'ward fill-shield'), low = classCell(life.root, 'low');
   life.root.querySelector('.pipe')!.append(ward);
   const guard = cell((v: number) => { ward.style.transform = `translateX(${(v - 1000) / 10}%)`; });
+  const lifeWake = makeWake(life.root), hpNews = cell((_: number) => lifeWake.poke()), shieldNews = cell((_: number) => lifeWake.poke());
   const potion = slot('potion', 'potion'), potionWait = cooldown(potion.root);
-  const potionPic = cell((id: string) => { potion.pic.replaceChildren(picture('potion', id, 48)); potion.root.setAttribute('aria-label', `Зелье: ${data.potions[id]?.name ?? 'нет'}`); });
+  const potionNews = news(potion.wake), potionPic = cell((id: string) => { potion.wake.poke(); potion.pic.replaceChildren(picture('potion', id, 48)); potion.root.setAttribute('aria-label', `Зелье: ${data.potions[id]?.name ?? 'нет'}`); });
 
   // ─── Артефакты
   const arts = ([0, 1, 2] as const).map((i) => {
-    const it = slot((['art1', 'art2', 'art3'] as const)[i], 'art'), wait = cooldown(it.root);
+    const it = slot((['art1', 'art2', 'art3'] as const)[i], 'art'), wait = cooldown(it.root), changed = news(it.wake);
     const put = cell((id: string) => {
+      it.wake.poke();
       const closed = id === 'closed', def = data.artifacts[id];
       it.root.classList.toggle('empty', !def);
       it.root.classList.toggle('closed', closed);
       it.pic.replaceChildren(...(def ? [picture('artifact', id, 48)] : closed ? [svg(icons.lock, 'picture p48')] : []));
       it.root.setAttribute('aria-label', def?.name ?? (closed ? `Откроется на ${HERO.artifactSlotLevels[i]}-м уровне` : 'Артефакта нет'));
     });
-    return { ...it, wait, put };
+    return { ...it, wait, put, changed };
   });
 
   // ─── Фонарь вспышки
   const glow = el('i', 'glow'), glass = el('span', 'glass', glow);
-  const lamp = el('div', 'flash', glass, svg('<svg viewBox="0 0 90 100"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M31 17C31-1 59-1 59 17" stroke="var(--night)" stroke-width="9"/><path d="M31 17C31-1 59-1 59 17" stroke="var(--brass)" stroke-width="4.6"/><circle cx="45" cy="57" r="35" stroke="var(--night)" stroke-width="13"/><circle cx="45" cy="57" r="35" stroke="var(--brass-dark)" stroke-width="9"/><path d="M12 47a35 35 0 0 1 66 0" stroke="var(--brass-light)" stroke-width="4"/><circle cx="45" cy="57" r="35" stroke="var(--brass)" stroke-width="4"/><path d="M45 24v66M14 57h62" stroke="var(--night)" stroke-width="5"/><path d="M45 24v66M14 57h62" stroke="var(--brass)" stroke-width="2"/></g><path d="M29 15h32l5 10H24z" fill="var(--brass)" stroke="var(--night)" stroke-width="3" stroke-linejoin="round"/></svg>', 'cage'), key('flash'));
+  const lamp = el('div', 'flash', glass, svg('<svg viewBox="0 0 90 100"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M31 17C31-1 59-1 59 17" stroke="var(--night)" stroke-width="8"/><path d="M31 17C31-1 59-1 59 17" stroke="var(--brass)" stroke-width="4"/><circle cx="45" cy="57" r="35" stroke="var(--night)" stroke-width="10"/><circle cx="45" cy="57" r="35" stroke="var(--brass-dark)" stroke-width="6.5"/><path d="M12 47a35 35 0 0 1 66 0" stroke="var(--brass-light)" stroke-width="4"/><circle cx="45" cy="57" r="35" stroke="var(--brass)" stroke-width="3.4"/><path d="M45 24v66M14 57h62" stroke="var(--night)" stroke-width="5"/><path d="M45 24v66M14 57h62" stroke="var(--brass)" stroke-width="2"/></g><path d="M29 15h32l5 10H24z" fill="var(--brass)" stroke="var(--night)" stroke-width="3" stroke-linejoin="round"/></svg>', 'cage'), key('flash'));
   lamp.setAttribute('role', 'img');
-  const lampWait = cooldown(glass), charge = cell((v: number) => { glow.style.transform = `translateY(${100 - v}%)`; lamp.setAttribute('aria-label', `Вспышка: ${v}%`); }), full = classCell(lamp, 'full');
+  const lampWait = cooldown(glass), charge = cell((v: number) => { glow.style.transform = `translateY(${100 - v}%)`; lamp.setAttribute('aria-label', `Вспышка: ${v}%`); }), full = classCell(lamp, 'full'), lampWake = makeWake(lamp), lampNews = news(lampWake);
 
   const tokens = SHOWN.map((id) => ({ id, ...statusToken(id) }));
   const statuses = el('div', 'statuses', ...tokens.map((t) => t.root));
@@ -101,7 +116,7 @@ export function makeBar(host: HudHost) {
     el('div', 'middle', statuses, el('div', 'life', life.root, potion.root)),
     el('div', 'wing arts', ...arts.map((a) => a.root), lamp));
 
-  const where: Record<string, HTMLElement> = { potion: potion.root, flash: lamp, ammo: ranged.root };
+  const where: Record<string, [HTMLElement, Wake]> = { potion: [potion.root, potion.wake], flash: [lamp, lampWake], ammo: [ranged.root, ranged.wake] };
   return {
     root,
     /** Крупный масштаб в маленьком окне: полка ужимается, но не уходит за край. */
@@ -113,46 +128,56 @@ export function makeBar(host: HudHost) {
     /** Отказ: гнездо качнётся. */
     deny(what: string): void {
       const s = where[what] ?? null;
-      if (s) replay(s, 'deny');
+      if (s) { replay(s[0], 'deny'); s[1].poke(); }
     },
-    denySlot(i: number): void { replay(arts[i].root, 'deny'); },
-    /** true: на полке что-то происходит, гасить её нельзя. */
-    update(s: Sim): boolean {
+    denySlot(i: number): void { replay(arts[i].root, 'deny'); arts[i].wake.poke(); },
+    /** Новое место: полка показывается целиком и тает. */
+    wake(): void { for (const w of [melee.wake, ranged.wake, lifeWake, potion.wake, lampWake, ...arts.map((a) => a.wake)]) w.poke(); },
+    /** dt: настоящие секунды, 0 на паузе. */
+    update(s: Sim, dt: number): void {
       const { hero: h, profile: p, cooldowns: cd, time: now } = s.w, me = s.actor(h.id);
-      if (!me) return false;
+      if (!me) return;
       const bow = p.worn.ranged ? s.loot.find(p.worn.ranged) : null;
       melee.set(p.worn.melee ? s.loot.find(p.worn.melee) : null);
       ranged.set(bow);
       const beam = bow?.family === 'wand', left = beam ? Math.floor(h.ammo * 10 + 1e-3) / 10 : Math.floor(h.ammo + 1e-3);
       ammoText(bow ? num(left, 1) : '');
-      dry(!!bow && left <= 0);
+      const scant = !!bow && left <= Math.ceil(h.ammoMax * FEW), empty = !!bow && left <= 0;
+      dry(empty); few(scant);
+      ammoLow(scant ? Math.ceil(left) : -1);
+      melee.wake.tick(dt); ranged.wake.tick(dt, empty);
 
       const max = Math.max(1, Math.round(me.maxHp)), hp = me.hp > 0 ? Math.min(max, Math.max(1, Math.ceil(me.hp - 1e-6))) : 0, shield = me.shieldUntil > now ? me.shield : 0;
       life.set(hp / max, shieldText(hp, max, Math.ceil(shield)));
       guard(Math.round(Math.min(1, shield / max) * 1000));
       const weak = hp > 0 && hp / max < HERO.lowHealth;
-      let busy = weak || shield > 0;
       low(weak);
+      hpNews(hp); shieldNews(Math.ceil(shield));
+      lifeWake.tick(dt, weak, shield > 0);
       potionPic(p.potion);
-      busy = potionWait(cd.potion?.from ?? 0, cd.potion?.ready ?? 0, now) || busy;
+      const brewing = potionWait(cd.potion?.from ?? 0, cd.potion?.ready ?? 0, now);
+      potionNews(cd.potion?.from ?? 0, brewing);
+      potion.wake.tick(dt, false, brewing);
 
       for (let i = 0; i < 3; i++) {
         const id = p.artifactSlots[i], c = id ? cd[`artifact:${id}`] : undefined;
         arts[i].put(id || (p.level < HERO.artifactSlotLevels[i] ? 'closed' : ''));
-        busy = arts[i].wait(c?.from ?? 0, c?.ready ?? 0, now) || busy;
+        const on = arts[i].wait(c?.from ?? 0, c?.ready ?? 0, now);
+        arts[i].changed(c?.from ?? 0, on);
+        arts[i].wake.tick(dt, false, on);
       }
       const v = Math.min(100, Math.floor((h.flash / FLASH.cost) * 100 + 1e-6)), rest = cd.flash?.ready ?? 0;
       charge(v);
       full(v >= 100 && rest <= now);
-      busy = lampWait(cd.flash?.from ?? 0, v >= 100 ? rest : 0, now) || busy;
+      const cooling = lampWait(cd.flash?.from ?? 0, v >= 100 ? rest : 0, now);
+      lampNews(cd.flash?.from ?? 0, v >= 100 && rest <= now);
+      lampWake.tick(dt, false, cooling);
 
       for (const t of tokens) {
         let best = null;
         for (const st of me.statuses) if (st.id === t.id && st.until > now && (!best || st.power > best.power)) best = st;
-        t.set(!!best && me.hp > 0, best?.until ?? 0, best?.stacks ?? 0, now);
-        busy ||= !!best;
+        t.set(!!best && me.hp > 0, best?.until ?? 0, best?.stacks ?? 0, now, dt);
       }
-      return busy;
     },
   };
 }

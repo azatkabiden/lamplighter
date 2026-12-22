@@ -6,6 +6,7 @@ import type { Sim } from '../../core/api.ts';
 import type { Module } from '../../core/api.ts';
 import type { RunSpec } from '../../core/types.ts';
 import { emptyInput, fightInput, longFight, quiet } from '../../sim/examples/fight.ts';
+import { toad } from '../../sim/examples/toad.ts';
 import { starter } from '../../sim/loot/index.ts';
 import { modules } from '../../sim/modules.ts';
 import { createSim, loadSim, newProfile, SAVE_VERSION } from '../../sim/sim.ts';
@@ -265,6 +266,25 @@ test('генератор изменился: вылазка кончается �
   assert.deepEqual(end({ kind: 'campaign', level: '1-2' }, true), ['generator', 'win', true]);
   assert.deepEqual(end({ kind: 'abyss', level: 'floor-7' }), ['generator', 'win', true]);
   assert.equal(end({ kind: 'camp', level: 'camp' }), null);
+});
+
+test('генератор сменился после победы над боссом: добыча на земле и время вылазки не пропадают', () => {
+  const s = quiet({ extra: [toad] }, { kind: 'campaign', level: '1-3' });
+  const boss = s.boss.start('toad', 12, 9);
+  for (let n = 0; n < 60; n++) s.step(emptyInput());
+  const item = s.loot.rollItem(5, 'boss');
+  s.combat.kill(boss, s.w.hero.id, 'try');
+  s.loot.drop('item', 12, 9, { item });
+  s.loot.drop('embers', 12, 9, { amount: 40 });
+  s.step(emptyInput());
+  assert.equal(s.boss.active(), null);
+  const b = JSON.parse(capture(s)) as Body;
+  b.map++;
+  const { ended } = resume(b);
+  assert.ok(ended);
+  assert.deepEqual([ended.why, ended.over, ended.seconds], ['generator', 'win', s.w.time]);
+  assert.deepEqual(ended.drops, s.w.drops);
+  assert.ok(ended.drops.some((d) => d.item?.uid === item.uid) && ended.drops.some((d) => d.kind === 'embers' && d.amount === 40));
 });
 
 test('мир, который падает или даёт NaN на первом шаге, не запирает игрока', () => {

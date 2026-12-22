@@ -12,8 +12,8 @@ export { GENERATOR } from './build.ts';
 
 declare module '../../core/types.ts' {
   interface ModuleState {
-    /** seen — номера открытых кусков map.pieces для карты; rooms — бои по тем же номерам. */
-    level: { wave: number; seen: number[]; rooms: RoomState[] };
+    /** seen — номера открытых кусков map.pieces для карты; rooms — бои по тем же номерам; sight — последняя видимость. */
+    level: { wave: number; seen: number[]; rooms: RoomState[]; sight: number };
   }
 }
 
@@ -48,6 +48,12 @@ function step(s: Sim, dt: number): void {
   }
   for (const w of s.w.walls) if (!w.dead && w.until <= time) s.level.dropWall(w.id);
   for (const b of mechanics(s)) b.step?.(s, dt);
+  // Стрелок не бьёт из места, которого не видно. Если дальность задана короче видимости, она остаётся.
+  const old = s.w.mod.level.sight;
+  if (env.sight !== old) {
+    if (env.shootRange === old || env.shootRange > env.sight) env.shootRange = env.sight;
+    s.w.mod.level.sight = env.sight;
+  }
   if (s.map.pieces[0].role === 'test') arenaWaves(s); else stepRooms(s);
 }
 
@@ -98,7 +104,7 @@ const mechanics = (s: Sim) => [...new Set([s.map.world as string, s.w.run.level]
 export const level: Module<'level'> = {
   name: 'level', api,
   start(s) {
-    s.w.mod.level = { wave: 0, seen: [], rooms: s.map.pieces.map(blankRoom) };
+    s.w.mod.level = { wave: 0, seen: [], rooms: s.map.pieces.map(blankRoom), sight: s.w.env.sight };
     furnish(s);
   },
   resume: resetBoss,

@@ -2,7 +2,7 @@ import type { Sim } from '../../core/api.ts';
 import type { Input } from '../../core/commands.ts';
 import { blankActor, blankShot, blankZone, buttons } from '../../core/make.ts';
 import { hashText } from '../../core/rng.ts';
-import type { Profile, Run, World } from '../../core/types.ts';
+import type { Drop, Profile, Run, World } from '../../core/types.ts';
 import { SAVE_VERSION, loadSim, newProfile } from '../../sim/sim.ts';
 import type { SimOptions } from '../../sim/sim.ts';
 import type { Card } from './format.ts';
@@ -66,7 +66,13 @@ export function migrate(body: Body): Body {
 /** Почему вылазку нельзя продолжить: генератор строит другую карту; мир другой версии; мир не запускается (содержимое убрали). */
 export type EndReason = 'generator' | 'version' | 'content';
 /** over: win значит «забрать» в Бездне или маяк уже горел, left — добровольный возврат. Последствия ведут campaign и abyss. */
-export interface Ended { why: EndReason; run: Run; over: 'win' | 'left' }
+export interface Ended {
+  why: EndReason; run: Run; over: 'win' | 'left';
+  /** Что осталось лежать на земле: отдаёт игроку campaign. */
+  drops: Drop[];
+  /** Сколько длилась вылазка. */
+  seconds: number;
+}
 export type Loaded =
   /** Дальше играем. run.over уже стоит: показать итоги. */
   | { sim: Sim; profile: Profile; ended: null }
@@ -92,13 +98,13 @@ export function resume(body: Body, o: SimOptions = {}): Loaded {
   } catch (e) {
     const code = (e as Error).message, why: EndReason = code === 'map' ? 'generator' : code === 'version' ? 'version' : 'content';
     if (why === 'content') console.info(`Вылазка не продолжилась: ${String(e)}`);
-    return { sim: null, profile: aged(w), ended: w.run.kind === 'camp' ? null : endOf(w.run, why) };
+    return { sim: null, profile: aged(w), ended: w.run.kind === 'camp' ? null : endOf(w, why) };
   }
 }
 
-function endOf(run: Run, why: EndReason): Ended {
+function endOf({ run, drops, time }: World, why: EndReason): Ended {
   const over = run.kind === 'abyss' || run.done || run.over === 'win' ? 'win' : 'left';
-  return { why, over, run: { ...run, over, done: run.done || run.kind === 'abyss' } };
+  return { why, over, drops, seconds: time, run: { ...run, over, done: run.done || run.kind === 'abyss' } };
 }
 
 /** Время вылазки уходит в общее. */

@@ -141,6 +141,8 @@ export function stepRooms(s: Sim): void {
 
 /** Вылазку продолжили посреди боя со стражем или боссом: бой начинается сначала, герой у входа. */
 export function resetBoss(s: Sim): void {
+  // Уровень уже пройден: страж погиб в кадр сохранения, начинать заново нечего.
+  if (s.w.run.done) return;
   s.w.mod.level.rooms.forEach((r, room) => {
     if (!r.boss || r.state !== 'fight') return;
     const late = (o: { id: Id; dead: boolean }): void => { if (o.id >= r.from) o.dead = true; };
@@ -161,7 +163,7 @@ export function arenaWaves(s: Sim): void {
   const n = ++s.w.mod.level.wave;
   for (let i = 0; i < 6; i++) {
     const a = s.rnd('level') * TAU, at = s.nav.nearest(cos(a) * 14, sin(a) * 11, 0.6);
-    s.ai.spawn(i % 3 === 2 ? 'plevun' : 'shoroh', at.x, at.z, { group: 1, elite: n % 4 === 0 && i === 0 ? s.elite.roll(1, 'elite') : undefined });
+    s.ai.spawn(i % 3 === 2 ? 'plevun' : 'shoroh', at.x, at.z, { group: 1, elite: n % 4 === 0 && i === 0 ? s.elite.roll(1, 'elite') : undefined }).ai.state = 'chase';
   }
   s.emit('wave', { room: 'arena', wave: n, state: 'start' });
 }

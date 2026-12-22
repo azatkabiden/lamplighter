@@ -116,7 +116,9 @@ function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; sec
     const lure = nodes.some((it) => it.role === 'danger') && !bait;
     const calm = chests && secrets && notes && nodes.every((it, i) => {
       const own = [...chests, ...secrets, ...notes].filter((p) => p.node === i);
-      return view(it, own.filter((p) => p.kind !== 'note' && p.kind !== 'secret').map((p) => p.spot)).dead.every((e) => own.some((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR));
+      const { legs, dead } = view(it, own.filter((p) => p.kind !== 'note' && p.kind !== 'secret').map((p) => p.spot));
+      // Сундук на месте записки не должен перегородить дорогу.
+      return legs.length === Math.max(1, it.ins.length) * goals(it).length && dead.every((e) => own.some((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR));
     });
     if (calm && !lure) return { chests, secrets, notes };
     for (const it of nodes) it.layout = int(rng, 0, it.pose.piece.layouts.length - 1);

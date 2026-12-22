@@ -3,7 +3,8 @@ import type { RngState } from '../../core/rng.ts';
 import type { Placed } from '../../core/types.ts';
 import type { PieceDef } from '../../data/types.ts';
 import { CELL } from '../../data/worlds/format.ts';
-import { road } from '../../data/worlds/survey.ts';
+import { BUILD } from '../../data/worlds/norms.ts';
+import { road, SEAM } from '../../data/worlds/survey.ts';
 
 /** Каркас: какие куски где стоят и какими выходами соединены. Всё на сетке 8 м. */
 
@@ -116,7 +117,7 @@ function attempt(rng: RngState, pools: Pools, roles: readonly string[], calm: nu
     if (from === roles.length) return true;
     if (roles[from] === 'loop') return loop(from);
     const prev = nodes.at(-1)!, size = nodes.length;
-    for (const out of open(prev)) for (const j of joins(roles[from], beyond(prev, out))) {
+    for (const out of open(prev)) if (prev.role !== 'special' || detour(out) >= BUILD.detour) for (const j of joins(roles[from], beyond(prev, out))) {
       if (left-- <= 0) return false;
       const n = put(roles[from], j.pose, j.x, j.z);
       link(prev, out, n, j.port);
@@ -140,9 +141,7 @@ function attempt(rng: RngState, pools: Pools, roles: readonly string[], calm: nu
         link(danger, out, special, j.port);
         for (const b of open(fork)) for (const s of open(special)) {
           if (!bridge(fork, b, special, s, calm)) continue;
-          const short = road(danger.pose.piece, danger.layout, d.port, out).length;
-          const long = nodes.slice(size + 2).reduce((sum, n) => sum + road(n.pose.piece, n.layout, n.ins[0], n.outs[0]).length, 0);
-          if (long > short * 1.15 && chain2(from + 1, special)) return true;
+          if (open(special).some((o) => detour(o) >= BUILD.detour) && chain2(from + 1, special)) return true;
           unbridge(fork, special, size + 2);
         }
         unlink(danger, special);
@@ -152,6 +151,13 @@ function attempt(rng: RngState, pools: Pools, roles: readonly string[], calm: nu
       drop(size);
     }
     return false;
+  }
+  /** Насколько спокойная дорога длиннее опасной: от входа развилки до выхода out уникального места. */
+  function detour(out: number): number {
+    const of = (role: string): Node[] => nodes.filter((n) => n.role === role), [fork] = of('fork'), [special] = of('special');
+    const leg = (n: Node, a: number, b: number): number => road(n.pose.piece, n.layout, a, b).length;
+    const [danger, calm] = ['danger', 'calm'].map((role, i) => of(role).reduce((sum, n) => sum + leg(n, n.ins[0], n.outs[0]) + SEAM, leg(fork, fork.ins[0], fork.outs[i]) + leg(special, special.ins[i], out)));
+    return calm - danger;
   }
   /** Дальше путь идёт от уникального места, а оно в списке не последнее. */
   function chain2(from: number, special: Node): boolean {

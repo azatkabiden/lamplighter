@@ -7,7 +7,7 @@ import { BUILD } from '../../data/worlds/norms.ts';
 import { edges, faceOnMap, groundOnMap, toMap, wallOnMap } from '../../data/worlds/place.ts';
 import { flood, indexOf, pointOf, snapAll, visible, ways } from '../../data/worlds/raster.ts';
 import type { Raster } from '../../data/worlds/raster.ts';
-import { bar, BODY, deadEnds, DOOR, pieceRaster, REWARD_NEAR, REWARDS, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
+import { bar, BODY, deadEnds, DOOR, pieceRaster, REWARD_NEAR, REWARDS, SEAM, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
 import { placed, shuffle } from './frame.ts';
 import type { Node } from './frame.ts';
 import { plan } from './foes.ts';
@@ -46,7 +46,7 @@ function goals(n: Node): Vec[] {
 
 type Spots = readonly PieceSpot[];
 /** Кусок с дорогами от каждого входа к каждому выходу. */
-interface View { r: Raster; legs: { left: Int32Array; cells: number[] }[]; dead: Vec[] }
+interface View { r: Raster; legs: { left: Int32Array; cells: number[]; length: number }[]; dead: Vec[] }
 /** Куски не меняются, поэтому каждый вид считается один раз. */
 function memo<T>(make: (n: Node, taken: Spots) => T): (n: Node, taken: Spots) => T {
   const known = new WeakMap<PieceDef, Map<string, T>>();
@@ -69,7 +69,7 @@ const view = memo((n, taken): View => {
     const left = flood(r, WIDE, snapAll(r, goal.x, goal.z, WIDE, 2));
     return froms.flatMap((from) => {
       const at = snapAll(r, from.x, from.z, WIDE, 2, left), cells = ways(flood(r, WIDE, at), left, at);
-      return cells.length ? [{ left, cells }] : [];
+      return cells.length ? [{ left, cells, length: Math.min(...at.map((k) => left[k])) / 10 }] : [];
     });
   });
   const all = new Set(legs.flatMap((l) => l.cells));
@@ -101,8 +101,16 @@ function choose(rng: RngState, list: Prize[], kind: string[], count: number): Pr
   return out;
 }
 
+/** Насколько спокойная дорога длиннее опасной при сундуках, которые и правда стоят. Без развилки всегда хватает. */
+function detour(nodes: Node[], taken: (i: number) => Spots): number {
+  const legs = (role: string): number[][] => nodes.flatMap((n, i) => (n.role === role ? [view(n, taken(i)).legs.map((l) => l.length)] : [])), [fork] = legs('fork'), [special] = legs('special');
+  if (!fork) return BUILD.detour;
+  const [danger, calm] = ['danger', 'calm'].map((role, i) => legs(role).reduce((sum, [l]) => sum + l + SEAM, fork[i] + special[i]));
+  return calm - danger;
+}
+
 /** Расстановки меняются, пока наград не хватит на норму. */
-function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; secrets: Prize[]; notes: Prize[] } {
+function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; secrets: Prize[]; notes: Prize[] } | null {
   for (let n = 0; n < 60; n++) {
     const all = nodes.flatMap((it, i) => prizes(it, i, o.notes === 0));
     // На опасной дороге сундук есть всегда.
@@ -114,7 +122,8 @@ function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; sec
     const secrets = low > top ? null : choose(rng, all, ['secret'], int(rng, low, top));
     const notes = choose(rng, all, ['note'], o.notes);
     const lure = nodes.some((it) => it.role === 'danger') && !bait;
-    const calm = chests && secrets && notes && nodes.every((it, i) => {
+    const spread = (i: number): Spots => (chests ?? []).filter((p) => p.node === i).map((p) => p.spot);
+    const calm = chests && secrets && notes && detour(nodes, spread) >= BUILD.detour && nodes.every((it, i) => {
       const own = [...chests, ...secrets, ...notes].filter((p) => p.node === i);
       const { legs, dead } = view(it, own.filter((p) => p.kind !== 'note' && p.kind !== 'secret').map((p) => p.spot));
       // Сундук на месте записки не должен перегородить дорогу.
@@ -123,7 +132,7 @@ function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; sec
     if (calm && !lure) return { chests, secrets, notes };
     for (const it of nodes) it.layout = int(rng, 0, it.pose.piece.layouts.length - 1);
   }
-  throw new Error(`Не хватает мест под награды: ${nodes.map((it) => it.pose.piece.id).join(', ')}`);
+  return null;
 }
 
 /** Фонари куска: с любого места дороги виден следующий, ближе к выходу. */
@@ -170,8 +179,11 @@ const lamps = memo((n, taken): Vec[] => {
   return out;
 });
 
-export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: Fill): GameMap {
-  const { chests, secrets, notes } = treasure(rng, nodes, o);
+/** null — на этом каркасе награды и дороги не укладываются в нормы, нужен другой. */
+export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: Fill): GameMap | null {
+  const prize = treasure(rng, nodes, o);
+  if (!prize) return null;
+  const { chests, secrets, notes } = prize;
   const pieces: Placed[] = nodes.map(placed), walls: Wall[] = [], spots: Spot[] = [];
   const count: Record<string, number> = {};
   const add = (kind: string, room: number, x: number, z: number, face: number, tags: string[] = []): Spot => {
@@ -234,12 +246,12 @@ type Wave = ReturnType<typeof plan>[number];
 /** Поставить бои куска: каждый двумя-четырьмя кучками, стрелки на местах far, первый бой не у двери. */
 function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: readonly FoeDef[], put: (x: number, z: number, tags: string[]) => void): void {
   if (!waves.length) return;
-  const { r } = view(n, solids), door = survey(n.pose.piece, n.layout).mouths[doorsIn(n)[0]], places = spotsOf(n).filter((p) => p.kind === 'foe');
-  const hero = flood(r, BODY, snapAll(r, door.x, door.z, BODY, 1.5));
+  const { r } = view(n, solids), doors = doorsIn(n).map((i) => survey(n.pose.piece, n.layout).mouths[i]), places = spotsOf(n).filter((p) => p.kind === 'foe');
+  const hero = flood(r, BODY, snapAll(r, doors[0].x, doors[0].z, BODY, 1.5)), fromDoor = (p: Vec): number => Math.min(...doors.map((d) => hypot(p.x - d.x, p.z - d.z)));
   for (const w of waves) {
     const taken: Vec[] = [];
-    const fit = places.filter((p) => w.wave > 1 || hypot(p.x - door.x, p.z - door.z) >= BUILD.foeFromDoor);
-    const pool = fit.length >= 3 ? fit : [...places].sort((a, b) => hypot(b.x - door.x, b.z - door.z) - hypot(a.x - door.x, a.z - door.z)).slice(0, 4);
+    const fit = places.filter((p) => w.wave > 1 || fromDoor(p) >= BUILD.foeFromDoor);
+    const pool = fit.length >= 3 ? fit : [...places].sort((a, b) => fromDoor(b) - fromDoor(a)).slice(0, 4);
     const near = shuffle(rng, pool.filter((p) => !p.tags?.includes('far'))), far = shuffle(rng, pool.filter((p) => p.tags?.includes('far')));
     const heaps = near.slice(0, int(rng, 2, 4)), back = far.length ? far : near;
     w.foes.forEach((f, i) => {
@@ -252,6 +264,7 @@ function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: reado
         if (n0 && n0 <= skip * 3) continue;
         const k = indexOf(r, base.x + u, base.z + v), { x, z } = pointOf(r, k);
         if (x < 0.8 || z < 0.8 || x > n.pose.piece.w - 0.8 || z > n.pose.piece.d - 0.8) continue;
+        if (w.wave === 1 && fromDoor({ x, z }) < BUILD.foeDoorLeast) continue;
         if (r.clear[k] < room || hero[k] < 0 || taken.some((t) => hypot(t.x - x, t.z - z) < room + 0.6)) continue;
         at = { x, z };
         break;

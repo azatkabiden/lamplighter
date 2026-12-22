@@ -3,27 +3,32 @@ import { after, test } from 'node:test';
 import type { Module, Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 import { blow } from '../../core/make.ts';
+import { cos, hypot, sin } from '../../core/math.ts';
 import { FOREVER } from '../../core/types.ts';
-import type { Prop, RunSpec, Spot, World5 } from '../../core/types.ts';
+import type { Actor, Prop, RunSpec, Spot, World5 } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import { FOES } from '../../data/rules.ts';
+import { incomePerRun, INCOME } from '../../data/formulas.ts';
+import { DIFFICULTY, FOES } from '../../data/rules.ts';
 import { tag } from '../../data/worlds/format.ts';
+import { ROOM } from '../../data/worlds/norms.ts';
 import { within } from '../../data/worlds/place.ts';
-import { sample } from '../../data/worlds/sample/index.ts';
+import { byId } from '../../data/units.ts';
+import { sampleOf } from '../../data/worlds/sample/index.ts';
 import { emptyInput } from '../examples/fight.ts';
 import { starter } from '../loot/index.ts';
+import { resetBoss } from './rooms.ts';
 import { createSim, loadSim, newProfile } from '../sim.ts';
 
 // Пробные куски встают на место настоящих, чтобы вылазка шла по целой карте.
 const real = { ...data.pieces }, swap = (pieces: typeof data.pieces): void => { for (const id of Object.keys(data.pieces)) delete data.pieces[id]; Object.assign(data.pieces, pieces); };
-swap(Object.fromEntries((['forest', 'mines'] as World5[]).flatMap((world) => sample.map((p) => [`${world}.${p.id}`, { ...p, id: `${world}.${p.id}`, world }]))));
+swap(byId((['forest', 'swamp', 'mines'] as World5[]).flatMap(sampleOf)));
 after(() => swap(real));
 
 const log: GameEvent[] = [];
 const listeners = [(e: GameEvent): void => { log.push({ ...e }); }];
-function level(seed = 1, o: Partial<RunSpec> = {}, extra: Module['content'][] = []): Sim {
+function level(seed = 1, o: Partial<RunSpec> = {}, extra: Module['content'][] = [], profile = starter(newProfile())): Sim {
   log.length = 0;
-  return createSim({ kind: 'campaign', level: '1-1', difficulty: 'dusk', power: 1, seed, conditions: [], ...o }, starter(newProfile()), { listeners, extra });
+  return createSim({ kind: 'campaign', level: '1-1', difficulty: 'dusk', power: 1, seed, conditions: [], ...o }, profile, { listeners, extra });
 }
 const seen = <T extends GameEvent['type']>(type: T): Extract<GameEvent, { type: T }>[] => log.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);
 /** Шаги, в которых герой не умирает. use — держать E. */
@@ -81,16 +86,119 @@ test('живых не больше предела: лишние ждут оче�
   assert.equal(s.w.mod.level.rooms[room].queue.length, 0);
 });
 
-test('дверь-ловушка закрывается за героем и открывается после боя', () => {
-  let s = level();
-  for (let seed = 1; !spots(s, 'gate').some((p) => s.map.pieces[tag(p.tags, 'room', 0)].role !== 'arena'); seed++) s = level(seed);
-  const room = tag(spots(s, 'gate').find((p) => s.map.pieces[tag(p.tags, 'room', 0)].role !== 'arena')!.tags, 'room', 0);
-  const gates = (): number => s.w.walls.filter((w) => w.def === 'gate' && !w.dead).length;
+/** Уровень и боевой кусок с ловушкой. */
+function trapped(): { s: Sim; room: number } {
+  for (let seed = 1; ; seed++) {
+    const s = level(seed), gate = spots(s, 'gate').find((p) => s.map.pieces[tag(p.tags, 'room', 0)].role !== 'arena');
+    if (gate) return { s, room: tag(gate.tags, 'room', 0) };
+  }
+}
+const gates = (s: Sim): number => s.w.walls.filter((w) => w.def === 'gate' && !w.dead).length;
+/** Поставить героя у входа куска на deep метров внутрь. */
+function atDoor(s: Sim, room: number, deep: number): void {
+  const door = spots(s, 'exit', room).find((p) => p.tags.includes('in'))!;
+  s.place(s.hero.actor(), door.x - cos(door.face) * deep, door.z - sin(door.face) * deep);
+}
+
+test('дверь-ловушка закрывается, когда герой прошёл вглубь, и открывается после боя', () => {
+  const { s, room } = trapped();
+  atDoor(s, room, 2.5);
+  go(s, 0.1);
+  assert.equal(s.w.mod.level.rooms[room].state, 'fight');
+  assert.equal(gates(s), 0, 'герой ещё в дверях');
+  atDoor(s, room, 4.2);
+  go(s, 0.05);
+  assert.equal(gates(s), spots(s, 'gate', room).length);
+  while (s.w.mod.level.rooms[room].state === 'fight') { kill(s); go(s, 1.4); }
+  assert.equal(gates(s), 0);
+});
+
+test('ворота возвращают внутрь врагов, оставшихся снаружи', () => {
+  const { s, room } = trapped(), me = s.hero.actor();
+  atDoor(s, room, 2.5);
+  go(s, 0.1);
+  const lost = s.w.actors.find((a) => a.ai.group === 10 + room)!, home = spots(s, 'rest')[0], at = s.nav.nearest(home.x, home.z, lost.r);
+  s.place(lost, at.x, at.z);
+  assert.ok(!within(s.map.pieces[room], lost.x, lost.z));
+  atDoor(s, room, 4.2);
+  s.step(emptyInput());
+  assert.ok(gates(s) > 0 && me.hp > 0);
+  assert.ok(s.w.actors.filter((a) => a.ai.group === 10 + room).every((a) => within(s.map.pieces[room], a.x, a.z)));
+});
+
+test('герой погиб: ворота открыты, вернулся внутрь: закрыты снова', () => {
+  const { s, room } = trapped();
   enter(s, room);
   go(s, 0.2);
-  assert.equal(gates(), spots(s, 'gate', room).length);
-  while (s.w.mod.level.rooms[room].state === 'fight') { kill(s); go(s, 1.4); }
-  assert.equal(gates(), 0);
+  assert.ok(gates(s) > 0);
+  s.hero.actor().hp = 0;
+  s.step(emptyInput());
+  assert.equal(gates(s), 0);
+  for (let n = 0; n < 60 * 6 && s.hero.actor().hp <= 0; n++) s.step(emptyInput());
+  go(s, 0.1);
+  assert.equal(gates(s), 0);
+  enter(s, room);
+  go(s, 0.1);
+  assert.ok(gates(s) > 0);
+});
+
+test('продолжение посреди боя за воротами: путь внутрь открыт, ворота закрываются снова, бой доходит до конца', () => {
+  const { s, room } = trapped();
+  enter(s, room);
+  go(s, 0.5);
+  assert.ok(gates(s) > 0);
+  const again = loadSim(s.save(), { resume: true, listeners }), me = again.hero.actor(), left = alive(again, room);
+  assert.ok(!within(again.map.pieces[room], me.x, me.z));
+  go(again, 1);
+  assert.equal(gates(again), 0);
+  assert.equal(again.w.mod.level.rooms[room].state, 'fight');
+  assert.equal(alive(again, room), left);
+  enter(again, room);
+  go(again, 0.1);
+  assert.equal(gates(again), spots(again, 'gate', room).length);
+  for (let n = 0; n < 6 && again.w.mod.level.rooms[room].state === 'fight'; n++) { kill(again); go(again, 1.4); }
+  assert.equal(again.w.mod.level.rooms[room].state, 'clear');
+  assert.equal(gates(again), 0);
+});
+
+test('враги не появляются вплотную к герою ни в первом бою, ни дальше, даже в куске 24 × 24', () => {
+  for (const wave of [1, 2]) for (let seed = 1; seed <= 6; seed++) {
+    const s = level(seed), room = roomOf(s, 'fight'), me = s.hero.actor();
+    if (wave === 2) { enter(s, room); go(s, 0.2); kill(s); go(s, ROOM.pause - 0.3); }
+    // Герой стоит прямо на месте врага этого боя.
+    const place = spots(s, 'foe', room).find((p) => p.tags.includes(`wave=${wave}`))!;
+    move(s, place.x, place.z);
+    const old = new Set(s.w.actors.map((a) => a.id));
+    let fresh: Actor[] = [];
+    for (let n = 0; n < 60 && !fresh.length; n++) { me.hp = me.maxHp; s.step(emptyInput()); fresh = s.w.actors.filter((a) => a.team === 'foe' && a.ai.group === 10 + room && !old.has(a.id)); }
+    assert.ok(fresh.length >= 6, `зерно ${seed}, бой ${wave}`);
+    for (const a of fresh) assert.ok(hypot(a.x - me.x, a.z - me.z) > ROOM.away - 1, `зерно ${seed}, бой ${wave}: ${hypot(a.x - me.x, a.z - me.z)}`);
+  }
+  // Свободного места дальше шести метров нет: бой всё равно начинается.
+  const s = level(), room = roomOf(s, 'fight'), me = s.hero.actor();
+  enter(s, room);
+  for (const p of s.map.spots) if (p.kind === 'foe' && p.tags.includes(`room=${room}`)) { p.x = me.x + 1; p.z = me.z; }
+  go(s, 0.1);
+  assert.ok(alive(s, room) >= 6);
+  assert.equal(s.w.mod.level.rooms[room].state, 'fight');
+});
+
+test('следующий бой выходит после паузы и только когда герой рядом', () => {
+  const s = level(), room = roomOf(s, 'fight'), r = (): number => s.w.mod.level.rooms[room].wave;
+  enter(s, room);
+  go(s, 0.2);
+  kill(s);
+  go(s, ROOM.pause - 0.2);
+  assert.deepEqual([r(), alive(s, room)], [1, 0]);
+  const far = spots(s, 'boss')[0];
+  move(s, far.x, far.z);
+  go(s, 2);
+  assert.equal(r(), 1);
+  assert.equal(alive(s, room), 0);
+  enter(s, room);
+  go(s, 0.1);
+  assert.equal(r(), 2);
+  assert.ok(alive(s, room) >= 6);
 });
 
 test('карта помнит открытые куски', () => {
@@ -119,6 +227,62 @@ test('сундук открывается один раз и отдаёт уго
   s.step(i);
   assert.equal(me.hp, me.maxHp);
   assert.equal(propAt(s, rest).state, 'used');
+});
+
+test('сундуки и секреты вместе отдают свою долю дохода вылазки', () => {
+  const s = level(3), all = [...spots(s, 'chest'), ...spots(s, 'secret'), ...spots(s, 'rescue')], due = incomePerRun(s.w.run.power) * INCOME.chests;
+  for (const p of all.filter((it) => it.kind !== 'rescue')) {
+    const it = propAt(s, p), before = sum(s);
+    s.reg.props[it.def].use!(s, it, s.hero.actor());
+    assert.ok(Math.abs(sum(s) - before - due / all.length) <= 1, `${p.id}: ${sum(s) - before} из ${due}`);
+  }
+});
+const sum = (s: Sim): number => s.w.drops.filter((d) => d.kind === 'embers').reduce((n, d) => n + d.amount, 0);
+
+test('спасённый житель: пока не спасён, его телега, потом на её месте сундук', () => {
+  const at = (beacons: number): string => { const p = starter(newProfile()); p.beacons.dusk = beacons; const s = level(1, {}, [], p); return propAt(s, spots(s, 'rescue')[0]).def; };
+  assert.ok(data.levels['1-1'].rescue);
+  assert.equal(at(0), 'rescue');
+  assert.equal(at(1), 'chest');
+});
+
+test('прочитанной записки на карте больше нет', () => {
+  const s = level(), [read, other] = spots(s, 'note'), p = starter(newProfile());
+  p.notes.push(`1-1.${read.id.split('-')[1]}`);
+  const next = level(1, {}, [], p);
+  assert.ok(propAt(s, read) && propAt(s, other));
+  assert.ok(!propAt(next, read) && propAt(next, other));
+});
+
+test('кусты из расстановки прячут, постройка стоит стеной', () => {
+  const s = level(1, { level: '1-3' }), bush = spots(s, 'zone')[0], zone = s.w.zones.find((z) => z.x === bush.x && z.z === bush.z)!;
+  assert.ok(bush.tags.includes('cover'));
+  assert.deepEqual([zone.def, zone.cover, zone.light, zone.shape.r], ['bush', true, false, 2]);
+  let hut: Sim | null = null;
+  for (let seed = 1; !hut; seed++) { const it = level(seed); if (spots(it, 'block').length) hut = it; }
+  const b = spots(hut, 'block')[0], wall = hut.w.walls.find((w) => w.def === 'sample.hut')!;
+  assert.ok(hypot((wall.x + wall.x2) / 2 - b.x, (wall.z + wall.z2) / 2 - b.z) < 0.01);
+  assert.equal(wall.r, 1.5);
+});
+
+test('у элитных столько свойств, сколько велит сложность', () => {
+  for (const difficulty of ['dusk', 'night', 'dark'] as const) {
+    const s = level(2, { difficulty }), [least, most] = DIFFICULTY[difficulty].traits;
+    const fights = new Set(spots(s, 'foe').filter((p) => p.tags.includes('elite')).map((p) => tag(p.tags, 'room', 0) * 10 + tag(p.tags, 'wave', 1)));
+    for (const key of [...fights].sort((a, b) => a - b)) {
+      kill(s);
+      const room = Math.floor(key / 10), last = key % 10;
+      enter(s, room);
+      go(s, 0.1);
+      while (s.w.mod.level.rooms[room].wave < last) { kill(s); go(s, 1.4); }
+      const elites = s.w.actors.filter((a) => a.rank === 'elite' && !a.dead && a.ai.group === 10 + room);
+      assert.ok(elites.length > 0);
+      for (const a of elites) {
+        const traits = a.perks.filter((k) => k.id.startsWith('elite.') && data.elites[k.id.slice('elite.'.length)]).length;
+        assert.ok(traits >= least && traits <= most, `${difficulty}: ${traits}`);
+      }
+    }
+  }
 });
 
 test('секрет: треснувшая стена падает от трёх ударов или одного тяжёлого', () => {
@@ -284,6 +448,19 @@ test('продолжение вылазки: бой стража сначала,
   go(again, 0.5);
   assert.equal(again.w.mod.level.rooms[room].state, 'fight');
   assert.equal(again.w.actors.filter((a) => a.rank === 'guard' && !a.dead).length, 1);
+});
+
+test('сброс боя возвращает воду, какой она была до него, и путь считается заново', () => {
+  const s = level(), room = roomOf(s, 'arena');
+  s.w.env.water = s.w.env.waterTarget = 0.4;
+  enter(s, room);
+  go(s, 0.3);
+  s.level.water(2, 0.1);
+  go(s, 0.3);
+  const nav = s.w.navVersion;
+  resetBoss(s);
+  assert.deepEqual([s.w.env.water, s.w.env.waterTarget], [0.4, 0.4]);
+  assert.ok(s.w.navVersion > nav);
 });
 
 test('запись в кадр гибели стража: после загрузки он не встаёт снова', () => {

@@ -54,7 +54,7 @@ function release(s: Sim, room: number, r: RoomState): void {
   const me = s.hero.actor(), far = (p: Spot): boolean => hypot(p.x - me.x, p.z - me.z) >= ROOM.away;
   while (r.queue.length && s.ai.alive() < FOES.alive) {
     const p = spotOf(s.map, r.queue.shift()!), all = planOf(s.map)[room].waves.flat().map((id) => spotOf(s.map, id));
-    const at = r.wave <= 1 || far(p) ? p : (all.filter(far)[s.w.nextId % Math.max(1, all.filter(far).length)] ?? p);
+    const at = far(p) ? p : (all.filter(far)[s.w.nextId % Math.max(1, all.filter(far).length)] ?? p);
     const free = at === p ? p : s.nav.nearest(at.x, at.z, data.foes[p.tags[1]]?.r ?? 0.5);
     const [least, most] = DIFFICULTY[s.w.run.difficulty].traits;
     const a = s.ai.spawn(p.tags[1], free.x, free.z, { group: groupOf(room), face: p.face, elite: p.tags.includes('elite') ? s.elite.roll(int(s.w.rng.level, least, most), 'elite') : undefined });
@@ -74,10 +74,10 @@ function startBoss(s: Sim, room: number, r: RoomState, p: Spot): void {
   }
 }
 
-/** Ворота закрыты, пока внутри идёт бой и герой жив и глубоко в куске. */
+/** Ворота закрываются, когда герой глубоко в куске, и стоят, пока внутри бой и живой герой. Героя унесло на привал — открыты. */
 function gates(s: Sim, room: number, r: RoomState, plan: RoomPlan, x: number, z: number): void {
   if (!plan.gates.length) return;
-  const alive = s.hero.actor().hp > 0, shut = r.gates.length > 0, want = r.state === 'fight' && alive;
+  const alive = s.hero.actor().hp > 0, shut = r.gates.length > 0, want = r.state === 'fight' && alive && within(s.map.pieces[room], x, z);
   if (shut && !want) { for (const id of r.gates) s.level.dropWall(id); r.gates = []; }
   if (shut || !want || !within(s.map.pieces[room], x, z, ROOM.gate)) return;
   r.gates = plan.gates.map((g) => s.level.wall({ def: 'gate', ...bar(g, 0.4) }).id);

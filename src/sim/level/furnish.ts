@@ -7,7 +7,7 @@ import { incomePerRun, INCOME } from '../../data/formulas.ts';
 import { ABYSS } from '../../data/rules.ts';
 import { tag } from '../../data/worlds/format.ts';
 import { BUILD, SECRET } from '../../data/worlds/norms.ts';
-import { bar, DOOR } from '../../data/worlds/survey.ts';
+import { bar, blockOf, DOOR } from '../../data/worlds/survey.ts';
 
 /** Предметы, зоны, платформы и двери по местам карты, и поведение общих предметов уровня. */
 
@@ -60,7 +60,7 @@ const PLACE: Record<string, (s: Sim, p: Spot) => void> = {
     const list = s.map.spots.filter((q) => q.kind === 'path' && roomOf(q) === room && q.tags.includes(path)).sort((a, b) => tag(a.tags, 'n', 0) - tag(b.tags, 'n', 0));
     s.level.platform({ def, face: p.face, hw: tag(p.tags, 'w', 4) / 2, hd: tag(p.tags, 'd', 4) / 2, speed: tag(p.tags, 'speed', 2), path: [{ x: p.x, z: p.z }, ...list.map(({ x, z }) => ({ x, z }))] });
   },
-  block: (s, p) => { s.level.wall({ def: nameOf(p), ...bar(p, tag(p.tags, 'd', 2) / 2) }); },
+  block: (s, p) => { s.level.wall({ def: nameOf(p), ...blockOf(p) }); },
 };
 
 export function furnish(s: Sim): void {

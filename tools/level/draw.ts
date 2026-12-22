@@ -1,6 +1,7 @@
 import type { GameMap, Ground, Spot, Wall } from '../../src/core/types.ts';
 import type { PieceDef } from '../../src/data/types.ts';
 import { edges, groundOnMap, wallOnMap } from '../../src/data/worlds/place.ts';
+import { blockOf } from '../../src/data/worlds/survey.ts';
 
 /** Карта и кусок в SVG: только для просмотра глазами. */
 const GROUND: Record<string, string> = { deep: '#1d4f86', shallow: '#5b93b8', pit: '#120f1c', lava: '#d8481c', ice: '#a9d6e6', rail: '#7a5a3a', floor: '#3b4a3c' };
@@ -26,7 +27,7 @@ function spot(s: Pick<Spot, 'kind' | 'x' | 'z'> & { tags?: string[] }): string {
   if (s.kind === 'lamp') return `<circle cx="${n(s.x)}" cy="${n(s.z)}" r="${n(2.6)}" fill="#ffcf5a" opacity="0.18"/><circle cx="${n(s.x)}" cy="${n(s.z)}" r="2.4" fill="#ffe28a"/>`;
   if (s.kind === 'gate') return `<circle cx="${n(s.x)}" cy="${n(s.z)}" r="7" fill="none" stroke="#ff5050" stroke-width="2"/>`;
   if (s.kind === 'zone') return `<circle cx="${n(s.x)}" cy="${n(s.z)}" r="${n(Number(tagOf(s, 'r') || 2))}" fill="#5fae5f" opacity="0.4"/>`;
-  if (s.kind === 'block') return `<rect x="${n(s.x) }" y="${n(s.z)}" width="4" height="4" fill="#fff"/>` + text(s.x, s.z, s.tags?.find((t) => t.includes('.')) ?? '', '#fff', 7);
+  if (s.kind === 'block') return wall(blockOf(s)) + text(s.x, s.z, s.tags?.find((t) => t.includes('.')) ?? '', '#fff', 7);
   if (s.kind === 'exit') return '';
   const [color, sign] = MARK[s.kind] ?? ['#ffffff', s.kind];
   return text(s.x, s.z, sign, color, s.kind === 'decor' ? 8 : 13);

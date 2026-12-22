@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hypot } from '../../core/math.ts';
+import { hashText } from '../../core/rng.ts';
 import type { GameMap, RunSpec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { HERO } from '../../data/rules.ts';
-import { sample } from '../../data/worlds/sample/index.ts';
+import { byId } from '../../data/units.ts';
+import { sampleOf } from '../../data/worlds/sample/index.ts';
 import type { Bank } from './build.ts';
-import { build, floorWorld, pools } from './build.ts';
+import { build, floorWorld, GENERATOR, pools } from './build.ts';
 import { inspect } from './inspect.ts';
 
 /** Пробные куски под видом всех миров. */
 const WORLDS = ['forest', 'swamp', 'mines', 'pass', 'city'] as const;
-const bank: Bank = { ...data, pieces: Object.fromEntries(WORLDS.flatMap((world) => sample.map((p) => [`${world}.${p.id}`, { ...p, id: `${world}.${p.id}`, world }]))) };
+const bank: Bank = { ...data, pieces: byId(WORLDS.flatMap(sampleOf)) };
 const run = (level: string, seed: number, o: Partial<RunSpec> = {}): RunSpec => ({ kind: level.startsWith('floor') ? 'abyss' : 'campaign', level, difficulty: 'dusk', power: 1, seed, conditions: [], ...o });
 const count = (m: GameMap, kind: string, mark = ''): number => m.spots.filter((s) => s.kind === kind && (!mark || s.tags.includes(mark))).length;
 const roles = (m: GameMap): string[] => m.pieces.map((p) => p.role);
@@ -28,6 +30,9 @@ test('проверка замечает испорченную карту', () =
   assert.match(spoil((m) => { const b = boss(m); m.walls.push({ x: b.x, z: b.z, x2: b.x, z2: b.z, r: 5, low: false }); }), /boss-1: тяжёлый враг не дойдёт/);
   assert.match(spoil((m) => { m.spots = m.spots.filter((s) => s.kind !== 'lamp'); }), /не видно фонаря/);
   assert.match(spoil((m) => { m.spots = m.spots.filter((s) => s.kind !== 'chest'); }), /сундуков: 1, а нужно 5–7/);
+  // Дом 12 × 9 м на месте стража.
+  assert.match(spoil((m) => { const b = boss(m); m.spots.push({ ...b, id: 'block-9', kind: 'block', tags: ['room=0', 'house', 'w=12', 'd=9'] }); }), /boss-1: тяжёлый враг не дойдёт/);
+  assert.match(spoil((m) => { const foe = m.spots.find((s) => s.kind === 'foe' && s.tags.includes('wave=1'))!, door = m.spots.find((s) => s.kind === 'exit' && s.tags[0] === foe.tags[0] && s.tags.includes('in'))!; foe.x = door.x; foe.z = door.z; }), /из первого боя у самой двери/);
   assert.match(spoil((m) => { m.pieces[1].x = m.pieces[0].x; m.pieces[1].z = m.pieces[0].z; }), /перекрываются/);
 });
 
@@ -47,6 +52,16 @@ test('каркас: вход, бои, привал, развилка с двум
     assert.ok(m.spots.some((s) => s.kind === 'chest' && s.tags.includes(`room=${fork + 1}`) && s.tags.includes('item')));
     assert.ok(m.spots.find((s) => s.kind === 'boss')!.tags.includes(data.levels['1-2'].guard));
   }
+});
+
+test('спокойная дорога длиннее опасной хотя бы на 8 м, первый бой не у входа', () => {
+  for (let seed = 1; seed <= 60; seed++) for (const level of ['1-1', '3-2']) { const spec = run(level, seed); assert.deepEqual(inspect(build(spec, bank), spec), [], `${level} зерно ${seed}`); }
+});
+
+test('та же версия генератора даёт те же карты', () => {
+  const prints = [['1-1', 1], ['1-2', 2], ['2-1', 3], ['3-3', 62], ['4-2', 5], ['5-3', 6], ['floor-7', 7], ['floor-20', 8]].map(([level, seed]) => hashText(JSON.stringify(build(run(level as string, seed as number), bank))));
+  // Отпечатки разошлись: карты в сохранениях больше не те. Подними GENERATOR и впиши новые.
+  assert.deepEqual([GENERATOR, ...prints], [3, 1513960781, 2631620611, 103455131, 3448490509, 2185515354, 3761327959, 4183200449, 351150570]);
 });
 
 test('соседние уровни делят не больше половины боевых кусков, место и арена свои', () => {

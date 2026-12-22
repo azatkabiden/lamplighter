@@ -10,7 +10,7 @@ import { campaignRoles, frame } from './frame.ts';
 import type { Pools } from './frame.ts';
 
 /** Растёт, когда то же зерно даёт другую карту. */
-export const GENERATOR = 2;
+export const GENERATOR = 3;
 const WORLDS: World5[] = ['forest', 'swamp', 'mines', 'pass', 'city'];
 
 /** Откуда генератор берёт содержимое. */
@@ -44,18 +44,24 @@ function changes(bank: Bank, conditions: string[]): { small: number; elites: num
 
 const about = (rng: ReturnType<typeof makeRng>, v: number): number => Math.floor(v * (0.94 + int(rng, 0, 12) / 100) + 0.5);
 
+/** Каркас, на котором награды не помещаются, отбрасывается целиком. */
+function assemble(make: () => GameMap | null): GameMap {
+  for (let n = 0; n < 20; n++) { const map = make(); if (map) return map; }
+  throw new Error('Не хватает мест под награды: проверь, что в расстановках кусков есть chest, note и secret');
+}
+
 function campaign(spec: RunSpec, bank: Bank): GameMap {
   const rng = makeRng(spec.seed, 'map'), def = bank.levels[spec.level], rules = DIFFICULTY[spec.difficulty], more = changes(bank, spec.conditions);
-  const { roles, calm } = campaignRoles(rng), nodes = frame(rng, pools(bank, spec.level), roles, calm);
+  const { roles, calm } = campaignRoles(rng), pool = pools(bank, spec.level);
   const elites = int(rng, ...rules.elites) * more.elites, mean = (LOOT.perRun[0] + LOOT.perRun[1]) / 2;
-  return fill(rng, nodes, foesOf(bank, def.world), {
+  return assemble(() => fill(rng, frame(rng, pool, roles, calm), foesOf(bank, def.world), {
     version: GENERATOR, world: def.world,
     budget: { small: about(rng, LEVEL.foes.small * more.small), normal: about(rng, LEVEL.foes.normal), heavy: LEVEL.foes.heavy, elites, rare: more.rare, easyStart: true },
     chests: [LEVEL.chests[0], LEVEL.chests[1]], secrets: [LEVEL.secrets[0], LEVEL.secrets[1]],
     // Элитные и страж дают по вещи.
     items: Math.max(1, Math.floor(mean - elites - 1 + 0.5)),
     notes: BUILD.notes, traps: BUILD.traps, extraRest: chance(rng, 0.5), boss: def.boss || def.guard, end: '',
-  });
+  }));
 }
 
 /** Мир этажа: по кругу, а на этаже с боссом его родной. */
@@ -70,14 +76,14 @@ function abyss(spec: RunSpec, bank: Bank, floor: number): GameMap {
   // На три боевых куска с двумя боями по шесть врагов нужно не меньше 36.
   const fights = small + (LEVEL.foes.normal + LEVEL.foes.heavy) * part + elites > 38 && chance(rng, 0.5) ? 3 : 2;
   const roles = ['entry', ...Array<string>(fights - 1).fill('fight'), 'elite', ...(boss >= 0 ? ['arena'] : chance(rng, 0.4) ? ['rest'] : [])];
-  const list = role(all, 'arena'), nodes = frame(rng, { passage: role(all, 'passage'), fork: [], fight: role(all, 'fight'), special: [], arena: list.slice(-1) }, roles, 0);
+  const list = role(all, 'arena'), pool = { passage: role(all, 'passage'), fork: [], fight: role(all, 'fight'), special: [], arena: list.slice(-1) };
   const guard = Object.values(bank.bosses).find((b) => b.world === world);
-  const map = fill(rng, nodes, foesOf(bank, world), {
+  const map = assemble(() => fill(rng, frame(rng, pool, roles, 0), foesOf(bank, world), {
     version: GENERATOR, world,
     budget: { small: about(rng, small), normal: about(rng, LEVEL.foes.normal * part), heavy: LEVEL.foes.heavy * part, elites, rare: more.rare, easyStart: false },
     chests: BUILD.floorChests, secrets: [0, 1], items: Math.max(0, Math.floor(BUILD.floorItems - elites + 0.5)), notes: 0, traps: BUILD.traps, extraRest: false,
     boss: boss >= 0 ? (guard?.id ?? '') : '', end: 'descent',
-  });
+  }));
   // Привал после каждого третьего этажа: здесь же «забрать» или «рискнуть».
   if (floor % ABYSS.restEvery === 0) map.spots.find((s) => s.kind === 'descent')?.tags.push('camp');
   return map;

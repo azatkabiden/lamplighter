@@ -129,11 +129,13 @@ export function conclude(s: Sim, ended: { run: Run; over: 'win' | 'left'; drops:
   // Закрыли на экране итогов: всё засчитано ещё там.
   if (!closed) {
     run = { ...run, ...collect(s, ended.drops.splice(0), run) };
+    // После раздачи: легендарная с земли обрывает счёт до обещанной.
+    if (how === 'win') s.loot.complete(run);
     if (run.kind === 'abyss') { s.meta.count('runs', 1); s.abyss.ended?.(run, how); }
     if (run.kind === 'trial') s.trials.ended?.(run, how);
     if (home) profile.parts.campaign = { closed: how };
   }
-  if (home) mod.campaign.summary = summary(run, closed || how, ended.seconds, profile.level, profile.level);
+  if (home) mod.campaign.summary ??= summary(run, closed || how, ended.seconds, profile.level, profile.level);
 }
 
 /** Поднять лежавшее. Не через s.loot.drop: прибавка к уголькам в amount уже есть. */

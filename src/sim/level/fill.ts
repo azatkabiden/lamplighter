@@ -7,7 +7,7 @@ import { BUILD } from '../../data/worlds/norms.ts';
 import { edges, faceOnMap, groundOnMap, toMap, wallOnMap } from '../../data/worlds/place.ts';
 import { flood, indexOf, pointOf, snapAll, visible, ways } from '../../data/worlds/raster.ts';
 import type { Raster } from '../../data/worlds/raster.ts';
-import { bar, deadEnds, DOOR, pieceRaster, REWARD_NEAR, REWARDS, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
+import { bar, BODY, deadEnds, DOOR, pieceRaster, REWARD_NEAR, REWARDS, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
 import { placed, shuffle } from './frame.ts';
 import type { Node } from './frame.ts';
 import { plan } from './foes.ts';
@@ -134,7 +134,12 @@ const lamps = memo((n, taken): Vec[] => {
   r.clear.forEach((c, k) => { if (c >= 0.5) (c < 1.1 ? posts : open).push(pointOf(r, k)); });
   for (const { left, cells } of legs) {
     const way = cells.filter((k) => left[k] >= 20).map((k) => ({ at: pointOf(r, k), left: left[k] })).sort((a, b) => b.left - a.left);
-    const ahead = (p: Vec): number => snapAll(r, p.x, p.z, WIDE, 4, left).reduce((m, k) => Math.max(m < 1e9 ? m : 0, left[k]), 1e9);
+    const known = new Map<Vec, number>();
+    const ahead = (p: Vec): number => {
+      let to = known.get(p);
+      if (to === undefined) known.set(p, to = snapAll(r, p.x, p.z, WIDE, 4, left).reduce((m, k) => Math.max(m < 1e9 ? m : 0, left[k]), 1e9));
+      return to;
+    };
     const covers = (p: Vec, to: number, w: { at: Vec; left: number }): boolean => to < w.left - 12 && hypot(p.x - w.at.x, p.z - w.at.z) < 17 && visible(r, w.at, p, 0.36);
     // Сначала по редким клеткам, потом добираются пропущенные.
     for (const step of [Math.floor(1 + way.length / 100), 1]) {
@@ -202,8 +207,9 @@ export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: F
     if (secret) copy(room, secret.spot);
     for (const c of chests) if (c.node === room) copy(room, c.spot, [items.has(c) ? 'item' : 'embers'], c.kind);
     for (const c of notes) if (c.node === room) copy(room, c.spot);
-    for (const l of lamps(n, chests.filter((c) => c.node === room).map((c) => c.spot))) add('lamp', room, l.x, l.z, 0, ['lit', `light=${BUILD.lampLight}`]);
-    stand(rng, n, alive.filter((w) => w.room === room), foes, (x, z, tags) => add('foe', room, x, z, 0, tags));
+    const solids = chests.filter((c) => c.node === room).map((c) => c.spot);
+    for (const l of lamps(n, solids)) add('lamp', room, l.x, l.z, 0, ['lit', `light=${BUILD.lampLight}`]);
+    stand(rng, n, solids, alive.filter((w) => w.room === room), foes, (x, z, tags) => add('foe', room, x, z, 0, tags));
     if (o.end && room === nodes.length - 1) {
       const [e] = n.role === 'arena' ? list.filter((it) => it.kind === 'beacon') : goals(n);
       add(o.end, room, e.x, e.z, 0);
@@ -219,10 +225,10 @@ export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: F
 
 type Wave = ReturnType<typeof plan>[number];
 /** Поставить бои куска: каждый двумя-четырьмя кучками, стрелки на местах far, первый бой не у двери. */
-function stand(rng: RngState, n: Node, waves: Wave[], foes: readonly FoeDef[], put: (x: number, z: number, tags: string[]) => void): void {
+function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: readonly FoeDef[], put: (x: number, z: number, tags: string[]) => void): void {
   if (!waves.length) return;
-  const s = survey(n.pose.piece, n.layout), door = s.mouths[doorsIn(n)[0]], places = spotsOf(n).filter((p) => p.kind === 'foe');
-  const hero = s.body(doorsIn(n)[0]);
+  const { r } = view(n, solids), door = survey(n.pose.piece, n.layout).mouths[doorsIn(n)[0]], places = spotsOf(n).filter((p) => p.kind === 'foe');
+  const hero = flood(r, BODY, snapAll(r, door.x, door.z, BODY, 1.5));
   for (const w of waves) {
     const taken: Vec[] = [];
     const fit = places.filter((p) => w.wave > 1 || hypot(p.x - door.x, p.z - door.z) >= BUILD.foeFromDoor);
@@ -237,9 +243,9 @@ function stand(rng: RngState, n: Node, waves: Wave[], foes: readonly FoeDef[], p
       const skip = int(rng, 0, 2);
       for (const [n0, [u, v]] of NEAR.entries()) {
         if (n0 && n0 <= skip * 3) continue;
-        const k = indexOf(s.shut, base.x + u, base.z + v), { x, z } = pointOf(s.shut, k);
+        const k = indexOf(r, base.x + u, base.z + v), { x, z } = pointOf(r, k);
         if (x < 0.8 || z < 0.8 || x > n.pose.piece.w - 0.8 || z > n.pose.piece.d - 0.8) continue;
-        if (s.shut.clear[k] < room || hero[k] < 0 || taken.some((t) => hypot(t.x - x, t.z - z) < room + 0.6)) continue;
+        if (r.clear[k] < room || hero[k] < 0 || taken.some((t) => hypot(t.x - x, t.z - z) < room + 0.6)) continue;
         at = { x, z };
         break;
       }

@@ -193,7 +193,7 @@ test('Дальнозоркость считает путь снаряда, а н
       s.place(s.hero.actor(), step, 0);
       return dealt(run(s, 55), a.id);
     };
-    assert.ok(near(damage(3) / damage(0), far ? 1.3 : 1), `${def}, цель в ${x} м: ${damage(3) / damage(0)}`);
+    assert.ok(near(damage(3) / damage(0), far ? 1 + table('farsight', 'damage')[2] : 1), `${def}, цель в ${x} м: ${damage(3) / damage(0)}`);
   }
 });
 
@@ -242,8 +242,8 @@ const shoot = (s: Sim, o: Parameters<Sim['ranged']['fire']>[0] | object = {}) =>
   const me = s.hero.actor();
   return s.ranged.fire({ def: 'try', owner: me.id, team: me.team, x: me.x, z: me.z, face: 0, speed: 24, maxDist: 16, blow: arrow(), ...o });
 };
-/** Бомба в точку (6, 0). */
-const lob = (s: Sim) => shoot(s, { total: 0.5, tx: 6, tz: 0, r: 2.5, data: { area: 2.5 }, blow: arrow({ area: true }) });
+/** Бомба в точку (x, 0). */
+const lob = (s: Sim, x = 6) => shoot(s, { total: 0.5, tx: x, tz: 0, r: 2.5, data: { area: 2.5 }, blow: arrow({ area: true }) });
 
 test('Рикошет: доля выстрелов, отскок бьёт соседа на 60%, без соседа не отскакивает', () => {
   each('ricochet', 'bow', (s, n) => {

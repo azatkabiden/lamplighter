@@ -273,6 +273,8 @@ export interface Shot {
   mul: number;
   /** Рост и сумма прибавок хозяина в миг пуска, идут в HitFrom. grown 0 — не запечено. */
   grown: number; add: number;
+  /** World.chain в миг рождения, ставит sim. */
+  chain?: number;
   swing: Id;
   hits: Id[];
   dead: boolean;
@@ -304,6 +306,8 @@ export interface Zone {
   blow: Blow | null;
   /** Множитель урона зоны. */
   mul: number;
+  /** Рост и прибавки героя в миг создания, как у снаряда. 0 — не запечено. chain: World.chain в тот же миг. Ставит sim. */
+  grown?: number; add?: number; chain?: number;
   /** Множитель времени: зона замаха идёт вместе с замахом (ai ставит tempo × speed). Сдвигает from, hitAt, until, nextTick. */
   tempo: number;
   /** Ветер: постоянная сила. Вдох: pull к центру (минус отталкивает), м/с. */
@@ -380,6 +384,8 @@ export interface Timer {
   x: number; z: number;
   data: Record<string, number>;
   dead: boolean;
+  /** World.chain в миг, когда завели. */
+  chain: number;
 }
 
 // ───────────── Карта (строится по зерну, в сохранение не входит)
@@ -528,6 +534,8 @@ export interface World {
   /** Секунды: tick / 60. Все until, at, since считаются в них. */
   time: number;
   nextId: Id;
+  /** Чьи крючки идут сейчас: 0 ничьи, 1 первичного удара, 2 вторичного, 3 тика состояния. Ведёт combat, между шагами 0. */
+  chain: number;
   rng: Record<Stream, RngState>;
   run: Run;
   env: Env;

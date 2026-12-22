@@ -1,7 +1,9 @@
 import type { Sim } from '../../core/api.ts';
 import type { Actor, Id } from '../../core/types.ts';
 
-const left = (s: Sim, id: Id): boolean => s.w.zones.some((z) => !z.dead && z.owner === id);
+/** Зона, снаряд (из него может выйти лужа) или таймер погибшего ещё сработают. */
+const left = (s: Sim, id: Id): boolean =>
+  s.w.zones.some((z) => !z.dead && z.owner === id) || s.w.shots.some((o) => !o.dead && o.owner === id) || s.w.timers.some((t) => !t.dead && t.owner === id);
 
 /** Хозяин погиб, а его лужа горит: запомнить его силу и черты (снаряд своё запёк при пуске). Сам объект скоро станет другим существом. */
 export function haunt(s: Sim, a: Actor): void {

@@ -16,7 +16,7 @@ export function give(s: Sim, item: Item): void {
   (room(p, 'bag') ? p.bag : p.wagon).push(item);
   s.w.run.found.push(item.uid);
   remember({ recent: mine.recent, seen: p.seenItems }, item);
-  if (item.rarity === 'legendary') { mine.legend = true; mine.dry = 0; }
+  if (item.rarity === 'legendary') { mine.legend = s.w.run.kind; mine.dry = 0; }
 }
 /** Покупка: в книгу попадает, находкой не считается. */
 export function store(p: Profile, item: Item): void {

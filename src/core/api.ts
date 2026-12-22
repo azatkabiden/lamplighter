@@ -2,7 +2,7 @@ import type { Command, CommandMap, CommandType, Input } from './commands.ts';
 import type { EventMap, EventType, GameEvent } from './events.ts';
 import type { HealCtx, HookArgs, HookName, PerkBehaviour } from './hooks.ts';
 import type {
-  Action, Actor, Blow, Difficulty, Drop, GameMap, Hit, Id, Item, Layer, Mods, Platform, Profile, Prop, Rank, RunSpec, Shape, Shot, StatusSpec,
+  Action, Actor, Blow, Difficulty, Drop, GameMap, Hit, Id, Item, Layer, Mods, Platform, Profile, Prop, Rank, Run, RunSpec, Shape, Shot, StatusSpec,
   Stream, Team, TempWall, Timer, Vec, World, Zone,
 } from './types.ts';
 
@@ -216,6 +216,8 @@ export interface LootApi {
   embers(amount: number, why: string): boolean;
   xp(amount: number): void;
   find(uid: string): Item | null;
+  /** Вылазка завершена удачно: новый завоз у Галки и счёт до легендарной. Один раз на вылазку, повтор ничего не делает. run может быть прежней: мир уже лагерь. */
+  complete(run: Run): void;
 }
 export interface EnchantsApi { perksOf(item: Item): { id: string; level: number }[]; points(): number; flash(): boolean; drink(): boolean }
 export interface ArtifactsApi { use(slot: 0 | 1 | 2): boolean; own(id: string): void }

@@ -54,7 +54,11 @@ export function serveHost(base = ''): Host {
   };
   const save = (key: string): string => `/api/save/${encodeURIComponent(key)}`;
   return {
-    info: async () => (await ask('GET', '/api/info')).json() as Promise<HostInfo>,
+    async info() {
+      const r = await ask('GET', '/api/info');
+      if (r.status === 404) throw new HostError('badop');
+      return r.json() as Promise<HostInfo>;
+    },
     async load(key, backup = 0) { const r = await ask('GET', `${save(key)}?backup=${backup}`); return r.status === 404 ? null : r.text(); },
     save: async (key, text, last) => void (await ask('PUT', save(key), text, last)),
     remove: async (key) => void (await ask('DELETE', save(key))),
@@ -102,6 +106,21 @@ export async function findHost(): Promise<Host> {
   const handler = (globalThis as { webkit?: { messageHandlers?: { host?: { postMessage: Post } } } }).webkit?.messageHandlers?.host;
   if (handler) return macHost((m) => handler.postMessage(m), window);
   const host = serveHost();
-  try { if ((await host.info()).kind === 'serve') return host; } catch { /* сервер разработки ничего не знает про /api */ }
-  return memoryHost();
+  for (let n = 0; ; n++) {
+    try { return (await host.info()).kind === 'serve' ? host : memoryHost(); } catch (e) {
+      // Только сервер разработки ничего не знает про /api. При сбое память молча потеряла бы всю игру.
+      if ((e as HostError).code === 'badop') return memoryHost();
+      if (n >= WAITS.length) { lost(); throw toHostError(e); }
+      await new Promise((r) => setTimeout(r, WAITS[n]));
+    }
+  }
+}
+
+const WAITS = [200, 500, 1000, 2000];
+function lost(): void {
+  const p = document.createElement('p');
+  p.setAttribute('role', 'alert');
+  p.style.cssText = 'position:fixed;inset:0;margin:0;display:grid;place-content:center;text-align:center;padding:24px;background:#1b1512;color:#f3e3c3;font:20px/1.5 system-ui;z-index:9999';
+  p.textContent = 'Нет связи с сохранениями, поэтому игра не началась. Прогресс на диске цел. Закройте игру и запустите её снова.';
+  document.body.append(p);
 }

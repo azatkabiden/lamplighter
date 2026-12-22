@@ -275,7 +275,7 @@ export function makeWalk(s: Sim, paths: Paths) {
     }
     part(c);
     inside(c, soften);
-    for (let pass = 0; pass < 6 && push(c); pass++) for (let i = 0; i < n; i++) {
+    for (let pass = 0; pass < 10 && push(c); pass++) for (let i = 0; i < n; i++) {
       const a = list[i], dx = c.x[i] - a.x, dz = c.z[i] - a.z;
       if (!dx && !dz) continue;
       shore(a, dx, dz);

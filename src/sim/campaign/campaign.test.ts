@@ -504,9 +504,9 @@ function broken(s: Sim, o: { modules?: Module[] } = {}): Sim {
   const ended = { over, run: { ...run, over, done: win }, drops: w.drops, seconds: w.time } as const;
   conclude(next, ended);
   // Второй зов ничего не прибавляет.
-  const once = JSON.stringify([next.w.profile, next.w.mod.campaign.news]);
-  conclude(next, { ...ended, drops: [] });
-  assert.equal(JSON.stringify([next.w.profile, next.w.mod.campaign.news]), once);
+  const once = JSON.stringify([next.w.profile, next.w.mod.campaign]);
+  conclude(next, ended);
+  assert.equal(JSON.stringify([next.w.profile, next.w.mod.campaign]), once);
   next.step(emptyInput());
   return next;
 }
@@ -559,6 +559,7 @@ test('вылазку не продолжить: лежавшее на земле
   // До первого маяка новое место снова 1-1: добыча прежней попытки в его счёт не идёт.
   const g = start(firstRun(1));
   g.s.loot.drop('embers', 5, 5, { amount: 40 });
+  g.s.loot.drop('item', 5, 5, { item: makeItem(g.s.w.profile, 'melee', 'axe', 2) });
   const again = broken(g.s);
   assert.deepEqual([again.w.run.level, again.w.profile.embers, again.w.run.embers, again.w.run.found], ['1-1', 40, 0, []]);
   // Закрыли на итогах: всё уже роздано.
@@ -609,6 +610,11 @@ test('вылазку не продолжить: Бездна — «забрат�
   assert.deepEqual([s.w.run.kind, s.w.profile.embers, s.w.profile.counters.runs, s.w.mod.campaign.summary!.result], ['camp', 500, 1, 'win']);
   // «Забрать» завершает вылазку: новый завоз и счёт до обещанной легендарной.
   assert.deepEqual([s.w.profile.parts.loot!.shop?.power, s.w.profile.parts.loot!.dry], [68, 1]);
+
+  const rich = start(spec, at(15));
+  rich.s.w.profile.parts.loot!.dry = 6;
+  rich.s.loot.drop('item', 5, 5, { item: rich.s.loot.rollItem(68, 'boss', 'legendary') });
+  assert.equal(broken(rich.s).w.profile.parts.loot!.dry, 0);
 
   // Закрыли уже на итогах гибели: ни второго счёта, ни победы.
   const b = start(spec, at(15));

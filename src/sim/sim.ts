@@ -13,6 +13,7 @@ import { makeGrid } from './grid.ts';
 import { modules as allModules } from './modules.ts';
 
 export const SAVE_VERSION = 1;
+const AFTER_SHOT: ReadonlySet<string> = new Set(['shotMeet', 'shotHit', 'shotEnd', 'shotReturn']);
 export type Listener = (e: GameEvent) => void;
 export interface SimOptions { listeners?: Listener[]; modules?: Module[]; extra?: Module['content'][]; /** Только loadSim: продолжить вылазку. Без него мир восстанавливается точь-в-точь (повтор, сверка). */ resume?: boolean }
 
@@ -32,7 +33,7 @@ function register(parts: (Module['content'] | undefined)[]): Registry {
 
 function blankWorld(spec: RunSpec, profile: Profile): World {
   return {
-    tick: 0, time: 0, nextId: 1,
+    tick: 0, time: 0, nextId: 1, chain: 0,
     rng: Object.fromEntries(STREAMS.map((k) => [k, makeRng(spec.seed, k)])) as Record<Stream, RngState>,
     run: { ...spec, startedAt: 0, tries: 3, rest: '', done: false, over: '', opened: [], kills: 0, secrets: 0, xp: 0, embers: 0, found: [] },
     env: { water: 0, waterTarget: 0, waterSpeed: 0, sight: FOREVER, shootRange: FOREVER, dark: false, warm: 0, warmTarget: 0, weather: '', foeTempo: 1, bossTempo: 1, accel: 0.1 },
@@ -99,6 +100,14 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
     for (let c = queued.shift(); c; c = queued.shift()) { command(c); deliver(); }
   }
 
+  /** Рождённое в крючке удара вторично, а из крючков вторичного нового урона уже не выходит. */
+  function born(o: Shot | Zone): void {
+    o.chain = w.chain;
+    if (!w.chain || !o.blow) return;
+    if (w.chain > 1) o.dead = true;
+    else if (!o.blow.secondary) o.blow = { ...o.blow, secondary: true };
+  }
+
   function runTimers(): void {
     // Таймер, заведённый в этом шаге, ждёт следующего даже с нулевой задержкой: иначе два таймера зациклят шаг.
     const last = started;
@@ -106,13 +115,16 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
       if (t.id >= last) break;
       if (t.dead || t.at > w.time) continue;
       t.dead = true;
-      if (reg.timers[t.def]) {
-        reg.timers[t.def](s, t);
-        continue;
-      }
-      const owner = byId.get(t.owner);
-      const perk = owner?.perks.find((p) => p.id === t.def);
-      if (owner && perk) reg.perks[t.def].timer?.(s, owner, perk, t);
+      w.chain = t.chain;
+      try {
+        if (reg.timers[t.def]) {
+          reg.timers[t.def](s, t);
+          continue;
+        }
+        const owner = byId.get(t.owner);
+        const perk = owner?.perks.find((p) => p.id === t.def);
+        if (owner && perk) reg.perks[t.def].timer?.(s, owner, perk, t);
+      } finally { w.chain = 0; }
     }
   }
 
@@ -167,7 +179,11 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
 
     emit(type, data) { events.push({ type, ...data } as GameEvent); },
     fire(a, hook, ...args) {
-      for (const p of a.perks) (reg.perks[p.id][hook] as ((...all: unknown[]) => void) | undefined)?.(s, a, p, ...args);
+      if (!a.perks.length) return;
+      // Попадание и конец вторичного снаряда нового урона не рождают.
+      const was = w.chain;
+      if (AFTER_SHOT.has(hook) && (args[0] as Shot).chain) w.chain = Math.max(was, 2);
+      try { for (const p of a.perks) (reg.perks[p.id][hook] as ((...all: unknown[]) => void) | undefined)?.(s, a, p, ...args); } finally { w.chain = was; }
     },
     rnd: (stream) => next(w.rng[stream]),
 
@@ -202,16 +218,21 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
       shot.id = w.nextId++;
       shot.px = shot.x;
       shot.pz = shot.z;
+      born(shot);
       w.shots.push(shot);
       return shot;
     },
     addZone(spec: ZoneSpec) {
       const old = spare.zones.pop();
-      const z = Object.assign(old ? resetZone(old) : blankZone(), { from: w.time, until: FOREVER }, spec, { shape: shape(spec.shape), px: spec.x, pz: spec.z });
+      const z = Object.assign(old ? resetZone(old) : blankZone(), { from: w.time, until: FOREVER }, spec, { shape: shape(spec.shape), px: spec.x, pz: spec.z, data: { ...spec.data } });
       z.id = w.nextId++;
+      born(z);
       w.zones.push(z);
       s.emit('zone', { zone: z.id, def: z.def, x: z.x, z: z.z });
       const owner = byId.get(z.owner);
+      const baked = z.blow && owner && z.owner === w.hero.id && !spec.grown ? s.combat?.bake?.(z.blow, owner) : null;
+      z.grown = baked?.grown ?? spec.grown ?? 0;
+      z.add = baked?.add ?? spec.add ?? 0;
       if (owner) s.fire(owner, 'zoneMade', z);
       return z;
     },
@@ -229,7 +250,7 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
       for (const p of gone) reg.perks[id].unequip?.(s, a, p);
     },
     after(seconds, def, t = {}) {
-      const timer: Timer = { id: w.nextId++, def, at: w.time + seconds, owner: 0, target: 0, x: 0, z: 0, data: {}, dead: false, ...t };
+      const timer: Timer = { id: w.nextId++, def, at: w.time + seconds, owner: 0, target: 0, x: 0, z: 0, data: {}, dead: false, ...t, chain: w.chain };
       w.timers.push(timer);
       return timer;
     },
@@ -262,6 +283,7 @@ export function loadSim(text: string, o: SimOptions = {}): Sim {
   const saved = JSON.parse(text) as { v: number; map: number; w: World };
   if (saved.v !== SAVE_VERSION) throw new Error('version');
   const w = saved.w;
+  w.chain = 0;
   w.actors = w.actors.map((a) => { const b = blankActor(); return Object.assign(b, a, { mods: Object.assign(b.mods, a.mods) }); });
   w.shots = w.shots.map((o) => Object.assign(blankShot(), o));
   w.zones = w.zones.map((o) => Object.assign(blankZone(), o));

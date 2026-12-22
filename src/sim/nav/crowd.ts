@@ -102,7 +102,8 @@ export function steer(c: Crowd, g: Grid, i: number, ag: Agent, dx: number, dz: n
     if (cx * ag.tx + cz * ag.tz < 0) cost += BACK;
     if (cost >= best) continue;
     if (k > 0 && (walls || shore)) {
-      const qx = x + cx * 0.3, qz = z + cz * 0.3, room = walls ? g.room(qx, qz) - r : 1;
+      // Дальше полуметра смотреть нельзя: взгляд перескочит тонкую стену.
+      const look = Math.min(0.3, 0.5 / (v * k)), qx = x + cx * look, qz = z + cz * look, room = walls ? g.room(qx, qz) - r : 1;
       if (room < 0) cost += Math.min(1.5, -room * 5);
       if (shore) { const cell = g.cellAt(qx, qz); if (g.deadly[g.top[cell]] === 1 && !g.deck[cell]) cost += 2; }
     }
@@ -140,7 +141,7 @@ export function part(c: Crowd): void {
     const layer = c.layer[i];
     if (!layer) continue;
     for (let j = i + 1; j < n; j++) {
-      const dx = x[j] - x[i], dz = z[j] - z[i], R = r[i] + r[j] + 2 * FIX;
+      const dx = x[j] - x[i], dz = z[j] - z[i], R = r[i] + r[j] + 4 * FIX;
       if (dx * dx + dz * dz < R * R && c.layer[j] === layer) { pairs[m++] = i; pairs[m++] = j; }
     }
   }

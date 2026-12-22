@@ -234,7 +234,7 @@ test('потерянное отпускание одной кнопки видн
   await page.close();
 });
 
-test('Tab: в бою фокус на месте, в открытом экране ходит по кнопкам, даже если открывает инвентарь', { timeout: 60000 }, async () => {
+test('Tab: в бою фокус на месте, в открытом экране ходит по кнопкам, а второй Tab закрывает инвентарь', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await page.evaluate(() => { for (const id of ['one', 'two']) { const b = document.createElement('button'); b.id = id; document.body.append(b); } });
   const focus = (): Promise<string> => page.evaluate(() => document.activeElement!.id);
@@ -246,11 +246,15 @@ test('Tab: в бою фокус на месте, в открытом экран�
   assert.deepEqual([await focus(), await menus(page)], ['', ['bag']]);
   await enable(page, false);
   await page.keyboard.press('Tab');
+  assert.deepEqual([await focus(), await menus(page)], ['', ['bag']]);
+  // Открыт другой экран: он от Tab отказался.
+  await page.evaluate(() => { window.__probe.reply.answer = false; });
+  await page.keyboard.press('Tab');
   assert.equal(await focus(), 'one');
   await page.keyboard.press('Tab');
   assert.equal(await focus(), 'two');
   await page.keyboard.press('Shift+Tab');
-  assert.deepEqual([await focus(), await menus(page)], ['one', []]);
+  assert.deepEqual([await focus(), await menus(page)], ['one', ['bag', 'bag']]);
   await page.keyboard.press('Escape');
   assert.deepEqual(await menus(page), ['pause']);
   await page.close();

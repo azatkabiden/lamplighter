@@ -35,15 +35,22 @@ export interface Survey {
 }
 const HOME = { x: 0, z: 0, quarter: 0, mirror: false } as const;
 
+const closed = new WeakMap<PieceDef, Raster>();
 export function pieceRaster(p: PieceDef, layout: number, open: PieceDef['exits'], doors = true, radius: (s: Spot) => number = solidOf): Raster {
   const at = { ...HOME, x: p.w / 2, z: p.d / 2, w: p.w, d: p.d }, list = p.layouts[layout].spots;
-  const walls = [...p.walls, ...edges(p, open)].map((w) => wallOnMap(at, w));
+  const box = { x0: 0, z0: 0, x1: p.w, z1: p.d }, walls: Wall[] = [];
+  // Стены и вода куска не меняются: у закрытого куска они считаются один раз.
+  let base = open.length ? undefined : closed.get(p);
+  if (!base) {
+    base = raster(box, [...p.walls, ...edges(p, open)].map((w) => wallOnMap(at, w)), p.grounds.map((g) => groundOnMap(at, g)));
+    if (!open.length) closed.set(p, base);
+  }
   for (const s of list) {
     const r = radius(s);
     if (r) walls.push({ x: s.x, z: s.z, x2: s.x, z2: s.z, r, low: false });
     if (s.kind === 'door' && doors) walls.push(bar(s, DOOR));
   }
-  return raster({ x0: 0, z0: 0, x1: p.w, z1: p.d }, walls, p.grounds.map((g) => groundOnMap(at, g)));
+  return raster(box, walls, [], 0, base);
 }
 
 const INWARD = { n: [0, 1], e: [-1, 0], s: [0, -1], w: [1, 0] } as const;

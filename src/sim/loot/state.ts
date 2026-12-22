@@ -1,5 +1,5 @@
 import type { Sim } from '../../core/api.ts';
-import type { Difficulty, Item, Profile, Rank, Rarity, Slot } from '../../core/types.ts';
+import type { Difficulty, Item, Profile, Rank, Rarity, Run, Slot } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { ARTIFACT_GIFTS, LOOT } from '../../data/rules.ts';
 
@@ -27,14 +27,14 @@ export interface LootState {
   bonus: number;
   /** Вылазка без наград: испытание, уже пройденное сегодня. trials ставит в start. */
   barren: boolean;
-  /** Завершение вылазки уже засчитано. */
-  done: boolean;
 }
 export interface LootParts {
   /** Семейства последних находок. */
   recent: string[];
-  /** Завершённых вылазок подряд без легендарной; была ли она в текущей. */
-  dry: number; legend: boolean;
+  /** Завершённых вылазок подряд без легендарной; вид вылазки, где нашлась последняя, '' — в текущей не было. */
+  dry: number; legend: Run['kind'] | '';
+  /** Последняя вылазка уже засчитана. В прогрессе, а не в мире: завершить могут и из лагеря. */
+  done: boolean;
   hammer: boolean; freeUpgrade: boolean;
   shop: Stock | null;
   /** Ждут отмены. Вещи остаются на местах, поэтому очки чар ещё заняты. */
@@ -59,11 +59,11 @@ declare module '../../core/api.ts' {
   }
 }
 
-export const freshState = (): LootState => ({ plan: null, change: 0, bonus: 0, barren: false, done: false });
+export const freshState = (): LootState => ({ plan: null, change: 0, bonus: 0, barren: false });
 /** Записи, сделанные до появления раздела, получают его на ходу. */
 export const state = (s: Sim): LootState => (s.w.mod.loot ??= freshState());
 export const parts = (p: Profile): LootParts =>
-  (p.parts.loot ??= { recent: [], dry: 0, legend: false, hammer: false, freeUpgrade: true, shop: null, scrap: null, lent: {} });
+  (p.parts.loot ??= { recent: [], dry: 0, legend: '', done: false, hammer: false, freeUpgrade: true, shop: null, scrap: null, lent: {} });
 
 export const lists = (p: Profile): Item[][] => [p.bag, p.chest, p.wagon];
 export function find(p: Profile, uid: string): Item | null {

@@ -1,7 +1,7 @@
 import type { CombatApi, HitFrom, Module, Sim } from '../../core/api.ts';
 import { blow as makeBlow, emptyMods, inside } from '../../core/make.ts';
 import { hypot } from '../../core/math.ts';
-import type { Actor, Blow, Hit, Id, Shape } from '../../core/types.ts';
+import type { Actor, Blow, Hit, Id, Shape, Shot } from '../../core/types.ts';
 import { COMBAT, HERO } from '../../data/rules.ts';
 import { addCrit, addOf, measure, out, scaleOf } from './damage.ts';
 import { forget, ghostOf, haunt } from './ghosts.ts';
@@ -28,14 +28,23 @@ function setHit(h: Hit, blow: Blow, from: HitFrom, target: Id, x: number, z: num
   h.mul = from.mul ?? 1; h.critMul = 1.5; h.crit = h.cancelled = false; h.secondary = secondary;
 }
 
-// Тот же удар с пометкой «вторичный». Собирается из описания, поэтому хранить его в мире не нужно.
-const marked = new WeakMap<Blow, Blow>();
-function asSecondary(blow: Blow): Blow {
-  if (blow.secondary) return blow;
-  let b = marked.get(blow);
-  if (!b) marked.set(blow, (b = { ...blow, secondary: true }));
-  return b;
+/** Рождённое в крючках удара (снаряд, зону, таймер) помечает sim, а своё поведение снаряда бьёт с его пометкой: здесь. */
+function markShots(s: Sim): void {
+  for (const [id, b] of Object.entries(s.reg.shots)) {
+    const own = { ...b } as Record<string, unknown>;
+    for (const [name, act] of Object.entries(b)) if (typeof act === 'function') own[name] = (it: Sim, shot: Shot, ...rest: unknown[]): void => {
+      const was = it.w.chain;
+      it.w.chain = Math.max(was, shot.chain ?? 0);
+      try { act.call(b, it, shot, ...rest); } finally { it.w.chain = was; }
+    };
+    s.reg.shots[id] = own as typeof b;
+  }
 }
+
+// Ближайшие раньше, равные по id. Точка общая на модуль: сортировка мгновенная, вложенной не бывает.
+let nearX = 0, nearZ = 0;
+const away = (a: Actor): number => (a.x - nearX) * (a.x - nearX) + (a.z - nearZ) * (a.z - nearZ);
+const byAway = (a: Actor, b: Actor): number => away(a) - away(b) || a.id - b.id;
 
 function api(s: Sim): CombatApi {
   // Загрузка: сохранение выбрасывает нулевые прибавки. В новом мире состояния ещё нет.
@@ -44,23 +53,12 @@ function api(s: Sim): CombatApi {
   const hits: Hit[] = [], lists: Actor[][] = [];
   let hitDepth = 0, listDepth = 0;
   /**
-   * Чьи крючки сейчас идут: 0 — ничьи, 1 — первичного удара, 2 — вторичного, 3 — тика состояния или толчка без урона из вторичного.
-   * Всё, что бьёт из крючков первичного, становится вторичным, а из крючков вторичного урона уже не выходит.
-   * Тик не вешает и состояний: иначе огонь поджигал бы сам себя вечно.
+   * w.chain: чьи крючки сейчас идут. Всё, что бьёт из крючков первичного удара, становится вторичным, а из крючков вторичного урона уже не выходит.
+   * Тик не вешает и состояний: иначе огонь поджигал бы сам себя вечно. Таймеры, зоны и снаряды помнят chain рождения и бьют под ним же.
    */
-  let chain = 0;
-  const stopped = (blow: Blow): boolean => chain > 2 || (chain === 2 && blow.base !== 0);
-
-  /** Снаряды и зоны, рождённые крючками удара, подчиняются тому же правилу. */
-  function tame(since: Id, level: number): void {
-    if (s.w.nextId === since) return;
-    for (const list of [s.w.shots, s.w.zones]) for (let i = list.length - 1; i >= 0 && list[i].id >= since; i--) {
-      const it = list[i];
-      if (!it.blow) continue;
-      if (level > 1) it.dead = true;
-      else it.blow = asSecondary(it.blow);
-    }
-  }
+  const { w } = s;
+  const stopped = (blow: Blow): boolean => w.chain > 2 || (w.chain === 2 && blow.base !== 0);
+  markShots(s);
 
   const bodyOf = (a: Actor): Actor => {
     const b = a.body ? s.actor(a.body) : null;
@@ -75,23 +73,21 @@ function api(s: Sim): CombatApi {
   }
 
   function die(target: Actor, h: Hit, source: Actor | null, paid: boolean): void {
-    const hero = target.id === s.w.hero.id, was = chain;
+    const hero = target.id === s.w.hero.id, was = w.chain;
     target.hp = 0;
     target.dead = !hero;
     // Предсмертный взрыв это своя атака погибшего, а не вторичный удар. Каждый гибнет один раз, цепочка конечна.
     if (!hero) quench(target);
-    chain = 0;
+    w.chain = 0;
     try {
       s.fire(target, 'died', h);
       if (hero) return;
       s.reg.mobs[target.def]?.died?.(s, target, h);
       if (source && source !== target && paid) {
-        const since = s.w.nextId, level = h.secondary ? 2 : 1;
-        chain = level;
+        w.chain = h.secondary ? 2 : 1;
         s.fire(source, 'kill', h, target);
-        tame(since, level);
       }
-    } finally { chain = was; }
+    } finally { w.chain = was; }
     haunt(s, target);
     s.emit('kill', {
       source: h.source, target: target.id, def: target.def, rank: target.rank, weight: target.weight, kind: h.blow.kind, tag: h.blow.tag,
@@ -132,8 +128,8 @@ function api(s: Sim): CombatApi {
     }
     const rare = blow.scale === 'percent' && isBig(body);
     if (rare && (body.data.percentAt ?? 0) > now + EPS) { h.cancelled = true; return 0; }
-    const source = s.actor(from.source), striker = source ?? ghostOf(s, from.source), own = striker?.team === 'hero' && target.team === 'hero', since = s.w.nextId;
-    chain = level;
+    const source = s.actor(from.source), striker = source ?? ghostOf(s, from.source), own = striker?.team === 'hero' && target.team === 'hero';
+    w.chain = level;
     // Готовое число и доля здоровья прибавок не получают: они уже посчитаны.
     if (!own && blow.scale !== 'raw' && blow.scale !== 'percent') {
       // У снаряда прибавки запечены при пуске, крит и крючок остаются за живым хозяином.
@@ -145,7 +141,7 @@ function api(s: Sim): CombatApi {
     }
     const mulBefore = h.mul;
     s.fire(target, 'taking', h, source);
-    if (h.cancelled) { tame(since, level); return 0; }
+    if (h.cancelled) return 0;
     if (rare) body.data.percentAt = now + COMBAT.percentCaps.bigEvery;
     measure(s, h, from, striker, target, body, own, mulBefore);
     const { amount, status } = out;
@@ -174,7 +170,6 @@ function api(s: Sim): CombatApi {
     if (source && !own) s.fire(source, 'dealt', h, target);
     s.fire(target, 'taken', h, source);
     if (fell && body.hp <= 0) s.fire(body, 'lethal', h);
-    tame(since, level);
     if (fell && body.hp <= 0 && !body.dead) die(body, h, own ? null : source, true);
     return h.amount;
   }
@@ -184,7 +179,7 @@ function api(s: Sim): CombatApi {
   function land(target: Actor, blow: Blow, from: HitFrom, index: number): number {
     landed = false;
     if (stopped(blow) || !it.canHit(from.team, target, blow)) return 0;
-    const was = chain, level = was >= 2 || blow.kind === 'status' ? 3 : was === 1 || blow.secondary || from.secondary ? 2 : 1;
+    const was = w.chain, level = was >= 2 || blow.kind === 'status' ? 3 : was === 1 || blow.secondary || from.secondary ? 2 : 1;
     const h = (hits[hitDepth] ??= blankHit());
     setHit(h, blow, from, target.id, target.x, target.z, index, level > 1);
     hitDepth++;
@@ -192,7 +187,7 @@ function api(s: Sim): CombatApi {
       const amount = resolve(h, target, level, from);
       landed = !h.cancelled;
       return amount;
-    } finally { hitDepth--; chain = was; }
+    } finally { hitDepth--; w.chain = was; }
   }
 
   function strikeProps(shape: Shape, x: number, z: number, face: number, blow: Blow, from: HitFrom): void {
@@ -201,10 +196,11 @@ function api(s: Sim): CombatApi {
       const p = props[i], react = s.reg.props[p.def]?.hit;
       if (!react || p.dead || from.hits?.includes(p.id) || !inside(shape, x, z, face, p.x, p.z, p.r)) continue;
       from.hits?.push(p.id);
-      const h = blankHit();
-      setHit(h, blow, from, p.id, p.x, p.z, 0, chain > 0 || blow.secondary || from.secondary === true);
+      const h = (hits[hitDepth] ??= blankHit());
+      setHit(h, blow, from, p.id, p.x, p.z, 0, w.chain > 0 || blow.secondary || from.secondary === true);
       if (blow.scale !== 'percent') h.amount = blow.base * (from.grown || scaleOf(s, blow, s.actor(from.source) ?? ghostOf(s, from.source), false)) * h.mul;
-      react(s, p, h);
+      hitDepth++;
+      try { react(s, p, h); } finally { hitDepth--; }
     }
   }
 
@@ -222,8 +218,9 @@ function api(s: Sim): CombatApi {
         let n = 0;
         for (const a of list) if (it.canHit(from.team, a, blow) && !from.hits?.includes(a.id) && inside(shape, x, z, face, a.x, a.z, a.r)) list[n++] = a;
         list.length = n;
-        const dist = (a: Actor): number => (a.x - from.x) * (a.x - from.x) + (a.z - from.z) * (a.z - from.z);
-        if (n > 1) list.sort((a, b) => dist(a) - dist(b) || a.id - b.id);
+        nearX = from.x;
+        nearZ = from.z;
+        if (n > 1) list.sort(byAway);
         let count = 0;
         for (const a of list) {
           // Соседа мог убить вторичный удар по предыдущей цели.
@@ -237,15 +234,15 @@ function api(s: Sim): CombatApi {
       } finally { listDepth--; }
     },
     heal(target, amount, why) {
-      // Вторичные удары не лечат.
-      if (chain >= 2 && why !== 'potion' && why !== 'rest') return 0;
+      // Вторичные удары не лечат, а зона лечит сама, кто бы её ни оставил.
+      if (w.chain >= 2 && why !== 'potion' && why !== 'rest' && why !== 'zone') return 0;
       const body = bodyOf(target);
       if (body.dead || body.hp <= 0) return 0;
       const ctx = { amount, why };
       s.fire(target, 'healing', ctx);
       return healActor(s, body, ctx.amount, why);
     },
-    status(target, spec, source, damage) { if (chain < 3) applyStatus(s, target, spec, source, damage); },
+    status(target, spec, source, damage) { if (w.chain < 3) applyStatus(s, target, spec, source, damage); },
     cleanse: (target) => cleanse(s, target),
     has: (target, id) => findStatus(target, id) !== null,
     shield(target, amount, time) {

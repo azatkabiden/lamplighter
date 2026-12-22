@@ -22,7 +22,7 @@ try {
     await page.waitForFunction(() => (window as unknown as { __probe?: object }).__probe, null, { timeout: 60000 });
     const n = +(p.get('frames') ?? 6), cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable', { timeDomain: 'threadTicks' }); // такты потока: соседи по машине в них не попадают
-    const script = async (): Promise<number> => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'ScriptDuration')!.value * 1000;
+    const script = async (): Promise<number> => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration')!.value * 1000;
     const crowd = +(p.get('crowd') ?? 0);
     if (crowd) await page.evaluate((c) => (window as unknown as { __probe: Switches }).__probe.probe.setCrowd(c), crowd);
     const draw = (count: number): Promise<void> => page.evaluate((count) => {

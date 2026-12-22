@@ -10,7 +10,7 @@ export { ACTIONS, bindable, controls, DEFAULTS, doubles, readControls } from './
 export { makePace, paceSetting } from './pace.ts';
 
 export interface InputOptions {
-  /** Инвентарь, карта, пауза. Приходит и при выключенном вводе: той же клавишей экран закрывают. true — клавиша обработана. */
+  /** Инвентарь, карта, пауза. Приходит и при выключенном вводе: той же клавишей экран закрывают. true — клавиша обработана; false на чужом экране: Tab тогда ходит по кнопкам. */
   onMenu?(action: MenuAction): boolean | void;
   /** Раскладка сменилась, подписи пора перерисовать. */
   onLabels?(): void;
@@ -18,8 +18,8 @@ export interface InputOptions {
 
 /** Бит кнопки 0…4 в поле buttons. */
 const BIT = [1, 4, 2, 8, 16];
-/** Этими клавишами ходят по открытому экрану, его они не закрывают. */
-const WALKS_UI = /^(Tab|Enter|NumpadEnter|Space|Arrow\w+)$/;
+/** Этими клавишами ходят по открытому экрану, его они не закрывают. Tab особый: сначала спрашиваем onMenu, отказался — ходит по кнопкам. */
+const WALKS_UI = /^(Enter|NumpadEnter|Space|Arrow\w+)$/;
 
 /**
  * aim переводит точку страницы (точки CSS) в точку на земле.
@@ -65,7 +65,7 @@ export function makeInput(aim: (x: number, y: number) => { x: number; z: number 
       state.down(e.code, e.repeat);
     }
     const combo = (e.ctrlKey || e.altKey) && !/^(Control|Alt)/.test(e.code);
-    if (!e.repeat && !combo && (enabled || !WALKS_UI.test(e.code)) && menu(e.code)) e.preventDefault();
+    if (!e.repeat && !combo && (enabled || !(WALKS_UI.test(e.code) || (e.code === 'Tab' && e.shiftKey))) && menu(e.code)) e.preventDefault();
   });
   listen<KeyboardEvent>(window, 'keyup', (e) => state.up(e.code));
 

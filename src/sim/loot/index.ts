@@ -1,7 +1,7 @@
 import type { LootApi, Module, Sim } from '../../core/api.ts';
 import { cos, hypot, sin } from '../../core/math.ts';
 import { chance } from '../../core/rng.ts';
-import type { Drop, Rank, Rarity, Slot } from '../../core/types.ts';
+import type { Drop, Rank, Rarity, Run, Slot } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { embersPerWeight, INCOME, incomePerRun, WEIGHT, xpPerWeight, xpToNext } from '../../data/formulas.ts';
@@ -86,6 +86,7 @@ const api = (s: Sim): LootApi => ({
   junk: () => junk(s),
   lend: (slot, family, power) => lend(s, slot, family, power),
   lose: (uids) => lose(s, uids),
+  complete: (run) => { complete(s, run); },
 });
 
 function pickup(s: Sim): void {
@@ -98,13 +99,14 @@ function pickup(s: Sim): void {
 }
 
 /** Вылазка завершена: счёт до обещанной легендарной и новый завоз у Галки. */
-function complete(s: Sim): boolean {
-  const { run, profile } = s.w, mine = parts(profile), now = state(s);
-  if (now.done || now.barren || run.kind === 'camp') return false;
-  now.done = true;
-  // Вещь на земле ещё станет находкой.
-  mine.dry = mine.legend || s.w.drops.some((d) => !d.dead && d.item?.rarity === 'legendary') ? 0 : mine.dry + 1;
-  mine.legend = false;
+function complete(s: Sim, run: Run): boolean {
+  const p = s.w.profile, mine = parts(p);
+  if (mine.done || state(s).barren || run.kind === 'camp') return false;
+  mine.done = true;
+  // Вещь на земле ещё станет находкой. found: поднятое за прежнюю вылазку уже в лагере.
+  const lucky = mine.legend === run.kind || run.found.some((uid) => find(p, uid)?.rarity === 'legendary') || s.w.drops.some((d) => !d.dead && d.item?.rarity === 'legendary');
+  mine.dry = lucky ? 0 : mine.dry + 1;
+  mine.legend = '';
   restock(s, run.power);
   return true;
 }
@@ -113,15 +115,17 @@ export const loot: Module<'loot'> = {
   name: 'loot', api,
   start(s) {
     s.w.mod.loot = freshState();
-    const mine = parts(s.w.profile);
+    const mine = parts(s.w.profile), { kind } = s.w.run;
     scrapCommit(s);
     unlend(s);
     // Спуск в Бездну это много этажей, у остальных вылазок счёт свой.
-    if (s.w.run.kind !== 'abyss') mine.legend = false;
+    // Лагерь счёт не трогает: оборванную вылазку завершают уже из него.
+    if (kind !== 'camp') mine.done = false;
+    if (kind !== 'camp' && kind !== 'abyss') mine.legend = '';
   },
   steps: {
     // На первом шаге, а не в start: abyss и trials успевают поставить bonus и barren.
-    input: (s) => { planOf(s); },
+    input(s) { planOf(s); if (state(s).barren) parts(s.w.profile).done = true; },
     settle(s) {
       pickup(s);
       const { scrap: wait } = parts(s.w.profile);
@@ -150,15 +154,15 @@ export const loot: Module<'loot'> = {
     },
     // Вещь и линзу первой победы вручает campaign.
     beacon(s) {
-      if (!complete(s)) return;
+      if (!complete(s, s.w.run)) return;
       const me = s.hero.actor();
       s.loot.drop('embers', me.x, me.z, { amount: incomePerRun(s.w.run.power) * INCOME.beacon });
     },
     runOver(s, e) {
       // Что выпало, то найдено: забывать на земле нечего.
       for (const d of [...s.w.drops]) if (!d.dead && d.kind !== 'spark') grant(s, d);
-      if (s.w.run.kind !== 'campaign' && e.result === 'win') complete(s);
-      if (e.result !== 'win') parts(s.w.profile).legend = false;
+      if (e.result === 'win') s.loot.complete(s.w.run);
+      else parts(s.w.profile).legend = '';
       if (s.w.run.kind === 'trial') unlend(s);
     },
     equipped(s, e) { keep(s, e.uid); },

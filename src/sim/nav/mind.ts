@@ -85,6 +85,11 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
         follow(a, ag, fly);
         x = ag.path[0];
         z = ag.path[1];
+        // Путь кончился, не дойдя до цели: тела перегородили всё. Ждать нового, уже сквозь них, а не кружить на месте.
+        if (ag.path.length === 2 && hypot(x - a.x, z - a.z) < 0.4 && hypot(x - m.x, z - m.z) > a.r + 1) {
+          if (ag.trouble?.avoid.length) { ag.trouble.avoid = []; paths.ask(a.id); }
+          x = a.x; z = a.z;
+        }
       } else if (now >= (ag.trouble?.again ?? 0) || ag.trouble!.detour > now) paths.ask(a.id);
     }
     const dx = x - a.x, dz = z - a.z, len = hypot(dx, dz);

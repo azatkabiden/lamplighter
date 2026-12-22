@@ -14,6 +14,7 @@
 | Музыка и звуки | [AUDIO.md](AUDIO.md) |
 | Облик, эталон F2, миры | [STYLE.md](STYLE.md) |
 | Как герой держит вещи | [GRIP.md](GRIP.md) |
+| Рендер, формат моделей, земля и вода | [RENDER.md](RENDER.md) |
 | Код, слои, бюджеты | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Проверка и что значит «готово» | [QA.md](QA.md) |
 | Работа по шагам | [TICKETS.md](TICKETS.md) |

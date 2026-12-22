@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Command } from '../../core/commands.ts';
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
-import type { Item, Profile, Rarity, RunSpec, Slot } from '../../core/types.ts';
+import type { Item, Profile, Rarity, Run, RunSpec, Slot } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { artifactCost, embersPerWeight, incomePerRun, refreshCost, scrapValue, shopCost, transferCost, upgradeCost, xpPerWeight, xpToNext } from '../../data/formulas.ts';
 import { createSim, fingerprint, loadSim, newProfile } from '../sim.ts';
@@ -360,7 +360,7 @@ test('«разобрать всё обычное»: только обычное,
 
 test('начало новой вылазки завершает разбор; находка вылазки остаётся в её счёте', () => {
   const p = starter(newProfile()), it = put(p);
-  p.parts.loot = { recent: [], dry: 0, legend: false, hammer: false, freeUpgrade: true, shop: null, lent: {}, scrap: { uids: [it.uid], until: 1e6 } };
+  p.parts.loot = { recent: [], dry: 0, legend: '', done: false, hammer: false, freeUpgrade: true, shop: null, lent: {}, scrap: { uids: [it.uid], until: 1e6 } };
   const { s } = lab({}, p);
   assert.deepEqual([p.embers, s.loot.find(it.uid), s.w.run.embers], [scrapValue(it), null, 0]);
   p.unlocked.push('service:scrap');
@@ -526,6 +526,85 @@ test('потеря в Бездне: взамен сильнейшая, а без
   s.command({ type: 'scrap', uids: [spare.uid] });
   s.command({ type: 'scrapCommit' });
   assert.deepEqual([p.embers, s.loot.find(spare.uid)], [0, null]);
+});
+
+// ───────────── Завершение вылазки
+
+/** Мир вылазки пропал: из него остались прогресс и run, дальше лагерь. */
+const lost = (s: Sim): { s: Sim; run: Run } => ({ run: s.w.run, s: lab(CAMP, s.w.profile).s });
+const count = (s: Sim) => ({ dry: s.w.profile.parts.loot!.dry, shop: s.w.profile.parts.loot!.shop });
+const ABYSS: Partial<RunSpec> = { kind: 'abyss', level: 'floor-1', power: 50 };
+
+test('оборванную вылазку завершают из лагеря: завоз и счёт один раз', () => {
+  const p = starter(newProfile());
+  p.beacons.dusk = 4;
+  const a = lab(ABYSS, p).s;
+  steps(a, 3);
+  const { s, run } = lost(a);
+  assert.deepEqual(count(s), { dry: 0, shop: null });
+  s.loot.complete(run);
+  const once = structuredClone(count(s));
+  assert.deepEqual([once.dry, once.shop!.power, once.shop!.items.length], [1, 50, 3]);
+  s.loot.complete(run);
+  assert.deepEqual(count(s), once);
+  // Повтор и после перезахода, а новая вылазка с тем же зерном считается заново.
+  const again = loadSim(s.save());
+  again.loot.complete(run);
+  assert.deepEqual(count(again), once);
+  const b = lost(lab(ABYSS, s.w.profile).s);
+  b.s.loot.complete(b.run);
+  assert.equal(count(b.s).dry, 2);
+});
+
+test('засчитанное маяком или «забрать» второй раз не считается', () => {
+  for (const o of [{}, ABYSS]) {
+    const a = lab(o).s;
+    steps(a, 1);
+    if (o === ABYSS) a.emit('runOver', { result: 'win' }); else a.emit('beacon', { level: a.w.run.level, difficulty: a.w.run.difficulty, first: false });
+    steps(a, 1);
+    const was = structuredClone(count(a));
+    assert.ok(was.dry === 1 && was.shop);
+    a.emit('runOver', { result: 'win' });
+    steps(a, 1);
+    const { s, run } = lost(a);
+    s.loot.complete(run);
+    assert.deepEqual(count(s), was);
+  }
+});
+
+test('легендарная оборванной вылазки обнуляет счёт', () => {
+  const legend = (s: Sim): Item => makeItem(s.w.profile, 'melee', 'axe', 9, 'legendary', 'woodcutter');
+  const start = (): Sim => { const s = lab(ABYSS).s; steps(s, 1); s.w.profile.parts.loot!.dry = 3; return s; };
+  // Подобрана в Бездне и там же потеряна.
+  const a = start(), it = legend(a);
+  a.loot.give(it);
+  a.loot.lose([it.uid]);
+  const b = lost(a);
+  b.s.loot.complete(b.run);
+  assert.equal(count(b.s).dry, 0);
+  // Лежала на земле, отдана уже в лагере.
+  const c = lost(start()), late = legend(c.s);
+  c.s.loot.give(late);
+  c.s.loot.complete({ ...c.run, found: [late.uid] });
+  assert.equal(count(c.s).dry, 0);
+  // Из брошенного уровня в счёт Бездны не идёт.
+  const d = lab().s;
+  d.loot.give(legend(d));
+  const e = lost(lab(ABYSS, lost(d).s.w.profile).s);
+  e.s.loot.complete(e.run);
+  assert.equal(count(e.s).dry, 1);
+});
+
+test('лагерь и вылазка без наград завоза не дают', () => {
+  const home = camp().s;
+  home.loot.complete(home.w.run);
+  assert.deepEqual(count(home), { dry: 0, shop: null });
+  const a = lab({ kind: 'trial' }).s;
+  a.w.mod.loot.barren = true;
+  steps(a, 1);
+  const { s, run } = lost(a);
+  s.loot.complete(run);
+  assert.deepEqual(count(s), { dry: 0, shop: null });
 });
 
 // ───────────── Сохранение

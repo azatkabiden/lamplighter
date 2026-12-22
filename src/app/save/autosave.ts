@@ -5,6 +5,8 @@ import type { Host, HostCode } from '../host.ts';
 import { seal } from './format.ts';
 import type { Head } from './format.ts';
 import type { Send } from './send.ts';
+import { SAVE_VERSION } from '../../sim/sim.ts';
+import { left } from './handover.ts';
 import { capture, cardOf, checkNumbers } from './world.ts';
 
 const EVERY = 30_000, RETRY = 10_000;
@@ -12,6 +14,8 @@ const EVERY = 30_000, RETRY = 10_000;
 const GAP = 1000;
 /** Оболочка молчит дольше: считаем сбоем. Опоздавшая запись не страшна, её номер меньше. */
 const SILENT = 10_000;
+/** На выходе оболочка Mac ждёт 3 с, потом закрывается сама. */
+const QUIT = 2500;
 /** Больше знаков host не пустит с keepalive. */
 const LAST_CHARS = 20_000;
 
@@ -23,11 +27,13 @@ export interface Writer {
   onState(on: (s: SaveState) => void): void;
   /** Слушатель мира: передать в createSim({ listeners }). При открытии места уже подключён. */
   hear(e: GameEvent): void;
+  /** Интерфейс изменил мир командой: слот артефакта, замок, чара, линза. app зовёт после каждой s.command, событий у многих команд нет. */
+  touch(): void;
   /** Чей мир писать. Новое место, вылазка или лагерь пишутся сразу. */
   use(s: Sim): void;
   /** Каждый кадр после шагов, и на паузе тоже. now — время кадра, мс. */
   frame(now: number): void;
-  /** «Сохранить и выйти», before-quit на Mac: дописать всё. false — не вышло, спросить игрока. */
+  /** «Сохранить и выйти», before-quit на Mac: дописать всё, не дольше 2,5 с. false — не вышло, спросить игрока. */
   flush(): Promise<boolean>;
   /** Страница закрывается, ждать нельзя. */
   last(): void;
@@ -57,7 +63,7 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
 
   function snap(short = false): { head: Head; body: string } {
     const s = sim!;
-    const got = { head: { seq: ++seq, time: Date.now(), packed: short, card: cardOf(s.w) }, body: capture(s, short) };
+    const got = { head: { seq: ++seq, time: Date.now(), packed: short, world: SAVE_VERSION, card: cardOf(s.w) }, body: capture(s, short) };
     want = 0; dirty = false; lastTick = s.w.tick; wroteAt = now;
     return got;
   }
@@ -88,10 +94,25 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
     let timer: ReturnType<typeof setTimeout>;
     const silent = new Promise<never>((_, no) => { timer = setTimeout(() => no(new HostError('io')), SILENT); });
     const run: Promise<boolean> = Promise.race([put(key, text), silent])
-      .then(() => done(null), (e: unknown) => done(toHostError(e).code))
-      .finally(() => { clearTimeout(timer); if (flying === run) flying = null; });
+      .then(() => null, (e: unknown) => toHostError(e).code)
+      .then((failed) => {
+        clearTimeout(timer);
+        // На выходе новую запись отправили, не дождавшись этой: о состоянии судим по новой.
+        if (flying !== run) return !failed;
+        flying = null;
+        return done(failed);
+      });
     return (flying = run);
   }
+
+  /** Вкладку прячут перед закрытием, а Safari без keepalive последнюю запись может и не отдать. Разбор не завершаем: игрок может вернуться. */
+  const page = globalThis.document as Document | undefined;
+  function hidden(): void {
+    if (page!.visibilityState !== 'hidden' || !sim || (!dirty && sim.w.tick === lastTick)) return;
+    job = null;
+    try { void send(whole()); } catch (e) { console.error(e); done('io'); }
+  }
+  page?.addEventListener('visibilitychange', hidden);
 
   const writer: Writer = {
     state,
@@ -101,6 +122,7 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
       if (u > want) want = u;
       if (u) dirty = true;
     },
+    touch() { if (want < 1) want = 1; dirty = true; },
     use(s) {
       s.w.profile.createdAt ||= Date.now();
       if (s !== sim) job = null;
@@ -120,13 +142,14 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
       } catch (e) { job = null; console.error(e); done('io'); }
     },
     async flush() {
-      while (flying) await flying;
       job = null;
       if (!sim) return true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         sim.command({ type: 'scrapCommit' });
-        return await send(whole());
-      } catch (e) { console.error(e); return done('io'); }
+        // Прошлую запись не ждём: она могла застрять, а порядок решает номер.
+        return await Promise.race([send(whole()), new Promise<boolean>((no) => { timer = setTimeout(() => no(false), QUIT); })]);
+      } catch (e) { console.error(e); return done('io'); } finally { clearTimeout(timer); }
     },
     last() {
       if (!sim) return;
@@ -134,10 +157,12 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
         sim.command({ type: 'scrapCommit' });
         const text = whole(true);
         if (text.length >= LAST_CHARS) console.info(`Последняя запись велика: ${text.length} знаков`);
+        left(key, seq);
         void host.save(key, text, true).catch(() => {});
       } catch (e) { console.error(e); }
     },
     async close() {
+      page?.removeEventListener('visibilitychange', hidden);
       sim = null; job = null;
       while (flying) await flying;
       free();

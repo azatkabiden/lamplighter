@@ -14,9 +14,10 @@ export function gap(w: Wall, x: number, z: number): number {
 
 const cellOf = (at: number, from: number, size: number): number => Math.max(0, Math.min(size - 1, Math.floor((at - from) / STEP)));
 
-export function raster(box: { x0: number; z0: number; x1: number; z1: number }, walls: readonly Wall[], grounds: readonly Ground[], water = 0): Raster {
+/** base — готовая сетка той же рамки: преграды добавляются к ней. */
+export function raster(box: { x0: number; z0: number; x1: number; z1: number }, walls: readonly Wall[], grounds: readonly Ground[], water = 0, base?: Raster): Raster {
   const { x0, z0 } = box, w = Math.floor((box.x1 - x0) / STEP), d = Math.floor((box.z1 - z0) / STEP);
-  const clear = new Float32Array(w * d).fill(FAR);
+  const clear = base ? base.clear.slice() : new Float32Array(w * d).fill(FAR);
   const stamp = (wall: Wall): void => {
     const m = wall.r + FAR;
     const to = cellOf(Math.max(wall.x, wall.x2) + m, x0, w), end = cellOf(Math.max(wall.z, wall.z2) + m, z0, d);
@@ -103,10 +104,21 @@ export function ways(gone: Int32Array, left: Int32Array, from: readonly number[]
 
 /** Ближайшая к точке клетка, где стоит круг min и куда дошёл dist. −1 — нет в reach метрах. */
 export function snap(r: Raster, x: number, z: number, min: number, reach: number, dist?: Int32Array): number {
+  const { clear, w } = r, ci = cellOf(x, r.x0, w), cj = cellOf(z, r.z0, r.d), most = Math.floor(reach / STEP) + 1;
   let best = -1, far = reach * reach;
-  for (let j = cellOf(z - reach, r.z0, r.d); j <= cellOf(z + reach, r.z0, r.d); j++) for (let i = cellOf(x - reach, r.x0, r.w); i <= cellOf(x + reach, r.x0, r.w); i++) {
-    const k = j * r.w + i, dx = r.x0 + (i + 0.5) * STEP - x, dz = r.z0 + (j + 0.5) * STEP - z, q = dx * dx + dz * dz;
-    if (q <= far && r.clear[k] >= min && (!dist || dist[k] >= 0)) { far = q; best = k; }
+  // Кольцами от точки: дальше найденного можно не смотреть.
+  for (let ring = 0; ring <= most; ring++) {
+    if (best >= 0 && ring > 1 && (ring - 1) * (ring - 1) * STEP * STEP > far) break;
+    for (let j = Math.max(0, cj - ring); j <= Math.min(r.d - 1, cj + ring); j++) {
+      const step = j === cj - ring || j === cj + ring || ring === 0 ? 1 : ring * 2;
+      for (let i = ci - ring; i <= ci + ring; i += step) {
+        if (i < 0 || i >= w) continue;
+        const k = j * w + i;
+        if (clear[k] < min || (dist && dist[k] < 0)) continue;
+        const dx = r.x0 + (i + 0.5) * STEP - x, dz = r.z0 + (j + 0.5) * STEP - z, q = dx * dx + dz * dz;
+        if (q < far || (q === far && k > best)) { far = q; best = k; }
+      }
+    }
   }
   return best;
 }

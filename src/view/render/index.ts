@@ -1,4 +1,4 @@
-// Рендер мира. Снаружи: createView, наполнение, render(). Устройство описано в README.md.
+// Рендер мира. Снаружи: createView, наполнение, render(). Устройство описано в docs/RENDER.md.
 import * as THREE from 'three';
 import * as SRC from './glsl.ts';
 import type { Group, Model } from './model.ts';
@@ -162,7 +162,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     sun.touch();
   }
 
-  /** Земля и вода: сетки в мировых метрах, см. README. */
+  /** Земля и вода: сетки в мировых метрах, см. docs/RENDER.md. */
   function addGround(lods: { group: Group; until: number }[], o: { at?: [number, number, number]; scale?: number; water?: boolean } = {}): void {
     let from = 0;
     for (const { group, until } of lods) {

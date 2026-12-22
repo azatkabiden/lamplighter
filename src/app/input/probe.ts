@@ -28,8 +28,8 @@ const trees = [[0.6, 2.2], [2.5, -0.2], [-4, 3], [-6, -4], [7, -5]].map(([x, z],
   return { mesh, blocker: { id, x, z, r: 1.1, y0: 0.4, y1: 4.9, cone: true } satisfies Blocker };
 });
 
-const menus: string[] = [];
-const input = makeInput((x, y) => rig.ground(x, y), { onMenu: (a) => { menus.push(a); return true; } });
+const menus: string[] = [], reply = { answer: true };
+const input = makeInput((x, y) => rig.ground(x, y), { onMenu: (a) => { menus.push(a); return reply.answer; } });
 const drawn = { x: me.x, z: me.z, at: 0, frames: 0 }, targets = [{ x: 0, y: 0, z: 0 }];
 let last = input.read();
 const loop = makeLoop(() => sim.step((last = input.read())), (alpha, dt) => {
@@ -50,7 +50,7 @@ const loop = makeLoop(() => sim.step((last = input.read())), (alpha, dt) => {
 const resize = (): void => { renderer.setPixelRatio(devicePixelRatio); renderer.setSize(innerWidth, innerHeight, false); rig.resize(innerWidth, innerHeight); };
 addEventListener('resize', resize);
 resize();
-const probe = { menus, get last() { return last; }, sim, rig, input, loop, drawn, fader, camera, screen(x: number, z: number) { const p = new THREE.Vector3(x, 0, z).project(camera); return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight }; } };
+const probe = { menus, reply, get last() { return last; }, sim, rig, input, loop, drawn, fader, camera, screen(x: number, z: number) { const p = new THREE.Vector3(x, 0, z).project(camera); return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight }; } };
 export type Probe = typeof probe;
 declare global { interface Window { __probe: Probe } }
 window.__probe = probe;

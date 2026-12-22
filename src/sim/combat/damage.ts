@@ -91,7 +91,9 @@ export function measure(s: Sim, h: Hit, from: HitFrom, source: Actor | null, tar
     if (hook > 0 && hook * armor < 1 - CAP.taken) cut = (1 - CAP.taken) / hook;
   }
   if (blow.scale === 'percent') {
-    out.amount = out.status = body.maxHp * Math.min(percentCaps[isBig(body) ? 'big' : target.rank === 'elite' ? 'elite' : 'plain'], blow.base * h.mul) * Math.min(1, cut);
+    const cap = percentCaps[isBig(body) ? 'big' : target.rank === 'elite' ? 'elite' : 'plain'], share = Math.max(0, blow.base * h.mul);
+    out.status = body.maxHp * Math.min(cap, share);
+    out.amount = body.maxHp * Math.min(cap, share * cut);
     return;
   }
   const unit = blow.base * (own ? scaleOf(s, blow, source, true) : from.grown || scaleOf(s, blow, source, false));

@@ -27,9 +27,23 @@ function drop(s: Sim, a: Actor, st: Status): void {
   say(s, a, st.id, 0);
 }
 
-/** Одно состояние каждого вида, кроме тления. better решает, заменит ли новое прежнее. */
+/** Замедления живут рядом, действует сильнейшее: слабое, но долгое своё ещё отработает. Лишнее, что и слабее и короче другого, не хранится. */
+function putSlow(s: Sim, a: Actor, until: number, power: number, source: Id, scripted: boolean): void {
+  const known = findStatus(a, 'slow') !== null;
+  for (let i = a.statuses.length - 1; i >= 0; i--) {
+    const old = a.statuses[i];
+    if (old.id !== 'slow') continue;
+    if (old.power >= power && old.until >= until) return;
+    if (old.power <= power && old.until <= until) a.statuses.splice(i, 1);
+  }
+  a.statuses.push({ id: 'slow', stacks: 1, until, power, source, nextTick: 0, scripted });
+  if (!known) say(s, a, 'slow', 1);
+}
+
+/** Одно состояние каждого вида, кроме тления и замедления. */
 function put(s: Sim, a: Actor, id: StatusId, time: number, power: number, stacks: number, source: Id, scripted: boolean): void {
   const until = s.w.time + time;
+  if (id === 'slow') { putSlow(s, a, until, power, source, scripted); return; }
   const old = id === 'smolder' ? null : findStatus(a, id);
   if (!old) {
     a.statuses.push({ id, stacks, until, power, source, nextTick: s.w.time + TICK - earlyOf(a), scripted });
@@ -37,7 +51,7 @@ function put(s: Sim, a: Actor, id: StatusId, time: number, power: number, stacks
     return;
   }
   const had = old.stacks;
-  if (id === 'fire' || id === 'slow') {
+  if (id === 'fire') {
     // Остаётся сильнейшее: слабое не продлевает сильное.
     if (power < old.power) return;
     old.until = power > old.power ? until : Math.max(old.until, until);
@@ -61,11 +75,16 @@ function put(s: Sim, a: Actor, id: StatusId, time: number, power: number, stacks
   if (old.stacks !== had) say(s, a, id, old.stacks);
 }
 
+function picky(s: Sim, a: Actor): boolean {
+  for (const p of a.perks) if (s.reg.perks[p.id].statusOn) return true;
+  return false;
+}
+
 export function applyStatus(s: Sim, a: Actor, given: StatusSpec, source: Id, damage: number): void {
   if (a.dead || a.hp <= 0) return;
   // Крючки меняют описание, а given общее у всех ударов.
-  const spec = a.perks.length ? { ...given } : given;
-  s.fire(a, 'statusOn', spec);
+  const spec = picky(s, a) ? { ...given } : given;
+  if (spec !== given) s.fire(a, 'statusOn', spec);
   if (spec.chance <= 0 || (spec.chance < 1 && s.rnd('combat') >= spec.chance)) return;
   const { id, scripted } = spec, hero = a.id === s.w.hero.id, big = isBig(a);
   // На герое не действует совсем, сколько бы ни просили.
@@ -89,6 +108,8 @@ export function applyStatus(s: Sim, a: Actor, given: StatusSpec, source: Id, dam
     if (big && !scripted) put(s, a, 'slow', time, BIG_SLOW, 1, source, false);
     else put(s, a, id, time, 0, 1, source, scripted);
     put(s, a, 'chill-immune', time + T['chill-immune'].time, 0, 1, source, false);
+    // Сразу, а не по событию: иначе замах, которому пора бить в этом шаге, успеет.
+    if (!hero && (!big || scripted)) s.ai.interrupt(a);
   } else if (id === 'stun') {
     if (!scripted && big) { put(s, a, 'slow', time * short, BIG_SLOW, 1, source, false); return; }
     if (!scripted) {
@@ -184,13 +205,15 @@ export function stepStatuses(s: Sim): void {
     }
     burn(s, a, 'smolder', by, smolder);
     if (!over) continue;
-    let n = 0, smoldered = false;
+    let n = 0, smoldered = false, slowed = false;
     for (const st of a.statuses) {
       if (st.until > now) a.statuses[n++] = st;
       else if (st.id === 'smolder') smoldered = true;
+      else if (st.id === 'slow') slowed = true;
       else say(s, a, st.id, 0);
     }
     a.statuses.length = n;
     if (smoldered && !findStatus(a, 'smolder')) say(s, a, 'smolder', 0);
+    if (slowed && !findStatus(a, 'slow')) say(s, a, 'slow', 0);
   }
 }

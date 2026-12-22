@@ -12,8 +12,9 @@ const FADE = 0.1;
 
 function strike(s: Sim, z: Zone): void {
   // Волна бьёт цели по одной, а спад после пятой считается на всю волну.
-  const from: HitFrom = { mul: z.mul, source: z.owner, team: z.team, x: z.x, z: z.z, via: z.id, swing: z.swing, hits: z.hits, index: z.hits ? z.hits.length : 0 };
-  s.combat.strike(z.shape, z.x, z.z, z.face, z.blow!, from);
+  const from: HitFrom = { mul: z.mul, source: z.owner, team: z.team, x: z.x, z: z.z, via: z.id, swing: z.swing, hits: z.hits, index: z.hits ? (z.data.struck ?? 0) : 0, grown: z.grown, add: z.add };
+  const n = s.combat.strike(z.shape, z.x, z.z, z.face, z.blow!, from);
+  if (z.hits && n) z.data.struck = (z.data.struck ?? 0) + n;
 }
 
 const touched: Actor[] = [];
@@ -52,7 +53,7 @@ function stepZone(s: Sim, z: Zone, dt: number): void {
   z.x += z.vx * dt;
   z.z += z.vz * dt;
   z.shape.r += z.grow * dt;
-  z.shape.r0 += z.grow * dt;
+  if (z.shape.kind === 'ring') z.shape.r0 += z.grow * dt;
   act?.step?.(s, z, dt);
   if (z.dead) return;
   if (z.hitAt > 0) {
@@ -77,10 +78,15 @@ function stepZone(s: Sim, z: Zone, dt: number): void {
 export function stepZones(s: Sim, dt: number): void {
   const { zones, time } = s.w;
   // Новые зоны ждут следующего шага: иначе зона, рождающая зону, не кончится никогда.
-  for (let i = 0, n = zones.length; i < n; i++) {
-    const z = zones[i];
-    if (z.dead) continue;
-    if (z.tempo !== 1) delay(z, dt * (1 - z.tempo));
-    if (z.from <= time + EPS) stepZone(s, z, dt);
-  }
+  try {
+    for (let i = 0, n = zones.length; i < n; i++) {
+      const z = zones[i];
+      if (z.dead) continue;
+      if (z.tempo !== 1) delay(z, dt * (1 - z.tempo));
+      if (z.from > time + EPS) continue;
+      // Рождённая в крючке удара бьёт вторично, каким бы ударом ни било её поведение.
+      s.w.chain = z.chain ?? 0;
+      stepZone(s, z, dt);
+    }
+  } finally { s.w.chain = 0; }
 }

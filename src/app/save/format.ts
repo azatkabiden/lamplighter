@@ -20,6 +20,8 @@ export interface Head {
   /** Часы компьютера, мс. */
   time: number;
   packed: boolean;
+  /** Версия мира (SAVE_VERSION). Нет у первых файлов и у настроек. */
+  world?: number;
   card: Card | null;
 }
 export type File =

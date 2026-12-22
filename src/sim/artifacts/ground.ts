@@ -57,6 +57,10 @@ function ignite(s: Sim, z: Zone): void {
   z.def = 'artifact.tar.fire';
   z.blow = burn;
   z.mul = me ? boost(me) : 1;
+  // Сила берётся в миг поджога: смена вещей горящую лужу не меняет.
+  const baked = me && s.combat.bake?.(burn, me);
+  z.grown = baked ? baked.grown : 0;
+  z.add = baked ? baked.add : 0;
   z.from = s.w.time;
   z.until = s.w.time + N.tar.burn;
   z.nextTick = s.w.time + z.every;

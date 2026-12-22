@@ -34,7 +34,7 @@ function markShots(s: Sim): void {
     const own = { ...b } as Record<string, unknown>;
     for (const [name, act] of Object.entries(b)) if (typeof act === 'function') own[name] = (it: Sim, shot: Shot, ...rest: unknown[]): void => {
       const was = it.w.chain;
-      it.w.chain = Math.max(was, shot.chain ?? 0);
+      it.w.chain = Math.max(was, shot.chain || (shot.blow.secondary || shot.data.second === 1 ? 1 : 0));
       try { act.call(b, it, shot, ...rest); } finally { it.w.chain = was; }
     };
     s.reg.shots[id] = own as typeof b;
@@ -190,17 +190,20 @@ function api(s: Sim): CombatApi {
     } finally { hitDepth--; w.chain = was; }
   }
 
+  /** Чей hit сейчас идёт: круг из него сам предмет снова не задевает, соседей задевает. */
+  const busy: Id[] = [];
   function strikeProps(shape: Shape, x: number, z: number, face: number, blow: Blow, from: HitFrom): void {
     const { props } = s.w;
     for (let i = 0, n = props.length; i < n; i++) {
       const p = props[i], react = s.reg.props[p.def]?.hit;
-      if (!react || p.dead || from.hits?.includes(p.id) || !inside(shape, x, z, face, p.x, p.z, p.r)) continue;
+      if (!react || p.dead || busy.includes(p.id) || from.hits?.includes(p.id) || !inside(shape, x, z, face, p.x, p.z, p.r)) continue;
       from.hits?.push(p.id);
       const h = (hits[hitDepth] ??= blankHit());
       setHit(h, blow, from, p.id, p.x, p.z, 0, w.chain > 0 || blow.secondary || from.secondary === true);
       if (blow.scale !== 'percent') h.amount = blow.base * (from.grown || scaleOf(s, blow, s.actor(from.source) ?? ghostOf(s, from.source), false)) * h.mul;
       hitDepth++;
-      try { react(s, p, h); } finally { hitDepth--; }
+      busy.push(p.id);
+      try { react(s, p, h); } finally { hitDepth--; busy.pop(); }
     }
   }
 

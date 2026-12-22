@@ -232,3 +232,14 @@ test('темп мира: foeTempo на обычных и элитных, bossTem
   run(s, 1 / 60);
   assert.deepEqual([...list, s.hero.actor()].map((a) => a.tempo), [0.4, 0.4, 0.7, 0.7, 1]);
 });
+
+test('снятие двух замедлений и двух тлений: по одному событию', () => {
+  const s = arena(), a = dummy(s);
+  put(s, a, { id: 'slow', power: 0.5, time: 1 });
+  put(s, a, { id: 'slow', power: 0.2, time: 3 });
+  for (let i = 0; i < 2; i++) put(s, a, { id: 'smolder' });
+  assert.equal(a.statuses.length, 4);
+  s.combat.cleanse(a);
+  const off = s.events.flatMap((e) => (e.type === 'status' && !e.on ? [e.status] : []));
+  assert.deepEqual([a.statuses.length, off.sort()], [0, ['slow', 'smolder']]);
+});

@@ -31,11 +31,11 @@ const noBlow = blow({ tag: '' });
 export const blankShot = (): Shot => ({
   id: 0, def: '', owner: 0, team: 'none', x: 0, z: 0, px: 0, pz: 0, vx: 0, vz: 0, r: 0.15,
   total: 0, tx: 0, tz: 0, t: 0, dist: 0, maxDist: 12, pierce: 0, bounce: 0, returning: false, parry: false, ghost: false,
-  tempo: 1, blow: noBlow, mul: 1, grown: 0, add: 0, swing: 0, hits: [], dead: false, data: {},
+  tempo: 1, blow: noBlow, mul: 1, grown: 0, add: 0, chain: 0, swing: 0, hits: [], dead: false, data: {},
 });
 export const blankZone = (): Zone => ({
   id: 0, def: '', owner: 0, team: 'none', shape: shape({}), x: 0, z: 0, face: 0, px: 0, pz: 0, vx: 0, vz: 0, grow: 0, follow: 0,
-  from: 0, hitAt: 0, until: 0, every: 0, nextTick: 0, blow: null, mul: 1, tempo: 1, windX: 0, windZ: 0, pull: 0, light: false, cover: false,
+  from: 0, hitAt: 0, until: 0, every: 0, nextTick: 0, blow: null, mul: 1, grown: 0, add: 0, chain: 0, tempo: 1, windX: 0, windZ: 0, pull: 0, light: false, cover: false,
   hits: null, swing: 0, dead: false, data: {},
 });
 

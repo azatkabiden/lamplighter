@@ -100,11 +100,14 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
     for (let c = queued.shift(); c; c = queued.shift()) { command(c); deliver(); }
   }
 
+  /** Призванные из крючков в этом шаге: всё, что они заводят себе при рождении, их собственная атака, а не ответ на удар. */
+  const newborn = new Set<Id>();
+  const chainOf = (owner: Id): number => (newborn.has(owner) ? 0 : w.chain);
   /** Рождённое в крючке удара вторично, а из крючков вторичного нового урона уже не выходит. */
   function born(o: Shot | Zone): void {
-    o.chain = w.chain;
-    if (!w.chain || !o.blow) return;
-    if (w.chain > 1) o.dead = true;
+    o.chain = chainOf(o.owner);
+    if (!o.chain || !o.blow) return;
+    if (o.chain > 1) o.dead = true;
     else if (!o.blow.secondary) o.blow = { ...o.blow, secondary: true };
   }
 
@@ -129,6 +132,7 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
   }
 
   function advance(input: Input): void {
+    newborn.clear();
     w.tick++;
     w.time = w.tick / 60;
     for (const a of w.actors) { a.px = a.x; a.pz = a.z; a.pface = a.face; a.fx = 0; a.fz = 0; }
@@ -180,10 +184,10 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
     emit(type, data) { events.push({ type, ...data } as GameEvent); },
     fire(a, hook, ...args) {
       if (!a.perks.length) return;
-      // Попадание и конец вторичного снаряда нового урона не рождают.
+      // Рождённое из попадания и конца снаряда вторично, а вторичный снаряд нового урона не рождает.
       const was = w.chain;
       const shot = AFTER_SHOT.has(hook) ? (args[0] as Shot) : null;
-      if (shot && (shot.chain || shot.blow.secondary)) w.chain = Math.max(was, 2);
+      if (shot) w.chain = Math.max(was, shot.chain || shot.blow.secondary || shot.data.second === 1 ? 2 : 1);
       try { for (const p of a.perks) (reg.perks[p.id][hook] as ((...all: unknown[]) => void) | undefined)?.(s, a, p, ...args); } finally { w.chain = was; }
     },
     rnd: (stream) => next(w.rng[stream]),
@@ -205,6 +209,7 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
     addActor(def, x, z) {
       const old = spare.actors.pop(), a = old ? resetActor(old) : blankActor();
       a.id = w.nextId++;
+      if (w.chain) newborn.add(a.id);
       a.def = def;
       a.bornAt = w.time;
       a.x = a.px = a.safeX = a.ai.homeX = x;
@@ -251,7 +256,7 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
       for (const p of gone) reg.perks[id].unequip?.(s, a, p);
     },
     after(seconds, def, t = {}) {
-      const timer: Timer = { id: w.nextId++, def, at: w.time + seconds, owner: 0, target: 0, x: 0, z: 0, data: {}, dead: false, ...t, chain: w.chain };
+      const timer: Timer = { id: w.nextId++, def, at: w.time + seconds, owner: 0, target: 0, x: 0, z: 0, data: {}, dead: false, ...t, chain: chainOf(t.owner ?? 0) };
       w.timers.push(timer);
       return timer;
     },

@@ -24,7 +24,8 @@ const say = (s: Sim, a: Actor, id: StatusId, stacks: number): void => s.emit('st
 
 function drop(s: Sim, a: Actor, st: Status): void {
   a.statuses.splice(a.statuses.indexOf(st), 1);
-  say(s, a, st.id, 0);
+  // Замедлений и тлений бывает несколько: конец один, с последним.
+  if (!findStatus(a, st.id)) say(s, a, st.id, 0);
 }
 
 /** Замедления живут рядом, действует сильнейшее: слабое, но долгое своё ещё отработает. Лишнее, что и слабее и короче другого, не хранится. */

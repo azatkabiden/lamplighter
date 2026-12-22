@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import type { Sim } from '../../core/api.ts';
 import type { ZoneSpec } from '../../core/api.ts';
 import { PI } from '../../core/math.ts';
+import { blankShot, blankZone } from '../../core/make.ts';
+import { foeDamage } from '../../data/formulas.ts';
+import { quiet } from '../examples/fight.ts';
+import { loadSim } from '../sim.ts';
 import { arena, dummy, near, plain, run } from './probe.test.ts';
 
 const zone = (s: Sim, o: Partial<ZoneSpec>) => s.addZone({ def: 'try', owner: s.w.hero.id, team: 'hero', x: 0, z: 0, shape: { r: 3 }, blow: plain({ base: 10, kind: 'zone' }), until: s.w.time + 60, ...o });
@@ -153,4 +157,36 @@ test('зона героя берёт Силу и прибавки в миг со
   zone(s, { ...o, until: s.w.time + 0.4 });
   run(s, 0.5);
   assert.ok(near(1000 - a.hp, 10 * 16), `${1000 - a.hp}`);
+});
+
+test('зона врага рост не запекает: бьёт с нынешней силой хозяина', () => {
+  const s = arena(), foe = dummy(s, 8, 0, { power: 10 }), me = s.hero.actor();
+  const z = zone(s, { owner: foe.id, team: 'foe', hitAt: s.w.time + 0.1, until: s.w.time + 0.2, blow: plain({ scale: 'foe', base: 1, kind: 'zone' }) });
+  assert.deepEqual([z.grown, z.add], [0, 0]);
+  foe.power = 45;
+  const hit = run(s, 0.2).find((e) => e.type === 'hit' && e.target === me.id);
+  assert.ok(hit?.type === 'hit' && near(hit.amount, foeDamage(45)));
+});
+
+test('горящая смола берёт Силу в миг поджога', () => {
+  const s = arena(), a = dummy(s, 4, 0, { hp: 1e9, maxHp: 1e9 }), gear = s.w.profile.bag;
+  s.w.profile.artifactSlots[0] = 'tar';
+  Object.assign(s.w.hero, { aimX: 4, aimZ: 0 });
+  assert.ok(s.artifacts.use(0));
+  const ticks = (seconds: number): number[] => run(s, seconds).flatMap((e) => (e.type === 'hit' && e.tag === 'artifact.tar' ? [e.amount] : []));
+  assert.deepEqual(ticks(1), []);
+  s.combat.status(a, { id: 'fire', chance: 1, stacks: 1, time: 1, power: 0, scripted: false }, 0, 0);
+  const before = ticks(1.2);
+  for (const it of gear) it.power = 90;
+  assert.ok(s.hero.power() > 80);
+  const after = ticks(1.2);
+  assert.ok(before.length > 0 && after.length > 0 && [...before, ...after].every((n) => near(n, before[0])), `${before} | ${after}`);
+});
+
+test('порядок полей зоны и снаряда после загрузки тот же', () => {
+  const s = quiet();
+  zone(s, { until: s.w.time + 5 });
+  s.ranged.fire({ def: 'try', owner: s.w.hero.id, team: 'hero', x: 0, z: 0, face: 0, speed: 1, blow: plain() });
+  for (const [made, blank] of [[s.w.zones[0], blankZone()], [s.w.shots[0], blankShot()]]) assert.deepEqual(Object.keys(made), Object.keys(blank));
+  assert.equal(loadSim(s.save()).save(), s.save());
 });

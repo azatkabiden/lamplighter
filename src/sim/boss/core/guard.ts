@@ -7,17 +7,6 @@ import { guardDamage } from '../../../data/foes.ts';
 import type { AttackDef } from '../../../data/types.ts';
 import { pause, TIME } from './fight.ts';
 
-declare module '../../../core/api.ts' {
-  interface MobBehaviour {
-    /** Только страж. Начало боя, все тела уже стоят; me — главное, у остальных body === me.id. */
-    start?(s: Sim, me: Actor, again: boolean): void;
-    /** Только страж. Бой начат заново после выхода из игры, start не зовётся: вернуть предметы арены. */
-    resume?(s: Sim, me: Actor): void;
-    /** Только страж. Атаки, в которых все тела бьют разом. */
-    together?: string[];
-  }
-}
-
 const SWING = 'guard.swing', swing = data.attacks[SWING];
 
 /** Что умеет страж: атаки основы, удар вблизи, своя, поддержка (без урона, раз в every). Собирается из таблиц один раз. */
@@ -43,6 +32,9 @@ function reachOf(a: AttackDef): number {
   return (a.warn.kind === 'line' ? Math.min(9, a.warn.len!) : a.warn.r!) * 0.8;
 }
 
+/** Ближе этого к герою тело заведомо в кадре: за краем экрана ai атаку не начнёт. */
+const SEEN = 6;
+
 const go = (me: Actor, t: Actor, stop: number, speed = 1): void => { Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop, speed }); };
 
 /** Порядок: атака основы, вплотную к ней удар вблизи, передышка, своя атака, передышка. Не достал за 3 с: следующая. */
@@ -52,7 +44,9 @@ function think(s: Sim, me: Actor, _phase: number, dt: number): void {
   if (me.action || d.own || !t) return;
   const kit = kitOf(s, me.def), far = hypot(t.x - me.x, t.z - me.z);
   if (me.restUntil > now) {
-    if (far > 5) go(me, t, 4, 0.7); else me.move.mode = 'stay';
+    // Второе тело ждёт его для клещей.
+    if ((d.called ?? 0) > now) go(me, t, s.nav.sees(me, t) ? 4 : 1);
+    else if (far > 5) go(me, t, 4, 0.7); else me.move.mode = 'stay';
     d.since = now;
     return;
   }
@@ -67,12 +61,14 @@ function think(s: Sim, me: Actor, _phase: number, dt: number): void {
     // Тела с общим здоровьем бьют по очереди, а клещи сжимают разом.
     const main = me.body || me.id, others = s.w.actors.filter((o) => o !== me && !o.dead && (o.id === main || o.body === main));
     const together = others.length > 0 && s.reg.mobs[me.def]?.together?.includes(id);
-    if (together && others.some((o) => o.action || o.tempo === 0 || o.drive || !s.nav.sees(o, t))) {
-      // Ждёт остальных: свою атаку никто из них не начнёт.
-      for (const o of others) o.restUntil = Math.max(o.restUntil, now + 0.1);
+    const h = s.hero.actor(), late = together ? others.filter((o) => o.action || o.tempo === 0 || (o.drive && o.drive.t < o.drive.time) || !s.nav.sees(o, t) || hypot(o.x - h.x, o.z - h.z) > SEEN) : [];
+    if (late.length) {
+      // Ждёт остальных: свою атаку никто из них не начнёт, а подойдёт.
+      for (const o of others) { o.restUntil = Math.max(o.restUntil, now + 0.1); o.data.called = now + 0.1; }
       me.move.mode = 'stay';
-      if (now - (d.since ?? now) > 3) next();
       d.since ??= now;
+      // Того, кого водит think (стоит под взглядом), не дождаться.
+      if (now - d.since > 5 || late.some((o) => o.data.own)) next();
       return;
     }
     d.link = turn === 0 && kit.swing.length ? 1 : 0;

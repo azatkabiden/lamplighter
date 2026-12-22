@@ -10,7 +10,7 @@ import { loadSim } from '../sim.ts';
 import { pairs, smart } from './probe.test.ts';
 
 /** Боёв на пару, потоков, предел боя в секундах мира. Приёмка: PAIR_FIGHTS=200, около четырёх минут. */
-const FIGHTS = Number(process.env.PAIR_FIGHTS ?? 10), THREADS = 5, LIMIT = 150;
+const FIGHTS = Number(process.env.PAIR_FIGHTS ?? 10), THREADS = 3, LIMIT = 150;
 interface Tally { n: number; sum: number; worst: number }
 interface Totals { fights: number; bad: string[]; pairs: Record<string, Tally> }
 

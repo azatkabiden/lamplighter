@@ -153,12 +153,6 @@ function followZone(s: Sim, me: Actor, act: Action, a: AttackBehaviour, rate: nu
   if (zone) { zone.x = me.x; zone.z = me.z; zone.face = act.face; }
 }
 
-declare module '../../core/api.ts' {
-  interface AttackBehaviour {
-    /** Удар идёт по земле: стена между ним и целью не помеха. Только для blow, в touch стену проверяет сама атака. */
-    ground?: boolean;
-  }
-}
 /** Закрыт ли стеной от середины удара: не видно ни середины тела, ни боков. Низкая стена тоже держит. Так же бьёт герой (sim/melee). */
 function walled(s: Sim, x: number, z: number, o: Actor): boolean {
   const dx = o.x - x, dz = o.z - z, d = hypot(dx, dz), k = d > 0 ? (0.8 * o.r) / d : 0;

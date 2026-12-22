@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Sim } from '../../../core/api.ts';
 import type { GameEvent } from '../../../core/events.ts';
-import { hypot } from '../../../core/math.ts';
+import { atan2, hypot, turn } from '../../../core/math.ts';
 import type { Difficulty } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import { foeHealth } from '../../../data/formulas.ts';
@@ -11,6 +11,7 @@ import type { MobBehaviour } from '../../../core/api.ts';
 import { emptyInput, quiet } from '../../examples/fight.ts';
 import { field, hurt, immortal, pairs, run, smart } from '../../elite/probe.test.ts';
 import { loadSim } from '../../sim.ts';
+import { pause } from './fight.ts';
 import { trial } from './trial.test.ts';
 
 // Атаки, которые уже привезла папка мира, пробными не подменяются.
@@ -244,13 +245,13 @@ const mob = (s: Sim, id: string, it: MobBehaviour): void => { s.reg.mobs[id] = i
 
 test('страж с data.turn из spawn: скорость поворота и номер атаки не мешают друг другу', () => {
   const s = quiet(o);
-  mob(s, 'kosolap', { spawn(_s, me) { me.data.turn = 2.5; } });
+  mob(s, 'kosolap', { spawn(_s, me) { Object.assign(me.data, { turn: 2.5, notice: 7, near: 3, far: 8 }); } });
   const a = s.boss.start('kosolap', 6, 0), ids = new Set<string>();
   run(s, 30, {}, () => { immortal(s)(); for (const e of s.events) if (e.type === 'windup') ids.add(e.id); });
   assert.equal(a.data.turn, 2.5);
   assert.ok(ids.has('guard.swing') && ids.has('kosolap.roar'));
   const again = loadSim(s.save(), { ...o, resume: true });
-  assert.deepEqual(again.boss.active()!.data, { turn: 2.5, phase: 0 });
+  assert.deepEqual(again.boss.active()!.data, { turn: 2.5, notice: 7, near: 3, far: 8, phase: 0 });
 });
 
 test('оплаченный возврат: здоровье выходом не теряется, щит из боя не остаётся, раненому на входе лишнего не дают', () => {
@@ -298,42 +299,82 @@ test('выходом свойства не перебросить, а после
   assert.equal(s.w.mod.boss.props.kosolap, undefined);
 });
 
-test('победа: снаряды, зоны и отложенное всех тел и призванных гаснут, круг Ледяного остаётся', () => {
-  const s = arena(), me = s.hero.actor();
-  const a = s.boss.start('hor', 6, 0), all = s.w.actors.filter((b) => b.def === 'hor');
-  assert.equal(s.boss.summon(all[1], 'shoroh', 2), 2);
-  const called = s.w.actors.filter((b) => b.def === 'shoroh');
-  assert.ok(called.every((b) => b.master === a.id), 'призвало второе тело, хозяин главный');
-  const own = [...all, ...called];
-  // Последнее слово тела тоже гаснет.
-  mob(s, 'hor', { died(s2, b) { zoneOf(s2, b.id); } });
-  for (const b of own) {
-    s.ranged.fire({ def: 'try', owner: b.id, team: 'foe', x: -5, z: 0, face: 0, speed: 1, maxDist: 40, blow: blow({ tag: 'try', base: 9999 }) });
-    zoneOf(s, b.id);
-    s.after(1, 'try', { owner: b.id });
+test('победа: всё вражеское гаснет, даже от призванных, погибших раньше; героя ничто не добивает', () => {
+  for (const kind of ['trial', 'campaign'] as const) {
+    const s = quiet({ extra }, kind === 'campaign' ? { kind, level: '1-1' } : {}), me = s.hero.actor(), lethal = blow({ tag: 'try', base: 9999 });
+    for (const b of s.w.actors) if (b !== me) b.dead = true;
+    const a = s.boss.start('hor', 6, 0), all = s.w.actors.filter((b) => b.def === 'hor');
+    assert.equal(s.boss.summon(all[1], 'shoroh', 3), 3);
+    const called = s.w.actors.filter((b) => b.master);
+    assert.ok(called.every((b) => b.master === a.id), 'призвало второе тело, хозяин главный');
+    // Последнее слово тела тоже гаснет.
+    mob(s, 'hor', { died(s2, b) { zoneOf(s2, b.id); } });
+    s.reg.timers.try = (s2) => { me.wardUntil = me.safeUntil = 0; s2.combat.kill(me, 0, 'try'); };
+    for (const b of [...all, ...called]) {
+      s.ranged.fire({ def: 'try', owner: b.id, team: 'foe', x: -5, z: 0, face: 0, speed: 1, maxDist: 40, blow: lethal });
+      zoneOf(s, b.id, 'try', { blow: lethal, every: 0.5, from: s.w.time + 0.1 });
+      zoneOf(s, b.id, 'try', { team: 'none', blow: lethal, every: 0.5, from: s.w.time + 0.1 });
+      s.after(1, 'try', { owner: b.id });
+    }
+    // Этот погиб раньше, его уже нет среди существ.
+    s.combat.kill(called[0], 0, 'try');
+    run(s, 2 / 60);
+    assert.equal(s.actor(called[0].id), null);
+    s.combat.status(me, status({ id: 'poison', power: 9999 }), a.id, 9999);
+    s.combat.status(me, status({ id: 'fire', power: 9999 }), a.id, 9999);
+    assert.ok(s.combat.has(me, 'poison'));
+    const mine = zoneOf(s, me.id, 'try', { team: 'hero' }), hazard = zoneOf(s, 0, 'try', { team: 'none' });
+    s.combat.kill(a, me.id, 'try');
+    run(s, 1 / 60);
+    assert.ok([...all, ...called].every((b) => b.dead));
+    assert.deepEqual(s.w.zones.filter((z) => z.def === 'try' && !z.dead), [mine, hazard]);
+    assert.deepEqual([s.w.shots.length, s.w.timers.filter((it) => it.def === 'try').length, me.statuses.length], [0, 0, 0]);
+    me.wardUntil = me.safeUntil = 0;
+    for (const b of s.w.actors) if (b !== me) b.dead = true;
+    run(s, 3);
+    assert.ok(me.hp > 0, kind);
   }
-  const ice = zoneOf(s, a.id, 'elite.icy'), mine = zoneOf(s, me.id);
-  s.combat.kill(a, me.id, 'try');
-  run(s, 1 / 60);
-  assert.ok(own.every((b) => b.dead));
-  const live = (list: { owner: number; dead: boolean }[]) => list.filter((it) => !it.dead && own.some((b) => b.id === it.owner));
-  assert.deepEqual([live(s.w.shots).length, live(s.w.timers).length], [0, 0]);
-  assert.deepEqual(live(s.w.zones), [ice]);
-  assert.ok(!mine.dead);
 });
 
-test('смена фазы: оглушение, лёд и тяга сняты, из-под земли вышел', () => {
-  const s = arena(), a = s.boss.start('try', 8, 0);
-  awake(s);
-  s.ai.interrupt(a);
-  s.combat.status(a, status({ id: 'stun', time: 9, scripted: true }), 0, 0);
-  const pull = zoneOf(s, a.id, 'try', { pull: 3 }), plain = zoneOf(s, a.id);
-  hurt(s, a, 1e6);
-  a.layer = 'under';
-  run(s, 1 / 60);
-  assert.equal(s.boss.phase(a), 1);
-  assert.ok(!s.combat.has(a, 'stun') && pull.dead && !plain.dead);
-  assert.equal(a.layer, 'ground');
+test('смена фазы: оглушение, лёд и тяга сняты с событием, из-под земли и из воздуха вышел', () => {
+  for (const layer of ['under', 'air'] as const) for (const id of ['stun', 'frozen'] as const) {
+    const s = arena(), a = s.boss.start('try', 8, 0);
+    awake(s);
+    s.ai.interrupt(a);
+    s.combat.status(a, status({ id, time: 9, scripted: true }), 0, 0);
+    const pull = zoneOf(s, a.id, 'try', { pull: 3 }), plain = zoneOf(s, a.id);
+    hurt(s, a, 1e6);
+    a.layer = layer;
+    const seen = run(s, 1 / 60);
+    assert.equal(s.boss.phase(a), 1);
+    assert.ok(!s.combat.has(a, id) && pull.dead && !plain.dead);
+    assert.ok(seen.some((e) => e.type === 'status' && e.target === a.id && e.status === id && !e.on));
+    assert.equal(a.layer, 'ground');
+  }
+});
+
+test('смена фазы: прыжок сорван, связка начнётся сначала, отложенный повтор не придёт', () => {
+  for (const going of [false, true]) {
+    const s = arena(), a = s.boss.start('try', 8, 0);
+    awake(s);
+    for (let n = 0; n < 900 && a.data.comboAt !== 2; n++) { immortal(s)(); run(s, 1 / 60); }
+    assert.equal(a.data.comboAt, 2);
+    s.ai.interrupt(a);
+    assert.ok(s.ai.attack(a, 'try.fist'));
+    s.ai.repeat(a, a.action!, going ? 0 : 1);
+    if (going) { run(s, 2 / 60, {}, immortal(s)); assert.ok(s.w.mod.ai.echoes[0].go); }
+    s.nav.leap(a, 2, 0, 2);
+    s.reg.bosses.try.phase = () => {};
+    hurt(s, a, 1e6);
+    a.hp = a.hpFloor;
+    run(s, 1 / 60);
+    assert.equal(s.boss.phase(a), 1);
+    assert.deepEqual([a.data.comboAt, a.data.link, a.layer, a.drive], [0, 0, 'ground', null]);
+    assert.ok(!s.w.zones.some((z) => z.def === 'warn' && !z.dead && z.owner === a.id), 'круг сорванного повтора погас');
+    const seen = run(s, 1.4, {}, immortal(s));
+    assert.ok(!seen.some((e) => (e.type === 'windup' || e.type === 'touch') && e.actor === a.id));
+    assert.ok(!s.w.zones.some((z) => z.def === 'warn' && !z.dead && z.owner === a.id));
+  }
 });
 
 test('герой погиб на арене: страж неуязвим, идёт домой и выходит из-под земли', () => {
@@ -419,29 +460,15 @@ test('клещи: оба Близнеца замахиваются в один �
   assert.equal(mixed, 0);
 });
 
-test('клещи ждут второе тело: пока оно оглушено, первое не начинает', () => {
-  const s = arena();
-  mob(s, 'bliznetsy', { together: ['bliznetsy.pincer'] });
-  s.reg.attacks['bliznetsy.pincer'] = { windup: 0.9, tail: 0.4, seat: 'free', warn: { r: 3 }, atTarget: true };
-  const a = s.boss.start('bliznetsy', 6, 0), b = s.w.actors.find((it) => it.body === a.id)!;
-  awake(s);
-  for (const it of [a, b]) { it.data.order = 2; it.restUntil = 0; }
-  s.combat.status(b, status({ id: 'stun', time: 1, scripted: true }), 0, 0);
-  run(s, 0.8, {}, immortal(s));
-  assert.equal(a.action, null);
-  run(s, 0.4, {}, immortal(s));
-  assert.deepEqual([a.action?.id, b.action?.id], ['bliznetsy.pincer', 'bliznetsy.pincer']);
-});
-
 test('страж со своим think из шапки: Дворник гасит фонарь и дерётся дальше', () => {
-  const s = arena(), lamp = s.level.prop('lamp', 12, 6, { light: 5 }), ids = new Set<string>();
+  const s = arena(), lamp = s.level.prop('lamp', 6, 4, { light: 5 }), ids = new Set<string>();
   mob(s, 'dvornik', {
     think(s2, me) {
       const p = s2.w.props.find((it) => it.def === 'lamp' && it.light > 0);
       me.data.own = p && (me.data.snuffAt ??= s2.w.time + 8) <= s2.w.time ? 1 : 0;
       if (!me.data.own || me.action || me.restUntil > s2.w.time) return;
       if (hypot(p!.x - me.x, p!.z - me.z) > 2) Object.assign(me.move, { mode: 'to', x: p!.x, z: p!.z, stop: 1.5, speed: 1 });
-      else if (s2.ai.attack(me, 'fonarnik.snuff', p!)) me.data.snuffAt = s2.w.time + 8;
+      else me.data.snuffAt = s2.w.time + (s2.ai.attack(me, 'fonarnik.snuff', p!) ? 8 : 3);
     },
   });
   s.reg.attacks['fonarnik.snuff'] = { windup: 1.5, tail: 0.3, seat: 'free', touch() { lamp.light = 0; } };
@@ -450,4 +477,132 @@ test('страж со своим think из шапки: Дворник гаси�
   assert.equal(lamp.light, 0);
   run(s, 10, {}, () => { immortal(s)(); for (const e of s.events) if (e.type === 'windup' && e.def === 'dvornik') ids.add(e.id); });
   assert.ok(ids.size > 0 && !ids.has('fonarnik.snuff'), [...ids].join());
+});
+
+test('герой вернулся: секунда передышки, даже если атаку сорвало посреди связки', () => {
+  for (const at of [0.2, 0.5, 0.75]) for (const def of ['try', 'kosolap']) {
+    const s = arena(), me = s.hero.actor();
+    room(s);
+    s.place(me, 5, 0);
+    const a = s.boss.start(def, 7, 0);
+    awake(s);
+    for (let n = 0; n < 600 && !a.action; n++) run(s, 1 / 60, {}, immortal(s));
+    run(s, at, {}, immortal(s));
+    s.place(me, -10, 0);
+    run(s, 0.3, {}, immortal(s));
+    assert.deepEqual([a.data.acted, a.data.link], [0, 0]);
+    s.place(me, 5, 0);
+    const from = s.w.time;
+    let first = 0;
+    run(s, 6, {}, () => { immortal(s)(); if (a.action && !first) first = s.w.time; });
+    assert.ok(first - from >= 0.99, `${def} ${at}: ${first - from}`);
+  }
+});
+
+const PINCER = 'bliznetsy.pincer';
+/** Близнецы, которым пора в клещи. */
+function twins(x: number, z = 0) {
+  const s = arena();
+  mob(s, 'bliznetsy', { together: [PINCER] });
+  s.reg.attacks[PINCER] = { windup: 0.9, tail: 0.4, seat: 'free', warn: { r: 3 }, atTarget: true };
+  const a = s.boss.start('bliznetsy', 5, 0), b = s.w.actors.find((it) => it.body === a.id)!;
+  awake(s);
+  s.place(a, 5, 0); s.place(b, x, z);
+  for (const it of [a, b]) { it.data.order = 2; it.restUntil = 0; }
+  // Начинает главный.
+  b.restUntil = s.w.time + 0.05;
+  return { s, a, b };
+}
+/** Клещи начались вместе; сколько ждали. */
+function clamp(s: Sim, a: { action: unknown }, b: { action: unknown }): number {
+  const from = s.w.time;
+  for (let n = 0; n < 420; n++) {
+    run(s, 1 / 60, {}, immortal(s));
+    const acts = [a, b].map((it) => (it.action as { id: string } | null)?.id === PINCER);
+    if (acts[0] || acts[1]) { assert.deepEqual(acts, [true, true], 'одно без другого'); return s.w.time - from; }
+  }
+  return Infinity;
+}
+
+test('клещи ждут занятого, рывок и того, кто не в кадре или не видит, и подводят его', () => {
+  { const { s, a, b } = twins(4, 3); assert.ok(clamp(s, a, b) < 0.1); }
+  { const { s, a, b } = twins(4, 3); assert.ok(s.ai.attack(b, 'guard.swing')); const t = clamp(s, a, b); assert.ok(t > 0.5 && t < 5, `занят ${t}`); }
+  { const { s, a, b } = twins(4, 3); s.combat.status(b, status({ id: 'stun', time: 1, scripted: true }), 0, 0); const t = clamp(s, a, b); assert.ok(t > 0.9 && t < 1.3, `оглушён ${t}`); }
+  { const { s, a, b } = twins(4, 3); s.nav.dash(b, 4, 5, 1); const t = clamp(s, a, b); assert.ok(t > 0.9 && t < 5, `рывок ${t}`); }
+  // За нижним краем экрана: сам он там стоял бы и дальше.
+  { const { s, a, b } = twins(0, 10); const t = clamp(s, a, b); assert.ok(t > 0.5 && t < 5, `вдали ${t}`); assert.ok(hypot(b.x, b.z) <= 6.1); }
+  { const { s, a, b } = twins(0, 4); s.level.wall({ def: 'try', x: -2.5, z: 2, x2: 2.5, z2: 2, r: 0.2 }); const t = clamp(s, a, b); assert.ok(t > 0.5 && t < 5, `за стеной ${t}`); assert.ok(s.nav.sees(b, s.hero.actor())); }
+});
+
+test('Близнецы из шапки: на кого смотришь, стоит, второй идёт', () => {
+  const s = arena(), me = s.hero.actor(), view = data.guards.bliznetsy.numbers.view;
+  mob(s, 'bliznetsy', {
+    together: [PINCER],
+    think(s2, it) {
+      const h = s2.hero.actor(), off = (a: typeof it): number => Math.abs(turn(h.face, atan2(a.z - h.z, a.x - h.x)));
+      const twin = s2.w.actors.find((a) => a !== it && !a.dead && (a.body || a.id) === (it.body || it.id));
+      it.data.own = off(it) < view / 2 && (!twin || off(it) < off(twin)) ? 1 : 0;
+      if (it.data.own) it.move.mode = 'stay';
+    },
+  });
+  const a = s.boss.start('bliznetsy', 8, 0), b = s.w.actors.find((it) => it.body === a.id)!;
+  s.place(a, 8, 0); s.place(b, 7, 5);
+  awake(s);
+  const x = a.x, was = hypot(b.x, b.z);
+  run(s, 1, { aimX: 20, aimZ: 0 }, immortal(s));
+  assert.ok(Math.abs(me.face) < 0.2);
+  near(a.x, x, 0.05);
+  assert.ok(hypot(b.x, b.z) < was - 1);
+});
+
+test('босс после выхода: resume зовётся один раз, его стены сняты, data и данные свойств пусты', () => {
+  const calls: number[] = [], own = { ...trial.bosses!.try, resume: (_s: Sim, me: { id: number }) => { calls.push(me.id); } };
+  const it = { extra: [{ ...extra[0], bosses: { try: own } }] }, s = quiet(it), a = s.boss.start('try', 8, 0);
+  s.elite.make(a, ['elite.thrower']);
+  run(s, 6, {}, immortal(s));
+  assert.ok(a.perks.find((p) => p.id === 'elite.thrower')!.data.at > 0);
+  a.data.trash = 1;
+  const wall = s.level.wall({ def: 'try', owner: a.id, x: 3, z: 3, x2: 5, z2: 3 }), other = s.level.wall({ def: 'try', x: -3, z: 3, x2: -5, z2: 3 });
+  const again = loadSim(s.save(), { ...it, resume: true }), b = again.boss.active()!;
+  assert.deepEqual(calls, [a.id]);
+  const left = again.w.walls.filter((w) => !w.dead).map((w) => w.id);
+  assert.ok(!left.includes(wall.id) && left.includes(other.id));
+  assert.deepEqual(b.data, { phase: 0 });
+  assert.deepEqual(b.perks.find((p) => p.id === 'elite.thrower')!.data, {});
+});
+
+test('второму телу щит, ком и магнит не достаются, остальное достаётся', () => {
+  const s = arena('dark'), all = ['fast', 'fire-trail', 'vampire', 'mirror', 'light-shield', 'thrower', 'magnet', 'leader'].map((id) => `elite.${id}`);
+  s.w.mod.boss.props.hor = all;
+  const a = s.boss.start('hor', 6, 0), of = (it: typeof a) => it.perks.map((p) => p.id).filter((id) => id.startsWith('elite.'));
+  assert.deepEqual(of(a), all);
+  for (const b of s.w.actors.filter((it) => it.body === a.id)) assert.deepEqual(of(b), all.slice(0, 4));
+});
+
+test('«Быстрый» сокращает передышку босса на четверть темпа', () => {
+  const s = arena(), a = s.boss.start('try', 8, 0);
+  const mean = (): number => { let sum = 0; for (let n = 0; n < 400; n++) sum += pause(s, a); return sum / 400; };
+  const slow = mean();
+  s.elite.make(a, ['elite.fast']);
+  run(s, 1 / 60);
+  near(slow, 2, 0.06);
+  near(mean(), 2 / 1.25, 0.06);
+});
+
+test('страж: поддержка раз в every, свои атаки чередуются', () => {
+  const s = arena(), row = data.guards.kosolap, help = { ...data.attacks['kosolap.roar'], id: 'try.help', damage: 0, numbers: { every: 7 } }, was = row.attacks;
+  data.attacks['try.help'] = help;
+  data.attacks['kosolap.two'] = { ...data.attacks['kosolap.roar'], id: 'kosolap.two' };
+  row.attacks = [...was, 'kosolap.two', 'try.help'];
+  try {
+    for (const id of ['try.help', 'kosolap.two', 'kosolap.roar']) s.reg.attacks[id] = { windup: 0.4, tail: 0.2, seat: 'free' };
+    const a = s.boss.start('kosolap', 6, 0), helps: number[] = [], own: string[] = [];
+    run(s, 60, {}, () => {
+      immortal(s)();
+      for (const e of s.events) if (e.type === 'windup' && e.actor === a.id) { if (e.id === 'try.help') helps.push(s.w.time); else if (e.id.startsWith('kosolap.')) own.push(e.id); }
+    });
+    assert.ok(helps.length >= 5 && helps.length <= 9, `${helps}`);
+    assert.ok(helps.every((t, n) => !n || t - helps[n - 1] >= 6.99));
+    assert.ok(own.length > 4 && own.every((id, n) => !n || id !== own[n - 1]), own.join());
+  } finally { row.attacks = was; delete data.attacks['try.help']; delete data.attacks['kosolap.two']; }
 });

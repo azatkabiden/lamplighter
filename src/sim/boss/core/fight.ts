@@ -76,9 +76,12 @@ export function fit(a: Actor): void {
 export const settings = (a: Actor): Record<string, number> =>
   Object.fromEntries(Object.entries(a.data).filter(([k]) => k === 'turn' || k === 'notice' || k === 'near' || k === 'far'));
 
-/** Бой выигран: снаряды, зоны и отложенное этого существа больше не ранят. Круг холода Ледяного остаётся, он и есть посмертный. */
-export function hush(s: Sim, id: Id): void {
-  for (const list of [s.w.shots, s.w.zones, s.w.timers]) for (const o of list) if (o.owner === id && o.def !== 'elite.icy') o.dead = true;
+/** Бой выигран: всё вражеское на поле больше не ранит, чьё бы оно ни было, и с героя сходит вред. */
+export function peace(s: Sim): void {
+  const foe = (id: Id): boolean => { const a = s.actor(id); return id !== 0 && (!a || a.team === 'foe'); };
+  for (const list of [s.w.shots, s.w.zones]) for (const o of list) if (o.team === 'foe' || (o.team === 'none' && foe(o.owner))) o.dead = true;
+  for (const o of s.w.timers) if (foe(o.owner)) o.dead = true;
+  s.combat.cleanse(s.hero.actor());
 }
 
 /** Снять с существа всё, что нажил бой: замах, призванных, снаряды, зоны, состояния. */
@@ -94,19 +97,24 @@ export function calm(s: Sim, a: Actor): void {
   for (const p of a.perks) if (p.id.startsWith('elite.')) p.data = {};
 }
 
+/** Кусок карты, на котором стоит страж. Без куска-арены (проба) его нет. */
+const arenaOf = (s: Sim, x: number, z: number): number => s.map.pieces.findIndex((p) => p.role === 'arena' && within(p, x, z));
+/** Группа куска, та же, что у level: по ней он, закрыв ворота, возвращает внутрь оставшихся снаружи. */
+const groupAt = (s: Sim, x: number, z: number): number => { const room = arenaOf(s, x, z); return room < 0 ? 0 : 10 + room; };
+
 export function start(s: Sim, def: string, x: number, z: number): Actor {
   const guard = data.guards[def], rank = guard ? 'guard' : 'boss', row = s.reg.bosses[def];
   if (!row) throw new Error(`Нет босса ${def}`);
   const met = (s.w.profile.parts.boss ??= { met: [] }).met, again = met.includes(def);
   if (!again) met.push(def);
   if (!active(s)) remember(s);
-  const a = s.ai.spawn(def, x, z, { rank });
+  const group = groupAt(s, x, z), a = s.ai.spawn(def, x, z, { rank, group });
   fit(a);
   const props = (s.w.mod.boss.props[def] ??= s.elite.roll(-1, rank));
   s.elite.make(a, props);
   const crowd = [a];
   for (let i = 1; i < (guard?.numbers.bodies ?? 1); i++) {
-    const at = s.nav.nearest(x + (i % 2 ? 3 : -3), z, 1), b = s.ai.spawn(def, at.x, at.z, { rank });
+    const at = s.nav.nearest(x + (i % 2 ? 3 : -3), z, 1), b = s.ai.spawn(def, at.x, at.z, { rank, group });
     fit(b);
     b.body = a.id;
     // Щит, ком и магнит только у главного: втроём их было бы втрое больше.
@@ -136,19 +144,40 @@ export function restart(s: Sim): void {
   s.emit('bossStart', { actor: a.id, def: a.def, again: true });
 }
 
-const rise = (a: Actor): void => { if (a.layer === 'under') a.layer = 'ground'; };
+/** Из-под земли и из воздуха на землю. Сорванный прыжок сажает nav, он знает, откуда прыгали. */
+function rise(s: Sim, a: Actor): void {
+  if (a.data.leap) { if (a.drive?.mode === 'leap') a.drive = null; return; }
+  if (a.layer === 'ground') return;
+  a.layer = 'ground';
+  if (!s.nav.free(a.x, a.z, a.r)) { const at = s.nav.nearest(a.x, a.z, a.r); s.place(a, at.x, at.z); }
+  s.emit('layer', { actor: a.id, layer: 'ground' });
+}
+/** Замах, связка и отложенные повторы (s.ai.repeat) сорваны. */
+function hush(s: Sim, a: Actor): void {
+  s.ai.interrupt(a);
+  const { ai } = s.w.mod;
+  for (const e of ai.echoes) if (e.owner === a.id && e.go) { a.action = e.act; s.ai.interrupt(a); }
+  ai.echoes = ai.echoes.filter((e) => e.owner !== a.id);
+  a.data.acted = a.data.link = a.data.comboAt = 0;
+}
+function free(s: Sim, a: Actor): void {
+  for (const id of ['stun', 'frozen'] as const) {
+    if (!s.combat.has(a, id)) continue;
+    a.statuses = a.statuses.filter((st) => st.id !== id);
+    s.emit('status', { target: a.id, status: id, stacks: 0, on: false });
+  }
+}
 
 function nextPhase(s: Sim, a: Actor): void {
   const f = s.w.mod.boss, until = s.w.time + FOES.boss.phaseSafe;
   a.data.phase++;
   f.introUntil = 0;
   for (const b of bodies(s, a)) {
-    s.ai.interrupt(b);
+    hush(s, b);
     b.wardUntil = b.restUntil = until;
     b.move.mode = 'stay';
-    rise(b);
-    b.statuses = b.statuses.filter((st) => st.id !== 'stun' && st.id !== 'frozen');
-    b.data.acted = b.data.link = 0;
+    rise(s, b);
+    free(s, b);
     for (const z of s.w.zones) if (z.owner === b.id && z.pull) z.dead = true;
   }
   bounds(s, a);
@@ -159,20 +188,33 @@ function nextPhase(s: Sim, a: Actor): void {
 
 /** Герой не на арене. Без куска-арены (проба) он всегда на ней. */
 function left(s: Sim, a: Actor): boolean {
-  const h = s.hero.actor(), room = s.map.pieces.find((p) => p.role === 'arena' && within(p, a.ai.homeX, a.ai.homeZ));
+  const h = s.hero.actor(), room = s.map.pieces[arenaOf(s, a.ai.homeX, a.ai.homeZ)];
   return !!room && (h.hp <= 0 || !within(room, h.x, h.z));
 }
 
 function waitHome(s: Sim, f: Fight, all: Actor[]): void {
   for (const b of all) {
-    if (!f.away) s.ai.interrupt(b);
-    rise(b);
+    if (!f.away) hush(s, b);
+    rise(s, b);
     // Из дверей его не расстрелять.
     b.wardUntil = Math.max(b.wardUntil, s.w.time + 0.1);
     if (b.rank === 'boss') b.ai.state = 'idle';
     Object.assign(b.move, { mode: 'to', x: b.ai.homeX, z: b.ai.homeZ, stop: 0.3, speed: 1 });
   }
   f.away = true;
+}
+
+/** Тело вынесло за ворота, а герой внутри: само идёт домой, а если ворота закрылись, там и окажется. */
+function strayed(s: Sim, a: Actor, me: Actor): boolean {
+  const room = s.map.pieces[arenaOf(s, a.ai.homeX, a.ai.homeZ)], d = me.data, now = s.w.time;
+  if (!room || within(room, me.x, me.z)) { if (d.outAt) d.outAt = 0; return false; }
+  if (me.action) return false;
+  d.outAt ||= now;
+  Object.assign(me.move, { mode: 'to', x: me.ai.homeX, z: me.ai.homeZ, stop: 0.3, speed: 1 });
+  if (now - d.outAt < 1.5) return true;
+  const at = s.nav.nearest(me.ai.homeX, me.ai.homeZ, me.r);
+  s.place(me, at.x, at.z);
+  return true;
 }
 
 /** После атаки: внутри связки (data.link) короткая пауза, после неё передышка. Паузу, которую босс назначил себе сам (длинную или никакой), не трогаем. */
@@ -210,6 +252,7 @@ export function step(s: Sim, dt: number): void {
   for (const me of all) {
     rest(s, me);
     if (me.dead || me.tempo === 0 || me.wardUntil > now || a.wardUntil > now || (me.drive && me.drive.t < me.drive.time)) continue;
+    if (strayed(s, a, me)) continue;
     if (s.ai.target(me)) b.think(s, me, a.data.phase, dt);
     else if (!me.action) me.move.mode = 'stay';
   }

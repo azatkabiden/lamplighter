@@ -256,9 +256,9 @@ test('Последний вздох: после гибели бьётся 3 с, 
 
 test('стражу и боссу: ни здоровья, ни урона, ни роста элитного, запрещённые свойства не вешаются', () => {
   const s = field(), g = s.ai.spawn('dummy', 5, 0, { rank: 'guard' }), before = { hp: g.hp, r: g.r };
-  s.elite.make(g, ['elite.twin', 'elite.teleport', 'elite.last-breath', 'elite.icy']);
+  s.elite.make(g, ['elite.twin', 'elite.teleport', 'elite.last-breath', 'elite.icy', 'elite.fast']);
   assert.deepEqual({ hp: g.hp, r: g.r }, before);
-  assert.deepEqual(g.perks.filter((p) => p.id.startsWith('elite')).map((p) => p.id), ['elite.icy']);
+  assert.deepEqual(g.perks.filter((p) => p.id.startsWith('elite')).map((p) => p.id), ['elite.fast']);
   assert.equal(pairs().length, 63);
 });
 
@@ -341,4 +341,38 @@ test('Двойник делится, только приземлившись', (
   near(a.hp, a.maxHp / 2);
   run(s, 0.4);
   assert.equal(count(), 2);
+});
+
+test('Магнит: оглушение посреди тяги гасит сам круг, а не только на время оглушения', () => {
+  const s = field(), a = put(s, ['magnet'], 7, 0), me = s.hero.actor();
+  for (let n = 0; n < 400 && me.x < 0.3; n++) run(s, 1 / 60);
+  const z = s.w.zones.find((it) => it.def === 'elite.magnet')!;
+  assert.ok(z.from < s.w.time && z.until > s.w.time + 1);
+  s.combat.status(a, { id: 'stun', chance: 1, stacks: 1, time: 0.1, power: 0, scripted: true }, 0, 0);
+  run(s, 3 / 60);
+  const { x } = me;
+  run(s, 0.8);
+  assert.ok(!s.combat.has(a, 'stun'));
+  near(me.x, x, 0.01);
+});
+
+test('бой кончен миром: свойства молчат', () => {
+  const s = field(), all = ['thrower', 'teleport', 'fire-trail', 'light-shield', 'magnet'].map((id, n) => put(s, [id], 4, n * 2 - 4));
+  for (const a of all) a.data.peace = 1;
+  const seen = run(s, 5, {}, () => { for (const a of all) if (s.w.tick % 60 === 0) s.place(a, a.x + 0.5, a.z); });
+  assert.ok(all.every((a) => a.shield === 0));
+  assert.ok(!seen.some((e) => e.type === 'windup' || (e.type === 'zone' && e.def.startsWith('elite.'))));
+  for (const a of all) a.data.peace = 0;
+  assert.ok(run(s, 3, {}, immortal(s)).some((e) => e.type === 'windup') && all[3].shield > 0);
+});
+
+test('Бездна: у босса одно свойство на любой сложности, у Тени два', () => {
+  for (const d of ['dusk', 'dark'] as const) {
+    const s = field(d);
+    s.w.run.kind = 'abyss';
+    for (const [depth, n] of [[10, 1], [40, 1], [50, 2]]) {
+      s.abyss.depth = () => depth;
+      assert.equal(s.elite.roll(-1, 'boss').length, n, `${d} ${depth}`);
+    }
+  }
 });

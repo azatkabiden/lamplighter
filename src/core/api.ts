@@ -13,6 +13,12 @@ export interface MobBehaviour {
   /** Решает, что делать: пишет me.move, зовёт s.ai.attack. Не зовётся в drive, под оглушением и заморозкой. */
   think?(s: Sim, me: Actor, dt: number): void;
   died?(s: Sim, me: Actor, hit: Hit): void;
+  /** Только страж. Начало боя, все тела уже стоят; me — главное, у остальных body === me.id. */
+  start?(s: Sim, me: Actor, again: boolean): void;
+  /** Только страж. Бой начат заново после выхода из игры, start не зовётся: вернуть предметы арены. */
+  resume?(s: Sim, me: Actor): void;
+  /** Только страж. Атаки, в которых все тела бьют разом. */
+  together?: string[];
 }
 /** Атака врага. Замах, зону и очередь ведёт ai, числа берёт из данных. */
 export interface AttackBehaviour {
@@ -32,6 +38,8 @@ export interface AttackBehaviour {
   /** Удар. Нет — blow по фигуре warn. */
   touch?(s: Sim, me: Actor, act: Action): void;
   blow?: Blow;
+  /** Удар идёт по земле: стена между ним и целью не помеха. Только для blow, в touch стену проверяет сама атака. */
+  ground?: boolean;
   tailStep?(s: Sim, me: Actor, act: Action, dt: number): void;
   end?(s: Sim, me: Actor, act: Action): void;
 }

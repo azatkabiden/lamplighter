@@ -2,7 +2,7 @@ import type { Module, Sim } from '../../core/api.ts';
 import { cos, sin, TAU } from '../../core/math.ts';
 import type { Actor } from '../../core/types.ts';
 import { FOES } from '../../data/rules.ts';
-import { active, blankFight, calm, engaged, heroNow, hush, repay, restart, settings, start, step } from './core/fight.ts';
+import { active, blankFight, calm, engaged, heroNow, peace, repay, restart, settings, start, step } from './core/fight.ts';
 import { guards } from './core/guard.ts';
 
 /**
@@ -24,11 +24,16 @@ import { guards } from './core/guard.ts';
  *   together     атаки, в которых все тела бьют разом.
  *
  * Два тела с общим здоровьем (numbers.bodies ставит их само, у второго body — id главного). think зовётся для каждого,
- * бьют по очереди, клещи вместе. Близнецы: пока герой смотрит, тело стоит:
+ * бьют по очереди, клещи вместе. Близнецы: на кого герой смотрит, тот стоит, второй идёт:
  *
  *   mobs: { bliznetsy: {
  *     together: ['bliznetsy.pincer'],
- *     think(s, me) { me.data.own = !me.action && seen(s.hero.actor(), me) ? 1 : 0; if (me.data.own) me.move.mode = 'stay'; },
+ *     think(s, me) {
+ *       const h = s.hero.actor(), off = (a: Actor) => Math.abs(turn(h.face, atan2(a.z - h.z, a.x - h.x)));
+ *       const twin = s.w.actors.find((a) => a !== me && !a.dead && (a.body || a.id) === (me.body || me.id));
+ *       me.data.own = off(me) < numbers.view / 2 && (!twin || off(me) < off(twin)) ? 1 : 0;
+ *       if (me.data.own) me.move.mode = 'stay';
+ *     },
  *   } },
  *   attacks: { 'bliznetsy.pincer': { windup: row.windup, tail: row.tail, seat: 'free', warn: row.warn!, atTarget: true, blow: hurt } }
  *
@@ -39,7 +44,8 @@ import { guards } from './core/guard.ts';
  *     me.data.own = lamp && (me.data.snuffAt ??= s.w.time + 8) <= s.w.time ? 1 : 0;
  *     if (!me.data.own || me.action || me.restUntil > s.w.time) return;
  *     if (hypot(lamp!.x - me.x, lamp!.z - me.z) > 2) Object.assign(me.move, { mode: 'to', x: lamp!.x, z: lamp!.z, stop: 1.5, speed: 1 });
- *     else if (s.ai.attack(me, 'fonarnik.snuff', lamp!)) me.data.snuffAt = s.w.time + 8;
+ *     // За краем экрана стражу атаку не начать: ждать отказа вечно нельзя.
+ *     else me.data.snuffAt = s.w.time + (s.ai.attack(me, 'fonarnik.snuff', lamp!) ? 8 : 3);
  *   }
  *
  * БОСС: bosses.<id> с phases, start, phase, resume и think. think зовётся, когда босс может действовать, но и во время
@@ -53,7 +59,12 @@ import { guards } from './core/guard.ts';
  *   // в tailStep рывка: врезался в ствол, ствол пропал, босс сидит 4 с
  *   const trunk = crash(s, me, 'trunk', 4); if (trunk) trunk.dead = true;
  *
- * me.data принадлежит боссу, кроме phase, link, acted, order, used, since, helpAt и настроек ai (turn, notice, near, far).
+ * cancel атаки зовётся, когда её сорвали: оглушение, смена фазы, герой погиб или вышел с арены. В нём снять всё, что
+ * повесили start и windupStep: свои зоны, флаги me.data, safeUntil, hidden, предметы. После touch cancel не зовётся: что
+ * живёт в хвосте и дальше, должно кончаться само (until). Слой under и air, прыжок, связку и s.ai.repeat снимает каркас.
+ * Герой вернулся: бой идёт дальше через 1 с с той же фазы, start, phase и resume не зовутся, me.data прежняя.
+ *
+ * me.data принадлежит боссу, кроме phase, link, acted, order, used, since, helpAt, called, comboAt, outAt и настроек ai (turn, notice, near, far).
  * На resume в ней только эти настройки. me.data.peace = 1: бой кончен миром,
  * свойства элитных молчат.
  */
@@ -62,7 +73,7 @@ function summon(s: Sim, a: Actor, def: string, count: number): number {
   const n = Math.max(0, Math.min(count, room));
   for (let i = 0; i < n; i++) {
     const turn = (i / n) * TAU, at = s.nav.nearest(a.x + cos(turn) * (a.r + 2.5), a.z + sin(turn) * (a.r + 2.5), 0.6);
-    s.ai.spawn(def, at.x, at.z, { master, power: a.power, face: turn }).ai.state = 'chase';
+    s.ai.spawn(def, at.x, at.z, { master, power: a.power, face: turn, group: a.ai.group }).ai.state = 'chase';
   }
   return n;
 }
@@ -101,10 +112,8 @@ export const boss: Module<'boss'> = {
       if (e.target !== f.id) return;
       f.id = 0;
       delete f.props[e.def];
-      for (const a of s.w.actors) {
-        if (a.master === e.target && !a.dead) s.combat.kill(a, 0, 'boss.end');
-        if (a.id === e.target || a.master === e.target || a.body === e.target) hush(s, a.id);
-      }
+      for (const a of s.w.actors) if (a.master === e.target && !a.dead) s.combat.kill(a, 0, 'boss.end');
+      peace(s);
       s.emit('bossEnd', { actor: e.target, def: e.def });
     },
   },

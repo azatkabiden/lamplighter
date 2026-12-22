@@ -92,6 +92,13 @@ export function trace(r: Raster, dist: Int32Array, to: number): number[] {
   return out.reverse();
 }
 
+/** Клетки всех кратчайших путей сразу: от истока gone до истока left. На поляне их много, и они не зависят от поворота. */
+export function ways(gone: Int32Array, left: Int32Array, from: readonly number[]): number[] {
+  const out: number[] = [], total = from.reduce((m, k) => (left[k] >= 0 && left[k] < m ? left[k] : m), 1e9);
+  if (total < 1e9) for (let k = 0; k < gone.length; k++) if (gone[k] >= 0 && gone[k] + left[k] === total) out.push(k);
+  return out;
+}
+
 /** Ближайшая к точке клетка, где стоит круг min и куда дошёл dist. −1 — нет в reach метрах. */
 export function snap(r: Raster, x: number, z: number, min: number, reach: number, dist?: Int32Array): number {
   let best = -1, far = reach * reach;
@@ -100,6 +107,18 @@ export function snap(r: Raster, x: number, z: number, min: number, reach: number
     if (q <= far && r.clear[k] >= min && (!dist || dist[k] >= 0)) { far = q; best = k; }
   }
   return best;
+}
+
+/** Как snap, но все одинаково близкие клетки: точка бывает на стыке клеток, и выбор одной зависел бы от поворота. */
+export function snapAll(r: Raster, x: number, z: number, min: number, reach: number, dist?: Int32Array): number[] {
+  const k = snap(r, x, z, min, reach, dist);
+  if (k < 0) return [];
+  const p = pointOf(r, k), far = hypot(p.x - x, p.z - z) + 0.01, out: number[] = [];
+  for (let j = cellOf(z - far, r.z0, r.d); j <= cellOf(z + far, r.z0, r.d); j++) for (let i = cellOf(x - far, r.x0, r.w); i <= cellOf(x + far, r.x0, r.w); i++) {
+    const n = j * r.w + i, q = pointOf(r, n);
+    if (hypot(q.x - x, q.z - z) <= far && r.clear[n] >= min && (!dist || dist[n] >= 0)) out.push(n);
+  }
+  return out;
 }
 
 /** Виден ли отрезок целиком: ни одной клетки с преградой. */

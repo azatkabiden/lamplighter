@@ -3,12 +3,12 @@ import { hypot, PI, cos, sin } from '../../core/math.ts';
 import type { PieceDef } from '../types.ts';
 import { tag } from './format.ts';
 import { edges, groundOnMap, wallOnMap } from './place.ts';
-import { flood, pockets, pointOf, raster, snap, trace, visible } from './raster.ts';
+import { flood, pockets, pointOf, raster, snap, snapAll, visible, ways } from './raster.ts';
 import type { Raster } from './raster.ts';
 
 /** Запас вокруг середины прохода: 3 м ширины, тяжёлый элитный проходит кругом. */
 export const WIDE = 1.45, BODY = 0.6;
-/** Дальше этого от дороги место обязано вести к награде. */
+/** Дальше DEAD_END от дороги место обязано вести к награде. */
 export const DEAD_END = 15, REWARD_NEAR = 8;
 /** Половина ширины, с которой место уже поляна, а не проход. */
 const OPEN = 2.5;
@@ -35,12 +35,12 @@ export interface Survey {
 }
 const HOME = { x: 0, z: 0, quarter: 0, mirror: false } as const;
 
-export function pieceRaster(p: PieceDef, layout: number, open: PieceDef['exits'], doors = true, things = true): Raster {
+export function pieceRaster(p: PieceDef, layout: number, open: PieceDef['exits'], doors = true, radius: (s: Spot) => number = solidOf): Raster {
   const at = { ...HOME, x: p.w / 2, z: p.d / 2, w: p.w, d: p.d }, list = p.layouts[layout].spots;
   const walls = [...p.walls, ...edges(p, open)].map((w) => wallOnMap(at, w));
   for (const s of list) {
-    const r = solidOf(s);
-    if (r && things) walls.push({ x: s.x, z: s.z, x2: s.x, z2: s.z, r, low: false });
+    const r = radius(s);
+    if (r) walls.push({ x: s.x, z: s.z, x2: s.x, z2: s.z, r, low: false });
     if (s.kind === 'door' && doors) walls.push(bar(s, DOOR));
   }
   return raster({ x0: 0, z0: 0, x1: p.w, z1: p.d }, walls, p.grounds.map((g) => groundOnMap(at, g)));
@@ -57,7 +57,7 @@ export function survey(p: PieceDef, layout: number): Survey {
   const shut = pieceRaster(p, layout, []), mouths = p.exits.map((e) => mouth(e));
   const from = (min: number): (exit: number) => Int32Array => {
     const done: Int32Array[] = [];
-    return (exit) => { const m = mouths[exit]; if (done[exit]) return done[exit]; const k = snap(shut, m.x, m.z, min, 1.5); return (done[exit] = flood(shut, min, k < 0 ? [] : [k])); };
+    return (exit) => { const m = mouths[exit]; if (done[exit]) return done[exit]; return (done[exit] = flood(shut, min, snapAll(shut, m.x, m.z, min, 1.5))); };
   };
   return (list[layout] = { shut, mouths, wide: from(WIDE), body: from(BODY), roads: new Map() });
 }
@@ -66,7 +66,7 @@ export function survey(p: PieceDef, layout: number): Survey {
 export function road(p: PieceDef, layout: number, from: number, to: number): { cells: number[]; length: number } {
   const s = survey(p, layout), m = s.mouths[to], key = from * 8 + to, old = s.roads.get(key);
   if (old) return old;
-  const dist = s.wide(from), k = snap(s.shut, m.x, m.z, WIDE, 1.5, dist), way = k < 0 ? { cells: [], length: -1 } : { cells: trace(s.shut, dist, k), length: dist[k] / 10 };
+  const dist = s.wide(from), k = snap(s.shut, m.x, m.z, WIDE, 1.5, dist), way = k < 0 ? { cells: [], length: -1 } : { cells: ways(dist, s.wide(to), snapAll(s.shut, s.mouths[from].x, s.mouths[from].z, WIDE, 1.5)), length: dist[k] / 10 };
   s.roads.set(key, way);
   return way;
 }
@@ -83,7 +83,7 @@ export function deadEnds(r: Raster, road: readonly number[]): Vec[] {
   for (const { cells } of list) {
     const end = pointOf(r, cells.reduce((a, b) => (dist[b] > dist[a] ? b : a)));
     const open = snap(r, end.x, end.z, OPEN, 4, roomy) >= 0;
-    if (!open || !road.some((c, i) => i % 3 === 0 && visible(r, pointOf(r, c), end))) out.push(end);
+    if (!open || !road.some((c) => visible(r, pointOf(r, c), end))) out.push(end);
   }
   return out;
 }

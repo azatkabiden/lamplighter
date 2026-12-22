@@ -2,7 +2,7 @@ import { hypot } from '../../core/math.ts';
 import type { World5 } from '../../core/types.ts';
 import type { PieceDef } from '../types.ts';
 import { CELL, tag } from './format.ts';
-import { flood, indexOf, slits, snap, trace } from './raster.ts';
+import { flood, indexOf, slits, snap, snapAll, ways } from './raster.ts';
 import { BODY, deadEnds, mouth, pieceRaster, REWARD_NEAR, REWARDS, road, survey, WIDE } from './survey.ts';
 
 export const KINDS = [
@@ -54,7 +54,7 @@ function validateLayout(p: PieceDef, layout: number, bad: (text: string) => void
   });
   const main = wide(0), hero = flood(shut, 0.45, [...main.keys()].filter((k) => main[k] >= 0));
   // Щели ищем между стенами: сундук посреди поляны проход не сужает, а дорогу мимо него уже проверили выше.
-  const bare = pieceRaster(p, layout, [], true, false), from = snap(bare, mouths[0].x, mouths[0].z, WIDE, 1.5);
+  const bare = pieceRaster(p, layout, [], true, () => 0), from = snap(bare, mouths[0].x, mouths[0].z, WIDE, 1.5);
   for (const s of slits(bare, WIDE, 0.45, flood(bare, WIDE, from < 0 ? [] : [from])).slice(0, 4)) bad(`щель у ${s.x},${s.z}: герой пройдёт, тяжёлый враг нет. Расширь до 3 м или закрой`);
 
   const reach = (s: { x: number; z: number }, min: number, r: number): boolean => snap(shut, s.x, s.z, min, r, hero) >= 0;
@@ -84,14 +84,14 @@ function validateLayout(p: PieceDef, layout: number, bad: (text: string) => void
   }
   const rewards = list.filter((s) => REWARDS.includes(s.kind));
   const said = new Set<string>();
-  const ways: { name: string; cells: number[] }[] = [];
+  const legs: { name: string; cells: number[] }[] = [];
   // Проход бывает входом: тогда дорога идёт от места старта. На арене дорога кончается у стража.
   const point = list.find((s) => s.kind === (p.role === 'passage' ? 'start' : p.role === 'arena' ? 'boss' : ''));
   p.exits.forEach((_, i) => {
-    if (point) ways.push({ name: `${point.kind}–${i + 1}`, cells: trace(shut, wide(i), snap(shut, point.x, point.z, WIDE, 2, wide(i))) });
-    if (p.role !== 'arena') p.exits.forEach((__, j) => { if (j > i) ways.push({ name: `${i + 1}–${j + 1}`, cells: road(p, layout, i, j).cells }); });
+    if (point) { const at = snapAll(shut, point.x, point.z, WIDE, 2, wide(i)); legs.push({ name: `${point.kind}–${i + 1}`, cells: ways(flood(shut, WIDE, at), wide(i), at) }); }
+    if (p.role !== 'arena') p.exits.forEach((__, j) => { if (j > i) legs.push({ name: `${i + 1}–${j + 1}`, cells: road(p, layout, i, j).cells }); });
   });
-  for (const w of ways) {
+  for (const w of legs) {
     for (const e of deadEnds(shut, w.cells)) {
       const key = `${Math.floor(e.x / 6)},${Math.floor(e.z / 6)}`;
       if (said.has(key) || rewards.some((s) => hypot(s.x - e.x, s.z - e.z) <= REWARD_NEAR)) continue;

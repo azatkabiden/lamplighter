@@ -415,13 +415,9 @@ test('вещь с невыбранной чарой перековки не ра
   assert.ok(!s.loot.junk().includes(it));
   s.command({ type: 'recutPick', option: 1 });
   assert.ok(s.loot.junk().includes(it));
-  // Перековали, пока вещь ждала разбора: она остаётся.
+  // Ждущую разбора не перековать.
   s.command({ type: 'scrap', uids: [it.uid] });
-  recut();
-  s.command({ type: 'scrapCommit' });
-  assert.equal(s.loot.find(it.uid), it);
-  s.command({ type: 'recutPick', option: 1 });
-  s.command({ type: 'scrap', uids: [it.uid] });
+  refused(l, { type: 'recut', uid: it.uid, place: 0 });
   s.command({ type: 'scrapCommit' });
   assert.equal(s.loot.find(it.uid), null);
 });

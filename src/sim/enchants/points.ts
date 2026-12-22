@@ -36,24 +36,27 @@ export function perksOf(s: Sim, item: Item): { id: string; level: number }[] {
 
 // ───────────── Команды
 
-/** Выбрать вариант или передумать можно, пока в чаре нет очков. Без очков она не действует, поэтому и в бою тоже. */
+/** Вещь по команде. Ждущую разбора не трогаем: её очки ещё вложены, а угольки за перековку сгорели бы. */
+const itemOf = (s: Sim, uid: string): Item | null => (s.w.profile.parts.loot?.scrap?.uids.includes(uid) ? null : s.loot.find(uid));
+
+/** Выбрать вариант или передумать можно, пока в чаре нет очков. Без очков она не действует, поэтому и в бою тоже, кроме «Мены». */
 export function charmPick(s: Sim, c: CommandMap['charmPick']): void {
-  const charm = s.loot.find(c.uid)?.charms[c.place];
-  if (!charm || charm.level > 0 || !charm.options[c.option]) return deny(s, 'charmPick');
+  const charm = itemOf(s, c.uid)?.charms[c.place];
+  // Под «Меной» выбранная чара без очков получает чужую ступень, поэтому в бою отказ.
+  if (!charm || charm.level > 0 || !charm.options[c.option] || (s.hero.inCombat() && s.w.run.conditions.includes('swap'))) return deny(s, 'charmPick');
   charm.pick = c.option;
-  // Под «Меной» выбранная чара без очков получает чужую ступень. В бою это подождёт следующей смены вещей.
   if (!s.hero.inCombat()) s.hero.refresh();
 }
 
 export function charmLevel(s: Sim, c: CommandMap['charmLevel']): void {
-  const charm = s.loot.find(c.uid)?.charms[c.place];
+  const charm = itemOf(s, c.uid)?.charms[c.place];
   if (!charm || charm.pick < 0 || ![0, 1, 2, 3].includes(c.level) || s.hero.inCombat() || charmCost(c.level) - charmCost(charm.level) > points(s)) return deny(s, 'charmLevel');
   charm.level = c.level;
   s.hero.refresh();
 }
 
 export function charmsReset(s: Sim, c: CommandMap['charmsReset']): void {
-  const item = s.loot.find(c.uid);
+  const item = itemOf(s, c.uid);
   if (!item || s.hero.inCombat()) return deny(s, 'charmsReset');
   for (const charm of item.charms) charm.level = 0;
   s.hero.refresh();
@@ -61,7 +64,7 @@ export function charmsReset(s: Sim, c: CommandMap['charmsReset']): void {
 
 /** Искра: угольки сразу, потом выбор recutPick. Новые варианты не повторяют ничего, что уже есть на вещи. */
 export function recut(s: Sim, c: CommandMap['recut']): void {
-  const item = s.loot.find(c.uid), part = partOf(s);
+  const item = itemOf(s, c.uid), part = partOf(s);
   if (part.recut && !s.loot.find(part.recut.uid)) part.recut = null;
   if (!item?.charms[c.place] || item.temporary || part.recut || s.w.run.kind !== 'camp' || !s.campaign.unlocked('service:recut')) return deny(s, 'recut');
   const taken = item.charms.flatMap((it) => it.options), rng = s.w.rng.shop;

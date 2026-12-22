@@ -301,6 +301,15 @@ test('Рикошет бомбы и луча: достаёт того, кого �
   });
 });
 
+test('Рикошет бомбы: до 5 м от края взрыва, а не от его середины', () => {
+  for (const [z, reached] of [[7.2, true], [8.2, false]] as const) {
+    const s = arena(), b = foe(s, 6, z);
+    wear(s, 'ranged', 'sling', { ricochet: 3 });
+    for (let i = 0; i < 40; i++) { s.place(b, 6, z); lob(s); run(s, 55); }
+    assert.equal(b.hp < 1e6, reached, `сосед в ${z} м`);
+  }
+});
+
 test('Пробой: ещё одна цель за последней своей, третьей не достаётся', () => {
   each('pierce', 'bow', (s, n) => {
     const row = [2, 4, 6, 8].map((x) => foe(s, x)), share = table('pierce', 'share')[n - 1];

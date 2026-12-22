@@ -4,7 +4,7 @@ import { blow, status } from '../../core/make.ts';
 import { hypot } from '../../core/math.ts';
 import type { Actor, Hit, Mods, Perk, Stat, StatusId } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import { extra, flown, ricochet } from './rebound.ts';
+import { extra, flown, modeOf, ricochet } from './rebound.ts';
 
 const num = (id: string, stat: string, p: Perk): number => data.charms[id].levels[stat][p.level - 1];
 
@@ -18,10 +18,10 @@ const when = (id: string, kind: Kind, test: (s: Sim, me: Actor, target: Actor, h
   dealing(s, me, p, hit, target) { if (hit.blow.kind === kind && test(s, me, target, hit)) hit.cond += num(id, 'damage', p); },
 });
 
-/** Дальность выстрела: путь самого снаряда, герой за это время мог отойти. Без снаряда считается от героя. */
+/** Дальность выстрела: путь самого снаряда, герой за это время мог отойти. Без снаряда и для соседей луча считается от героя. */
 function range(s: Sim, me: Actor, a: Actor, hit: Hit): number {
   const shot = hit.via ? s.w.shots.find((it) => it.id === hit.via) : undefined;
-  return (shot && flown(shot)) ?? hypot(a.x - me.x, a.z - me.z);
+  return (shot && !(hit.secondary && modeOf(shot) === 'beam') ? flown(shot) : null) ?? hypot(a.x - me.x, a.z - me.z);
 }
 const life = (s: Sim, a: Actor): number => { const b = (a.body && s.actor(a.body)) || a; return b.hp / b.maxHp; };
 

@@ -32,8 +32,8 @@ const api = (s: Sim): HeroApi => ({
   actor: () => s.actor(s.w.hero.id)!,
   weapon(slot) { const uid = s.w.profile.worn[slot]; return uid ? s.loot.find(uid) : null; },
   power: () => SLOTS.reduce((sum, slot) => sum + (s.hero.weapon(slot)?.power ?? 1), 0) / SLOTS.length,
-  // В лагере манекен боем не считается.
-  inCombat: () => s.w.run.kind !== 'camp' && s.w.hero.combatUntil > s.w.time,
+  // В лагере манекен боем не считается. На итогах мир стоит, и бой сам не истёк бы: вещи нельзя было бы ни надеть, ни разобрать.
+  inCombat: () => s.w.run.kind !== 'camp' && !s.w.run.over && s.w.hero.combatUntil > s.w.time,
   addFlash(amount) {
     const h = s.w.hero, m = s.hero.actor().mods;
     h.flash = Math.min(flashMax(m), h.flash + amount * (1 + m.flashGain));

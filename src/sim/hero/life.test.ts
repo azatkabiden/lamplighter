@@ -20,6 +20,15 @@ test('в бою: враг заметил героя, и пока он жив и 
   assert.equal(s.hero.inCombat(), false);
 });
 
+test('вылазка кончилась посреди боя: на итогах мир стоит, а боя уже нет', () => {
+  const s = arena();
+  strike(s, 5);
+  run(s, 1);
+  assert.equal(s.hero.inCombat(), true);
+  s.w.run.over = 'lost';
+  assert.equal(s.hero.inCombat(), false);
+});
+
 test('спящий, стоящий и идущий домой враг боя не начинает', () => {
   for (const state of ['sleep', 'idle', 'home']) {
     const s = arena();

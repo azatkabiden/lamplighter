@@ -33,4 +33,4 @@ export const tickets: Record<string, string[]> = {
 };
 
 /** Проверки не на Node: они идут для своего тикета и в полном прогоне. */
-export const extra: Record<string, string[][]> = { T21: [['python3', 'shell/test_serve.py']], T29: [['node', '--test', 'dev/fx.test.ts']] };
+export const extra: Record<string, string[][]> = { T21: [['python3', 'shell/test_serve.py']], T29: [['node', 'dev/fx.test.ts']] };

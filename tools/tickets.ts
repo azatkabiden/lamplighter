@@ -16,7 +16,7 @@ export const tickets: Record<string, string[]> = {
   T04: ['src/data'],
   T05: ['tools/perf', 'src/view/render'],
   T10: ['src/sim/hero'], T11: ['src/sim/combat'], T12: ['src/sim/melee'], T13: ['src/sim/ranged'], T14: ['src/sim/nav'], T15: ['src/sim/ai'],
-  T16: ['src/sim/elite', 'src/sim/boss/index.ts', 'src/sim/boss/core'], T17: ['src/sim/level'], T18: ['src/sim/loot'], T19: ['src/sim/enchants'],
+  T16: ['src/sim/elite', 'src/sim/boss/index.ts', 'src/sim/boss/core'], T17: ['src/sim/level', 'src/data/worlds', 'tools/level'], T18: ['src/sim/loot'], T19: ['src/sim/enchants'],
   T20: ['src/app/save'], T21: ['shell'], T22: ['src/app/input.ts', 'src/app/input', 'src/view/camera'], T23: ['src/view/world'],
   T24: ['src/view/hero'], T25: ['models/armor'], T26: ['models/melee', 'src/view/melee'], T27: ['models/ranged', 'src/view/ranged'],
   T28: ['models/mobs/common', 'src/view/mobs/common'], T29: ['src/view/fx'], T30: ['src/view/feel'],

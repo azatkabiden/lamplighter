@@ -8,7 +8,7 @@ import { inspect } from '../../src/sim/level/inspect.ts';
 import { bankOf } from './bank.ts';
 
 interface Part { from: number; to: number; world: string }
-interface Result { maps: number; errors: string[]; times: number[]; sums: Record<string, number[]>; distinct: string[] }
+interface Result { maps: number; errors: string[]; times: number[]; cold: number; sums: Record<string, number[]>; distinct: string[] }
 
 /** Каждая пятая карта это этаж Бездны. */
 function specOf(i: number): RunSpec {
@@ -17,7 +17,7 @@ function specOf(i: number): RunSpec {
 }
 
 function run({ from, to, world }: Part): Result {
-  const bank = bankOf(world), r: Result = { maps: 0, errors: [], times: [], sums: {}, distinct: [] };
+  const bank = bankOf(world), r: Result = { maps: 0, errors: [], times: [], cold: 0, sums: {}, distinct: [] };
   const fights = new Map<string, Set<string>>();
   for (let i = from; i < to; i++) {
     const spec = specOf(i);
@@ -25,7 +25,9 @@ function run({ from, to, world }: Part): Result {
       const t = process.threadCpuUsage();
       const map = build(spec, bank);
       const used = process.threadCpuUsage(t);
-      r.times.push((used.user + used.system) / 1000);
+      const ms = (used.user + used.system) / 1000;
+      // Первая карта потока идёт непрогретым кодом: её время отдельно.
+      if (i === from) r.cold = ms; else r.times.push(ms);
       r.maps++;
       for (const e of inspect(map, spec)) r.errors.push(`${spec.level} ${spec.difficulty} зерно ${i}: ${e}`);
       if (i % 20 === 0 && JSON.stringify(build(spec, bank)) !== JSON.stringify(map)) r.errors.push(`${spec.level} зерно ${i}: второй раз карта другая`);
@@ -55,7 +57,7 @@ else {
   for (const e of errors.slice(0, 40)) console.log(e);
   const at = (q: number): string => times[Math.min(times.length - 1, Math.floor(times.length * q))].toFixed(1);
   console.log(`карт ${parts.reduce((n, p) => n + p.maps, 0)}, ошибок ${errors.length}, разных ${new Set(names).size}`);
-  console.log(`сборка, мс процессора: половина ${at(0.5)}, 99% ${at(0.99)}, худшая ${at(1)}, дольше 100: ${times.filter((t) => t > 100).length}`);
+  console.log(`сборка, мс процессора: половина ${at(0.5)}, 99% ${at(0.99)}, худшая ${at(1)}, дольше 100: ${times.filter((t) => t > 100).length}; первая карта потока: ${parts.map((p) => p.cold.toFixed(0)).join(', ')}`);
   for (const k of new Set(parts.flatMap((p) => Object.keys(p.sums)))) { const v = parts.flatMap((p) => p.sums[k] ?? []); console.log(`${k}: ${v.reduce((a, b) => Math.min(a, b))}–${v.reduce((a, b) => Math.max(a, b))}, в среднем ${(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1)}`); }
   process.exitCode = errors.length ? 1 : 0;
 }

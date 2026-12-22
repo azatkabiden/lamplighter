@@ -23,6 +23,17 @@ export function mayShow(s: Sim, x: number, z: number): boolean {
   return dz >= -EDGE.up && dz <= EDGE.down && Math.abs(x - h.x) <= EDGE.side + EDGE.widen * Math.max(0, -dz);
 }
 
+/** Глаз камеры над полом и позади героя (к игроку). Числа из src/view/camera, совпадение проверяет тест. */
+export const EYE = { up: 12.954, back: 17.475 };
+/** Верх сплошной стены и пояс врага: ниже пояса закрыт, значит спрятан. */
+const WALL = 1.7, BELT = 0.6;
+/** Видит ли игрок это место: оно в кадре, и луч от пояса к камере не упирается в стену, пока не поднялся над ней. */
+export function watched(s: Sim, x: number, z: number): boolean {
+  if (!mayShow(s, x, z)) return false;
+  const h = s.hero.actor(), k = (WALL - BELT) / (EYE.up - BELT);
+  return s.nav.ray(x, z, x + (h.x - x) * k, z + (h.z + EYE.back - z) * k, false) === 1;
+}
+
 /** Ближайшее видимое место для me. */
 export function intoView(s: Sim, me: Actor): { x: number; z: number } {
   const h = s.hero.actor(), dz = Math.max(0.5 - VIEW.up, Math.min(VIEW.down - 0.5, me.z - h.z)), side = sideAt(dz) - 0.5;

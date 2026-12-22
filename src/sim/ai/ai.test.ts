@@ -8,7 +8,7 @@ import { fingerprint, loadSim } from '../sim.ts';
 import { emptyInput } from '../examples/fight.ts';
 import { LOST } from './lost.ts';
 import { inView } from './view.ts';
-import { foe, of, probe, run, strike, until, wall, winding, zones } from './probe.test.ts';
+import { foe, of, probe, run, strike, until, visible, wall, winding, zones } from './probe.test.ts';
 import type { Probe } from './probe.test.ts';
 
 const dist = (p: Probe, a: Actor): number => hypot(a.x - p.me.x, a.z - p.me.z);
@@ -380,24 +380,24 @@ test('страж не рассыпается', () => {
   run(p, 25, () => assert.notEqual(a.ai.state, 'scatter'));
 });
 
-test('появляется за стеной, а не на глазах, даже если герой подошёл к выбранному месту', () => {
+test('появляется не на глазах, даже если герой подошёл к выбранному месту', () => {
   const p = probe();
-  // Единственное укрытие на поле: короткая стена слева.
-  wall(p, -5, -2, -5, 2);
   const a = foe(p, 'shoroh', 6, 0);
   run(p, 0.1);
   a.ai.state = 'scatter'; a.ai.since = p.s.w.time;
   // Место выбрано давно, теперь оно прямо перед героем.
   p.s.w.mod.ai.minds[a.id].way = { x: 5, z: 0, until: 0, next: 0, home: false };
   assert.ok(until(p, () => a.ai.state === 'chase', 3));
-  assert.ok(a.x < -5 && p.s.nav.ray(0, 0, a.x, a.z, false) < 1, `появился в (${a.x}; ${a.z})`);
+  assert.ok(!visible(p.s, a.x, a.z), `появился в (${a.x}; ${a.z})`);
 });
 
 test('на глазах не рассыпается, пока может идти; невидимый рассыпается через 12 с', () => {
   for (const hidden of [false, true]) {
     const p = probe();
-    if (hidden) wall(p, 2.5, -14, 2.5, 14);
-    const a = foe(p, 'shoroh', 5, 0);
+    // От камеры прячет стена с её стороны.
+    if (hidden) wall(p, -14, -4.2, 14, -4.2);
+    const a = foe(p, 'shoroh', hidden ? 3 : 5, hidden ? -5.2 : 0);
+    if (hidden) a.speed = 0;
     // Ударить не может: каркас видит, что право было, а удара нет.
     a.restUntil = 1e9;
     let at = 0;

@@ -2,13 +2,14 @@ import type { AttackBehaviour, Sim } from '../../core/api.ts';
 import type { PerkBehaviour } from '../../core/hooks.ts';
 import { atan2, hypot } from '../../core/math.ts';
 import type { Action, Actor, Id, Vec, Zone } from '../../core/types.ts';
-import { mindOf, short } from './mind.ts';
+import { FOREVER } from '../../core/types.ts';
+import { kitOf, mindOf, short } from './mind.ts';
 import type { Echo, Mind } from './mind.ts';
 import { inView } from './view.ts';
 
 export const SEATS = { melee: 3, ranged: 2 };
 type Seat = keyof typeof SEATS;
-/** Сверх мест подходит ещё один ближний: пока кто-то идёт сквозь толпу, место не пустует. Бить сверх мест он не начнёт. */
+/** Сверх мест подходят ещё двое ближних: пока кто-то идёт сквозь толпу, место не пустует. Бить сверх мест они не начнут. */
 const SPARE = { melee: 2, ranged: 0 };
 /** Сколько живёт право на атаку. */
 const TURN = 3;
@@ -29,6 +30,7 @@ function taken(s: Sim, seat: Seat, except: Actor, walking: boolean): number {
   return n;
 }
 
+/** Встать в очередь. Каким ударом бить, решает сразу: подходить надо на его длину. */
 export function queue(s: Sim, m: Mind, seat: Seat): void {
   m.since ||= m.struckAt || short(s.w.time);
   if (m.want < 0) m.want = m.since;
@@ -41,20 +43,30 @@ const used = { melee: 0, ranged: 0, free: 0 };
 
 /** Кто сейчас идёт бить: ждущие уступают им дорогу. Собирается заново каждый шаг. */
 export const going: Actor[] = [];
+/** Кто-то не может пробиться к герою: когда бил самый голодный из них, FOREVER — таких нет. Недавно бившие отступают и освобождают проход. */
+export const jam = { since: FOREVER };
+/** Толпа расступается после стольких неудач подряд или стольких секунд без удара рядом с героем. Бивший меньше sated секунд назад ждёт. */
+const PARDON = { missed: 2, wait: 6, near: 9, sated: 4 };
 
 /** Раздать свободные места тем, кто ждёт дольше. */
 export function giveTurns(s: Sim): void {
   const now = s.w.time, { minds } = s.w.mod.ai;
   going.length = line.melee.length = line.ranged.length = used.melee = used.ranged = 0;
+  jam.since = FOREVER;
   for (const a of s.w.actors) {
     if (!isFoe(s, a)) continue;
     if (a.action) { used[s.reg.attacks[a.action.id].seat]++; continue; }
     const m = minds[a.id];
-    if (!m || !m.seat) continue;
+    if (!m) continue;
+    if (a.ai.state === 'chase' && m.struckAt < jam.since && (m.missed >= PARDON.missed || now - m.struckAt > PARDON.wait) && kitOf(s, a.def).attacks[0]?.seat === 'melee') {
+      const t = s.ai.target(a);
+      if (t && hypot(t.x - a.x, t.z - a.z) < PARDON.near) jam.since = m.struckAt;
+    }
+    if (!m.seat) continue;
     if (m.turn > now) { used[m.seat]++; if (m.seat === 'melee') going.push(a); continue; }
     if (m.turn > 0) {
       // Не дошёл из-за толпы: место в очереди прежнее. Раз за разом не доходит: в конец.
-      m.turn = 0;
+      m.turn = 0; m.pick = -1;
       if (++m.missed > 3) m.since = short(now);
       m.want = m.since;
     }
@@ -67,6 +79,8 @@ function give(s: Sim, seat: Seat): void {
   const list = line[seat], now = s.w.time, { minds } = s.w.mod.ai;
   let free = SEATS[seat] + SPARE[seat] - used[seat];
   if (free <= 0 || !list.length) return;
+  // Проход занят: недавно бивший уступает, пока другие не пробились.
+  if (seat === 'melee' && jam.since < FOREVER) for (let i = list.length - 1; i >= 0; i--) if (now - minds[list[i].id].struckAt < PARDON.sated) list.splice(i, 1);
   list.sort((a, b) => minds[a.id].want - minds[b.id].want || a.id - b.id);
   for (; free > 0 && list.length; free--) {
     let i = 0;
@@ -114,7 +128,8 @@ export function attack(s: Sim, me: Actor, id: string, at?: Vec): boolean {
   }
   const m = mindOf(s, me);
   leaveQueue(m);
-  m.missed = m.since = 0;
+  m.missed = m.since = m.hideAt = m.rolls = 0;
+  m.pick = -1;
   m.struckAt = short(s.w.time);
   const windup = windupOf(s, me, a);
   begin(s, me, a, { id, step: 0, phase: 'windup', t: 0, windup, total: windup + a.tail, speed: 1, held: 0, area: 1, power: 1, swing: s.newId(), face: atan2(target.z - me.z, target.x - me.x), x: target.x, z: target.z, zone: 0, data: {} });

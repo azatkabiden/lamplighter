@@ -1,7 +1,10 @@
-import type { Sim } from '../../core/api.ts';
+import type { Content, Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 import { blow } from '../../core/make.ts';
+import { cos, sin } from '../../core/math.ts';
 import type { Actor, Blow, RunSpec, Zone } from '../../core/types.ts';
+import { data } from '../../data/index.ts';
+import { content } from '../content.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
 import type { SimOptions } from '../sim.ts';
 
@@ -49,3 +52,39 @@ export const wall = (p: Probe, x: number, z: number, x2: number, z2: number, low
   p.s.w.navVersion++;
 };
 export const zones = (p: Probe, a: Actor): Zone[] => p.s.w.zones.filter((z) => z.owner === a.id && !z.dead);
+
+/** Камера из src/view/camera: слою sim её не взять, поэтому числа здесь, а совпадение с тем файлом проверяет cases.test.ts. */
+export const PITCH = Math.atan2(14.2 - 1.45, Math.hypot(2.6, 18.3)), FOV = 36.5, CHEST = 0.9, DISTANCE = Math.hypot(2.7 - 0.5, 14.2 - CHEST, 16 + 0.4);
+const up = Math.sin(PITCH), along = Math.cos(PITCH), HALF = Math.tan((FOV * Math.PI) / 360);
+/** Видит ли игрок врага на этом месте хотя бы по пояс: экран 16:9, луч к глазу камеры не упирается в стену высотой 1,8 м. */
+export function visible(s: Sim, x: number, z: number): boolean {
+  const h = s.hero.actor(), dx = x - h.x, dz = z - h.z, belt = 0.6, wall = 1.8, y = belt - CHEST;
+  const depth = DISTANCE - dz * along - y * up, high = y * along - dz * up;
+  if (depth <= 0 || Math.abs(high / depth) > HALF || Math.abs(dx / depth) > (HALF * 16) / 9) return false;
+  const k = (wall - belt) / (CHEST + DISTANCE * up - belt);
+  return s.nav.ray(x, z, x - dx * k, z + (DISTANCE * along - dz) * k, false) === 1;
+}
+
+/** Повадок мира ещё нет: вместо них простой удар по строке таблицы. Появится настоящая, встанет она. */
+export function standIns(): Content {
+  const out: Required<Pick<Content, 'mobs' | 'attacks'>> = { mobs: {}, attacks: {} };
+  for (const foe of Object.values(data.foes)) {
+    if (content.some((c) => c.mobs?.[foe.id])) continue;
+    out.mobs[foe.id] = {};
+    foe.attacks.forEach((id, i) => {
+      const row = data.attacks[id], next = foe.attacks[i + 1], n = row.numbers;
+      if (row.seat === 'free' || content.some((c) => c.attacks?.[id])) return;
+      out.attacks[id] = {
+        windup: row.windup, tail: row.tail, seat: row.seat, warn: row.warn ?? { kind: 'line', len: n.range, w: 0.5 }, atTarget: row.atTarget,
+        blow: blow({ tag: id, base: row.damage, heavy: row.heavy }),
+        tailStep(s, me, act) {
+          if (!n.dash || act.data.went) return;
+          act.data.went = 1;
+          s.nav.dash(me, me.x + cos(act.face) * row.warn!.len!, me.z + sin(act.face) * row.warn!.len!, n.dash);
+        },
+        end(s, me) { if (next && data.attacks[next].numbers.follow) s.ai.attack(me, next); },
+      };
+    });
+  }
+  return out;
+}

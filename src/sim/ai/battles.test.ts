@@ -7,6 +7,7 @@ import { cos, hypot, sin, TAU } from '../../core/math.ts';
 import { chance, int, makeRng, pick, range } from '../../core/rng.ts';
 import type { RngState } from '../../core/rng.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
+import { visible } from './probe.test.ts';
 
 /** Проверка честности: виден ли враг в кадре по настоящей перспективе камеры, а не по VIEW. Герой в центре, экран 16:10. */
 const D = Math.PI / 180, PITCH = 34.6 * D, HALF = Math.tan((36.5 / 2) * D), DIST = 21.2, SHIFT = 1.5;
@@ -22,7 +23,7 @@ function onScreen(dx: number, dz: number, aspect = 1.6): boolean {
 }
 
 /** FIRST: с какого зерна начать. */
-const FIGHTS = Number(process.env.FIGHTS ?? 1000), FIRST = Number(process.env.FIRST ?? 0), THREADS = 6, SECONDS = 40;
+const FIGHTS = Number(process.env.FIGHTS ?? 1000), FIRST = Number(process.env.FIRST ?? 0), THREADS = 3, SECONDS = 40;
 const KINDS = ['shoroh', 'shoroh', 'shoroh', 'plevun', 'schitnik', 'svechkoduv'];
 
 interface Totals { fights: number; foes: number; attacks: number; hits: number; interrupted: number; scattered: number; /** Рассыпались на глазах, из них ближе 8 м; собрались на глазах. */ seen: number; close: number; gathered: number; home: number; wait: number; still: number; idle: number; bad: string[] }
@@ -109,9 +110,9 @@ function fight(seed: number, out: Totals): void {
         if (!(seen.get(e.source)?.warned ?? -1)) say(`урон ${e.tag} без замаха`);
       } else if (e.type === 'interrupted') out.interrupted++;
       else if (e.type === 'cue' && (e.id === 'foe.scatter' || e.id === 'foe.gather')) {
-        const visible = onScreen(e.x - me.x, e.z - me.z) && s.nav.ray(e.x, e.z, me.x, me.z, false) === 1, away = e.id === 'foe.scatter';
+        const away = e.id === 'foe.scatter';
         if (away) out.scattered++;
-        if (!visible) continue;
+        if (!visible(s, e.x, e.z)) continue;
         if (!away) { out.gathered++; continue; }
         out.seen++;
         if (hypot(e.x - me.x, e.z - me.z) < 8) out.close++;

@@ -46,7 +46,7 @@ export class Layer {
 
 /**
  * Частицы: кольцо. Каждая пишется один раз при рождении, дальше её двигает шейдер. Первые fixed мест на один кадр (головы снарядов, лут).
- * Полно: новая встаёт на место самой старой.
+ * Полно: новая встаёт на место самой старой, живые важные (keep) пропускает.
  */
 export class Ring {
   readonly data: Float32Array;
@@ -64,6 +64,8 @@ export class Ring {
   readonly dirty: { start: number; count: number }[] = [{ start: 0, count: 0 }, { start: 0, count: 0 }, { start: 0, count: 0 }];
   #wrote = 0;
   #from = 0;
+  #now = 0;
+  readonly #kept: Uint8Array;
 
   constructor(capacity: number, fixed: number, stride: number) {
     this.capacity = capacity;
@@ -72,17 +74,22 @@ export class Ring {
     this.count = fixed;
     this.data = new Float32Array((capacity + fixed) * stride);
     this.ends = new Float64Array(capacity);
+    this.#kept = new Uint8Array(capacity);
   }
   begin(now: number): void {
+    this.#now = now;
     this.#was = Math.max(this.#was, this.#put);
     this.#put = 0;
     // Всё догорело: снова с начала, чтобы не гонять пустые места.
     if (now >= this.#last && this.#head && !this.#wrote) { this.#head = this.#from = 0; this.count = this.fixed; }
   }
-  add(end: number): number {
-    const i = this.#head;
+  add(end: number, keep = false): number {
+    let i = this.#head;
+    // Пропущенные места уходят на видеокарту вместе с соседями: отрезок остаётся сплошным.
+    for (let n = 0; n < this.capacity && this.#kept[i] && this.ends[i] > this.#now; n++) { i = (i + 1) % this.capacity; this.#wrote++; }
     this.#head = (i + 1) % this.capacity;
     this.ends[i] = end;
+    this.#kept[i] = keep ? 1 : 0;
     if (end > this.#last) this.#last = end;
     this.count = Math.max(this.count, this.fixed + i + 1);
     this.#wrote++;
@@ -105,6 +112,6 @@ export class Ring {
   sent(): void { this.#from = this.#head; this.#wrote = 0; this.#was = this.#put; }
   idle(now: number): boolean { return now >= this.#last && !this.#put; }
   /** Пусто: видеокарта забудет всё разом. */
-  clear(): void { this.data.fill(0); this.ends.fill(0); this.#head = this.#from = this.#last = this.#put = 0; this.#was = this.fixed; this.#wrote = this.capacity; this.count = this.fixed; }
+  clear(): void { this.data.fill(0); this.ends.fill(0); this.#kept.fill(0); this.#head = this.#from = this.#last = this.#put = 0; this.#was = this.fixed; this.#wrote = this.capacity; this.count = this.fixed; }
   alive(now: number): number { let n = this.#put; for (let i = 0; i < this.capacity; i++) if (this.ends[i] > now) n++; return n; }
 }

@@ -144,7 +144,7 @@ export function createEngine(view: View) {
     for (let i = 0; i < n; i++) {
       const turn = dir === 'along' ? a.face + span(-cone, cone) : dir === 'back' ? a.face + Math.PI + span(-cone, cone) : rnd() * TAU, c = Math.cos(turn), s = Math.sin(turn);
       const life = span(p.life[0], p.life[1]), v = p.speed ? span(p.speed[0], p.speed[1]) * wide * calm : 0, el = Math.min(1.5, Math.max(-0.2, lift * 1.45 + span(-0.28, 0.28) * (lift > 0 && lift < 1 ? 1 : 0))), h = Math.cos(el) * v * (dir === 'in' ? -1 : 1);
-      const ring = from * (dir === 'in' ? 1 : Math.sqrt(span(0.15, 1))), off = dir === 'along' || dir === 'back' ? rnd() * TAU : turn, k = span(0.72, 1.28) * sizes, born = now + a.wait + (p.delay ?? 0) + (p.over ? rnd() * p.over : 0), o = puffs.add(born + life);
+      const ring = from * (dir === 'in' ? 1 : Math.sqrt(span(0.15, 1))), off = dir === 'along' || dir === 'back' ? rnd() * TAU : turn, k = span(0.72, 1.28) * sizes, born = now + a.wait + (p.delay ?? 0) + (p.over ? rnd() * p.over : 0), o = puffs.add(born + life, p.key);
       const bx = stay ? 0 : a.x, by = stay ? 0 : a.y, bz = stay ? 0 : a.z;
       d[o] = bx + Math.cos(off) * ring; d[o + 1] = by + span(y0, y1) * (a.scale > 1 ? a.scale : 1); d[o + 2] = bz + Math.sin(off) * ring; d[o + 3] = born;
       d[o + 4] = c * h; d[o + 5] = Math.sin(el) * v; d[o + 6] = s * h; d[o + 7] = life;

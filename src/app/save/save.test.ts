@@ -356,8 +356,13 @@ test('host: память только у сервера разработки, с
   const good = Response.json({ kind: 'serve' });
   for (const dev of [new Response('', { status: 404 }), new Response('<html>', { headers: { 'Content-Type': 'text/html' } })]) {
     answer(dev);
-    assert.equal((await (await findHost()).info()).kind, 'memory');
+    assert.equal((await (await findHost(true)).info()).kind, 'memory');
+    // В готовой игре то же самое сбой.
+    await assert.rejects(findHost(false), /io/);
   }
+  answer(Response.json({ kind: 'чужой' }));
+  await assert.rejects(findHost(false), /io/);
+  shown.length = 0;
   answer(null, new Response('{"error":"io"}', { status: 500 }), good);
   assert.equal((await (await findHost()).info()).kind, 'serve');
   assert.equal(shown.length, 0);
@@ -365,6 +370,16 @@ test('host: память только у сервера разработки, с
   await assert.rejects(findHost(), HostError);
   assert.equal(calls, 5);
   assert.match(shown[0].textContent!, /Нет связи/);
+  // Сервер принял запрос и молчит.
+  const { timeout } = AbortSignal, asked: number[] = [];
+  t.after(() => { AbortSignal.timeout = timeout; });
+  AbortSignal.timeout = (ms) => { asked.push(ms); return timeout.call(AbortSignal, 5); };
+  globalThis.fetch = (_u, o) => new Promise((_, no) => { const s = o?.signal; if (s?.aborted) no(s.reason); s?.addEventListener('abort', () => no(s.reason)); });
+  shown.length = 0;
+  // AbortSignal.timeout не держит Node живым.
+  const alive = setInterval(() => {}, 50);
+  try { await assert.rejects(findHost(), HostError); } finally { clearInterval(alive); }
+  assert.deepEqual([shown.length, asked], [1, [5000, 5000, 5000, 5000, 5000]]);
 });
 
 test('команда интерфейса на паузе пишется через touch', async () => {
@@ -477,4 +492,91 @@ test('спрятанная вкладка пишет обычной запись
   page.dispatchEvent(new Event('visibilitychange'));
   await rest();
   assert.equal(log.length, before + 1);
+});
+
+/** Подменить глобальное на время теста. */
+function fake(t: { after(f: () => void): void }, name: 'navigator' | 'localStorage', value: unknown): void {
+  const old = Object.getOwnPropertyDescriptor(globalThis, name);
+  Object.defineProperty(globalThis, name, { value, configurable: true });
+  t.after(() => { if (old) Object.defineProperty(globalThis, name, old); else delete (globalThis as Record<string, unknown>)[name]; });
+}
+
+test('пустое место открывается, создаётся и удаляется сразу', async () => {
+  const saves = makeSaves(memoryHost());
+  for (const ask of [() => saves.open(1), () => saves.remove(1), () => saves.create(1)]) {
+    const t = performance.now();
+    await ask();
+    assert.ok(performance.now() - t < 500, `${performance.now() - t} мс`);
+  }
+});
+
+test('герой лежит без попыток, runOver ещё не пришёл: вылазка проиграна, с маяком пройдена', () => {
+  const end = (kind: RunSpec['kind'], tries: number, done = false) => {
+    const s = quiet({}, { kind, level: kind === 'abyss' ? 'floor-7' : '1-2' });
+    Object.assign(s.w.run, { tries, done });
+    const b = JSON.parse(capture(s)) as Body;
+    b.map++;
+    const { ended } = resume(b);
+    return ended && [ended.over, ended.run.done];
+  };
+  for (const kind of ['abyss', 'campaign', 'trial'] as const) {
+    assert.deepEqual(end(kind, 0), ['lost', false], kind);
+    assert.deepEqual(end(kind, 0, true), ['win', true], kind);
+  }
+  assert.deepEqual([end('abyss', 1), end('campaign', 1), end('trial', 1), end('camp', 0)], [['win', true], ['left', false], ['left', false], null]);
+});
+
+test('замки запрещены браузером: место открывается', async (t) => {
+  const no = async (): Promise<never> => { throw new DOMException('нельзя', 'SecurityError'); };
+  for (const request of [no, () => { throw new DOMException('нельзя', 'SecurityError'); }]) {
+    fake(t, 'navigator', { locks: { request } });
+    assert.equal((await makeSaves(memoryHost()).open(1)).state, 'empty');
+  }
+});
+
+test('опоздавшая запись прошлой игры не побеждает новую', { timeout: 20_000 }, async (t) => {
+  const store = new Map<string, string>();
+  fake(t, 'localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
+  for (const removed of [false, true]) {
+    const host = memoryHost(), saves = makeSaves(host);
+    if (removed) await host.save('slot1', text(49));
+    store.set('fonar-last-slot1', '50');
+    if (removed) assert.equal((await saves.remove(1)).state, 'ok');
+    const made = await saves.create(1);
+    assert.ok(made.state === 'ok');
+    const s = quiet();
+    s.w.profile.embers = 123;
+    made.writer.use(s);
+    assert.ok(await made.writer.flush());
+    await host.save('slot1', text(50));
+    const f = await find(host, 'slot1');
+    assert.ok(f.state === 'ok');
+    assert.equal((JSON.parse(f.body) as Body).w.profile.embers, 123);
+  }
+});
+
+test('испорченная метка прошлого окна не задерживает и не портит номер', async (t) => {
+  let mark = '';
+  fake(t, 'localStorage', { getItem: () => mark, setItem() {}, removeItem() {} });
+  for (mark of ['Infinity', '1e300', '-5', '2.5', 'мусор']) {
+    const t0 = performance.now(), made = await makeSaves(memoryHost()).create(1);
+    assert.equal(made.state, 'ok');
+    assert.ok(performance.now() - t0 < 500, mark);
+  }
+});
+
+test('настройки долго не читаются: видны прежние из копии, на диск ничего не идёт', async () => {
+  const { host, log, bad } = disk();
+  await host.save('settings', seal(head(5), '{"sound":7}'));
+  await host.save('settings', seal(head(6), '{"sound":8}'));
+  bad.load = [0];
+  const s = await loadSettings(host);
+  assert.equal(s.get('sound'), 7);
+  s.set('keys', 1);
+  await s.flush();
+  assert.deepEqual([s.get('sound'), s.get('keys'), log.length], [7, 1, 2]);
+  // Диск ожил: свежий файл сливается с новым. Заодно гаснет повтор каждые 10 с, иначе процесс теста не кончится.
+  bad.load = [];
+  await s.flush();
+  assert.deepEqual([s.get('sound'), s.get('keys'), log.length], [8, 1, 3]);
 });

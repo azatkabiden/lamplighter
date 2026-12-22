@@ -27,7 +27,7 @@ export type Found =
 
 /** Версия мира есть и в начале тела: у первых файлов её нет в заголовке. */
 const worldOf = (head: Head, body: string): number => head.world ?? Number(/^\{"v":(\d+),"map":/.exec(body)?.[1] ?? 0);
-const seqOf = (f: Found): number => (f.state === 'ok' ? f.head.seq : f.state === 'future' ? Infinity : -1);
+const seqOf = (f: Found): number => (f.state === 'ok' ? f.head.seq : f.state === 'future' ? Infinity : 0);
 
 /** Самая свежая целая копия. */
 export async function find(host: Host, key: string): Promise<Found> {
@@ -76,6 +76,8 @@ const summary = (head: Head, body: string): { card: Card; savedAt: number } => (
 
 export function makeSaves(host: Host): Saves {
   const send = makeSend(host);
+  /** Номера удалённых игр: их опоздавшая запись не должна оказаться свежее новой. */
+  const gone = new Map<SlotNumber, number>();
   /** Занять место и прочитать его после прошлого окна. null — занято. */
   async function take(slot: SlotNumber): Promise<{ free: () => void; f: Found; seq: number } | null> {
     const key = keyOf(slot), held = await lock(key);
@@ -113,14 +115,14 @@ export function makeSaves(host: Host): Saves {
       if (!got) return { state: 'busy' };
       const { f, free } = got;
       if (f.state !== 'empty') { free(); return { state: f.state === 'error' ? 'error' : 'taken' }; }
-      return { state: 'ok', writer: makeWriter(host, keyOf(slot), null, free, send) };
+      return { state: 'ok', writer: makeWriter(host, keyOf(slot), { seq: Math.max(got.seq, gone.get(slot) ?? 0), time: 0, packed: false, card: null }, free, send) };
     },
 
     async remove(slot) {
       // Дождаться последней записи прошлого окна: иначе она вернула бы удалённую игру.
       const got = await take(slot);
       if (!got) return { state: 'busy' };
-      try { await host.remove(keyOf(slot)); return { state: 'ok' }; } catch (e) { return { state: 'error', code: toHostError(e).code }; } finally { got.free(); }
+      try { await host.remove(keyOf(slot)); if (Number.isFinite(got.seq)) gone.set(slot, got.seq); return { state: 'ok' }; } catch (e) { return { state: 'error', code: toHostError(e).code }; } finally { got.free(); }
     },
   };
 }

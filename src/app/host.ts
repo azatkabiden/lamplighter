@@ -44,18 +44,18 @@ export function macHost(post: Post, target: EventTarget): Host {
 }
 
 export function serveHost(base = ''): Host {
-  const ask = async (method: string, path: string, body?: string, keepalive = false): Promise<Response> => {
+  const ask = async (method: string, path: string, body?: string, keepalive = false, signal?: AbortSignal): Promise<Response> => {
     let r: Response;
     // Браузер не пускает keepalive с телом больше 64 КБ.
     const alive = keepalive && (body?.length ?? 0) < 20000;
-    try { r = await fetch(base + path, { method, body, keepalive: alive, cache: 'no-store', headers: method === 'GET' ? {} : { 'X-Host': '1' } }); } catch { throw new HostError('io'); }
+    try { r = await fetch(base + path, { method, body, keepalive: alive, signal, cache: 'no-store', headers: method === 'GET' ? {} : { 'X-Host': '1' } }); } catch { throw new HostError('io'); }
     if (r.ok || r.status === 404) return r;
     throw toHostError(await r.text());
   };
   const save = (key: string): string => `/api/save/${encodeURIComponent(key)}`;
   return {
     async info() {
-      const r = await ask('GET', '/api/info');
+      const r = await ask('GET', '/api/info', undefined, false, AbortSignal.timeout(5000));
       // Сервер разработки отвечает 404 или страницей игры.
       if (r.status === 404 || r.headers.get('Content-Type')?.includes('text/html')) throw new HostError('badop');
       return r.json() as Promise<HostInfo>;
@@ -103,15 +103,18 @@ export function memoryHost(): Host {
   };
 }
 
-export async function findHost(): Promise<Host> {
+/** dev: страницу отдаёт сервер разработки, про /api он не знает, и сохранения живут в памяти. В готовой игре это сбой: память молча потеряла бы всё. */
+export async function findHost(dev = !!import.meta.env?.DEV): Promise<Host> {
   const handler = (globalThis as { webkit?: { messageHandlers?: { host?: { postMessage: Post } } } }).webkit?.messageHandlers?.host;
   if (handler) return macHost((m) => handler.postMessage(m), window);
   const host = serveHost();
   for (let n = 0; ; n++) {
-    try { return (await host.info()).kind === 'serve' ? host : memoryHost(); } catch (e) {
-      // Только сервер разработки ничего не знает про /api. При сбое память молча потеряла бы всю игру.
-      if ((e as HostError).code === 'badop') return memoryHost();
-      if (n >= WAITS.length) { lost(); throw toHostError(e); }
+    try {
+      if ((await host.info()).kind === 'serve') return host;
+      throw new HostError('badop');
+    } catch (e) {
+      if (dev && toHostError(e).code === 'badop') return memoryHost();
+      if (n >= WAITS.length) { lost(); throw new HostError('io'); }
       await new Promise((r) => setTimeout(r, WAITS[n]));
     }
   }

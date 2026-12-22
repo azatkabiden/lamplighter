@@ -25,7 +25,11 @@ export async function loadSettings(host: Host): Promise<Settings> {
   let file: 'ready' | 'unread' | 'future' = 'unread';
   const read = async (): Promise<void> => {
     const f = await find(host, KEY);
-    if (f.state === 'error') return;
+    if (f.state === 'error') {
+      // Показываем прежние из копии, но файл не трогаем.
+      if (f.copy) try { all = { ...(JSON.parse(f.copy.body) as Sections), ...changed }; } catch { /* обычные */ }
+      return;
+    }
     file = f.state === 'future' ? 'future' : 'ready';
     if (f.state !== 'ok') return;
     seq = f.head.seq;

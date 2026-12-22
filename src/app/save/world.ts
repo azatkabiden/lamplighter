@@ -65,7 +65,7 @@ export function migrate(body: Body): Body {
 
 /** Почему вылазку нельзя продолжить: генератор строит другую карту; мир другой версии; мир не запускается (содержимое убрали). */
 export type EndReason = 'generator' | 'version' | 'content';
-/** over: уже наступивший конец остаётся как был. Иначе win («забрать» в Бездне, маяк уже горел) или left, добровольный возврат. Последствия ведут campaign и abyss. */
+/** over: уже наступивший конец остаётся как был. Иначе lost (попытки кончились), win («забрать» в Бездне, маяк уже горел) или left, добровольный возврат. Последствия ведут campaign и abyss. */
 export interface Ended {
   why: EndReason; run: Run; over: 'win' | 'lost' | 'left';
   /** Что осталось лежать на земле: отдаёт игроку campaign. */
@@ -104,7 +104,9 @@ export function resume(body: Body, o: SimOptions = {}): Loaded {
 }
 
 function endOf({ run, drops, time }: World, why: EndReason): Ended {
-  const over = run.over || (run.kind === 'abyss' || run.done ? 'win' : 'left');
+  // Герой лежит без попыток, а runOver придёт только через 2 с. Маяк уже горит: победа.
+  const dead = run.kind !== 'camp' && !run.done && run.tries <= 0;
+  const over = run.over || (dead ? 'lost' : run.kind === 'abyss' || run.done ? 'win' : 'left');
   return { why, over, drops, seconds: time, run: { ...run, over, done: run.done || over === 'win' } };
 }
 

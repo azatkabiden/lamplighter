@@ -2,7 +2,7 @@ import type { Sim } from '../../core/api.ts';
 import type { Input } from '../../core/commands.ts';
 import { atan2, clamp, cos, hypot, sin, turn } from '../../core/math.ts';
 import { takePress } from '../../core/make.ts';
-import type { Actor } from '../../core/types.ts';
+import type { Actor, Prop } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { HERO } from '../../data/rules.ts';
 
@@ -80,31 +80,49 @@ export function rolled(s: Sim, me: Actor): void {
   if (d?.mode !== 'dash' || d.t >= d.time) endRoll(s, me);
 }
 
-/** Действие по E: ближайший предмет под рукой. useLeft < 0: дело сделано, кнопку ещё не отпустили. */
+/** Нет ли стены между героем и предметом. Стена, в которой стоит сам предмет, со стороны героя не мешает. */
+function reach(s: Sim, me: Actor, p: Prop): boolean {
+  const dx = me.x - p.x, dz = me.z - p.z, d = hypot(dx, dz);
+  if (d <= p.r) return true;
+  const edge = p.r / d, out = 0.05 / d;
+  if (s.nav.ray(me.x, me.z, p.x + dx * edge, p.z + dz * edge, true) === 1) return true;
+  // Дверь и рычаг в стене: луч изнутри стены наружу она не держит. Сдвиг: середина двери лежит ровно на оси стены.
+  return s.nav.ray(p.x + dx * out, p.z + dz * out, me.x, me.z, true) === 1;
+}
+
+/** Действие по E: ближайший доступный предмет. useLeft < 0: удержание уже потрачено, ждём отпускания или нового нажатия. */
 export function use(s: Sim, me: Actor, dt: number): void {
-  const h = s.w.hero;
+  const h = s.w.hero, fresh = h.buffered.use === s.w.time;
   let best = 0, dist = USE_REACH;
   for (const p of s.w.props) {
     const b = s.reg.props[p.def];
-    if (!b?.use || p.dead || (b.usable && !b.usable(s, p))) continue;
+    if (!b?.use || p.dead) continue;
     const d = hypot(p.x - me.x, p.z - me.z) - p.r - me.r;
-    if (d < dist) { dist = d; best = p.id; }
+    if (d < dist && (!b.usable || b.usable(s, p)) && reach(s, me, p)) { dist = d; best = p.id; }
   }
   const p = s.prop(best), act = p && s.reg.props[p.def], hold = act?.hold ?? 0;
-  if (best !== h.useProp) { h.useProp = best; h.useLeft = h.useTime = hold; }
+  if (h.useLeft < 0 && (fresh || !h.held.use)) h.useLeft = h.useTime;
+  if (best !== h.useProp) {
+    const spent = h.useLeft < 0 || (h.held.use && !fresh && h.useLeft < h.useTime);
+    h.useProp = best;
+    h.useTime = hold;
+    h.useLeft = spent ? -1 : hold;
+  }
   if (!p || !act) return;
   if (hold) {
-    if (!h.held.use || me.data.roll) { h.useLeft = hold; return; }
     if (h.useLeft < 0) return;
+    if (!h.held.use || me.data.roll) { h.useLeft = hold; return; }
+    h.buffered.use = -1;
     h.useLeft = Math.max(0, h.useLeft - dt);
     // Сумма шагов по 1/60 не попадает ровно в ноль.
     if (h.useLeft > 1e-9) return;
-    h.useLeft = -1;
   } else if (!takePress(h, 'use', s.w.time)) return;
+  h.useLeft = -1;
   act.use!(s, p, me);
 }
 
 export function dropUse(s: Sim): void {
   const h = s.w.hero;
-  h.useProp = h.useLeft = h.useTime = 0;
+  h.useProp = h.useTime = 0;
+  if (h.useLeft > 0 || !h.held.use) h.useLeft = 0;
 }

@@ -6,8 +6,8 @@ import { FOREVER } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 
 const { twin, icy } = Object.fromEntries(Object.values(data.elites).map((e) => [e.id, e.numbers])), breath = data.elites['last-breath'].numbers;
-/** Круг холода виден столько до удара: числа в таблице нет. */
-const ICY_WARN = 0.8;
+/** Круг холода виден столько до удара. */
+const ICY_WARN = icy.windup ?? 0.8;
 const chill = blow({ tag: 'elite.icy', kind: 'zone', element: 'cold', area: true, statuses: [status({ id: 'cold', stacks: icy.stacks })] });
 
 /** Половина та же, что была: свойства, хозяин, бой. Здоровья у каждой четверть прежнего. */

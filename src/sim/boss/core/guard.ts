@@ -1,0 +1,84 @@
+import type { BossBehaviour, Content, Sim } from '../../../core/api.ts';
+import { blow } from '../../../core/make.ts';
+import { hypot } from '../../../core/math.ts';
+import type { Actor } from '../../../core/types.ts';
+import { data } from '../../../data/index.ts';
+import { guardDamage } from '../../../data/foes.ts';
+import type { AttackDef } from '../../../data/types.ts';
+import { pause, TIME } from './fight.ts';
+
+const SWING = 'guard.swing', swing = data.attacks[SWING];
+
+/** Что умеет страж: атаки основы, удар вблизи, своя, поддержка (без урона, раз в every). Собирается из таблиц один раз. */
+interface Kit { base: string[]; swing: string[]; own: string[]; help: string[] }
+const kits = new WeakMap<Sim['reg'], Map<string, Kit>>();
+function kitOf(s: Sim, def: string): Kit {
+  let all = kits.get(s.reg);
+  if (!all) kits.set(s.reg, (all = new Map()));
+  let kit = all.get(def);
+  if (kit) return kit;
+  // Пока атаки нет в реестре, страж обходится остальными. «.second» начинает первая атака сама.
+  const list = data.guards[def].attacks.filter((id) => s.reg.attacks[id] && !id.endsWith('.second')), own = list.filter((id) => id.startsWith(`${def}.`));
+  const others = list.filter((id) => id !== SWING && !own.includes(id));
+  kit = { base: others.filter((id) => data.attacks[id].damage > 0), swing: list.filter((id) => id === SWING), own, help: others.filter((id) => data.attacks[id].damage === 0 && data.attacks[id].numbers.every) };
+  all.set(def, kit);
+  return kit;
+}
+
+/** С какого расстояния начинать: чуть ближе края зоны. */
+function reachOf(a: AttackDef): number {
+  if (!a.warn || a.atTarget) return Math.min(9, a.numbers.range ?? 9);
+  return (a.warn.kind === 'line' ? Math.min(9, a.warn.len!) : a.warn.r!) * 0.8;
+}
+
+const go = (me: Actor, t: Actor, stop: number, speed = 1): void => { Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop, speed }); };
+
+/** Порядок: атака основы, вплотную к ней удар вблизи, передышка, своя атака, передышка. Не достал за 3 с: следующая. */
+function think(s: Sim, me: Actor, _phase: number, dt: number): void {
+  s.reg.mobs[me.def]?.think?.(s, me, dt);
+  const d = me.data, now = s.w.time, t = s.ai.target(me);
+  if (me.action || d.own || !t) return;
+  const kit = kitOf(s, me.def), far = hypot(t.x - me.x, t.z - me.z);
+  if (me.restUntil > now) {
+    if (far > 5) go(me, t, 4, 0.7); else me.move.mode = 'stay';
+    d.since = now;
+    return;
+  }
+  for (const id of kit.help) if ((d.helpAt ?? 0) <= now && s.ai.attack(me, id)) { d.helpAt = now + data.attacks[id].numbers.every; return; }
+  const turns = [kit.base, kit.swing, kit.own], turn = d.turn ?? 0, ids = turns[turn];
+  const next = (): void => { d.turn = (turn + 1) % 3; d.since = now; };
+  if (!ids.length) { next(); if (!turns.some((it) => it.length)) go(me, t, 2); return; }
+  const id = ids[(d.used ?? 0) % ids.length], reach = reachOf(data.attacks[id]) + t.r;
+  // Удар вблизи идёт только вдогонку. Кроме него, может, ничего и нет: тогда подходит.
+  if (turn === 1 && far > reach && kit.base.length + kit.own.length) { next(); me.restUntil = now + pause(s, me); return; }
+  if (far <= reach && s.nav.sees(me, t)) {
+    d.link = turn === 0 && kit.swing.length ? 1 : 0;
+    if (s.ai.attack(me, id)) {
+      if (turn === 2) d.used = (d.used ?? 0) + 1;
+      next();
+      // Тела с общим здоровьем бьют по очереди.
+      const main = me.body || me.id;
+      for (const o of s.w.actors) if (o !== me && !o.dead && (o.id === main || o.body === main)) o.restUntil = Math.max(o.restUntil, now + me.action!.windup + TIME.gap);
+      return;
+    }
+  }
+  go(me, t, Math.max(me.r + t.r + 0.3, Math.min(reach, far - 0.5) * 0.8));
+  if (now - (d.since ?? now) > 3) next();
+  d.since ??= now;
+}
+
+const guard: BossBehaviour = { phases: [], think };
+
+export const guards: Content = {
+  bosses: Object.fromEntries(Object.keys(data.guards).map((id) => [id, guard])),
+  attacks: { [SWING]: { windup: swing.windup, tail: swing.tail, seat: 'free', warn: swing.warn!, blow: blow({ tag: SWING, base: swing.damage, push: 1 }) } },
+  perks: {
+    /** Атаки основы идут с уроном стража: 12 и 22. */
+    'boss.guard': {
+      dealing(_s, me, _p, hit) {
+        const row = data.attacks[hit.blow.tag];
+        if (row?.damage) hit.mul *= guardDamage(row, me.def) / row.damage;
+      },
+    },
+  },
+};

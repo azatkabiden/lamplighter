@@ -150,3 +150,15 @@ test('настоящий цикл и бой: на бегу герой не др�
     assert.ok(high - low < 0.001, `${fps} к/с, скорость ${speed}: ${high - low} м`);
   }
 });
+
+test('негодный код не остаётся на действии ни из файла, ни из настроек на ходу', () => {
+  for (const code of ['Foo', 'KeyAB', 'Mouse9', 'Mouse', 'Digit10', 'Numpad', 'BrowserBack', 'AudioVolumeUp', 'Power']) {
+    assert.ok(!bindable(code), code);
+    assert.equal(readControls({ keys: { dodge: code } }).keys.dodge, 'Space');
+    const s = makeState();
+    s.controls = { ...controls(), keys: { ...DEFAULTS, dodge: code } };
+    s.down('Space');
+    assert.deepEqual(s.read(at).pressed, ['dodge'], code);
+  }
+  for (const code of ['Digit0', 'NumpadEnter', 'Mouse4', 'AltRight', 'PageUp', 'IntlBackslash', 'Backquote', 'Slash', ...Object.values(DEFAULTS)]) assert.ok(bindable(code), code);
+});

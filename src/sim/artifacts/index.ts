@@ -4,7 +4,7 @@ import { data } from '../../data/index.ts';
 import { COMBAT, HERO } from '../../data/rules.ts';
 import { grounds, stepBurrows, stepSeed } from './ground.ts';
 import { carry } from './place.ts';
-import { self, stepSand } from './self.ts';
+import { onSelf, stepSand } from './buffs.ts';
 import { blankState } from './state.ts';
 import type { Use } from './state.ts';
 import { stepHook, strikes } from './strike.ts';
@@ -54,7 +54,7 @@ function setSlot(s: Sim, c: CommandMap['artifactSlot']): void {
   slots[c.slot] = c.id;
 }
 
-/** Применение, места и перезарядка. Поведение: self (на герое), strike (по врагам), ground (на земле). */
+/** Применение, места и перезарядка. Поведение: buffs (на герое), strike (по врагам), ground (на земле). */
 export const artifacts: Module<'artifacts'> = {
   name: 'artifacts',
   api: (s) => ({
@@ -66,14 +66,13 @@ export const artifacts: Module<'artifacts'> = {
   steps: {
     input: stepSand,
     act: retry,
-    zones(s) { carry(s); stepSeed(s); },
-    think: stepHook,
+    zones(s) { carry(s); stepSeed(s); stepHook(s); },
     settle: stepBurrows,
   },
   commands: { artifactSlot: setSlot },
   content: {
-    artifacts: { ...self.artifacts, ...strikes.artifacts, ...grounds.artifacts },
-    perks: self.perks, timers: grounds.timers, props: grounds.props,
+    artifacts: { ...onSelf.artifacts, ...strikes.artifacts, ...grounds.artifacts },
+    perks: onSelf.perks, timers: grounds.timers, props: grounds.props,
     zones: { ...strikes.zones, ...grounds.zones },
   },
 };

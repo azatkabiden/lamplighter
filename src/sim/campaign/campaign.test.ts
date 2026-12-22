@@ -11,7 +11,7 @@ import { emptyInput } from '../examples/fight.ts';
 import { makeItem, starter } from '../loot/index.ts';
 import { modules } from '../modules.ts';
 import { createSim, fingerprint, loadSim, newProfile } from '../sim.ts';
-import { campaign, firstRun, homeRun } from './index.ts';
+import { campaign, conclude, firstRun, homeRun } from './index.ts';
 
 const ORDER = Object.values(data.levels).sort((a, b) => a.number - b.number).map((l) => l.id);
 const ALL: Difficulty[] = ['dusk', 'night', 'dark'];
@@ -171,6 +171,7 @@ test('повтор: маяк зажигается, вылазка засчита
   victory(g);
   assert.deepEqual(of(g, 'beacon').map((e) => e.first), [false]);
   assert.equal(g.s.w.env.warmTarget, 1);
+  assert.equal(of(g, 'pickup').filter((e) => e.kind === 'item').length, 0);
   assert.deepEqual([p.beacons.dusk, p.artifacts, p.counters.runs, of(g, 'unlock').length], [5, arts, 1, 0]);
 });
 
@@ -228,6 +229,16 @@ test('прогулка: ровно 60 с без врагов, потом ито�
   assert.equal(s.w.profile.counters.kills ?? 0, 1);
 });
 
+test('маяк сразу убирает врагов и их снаряды, без угольков и заряда', () => {
+  const { s } = start(firstRun(1));
+  s.ai.spawn('shoroh', 6, 0);
+  const shot = s.addShot({ team: 'foe' }), mine = s.addShot({ team: 'hero' }), { embers } = s.w.profile;
+  s.campaign.beacon();
+  assert.deepEqual([s.ai.alive(), shot.dead, mine.dead], [0, true, false]);
+  s.save();
+  assert.deepEqual([s.w.hero.flash, s.w.profile.embers, s.w.run.kills], [0, embers, 0]);
+});
+
 test('гибель на прогулке и уход с неё: победа', () => {
   const g = start(firstRun(1));
   g.s.w.run.tries = 1;
@@ -279,7 +290,7 @@ test('возврат и последняя гибель оставляют од�
     left.push(p);
   }
   // Номера вещей зависят от того, успел ли loot разложить лут уровня.
-  assert.deepEqual({ ...left[0], nextUid: 0 }, { ...left[1], nextUid: 0 });
+  assert.deepEqual({ ...left[0], nextUid: 0, parts: {} }, { ...left[1], nextUid: 0, parts: {} });
 });
 
 test('сводка: счёт врагов и опыт последнего шага внутри, что нового рядом', () => {
@@ -463,6 +474,62 @@ test('игру закрыли: на прогулке — победа и ост�
   s = loadSim(s.save(), { resume: true });
   s.step(emptyInput());
   assert.deepEqual([s.w.run.over, s.w.mod.campaign.summary], ['win', summary]);
+});
+
+/** Как app: вылазку из записи не продолжить, app/save отдал прогресс и run с итогом. */
+function broken(s: Sim, o: { modules?: Module[] } = {}): Sim {
+  const w = (JSON.parse(s.save()) as { w: Sim['w'] }).w, { run } = w, win = run.kind === 'abyss' || run.done || run.over === 'win', over = win ? 'win' : 'left';
+  const next = createSim(homeRun(w.profile, run, 77), w.profile, o);
+  conclude(next, { over, run: { ...run, over, done: win } });
+  next.step(emptyInput());
+  return next;
+}
+test('вылазку не продолжить (новая версия): возврат в лагерь, всё найденное цело, маяк остаётся победой', () => {
+  const g = level('1-2', at(1));
+  g.s.loot.xp(150);
+  g.s.loot.embers(70, 'drop');
+  g.s.loot.give(makeItem(g.s.w.profile, 'melee', 'axe', 5));
+  steps(g, 1);
+  const uid = g.s.w.run.found[0], s = broken(g.s), p = s.w.profile, sum = s.w.mod.campaign.summary!;
+  assert.deepEqual([s.w.run.kind, s.w.run.over, sum.result, sum.xp, sum.embers, sum.found], ['camp', '', 'left', 150, 70, [uid]]);
+  assert.deepEqual([p.level, p.embers, p.beacons.dusk, p.counters.runs ?? 0], [2, 70, 1, 0]);
+  assert.ok(s.loot.find(uid));
+  s.command({ type: 'travel', level: '1-2', difficulty: 'dusk' });
+  assert.ok(s.events.every((e) => e.type !== 'denied'));
+
+  const won = level('1-3', at(2));
+  victory(won);
+  const after = broken(won.s), q = after.w.profile;
+  assert.deepEqual([after.w.mod.campaign.summary!.result, q.beacons.dusk, q.counters.runs], ['win', 3, 1]);
+  assert.ok(q.artifacts.includes('bell') && q.lenses.includes('heat'));
+  assert.ok(q.bag.some((i) => i.rarity === 'rare'));
+
+  const first = broken(start(firstRun(1)).s);
+  assert.deepEqual([first.w.run.kind, first.w.run.level, first.w.mod.campaign.summary], ['campaign', '1-1', null]);
+});
+
+test('вылазку не продолжить: Бездна — «забрать», у испытания исчезает выданная вещь; точки T88 и T89 зовутся один раз', () => {
+  const calls: string[] = [];
+  const o = { modules: modules.map((m) => (m.name === 'abyss' || m.name === 'trials'
+    ? { ...m, api: (s: Sim) => ({ ...m.api(s), ended: (run: { level: string }, over: string) => { assert.ok(s.w.mod.loot && s.hero.actor()); calls.push(`${m.name} ${run.level} ${over}`); } }) } : m)) as Module[] };
+  const spec: RunSpec = { kind: 'abyss', level: 'floor-7', difficulty: 'night', power: 68, seed: 4, conditions: [] };
+  const a = start(spec, at(15));
+  a.s.loot.embers(500, 'drop');
+  const s = broken(a.s, o);
+  assert.deepEqual([s.w.run.kind, s.w.profile.embers, s.w.profile.counters.runs, s.w.mod.campaign.summary!.result], ['camp', 500, 1, 'win']);
+
+  // Закрыли уже на итогах гибели: ни второго счёта, ни победы.
+  const b = start(spec, at(15));
+  b.s.campaign.over('lost');
+  const lost = broken(b.s, o);
+  assert.deepEqual([lost.w.profile.counters.runs ?? 0, lost.w.mod.campaign.summary!.result], [0, 'lost']);
+
+  const t = start({ ...spec, kind: 'trial', level: '1-1' }, at(15)), worn = t.s.w.profile.worn.melee;
+  const lent = t.s.loot.lend('melee', 'hammer', 60);
+  assert.equal(t.s.w.profile.worn.melee, lent.uid);
+  const back = broken(t.s, o);
+  assert.deepEqual([back.loot.find(lent.uid), back.w.profile.worn.melee, back.w.profile.counters.runs ?? 0], [null, worn, 0]);
+  assert.deepEqual(calls, ['abyss floor-7 win', 'trials 1-1 left']);
 });
 
 test('модуль стоит в списке', () => assert.ok((modules as unknown[]).includes(campaign)));

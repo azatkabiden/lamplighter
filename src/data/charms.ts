@@ -23,7 +23,7 @@ export const charms = byId<CharmDef>([
 
   r('aim', 'Меткость', 'Урон +{damage}.', { damage: [0.06, 0.12, 0.18] }),
   r('stock', 'Запасливость', 'Запас +{ammo}.', { ammo: [0.15, 0.3, 0.45] }),
-  r('ricochet', 'Рикошет', '{chance}, что снаряд отскочит с 60% урона.', { chance: [0.15, 0.3, 0.45], share: flat(0.6) }),
+  r('ricochet', 'Рикошет', '{chance}, что снаряд отскочит в соседа до 5 м с 60% урона.', { chance: [0.15, 0.3, 0.45], radius: flat(5), share: flat(0.6) }),
   r('pierce', 'Пробой', 'Пробивает ещё одну цель с {share} урона.', { share: [0.4, 0.6, 0.8], targets: flat(1) }),
   r('fuel', 'Горючее', '{chance} выстрелов поджигают.', { chance: [0.2, 0.35, 0.5] }),
   r('ice-tip', 'Ледяной наконечник', '{chance} выстрелов дают холод.', { chance: [0.2, 0.35, 0.5] }),
@@ -43,19 +43,19 @@ export const charms = byId<CharmDef>([
 ]);
 
 const artifact = (id: string, name: string, cooldown: number, about: string, numbers: Record<string, number>, joke = ''): ArtifactDef => ({ id, name, cooldown, about, joke, numbers });
-/** damage и урон в секунду для Силы 0. gift: уровень, где артефакт гарантирован, смотри ARTIFACT_GIFTS в economy. */
+/** damage и урон в секунду для Силы 0. reach: как далеко можно бросить, 0 под собой. */
 export const artifacts = byId<ArtifactDef>([
-  artifact('top', 'Волчок-приманка', 18, 'Крутится 5 с и отвлекает врагов в 7 м, кроме боссов.', { radius: 7, time: 5 }),
+  artifact('top', 'Волчок-приманка', 18, 'Крутится 5 с и отвлекает врагов в 7 м, кроме боссов.', { reach: 6, radius: 7, time: 5 }),
   artifact('bell', 'Ледяной колокол', 22, '3 заряда холода всем в 5 м.', { radius: 5, stacks: 3 }, 'Звонить осторожно.'),
   artifact('fireflies', 'Светлячки', 25, '4 помощника на 8 с.', { count: 4, damage: 5, time: 8, radius: 7 }),
   artifact('hook', 'Крюк', 10, 'Мелких тянет к тебе, к крупным тянет тебя.', { reach: 9, time: 0.3 }),
   artifact('thunder-jar', 'Банка грома', 16, 'Молния прыгает на 4 врагов.', { damage: 70, targets: 4, falloff: 0.2, radius: 6 }),
-  artifact('tar', 'Бочонок смолы', 18, 'Лужа 4 м на 8 с замедляет и горит от огня.', { radius: 4, time: 8, slow: 0.3, burn: 5, damage: 8 }),
+  artifact('tar', 'Бочонок смолы', 18, 'Лужа 4 м на 8 с замедляет и горит от огня.', { reach: 8, radius: 4, time: 8, slow: 0.3, burn: 5, damage: 8 }),
   artifact('owl-feather', 'Перо совы', 20, '4 с бега +35%, перекаты не тратятся.', { time: 4, move: 0.35 }),
   artifact('mirror', 'Зеркальце', 15, '1,5 с отражает снаряды и половину ближнего урона.', { time: 1.5, melee: 0.5 }),
-  artifact('seed', 'Семечко', 24, 'Вырастает куст-стена 5 м на 6 с.', { length: 5, time: 6 }),
+  artifact('seed', 'Семечко', 24, 'В 2 м перед тобой вырастает куст-стена 5 м на 6 с.', { distance: 2, length: 5, thickness: 0.8, time: 6 }),
   artifact('hourglass', 'Песочные часы', 35, '3 с враги и снаряды вдвое медленнее, боссы на 20%.', { time: 3, slow: 0.5, boss: 0.2 }),
-  artifact('warm-stone', 'Тёплый камень', 30, 'Круг 4 м на 6 с лечит 3% в секунду.', { radius: 4, time: 6, heal: 0.03 }),
+  artifact('warm-stone', 'Тёплый камень', 30, 'Круг 4 м под тобой на 6 с лечит 3% в секунду.', { reach: 0, radius: 4, time: 6, heal: 0.03 }),
   artifact('drum', 'Барабан', 28, '6 с скорость ударов +20%.', { time: 6, speed: 0.2 }),
   artifact('burrow', 'Кротовая нора', 14, 'Две норы на 12 с: вошёл в одну, вышел из другой.', { time: 12, reach: 10 }),
   artifact('glow-jar', 'Банка светлячков', 20, 'Бросок: в круге 5 м враги под Светом 6 с.', { radius: 5, time: 6, reach: 10 }),

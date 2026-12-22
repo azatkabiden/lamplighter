@@ -9,6 +9,7 @@ import { DT } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
 import { makeItem } from '../loot/index.ts';
+import { loadSim } from '../sim.ts';
 
 const breath = data.legends['deep-breath'].numbers, stars = data.legends.constellation.numbers, smoke = data.legends['two-smokes'].numbers;
 const third = data.melee.hammer.hits[2], round = data.melee.censer.hits, chop = data.melee.axe.hits[2];
@@ -47,13 +48,14 @@ const probe: Content = {
 /** Герой с оружием Силы 0 обычной редкости: урон ровно по таблице. */
 export function arena(family = 'sword', more: Content = {}): Sim {
   const s = quiet({ extra: [probe, more] });
-  s.map.walls.length = 0;
   s.addPerk(s.hero.actor(), 'try.calm');
   wear(s, family);
   // Смена рук нужна не каждой пробе.
   s.w.mod.melee.drawn = true;
   return s;
 }
+/** Та же арена из сохранения. */
+export const load = (text: string): Sim => loadSim(text, { extra: [probe] });
 export function wear(s: Sim, family: string): void {
   const item = makeItem(s.w.profile, 'melee', family, 0);
   s.w.profile.bag.push(item);
@@ -83,8 +85,8 @@ export function run(s: Sim, steps: number, i: Partial<Input> = {}): GameEvent[] 
 export function until<K extends EventType>(s: Sim, type: K, i: Partial<Input> = {}, fits: (e: EventOf<K>) => boolean = () => true): EventOf<K> {
   for (let n = 0; n < 600; n++) {
     s.step({ ...emptyInput(), ...i, pressed: n ? [] : (i.pressed ?? []) });
-    for (const e of s.events) if (e.type === type && fits(e as EventOf<K>)) return e as EventOf<K>;
+    for (const e of s.events) if (e.type === type && fits(e as unknown as EventOf<K>)) return e as unknown as EventOf<K>;
   }
   throw new Error(`Не дождались ${type}`);
 }
-export const only = <K extends EventType>(list: GameEvent[], type: K): EventOf<K>[] => list.filter((e) => e.type === type) as EventOf<K>[];
+export const only = <K extends EventType>(list: GameEvent[], type: K): EventOf<K>[] => list.filter((e) => e.type === type) as unknown as EventOf<K>[];

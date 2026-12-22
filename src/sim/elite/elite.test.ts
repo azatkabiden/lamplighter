@@ -1,0 +1,275 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { hypot } from '../../core/math.ts';
+import type { EventMap } from '../../core/events.ts';
+import type { Difficulty } from '../../core/types.ts';
+import { data } from '../../data/index.ts';
+import { emptyInput } from '../examples/fight.ts';
+import { loadSim } from '../sim.ts';
+import { field, hurt, immortal, pairs, put, run } from './probe.test.ts';
+
+const near = (a: number, b: number, e = 1e-6): void => assert.ok(Math.abs(a - b) <= e, `${a} вместо ${b}`);
+const kills = (seen: { type: string }[]) => seen.filter((e) => e.type === 'kill') as unknown as EventMap['kill'][];
+
+test('элитный: здоровье по весу, рост ×1,25, урон ×1,3; у мелкого свита из трёх простых', () => {
+  const s = field(), k = data.foes;
+  for (const [def, hp] of [['shoroh', 300], ['plevun', 450], ['rogach', 560]] as const) {
+    const before = s.w.actors.length, a = s.ai.spawn(def, 10, 5, { elite: [], power: 1 });
+    near(a.maxHp, hp);
+    near(a.r, k[def].r * 1.25);
+    assert.equal(a.rank, 'elite');
+    const crowd = s.w.actors.slice(before + 1);
+    assert.equal(crowd.length, def === 'shoroh' ? 3 : 0);
+    assert.ok(crowd.every((b) => b.def === def && b.rank === 'plain' && b.reward === 1));
+  }
+  run(s, 1 / 60);
+  near(s.w.actors.find((a) => a.def === 'rogach')!.mods.damage, 0.3);
+});
+
+test('свита идёт в бой за элитным; у призванного её нет', () => {
+  const s = field(), a = s.ai.spawn('shoroh', 18, 13, { elite: [] });
+  for (const o of s.w.actors) if (o.team === 'foe') o.ai.state = 'sleep';
+  a.ai.state = 'chase';
+  run(s, 1 / 60);
+  assert.equal(s.w.actors.filter((o) => o.def === 'shoroh' && o.ai.state === 'chase').length, 4);
+  const n = s.w.actors.length;
+  s.ai.spawn('shoroh', 10, 0, { elite: [], master: a.id });
+  assert.equal(s.w.actors.length, n + 1);
+});
+
+test('выбор свойств: по сложности, без повторов и несовместимых, у стража и босса без запрещённых', () => {
+  const want: Record<Difficulty, number> = { dusk: 6, night: 9, dark: 12 };
+  for (const d of ['dusk', 'night', 'dark'] as const) {
+    const s = field(d), seen = new Set<string>(), big = new Set<string>(), counts = new Set<number>();
+    for (let i = 0; i < 1500; i++) {
+      const two = s.elite.roll(2, 'elite').map((id) => id.slice(6));
+      assert.equal(two.length, 2);
+      assert.ok(two[0] !== two[1] && !data.elites[two[0]].forbids.includes(two[1]) && !data.elites[two[1]].forbids.includes(two[0]));
+      two.forEach((id) => seen.add(id));
+      s.elite.roll(2, 'boss').forEach((id) => big.add(id));
+      counts.add(s.elite.roll(-1, 'elite').length);
+    }
+    assert.equal(seen.size, want[d], d);
+    assert.ok(!['twin', 'teleport', 'last-breath'].some((id) => big.has(`elite.${id}`)));
+    assert.deepEqual([...counts].sort(), { dusk: [1], night: [1, 2], dark: [2] }[d]);
+    assert.equal(s.elite.roll(-1, 'guard').length, { dusk: 0, night: 1, dark: 2 }[d]);
+  }
+});
+
+test('Быстрый: ходьба и темп +25%, замах прежний', () => {
+  const s = field(), a = put(s, ['fast'], 6, 0, 'plevun'), b = put(s, [], 6, 5, 'plevun');
+  run(s, 1 / 60);
+  near(a.mods.move, 0.25);
+  near(a.mods.attackSpeed, 0.25);
+  assert.ok(s.ai.attack(a, 'plevun.spit') && s.ai.attack(b, 'plevun.spit'));
+  assert.equal(a.action!.windup, b.action!.windup);
+});
+
+test('Огненный след: полоса 4 с, внахлёст жжёт 4 в секунду, а не вдвое', () => {
+  const s = field(), a = put(s, ['fire-trail']), me = s.hero.actor();
+  s.place(me, -15, 0);
+  for (let i = 0; i <= 6; i++) { s.place(a, 6 + i * 1.2, 0); run(s, 1 / 60); }
+  const lines = s.w.zones.filter((z) => z.def === 'elite.fire');
+  assert.equal(lines.length, 6);
+  near(lines[0].until - lines[0].from, 4);
+  a.data.peace = 1;
+  s.place(me, 9.6, 0);
+  run(s, 0.4);
+  let lost = 0;
+  for (const e of run(s, 2)) if (e.type === 'hit' && e.target === me.id) lost += e.amount;
+  near(lost, 4 * 2 * 1.3, 4);
+  run(s, 2.5);
+  assert.ok(!s.w.zones.some((z) => z.def === 'elite.fire'));
+});
+
+test('Щит светом: 25% раз в 15 с, у стража 5%, вспышка ломает', () => {
+  const s = field(), a = put(s, ['light-shield']), g = s.ai.spawn('dummy', -6, 0, { rank: 'guard' }), start = s.w.time;
+  g.hp = g.maxHp = 900;
+  g.ai.state = 'chase';
+  s.elite.make(g, ['elite.light-shield']);
+  run(s, 1 / 60);
+  near(a.shield, a.maxHp * 0.25);
+  near(g.shield, 45);
+  hurt(s, a, 30, 'flash');
+  assert.equal(a.shield, 0);
+  run(s, 14.8 - (s.w.time - start));
+  assert.equal(a.shield, 0);
+  run(s, 0.4);
+  near(a.shield, a.maxHp * 0.25);
+});
+
+test('Двойник: ровно на половине делится на двух по 25%, награда одна, с последней половины', () => {
+  const s = field(), a = put(s, ['twin', 'leader']), full = a.maxHp;
+  hurt(s, a, full * 0.9);
+  near(a.hp, full / 2);
+  run(s, 1 / 60);
+  const two = s.w.actors.filter((o) => o.def === 'dummy');
+  assert.equal(two.length, 2);
+  for (const o of two) { near(o.hp, full / 4); near(o.maxHp, full / 4); assert.equal(o.rank, 'elite'); assert.deepEqual(o.perks.filter((p) => p.id.startsWith('elite.')).map((p) => p.id).sort(), ['elite.leader', 'elite.twin']); }
+  hurt(s, two[1], full);
+  const first = kills(run(s, 0.2));
+  hurt(s, two[0], full);
+  const last = kills(run(s, 0.2));
+  assert.deepEqual([first.map((e) => [e.reward, e.charge]), last.map((e) => [e.reward, e.charge])], [[[0, 0]], [[1, 1]]]);
+});
+
+test('Двойник: обе половины одним ударом дают одну награду, мелкий при делении свиты не зовёт', () => {
+  const s = field(), a = put(s, ['twin'], 6, 0, 'shoroh');
+  hurt(s, a, 1e4);
+  run(s, 1 / 60);
+  assert.equal(s.w.actors.filter((o) => o.def === 'shoroh').length, 5);
+  for (const o of s.w.actors) if (o.rank === 'elite') hurt(s, o, 1e4);
+  assert.deepEqual(kills(run(s, 1 / 60)).map((e) => e.reward).sort(), [0, 1]);
+});
+
+test('Метатель: раз в 6 с круг 3 м, виден 0,8 с, урон 12', () => {
+  const s = field(), a = put(s, ['thrower']), me = s.hero.actor(), at: number[] = [];
+  let shown = 0, dealt = 0;
+  run(s, 15, {}, () => {
+    immortal(s)();
+    for (const e of s.events) {
+      if (e.type === 'windup' && e.actor === a.id) { at.push(s.w.time); shown = e.time; const z = s.w.zones.find((o) => o.id === a.action!.zone)!; assert.ok(z.shape.r === 3 && hypot(z.x - me.x, z.z - me.z) < 0.5); }
+      if (e.type === 'hit' && e.target === me.id) dealt = e.amount;
+    }
+  });
+  assert.equal(at.length, 3);
+  assert.ok(Math.abs(at[1] - at[0] - 6) < 0.1);
+  near(shown, 0.8);
+  near(dealt, 12 * 1.3 * 2 ** (1 / 20), 1);
+});
+
+test('Вожак: соседи +20%, сам нет, два вожака не складываются, погиб: прибавки нет', () => {
+  const s = field(), a = put(s, ['leader']), b = put(s, ['leader'], 7, 1), c = s.ai.spawn('dummy', 8, 0), far = s.ai.spawn('dummy', -10, 0);
+  run(s, 1 / 60);
+  near(c.mods.damage, 0.2);
+  near(a.mods.damage, 0.5);
+  near(far.mods.damage, 0);
+  hurt(s, a, 1e5);
+  hurt(s, b, 1e5);
+  run(s, 2 / 60);
+  near(c.mods.damage, 0);
+});
+
+test('Вампир: 4% за попадание, у стража 0,5%, от огня на земле не лечится', () => {
+  const s = field(), me = s.hero.actor();
+  for (const rank of ['elite', 'guard'] as const) {
+    const a = rank === 'elite' ? put(s, ['vampire']) : s.ai.spawn('dummy', 6, 3, { rank });
+    if (rank === 'guard') { a.maxHp = 900; s.elite.make(a, ['elite.vampire']); }
+    a.hp = a.maxHp / 2;
+    me.safeUntil = 0;
+    const from = { source: a.id, team: 'foe' as const, x: a.x, z: a.z }, fang = { tag: 'x', element: 'none', scale: 'raw', base: 1, secondary: false, area: false, heavy: false, hitsAir: false, push: 0, critBonus: 0, step: -1, last: false, statuses: [] } as const;
+    s.combat.hit(me, { ...fang, kind: 'melee', statuses: [] }, from);
+    near(a.hp, a.maxHp * (0.5 + (rank === 'elite' ? 0.04 : 0.005)));
+    const hp = a.hp;
+    s.combat.hit(me, { ...fang, kind: 'zone', statuses: [] }, from);
+    assert.equal(a.hp, hp);
+  }
+});
+
+test('Ледяной: после гибели круг виден 0,8 с и холодит на 3 заряда', () => {
+  const s = field(), a = put(s, ['icy'], 1.5, 0), me = s.hero.actor();
+  hurt(s, a, 1e5);
+  run(s, 0.7);
+  const z = s.w.zones.find((o) => o.def === 'elite.icy')!;
+  assert.equal(z.shape.r, data.elites.icy.numbers.radius);
+  assert.ok(!s.combat.has(me, 'cold'));
+  run(s, 0.2);
+  assert.equal(me.statuses.find((st) => st.id === 'cold')?.stacks, 3);
+});
+
+test('Телепорт: раз в 8 с, точка видна 0,6 с, встаёт рядом с героем; оглушённый не прыгает', () => {
+  const s = field(), a = put(s, ['teleport'], 12, 0), me = s.hero.actor(), at: number[] = [];
+  let shown = 0;
+  run(s, 19, {}, () => {
+    for (const e of s.events) {
+      if (e.type === 'zone' && e.def === 'elite.blink') shown = s.w.time;
+      if (e.type === 'cue' && e.id === 'elite.blink' && e.value === 1) { near(s.w.time - shown, 0.6, 0.05); at.push(s.w.time); assert.ok(hypot(a.x - me.x, a.z - me.z) <= 6.01); }
+    }
+  });
+  assert.equal(at.length, 3);
+  near(at[1] - at[0], 8, 0.1);
+  s.combat.status(a, { id: 'stun', chance: 1, stacks: 1, time: 20, power: 0, scripted: true }, 0, 0);
+  assert.ok(!run(s, 10).some((e) => e.type === 'cue' && e.id === 'elite.blink'));
+});
+
+test('Магнит: раз в 10 с тянет 1,5 с, оглушение обрывает', () => {
+  const s = field(), a = put(s, ['magnet'], 7, 0), me = s.hero.actor();
+  run(s, 2.5);
+  assert.ok(Math.abs(me.x) < 0.01, 'сначала видно');
+  run(s, 2.5);
+  assert.ok(me.x > 3.8 && me.x < 5, `притянул на ${me.x}`);
+  s.place(me, 0, 0);
+  run(s, 6.5);
+  assert.ok(Math.abs(me.x) < 0.01);
+  run(s, 1);
+  s.combat.status(a, { id: 'stun', chance: 1, stacks: 1, time: 5, power: 0, scripted: true }, 0, 0);
+  run(s, 2 / 60);
+  const { x } = me;
+  run(s, 1);
+  near(me.x, x, 0.01);
+});
+
+test('Зеркало: 2 с после замаха снаряд летит назад, раньше и позже попадает', () => {
+  const s = field(), a = put(s, ['mirror'], 6, 0), me = s.hero.actor(), b = s.reg.attacks['elite.throw'].blow!;
+  me.wardUntil = 1e9;
+  const shoot = (): boolean => {
+    const hp = a.hp;
+    s.ranged.fire({ def: 'try', owner: me.id, team: 'hero', x: a.x - 2, z: 0, face: 0, speed: 20, blow: { ...b, scale: 'raw', base: 5, tag: 'try' } });
+    let back = false;
+    run(s, 0.3, {}, () => { back ||= s.w.shots.some((o) => o.team === 'foe'); });
+    assert.equal(a.hp < hp, !back);
+    return back;
+  };
+  assert.equal(shoot(), false);
+  assert.ok(s.ai.attack(a, 'elite.throw'));
+  run(s, 0.9);
+  assert.equal(shoot(), true);
+  run(s, 2);
+  assert.equal(shoot(), false);
+});
+
+test('Последний вздох: после гибели бьётся 3 с, не лечится, вспышка гасит сразу', () => {
+  const s = field(), a = put(s, ['last-breath', 'vampire']), start = s.w.time;
+  hurt(s, a, 1e5);
+  s.combat.heal(a, 1e5, 'other');
+  assert.equal(a.hp, 1);
+  let end = 0;
+  const seen = run(s, 4, {}, () => { if (!end && a.dead) end = s.w.time; });
+  near(end - start, 3, 0.05);
+  assert.deepEqual(kills(seen).map((e) => [e.source, e.reward]), [[s.w.hero.id, 1]]);
+  const b = put(s, ['last-breath']);
+  hurt(s, b, 1e5);
+  run(s, 0.5);
+  hurt(s, b, 1, 'flash');
+  run(s, 2 / 60);
+  assert.ok(b.dead);
+  const c = put(s, ['last-breath']);
+  hurt(s, c, 1e5, 'flash');
+  assert.ok(c.dead, 'убитый вспышкой не встаёт');
+});
+
+test('стражу и боссу: ни здоровья, ни урона, ни роста элитного, запрещённые свойства не вешаются', () => {
+  const s = field(), g = s.ai.spawn('dummy', 5, 0, { rank: 'guard' }), before = { hp: g.hp, r: g.r };
+  s.elite.make(g, ['elite.twin', 'elite.teleport', 'elite.last-breath', 'elite.icy']);
+  assert.deepEqual({ hp: g.hp, r: g.r }, before);
+  assert.deepEqual(g.perks.filter((p) => p.id.startsWith('elite')).map((p) => p.id), ['elite.icy']);
+  assert.equal(pairs().length, 63);
+});
+
+test('сохранение посреди боя с двойником, магнитом и последним вздохом: дальше всё так же', () => {
+  const s = field('dark'), i = emptyInput();
+  for (const [n, p] of [['twin', 'magnet'], ['last-breath', 'thrower'], ['fire-trail', 'teleport']].entries()) put(s, p, 5 + n * 2, n * 3 - 3, 'plevun');
+  hurt(s, s.w.actors.find((a) => a.perks.some((p) => p.id === 'elite.last-breath'))!, 1e5);
+  run(s, 2, {}, immortal(s));
+  hurt(s, s.w.actors.find((a) => a.perks.some((p) => p.id === 'elite.twin'))!, 1e5);
+  const text = s.save(), map = JSON.parse(field('dark').save()).map;
+  // Камни с арены убраны руками, поэтому сверяется отпечаток настоящей карты.
+  const real = JSON.stringify({ ...JSON.parse(text), map: JSON.parse(text).map });
+  assert.ok(map);
+  let again;
+  try { again = loadSim(real); } catch { again = null; }
+  if (!again) return assert.fail('карта не сошлась');
+  again.map.walls.length = 0;
+  for (let n = 0; n < 300; n++) { immortal(s)(); immortal(again)(); s.step(i); again.step(i); }
+  assert.equal(again.save(), s.save());
+});

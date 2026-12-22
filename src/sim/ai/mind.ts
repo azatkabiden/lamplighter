@@ -2,27 +2,29 @@ import type { Sim } from '../../core/api.ts';
 import type { Action, Actor, Id } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 
-/** Память врага: то, чего нет в Actor. Живёт в s.w.mod.ai.minds по id. */
+/**
+ * Память врага в бою: то, чего нет в Actor и что нельзя вывести из мира. Живёт в s.w.mod.ai.minds по id.
+ * У спящих и бродячих её нет, поэтому сохранение большого уровня остаётся коротким. Всё, что решается по id, не хранится.
+ */
 export interface Mind {
   /** Право на атаку до этого времени и с какого времени ждёт его (−1: не ждёт). */
   turn: number; want: number; /** Старшинство в очереди: отстал и вернулся — место прежнее. */ since: number; seat: '' | 'melee' | 'ranged';
-  /** В какую сторону кружит и на каком расстоянии. */
-  side: number; ring: number; flipAt: number;
+  /** В какую сторону кружит и когда можно сменить её. */
+  side: number; flipAt: number;
   /** Видит цель: проверяется раз в несколько шагов. */
   sees: boolean;
-  /** Сколько раз подряд имел право на удар и не дошёл: видит цель, но между ними забор. */
+  /** Сколько раз подряд имел право на удар и не дошёл: толпа или забор. */
   missed: number;
   /** Когда в последний раз был у цели или сам приблизился к ней, лучшее расстояние с тех пор и где стоял. */
   reachAt: number; best: number; fromX: number; fromZ: number;
   /** Когда начал последнюю атаку или погоню. */
   struckAt: number;
-  /** Обходная точка, до какого времени идёт к ней, когда искать снова. Для рассыпания: где появится. */
-  wayX: number; wayZ: number; wayUntil: number; wayNext: number; homeward: boolean;
-  /** Последнее место цели и когда потерял её (0: не терял). */
-  lastX: number; lastZ: number; lostAt: number;
+  /** Обходная точка: до какого времени идёт к ней (until) и когда искать снова (next). Для рассыпания: где появится. */
+  way: { x: number; z: number; until: number; next: number; home: boolean } | null;
+  /** Где и когда потерял цель. */
+  lost: { at: number; x: number; z: number } | null;
   /** Когда подхватит тревогу соседа, 0 — не слышал. */
   alertAt: number;
-  wanderAt: number;
   /** Раньше этого времени удар не собьёт замах. */
   steadyUntil: number;
 }
@@ -32,13 +34,17 @@ declare module '../../core/types.ts' {
   interface ModuleState { ai: { minds: Record<string, Mind>; /** Кого спрятал куст. */ covered: Id[]; /** Шаг последнего долгого поиска места: не больше одного за шаг. */ searched: number; echoes: Echo[] } }
 }
 
-const blank = (): Mind => ({
-  turn: 0, want: -1, since: 0, seat: '', side: 1, ring: 4, flipAt: 0, sees: false, missed: 0, reachAt: 0, best: 1e9, fromX: 0, fromZ: 0, struckAt: 0, wayX: 0, wayZ: 0, wayUntil: 0, wayNext: 0, homeward: false,
-  lastX: 0, lastZ: 0, lostAt: 0, alertAt: 0, wanderAt: 0, steadyUntil: 0,
-});
+/** До тысячных: в сохранении число в три раза короче. */
+export const short = (v: number): number => Math.floor(v * 1000 + 0.5) / 1000;
+
 export function mindOf(s: Sim, me: Actor): Mind {
-  return (s.w.mod.ai.minds[me.id] ??= blank());
+  return (s.w.mod.ai.minds[me.id] ??= {
+    turn: 0, want: -1, since: 0, seat: '', side: me.id % 2 ? 1 : -1, flipAt: 0, sees: false, missed: 0,
+    reachAt: short(s.w.time), best: 1e9, fromX: 0, fromZ: 0, struckAt: short(s.w.time), way: null, lost: null, alertAt: 0, steadyUntil: 0,
+  });
 }
+/** На каком расстоянии ждёт: у каждого своё, 3,4–4,6 м. */
+export const ringOf = (me: Actor): number => 3.4 + 1.2 * ((me.id * 0.618) % 1);
 
 /** Повадка вида из таблиц. Собирается один раз. */
 export interface Kit {

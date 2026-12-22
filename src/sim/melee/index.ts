@@ -101,9 +101,13 @@ function begin(s: Sim, me: Actor, f: MeleeFamily, over: number, assist: boolean)
 }
 
 function parry(s: Sim, me: Actor, wide: Shape, face: number): void {
-  for (const shot of s.w.shots) {
+  // Копия: поведение снаряда может породить новые.
+  for (const shot of [...s.w.shots]) {
     if (shot.dead || !shot.parry || shot.team === me.team || !inside(wide, me.x, me.z, face, shot.x, shot.z, shot.r)) continue;
     shot.dead = true;
+    s.reg.shots[shot.def]?.end?.(s, shot, 'parried');
+    const owner = s.actor(shot.owner);
+    if (owner) s.fire(owner, 'shotEnd', shot);
     s.emit('shotEnd', { shot: shot.id, def: shot.def, why: 'parried', x: shot.x, z: shot.z });
   }
 }

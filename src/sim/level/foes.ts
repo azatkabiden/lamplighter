@@ -1,5 +1,5 @@
 import { round } from '../../core/math.ts';
-import { chance, int, pick, range } from '../../core/rng.ts';
+import { chance, int, range } from '../../core/rng.ts';
 import type { RngState } from '../../core/rng.ts';
 import type { FoeDef } from '../../data/types.ts';
 import { FOES, LEVEL } from '../../data/rules.ts';
@@ -15,8 +15,15 @@ const MOODS: Record<string, Mood[]> = { fight: ['light', 'crowd', 'mix'], fork: 
 /** Во сколько раз охотнее бой берёт мелкого и обычного. */
 const TASTE: Record<Mood, { small: number; normal: number }> = { light: { small: 5, normal: 1.5 }, crowd: { small: 8, normal: 1.5 }, mix: { small: 3.5, normal: 4 }, elite: { small: 3, normal: 2.5 } };
 
+/** В топях и на перевале тяжёлых нет: тот же вес и то же число врагов набираются обычными. */
+function light(b: Budget): Budget {
+  const swap = round((b.heavy * 2) / 3);
+  return { ...b, heavy: 0, normal: b.normal + b.heavy + swap, small: b.small - swap };
+}
+
 /** Разложить норму врагов по боям: 6–12 в бою, 2–3 боя в куске, не больше четырёх видов. */
-export function plan(rng: RngState, roles: readonly string[], foes: readonly FoeDef[], b: Budget): Wave[] {
+export function plan(rng: RngState, roles: readonly string[], foes: readonly FoeDef[], budget: Budget): Wave[] {
+  const b = foes.some((f) => f.weight === 'heavy') ? budget : light(budget);
   const rooms = roles.map((_, i) => i).filter((i) => MOODS[roles[i]]);
   if (!rooms.length) return [];
   const [least, most] = LEVEL.fight, sum = b.small + b.normal + b.heavy + b.elites;
@@ -64,7 +71,7 @@ export function plan(rng: RngState, roles: readonly string[], foes: readonly Foe
     const small = kinds('small', w.mood === 'crowd' || chance(rng, 0.4) ? 2 : 1, w.small);
     const left = FOES.kinds - small.length - (w.heavy || !bold ? heavy.length : 0);
     const normal = kinds('normal', Math.min(left, w.mood === 'light' ? 1 : int(rng, 1, 2)), Math.max(w.normal, bold ? 1 : 0));
-    const mix = (list: string[], n: number, elite = false): void => { for (let i = 0; i < n; i++) w.foes.push({ id: list[i % list.length] ?? pick(rng, foes).id, elite }); };
+    const mix = (list: string[], n: number, elite = false): void => { for (let i = 0; i < n; i++) w.foes.push({ id: list[i % list.length] ?? normal[0] ?? small[0], elite }); };
     mix(bold || !heavy.length ? normal : heavy, w.elites, true);
     mix(heavy, w.heavy);
     mix(normal, w.normal);

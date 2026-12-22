@@ -119,6 +119,7 @@ export function makeGrid(s: Sim, map: GameMap) {
   const risky = new Uint8Array(bCols * bRows);
   /** Клетка под стоящей платформой: по ней можно пройти над водой. */
   const deck = new Uint8Array(count);
+  let wet = false;
 
   function flood(): void {
     let changed = false;
@@ -129,6 +130,7 @@ export function makeGrid(s: Sim, map: GameMap) {
       if (deadly[i + 1] !== now) { deadly[i + 1] = now; changed = true; }
     });
     if (!changed) return;
+    wet = deadly.includes(1);
     for (let b = 0; b < risky.length; b++) {
       risky[b] = 0;
       for (let k = soil.from[b]; k < soil.from[b + 1]; k++) risky[b] |= deadly[soil.items[k] + 1];
@@ -140,7 +142,7 @@ export function makeGrid(s: Sim, map: GameMap) {
   /** Стены, стоящие предметы и платформы шага: числа подряд. Сверяются с прошлым, чтобы не строить лишний раз. */
   let was: number[] = [], now: number[] = [];
   let extra: Edge[] = [], movers: Edge[] = [];
-  let water = -1e9;
+  let water = -1e9, sign = 0, signed = -1;
 
   const grid = {
     map, cols, rows, count, clear, top, deadly, deck, cellAt, cellX, cellZ,
@@ -190,10 +192,12 @@ export function makeGrid(s: Sim, map: GameMap) {
     },
     /** Отпечаток временного: по нему после загрузки видно, сменилась ли проходимость с прошлого шага. */
     sign(): number {
-      let h = 17;
-      for (const v of was) h = (h * 16807 + Math.floor(v * 1024) + 2147483647) % 2147483647;
-      for (const v of deadly) h = (h * 16807 + v) % 2147483647;
-      return h;
+      if (signed === grid.version) return sign;
+      signed = grid.version;
+      sign = 17;
+      for (const v of was) sign = (sign * 16807 + Math.floor(v * 1024) + 2147483647) % 2147483647;
+      for (const v of deadly) sign = (sign * 16807 + v) % 2147483647;
+      return sign;
     },
 
     // ───────────── Вопросы про место
@@ -204,8 +208,8 @@ export function makeGrid(s: Sim, map: GameMap) {
       return 'floor';
     },
     /** Есть ли рядом хоть какая-то земля, кроме пола. */
-    plain(x: number, z: number): boolean { const b = blockAt(x, z); return soil.from[b] === soil.from[b + 1]; },
-    risky: (x: number, z: number): boolean => risky[blockAt(x, z)] === 1,
+    plain(x: number, z: number): boolean { if (!lands.length) return true; const b = blockAt(x, z); return soil.from[b] === soil.from[b + 1]; },
+    risky: (x: number, z: number): boolean => wet && risky[blockAt(x, z)] === 1,
     /** Ось прямоугольника под точкой: вдоль него скользят по берегу. */
     axis(x: number, z: number): { c: number; n: number } | null {
       const b = blockAt(x, z);

@@ -1,39 +1,43 @@
 import type { Sim } from '../../core/api.ts';
 import { hypot } from '../../core/math.ts';
-import type { Actor, Id, Vec } from '../../core/types.ts';
+import type { Id, Vec } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
 import { makeGrid } from './grid.ts';
 import type { Grid } from './grid.ts';
 import { makeSearch, snap, straighten } from './search.ts';
 import type { Search } from './search.ts';
 
-/** Память nav об одном существе. */
+/** Память об идущем враге. Лежит в сохранении, поэтому короткая: стоящим и герою не нужна, числа округлены, остальное считается заново. */
 export interface Agent {
-  /** Точки обхода подряд (x, z, …), at — номер текущей. Пусто: идёт прямо. */
-  path: number[]; at: number;
-  /** Для какой цели проложен путь, когда и куда вела цель тогда. */
-  gx: number; gz: number; made: number; fromX: number; fromZ: number;
-  /** Стоит в очереди на поиск. Раньше again новый не просить. */
-  asked: boolean; again: number;
-  /** До этого времени прямой ход запрещён: по прямой уже застревал. */
-  detour: number;
-  /** Стоящие тела, которые обходит путь: x, z, радиус подряд. */
-  avoid: number[];
+  /** Оставшиеся точки обхода подряд (x, z, …). Пусто: идёт прямо. made — когда проложен. */
+  path: number[]; made: number;
   /** Куда хочет идти и какую скорость выбрал. */
   dx: number; dz: number; tx: number; tz: number;
   /** Средняя скорость продвижения. */
   gain: number;
-  /** Сколько ещё идти по пути. */
-  left: number;
-  /** Дошёл; ждёт за теми, кто дошёл раньше. */
-  here: boolean; queued: boolean;
+  rest: typeof GOING | typeof HERE | typeof QUEUED;
+  /** Просьба, по которой думал в прошлый раз. */
+  mode: 'dir' | 'to'; mx: number; mz: number;
+  trouble: Trouble | null;
+}
+/** Идёт; дошёл; ждёт за теми, кто дошёл раньше. */
+export const GOING = 0, HERE = 1, QUEUED = 2;
+/** Пробка или нет пути. */
+export interface Trouble {
+  /** До этого времени прямой ход запрещён: по прямой уже застревал. */
+  detour: number;
+  /** Раньше новый путь не просить. */
+  again: number;
   /** До этого времени расходится со встречным, протискиваясь. */
   soft: number;
-  /** До этого времени сам в воду не шагнёт. */
-  dry: number;
-  /** Просьба, по которой думал в прошлый раз. */
-  mode: string; mx: number; mz: number;
+  /** Стоящие тела, которые обходит путь: x, z, радиус подряд. */
+  avoid: number[];
 }
+export const trouble = (ag: Agent): Trouble => (ag.trouble ??= { detour: 0, again: 0, soft: 0, avoid: [] });
+/** До сотых и тысячных: в сохранении коротко, в движении незаметно. */
+export const cm = (v: number): number => Math.floor(v * 100 + 0.5) / 100;
+export const mm = (v: number): number => Math.floor(v * 1000 + 0.5) / 1000;
+
 interface Job { id: Id; from: number; to: number; r: number; fly: boolean; avoid: number[]; n: number }
 export interface NavState {
   /** Отпечаток проходимости прошлого шага. */
@@ -43,14 +47,13 @@ export interface NavState {
   job: Job | null;
   /** Области без выхода: клетка внутри и радиус. Поиск из них наружу не нужен. */
   sealed: { cell: number; r: number; fly: boolean }[];
+  /** До этого времени упавший герой сам в воду не шагнёт. */
+  dry: number;
 }
 declare module '../../core/types.ts' { interface ModuleState { nav: NavState } }
 
-export const blankState = (): NavState => ({ sign: 0, agents: {}, queue: [], job: null, sealed: [] });
-const blankAgent = (): Agent => ({
-  path: [], at: 0, gx: 0, gz: 0, made: 0, fromX: 0, fromZ: 0, asked: false, again: 0, detour: 0, avoid: [],
-  dx: 0, dz: 0, tx: 0, tz: 0, gain: 0, left: 0, here: false, queued: false, soft: 0, dry: 0, mode: '', mx: 0, mz: 0,
-});
+export const blankState = (): NavState => ({ sign: 0, agents: {}, queue: [], job: null, sealed: [], dry: 0 });
+const blankAgent = (): Agent => ({ path: [], made: 0, dx: 0, dz: 0, tx: 0, tz: 0, gain: 0, rest: GOING, mode: 'to', mx: 0, mz: 0, trouble: null });
 
 /** Клеток поиска за шаг на всех: держит худший шаг в пределах. */
 const BUDGET = 600;
@@ -85,14 +88,13 @@ export function makePaths(s: Sim) {
         st.sign = sign;
         st.sealed = [];
         if (st.job) st.job.n = 0;
-        for (const id of Object.keys(st.agents)) { const ag = st.agents[Number(id)]; ag.again = 0; if (ag.path.length) it.ask(Number(id), ag); }
+        for (const id of Object.keys(st.agents)) { const ag = st.agents[Number(id)]; if (ag.trouble) ag.trouble.again = 0; if (ag.path.length) it.ask(Number(id)); }
       }
       pump(grid, st);
     },
-    ask(id: Id, ag: Agent): void {
-      if (ag.asked) return;
-      ag.asked = true;
-      state().queue.push(id);
+    ask(id: Id): void {
+      const st = state();
+      if (st.job?.id !== id && !st.queue.includes(id)) st.queue.push(id);
     },
     distance(from: Vec, to: Vec, r: number): number {
       const grid = it.grid(), straight = hypot(to.x - from.x, to.z - from.z);
@@ -136,13 +138,10 @@ export function makePaths(s: Sim) {
         if (id === undefined) return;
         left -= 30;
         const a = s.actor(id), ag = st.agents[id];
-        if (!ag?.asked) continue;
-        if (!a || a.dead || a.move.mode !== 'to') { ag.asked = false; continue; }
+        if (!a || !ag || a.dead || a.move.mode !== 'to') continue;
         const fly = a.layer === 'air', from = snap(grid, a.x, a.z, a.r, fly, a.r + 2), to = snap(grid, a.move.x, a.move.z, a.r, fly, a.r + 2);
-        ag.gx = ag.fromX = a.move.x;
-        ag.gz = ag.fromZ = a.move.z;
         if (from < 0 || to < 0 || closed(grid, from, to, a.r, fly)) { fail(ag); continue; }
-        st.job = { id, from, to, r: a.r, fly, avoid: ag.avoid, n: 0 };
+        st.job = { id, from, to, r: a.r, fly, avoid: ag.trouble?.avoid ?? [], n: 0 };
       }
       const job = st.job;
       if (liveJob !== job) {
@@ -160,13 +159,11 @@ export function makePaths(s: Sim) {
   }
 
   function fail(ag: Agent): void {
-    ag.asked = false;
-    ag.avoid = [];
     ag.path = [];
-    ag.again = s.w.time + RETRY;
+    Object.assign(trouble(ag), { avoid: [], again: cm(s.w.time + RETRY) });
   }
   function finish(grid: Grid, st: NavState, job: Job, found: boolean): void {
-    const a: Actor | null = s.actor(job.id), ag = st.agents[job.id];
+    const a = s.actor(job.id), ag = st.agents[job.id];
     if (!found) {
       closed(grid, job.from, job.to, job.r, job.fly);
       st.sealed.push({ cell: job.from, r: job.r, fly: job.fly });
@@ -175,13 +172,13 @@ export function makePaths(s: Sim) {
     }
     if (!a || !ag) return;
     if (!found) { fail(ag); return; }
-    ag.asked = false;
-    ag.path = straighten(grid, live!.trail(), a.x, a.z, job.r, job.fly, job.avoid);
-    ag.at = 0;
-    ag.made = s.w.time;
+    const path = straighten(grid, live!.trail(), a.x, a.z, job.r, job.fly, job.avoid), n = path.length;
+    ag.path = path;
+    ag.made = cm(s.w.time);
     // Последняя точка — сама цель, если до неё можно дотянуться.
-    const n = ag.path.length, x = n > 2 ? ag.path[n - 4] : a.x, z = n > 2 ? ag.path[n - 3] : a.z;
-    if (grid.open(x, z, ag.gx, ag.gz, job.r, job.fly)) { ag.path[n - 2] = ag.gx; ag.path[n - 1] = ag.gz; }
+    const x = n > 2 ? path[n - 4] : a.x, z = n > 2 ? path[n - 3] : a.z;
+    if (grid.open(x, z, a.move.x, a.move.z, job.r, job.fly)) { path[n - 2] = a.move.x; path[n - 1] = a.move.z; }
+    for (let i = 0; i < n; i++) path[i] = cm(path[i]);
   }
   return it;
 }

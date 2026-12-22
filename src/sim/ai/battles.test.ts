@@ -83,11 +83,11 @@ function fight(seed: number, out: Totals): void {
       out.still = Math.max(out.still, now - w.moved);
       const m = s.w.mod.ai.minds[a.id];
       // Непрерывно стоит в очереди без права на удар.
-      w.queued = m.want >= 0 && m.turn === 0 ? w.queued + 1 / 60 : 0;
+      w.queued = m && m.want >= 0 && m.turn === 0 ? w.queued + 1 / 60 : 0;
       out.wait = Math.max(out.wait, w.queued);
       if (w.bored > 15) { say(`${a.def} ${a.id} не бьёт стоящего рядом героя 15 с`); w.bored = 0; }
       if (now - w.attacked > 30 && a.def !== 'svechkoduv') { say(`${a.def} ${a.id} не бьёт 30 с`); w.attacked = now; }
-      if (now - w.moved > 6) { say(`${a.def} ${a.id} стоит 6 с (${a.move.mode} ${a.move.stop.toFixed(1)}, упёрся ${a.move.stuck.toFixed(1)}, видит ${s.w.mod.ai.minds[a.id].sees}) в (${a.x.toFixed(1)}; ${a.z.toFixed(1)}), герой (${me.x.toFixed(1)}; ${me.z.toFixed(1)})`); w.moved = now; }
+      if (now - w.moved > 6) { say(`${a.def} ${a.id} стоит 6 с (${a.move.mode} ${a.move.stop.toFixed(1)}, упёрся ${a.move.stuck.toFixed(1)}, видит ${s.w.mod.ai.minds[a.id]?.sees}) в (${a.x.toFixed(1)}; ${a.z.toFixed(1)}), герой (${me.x.toFixed(1)}; ${me.z.toFixed(1)})`); w.moved = now; }
       if (w.queued > 10) { say(`${a.def} ${a.id} ждёт очереди 10 с`); w.queued = 0; }
     }
     if (busy.melee > 3 || busy.ranged > 2) say(`бьют ${busy.melee} и ${busy.ranged}`);

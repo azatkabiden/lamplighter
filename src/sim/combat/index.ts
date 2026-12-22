@@ -116,11 +116,13 @@ function api(s: Sim): CombatApi {
     const { blow } = h, now = s.w.time, hero = target.id === s.w.hero.id, body = bodyOf(target);
     const direct = blow.kind !== 'status' && blow.kind !== 'zone';
     const warded = target.wardUntil > now || body.wardUntil > now;
-    if (warded || (direct && (target.safeUntil > now || body.safeUntil > now))) {
+    // Пропасть не увернёшь: передышка и перекат от падения не спасают, полная защита спасает.
+    const fall = blow.tag === 'fall';
+    if (warded || (direct && !fall && (target.safeUntil > now || body.safeUntil > now))) {
       h.cancelled = true;
       if (!direct) return 0;
       // Конец переката уже уязвим: спасла передышка после удара, а не уворот.
-      const d = target.drive, rolling = d !== null && d.mode === 'dash' && d.ghost && d.t < HERO.dodge.safe;
+      const d = target.drive, rolling = !fall && d !== null && d.mode === 'dash' && d.ghost && d.t < HERO.dodge.safe;
       if (rolling) {
         s.fire(target, 'dodgeThrough', h);
         s.emit('dodgedThrough', { actor: target.id, source: h.source });

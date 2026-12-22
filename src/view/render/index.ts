@@ -369,9 +369,10 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   }
   // Сетки и расстановку Three зальёт заново сам, а всё нарисованное на старте и карты теней строим сами.
   let lost = false;
-  const onLost = (e: Event): void => { e.preventDefault(); lost = true; };
+  const free = (): void => { for (const x of [paint, env, post, sun, lantern, bones.texture, ...disposables, ...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x)), spark, sunStill, lanStill, sunInst, lanInst, sunSkin, lanSkin]) x.dispose(); };
+  // Освобождаем сразу при потере: после возврата старые объекты принадлежат мёртвому контексту, и их удаление ругается.
+  const onLost = (e: Event): void => { e.preventDefault(); lost = true; free(); };
   const onRestored = (): void => {
-    for (const x of [paint, env, post, sun, lantern]) x.dispose();
     build();
     lost = false;
   };
@@ -418,7 +419,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     dispose(): void {
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
-      for (const x of [paint, env, post, sun, lantern, bones.texture, ...disposables, ...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x)), spark, sunStill, lanStill, sunInst, lanInst, sunSkin, lanSkin]) x.dispose();
+      free();
       renderer.dispose();
     },
   };

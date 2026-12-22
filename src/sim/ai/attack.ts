@@ -2,7 +2,7 @@ import type { AttackBehaviour, Sim } from '../../core/api.ts';
 import type { PerkBehaviour } from '../../core/hooks.ts';
 import { atan2, hypot } from '../../core/math.ts';
 import type { Action, Actor, Vec } from '../../core/types.ts';
-import { mindOf } from './mind.ts';
+import { mindOf, short } from './mind.ts';
 import type { Echo, Mind } from './mind.ts';
 import { inView } from './view.ts';
 
@@ -21,17 +21,17 @@ function taken(s: Sim, seat: Seat, except: Actor | null): number {
   let n = 0;
   for (const a of s.w.actors) {
     if (a === except || !isFoe(s, a)) continue;
-    if (a.action) { if (s.reg.attacks[a.action.id].seat === seat) n++; } else { const m = mindOf(s, a); if (m.turn > s.w.time && m.seat === seat) n++; }
+    if (a.action) { if (s.reg.attacks[a.action.id].seat === seat) n++; } else { const m = s.w.mod.ai.minds[a.id]; if (m && m.turn > s.w.time && m.seat === seat) n++; }
   }
   return n;
 }
 
 export function queue(s: Sim, m: Mind, seat: Seat): void {
-  m.since ||= s.w.time;
+  m.since ||= short(s.w.time);
   if (m.want < 0) m.want = m.since;
   m.seat = seat;
 }
-export function leaveQueue(m: Mind): void { m.want = -1; m.turn = 0; }
+export function leaveQueue(m: Mind | undefined): void { if (m) { m.want = -1; m.turn = 0; } }
 
 const line: { melee: Actor[]; ranged: Actor[] } = { melee: [], ranged: [] };
 const used = { melee: 0, ranged: 0, free: 0 };
@@ -50,9 +50,9 @@ export function giveTurns(s: Sim): void {
     if (!m || !m.seat) continue;
     if (m.turn > now) { used[m.seat]++; if (m.seat === 'melee') going.push(a); continue; }
     if (m.turn > 0) {
-      // Не дошёл из-за толпы: один раз место в очереди прежнее, потом в конец.
+      // Не дошёл из-за толпы: место в очереди прежнее. Раз за разом не доходит: в конец.
       m.turn = 0;
-      if (++m.missed > 1) m.since = now;
+      if (++m.missed > 3) m.since = short(now);
       m.want = m.since;
     }
     if (m.want >= 0) line[m.seat].push(a);
@@ -69,10 +69,10 @@ function give(s: Sim, seat: Seat): void {
     let i = 0;
     // Тьма: охотнее бьют вместе разные виды, но никого не обходят дольше двух секунд.
     if (s.difficulty.rules() === 'dark' && now - minds[list[0].id].want < 2) {
-      const other = list.findIndex((a) => !s.w.actors.some((o) => o.def === a.def && isFoe(s, o) && (o.action || mindOf(s, o).turn > now)));
+      const other = list.findIndex((a) => !s.w.actors.some((o) => o.def === a.def && isFoe(s, o) && (o.action || minds[o.id]?.turn > now)));
       if (other > 0) i = other;
     }
-    minds[list[i].id].turn = now + TURN;
+    minds[list[i].id].turn = short(now + TURN);
     list.splice(i, 1);
   }
 }
@@ -80,7 +80,10 @@ function give(s: Sim, seat: Seat): void {
 function seated(s: Sim, me: Actor, seat: Seat): boolean {
   const m = mindOf(s, me);
   if (m.turn > s.w.time && m.seat === seat) return true;
-  const ahead = s.w.actors.some((a) => a !== me && isFoe(s, a) && !a.action && mindOf(s, a).seat === seat && mindOf(s, a).want >= 0 && mindOf(s, a).turn === 0);
+  const ahead = s.w.actors.some((a) => {
+    const o = s.w.mod.ai.minds[a.id];
+    return o && a !== me && isFoe(s, a) && !a.action && o.seat === seat && o.want >= 0 && o.turn === 0;
+  });
   if (!ahead && taken(s, seat, me) < SEATS[seat]) return true;
   queue(s, m, seat);
   return false;
@@ -106,9 +109,10 @@ export function attack(s: Sim, me: Actor, id: string, at?: Vec): boolean {
     if (a.seat === 'ranged' && hypot(target.x - me.x, target.z - me.z) > s.w.env.shootRange) return false;
     if (a.seat !== 'free' && !seated(s, me, a.seat)) return false;
   }
-  leaveQueue(mindOf(s, me));
-  mindOf(s, me).missed = mindOf(s, me).since = 0;
-  mindOf(s, me).struckAt = s.w.time;
+  const m = mindOf(s, me);
+  leaveQueue(m);
+  m.missed = m.since = 0;
+  m.struckAt = short(s.w.time);
   const windup = windupOf(s, me, a);
   begin(s, me, a, { id, step: 0, phase: 'windup', t: 0, windup, total: windup + a.tail, speed: 1, held: 0, area: 1, power: 1, swing: s.newId(), face: atan2(target.z - me.z, target.x - me.x), x: target.x, z: target.z, zone: 0, data: {} });
   return true;
@@ -133,9 +137,14 @@ function warn(s: Sim, me: Actor, a: AttackBehaviour, act: Action): void {
   s.emit('windup', { actor: me.id, def: me.def, id: act.id, time: act.windup, x: me.x, z: me.z });
 }
 
-/** Зоны замаха идут вместе с ним, даже если время врага замедлили. Едут с врагом, а начался рывок: стоят. */
+/** Не сработавшие зоны идут вместе с атакой, даже если время врага замедлили. Сработавшие живут обычным временем. */
+function pace(s: Sim, act: Action, rate: number): void {
+  for (const z of s.w.zones) if (z.swing === act.swing) z.tempo = z.hitAt > 0 ? rate : 1;
+}
+/** Зона замаха едет с врагом, а начался рывок: стоит. */
 function followZone(s: Sim, me: Actor, act: Action, a: AttackBehaviour, rate: number): void {
-  for (const z of s.w.zones) if (z.swing === act.swing && z.hitAt > 0) { z.tempo = rate; z.until = Math.max(z.until, s.w.time + 0.5); }
+  pace(s, act, rate);
+  for (const z of s.w.zones) if (z.swing === act.swing && z.hitAt > 0) z.until = Math.max(z.until, s.w.time + 0.5);
   if (me.drive) act.data.fixed = 1;
   const zone = a.atTarget || act.data.fixed ? null : s.zone(act.zone);
   if (zone) { zone.x = me.x; zone.z = me.z; zone.face = act.face; }
@@ -165,18 +174,20 @@ export function progress(s: Sim, me: Actor, act: Action, dt: number): void {
     if (me.action === act && !me.dead && act.t >= act.windup - EPS) land(s, me, a, act);
     return;
   }
+  pace(s, act, rate);
   if (rate <= 0) return;
   // «Быстрый» ускоряет хвост и передышку, замах не меняется.
   const haste = 1 + Math.max(0, Math.min(0.5, me.mods.attackSpeed));
   act.t += dt * rate * haste;
   a.tailStep?.(s, me, act, dt);
   if (me.action !== act || act.t < act.total - EPS) return;
+  pace(s, act, 1);
   // Связка: end сразу начинает следующий удар на том же месте в очереди.
-  if (a.seat !== 'free') { const m = mindOf(s, me); m.seat = a.seat; m.turn = s.w.time + 0.01; }
+  if (a.seat !== 'free') { const m = mindOf(s, me); m.seat = a.seat; m.turn = short(s.w.time + 0.01); }
   a.end?.(s, me, act);
   s.fire(me, 'swingEnd', act);
   if (me.action === act) me.action = null;
-  leaveQueue(mindOf(s, me));
+  leaveQueue(s.w.mod.ai.minds[me.id]);
   if (!me.action) me.restUntil = Math.max(me.restUntil, s.w.time + (0.8 + 0.8 * s.rnd('ai')) / haste);
 }
 
@@ -186,6 +197,7 @@ export function progress(s: Sim, me: Actor, act: Action, dt: number): void {
 export function drop(s: Sim, me: Actor, act: Action): void {
   if (act.phase !== 'tail') s.reg.attacks[act.id].cancel?.(s, me, act);
   for (const z of s.w.zones) if (z.id === act.zone || (z.swing === act.swing && z.hitAt > 0)) z.dead = true;
+  pace(s, act, 1);
 }
 export function interrupt(s: Sim, me: Actor): void {
   const act = me.action;
@@ -194,7 +206,7 @@ export function interrupt(s: Sim, me: Actor): void {
   if (act.phase !== 'tail') s.w.mod.ai.echoes = s.w.mod.ai.echoes.filter((e) => e.of !== act.swing || e.go);
   drop(s, me, act);
   s.emit('interrupted', { actor: me.id, id: act.id });
-  leaveQueue(mindOf(s, me));
+  leaveQueue(s.w.mod.ai.minds[me.id]);
   // Иначе сбитый мелкий начал бы новый замах в тот же миг.
   me.restUntil = Math.max(me.restUntil, s.w.time + 0.5);
 }
@@ -202,6 +214,13 @@ export function interrupt(s: Sim, me: Actor): void {
 export function repeat(s: Sim, me: Actor, act: Action, delay: number): void {
   const copy: Action = { ...act, phase: 'windup', t: 0, swing: s.newId(), zone: 0, data: {} };
   s.w.mod.ai.echoes.push({ owner: me.id, of: act.swing, at: s.w.time + delay, go: 0, act: copy });
+}
+
+/** Эхо занятого зовёт крючки атаки ради её зон, но тело занято: ни поворота, ни рывка. */
+function aside(me: Actor, run: () => void): void {
+  const { face, drive, action } = me;
+  run();
+  me.face = face; me.drive = drive; me.action = action;
 }
 
 /** Свободный враг повторяет атаку целиком. Занятый продолжает своё, а эхо идёт само: зона видна, удар настоящий. */
@@ -216,12 +235,13 @@ export function stepEchoes(s: Sim, dt: number): void {
       if (e.at > s.w.time || me.tempo === 0) continue;
       if (!me.action && !me.drive) { begin(s, me, a, act); over.add(e); continue; }
       e.go = 1;
-      warn(s, me, a, act);
+      aside(me, () => { me.face = act.face; warn(s, me, a, act); a.start?.(s, me, act); });
       continue;
     }
     if (act.phase === 'windup') {
       followZone(s, me, act, a, me.tempo * act.speed);
       act.t += dt * me.tempo * act.speed;
+      if (me.tempo > 0) aside(me, () => a.windupStep?.(s, me, act, dt));
       if (act.t < act.windup - EPS) continue;
       // Удар в точку: касание считается оттуда, где нарисована зона.
       const { x, z, drive } = me;
@@ -229,9 +249,10 @@ export function stepEchoes(s: Sim, dt: number): void {
       land(s, me, a, act);
       if (a.atTarget && me.drive === drive) { me.x = x; me.z = z; }
     } else {
+      pace(s, act, me.tempo * act.speed);
       act.t += dt * me.tempo * act.speed;
       a.tailStep?.(s, me, act, dt);
-      if (act.t >= act.total - EPS) over.add(e);
+      if (act.t >= act.total - EPS) { pace(s, act, 1); over.add(e); }
     }
   }
   s.w.mod.ai.echoes = s.w.mod.ai.echoes.filter((e) => !over.has(e));
@@ -246,7 +267,7 @@ export const flinch: PerkBehaviour = {
     if (me.weight === 'small') { if (act.t <= act.windup * 0.6) interrupt(s, me); return; }
     const m = mindOf(s, me);
     if (hit.blow.base < 25 || m.steadyUntil > s.w.time) return;
-    m.steadyUntil = s.w.time + 3;
+    m.steadyUntil = short(s.w.time + 3);
     interrupt(s, me);
   },
 };

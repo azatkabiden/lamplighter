@@ -22,7 +22,6 @@ const REACH = 1.5, POP = 0.4;
 function grant(s: Sim, d: Drop): void {
   const p = s.w.profile, me = s.hero.actor();
   d.dead = true;
-  // Пока лежал, такой же вручил маяк.
   if (d.kind === 'artifact' && p.artifacts.includes(d.ref)) return;
   if (d.kind === 'embers') earn(s, d.amount, 'drop');
   else if (d.kind === 'spark') s.combat.heal(me, me.maxHp * HERO.spark.heal * (1 + me.mods.sparkHeal), 'spark');
@@ -149,11 +148,14 @@ export const loot: Module<'loot'> = {
       const ref = planOf(s)?.boxes.shift();
       if (ref) s.loot.drop('artifact', e.x, e.z, { ref });
     },
-    // Награды первой победы вручает campaign.
-    beacon(s) {
+    beacon(s, e) {
       if (!complete(s)) return;
-      const me = s.hero.actor();
+      const me = s.hero.actor(), boss = data.bosses[data.levels[e.level]?.boss];
       s.loot.drop('embers', me.x, me.z, { amount: incomePerRun(s.w.run.power) * INCOME.beacon });
+      if (!e.first || !boss) return;
+      const dusk = e.difficulty === 'dusk';
+      if (dusk) s.loot.drop('lens', me.x, me.z, { ref: boss.lens });
+      s.loot.drop('item', me.x, me.z, { item: s.loot.rollItem(s.w.run.power, 'boss', dusk ? 'rare' : 'legendary') });
     },
     runOver(s, e) {
       // Что выпало, то найдено: забывать на земле нечего.

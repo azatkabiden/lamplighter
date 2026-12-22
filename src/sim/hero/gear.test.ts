@@ -52,6 +52,23 @@ test('запас сохраняет долю', () => {
   assert.deepEqual([h.ammo, h.ammoMax], [2.5, 5]);
 });
 
+test('запас в бою: меньшее из доли и прежнего числа, перекладыванием зарядов не добыть; вне боя доля', () => {
+  const s = arena(), h = s.w.hero, bow = s.w.profile.worn.ranged, sling = item(s, 'ranged', 'sling').uid;
+  const swap = (uid: string): void => s.command({ type: 'equip', uid });
+  h.ammo = 2;
+  s.w.hero.combatUntil = s.w.time + 9;
+  swap(sling);
+  near(h.ammo, 2 / 12 * 5);
+  h.ammo = 2;
+  swap(bow);
+  assert.deepEqual([h.ammo, h.ammoMax], [2, 12]);
+  h.combatUntil = 0;
+  h.ammo = 6;
+  swap(sling);
+  swap(bow);
+  assert.equal(h.ammo, 6);
+});
+
 test('в бою можно менять оружие, броню нельзя', () => {
   const s = arena(), armor = s.w.profile.worn.armor;
   const shell = item(s, 'armor', 'shell').uid, axe = item(s, 'melee', 'axe').uid, bow2 = item(s, 'ranged', 'crossbow').uid;
@@ -85,9 +102,11 @@ test('смена ближнего оружия обрывает удар, дал
 test('черты: оставшаяся вещь не переодевается и помнит счётчики, снятая молчит, перезарядка идёт в сумке', () => {
   const calls: string[] = [];
   const watch: PerkBehaviour = { equip(_s, _m, p) { calls.push(`+${p.from}`); }, unequip(_s, _m, p) { calls.push(`-${p.from}`); } };
-  const s = quiet({ extra: [probe, { perks: { 'family.axe': watch } }] }), me = s.hero.actor();
-  const sword = s.w.profile.worn.melee, axe = wear(s, 'melee', 'axe').uid;
-  const perk = () => me.perks.find((p) => p.id === 'family.axe');
+  const s = quiet({ extra: [probe, { perks: { 'legend.try-axe': watch } }] }), me = s.hero.actor();
+  const sword = s.w.profile.worn.melee, it = item(s, 'melee', 'axe'), axe = it.uid;
+  it.legend = 'try-axe';
+  s.command({ type: 'equip', uid: axe });
+  const perk = () => me.perks.find((p) => p.id === 'legend.try-axe');
   perk()!.data.count = 2;
   s.cooldown(`${axe}:try`, 5);
   wear(s, 'armor', 'shell');

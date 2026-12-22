@@ -71,8 +71,7 @@ test('80 выходов в случайный миг: ничего не приб
   for (const [k, n] of Object.entries(seen)) assert.ok(n > 0, `ни одного выхода: ${k}`);
 });
 
-// boss.resume помнит заряд на начало первого боя, а не нынешнего, а заряд на начало боя со стражем не помнит совсем.
-for (const [who, rank] of [['босс', 'boss'], ['страж', 'guard']] as const) test(`${who}: вспышку не набить выходами`, { todo: 'чинит T16' }, async () => {
+for (const [who, rank] of [['босс', 'boss'], ['страж', 'guard']] as const) test(`${who}: вспышку не набить выходами`, async () => {
   const o: SimOptions = { extra: [toad] }, saves = makeSaves(memoryHost()), made = await saves.create(1);
   assert.ok(made.state === 'ok');
   let { writer } = made, s = createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 3, seed: 9, conditions: [] }, starter(newProfile()), o);

@@ -44,7 +44,7 @@ export function stepSand(s: Sim): void {
   cue(s, 'hourglass.end', 0, s.hero.actor());
 }
 
-export const self: Content = {
+export const onSelf: Content = {
   artifacts: { 'owl-feather': { use: feather }, mirror: { use: mirror }, drum: { use: drum }, hourglass: { use: hourglass } },
   perks: {
     'artifact.owl-feather': timed('owl-feather', {

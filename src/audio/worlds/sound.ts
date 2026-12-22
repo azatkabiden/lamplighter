@@ -82,7 +82,7 @@ export function* paint(ctx:BaseAudioContext,name:keyof typeof extra,base:number,
 
 const voices={
   zakhar:['bass',.083,[43,38],[0,.24]],
-  galka:['wood',.15,[57,63,61,68],[0,.076,.24,.31]],
+  galka:['wood',.12,[57,63,61,68],[0,.091,.272,.328]],
   myata:['flute',.095,[71,74,76],[0,.105,.215]],
   iskra:['bell',.102,[67,71,74],[0,.165,.33]],
   tikhon:['strings',.116,[52,59,57],[0,.24,.51]],

@@ -2,7 +2,7 @@ import { hypot } from '../../core/math.ts';
 import type { World5 } from '../../core/types.ts';
 import type { PieceDef } from '../types.ts';
 import { CELL, tag } from './format.ts';
-import { flood, indexOf, slits, snap } from './raster.ts';
+import { flood, indexOf, slits, snap, trace } from './raster.ts';
 import { BODY, deadEnds, mouth, pieceRaster, REWARD_NEAR, REWARDS, road, survey, WIDE } from './survey.ts';
 
 export const KINDS = [
@@ -84,15 +84,21 @@ function validateLayout(p: PieceDef, layout: number, bad: (text: string) => void
   }
   const rewards = list.filter((s) => REWARDS.includes(s.kind));
   const said = new Set<string>();
-  p.exits.forEach((_, i) => p.exits.forEach((__, j) => {
-    if (i === j || (p.role !== 'arena' && j < i)) return;
-    for (const e of deadEnds(shut, road(p, layout, i, j).cells)) {
+  const ways: { name: string; cells: number[] }[] = [];
+  // Проход бывает входом: тогда дорога идёт от места старта. На арене дорога кончается у стража.
+  const point = list.find((s) => s.kind === (p.role === 'passage' ? 'start' : p.role === 'arena' ? 'boss' : ''));
+  p.exits.forEach((_, i) => {
+    if (point) ways.push({ name: `${point.kind}–${i + 1}`, cells: trace(shut, wide(i), snap(shut, point.x, point.z, WIDE, 2, wide(i))) });
+    if (p.role !== 'arena') p.exits.forEach((__, j) => { if (j > i) ways.push({ name: `${i + 1}–${j + 1}`, cells: road(p, layout, i, j).cells }); });
+  });
+  for (const w of ways) {
+    for (const e of deadEnds(shut, w.cells)) {
       const key = `${Math.floor(e.x / 6)},${Math.floor(e.z / 6)}`;
       if (said.has(key) || rewards.some((s) => hypot(s.x - e.x, s.z - e.z) <= REWARD_NEAR)) continue;
       said.add(key);
-      bad(`тупик у ${e.x},${e.z} дальше 15 м от дороги ${i + 1}–${j + 1} и без награды: поставь рядом chest, note или secret`);
+      bad(`тупик у ${e.x},${e.z} дальше 15 м от дороги ${w.name} и без награды: поставь рядом chest, note или secret`);
     }
-  }));
+  }
 }
 
 /** Набор мира целиком: сколько кусков каждой роли, повторы, и каждый кусок отдельно. */

@@ -342,3 +342,29 @@ test('запечённое число сильнее силы источника
   assert.ok(near(s.combat.hit(a, b, mine(s, { grown: 3, add: 7 })), 60));
   assert.ok(near(s.combat.hit(a, plain({ base: 10 }), mine(s, { grown: 1, add: 0.4 })), 10));
 });
+
+test('падение: перекат и передышка после удара не спасают, полная защита спасает', () => {
+  const s = arena({ extra: [{ perks: { spy: { dodgeThrough: (_s, _me, p) => { p.data.n = 1; } } } }] }), me = s.hero.actor();
+  const fall = plain({ tag: 'fall', kind: 'hazard', scale: 'percent', base: 0.1, secondary: true, hitsAir: true }), from = theirs({ team: 'none' });
+  s.addPerk(me, 'spy');
+  s.nav.dash(me, 4, 0, 0.38, true);
+  me.safeUntil = s.w.time + 5;
+  assert.equal(s.combat.hit(me, { ...fall, tag: 'spikes' }, from), 0);
+  const perk = me.perks.find((p) => p.id === 'spy')!;
+  assert.equal(perk.data.n, 1);
+  perk.data.n = 0;
+  assert.ok(near(s.combat.hit(me, fall, from), me.maxHp * 0.1));
+  me.wardUntil = s.w.time + 1;
+  assert.equal(s.combat.hit(me, fall, from), 0);
+  assert.equal(perk.data.n, 0);
+});
+
+test('перекат в настоящую пропасть стоит 10% здоровья', () => {
+  const s = arena(), me = s.hero.actor();
+  s.map.grounds.push({ kind: 'pit', x: 4, z: 0, hw: 2.5, hd: 6, face: 0, level: 0 });
+  s.nav.dash(me, 4, 0, 0.38, true);
+  me.safeUntil = s.w.time + 5;
+  const seen = run(s, 1.5);
+  assert.ok(seen.some((e) => e.type === 'fall'));
+  assert.ok(near(me.hp, me.maxHp * 0.9), `${me.hp} из ${me.maxHp}`);
+});

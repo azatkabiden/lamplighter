@@ -120,6 +120,11 @@ test('кого закрывают преграды', () => {
   assert.ok(!covers({ id: 3, x: 0, z: 1, r: 0.5, y0: 2.5, y1: 3.5 }, chest, eye), 'под сводом видно');
 });
 
+test('преграда нулевой толщины не вешает игру и закрывает', { timeout: 5000 }, () => {
+  assert.ok(covers({ id: 1, x: -5, z: 1, x2: 5, z2: 1, r: 0, y1: 3 }, chest, eye));
+  assert.ok(!covers({ id: 2, x: 1, z: 1, r: 0, y1: 3 }, chest, eye));
+});
+
 test('прозрачность меняется плавно, не мигает и заканчивается полной', () => {
   for (const fps of [30, 60, 144]) {
     const fader = makeFader(), tree: Blocker = { id: 7, x: 0, z: 2, r: 1.2, y1: 6 };

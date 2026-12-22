@@ -25,6 +25,15 @@ interface State {
 }
 declare module '../../core/types.ts' {
   interface ModuleState { campaign: State }
+  /** closed: чем кончилась последняя вылазка, '' — ещё идёт. Чтобы conclude не засчитал её второй раз. */
+  interface ProfileParts { campaign?: { closed: Run['over'] } }
+}
+/** Вылазка кончилась без своего мира, см. conclude. Мир уже лагерь, run — прежняя вылазка. */
+declare module '../../core/api.ts' {
+  /** Место T88: 'win' значит «забрать», терять ничего не нужно. Рекорд и конец спуска. */
+  interface AbyssApi { ended?(run: Run, over: 'win' | 'left'): void }
+  /** Место T89: 'win' — испытание пройдено, но награда могла не успеть. Выданную вещь уже убрал loot. */
+  interface TrialsApi { ended?(run: Run, over: 'win' | 'left'): void }
 }
 
 const blank = (s: Sim): State => ({ light: 0, stage: 0, levelFrom: s.w.profile.level, news: [], walkUntil: 0, summary: null });
@@ -41,6 +50,15 @@ function sync(s: Sim): void {
     m.news.push(id);
     s.emit('unlock', { id });
   }
+}
+
+/** Первая победа над боссом. Вещь сразу у героя, а не на земле: уход с прогулки её не теряет. */
+function prize(s: Sim): void {
+  const { run } = s.w;
+  if (!data.levels[run.level].boss) return;
+  const item = s.loot.rollItem(run.power, 'boss', run.difficulty === 'dusk' ? 'rare' : 'legendary');
+  s.loot.give(item);
+  s.emit('pickup', { kind: 'item', amount: 1, ref: '', item });
 }
 
 /** Обещанный артефакт, если его сундук остался закрытым. Только в лагере и на итогах: там находка сразу у героя. */
@@ -70,9 +88,10 @@ function beacon(s: Sim): void {
   mod.campaign.walkUntil = time + LEVEL.beaconWalk;
   if (first) profile.beacons[run.difficulty]++;
   s.meta.count('runs', 1);
-  // Угольки маяка, а за первую победу над боссом вещь и линзу кладёт loot.
+  // Угольки маяка кладёт loot.
   s.emit('beacon', { level: run.level, difficulty: run.difficulty, first });
   sync(s);
+  if (first) prize(s);
   calm(s);
 }
 
@@ -87,13 +106,36 @@ function over(s: Sim, result: Summary['result']): void {
   }
   // Маяк уже горит: что бы ни случилось потом, это победа.
   run.over = run.done ? 'win' : result;
+  s.w.profile.parts.campaign = { closed: run.over };
   s.emit('runOver', { result: run.over });
+}
+
+const summary = (run: Run, result: Summary['result'], seconds: number, levelFrom: number, levelTo: number): Summary => {
+  const { level, difficulty, kills, secrets, xp, embers, found } = run;
+  return { result, level, difficulty, kills, secrets, xp, embers, found: [...found], seconds, levelFrom, levelTo };
+};
+
+/**
+ * app/save не смог продолжить вылазку (Ended). app строит новое место и сразу зовёт conclude, до первого шага:
+ *   const s = createSim(homeRun(profile, ended.run, seed), profile, o); conclude(s, ended);
+ * Обычная вылазка — добровольный возврат, Бездна — «забрать»; опыт, угольки и вещи уже в прогрессе.
+ * Итоги лежат в mod.campaign.summary лагеря, время в них 0: его Ended не знает.
+ */
+export function conclude(s: Sim, ended: { run: Run; over: 'win' | 'left' }): void {
+  const { run, over: how } = ended, { profile, mod } = s.w, closed = profile.parts.campaign?.closed;
+  // Закрыли на экране итогов: всё засчитано ещё там.
+  if (!closed) {
+    if (run.kind === 'abyss') { s.meta.count('runs', 1); s.abyss.ended?.(run, how); }
+    if (run.kind === 'trial') s.trials.ended?.(run, how);
+    if (s.w.run.kind === 'camp') profile.parts.campaign = { closed: how };
+  }
+  if (s.w.run.kind === 'camp') mod.campaign.summary = summary(run, closed || how, 0, profile.level, profile.level);
 }
 
 /**
  * Свет, порядок уровней, открытия, маяк, прогулка и конец вылазки.
  * goHome в вылазке кончает её (runOver, экран итогов), на итогах увозит: travel в лагерь, до первого маяка снова в 1-1.
- * counters.runs — завершённые вылазки.
+ * counters.runs — завершённые вылазки. Нет вылазки (новая версия игры): conclude.
  */
 export const campaign: Module<'campaign'> = {
   name: 'campaign',
@@ -103,10 +145,10 @@ export const campaign: Module<'campaign'> = {
     unlocked: (id) => s.w.profile.unlocked.includes(id),
   }),
   start(s) {
-    const { run, env } = s.w;
+    const { run, env, profile } = s.w;
     s.w.mod.campaign = blank(s);
     sync(s);
-    if (run.kind !== 'camp') return;
+    if (run.kind !== 'camp') { profile.parts.campaign = { closed: '' }; return; }
     env.warm = env.warmTarget = 1;
     promised(s);
   },
@@ -122,11 +164,8 @@ export const campaign: Module<'campaign'> = {
     pickup(s, e) { if (e.kind === 'artifact') s.w.mod.campaign.news.push(`artifact:${e.ref}`); },
     // Не в over(): опыт и счёт врагов этого же шага другие модули дописывают, пока раздаются события.
     runOver(s, e) {
-      const { run, profile, mod, time } = s.w, { level, difficulty, kills, secrets, xp, embers, found } = run;
-      mod.campaign.summary = {
-        result: e.result, level, difficulty, kills, secrets, xp, embers, found: [...found],
-        seconds: time - run.startedAt, levelFrom: mod.campaign.levelFrom, levelTo: profile.level,
-      };
+      const { run, profile, mod, time } = s.w;
+      mod.campaign.summary = summary(run, e.result, time - run.startedAt, mod.campaign.levelFrom, profile.level);
       if (run.kind === 'campaign') promised(s);
     },
   },

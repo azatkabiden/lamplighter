@@ -3,7 +3,6 @@ import { charms } from './charms.ts';
 import { flash, lenses, onHit, onKill } from './lenses.ts';
 import { charmLevel, charmPick, charmsReset, perksOf, points, recut, recutPick } from './points.ts';
 import { drink, potions, sip, spill } from './potions.ts';
-import { rebound } from './rebound.ts';
 import { blank } from './state.ts';
 
 /** Здоровье вне боя капает раз в столько шагов. */
@@ -47,6 +46,5 @@ export const enchants: Module<'enchants'> = {
     potions: potions.potions,
     lenses: lenses.lenses,
     zones: lenses.zones,
-    timers: { 'charm.rebound': rebound },
   },
 };

@@ -196,3 +196,74 @@ test('заморозка: ни шага, ни переката, нажатие �
   assert.ok(me.x > 0);
 });
 
+
+test('E сквозь стену не действует: сундук вплотную за ней, рычаг на той её стороне', () => {
+  for (const x of [1.6, 1.3]) for (const low of [false, true]) {
+    const s = arena(), h = s.w.hero;
+    s.level.wall({ def: 'try', x: 0.8, z: -3, x2: 0.8, z2: 3, r: 0.3, low });
+    const p = s.level.prop('button', x, 0, { r: x > 1.5 ? 0.5 : 0.4 });
+    run(s, 1, { pressed: ['use'] });
+    assert.deepEqual([h.useProp, p.uses], [0, 0], `${x} ${low}`);
+  }
+});
+
+test('E: сундук у стены, рычаг на стене и дверь в стене работают, прямо и сбоку', () => {
+  for (const [name, x, r] of [['сундук', 1, 0.5], ['рычаг на грани', 1.5, 0.4], ['рычаг в стене', 1.7, 0.25], ['дверь', 1.8, 0.5], ['широкая дверь', 1.8, 2]] as const) {
+    for (const z of [0, 1.2]) {
+      const s = arena();
+      s.level.wall({ def: 'try', x: 1.8, z: -3, x2: 1.8, z2: 3, r: 0.3 });
+      const p = s.level.prop('button', x, 0, { r });
+      s.place(s.hero.actor(), 0.5, z);
+      run(s, 1, { pressed: ['use'] });
+      assert.equal(p.uses, 1, `${name}, сбоку ${z}`);
+    }
+  }
+});
+
+test('E: дверь открывается с обеих сторон, за стеной выбирается доступный предмет, а не ближний', () => {
+  for (const x of [0.5, 3.1]) {
+    const s = arena();
+    s.level.wall({ def: 'try', x: 1.8, z: -3, x2: 1.8, z2: 3, r: 0.3 });
+    const p = s.level.prop('button', 1.8, 0);
+    s.place(s.hero.actor(), x, 0);
+    run(s, 1, { pressed: ['use'] });
+    assert.equal(p.uses, 1);
+  }
+  const s = arena();
+  s.level.wall({ def: 'try', x: 0.8, z: -3, x2: 0.8, z2: 3, r: 0.3 });
+  s.level.prop('button', 1.6, 0);
+  const open = s.level.prop('button', -1.8, 0);
+  run(s, 1);
+  assert.equal(s.w.hero.useProp, open.id);
+});
+
+test('E: одно удержание, одно дело; второе после отпускания или нового нажатия', () => {
+  const s = arena(), a = s.level.prop('test-lever', 1, 0), b = s.level.prop('test-lever', -1.2, 0), c = s.level.prop('button', 0, 1.6);
+  run(s, 31, { pressed: ['use'], held: held('use') });
+  assert.equal(a.uses, 1);
+  a.dead = true;
+  run(s, 60, { held: held('use') });
+  assert.deepEqual([s.w.hero.useProp, b.uses, c.uses], [b.id, 0, 0]);
+  run(s, 1);
+  run(s, 15, { held: held('use') });
+  // Полдела на b, и он пропал: на соседа удержание не переходит.
+  b.dead = true;
+  const d = s.level.prop('test-lever', 1, 0);
+  run(s, 60, { held: held('use') });
+  assert.deepEqual([b.uses, c.uses, d.uses], [0, 0, 0]);
+  run(s, 31, { pressed: ['use'], held: held('use') });
+  assert.equal(d.uses, 1);
+});
+
+test('E: после нажатой кнопки удержание не начинает соседний рычаг, и падение этого не сбрасывает', () => {
+  const s = arena(), c = s.level.prop('button', 0.9, 0), a = s.level.prop('test-lever', -1.2, 0);
+  run(s, 2, { pressed: ['use'], held: held('use') });
+  assert.equal(c.uses, 1);
+  c.dead = true;
+  strike(s, 1, { heavy: 1 });
+  run(s, 90, { held: held('use') });
+  assert.equal(a.uses, 0);
+  run(s, 1);
+  run(s, 31, { held: held('use') });
+  assert.equal(a.uses, 1);
+});

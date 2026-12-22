@@ -23,7 +23,7 @@ export type ProbeData = {
 const bytes = (s: string): ArrayBuffer => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 const floats = (s: string): Float32Array => new Float32Array(bytes(s));
 
-export type Probe = { view: View; camera: THREE.PerspectiveCamera; focus: THREE.Vector3; home: THREE.Vector3; setCrowd: (n: number) => void; animate: (t: number) => void; warm: (w: number) => void; frame: (t: number, dt?: number) => void };
+export type Probe = { view: View; camera: THREE.PerspectiveCamera; focus: THREE.Vector3; home: THREE.Vector3; hero: Actor | null; setCrowd: (n: number) => void; animate: (t: number) => void; warm: (w: number) => void; frame: (t: number, dt?: number) => void };
 
 export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: Quality | Level): Probe {
   const view = createView(canvas, { quality, ...FOREST }), models = new Map<string, Model>();
@@ -35,11 +35,13 @@ export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: 
   view.addSparks(floats(data.sparks.at), floats(data.sparks.color));
 
   const crowds = new Map<string, Crowd>(), crowd = (n: string, kind: 'hero' | 'mob'): Crowd => { let c = crowds.get(n); if (!c) crowds.set(n, (c = view.addCrowd(get(n), kind, kind === 'hero' ? 2 : 64))); return c; };
+  let hero: Actor | null = null;
   for (const a of data.actors) {
     const o = crowd(a.model, a.kind).add(), [x, y, z, s, ...q] = a.item;
     o.position.set(x, y, z);
     o.turn.set(q[0], q[1], q[2], q[3]);
     o.scale = s;
+    if (a.kind === 'hero') hero = o;
   }
 
   const v = (a: number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]);
@@ -91,5 +93,5 @@ export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: 
       });
     }
   }
-  return { view, camera, focus, home, setCrowd, animate, warm, frame(t, dt = 0) { animate(t); view.render(camera, focus, dt); } };
+  return { view, camera, focus, home, hero, setCrowd, animate, warm, frame(t, dt = 0) { animate(t); view.render(camera, focus, dt); } };
 }

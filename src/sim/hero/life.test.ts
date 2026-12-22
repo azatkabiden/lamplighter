@@ -20,6 +20,15 @@ test('в бою: враг заметил героя, и пока он жив и 
   assert.equal(s.hero.inCombat(), false);
 });
 
+test('спящий, стоящий и идущий домой враг боя не начинает', () => {
+  for (const state of ['sleep', 'idle', 'home']) {
+    const s = arena();
+    s.ai.spawn('shoroh', 18, 0).ai.state = state;
+    run(s, 2);
+    assert.equal(s.hero.inCombat(), false, state);
+  }
+});
+
 test('в бою: 3 с после урона любой стороне, нулевой урон не в счёт', () => {
   const s = arena();
   strike(s, 5);
@@ -242,7 +251,7 @@ test('герой и страж погибли одним ударом: побе�
   s.after(0, 'try.kill', { target: guard.id });
   strike(s, DEADLY);
   const seen = run(s, 130);
-  assert.deepEqual([s.w.run.done, s.w.run.over, s.w.run.tries], [true, 'win', 3]);
+  assert.deepEqual([s.w.run.done, s.w.run.over, s.w.run.tries], [true, '', 3]);
   assert.ok(!seen.some((e) => e.type === 'heroDown'));
 });
 

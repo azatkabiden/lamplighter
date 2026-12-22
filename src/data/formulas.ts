@@ -13,7 +13,7 @@ export const foeDamage = (power: number): number => growth(power) * (1 + 0.35 * 
 
 export const xpToNext = (level: number): number => 100 * pow(1.16, level - 1);
 export const WEIGHT = { small: 1, normal: 3, heavy: 6, elite: 15, guard: 40, boss: 80 };
-/** Вес всех врагов полного уровня. */
+/** Вес врагов полного уровня Сумерек со стражем: по нему делится доход. С боссом, на Ночи и Тьме выходит до +30%, так и задумано. */
 export const FULL_WEIGHT = 310;
 /** Заряд вспышки за убитого. */
 export const CHARGE = { small: 3, normal: 6, heavy: 10, elite: 25 };
@@ -44,7 +44,8 @@ export const refreshCost = (power: number): number => price(150 * coin(power));
 export const recutCost = (power: number): number => price(450 * coin(power));
 /** С здесь большая из двух Сил: иначе слабая легендарная дёшево получала бы дорогой разбор. */
 export const transferCost = (legend: number, given: number): number => price(600 * coin(Math.max(legend, given)));
-export const scrapValue = (item: { power: number; rarity: Rarity; invested: number }): number => Math.floor(SCRAP[item.rarity] * coin(item.power) + REFUND * item.invested);
+/** Стартовая замена пропавшей вещи ничего не стоит. */
+export const scrapValue = (item: { power: number; rarity: Rarity; invested: number; starter?: true }): number => item.starter ? 0 : Math.floor(SCRAP[item.rarity] * coin(item.power) + REFUND * item.invested);
 export const achievementReward = (power: number): number => round(200 * coin(power));
 
 // ───────────── Вылазки

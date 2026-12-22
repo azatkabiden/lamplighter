@@ -70,10 +70,10 @@ export function makePlan(rng: RngState, p: Profile, o: Sources): Plan {
   const pool = missing(p), draw = (): string => pool.splice(int(rng, 0, pool.length - 1), 1)[0] ?? '';
   const gift = ARTIFACT_GIFTS[o.level] ?? '', promised = p.artifacts.includes(gift) ? '' : gift;
   if (pool.includes(promised)) pool.splice(pool.indexOf(promised), 1);
-  // Обещанный в первом сундуке уровня. Волчок со стража 1-1 и всё, что игрок не открыл, вручает campaign с маяком.
-  const guard = o.level === '1-1' && promised;
+  // Волчок обещан со стража, остальные в первом сундуке уровня. Чего игрок не открыл, campaign отдаёт в лагере.
+  const guard = o.level === '1-1' ? promised : '';
   for (let i = 0; i < o.chests; i++) plan.boxes.push(i === 0 && !guard ? promised : '');
-  if (o.final === 'guard' && !guard && chance(rng, LOOT.artifact.guard)) plan.artifact = draw();
+  if (o.final === 'guard') plan.artifact = guard || (chance(rng, LOOT.artifact.guard) ? draw() : '');
   for (let i = 0; i < o.chests; i++) if (!plan.boxes[i] && chance(rng, LOOT.artifact.chest)) plan.boxes[i] = draw();
   return plan;
 }

@@ -7,8 +7,8 @@ import { dropUse, endRoll, halt } from './move.ts';
 
 /** Неуязвимость после возврата, с: враги могли собраться у привала. */
 const REVIVE_SAFE = 2;
-/** Враг ещё не заметил героя или уже потерял его и идёт домой. */
-const UNAWARE = ['idle', 'home'];
+/** Враг ещё не заметил героя, спит или уже потерял его и идёт домой. */
+const UNAWARE = ['idle', 'sleep', 'home'];
 
 /** Прервать всё, что герой делал: сбит с ног или погиб. */
 function drop(s: Sim, me: Actor): void {

@@ -93,7 +93,8 @@ try {
     view.resize(160, 90);
     const auto = await view.auto(() => P.probe.frame(1));
     must(view.quality === P.QUALITY[auto.level] && Object.keys(auto.ms).length > 0, `«Авто» выбрало и включило ${auto.level}: ${Object.entries(auto.ms).map(([k, t]) => `${k} ${t.toFixed(0)} мс`).join(', ')}`);
-    must(gl.getError() === 0, 'ошибок WebGL нет');
+    await P.open(0);
+    must(gl.getError() === 0, 'после возврата и смены сцены ошибок WebGL нет');
     return { bad, shots };
   }, only);
   const dir = join(root, 'shots/T02/verify');

@@ -5,7 +5,7 @@ import { data } from '../../data/index.ts';
 import { foeHealth } from '../../data/formulas.ts';
 import { attack, drop, flinch, interrupt, repeat } from './attack.ts';
 import { alarm, step } from './brain.ts';
-import { mindOf } from './mind.ts';
+import './mind.ts';
 
 /**
  * Каркас повадок. Врагу мира обычно хватает строки data.foes, строк data.attacks и удара: сон, замечание, путь,
@@ -55,13 +55,7 @@ function api(s: Sim): AiApi {
       a.charge = a.master ? 0.5 : 1;
       a.reward = a.master ? 0 : 1;
       if (a.team === 'foe') {
-        const m = mindOf(s, a);
-        m.reachAt = s.w.time;
-        if (foe) {
-          m.side = s.rnd('ai') < 0.5 ? -1 : 1;
-          m.ring = 3.4 + 1.2 * s.rnd('ai');
-          if (s.rnd('ai') < 0.4) a.ai.state = 'sleep';
-        }
+        if (foe && s.rnd('ai') < 0.4) a.ai.state = 'sleep';
         s.addPerk(a, 'ai.flinch');
       }
       if (o.elite) s.elite.make(a, o.elite);

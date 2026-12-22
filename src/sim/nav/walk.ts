@@ -4,18 +4,17 @@ import { cos, exp, hypot, sin } from '../../core/math.ts';
 import type { Actor, Platform } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { COMBAT, HERO } from '../../data/rules.ts';
-import { makeCrowd, mustQueue, part, steer } from './crowd.ts';
+import { makeCrowd, part } from './crowd.ts';
 import { isDeadly, onPlatform } from './grid.ts';
 import type { Grid, Point } from './grid.ts';
+import { makeMind } from './mind.ts';
+import { GOING, mm } from './paths.ts';
 import type { Agent, Paths } from './paths.ts';
-import { bumps } from './search.ts';
 
 /** Толчок гаснет так, что его длина в метрах равна скорости ÷ 8: столько и просит combat. */
 const FADE = 8;
 /** Думает раз в столько шагов, каждый в свой черёд. */
 const EVERY = 4;
-/** Столько секунд без хода значит пробка: искать путь вокруг. */
-const JAM = 0.7;
 /** Возврат после падения не ближе этого к воде. */
 const INLAND = 0.5;
 const MASS = { small: 1, normal: 2, heavy: 6 };
@@ -34,7 +33,10 @@ const fallBlows = new Map(SHARES.map((base) => [base, { ...fallen, base }]));
 
 export function makeWalk(s: Sim, paths: Paths) {
   const c = makeCrowd(), P: Point = { x: 0, z: 0, nx: 0, nz: 0, hit: false, jammed: false };
-  const list: Actor[] = [], minds: Agent[] = [];
+  const list: Actor[] = [], minds: (Agent | null)[] = [];
+  const mind = makeMind(s, paths, c, list, minds);
+  /** Доли этого шага: остаток толчка и его длина на единицу скорости. */
+  let fade = 1, reach = 0;
   /** Разрешённый сдвиг после берега. */
   const go = { x: 0, z: 0 };
   let g: Grid;
@@ -107,136 +109,44 @@ export function makeWalk(s: Sim, paths: Paths) {
     return a.speed * Math.max(0, m.speed) * boost(a) * a.tempo * (wet ? 1 - data.worlds.swamp.numbers.shallowSlow : 1);
   }
 
-  /** Куда повернуть, чтобы дойти до цели: прямо или к точке обхода. Пишет ag.dx, ag.dz. */
-  function route(i: number, a: Actor, ag: Agent, dist: number): void {
-    const m = a.move, now = s.w.time, fly = a.layer === 'air';
-    let x = m.x, z = m.z;
-    const p = a.platform ? s.platform(a.platform) : null;
-    if (p?.moving) ag.path = [];
-    else {
-      // Проверять до самой цели нельзя: большой не поместится там, где у стены стоит малый.
-      const k = dist > 0 ? Math.max(0, dist - Math.max(m.stop, a.r)) / dist : 0;
-      const direct = ag.detour <= now && g.open(a.x, a.z, a.x + (x - a.x) * k, a.z + (z - a.z) * k, a.r, fly) && s.nav.ray(a.x, a.z, x, z, true) === 1;
-      if (m.stuck > JAM && now >= ag.again) {
-        ag.detour = now + 3;
-        ag.again = now + 1.5;
-        ag.avoid = standing(i);
-        paths.ask(a.id, ag);
-      }
-      if (direct) { ag.path = []; ag.avoid = []; }
-      else if (!ag.path.length) { if (now >= ag.again) paths.ask(a.id, ag); } else {
-        follow(a, ag, fly);
-        x = ag.path[ag.at];
-        z = ag.path[ag.at + 1];
-      }
-    }
-    const dx = x - a.x, dz = z - a.z, len = hypot(dx, dz);
-    ag.dx = len > 0.05 ? dx / len : 0;
-    ag.dz = len > 0.05 ? dz / len : 0;
-    ag.left = len;
-    for (let k = ag.at + 2; k < ag.path.length; k += 2) ag.left += hypot(ag.path[k] - ag.path[k - 2], ag.path[k + 1] - ag.path[k - 1]);
-  }
-  /** Кто рядом стоит или сам застрял: путь ляжет вокруг них. */
-  function standing(i: number): number[] {
-    const out: number[] = [];
-    for (let j = 0; j < c.n; j++) {
-      if (j === i || c.layer[j] !== c.layer[i] || (c.going[j] && !c.settled[j] && list[j].move.stuck < JAM / 2)) continue;
-      // Попутчик к той же цели не пробка, а очередь.
-      if (hypot(c.gx[j] - c.gx[i], c.gz[j] - c.gz[i]) < 1.5) continue;
-      const tx = c.gx[i] - c.x[j], tz = c.gz[i] - c.z[j];
-      if (hypot(c.x[j] - c.x[i], c.z[j] - c.z[i]) < 6 && hypot(tx, tz) > c.r[j] + c.stop[i]) out.push(c.x[j], c.z[j], c.r[j]);
-    }
-    return out;
-  }
-  function follow(a: Actor, ag: Agent, fly: boolean): void {
-    const m = a.move, path = ag.path, n = path.length;
-    if (hypot(m.x - ag.gx, m.z - ag.gz) > 0.3) {
-      // Цель сдвинулась: подвинуть хвост пути, а не искать заново.
-      const px = n > 2 ? path[n - 4] : a.x, pz = n > 2 ? path[n - 3] : a.z;
-      const reach = g.open(px, pz, m.x, m.z, a.r, fly), add = !reach && n < 60 && g.open(path[n - 2], path[n - 1], m.x, m.z, a.r, fly);
-      if (reach) { path[n - 2] = m.x; path[n - 1] = m.z; } else if (add) path.push(m.x, m.z);
-      if (reach || add) { ag.gx = m.x; ag.gz = m.z; } else paths.ask(a.id, ag);
-    }
-    for (let i = 0; i < 4 && ag.at + 2 < path.length; i++) {
-      const close = hypot(path[ag.at] - a.x, path[ag.at + 1] - a.z) < 0.3;
-      if (!close && (!g.open(a.x, a.z, path[ag.at + 2], path[ag.at + 3], a.r, fly) || bumps(ag.avoid, a.x, a.z, path[ag.at + 2], path[ag.at + 3], a.r))) break;
-      ag.at += 2;
-    }
-    const old = s.w.time - ag.made;
-    if (old > 1 && (!g.open(a.x, a.z, path[ag.at], path[ag.at + 1], a.r, fly) || hypot(m.x - ag.fromX, m.z - ag.fromZ) > 2 + old)) paths.ask(a.id, ag);
-  }
-
-  function think(i: number, a: Actor, ag: Agent, speed: number): void {
-    const m = a.move, now = s.w.time;
-    let left = 1e9;
-    ag.mode = m.mode; ag.mx = m.x; ag.mz = m.z;
-    if (m.mode === 'dir') {
-      const len = hypot(m.x, m.z);
-      ag.dx = len > 0.01 ? m.x / len : 0;
-      ag.dz = len > 0.01 ? m.z / len : 0;
-      speed *= Math.min(1, len);
-      ag.here = ag.queued = false;
-      ag.path = [];
-    } else {
-      const dist = hypot(m.x - a.x, m.z - a.z);
-      left = Math.max(0, dist - m.stop);
-      // Дошедший не срывается с места из-за каждого шага цели. Через стену «дошёл» не считается.
-      ag.here = left <= (ag.here ? 0.05 + Math.min(0.3, m.stop * 0.3) : 0.04) && s.nav.ray(a.x, a.z, m.x, m.z, m.stop < 3) === 1;
-      if (ag.here) { ag.path = []; ag.left = dist; ag.queued = false; ag.tx = ag.tz = ag.dx = ag.dz = 0; return; }
-      route(i, a, ag, dist);
-      ag.queued = (ag.queued || ag.gain < 0.25 * speed) && mustQueue(c, i, ag.dx, ag.dz, ag.left);
-      if (ag.queued) { ag.tx = ag.tz = 0; return; }
-      if (ag.path.length) left = 1e9;
-      else if (left < 1) speed = Math.min(speed, Math.max(0.3, left * 6));
-    }
-    if (!speed || (!ag.dx && !ag.dz)) { ag.tx = ag.tz = 0; return; }
-    if (m.stuck > 1.2 || ag.soft > now) for (let j = 0; j < c.n; j++) {
-      if (j === i || c.layer[j] !== c.layer[i]) continue;
-      const dx = c.x[j] - c.x[i], dz = c.z[j] - c.z[i], R = c.r[i] + c.r[j], dd = dx * dx + dz * dz;
-      // Двоим в узком проходе не разойтись: протискиваются, пока не выйдут друг из друга.
-      const facing = m.stuck > 1.2 && list[j].move.stuck > 1.2 && dd < (R + 0.4) * (R + 0.4)
-        && (c.dx[j] * ag.dx + c.dz[j] * ag.dz < -0.5 || (m.stuck > 2.5 && hypot(c.gx[j] - c.gx[i], c.gz[j] - c.gz[i]) > 1.5));
-      if (facing || (c.soft[j] && dd < R * R)) ag.soft = now + 1;
-    }
-    steer(c, g, i, ag, ag.dx, ag.dz, speed, left, 1 / (1 + Math.max(0, m.stuck - 0.5)), a.layer === 'air');
-  }
-
-  function walk(i: number, a: Actor, ag: Agent, dt: number): void {
+  function walk(i: number, a: Actor, ag: Agent | null, dt: number): void {
     const m = a.move, speed = pace(a), hero = a.id === s.w.hero.id;
-    if (hero || a.layer === 'under') {
+    let tx = 0, tz = 0;
+    if (ag) {
+      const turned = ag.mode !== m.mode || hypot(m.x - ag.mx, m.z - ag.mz) > (m.mode === 'dir' ? 0.35 : 1);
+      if (ag.mode !== m.mode || !ag.gain) ag.gain = speed * 0.6;
+      if (!speed) ag.tx = ag.tz = 0; else if (turned || (s.w.tick + a.id) % EVERY === 0) mind.think(i, a, ag, speed);
+      tx = ag.tx; tz = ag.tz;
+    } else if (speed) {
       // Героя ведёт игрок, под землёй обходить некого.
       const to = m.mode === 'to', dx = to ? m.x - a.x : m.x, dz = to ? m.z - a.z : m.z, len = hypot(dx, dz);
-      const v = m.mode === 'stay' || len < (to ? m.stop + 0.04 : 0.001) ? 0 : speed * Math.min(1, to ? 1 : len);
-      ag.dx = v ? dx / len : 0; ag.dz = v ? dz / len : 0;
-      ag.tx = ag.dx * v; ag.tz = ag.dz * v;
-    } else if (!speed) {
-      if (m.mode === 'stay') { ag.path = []; ag.gain = 0; ag.here = ag.queued = false; ag.mode = ''; }
-      ag.dx = ag.dz = ag.tx = ag.tz = 0;
-    } else {
-      const turned = ag.mode !== m.mode || hypot(m.x - ag.mx, m.z - ag.mz) > (m.mode === 'dir' ? 0.35 : 1);
-      if (ag.mode !== m.mode) ag.gain = speed * 0.6;
-      if (turned || (s.w.tick + a.id) % EVERY === 0) think(i, a, ag, speed);
+      const v = len < (to ? m.stop + 0.04 : 0.001) ? 0 : (speed * (to ? 1 : Math.min(1, len))) / len;
+      tx = dx * v; tz = dz * v;
     }
-    const x = a.x, z = a.z, dx = ag.tx - a.vx, dz = ag.tz - a.vz, d = hypot(dx, dz);
-    const most = ((a.speed * boost(a)) / s.w.env.accel) * dt;
-    // Разгон героя уже в его move.
+    const x = a.x, z = a.z;
     if (!a.tempo) a.vx = a.vz = 0;
-    else if (hero || d <= most) { a.vx = ag.tx; a.vz = ag.tz; } else { a.vx += (dx / d) * most; a.vz += (dz / d) * most; }
+    // Разгон героя уже в его move.
+    else if (hero) { a.vx = tx; a.vz = tz; } else {
+      const dx = tx - a.vx, dz = tz - a.vz, d = hypot(dx, dz), most = ((a.speed * boost(a)) / s.w.env.accel) * dt, k = d <= most ? 1 : most / d;
+      a.vx += dx * k; a.vz += dz * k;
+    }
 
     // Герой волен шагнуть в воду, но не сразу после возврата на берег.
-    if (!hero || ag.dry > s.w.time) shore(a, a.vx * dt, a.vz * dt); else { go.x = a.vx * dt; go.z = a.vz * dt; }
-    if (s.w.platforms.length && !a.platform && deck(a.x + go.x, a.z + go.z)?.closed && deck(a.x + go.x, a.z + go.z)?.moving) go.x = go.z = 0;
-    const ex = a.fx * dt + (a.kx * (1 - exp(-FADE * dt))) / FADE, ez = a.fz * dt + (a.kz * (1 - exp(-FADE * dt))) / FADE;
-    let ox = ex, oz = ez;
-    if ((ex || ez) && big(a)) { const px = go.x, pz = go.z; shore(a, ex, ez); ox = go.x; oz = go.z; go.x = px; go.z = pz; }
-    if (go.x || go.z || ox || oz || g.clear[g.cellAt(a.x, a.z)] < a.r + 0.4) slide(a, go.x + ox, go.z + oz); else P.hit = false;
-    if (P.hit) {
-      const into = a.vx * P.nx + a.vz * P.nz;
+    go.x = a.vx * dt; go.z = a.vz * dt;
+    if (!hero || paths.state().dry > s.w.time) shore(a, go.x, go.z);
+    if (s.w.platforms.length && !a.platform) { const p = deck(a.x + go.x, a.z + go.z); if (p?.closed && p.moving) go.x = go.z = 0; }
+    let ox = a.fx * dt + a.kx * reach, oz = a.fz * dt + a.kz * reach;
+    if ((ox || oz) && big(a)) { const px = go.x, pz = go.z; shore(a, ox, oz); ox = go.x; oz = go.z; go.x = px; go.z = pz; }
+    // Стоящего тоже проверить: стена могла вырасти на нём.
+    if (go.x || go.z || ox || oz || g.clear[g.cellAt(x, z)] < a.r + 0.4) {
+      slide(a, go.x + ox, go.z + oz);
+      const into = P.hit ? a.vx * P.nx + a.vz * P.nz : 0;
       if (into < 0) { a.vx -= P.nx * into; a.vz -= P.nz * into; }
     }
-    const wants = (ag.dx || ag.dz) && speed && !ag.queued;
-    if (!wants) { m.stuck = 0; return; }
-    ag.gain += (((a.x - x) * ag.dx + (a.z - z) * ag.dz) / dt - ag.gain) * dt * 4;
+    const want = hypot(tx, tz);
+    if (ag ? !speed || ag.rest !== GOING || (!ag.dx && !ag.dz) : !want) { m.stuck = 0; return; }
+    if (!ag) { m.stuck = ((a.x - x) * tx + (a.z - z) * tz) / want < 0.2 * want * dt ? m.stuck + dt : 0; return; }
+    ag.gain = mm(ag.gain + (((a.x - x) * ag.dx + (a.z - z) * ag.dz) / dt - ag.gain) * dt * 4);
     const full = speed * (m.mode === 'dir' ? Math.min(1, hypot(m.x, m.z)) : 1);
     if (ag.gain < 0.2 * full) m.stuck += dt; else if (ag.gain > 0.35 * full) m.stuck = 0;
   }
@@ -269,7 +179,7 @@ export function makeWalk(s: Sim, paths: Paths) {
     a.z = p.z + nu * n + nv * co;
   }
 
-  function fall(a: Actor, ag: Agent): void {
+  function fall(a: Actor, ag: Agent | null): void {
     if (a.layer !== 'ground' || (a.drive && a.drive.mode !== 'dash' && a.drive.t < a.drive.time)) return;
     if (!g.risky(a.x, a.z)) { a.safeX = a.x; a.safeZ = a.z; return; }
     if (!deadlyAt(a.x, a.z)) {
@@ -286,8 +196,8 @@ export function makeWalk(s: Sim, paths: Paths) {
     a.platform = deck(at.x, at.z)?.id ?? 0;
     // Хозяин рывка должен увидеть его конец.
     if (d) { d.t = d.time; a.drive = d; }
-    ag.path = [];
-    ag.dry = s.w.time + 0.6;
+    if (ag) ag.path = [];
+    if (a.id === s.w.hero.id) paths.state().dry = s.w.time + 0.6;
     if (big(a)) return;
     s.emit('fall', { actor: a.id, ground: kind, x, z });
     const share = a.id === s.w.hero.id ? HERO.fallDamage : a.rank === 'elite' ? COMBAT.fall.elite : COMBAT.fall[a.weight];
@@ -306,25 +216,27 @@ export function makeWalk(s: Sim, paths: Paths) {
     const m = a.id === s.w.hero.id ? 8 : big(a) ? 60 : MASS[a.weight];
     return 1 / (m * (a.drive ? 10 : a.action ? 3 : 1));
   }
-  function enter(i: number, a: Actor, ag: Agent): void {
+  function enter(i: number, a: Actor, ag: Agent | null): void {
     list[i] = a;
     minds[i] = ag;
     c.x[i] = a.x; c.z[i] = a.z; c.r[i] = a.r; c.vx[i] = a.vx; c.vz[i] = a.vz;
     c.w[i] = weigh(a);
     c.layer[i] = a.drive?.ghost || a.layer === 'under' ? 0 : a.layer === 'air' ? 2 : 1;
     c.going[i] = a.move.mode === 'stay' ? 0 : 1;
-    c.dx[i] = ag.dx; c.dz[i] = ag.dz;
     const to = a.move.mode === 'to';
     c.gx[i] = to ? a.move.x : 1e6; c.gz[i] = to ? a.move.z : 1e6;
-    c.stop[i] = a.move.stop; c.left[i] = ag.left;
-    c.settled[i] = ag.here || ag.queued ? 1 : 0;
-    c.soft[i] = ag.soft > s.w.time ? 1 : 0;
+    c.dx[i] = ag ? ag.dx : 0; c.dz[i] = ag ? ag.dz : 0;
+    c.settled[i] = ag && ag.rest !== GOING ? 1 : 0;
+    c.soft[i] = ag?.trouble && ag.trouble.soft > s.w.time ? 1 : 0;
   }
 
   return function step(dt: number): void {
     paths.step();
     g = paths.grid();
-    const { actors, platforms, tick } = s.w, agents = paths.state().agents, fade = exp(-FADE * dt);
+    mind.use(g);
+    const { actors, platforms, tick } = s.w, agents = paths.state().agents, hero = s.w.hero.id;
+    fade = exp(-FADE * dt);
+    reach = (1 - fade) / FADE;
     let n = 0;
     for (const a of actors) if (!a.dead) n++;
     c.reset(n);
@@ -335,7 +247,9 @@ export function makeWalk(s: Sim, paths: Paths) {
       if (a.drive && a.drive.t >= a.drive.time) a.drive = null;
       land(a);
       if (platforms.length) carry(a);
-      enter(n++, a, paths.agent(a.id));
+      const minded = a.move.mode !== 'stay' && a.id !== hero && a.layer !== 'under';
+      if (!minded && agents[a.id]) delete agents[a.id];
+      enter(n++, a, minded ? paths.agent(a.id) : null);
     }
     for (let i = 0; i < n; i++) {
       const a = list[i];

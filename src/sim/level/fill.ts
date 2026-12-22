@@ -56,12 +56,22 @@ function roads(n: Node): number[] {
   return [...cells];
 }
 
+/** Тупики куска при его дорогах. Считаются один раз: куски не меняются. */
+const known = new WeakMap<PieceDef, Map<string, Vec[]>>();
+function dead(n: Node): Vec[] {
+  let map = known.get(n.pose.piece);
+  if (!map) known.set(n.pose.piece, map = new Map());
+  const key = [n.layout, n.role === 'entry', n.role === 'arena', ...n.ins, '', ...n.outs].join();
+  let list = map.get(key);
+  if (!list) { const cells = roads(n); map.set(key, list = cells.length ? deadEnds(survey(n.pose.piece, n.layout).shut, cells) : []); }
+  return list;
+}
+
 interface Prize { node: number; spot: PieceSpot; kind: string; must: boolean }
 /** Награды куска; must — та, что оправдывает тупик; plain — записок нет, на их местах сундуки. */
 function prizes(n: Node, node: number, plain: boolean): Prize[] {
   const list = spotsOf(n).filter((s) => REWARDS.includes(s.kind)).map((spot): Prize => ({ node, spot, kind: plain && spot.kind === 'note' ? 'chest' : spot.kind, must: spot.kind === 'rescue' && n.role === 'special' }));
-  const s = survey(n.pose.piece, n.layout), cells = roads(n);
-  for (const e of cells.length ? deadEnds(s.shut, cells) : []) {
+  for (const e of dead(n)) {
     const near = list.filter((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR);
     if (near.length && !near.some((p) => p.must)) near[0].must = true;
   }
@@ -206,10 +216,12 @@ function stand(rng: RngState, n: Node, waves: Wave[], foes: readonly FoeDef[], p
     w.foes.forEach((f, i) => {
       const def = foes.find((d) => d.id === f.id)!, shooter = (def.numbers.far ?? 0) > 5;
       const list = shooter || !heaps.length ? back : heaps, base = list[i % list.length], room = def.r * (f.elite ? 1.25 : 1) + 0.2;
-      // Кольцами от места, пока не найдётся свободная клетка.
+      // Ближайшая к месту свободная клетка, с разбросом: иначе кучка встаёт ровной сеткой.
       let at: Vec | null = null;
-      for (let ring = 0; !at && ring < 12; ring++) for (const [u, v] of shuffle(rng, RING)) {
-        const x = base.x + u * ring * 0.7, z = base.z + v * ring * 0.7;
+      const skip = int(rng, 0, 2);
+      for (const [n0, [u, v]] of NEAR.entries()) {
+        if (n0 && n0 <= skip * 3) continue;
+        const x = base.x + u, z = base.z + v;
         if (x < 0.8 || z < 0.8 || x > n.pose.piece.w - 0.8 || z > n.pose.piece.d - 0.8) continue;
         const k = indexOf(s.shut, x, z);
         if (s.shut.clear[k] < room || hero[k] < 0 || taken.some((t) => hypot(t.x - x, t.z - z) < room + 0.6)) continue;
@@ -222,4 +234,6 @@ function stand(rng: RngState, n: Node, waves: Wave[], foes: readonly FoeDef[], p
     });
   }
 }
-const RING = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]] as const;
+/** Сдвиги по полметра в круге 10 м, ближние первыми. */
+const NEAR = Array.from({ length: 41 * 41 }, (_, i): [number, number] => [((i % 41) - 20) / 2, (Math.floor(i / 41) - 20) / 2])
+  .sort((a, b) => a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1] || a[0] - b[0] || a[1] - b[1]);

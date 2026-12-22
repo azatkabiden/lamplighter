@@ -58,13 +58,11 @@ const hook: Use = (s, me, aim) => {
   }
   return false;
 };
-/** Замершего nav не везёт: у него нет своего времени. Крюку оно не нужно. */
-export function stepHook(s: Sim, dt: number): void {
-  const st = s.w.mod.artifacts;
-  if (!st.hooked) return;
-  const a = s.actor(st.hooked), d = a?.drive;
+/** Замершего и замедленного крюк везёт так же быстро. После ai и до nav: думать цель от этого не начнёт, а свой tempo combat вернёт в начале шага. */
+export function stepHook(s: Sim): void {
+  const st = s.w.mod.artifacts, a = st.hooked ? s.actor(st.hooked) : null, d = a?.drive;
   if (!a || a.dead || d?.mode !== 'pull' || d.t >= d.time) st.hooked = 0;
-  else d.t = Math.min(d.time, d.t + dt * (1 - Math.min(1, a.tempo)));
+  else a.tempo = 1;
 }
 
 const fireflies: Use = (s, me) => {

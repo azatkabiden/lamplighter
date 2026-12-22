@@ -10,8 +10,8 @@ import { foeOf, isBig } from './common.ts';
 const N = Object.fromEntries(Object.values(data.elites).map((e) => [e.id, e.numbers]));
 const { fast, thrower, vampire, teleport, magnet, mirror } = N, trail = N['fire-trail'], light = N['light-shield'];
 
-/** Чисел, которых в таблице нет: урон кома, первый раз не сразу, предупреждение магнита, тик огня. */
-const BALL = 12, FIRST = 2, MAGNET_WARN = 0.6, TICK = 0.5, EPS = 1e-6;
+/** Урон кома по ENEMIES. Остального в таблице нет: первый раз не сразу, предупреждение магнита, тик огня. */
+const BALL = thrower.damage ?? 12, FIRST = 2, MAGNET_WARN = 0.6, TICK = 0.5, EPS = 1e-6;
 
 const ball = blow({ tag: 'elite.throw', kind: 'ranged', base: BALL, area: true });
 const fire = blow({ tag: 'elite.fire-trail', kind: 'zone', element: 'fire', base: trail.damage * TICK });

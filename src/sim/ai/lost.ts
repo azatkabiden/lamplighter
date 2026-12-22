@@ -2,7 +2,7 @@ import type { Sim } from '../../core/api.ts';
 import { cos, hypot, sin, TAU } from '../../core/math.ts';
 import type { Actor, Vec } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
-import { mindOf } from './mind.ts';
+import { mindOf, short } from './mind.ts';
 import type { Mind } from './mind.ts';
 import { inView } from './view.ts';
 
@@ -25,8 +25,8 @@ function wide(s: Sim, me: Actor, x: number, z: number, d: number): boolean {
 /** Обходная точка: до неё дойти по прямой, а оттуда до цели ближе всего. */
 export function detour(s: Sim, me: Actor, m: Mind, target: Vec): void {
   if (!maySearch(s)) return;
-  m.wayNext = s.w.time + 1.5;
-  let best = FOREVER;
+  const now = s.w.time;
+  let best = FOREVER, wayX = 0, wayZ = 0;
   for (const d of [2.5, 5, 8]) for (let i = 0; i < 12; i++) {
     const a = (i / 12) * TAU, x = me.x + cos(a) * d, z = me.z + sin(a) * d;
     if (!s.nav.free(x, z, me.r) || !wide(s, me, x, z, d)) continue;
@@ -34,9 +34,9 @@ export function detour(s: Sim, me: Actor, m: Mind, target: Vec): void {
     // Без прямого прохода считаем путь вдвое длиннее: точка всё равно может вывести из угла.
     // Случайная доля: если прошлая точка не помогла, следующая будет другой.
     const cost = (d + (open ? straight : 10 + straight * 2)) * (1 + s.rnd('ai'));
-    if (cost < best) { best = cost; m.wayX = x; m.wayZ = z; }
+    if (cost < best) { best = cost; wayX = x; wayZ = z; }
   }
-  if (best < FOREVER) m.wayUntil = s.w.time + 3;
+  m.way = { x: short(wayX), z: short(wayZ), until: best < FOREVER ? short(now + 3) : 0, next: short(now + 1.5), home: false };
 }
 
 /** Место за поворотом: рядом с целью, но не на глазах. Нет поворота: за краем экрана, иначе просто поодаль. */
@@ -66,12 +66,11 @@ export function scatter(s: Sim, me: Actor, m: Mind, target: Vec): void {
 }
 
 export function vanish(s: Sim, me: Actor, m: Mind, at: Vec): void {
-  m.wayX = at.x; m.wayZ = at.z; m.wayUntil = 0;
+  m.way = { x: short(at.x), z: short(at.z), until: 0, next: 0, home: me.ai.state === 'home' };
   m.want = -1; m.turn = 0;
   s.emit('cue', { id: 'foe.scatter', actor: me.id, x: me.x, z: me.z, value: 0 });
   me.layer = 'under';
   me.move.mode = 'stay';
-  m.homeward = me.ai.state === 'home';
   goTo(s, me, 'scatter');
 }
 
@@ -79,18 +78,24 @@ export function vanish(s: Sim, me: Actor, m: Mind, at: Vec): void {
 export function gather(s: Sim, me: Actor, m: Mind): void {
   me.move.mode = 'stay';
   if (s.w.time - me.ai.since < LOST.gone) return;
-  const at = s.nav.free(m.wayX, m.wayZ, me.r) ? { x: m.wayX, z: m.wayZ } : s.nav.nearest(m.wayX, m.wayZ, me.r);
+  const way = m.way ?? { x: me.x, z: me.z, home: false }, at = s.nav.free(way.x, way.z, me.r) ? way : s.nav.nearest(way.x, way.z, me.r);
   s.place(me, at.x, at.z);
   me.layer = 'ground';
   me.restUntil = Math.max(me.restUntil, s.w.time + 1);
-  goTo(s, me, m.homeward ? 'home' : 'chase');
+  goTo(s, me, way.home ? 'home' : 'chase');
   s.emit('cue', { id: 'foe.gather', actor: me.id, x: me.x, z: me.z, value: 0 });
 }
 
+/** Сменить состояние. В покое память не нужна, а погоню и дорогу домой начинают с чистой. */
 export function goTo(s: Sim, me: Actor, state: string): void {
-  const m = mindOf(s, me);
   me.ai.state = state;
   me.ai.since = s.w.time;
-  m.reachAt = m.struckAt = s.w.time; m.best = 1e9; m.fromX = me.x; m.fromZ = me.z; m.lostAt = 0; m.missed = 0; m.since = 0; m.wayNext = 0; m.want = -1; m.turn = 0; m.alertAt = 0;
-  if (state !== 'scatter') m.wayUntil = 0;
+  const old = s.w.mod.ai.minds[me.id];
+  delete s.w.mod.ai.minds[me.id];
+  if (state === 'idle') return;
+  const m = mindOf(s, me);
+  m.fromX = short(me.x); m.fromZ = short(me.z);
+  if (!old) return;
+  m.side = old.side; m.steadyUntil = old.steadyUntil;
+  if (state === 'scatter') m.way = old.way;
 }

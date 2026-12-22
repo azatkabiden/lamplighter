@@ -1,3 +1,28 @@
+/*
+# Музыка миров
+
+Используется один плеер из `../music/index.ts`. Перед первым `setTheme` задать тепло, уровень и, для Бездны, этаж с единицы. В дальнейшем изменения вступают со следующего такта. Вызов `setBossPhase()` возвращает развитие по тактам, фазы начинаются с тактов 1, 17 и 41. При переходе между боссами сбрасывать фазу.
+
+| Мир | setTheme | Босс |
+|---|---|---|
+| Топи | marsh | toad |
+| Штольни | mine | drill |
+| Перевал | pass | owl |
+| Город | city | snuffer |
+| Бездна | abyss | по встрече |
+
+`setAbyssFloor(floor)` оставляет мелодию на три этажа. На привале меняются солист, тональность и точка входа в форму. С глубиной уходят ответы и вторые ноты. В пределе остаются опорные бас и солист. Тепло включает гитару и меняет фон.
+
+`finale` и `credits` берут полный состав лагеря независимо от этапа. В финале Игнат ведёт первую половину фразы. В титрах четыре такта играют одни клавиши.
+
+На начало реплики вызвать `speak(who)` один раз. В порядке появления это `zakhar`, `galka`, `myata`, `iskra`, `tikhon`, `ignat`. Передать плееру весь `mixer.buses`, чтобы работал отдельный регулятор голосов.
+
+## Прослушивание T91
+
+В `shots/T91` записи названы по ключам тем. В четырёх мирах тревога с такта 9, бой с 15, босс с 21, тёплый покой с 27. В Бездне каждые восемь тактов показаны этажи 1, 4, 7, 13, 22, 40 и 52, с 33-го такта включено тепло. В `voices.ogg` голоса по очереди с интервалом 6,67 секунды с 3,3 секунды, музыка лагеря приглушена до 29%.
+
+Проверка формы и переходов — `node --test src/audio/{music,worlds}/*.test.ts`. Для рендера использована схема из `tools/audio/musicScene.ts` с зерном 321, 44,1 кГц, стерео, до 64 тактов в пределах 143 секунд плюс секунда на затухание. Громкость оценивается по всему Ogg через `ffmpeg -i shots/T91/mine.ogg -af ebur128=peak=true:framelog=verbose -f null -`.
+*/
 import {makeRng,next,pick} from '../../core/rng.ts'
 import type {Instrument} from '../music/bank.ts'
 import type {State,Note} from '../music/score.ts'
@@ -43,7 +68,10 @@ export function arrange(seed:number,bar:number,theme:Piece,state:State,previous:
   }
   const breath=k%4===3
   const line=phrase[k]
-  const grid=rhythms[theme][line.length]
+  const drill=theme==='drill',lastBoss=theme==='snuffer'
+  const listen=drill&&breath
+  const quote=lastBoss&&phase===3&&k%2===0
+  const grid=drill&&line.length===5?pick(rng,['01235','02345','01356']):rhythms[theme][line.length]
   const swing=pick(rng,[0,0,.5])
   const lead=theme==='abyss'?(['keys','bell','cello','flute'] as const)[depth%4]:solos[theme]
   const down=theme==='toad'||theme==='drill'||lead==='cello'
@@ -52,20 +80,23 @@ export function arrange(seed:number,bar:number,theme:Piece,state:State,previous:
     const d=parseInt(line[i],16)-(down?7:0)
     const t=Number(grid[i])/2
     const duration=(Number(grid[i+1]??beats*2)/2-t)
+    if(drill) {
+      const voice=i===0?'cello':i===line.length-1||k%2?'crystal':'keys'
+      add(voice,t,d+(voice==='cello'?0:7),listen?.32:Math.min(duration*.69,1.1),
+        voice==='cello'?.157:voice==='keys'?.132:.143,i===0?-.16:.25,0,true)
+      continue
+    }
+    if(quote&&i>0) break
     const len=Math.min(duration*(theme==='toad'?.5:.91),down?1.6:3.3)
     const force=lead==='bell'?.195:lead==='strings'?.156:lead==='flute'?.127:.157
-    add(lead,t,d,len,force*(i===0?1:.87),.13,0,true)
-    if(theme==='drill'&&i<2) {
-      add('steel',t,d,.28,i===0?.178:.12,-.28)
-      add('wood',t,d+2,.26,.115,.39)
-    }
+    add(lastBoss&&k===1?'guitar':lead,t,d-(lastBoss&&k===1?7:0),quote?.57:len,force*(i===0?1:.87),.13,0,true)
     if(theme==='owl'&&i===0) add('bell',t,d,1,.11,-.33)
-    if(theme==='snuffer'&&i===0) add('cello',t,d-7,len,.125,-.23)
+    if(lastBoss&&i===0&&k!==1&&!quote) add('cello',t,d-7,len,.125,-.23)
     if(theme==='mine'&&i===line.length-1) add('bell',t+.32,d,.37,.056,-.53)
-    if(duration>=2&&k!==7&&next(rng)<.31&&theme!=='abyss')
+    if(duration>=2&&k!==7&&next(rng)<.31&&theme!=='abyss'&&!lastBoss)
       add(lead,t+duration-.5,d+pick(rng,[-1,1]),.34,force*.5,.21)
   }
-  add('bass',0,b,city?1.15:breath?1.46:2.22,.182)
+  add('bass',0,b,listen?.39:drill?1.08:city?1.15:breath?1.46:2.22,drill?.16:.182)
   const chord=(at:number,len:number,gain:number)=>{
     add('keys',at,r+2,len,gain,-.33)
     add('keys',at+.034,r+4,len,gain*.91,-.21)
@@ -112,9 +143,14 @@ export function arrange(seed:number,bar:number,theme:Piece,state:State,previous:
     add('wood',1+swing,-4,.32,.119,-.2,2)
     add('strings',.5,r+2,.84,.105,-.23,3)
     add('bass',last+.5,b+4,.39,.135,0,3)
-    if(warm) {
+    if(theme!=='abyss'&&!breath) {
+      add('brush',last,0,.4,.159,.3,2)
+      add('bass',last-.5,b+4,.48,.129,0,2)
+      add('wood',last,-6,.25,.128,-.23,2)
+    }
+    if(warm&&(depth<7||bar*37%64<64*7/depth)) {
       add('guitar',.5,r,.92,.116,-.4)
-      if(!breath) {
+      if(!breath&&depth<7) {
         add('guitar',1+swing,r+4,.77,.081,-.34)
         add('guitar',last,r+pick(rng,[2,7]),.86,.099,-.42)
       }
@@ -132,33 +168,51 @@ export function arrange(seed:number,bar:number,theme:Piece,state:State,previous:
       if(phase>=2) add('bell',2,r+4,1,.17,-.37)
       if(phase===3) for(const t of [2.5,3,3.5]) add('reed',t,r-3,.25,.102,-.26)
     }
-    if(theme==='drill') {
-      accent(0,-5)
-      if(!breath) accent(2.5+swing,-2)
-      add('strings',.5,r,1.33,.091,-.3)
-      if(phase>=2) for(const t of [2,2.5]) add('bell',t,r+4,.51,.132,-.43)
-      if(phase===3) for(const t of [1.5,2,2.75,3.25]) add('wood',t,-6,.3,.155,.31)
+    if(drill&&!listen) {
+      const burst=phase===3&&k%4===0
+      if(k%2===0) accent(0,-5)
+      const hits=burst?[.25,.75,1.25,2.75]:pick(rng,[[.75,2.25],[1.25,2.75,3.25],[.25,1.75,3.25]])
+      for(const t of hits) {
+        add('steel',t,r-2,.35,t===hits[0]?.193:.128,-.37)
+        add('wood',t+.05,-5,.34,.134,.33)
+      }
+      if(k%2) add('kick',hits[0],-1,.54,.193)
+      if(phase>=2&&k%2) for(const t of [2.25,3]) add('bell',t,r+4,.53,.141,-.43)
+      if(phase===3) add('bass',hits[0],b+4,.55,.152)
     }
     if(theme==='owl') {
       add('gust',0,2,3.65,.23,.28)
       add('strings',0,r-3,2.84,.118,-.27)
       accent(breath?0:1.5+swing,0)
       if(phase>=2) add('cello',1,r,1.61,.116,-.4)
-      if(phase===3) for(const t of [2,2.5,3]) add('bell',t,r+12-2*t,.54,.129,.4)
+      if(phase===3&&k%2===0) for(const t of [2,2.5,3]) add('bell',t,r+12-2*t,.54,.129,.4)
     }
-    if(theme==='snuffer') {
-      accent(0,-3)
-      if(!breath) {
-        add('strings',.5,r-3,1.18,.096,.32)
-        add('strings',2.5,r-5,.64,.105,.27)
-        add('log',3+swing,-4,.59,.114,-.35)
+    if(lastBoss) {
+      if(quote) {
+        // Корни, двойной прыжок, вращение бура, пике.
+        const [voice,steps,times]=([
+          ['cello',[-3,-3,-5,-6,0],[.5,1,2,3,3.5]],
+          ['reed',[-5,-5,-3,0],[.5,1,2.5,3.5]],
+          ['crystal',[0,4,7,4,4],[.5,1,1.5,2,3]],
+          ['flute',[11,7,9,5,2],[.5,1.5,2,2.5,3]]
+        ] as const)[k/2]
+        steps.forEach((d,i)=>add(voice,times[i],d,.42,voice==='flute'?.125:.162,.32))
+        if(k===0) add('wood',.5,-8,.42,.161,-.25)
+        if(k===4) add('steel',3.25,-2,.34,.172,-.36)
       }
-      chord(1.08,.61,.073)
-      chord(2.08,.53,.064)
-      if(phase>=2) add('guitar',1.5,parseInt(line[0],16),1.6,.126,-.47)
-      if(phase===3) add((['reed','steel','flute','log'] as const)[k%4],2.5,r+2,1.21,.103,.38)
+      if(k!==1) {
+        accent(0,-3)
+        if(!breath) {
+          add('strings',.5,r-3,1.18,.096,.32)
+          add('strings',2.5,r-5,.64,.105,.27)
+          add('log',3+swing,-4,.59,.114,-.35)
+        }
+        chord(1.08,.61,.073)
+        if(k!==0&&!quote) chord(2.08,.53,.064)
+        if(phase>=2) add('guitar',1.5,parseInt(line[0],16),1.6,.126,-.47)
+      }
     }
-    if(phase>=2&&!breath) add('bass',2+swing,b+4,.91,.147)
+    if(phase>=2&&!breath&&!(lastBoss&&k===1)) add('bass',2+swing,b+4,.91,.147)
     if(phase===3&&!breath) accent(3.5,-4)
   }
   if(depth) {
@@ -173,6 +227,13 @@ export function arrange(seed:number,bar:number,theme:Piece,state:State,previous:
 }
 
 export function ending(notes:Note[],theme:'finale'|'credits',bar:number) {
+  if(theme==='credits'&&bar%64<4) {
+    const phrase=[[62,67,71],[69,66,62],[64,67,74,71],[69,66,62,59]][bar%64]
+    const intro=notes.filter(n=>!n.melody&&n.voice==='keys').map(n=>({...n,gain:n.gain*.72}))
+    phrase.forEach((pitch,i)=>intro.push({voice:'keys',pitch,time:[0,1.25,2.08,2.91][i],
+      gain:i===0?.19:.154,length:1.04,pan:.1,melody:true}))
+    return intro
+  }
   for(const n of notes) {
     if(n.voice==='bell'||n.voice==='flute') n.gain*=1.43
     if(theme==='finale'&&n.melody&&bar%8<4) n.voice='guitar'

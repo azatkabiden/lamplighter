@@ -1,101 +1,84 @@
 import type { HitFrom, Sim } from '../../core/api.ts';
 import type { PerkBehaviour } from '../../core/hooks.ts';
-import { blow, shape } from '../../core/make.ts';
 import { atan2, hypot } from '../../core/math.ts';
-import type { Actor, Blow, Hit, Id, Perk, Shot, Timer } from '../../core/types.ts';
+import type { Actor, Id, Perk, Shot } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import { AMMO } from '../../data/rules.ts';
 
-/** Рикошет и Пробой для всех пяти семейств: стрела летит, бомба падает, луч бьёт сразу. */
+/** Рикошет и Пробой для всех пяти семейств: стрела и диск летят, бомба падает, луч бьёт сразу. */
 
-/** Как у отскока дисков: дальше сосед не считается соседом. */
+/** Сосед там же, где у отскока дисков, м. */
 const NEAR = data.ranged.disc.numbers.radius;
 const { flight } = data.ranged.sling.numbers;
 
-/** Свой первичный выстрел. Отбитый чужой снаряд и осколки сюда не входят. */
-const own = (b: Blow, secondary: boolean): boolean => !secondary && b.kind === 'ranged' && b.scale === 'ranged';
-const shotOf = (s: Sim, id: Id): Shot | null => s.w.shots.find((o) => o.id === id) ?? null;
+/** Свой первичный выстрел. Отражённый чужой снаряд и осколки сюда не входят. */
+const own = (shot: Shot): boolean => !shot.blow.secondary && shot.data.second !== 1 && shot.blow.kind === 'ranged' && shot.blow.scale === 'ranged';
+const lobbed = (shot: Shot): boolean => shot.total > 0;
+const modeOf = (shot: Shot): string => data.ranged[shot.def]?.mode ?? '';
 
-/** Ближайший враг от точки, кроме уже задетых и тех, кого накрыл взрыв радиуса inner. */
-function neighbour(s: Sim, team: Actor['team'], x: number, z: number, b: Blow, skip: readonly Id[], inner = 0): Actor | null {
+/** Ближайший к точке враг, которого этот выстрел ещё не задел. inner: радиус взрыва, внутри него уже досталось всем. */
+function neighbour(s: Sim, shot: Shot, x: number, z: number, skip: Id, inner = 0): Actor | null {
   let best: Actor | null = null, dist = 1e9;
   for (const a of s.near(x, z, inner + NEAR)) {
     const d = hypot(a.x - x, a.z - z);
-    if (d >= dist || (inner && d <= inner + a.r) || skip.includes(a.id) || !s.combat.canHit(team, a, b) || s.nav.ray(x, z, a.x, a.z, false) < 1) continue;
+    if (a.id === skip || shot.hits.includes(a.id) || !s.combat.canHit(shot.team, a, shot.blow) || d > dist || (d === dist && best && a.id > best.id) || s.nav.ray(x, z, a.x, a.z, false) < 1) continue;
     best = a;
     dist = d;
   }
   return best;
 }
-const areaOf = (shot: Shot): number => shot.data.area || data.ranged.sling.area;
-/** Осколок бьёт с тем же ростом и прибавками, что запечены в самом выстреле. */
-const from = (shot: Shot, x: number, z: number, share: number): HitFrom =>
-  ({ source: shot.owner, team: shot.team, x, z, swing: shot.swing, mul: shot.mul * share, secondary: true, ...(shot.grown ? { grown: shot.grown, add: shot.add } : {}) });
-const beamFrom = (me: Actor, a: Actor, hit: Hit, share: number): HitFrom => ({ source: me.id, team: me.team, x: a.x, z: a.z, swing: hit.swing, mul: share, secondary: true });
+
+/** Осколок бьёт сразу, с тем ростом и прибавками, что запечены в самом выстреле. */
+function shard(s: Sim, shot: Shot, to: Actor | null, x: number, z: number, share: number): void {
+  if (!to) return;
+  const from: HitFrom = { source: shot.owner, team: shot.team, x, z, swing: shot.swing, mul: shot.mul * share, secondary: true };
+  if (shot.grown) { from.grown = shot.grown; from.add = shot.add; }
+  s.combat.hit(to, shot.blow, from);
+}
+
+/** Отскок это новый вторичный снаряд. Вид у него свой: повадки семейства (возврат диска, запас) ему не нужны. */
+function leap(s: Sim, shot: Shot, x: number, z: number, to: Actor, share: number, bomb: boolean): void {
+  const it = s.ranged.fire({
+    def: bomb ? 'ricochet-bomb' : 'ricochet', owner: shot.owner, team: shot.team, x, z, face: atan2(to.z - z, to.x - x), speed: hypot(shot.vx, shot.vz), maxDist: NEAR + 2,
+    blow: { ...shot.blow, secondary: true }, mul: shot.mul * share, swing: shot.swing, grown: shot.grown, add: shot.add,
+    ...(bomb ? { total: flight / 2, tx: to.x, tz: to.z, data: { area: shot.data.area } } : {}),
+  });
+  if (!bomb) it.hits.push(...shot.hits);
+}
 
 export const ricochet = (chance: (p: Perk) => number, share: number): PerkBehaviour => ({
-  shotHit(s, me, p, shot, target) {
-    if (shot.total > 0 || shot.data.leapt || !own(shot.blow, shot.blow.secondary) || s.rnd('combat') >= chance(p)) return;
-    const to = neighbour(s, me.team, target.x, target.z, shot.blow, [target.id, ...shot.hits]);
-    if (!to) return;
+  shotHit(s, _me, p, shot, target) {
     // Один отскок на выстрел, даже если он пробивает многих.
+    if (lobbed(shot) || shot.data.leapt || !own(shot) || s.rnd('combat') >= chance(p)) return;
+    const to = neighbour(s, shot, target.x, target.z, target.id);
+    if (!to) return;
     shot.data.leapt = 1;
-    const speed = Math.max(hypot(shot.vx, shot.vz), 1);
-    // Свой вид снаряда: повадки семейства (возврат диска, прилипший болт) осколку не нужны.
-    const it = s.ranged.fire({
-      def: 'ricochet', owner: me.id, team: me.team, x: target.x, z: target.z, face: atan2(to.z - target.z, to.x - target.x), speed, maxDist: NEAR + 2,
-      blow: { ...shot.blow, secondary: true }, mul: shot.mul * share, swing: shot.swing,
-    });
-    it.hits.push(target.id);
-    if (shot.grown) { it.grown = shot.grown; it.add = shot.add; }
+    if (modeOf(shot) === 'beam') shard(s, shot, to, target.x, target.z, share);
+    else leap(s, shot, target.x, target.z, to, share, false);
   },
   // Бомба подпрыгивает к тому, кого не достал взрыв.
-  shotEnd(s, me, p, shot) {
-    if (!(shot.total > 0) || shot.t < shot.total || !own(shot.blow, shot.blow.secondary) || s.rnd('combat') >= chance(p)) return;
-    const to = neighbour(s, me.team, shot.x, shot.z, shot.blow, [], areaOf(shot));
-    if (!to) return;
-    s.after(flight / 2, 'charm.rebound', { owner: me.id, x: to.x, z: to.z, data: { base: shot.blow.base, area: areaOf(shot), mul: shot.mul * share, swing: shot.swing, grown: shot.grown, add: shot.add } });
-    s.emit('cue', { id: 'charm.rebound', actor: me.id, x: to.x, z: to.z, value: flight / 2 });
-  },
-  // Луч: снаряда нет.
-  dealt(s, me, p, hit, target) {
-    if (!own(hit.blow, hit.secondary === true) || shotOf(s, hit.via) || s.rnd('combat') >= chance(p)) return;
-    const to = neighbour(s, me.team, target.x, target.z, hit.blow, [target.id]);
-    if (to) s.combat.hit(to, hit.blow, beamFrom(me, target, hit, share));
+  shotEnd(s, _me, p, shot) {
+    if (!lobbed(shot) || !own(shot) || s.rnd('combat') >= chance(p)) return;
+    const to = neighbour(s, shot, shot.x, shot.z, 0, shot.data.area);
+    if (to) leap(s, shot, shot.x, shot.z, to, share, true);
   },
 });
 
-/** Вторая жизнь бомбы. */
-export function rebound(s: Sim, t: Timer): void {
-  const { base, area, mul, swing, grown, add } = t.data;
-  const b = blow({ tag: 'charm.ricochet', kind: 'ranged', scale: 'ranged', base, secondary: true, area: true });
-  s.combat.strike(shape({ r: area }), t.x, t.z, 0, b, { source: t.owner, team: 'hero', x: t.x, z: t.z, swing, mul, ...(grown ? { grown, add } : {}) });
-}
-
-/** Ещё одна цель. Стрела и болт летят дальше, у луча, бомбы и диска осколок достаёт соседа. */
+/** Ещё одна цель. Стрела, болт и луч идут дальше, от бомбы и диска осколок достаёт соседа. */
 export const extra = (share: (p: Perk) => number, targets: number): PerkBehaviour => ({
-  shotFire(s, _me, _p, shot) {
-    if (shot.total > 0 || !own(shot.blow, shot.blow.secondary)) return;
-    const mode = data.ranged[s.hero.weapon('ranged')?.family ?? '']?.mode;
-    if (mode === 'disc') { shot.data.shard = 1; return; }
+  shotFire(_s, _me, _p, shot) {
+    if (lobbed(shot) || !own(shot)) return;
+    if (modeOf(shot) === 'disc') { shot.data.shard = 1; return; }
+    /** Сколько целей ещё получат полный урон. */
     shot.data.whole = shot.pierce + 1;
     shot.pierce += targets;
   },
-  shotHit(s, me, p, shot, target) {
+  shotHit(s, _me, p, shot, target) {
     if (shot.data.shard) {
       shot.data.shard = 0;
-      const to = neighbour(s, me.team, target.x, target.z, shot.blow, [target.id, ...shot.hits]);
-      if (to) s.combat.hit(to, shot.blow, from(shot, target.x, target.z, share(p)));
+      shard(s, shot, neighbour(s, shot, target.x, target.z, target.id), target.x, target.z, share(p));
     } else if (shot.data.whole > 0 && --shot.data.whole === 0) shot.mul *= share(p);
   },
-  shotEnd(s, me, p, shot) {
-    if (!(shot.total > 0) || shot.t < shot.total || !own(shot.blow, shot.blow.secondary)) return;
-    const to = neighbour(s, me.team, shot.x, shot.z, shot.blow, [], areaOf(shot));
-    if (to) s.combat.hit(to, shot.blow, from(shot, shot.x, shot.z, share(p)));
-  },
-  dealt(s, me, p, hit, target) {
-    if (!own(hit.blow, hit.secondary === true) || shotOf(s, hit.via)) return;
-    const to = neighbour(s, me.team, target.x, target.z, hit.blow, [target.id]);
-    if (to) s.combat.hit(to, hit.blow, beamFrom(me, target, hit, share(p)));
+  shotEnd(s, _me, p, shot) {
+    if (lobbed(shot) && own(shot)) shard(s, shot, neighbour(s, shot, shot.x, shot.z, 0, shot.data.area), shot.x, shot.z, share(p));
   },
 });

@@ -32,7 +32,8 @@ export const COMBAT = {
 export const FOES = {
   rest: [0.8, 1.6], seats: { melee: 3, ranged: 2 }, circle: [3, 5], reroute: 6, scatter: 12, leash: 25, kinds: 4, alive: 40, summoned: 6, summonedCharge: 0.5,
   elite: { scale: 1.25, health: { small: 300, normal: 450, heavy: 560 }, damage: 1.3, stun: 0.5, escort: 3 },
-  boss: { phaseSafe: 1.5, rest: [1.5, 2.5], reviveHeal: 0.15 },
+  /** darkRest: множитель передышки на Тьме. */
+  boss: { phaseSafe: 1.5, rest: [1.5, 2.5], darkRest: 0.75, reviveHeal: 0.15 },
 };
 
 /** GAME, «Сложности». traits: свойств у элитного, big: у стража и босса. */

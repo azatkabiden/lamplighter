@@ -157,3 +157,136 @@ test('кнопки мыши, меню, прокрутка, Cmd, потеря ф�
   assert.deepEqual(problems, []);
   await page.close();
 });
+
+const bind = (page: Page, keys: object): Promise<void> => page.evaluate((k) => { const i = window.__probe.input; i.controls = { ...i.controls, keys: { ...i.controls.keys, ...k } }; }, keys);
+const enable = (page: Page, on: boolean): Promise<void> => page.evaluate((v) => { window.__probe.input.enabled = v; }, on);
+const menus = (page: Page): Promise<string[]> => page.evaluate(() => window.__probe.menus.splice(0));
+
+test('экраны на кнопках мыши; клик по открытому экрану его не закрывает', async () => {
+  const { page } = await open(640, 360, 1);
+  await bind(page, { bag: 'Mouse1', map: 'Mouse0', melee: 'KeyF' });
+  await page.mouse.click(300, 100, { button: 'middle' });
+  await page.mouse.click(300, 100);
+  assert.deepEqual(await menus(page), ['bag', 'map']);
+  await enable(page, false);
+  await page.mouse.click(300, 100);
+  assert.deepEqual(await menus(page), []);
+  await page.mouse.click(300, 100, { button: 'middle' });
+  assert.deepEqual(await menus(page), ['bag']);
+  await page.close();
+});
+
+test('кнопка мыши «Назад» не уводит со страницы и при открытом экране', async () => {
+  const { page } = await open(640, 360, 1), cdp = await page.context().newCDPSession(page);
+  await page.evaluate(() => { history.pushState(null, '', '#game'); const seen: boolean[] = []; addEventListener('mouseup', (e) => seen.push(e.defaultPrevented)); Object.assign(window, { seen }); });
+  for (const on of [true, false]) {
+    await enable(page, on);
+    for (const type of ['mousePressed', 'mouseReleased'] as const) await cdp.send('Input.dispatchMouseEvent', { type, x: 300, y: 100, button: 'back', buttons: type === 'mousePressed' ? 8 : 0, clickCount: 1 });
+  }
+  await page.waitForTimeout(100);
+  assert.deepEqual(await page.evaluate('seen'), [true, true]);
+  assert.match(page.url(), /#game$/);
+  await page.close();
+});
+
+test('после назначения кнопки мыши Enter, Пробел и клики нажимают кнопки экрана', async () => {
+  const { page } = await open(640, 360, 1);
+  await enable(page, false);
+  await page.evaluate(() => { const b = document.createElement('button'), w = Object.assign(window, { clicks: 0 }); b.textContent = 'Проба'; b.style.cssText = 'position:fixed;left:10px;top:10px;width:100px;height:40px'; b.onclick = () => w.clicks++; document.body.append(b); b.focus(); });
+  const clicks = (): Promise<unknown> => page.evaluate('clicks');
+  for (const button of ['middle', 'right'] as const) {
+    const got = page.evaluate(() => window.__probe.input.capture());
+    await page.mouse.click(50, 30, { button });
+    assert.equal(await got, button === 'middle' ? 'Mouse1' : 'Mouse2');
+    await page.evaluate(() => { document.querySelector('button')!.focus(); (window as unknown as { clicks: number }).clicks = 0; });
+    // Программный клик: так жмут кнопку помощники доступности, detail у него 0.
+    await page.evaluate(() => document.querySelector('button')!.click());
+    assert.equal(await clicks(), 1);
+    await page.keyboard.press('Enter'); await page.keyboard.press('Space');
+    assert.equal(await clicks(), 3);
+  }
+  const got = page.evaluate(() => window.__probe.input.capture());
+  await page.mouse.click(50, 30);
+  assert.deepEqual([await got, await clicks()], ['Mouse0', 3]);
+  await page.mouse.click(50, 30);
+  assert.equal(await clicks(), 4);
+  await page.close();
+});
+
+test('потерянное отпускание одной кнопки видно, пока держат другую', async () => {
+  const { page } = await open(640, 360, 1);
+  await page.mouse.move(300, 100);
+  await page.mouse.down(); await page.mouse.down({ button: 'right' }); await settle(page);
+  assert.deepEqual(await held(page), ['melee', 'ranged']);
+  await page.evaluate(() => void window.dispatchEvent(new PointerEvent('pointermove', { clientX: 301, clientY: 100, buttons: 2 }))); await settle(page);
+  assert.deepEqual(await held(page), ['ranged']);
+  await page.evaluate(() => void window.dispatchEvent(new PointerEvent('pointermove', { clientX: 302, clientY: 100, buttons: 0 }))); await settle(page);
+  assert.deepEqual(await held(page), []);
+  // Бот в WebKit: buttons пустое, кнопку держат до mouseup.
+  const bot = (type: string): Promise<void> => page.evaluate((t) => void window.dispatchEvent(t === 'pointermove' ? new PointerEvent(t, { buttons: 0 }) : new MouseEvent(t, { button: 0, buttons: 0 })), type);
+  await bot('mousedown'); await bot('pointermove'); await settle(page);
+  assert.deepEqual(await held(page), ['melee']);
+  await bot('mouseup'); await settle(page);
+  assert.deepEqual(await held(page), []);
+  await page.close();
+});
+
+test('Tab: в бою фокус на месте, в открытом экране ходит по кнопкам, даже если открывает инвентарь', async () => {
+  const { page } = await open(640, 360, 1);
+  await page.evaluate(() => { for (const id of ['one', 'two']) { const b = document.createElement('button'); b.id = id; document.body.append(b); } });
+  const focus = (): Promise<string> => page.evaluate(() => document.activeElement!.id);
+  await bind(page, { bag: 'KeyI' });
+  await page.keyboard.press('Tab');
+  assert.equal(await focus(), '');
+  await bind(page, { bag: 'Tab' });
+  await page.keyboard.press('Tab');
+  assert.deepEqual([await focus(), await menus(page)], ['', ['bag']]);
+  await enable(page, false);
+  await page.keyboard.press('Tab');
+  assert.equal(await focus(), 'one');
+  await page.keyboard.press('Tab');
+  assert.equal(await focus(), 'two');
+  await page.keyboard.press('Shift+Tab');
+  assert.deepEqual([await focus(), await menus(page)], ['one', []]);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await menus(page), ['pause']);
+  await page.close();
+});
+
+test('экран поверх: нажатое на паузе не срабатывает после неё', async () => {
+  const { page } = await open(640, 360, 1);
+  const pressed = await page.evaluate(() => {
+    const { input, loop } = window.__probe, key = (code: string): void => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code })); };
+    loop.paused = true;
+    key('KeyQ');
+    input.enabled = false;
+    key('Space'); key('KeyR');
+    input.enabled = true;
+    return input.read().pressed;
+  });
+  assert.deepEqual(pressed, []);
+  await page.close();
+});
+
+test('Ctrl и Alt с буквой карту не открывают, сами по себе назначаются', async () => {
+  const { page } = await open(640, 360, 1);
+  await page.keyboard.press('Control+KeyM'); await page.keyboard.press('Alt+KeyM');
+  assert.deepEqual(await menus(page), []);
+  await page.keyboard.press('KeyM');
+  await bind(page, { map: 'ControlLeft' });
+  await page.keyboard.press('ControlLeft');
+  assert.deepEqual(await menus(page), ['map', 'map']);
+  await page.close();
+});
+
+test('жесты WebKit гасятся и при открытом экране, неотменяемое колесо не трогаем', async () => {
+  const { page } = await open(640, 360, 1);
+  for (const on of [true, false]) {
+    await enable(page, on);
+    const passed = await page.evaluate(() => ['gesturestart', 'gesturechange', 'gestureend', 'webkitmouseforcewillbegin'].filter((t) => window.dispatchEvent(new Event(t, { cancelable: true }))));
+    assert.deepEqual(passed, []);
+    const touched = await page.evaluate(() => { let n = 0; const e = new WheelEvent('wheel', { cancelable: false, ctrlKey: true }); e.preventDefault = () => { n++; }; window.dispatchEvent(e); return n; });
+    assert.equal(touched, 0);
+  }
+  await page.close();
+});

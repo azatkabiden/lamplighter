@@ -15,8 +15,6 @@ type Why = EventMap['shotEnd']['why'];
  * share: доля урона после отскока, такой отскок вторичный; clean: сколько первых отскоков идут без потери.
  */
 const RADIUS = data.ranged.disc.numbers.radius;
-/** Самый быстрый рывок за шаг, м: насколько цель могла уйти от пути снаряда. */
-const REACH = 1;
 const EPS = 1e-6;
 
 // ───────────── Встречи на отрезке
@@ -37,39 +35,41 @@ export function meet(x: number, z: number, dx: number, dz: number, R: number, bo
 
 interface Contact { t: number; a: Actor | null; p: Prop | null }
 // Черновики одного вызова, между шагами в них ничего нет.
-const contacts: Contact[] = [], around: Actor[] = [], solid: Prop[] = [], within: Actor[] = [];
-let count = 0;
+const contacts: Contact[] = [], around: Actor[] = [], alive: Actor[] = [], solid: Prop[] = [], within: Actor[] = [];
 
+/** Раньше встреченный идёт раньше. Их почти всегда не больше двух. */
 function note(t: number, a: Actor | null, p: Prop | null): void {
-  const c = (contacts[count] ??= { t: 0, a: null, p: null });
-  c.t = t; c.a = a; c.p = p;
-  // Раньше встреченный идёт раньше, их почти всегда не больше двух.
-  let i = count++;
+  let i = contacts.length;
   for (; i > 0 && contacts[i - 1].t > t; i--) contacts[i] = contacts[i - 1];
-  contacts[i] = c;
+  contacts[i] = { t, a, p };
 }
 
-/** Предметы, которых касаются снаряды. Один раз на шаг. */
+/** Все, кого может задеть снаряд. Один раз на шаг: перебрать полсотни подряд быстрее, чем искать каждому снаряду по сетке. */
 function gather(s: Sim): void {
-  solid.length = 0;
+  alive.length = solid.length = 0;
+  for (const a of s.w.actors) if (!a.dead && a.team !== 'none') alive.push(a);
   for (const p of s.w.props) if (!p.dead && (p.solid || s.reg.props[p.def]?.hit)) solid.push(p);
 }
 
-/** Кого снаряд встретит на пути (dx, dz), не дальше доли limit. Цели тоже двигались этот шаг, доля их пути part. */
+/** Доля шага до встречи с телом, −1: мимо. Тело тоже двигалось этот шаг, доля его пути part. */
+function reach(shot: Shot, dx: number, dz: number, o: Actor | Prop, part: number): number {
+  const ax = (o.x - o.px) * part, az = (o.z - o.pz) * part, R = o.r + shot.r, x = shot.x - o.x + ax, z = shot.z - o.z + az, mx = dx - ax, mz = dz - az;
+  // Почти все далеко: отсечь прямоугольником.
+  if ((mx > 0 ? x > R || x + mx < -R : x < -R || x + mx > R) || (mz > 0 ? z > R || z + mz < -R : z < -R || z + mz > R)) return -1;
+  return meet(x, z, mx, mz, R, o.r);
+}
+
+/** Кого снаряд встретит на пути (dx, dz), не дальше доли limit. */
 function scan(s: Sim, shot: Shot, dx: number, dz: number, limit: number, part: number): void {
-  count = 0;
-  const { x, z, r } = shot, mx = x + dx / 2, mz = z + dz / 2;
-  for (const a of s.near(mx, mz, hypot(dx, dz) / 2 + r + REACH, around)) {
-    if (!s.combat.canHit(shot.team, a, shot.blow) || shot.hits.includes(a.id)) continue;
-    const ax = (a.x - a.px) * part, az = (a.z - a.pz) * part;
-    const t = meet(x - (a.x - ax), z - (a.z - az), dx - ax, dz - az, a.r + r, a.r);
-    if (t >= 0 && t <= limit) note(t, a, null);
+  contacts.length = 0;
+  for (const a of alive) {
+    if (a.team === shot.team) continue;
+    const t = reach(shot, dx, dz, a, part);
+    if (t >= 0 && t <= limit && !shot.hits.includes(a.id) && s.combat.canHit(shot.team, a, shot.blow)) note(t, a, null);
   }
   for (const p of solid) {
-    if (p.dead || shot.hits.includes(p.id)) continue;
-    const ax = (p.x - p.px) * part, az = (p.z - p.pz) * part;
-    const t = meet(x - (p.x - ax), z - (p.z - az), dx - ax, dz - az, p.r + r, p.r);
-    if (t >= 0 && t <= limit) note(t, null, p);
+    const t = reach(shot, dx, dz, p, part);
+    if (t >= 0 && t <= limit && !p.dead && !shot.hits.includes(p.id)) note(t, null, p);
   }
 }
 
@@ -101,8 +101,8 @@ function hitActor(s: Sim, shot: Shot, a: Actor): void {
   if (owner) s.fire(owner, 'shotHit', shot, a);
   if (shot.dead || shot.returning || shot.team !== team) return;
   if (shot.pierce > 0) { shot.pierce--; return; }
-  // Вернётся сам, поэтому без соседа летит дальше.
-  if (shot.bounce > 0 && (toNeighbour(s, shot) || shot.data.back)) return;
+  // Тот, кто вернётся, летит сквозь цель до конца и ранит её ещё раз на обратном пути.
+  if ((shot.bounce > 0 && toNeighbour(s, shot)) || shot.data.back) return;
   end(s, shot, 'hit');
 }
 
@@ -156,6 +156,9 @@ function hitWall(s: Sim, shot: Shot, nx: number, nz: number): void {
   if (shot.data.back || shot.bounce <= 0 || k >= 0) { end(s, shot, 'wall'); return; }
   shot.vx -= k * nx;
   shot.vz -= k * nz;
+  // На волос от стены: у края карты толщины нет, и точка ровно на нём снова считалась бы ударом.
+  shot.x += nx * 1e-3;
+  shot.z += nz * 1e-3;
   weaken(shot);
 }
 
@@ -220,8 +223,8 @@ function advance(s: Sim, shot: Shot, dt: number): void {
   const wall = shot.ghost || !len ? 1 : s.nav.ray(x, z, x + dx, z + dz, false);
   let nx = 0, nz = 0;
   if (wall < 1) { const n = s.nav.normal(); nx = n.x; nz = n.z; }
-  if (len) scan(s, shot, dx, dz, wall, part); else count = 0;
-  for (let i = 0; i < count; i++) {
+  if (len) scan(s, shot, dx, dz, wall, part); else contacts.length = 0;
+  for (let i = 0; i < contacts.length; i++) {
     const { t, a, p } = contacts[i];
     shot.x = x + dx * t;
     shot.z = z + dz * t;
@@ -269,7 +272,7 @@ export function beam(s: Sim, shot: Shot): Actor | null {
   scan(s, shot, dx, dz, wall, 0);
   let first: Actor | null = null;
   const at = (t: number): void => { shot.x = x + dx * t; shot.z = z + dz * t; shot.dist = maxDist * t; };
-  for (let i = 0; i < count && !shot.dead && shot.team === 'hero'; i++) {
+  for (let i = 0; i < contacts.length && !shot.dead && shot.team === 'hero'; i++) {
     const { t, a, p } = contacts[i];
     at(t);
     if (!a) hitProp(s, shot, p!);

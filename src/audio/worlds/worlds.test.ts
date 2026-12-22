@@ -77,3 +77,36 @@ test('У каждого жителя свой голос и короткая ф�
   }
   assert.equal(instruments.size,6)
 })
+
+test('Бур слушает перед серией, кирка отвечает между нотами',()=>{
+  const song=bars({...base,theme:'drill',bossPhase:3})
+  for(const [i,bar] of song.entries()) {
+    assert.equal(bar.filter(n=>n.voice==='cello').length,1)
+    if(i%4===3) {
+      assert.ok(bar.every(n=>n.time+n.length<barLength('drill')*.45))
+    } else {
+      const hits=bar.filter(n=>n.voice==='steel')
+      assert.ok(hits.length>=(i%4===0?4:2))
+      assert.ok(hits.every(hit=>bar.every(n=>!n.melody||Math.abs(n.time-hit.time)>.06)))
+    }
+  }
+})
+
+test('У Гасильщика три ноты города, низкий ответ и четыре воспоминания',()=>{
+  const song=bars({...base,theme:'snuffer'})
+  assert.deepEqual(song[0].filter(n=>n.melody).map(n=>n.pitch),[69,64,60])
+  assert.ok(song[1].some(n=>n.voice==='guitar'&&n.pitch<57&&n.time>1))
+  for(const [i,voice] of ['cello','reed','crystal','flute'].entries())
+    assert.ok(song[40+i*2].filter(n=>n.voice===voice).length>=4)
+})
+
+test('Титры открывают четыре такта клавиш, на пятом вступает лагерь',()=>{
+  const song=bars({...base,theme:'credits'})
+  assert.ok(song.slice(0,4).flat().every(n=>n.voice==='keys'))
+  assert.ok(song[4].some(n=>n.voice==='guitar'))
+})
+
+test('В Бездне после 22-го этажа остаются одиночные щипки',()=>{
+  const count=(floor:number)=>bars({...base,theme:'abyss',warm:true,floor}).flat().filter(n=>n.voice==='guitar').length
+  assert.ok(count(21)>count(22)&&count(22)>count(40)&&count(40)>count(52))
+})

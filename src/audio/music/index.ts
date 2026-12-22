@@ -23,7 +23,7 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     const now=ctx.currentTime
     duckUntil=Math.max(duckUntil,now+seconds)
     low.gain.cancelScheduledValues(now)
-    low.gain.setTargetAtTime(.75,now,.012)
+    low.gain.setTargetAtTime(wanted.theme==='drill'?.55:.75,now,.012)
     low.gain.setTargetAtTime(1,duckUntil,.075)
   }
   master.connect(buses.music)

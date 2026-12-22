@@ -1,17 +1,16 @@
 import type { Sim } from '../../core/api.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../core/math.ts';
-import { range } from '../../core/rng.ts';
 import type { Actor } from '../../core/types.ts';
 import { attack, giveTurns, going, leaveQueue, progress, queue, stepEchoes } from './attack.ts';
 import { LOST, detour, gather, goTo, scatter, vanish } from './lost.ts';
-import { clever, farOf, kitOf, mindOf } from './mind.ts';
+import { clever, farOf, kitOf, mindOf, ringOf, short } from './mind.ts';
 import type { Kit, Mind } from './mind.ts';
 import { inView, intoView } from './view.ts';
 
 /** Замечает бодрствующий и спящий, крик слышат свои, дальше leash от героя идёт домой, ближе engage просит очередь. */
 export const SENSE = { awake: 11, asleep: 5, call: 20, leash: 25, engage: 6, notice: 0.4, forget: 4 };
-/** Кто ждёт, кружит на этом расстоянии. */
-export const RING = { from: 3.4, to: 4.6 };
+/** Дальше этого ждущий подходит, ближе кружит. */
+const RING = 5.6;
 const TURN_RATE = { small: 10, normal: 7, heavy: 4 };
 const SIGHT_EVERY = 6;
 
@@ -37,20 +36,20 @@ export function alarm(s: Sim, me: Actor): void {
     // Без группы слышат только ближние.
     if (hypot(a.x - me.x, a.z - me.z) > (me.ai.group ? SENSE.call : 5)) continue;
     const m = mindOf(s, a);
-    if (!m.alertAt) m.alertAt = s.w.time + 0.1 + 0.4 * s.rnd('ai');
+    if (!m.alertAt) m.alertAt = short(s.w.time + 0.1 + 0.4 * s.rnd('ai'));
   }
 }
 
-function rest(s: Sim, me: Actor, m: Mind, target: Actor | null): void {
+function rest(s: Sim, me: Actor, m: Mind | undefined, target: Actor | null): void {
   const asleep = me.ai.state === 'sleep', now = s.w.time;
-  if (m.alertAt && m.alertAt <= now) return alarm(s, me);
+  if (m?.alertAt && m.alertAt <= now) return alarm(s, me);
   if (target && (s.w.tick + me.id) % SIGHT_EVERY === 0) {
     const r = me.data.notice ?? (asleep ? SENSE.asleep : SENSE.awake);
     if (hypot(target.x - me.x, target.z - me.z) < r && s.nav.sees(me, target)) return alarm(s, me);
   }
   if (asleep) { me.move.mode = 'stay'; return; }
-  if (now < m.wanderAt) return;
-  m.wanderAt = now + range(s.w.rng.ai, 2, 5);
+  // Раз в 2–5 с, у каждого свой срок.
+  if ((s.w.tick + me.id * 37) % (120 + (me.id % 10) * 20) !== 0) return;
   const a = s.rnd('ai') * TAU, d = s.rnd('ai') * 3, x = me.ai.homeX + cos(a) * d, z = me.ai.homeZ + sin(a) * d;
   if (s.nav.free(x, z, me.r)) to(me, x, z, 0.2, 0.4);
   else me.move.mode = 'stay';
@@ -85,13 +84,13 @@ function circle(s: Sim, me: Actor, m: Mind, target: Actor, r: number, speed: num
     const x = me.x - uz * m.side * 0.9, z = me.z + ux * m.side * 0.9;
     let blocked = me.move.stuck > 0.2 || !s.nav.free(x, z, me.r);
     if (!blocked) for (const a of s.near(x, z, me.r)) if (a !== me && a.id !== target.id && a.layer === 'ground') { blocked = true; break; }
-    if (blocked) { m.side = -m.side; m.flipAt = now + 0.8; }
+    if (blocked) { m.side = -m.side; m.flipAt = short(now + 0.8); }
     // Уступить дорогу тому, кто идёт бить: отойти от его прямой к цели.
     for (const o of going) {
       const ox = o.x - me.x, oz = o.z - me.z;
       if (ox * ox + oz * oz > 4 || ox * ux + oz * uz < 0) continue;
       m.side = ox * -uz + oz * ux > 0 ? -1 : 1;
-      m.flipAt = now + 0.4;
+      m.flipAt = short(now + 0.4);
       break;
     }
   }
@@ -100,9 +99,10 @@ function circle(s: Sim, me: Actor, m: Mind, target: Actor, r: number, speed: num
 }
 
 function approach(s: Sim, me: Actor, m: Mind, target: Actor, stop: number): void {
-  if (m.wayUntil > s.w.time) {
-    if (hypot(m.wayX - me.x, m.wayZ - me.z) > 0.4) return to(me, m.wayX, m.wayZ, 0.2);
-    m.wayUntil = 0;
+  const way = m.way;
+  if (way && way.until > s.w.time) {
+    if (hypot(way.x - me.x, way.z - me.z) > 0.4) return to(me, way.x, way.z, 0.2);
+    way.until = 0;
   }
   const dx = me.x - target.x, dz = me.z - target.z, d = hypot(dx, dz);
   if (m.sees && clever(s) && d > stop + 1 && d < 9 && me.move.stuck < 0.4) {
@@ -115,11 +115,18 @@ function approach(s: Sim, me: Actor, m: Mind, target: Actor, stop: number): void
   to(me, target.x, target.z, stop);
 }
 
+/** Войти в кадр. По прямой направлением, а не к точке: иначе встал бы в хвост за теми, кто уже стоит на краю. */
+function enter(s: Sim, me: Actor): void {
+  const p = intoView(s, me);
+  if (me.move.stuck < 0.4 && s.nav.ray(me.x, me.z, p.x, p.z, true) === 1) dir(me, p.x - me.x, p.z - me.z, 1);
+  else to(me, p.x, p.z, 0.2);
+}
+
 /** Стрелок держит от near до far. */
 function keepRange(s: Sim, me: Actor, m: Mind, target: Actor, near: number, far: number, d: number): void {
   if (!m.sees) return approach(s, me, m, target, 1);
   if (d > far - 0.3) return approach(s, me, m, target, far - 1);
-  if (!inView(s, me.x, me.z)) { const p = intoView(s, me); return to(me, p.x, p.z, 0.2); }
+  if (!inView(s, me.x, me.z)) { return enter(s, me); }
   const k = 1.2 / (d || 1), x = me.x + (me.x - target.x) * k, z = me.z + (me.z - target.z) * k;
   if (d < near && s.nav.free(x, z, me.r) && inView(s, x, z)) return dir(me, me.x - target.x, me.z - target.z, clever(s) ? 1 : 0.7);
   circle(s, me, m, target, Math.max(d, Math.min(near, far)), d < near ? 0.7 : 0.35);
@@ -128,13 +135,14 @@ function keepRange(s: Sim, me: Actor, m: Mind, target: Actor, near: number, far:
 function fight(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, far: number, d: number, reached: boolean): void {
   const ready = me.restUntil <= s.w.time, first = kit.attacks[0], visible = inView(s, me.x, me.z);
   if (first && ready && reached && visible) queue(s, m, first.seat);
-  else leaveQueue(m);
+  // Уже получил право: доведёт дело, даже если героя отбросило.
+  else if (m.turn <= s.w.time || !ready) leaveQueue(m);
   const mine = m.turn > s.w.time;
   if (far) return keepRange(s, me, m, target, Math.min(me.data.near ?? kit.near, far - 1), far, d);
   if (mine && first) return approach(s, me, m, target, (first.reach + target.r) * 0.75);
-  if (!m.sees || d > RING.to + 1 || m.wayUntil > s.w.time) return approach(s, me, m, target, m.sees ? m.ring : 0.5);
-  if (reached && !visible) { const p = intoView(s, me); return to(me, p.x, p.z, 0.2); }
-  circle(s, me, m, target, m.ring, 0.55);
+  if (!m.sees || d > RING || (m.way && m.way.until > s.w.time)) return approach(s, me, m, target, m.sees ? ringOf(me) : 0.5);
+  if (reached && !visible) { return enter(s, me); }
+  circle(s, me, m, target, ringOf(me), 0.55);
 }
 
 /** Начать удар, до которого достаёт: право есть, цель видна и перед лицом. */
@@ -150,26 +158,25 @@ function lost(s: Sim, me: Actor, m: Mind, target: Actor, d: number, reached: boo
   const now = s.w.time;
   const tired = !reached && now - m.struckAt > LOST.tired;
   if (!tired && ((reached && !m.missed) || (d < m.best - 1 && hypot(me.x - m.fromX, me.z - m.fromZ) > 0.5))) {
-    m.best = d; m.reachAt = now; m.fromX = me.x; m.fromZ = me.z;
+    m.best = short(d); m.reachAt = short(now); m.fromX = short(me.x); m.fromZ = short(me.z);
     return;
   }
   if (me.rank === 'guard') return;
   const gone = now - m.reachAt;
   if (tired || gone >= LOST.scatter) scatter(s, me, m, target);
-  else if (gone >= LOST.detour && m.wayUntil <= now && m.wayNext <= now && (!m.sees || me.move.stuck > 1)) detour(s, me, m, target);
+  else if (gone >= LOST.detour && (!m.way || (m.way.until <= now && m.way.next <= now)) && (!m.sees || me.move.stuck > 1)) detour(s, me, m, target);
 }
 
 function chase(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor | null, dt: number): void {
   const now = s.w.time, hero = s.hero.actor(), mob = s.reg.mobs[me.def];
   if (!target) {
-    m.lostAt ||= now;
+    m.lost ??= { at: short(now), x: short(hero.x), z: short(hero.z) };
     leaveQueue(m);
-    if (now - m.lostAt > SENSE.forget) goTo(s, me, 'home');
-    else to(me, m.lastX, m.lastZ, 0.5);
+    if (now - m.lost.at > SENSE.forget) goTo(s, me, 'home');
+    else to(me, m.lost.x, m.lost.z, 0.5);
     return;
   }
-  if (m.lostAt) { m.lostAt = 0; m.reachAt = now; }
-  m.lastX = target.x; m.lastZ = target.z;
+  if (m.lost) { m.lost = null; m.reachAt = short(now); }
   const d = hypot(target.x - me.x, target.z - me.z);
   if (hypot(hero.x - me.x, hero.z - me.z) > SENSE.leash && d > SENSE.engage) return goTo(s, me, 'home');
   if ((s.w.tick + me.id) % SIGHT_EVERY === 0) {
@@ -182,7 +189,7 @@ function chase(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor | null, dt: n
   mob?.think?.(s, me, dt);
   if (me.action || me.ai.state !== 'chase') return;
   // Повадка сама поставила stay: стоит намеренно, не бьёт и не считается застрявшим.
-  if (me.move.mode === 'stay' && before !== 'stay') { m.reachAt = now; leaveQueue(m); return; }
+  if (me.move.mode === 'stay' && before !== 'stay') { m.reachAt = short(now); leaveQueue(m); return; }
   strike(s, me, m, kit, target, d);
   if (!me.action) lost(s, me, m, target, d, reached);
 }
@@ -208,13 +215,13 @@ export function step(s: Sim, dt: number): void {
     if ((me.drive && me.drive.t < me.drive.time) || me.team !== 'foe') continue;
     const target = s.ai.target(me), state = me.ai.state;
     if (state === 'boss' || me.rank === 'boss') { if (!me.action) face(s, me, target, dt); continue; }
-    const m = mindOf(s, me), kit = kitOf(s, me.def);
-    if (state === 'scatter') { gather(s, me, m); continue; }
+    const kit = kitOf(s, me.def);
+    if (state === 'scatter') { gather(s, me, mindOf(s, me)); continue; }
     if (me.action) { s.reg.mobs[me.def]?.think?.(s, me, dt); continue; }
     // Чучело без повадки замечает, но не ходит.
-    if (state === 'idle' || state === 'sleep') { if (kit.known || target) rest(s, me, m, target); if (!kit.known) me.move.mode = 'stay'; } else if (!kit.known) continue;
-    else if (state === 'notice') { me.move.mode = 'stay'; if (s.w.time - me.ai.since >= SENSE.notice) goTo(s, me, 'chase'); } else if (state === 'home') goHome(s, me, m, target);
-    else chase(s, me, m, kit, target, dt);
+    if (state === 'idle' || state === 'sleep') { if (kit.known || target) rest(s, me, s.w.mod.ai.minds[me.id], target); if (!kit.known) me.move.mode = 'stay'; } else if (!kit.known) continue;
+    else if (state === 'notice') { me.move.mode = 'stay'; if (s.w.time - me.ai.since >= SENSE.notice) goTo(s, me, 'chase'); } else if (state === 'home') goHome(s, me, mindOf(s, me), target);
+    else chase(s, me, mindOf(s, me), kit, target, dt);
     if (!me.action) face(s, me, target, dt);
   }
 }

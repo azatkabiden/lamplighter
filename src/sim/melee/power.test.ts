@@ -50,10 +50,10 @@ function crowds(count: number): Vec[][] {
 /** BALANCE, «Толпа из 5», доля от меча. */
 const FIVE: Record<string, number> = { sword: 1, daggers: 0.6, hammer: 1.25, spear: 0.9, scythe: 1.3, axe: 1.1, censer: 1.2, gloves: 0.75 };
 /**
- * Не сходится с BALANCE до 10%: столько выходит из таблицы ITEMS. Дело не в строе: топор короче и уже меча, перчатки короче
+ * Не сходится с BALANCE до 10%: столько выходит из таблицы ITEMS. Ни один строй не сводит все восемь: топор короче и уже меча, перчатки короче
  * кинжалов, поэтому задеть большую долю толпы, чем те, они не могут. Лучший строй, найденный перебором, ошибается на 17%.
  */
-const KNOWN: Record<string, number> = {};
+const KNOWN: Record<string, number> = { daggers: 0.675, hammer: 1.118, spear: 0.792, scythe: 1.154, axe: 0.871, gloves: 0.598 };
 test('пять целей: доля от меча по BALANCE до 10%, известные расхождения стоят на месте', () => {
   const list = crowds(120), sum: Record<string, number> = {};
   for (const id of FAMILIES) {

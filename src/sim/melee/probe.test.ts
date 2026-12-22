@@ -4,7 +4,7 @@ import type { Input } from '../../core/commands.ts';
 import type { EventType, EventOf, GameEvent } from '../../core/events.ts';
 import { blow, buttons, shape } from '../../core/make.ts';
 import { lerp } from '../../core/math.ts';
-import type { Actor, Button } from '../../core/types.ts';
+import type { Actor, Button, Vec } from '../../core/types.ts';
 import { DT } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
@@ -90,3 +90,17 @@ export function until<K extends EventType>(s: Sim, type: K, i: Partial<Input> = 
   throw new Error(`Не дождались ${type}`);
 }
 export const only = <K extends EventType>(list: GameEvent[], type: K): EventOf<K>[] => list.filter((e) => e.type === type) as unknown as EventOf<K>[];
+
+export const FAMILIES = Object.keys(data.melee);
+/** Урон в секунду за n полных серий в настоящем sim. Тление дожидаемся после. */
+export function perSecond(s: Sim, dolls: Actor[], n: number, aim: Vec = { x: 1, z: 0 }): number {
+  const me = s.hero.actor(), last = data.melee[s.hero.weapon('melee')!.family].hits.length - 1, i = { ...HOLD, aimX: aim.x, aimZ: aim.z };
+  until(s, 'swing', i);
+  const from = s.w.time;
+  for (let k = 0; k < n; k++) until(s, 'touch', i, (e) => e.step === last);
+  let time = 0;
+  for (; me.action; run(s, 1)) time = s.w.time;
+  // Без тления хватает паузы, которая сбросит серию.
+  run(s, s.hero.weapon('melee')!.family === 'censer' ? 190 : 50);
+  return dolls.reduce((sum, a) => sum + lost(a), 0) / (time + 1 / 60 - from);
+}

@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { blow } from '../core/make.ts';
+import type { PerkBehaviour } from '../core/hooks.ts';
+import { emptyInput, fightInput, longFight, quiet } from './examples/fight.ts';
+import { fingerprint, loadSim } from './sim.ts';
+
+test('сохранение посреди боя: дальше отпечаток тот же', () => {
+  let a = longFight(11);
+  const i = emptyInput();
+  for (let n = 0; n < 1500; n++) a.step(fightInput(a, i));
+  // Ловим миг, когда в мире есть всё сразу.
+  const busy = (): boolean => a.w.shots.length > 0 && !!a.hero.actor().action && a.w.actors.some((it) => it.action && it.team === 'foe');
+  for (let n = 0; !busy(); n++) { assert.ok(n < 20000); a.step(fightInput(a, i)); }
+  let b = loadSim(a.save());
+  assert.equal(fingerprint(a), fingerprint(b));
+  for (let n = 0; n < 3000; n++) {
+    a.step(fightInput(a, i));
+    b.step(fightInput(b, i));
+    if (n % 100 === 0) { assert.equal(b.save(), a.save(), `шаг ${n}`); b = loadSim(b.save()); }
+  }
+  assert.ok(a.w.run.kills > 10);
+});
+
+test('загрузка: чужая версия и другая карта — ошибка', () => {
+  const text = quiet().save();
+  assert.throws(() => loadSim(text.replace('"v":1', '"v":99')), /version/);
+  assert.throws(() => loadSim(text.replace(/"map":\d+/, '"map":1')), /map/);
+});
+
+test('NaN не попадает в сохранение молча', () => {
+  const s = quiet();
+  s.hero.actor().vx = NaN;
+  assert.throws(() => s.save(), /vx/);
+});
+
+test('повтор id и незнакомая черта — ошибка сразу', () => {
+  assert.throws(() => quiet({ extra: [{ mobs: { shoroh: {} } }] }), /Повтор mobs.shoroh/);
+  const s = quiet();
+  assert.throws(() => s.addPerk(s.hero.actor(), 'нет'), /нет/);
+});
+
+test('крючки боя зовутся, снятая черта молчит', () => {
+  const calls: string[] = [];
+  const names = ['swingStart', 'swingHold', 'swingTouch', 'swingDone', 'swingEnd', 'comboEnd', 'shotFire', 'shotHit', 'shotEnd', 'ammoSpend', 'ammoGain', 'dodgeStart', 'dodgeThrough', 'dodgePass', 'dodgeEnd', 'potion', 'flash', 'artifact', 'rest', 'timer', 'dealing', 'dealt', 'taking', 'taken', 'kill', 'healing', 'lethal'] as const;
+  const spy = Object.fromEntries(names.map((n) => [n, () => { calls.push(n); }])) as PerkBehaviour;
+  const s = quiet({ extra: [{ perks: { spy } }] });
+  const me = s.hero.actor(), i = emptyInput();
+  s.addPerk(me, 'spy');
+  s.w.profile.artifactSlots[0] = 'bell';
+  const spawn = () => { const f = s.ai.spawn('dummy', 1.5, 0); f.hp = f.maxHp = 60; return f; };
+  spawn();
+  i.held.melee = true;
+  for (let n = 0; n < 120; n++) s.step(i);
+  i.held.melee = false;
+  spawn();
+  s.after(0.1, 'spy', { owner: me.id });
+  i.held.ranged = true;
+  for (let n = 0; n < 60; n++) s.step(i);
+  i.held.ranged = false;
+  me.hp = 50; me.safeUntil = 0; s.w.hero.flash = 100;
+  s.step({ ...i, pressed: ['potion', 'flash', 'art1'] });
+  for (let n = 0; n < 30; n++) s.step(i);
+  spawn();
+  s.step({ ...i, moveX: 1, pressed: ['dodge'] });
+  s.combat.hit(me, blow({ tag: 't', scale: 'raw', base: 1 }), { source: 0, team: 'foe', x: 3, z: 0 });
+  for (let n = 0; n < 60; n++) s.step(i);
+  s.hero.rest(s.w.props[0]);
+  s.combat.hit(me, blow({ tag: 't', scale: 'raw', base: 1e9 }), { source: 0, team: 'foe', x: 3, z: 0 });
+  assert.deepEqual(names.filter((n) => !calls.includes(n)), []);
+  s.dropPerk(me, 'spy');
+  calls.length = 0;
+  s.step(i);
+  assert.equal(calls.length, 0);
+});
+
+test('приманка, прыжок, подземелье, временная стена, ветер', () => {
+  const s = quiet(), me = s.hero.actor(), i = emptyInput();
+  s.map.walls.length = 0;
+  const foe = s.ai.spawn('dummy', 5, 0), bait = s.ai.spawn('dummy', 6, 1, { team: 'hero' });
+  s.ai.lure(bait, 7, 1);
+  assert.equal(s.ai.target(foe), bait);
+  for (let n = 0; n < 61; n++) s.step(i);
+  assert.equal(s.ai.target(foe), me);
+  const ground = blow({ tag: 't', scale: 'raw', base: 0.1 }), from = { source: me.id, team: 'hero' as const, x: 0, z: 0 };
+  foe.layer = 'under';
+  assert.equal(s.combat.hit(foe, { ...ground, hitsAir: true }, from), 0);
+  s.nav.leap(foe, 8, 0, 0.5);
+  assert.equal(s.combat.hit(foe, ground, from), 0);
+  assert.ok(s.combat.hit(foe, { ...ground, hitsAir: true }, from) > 0);
+  for (let n = 0; n < 31; n++) s.step(i);
+  assert.equal(foe.layer, 'ground');
+  assert.ok(Math.abs(foe.x - 8) < 0.01);
+  const v = s.w.navVersion;
+  s.level.wall({ def: 'bush', x: 2, z: -2, x2: 2, z2: 2, until: s.w.time + 1 });
+  assert.ok(s.w.navVersion > v && !s.nav.sees(me, foe) && !s.nav.free(2, 0, 0.4));
+  for (let n = 0; n < 62; n++) s.step(i);
+  assert.ok(s.nav.sees(me, foe));
+  const x = me.x;
+  s.addZone({ def: 'wind', x: 0, z: 0, shape: { r: 50 }, windX: 2, until: s.w.time + 1 });
+  for (let n = 0; n < 60; n++) s.step(i);
+  assert.ok(Math.abs(me.x - x - 2) < 0.1);
+});

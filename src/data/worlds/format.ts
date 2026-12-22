@@ -2,7 +2,7 @@ import { FOREVER } from '../../core/types.ts';
 import type { World5 } from '../../core/types.ts';
 import type { PieceDef, PieceLayout } from '../types.ts';
 
-/** Как куски пишут руками. Правила и пример: README.md. */
+/** Как куски пишут руками. Правила и пример: docs/PIECES.md. */
 export interface Draft {
   id: string; role: PieceDef['role'];
   /** Ширина и глубина, м: 24, 32 или 40 на 24 или 32. */

@@ -12,7 +12,7 @@ const { sling, crossbow, wand } = data.ranged;
 const RMB = { held: held('ranged') }, LMB = { held: held('melee') };
 const perks: Content['perks'] = {
   'try.mirror': { shotMeet(s, me, _p, it) { s.ranged.reflect(it, me); } },
-  'try.fast': { mods(_s, _me, _p, m) { m.shotSpeed += 1; } },
+  'try.fast': { mods(_s, _me, _p, m) { m.shotSpeed += 0.5; } },
 };
 const field = (id: string): Sim => range(id, { extra: [{ perks }] });
 /** Две одинаковые вещи: каждый вызов надевает другую. */
@@ -87,7 +87,7 @@ test('пауза в очереди сжимается вместе с темпо
   };
   const step = crossbow.numbers.gap * 60;
   assert.deepEqual(gaps(false), [0, step, step * 2]);
-  assert.deepEqual(gaps(true), [0, step / 2, step]);
+  assert.deepEqual(gaps(true), [0, step / 1.5, step * 2 / 1.5]);
 });
 
 // ───────────── Полёт
@@ -102,8 +102,8 @@ test('цель, пересёкшая путь снаряда внутри одн
 
 test('последний неполный шаг: цель стоит там, где была в начале шага, а не в конце', () => {
   for (const [z0, z, hit] of [[0, 10, true], [-10, 0, false]] as const) {
-    const s = field('bow'), a = dummy(s, 0.9, z);
-    moved(a, 0.9, z0, 0.9, z);
+    const s = field('bow'), a = dummy(s, 0.6, z);
+    moved(a, 0.6, z0, 0.6, z);
     const it = shot(s, { speed: 600, maxDist: 1 });
     fly(s, 1 / 60);
     assert.equal(it.hits.includes(a.id), hit, `из ${z0} в ${z}`);

@@ -20,10 +20,10 @@ export const color = {
 } as const;
 export type Color = keyof typeof color;
 
-export type Scheme = 'normal' | 'red-green' | 'blue-yellow';
+export type Scheme = 'plain' | 'red-green' | 'blue-yellow';
 /** Схемы для дальтоников трогают только пары, которые спорят друг с другом. */
 export const schemes: Record<Scheme, Partial<Record<Color, string>>> = {
-  normal: {},
+  plain: {},
   'red-green': { good: '#8cc8ff', bad: '#ffb45e', goodInk: '#1c4a86', badInk: '#7d3c00', poison: '#f2e27a' },
   'blue-yellow': { good: '#7fe0c8', bad: '#ff9aa5', goodInk: '#0b5a4b', badInk: '#8c1f34', cold: '#ffffff', rare: '#8fe0e8', legendary: '#ff9f8f' },
 };

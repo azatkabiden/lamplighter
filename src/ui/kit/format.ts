@@ -10,7 +10,7 @@ export function num(v: number, digits = 0): string {
 }
 /** Для тесных мест: 9 999, 12,4 тыс., 1,3 млн. Вниз: чужих угольков не приписываем. */
 export function short(v: number): string {
-  const a = Math.abs(v), cut = (n: number): string => num((Math.floor((a / n) * 10) / 10) * Math.sign(v), a / n < 100 ? 1 : 0);
+  const a = Math.abs(v), cut = (n: number): string => { const step = a / n < 100 ? 10 : 1; return num((Math.floor((a / n) * step) / step) * Math.sign(v), 1); };
   if (a < 10_000) return num(v);
   if (a < 1e6) return `${cut(1e3)}${NBSP}тыс.`;
   return a < 1e9 ? `${cut(1e6)}${NBSP}млн` : `${cut(1e9)}${NBSP}млрд`;

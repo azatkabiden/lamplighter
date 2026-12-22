@@ -1,0 +1,45 @@
+import type { Sim } from '../../core/api.ts';
+import type { Difficulty } from '../../core/types.ts';
+import { data } from '../../data/index.ts';
+import { DIFFICULTY } from '../../data/rules.ts';
+import { picture, svg, icons } from '../kit/index.ts';
+
+const VERBS: Record<string, string> = {
+  chest: 'Открыть', rest: 'Отдохнуть', note: 'Прочитать', stash: 'Забрать', mound: 'Копать', lever: 'Потянуть', deadlamp: 'Зажечь', rescue: 'Помочь', offer: 'Протянуть фонарь', descent: 'Спуститься', beacon: 'Зажечь маяк',
+};
+/** Слово у клавиши действия. Свой предмет уровня называет его строкой data.text['use.<предмет>']. */
+export const verb = (def: string): string => data.text[`use.${def}`] ?? VERBS[def] ?? 'Действие';
+
+export const difficultyName = (d: Difficulty): string => DIFFICULTY[d].name;
+export function placeName(run: Sim['w']['run']): string {
+  if (run.kind === 'camp') return 'Лагерь';
+  if (run.kind === 'abyss') return `Бездна, этаж ${run.level.replace(/\D/g, '')}`;
+  return data.levels[run.level]?.name ?? 'Неизвестное место';
+}
+
+const PEOPLE: Record<string, [name: string, what: string]> = {
+  zahar: ['Захар', 'Кузнец ждёт у костра'], galka: ['Галка', 'Торговка приехала в лагерь'], myata: ['Мята', 'Травница заварила чай'], iskra: ['Искра', 'Огранщица разложила стёкла'], tihon: ['Тихон', 'Проводник греется у огня'], ignat: ['Игнат', 'Смотритель сел у костра'],
+};
+const SERVICES: Record<string, [string, string]> = {
+  'service:upgrade': ['Улучшение вещей', 'У Захара'], 'service:scrap': ['Разбор вещей', 'В сумке и у Захара'], 'service:transfer': ['Переплавка', 'У Захара'], 'service:shop': ['Лавка', 'У Галки'], 'service:potions': ['Новые зелья', 'У Мяты'],
+  'shop:artifacts': ['Артефакты в лавке', 'У Галки'], 'service:recut': ['Перековка чар', 'У Искры'], 'service:trials': ['Испытания дня', 'У Тихона'], 'service:abyss': ['Бездна', 'Спуск у Игната'],
+  'camp:map': ['Карта мира', 'На доске в лагере'], 'camp:dummy': ['Манекен', 'На поляне'], 'slot:2': ['Второе место для артефакта', 'В инвентаре'], 'slot:3': ['Третье место для артефакта', 'В инвентаре'],
+};
+export interface Line { icon: HTMLElement; title: string; text: string }
+const sign = (id: string): HTMLElement => svg(icons[id], 'picture p48');
+
+/** Строка «открылось» по ключу из campaign.news: 'person:zahar', 'lens:heat', 'achievement:dodger'. null: игроку такое не показывают. */
+export function newsLine(key: string): Line | null {
+  const [kind, id] = key.split(':'), known = SERVICES[key];
+  if (known) return { icon: sign(kind === 'slot' ? 'artifact' : kind === 'camp' ? 'world' : 'tool'), title: known[0], text: known[1] };
+  switch (kind) {
+    case 'person': return PEOPLE[id] ? { icon: picture('person', id, 48), title: PEOPLE[id][0], text: PEOPLE[id][1] } : null;
+    case 'lens': return data.lenses[id] ? { icon: picture('lens', id, 48), title: `Линза «${data.lenses[id].name}»`, text: data.lenses[id].about } : null;
+    case 'artifact': return data.artifacts[id] ? { icon: picture('artifact', id, 48), title: data.artifacts[id].name, text: data.artifacts[id].about } : null;
+    case 'world': return id in data.worlds ? { icon: sign('world'), title: data.worlds[id as keyof typeof data.worlds].name, text: 'Новая дорога на карте' } : null;
+    case 'difficulty': return id in DIFFICULTY ? { icon: sign('skull'), title: `Сложность «${difficultyName(id as Difficulty)}»`, text: 'Враги сильнее, находки лучше' } : null;
+    case 'decor': return data.decor[id] ? { icon: sign('star'), title: data.decor[id].name, text: 'Украшение лагеря' } : null;
+    case 'achievement': return data.achievements[id] ? { icon: sign('star'), title: `«${data.achievements[id].name}»`, text: data.achievements[id].about } : null;
+    default: return null;
+  }
+}

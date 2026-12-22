@@ -1,5 +1,5 @@
 import { el } from './dom.ts';
-import { focusables, walk } from './focus.ts';
+import { FOCUSABLE, focusables, walk } from './focus.ts';
 
 /** Имена из src/audio/sfx: сборка играет их сама. */
 export type UiSound = 'ui.focus' | 'ui.accept' | 'ui.back' | 'ui.error';
@@ -100,8 +100,8 @@ export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
   layer.addEventListener('focusin', () => { if (!quiet) sound('ui.focus'); }, { signal: off.signal });
   // Выбор один на мышь и клавиатуру: наведение его переносит.
   layer.addEventListener('pointermove', (e) => {
-    const node = (e.target as Element).closest<HTMLElement>('button,input,[tabindex="0"]');
-    if (node && node !== document.activeElement && !node.matches(':disabled') && !(document.activeElement?.matches('input:not([type=range],[type=checkbox])'))) node.focus({ preventScroll: true });
+    const node = (e.target as Element).closest<HTMLElement>(FOCUSABLE);
+    if (node && node !== document.activeElement && !(document.activeElement?.matches('input:not([type=range],[type=checkbox])'))) node.focus({ preventScroll: true });
   }, { signal: off.signal });
   // Щелчок мимо кнопок не должен оставить экран без выбора.
   layer.addEventListener('mousedown', (e) => { if (!(e.target as Element).closest('button,input,[tabindex="0"]')) e.preventDefault(); }, { signal: off.signal });

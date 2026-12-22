@@ -30,6 +30,9 @@ async function open(width: number, height: number, scale: number): Promise<{ pag
   return { page, problems };
 }
 const held = (page: Page): Promise<string[]> => page.evaluate(() => Object.entries(window.__probe.last.held).filter(([, on]) => on).map(([b]) => b));
+/** Сначала страница точно ждёт клавишу, потом нажимаем: иначе клик может её обогнать. */
+const capture = (page: Page): Promise<void> => page.evaluate(() => { Object.assign(window, { caught: window.__probe.input.capture() }); });
+const caught = (page: Page): Promise<unknown> => page.evaluate('caught');
 /** Ждём шаги боя, а не время: на занятой машине страница может замереть. */
 async function settle(page: Page): Promise<void> {
   const from = await page.evaluate(() => window.__probe.sim.w.tick);
@@ -150,9 +153,9 @@ test('кнопки мыши, меню, прокрутка, Cmd, потеря ф�
   await page.keyboard.up('KeyW');
 
   // Переназначение: негодная клавиша пропущена, кнопка мыши принята, отмена даёт null.
-  const got = page.evaluate(() => window.__probe.input.capture());
+  await capture(page);
   await page.keyboard.press('F2'); await page.mouse.click(300, 100, { button: 'middle' });
-  assert.equal(await got, 'Mouse1');
+  assert.equal(await caught(page), 'Mouse1');
   assert.equal(await page.evaluate(() => { const c = window.__probe.input.capture(); window.__probe.input.cancelCapture(); return c; }), null);
   assert.deepEqual(problems, []);
   await page.close();
@@ -195,9 +198,9 @@ test('после назначения кнопки мыши Enter, Пробел 
   await page.evaluate(() => { const b = document.createElement('button'), w = Object.assign(window, { clicks: 0 }); b.textContent = 'Проба'; b.style.cssText = 'position:fixed;left:10px;top:10px;width:100px;height:40px'; b.onclick = () => w.clicks++; document.body.append(b); b.focus(); });
   const clicks = (): Promise<unknown> => page.evaluate('clicks');
   for (const button of ['middle', 'right'] as const) {
-    const got = page.evaluate(() => window.__probe.input.capture());
+    await capture(page);
     await page.mouse.click(50, 30, { button });
-    assert.equal(await got, button === 'middle' ? 'Mouse1' : 'Mouse2');
+    assert.equal(await caught(page), button === 'middle' ? 'Mouse1' : 'Mouse2');
     await page.evaluate(() => { document.querySelector('button')!.focus(); (window as unknown as { clicks: number }).clicks = 0; });
     // Программный клик: так жмут кнопку помощники доступности, detail у него 0.
     await page.evaluate(() => document.querySelector('button')!.click());
@@ -205,9 +208,9 @@ test('после назначения кнопки мыши Enter, Пробел 
     await page.keyboard.press('Enter'); await page.keyboard.press('Space');
     assert.equal(await clicks(), 3);
   }
-  const got = page.evaluate(() => window.__probe.input.capture());
+  await capture(page);
   await page.mouse.click(50, 30);
-  assert.deepEqual([await got, await clicks()], ['Mouse0', 3]);
+  assert.deepEqual([await caught(page), await clicks()], ['Mouse0', 3]);
   await page.mouse.click(50, 30);
   assert.equal(await clicks(), 4);
   await page.close();

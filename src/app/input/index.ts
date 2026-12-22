@@ -95,7 +95,7 @@ export function makeInput(aim: (x: number, y: number) => { x: number; z: number 
     if (click) state.up(click.code);
     if (e.button > 2) e.preventDefault(); // «Назад» и «Вперёд»
   });
-  listen(window, 'click', (e) => { if (swallow && e.detail > 0) { e.preventDefault(); e.stopImmediatePropagation(); } });
+  listen<MouseEvent>(window, 'click', (e) => { if (swallow && e.detail > 0) { e.preventDefault(); e.stopImmediatePropagation(); } });
   listen(window, 'contextmenu', (e) => e.preventDefault());
   for (const type of ['dragstart', 'selectstart', 'auxclick']) listen(window, type, (e) => { if (enabled) e.preventDefault(); });
   // Щипок тачпадом приходит как Ctrl+колесо и меняет масштаб страницы.

@@ -123,10 +123,10 @@ export function snapAll(r: Raster, x: number, z: number, min: number, reach: num
   return out;
 }
 
-/** Виден ли отрезок целиком: ни одной клетки с преградой. */
-export function visible(r: Raster, a: Vec, b: Vec): boolean {
+/** Виден ли отрезок целиком: везде до преграды не меньше slack. */
+export function visible(r: Raster, a: Vec, b: Vec, slack = 0): boolean {
   const n = Math.max(1, Math.floor(hypot(b.x - a.x, b.z - a.z) / STEP));
-  for (let i = 0; i <= n; i++) if (r.clear[indexOf(r, a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)] < 0) return false;
+  for (let i = 0; i <= n; i++) if (r.clear[indexOf(r, a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)] < slack) return false;
   return true;
 }
 

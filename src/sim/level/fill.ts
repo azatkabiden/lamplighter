@@ -135,7 +135,7 @@ const lamps = memo((n, taken): Vec[] => {
   for (const { left, cells } of legs) {
     const way = cells.filter((k) => left[k] >= 20).map((k) => ({ at: pointOf(r, k), left: left[k] })).sort((a, b) => b.left - a.left);
     const ahead = (p: Vec): number => snapAll(r, p.x, p.z, WIDE, 4, left).reduce((m, k) => Math.max(m < 1e9 ? m : 0, left[k]), 1e9);
-    const covers = (p: Vec, to: number, w: { at: Vec; left: number }): boolean => to < w.left - 12 && hypot(p.x - w.at.x, p.z - w.at.z) < 17 && visible(r, w.at, p);
+    const covers = (p: Vec, to: number, w: { at: Vec; left: number }): boolean => to < w.left - 12 && hypot(p.x - w.at.x, p.z - w.at.z) < 17 && visible(r, w.at, p, 0.36);
     // Сначала по редким клеткам, потом добираются пропущенные.
     for (const step of [Math.floor(1 + way.length / 100), 1]) {
       let blind = way.filter((_, i) => i % step === 0);
@@ -143,9 +143,9 @@ const lamps = memo((n, taken): Vec[] => {
       while (blind.length) {
         const [first] = blind;
         let best: Vec | null = null, score = 0, rest = blind;
-        for (const places of [posts, open]) if (!best) for (const at of places) {
+        for (const [places, apart] of [[posts, 2], [open, 2], [posts, 0.6]] as const) if (!best) for (const at of places) {
           const far = hypot(at.x - first.at.x, at.z - first.at.z);
-          if (far > BUILD.lampStep || out.some((o) => hypot(o.x - at.x, o.z - at.z) < 2)) continue;
+          if (far > BUILD.lampStep || out.some((o) => hypot(o.x - at.x, o.z - at.z) < apart)) continue;
           const to = ahead(at);
           if (!covers(at, to, first)) continue;
           const dark = blind.filter((w) => !covers(at, to, w)), gain = blind.length - dark.length - to * 0.02 + 50;

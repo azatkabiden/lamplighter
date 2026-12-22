@@ -70,6 +70,7 @@ function sound(g: Game): void {
   assert.ok(dusk <= 15 && night <= 15 && dark <= 15 && (!night || dusk === 15) && (!dark || night === 15));
   assert.deepEqual([...p.lenses].sort(), ['plain', ...p.unlocked.filter((u) => u.startsWith('lens:')).map((u) => u.slice(5))].sort());
   assert.equal(p.potions.length, dusk > 3 ? 4 : 1);
+  assert.deepEqual([...p.decor].sort(), dusk ? ['bench', 'flags'] : []);
   const m = g.s.w.mod.campaign;
   assert.deepEqual([m.light, m.stage], [dusk, Math.floor(dusk / 3)]);
 }
@@ -82,15 +83,19 @@ test('бот команд: от новой игры до конца Тьмы, в
     assert.deepEqual(place(g), ['campaign', id, difficulty]);
     assert.equal(g.s.w.run.power, data.levels[id].power[difficulty]);
     const before = g.s.w.profile.bag.concat(g.s.w.profile.wagon).map((i) => i.uid);
+    steps(g, 1);
+    const usual = g.s.w.mod.loot.plan!.final.length;
     g.seen.length = 0;
     victory(g);
+    // Награда первой победы сразу у героя, обычные находки босса ещё на земле.
+    const items = () => of(g, 'pickup').filter((e) => e.kind === 'item').map((e) => e.item!), prize = data.levels[id].boss ? [difficulty === 'dusk' ? 'rare' : 'legendary'] : [];
+    assert.deepEqual(items().map((i) => i.rarity), prize, `${difficulty} ${id}`);
     const want = TABLE.find(([d, l]) => d === difficulty && l === id)?.[2] ?? [];
     assert.deepEqual(of(g, 'unlock').map((e) => e.id).filter((u) => !u.startsWith('slot')).sort(), [...want].sort(), `${difficulty} ${id}`);
     assert.deepEqual(of(g, 'beacon').map(({ level: l, difficulty: d, first }) => [l, d, first]), [[id, difficulty, true]]);
     send(g, { type: 'goHome' });
-    // Кроме обычной находки с босса.
-    const given = of(g, 'pickup').filter((e) => e.kind === 'item').map((e) => e.item!), prize = difficulty === 'dusk' ? 'rare' : 'legendary';
-    if (data.levels[id].boss) assert.ok(given.length >= 2 && given.some((i) => i.rarity === prize), `${difficulty} ${id}`);
+    const given = items();
+    assert.equal(given.length, usual + prize.length, `${difficulty} ${id}`);
     for (const i of given) assert.ok(g.s.loot.find(i.uid) && !before.includes(i.uid) && g.s.w.run.found.includes(i.uid));
     assert.equal(g.s.w.mod.campaign.summary?.result, 'win');
     send(g, { type: 'goHome' });
@@ -365,6 +370,18 @@ test('повозка: больше 20 вещей — новой вылазки �
   g.s.w.profile.wagon.pop();
   send(g, go);
   assert.equal(g.s.w.run.kind, 'campaign');
+
+  // Отправленное в разбор не считается, хотя отменить его ещё можно.
+  const q = at(1);
+  for (let n = 0; n < 25; n++) q.wagon.push(makeItem(q, 'melee', 'axe', 2));
+  const h = camp(q), uids = h.s.w.profile.wagon.map((i) => i.uid);
+  send(h, { type: 'scrap', uids: uids.slice(0, 4) });
+  send(h, go);
+  assert.equal(h.s.w.run.kind, 'camp');
+  send(h, { type: 'scrapUndo' });
+  send(h, { type: 'scrap', uids: uids.slice(0, 10) });
+  send(h, go);
+  assert.equal(h.s.w.run.kind, 'campaign');
 });
 
 test('лагерь: тёплый, этап по Свету, помнит сложность и Р вылазки, кончить его нельзя', () => {
@@ -484,7 +501,12 @@ test('игру закрыли: на прогулке — победа и ост�
 function broken(s: Sim, o: { modules?: Module[] } = {}): Sim {
   const w = (JSON.parse(s.save()) as { w: Sim['w'] }).w, { run } = w, win = run.kind === 'abyss' || run.done || run.over === 'win', over = win ? 'win' : 'left';
   const next = createSim(homeRun(w.profile, run, 77), w.profile, o);
-  conclude(next, { over, run: { ...run, over, done: win } });
+  const ended = { over, run: { ...run, over, done: win }, drops: w.drops, seconds: w.time } as const;
+  conclude(next, ended);
+  // Второй зов ничего не прибавляет.
+  const once = JSON.stringify([next.w.profile, next.w.mod.campaign.news]);
+  conclude(next, { ...ended, drops: [] });
+  assert.equal(JSON.stringify([next.w.profile, next.w.mod.campaign.news]), once);
   next.step(emptyInput());
   return next;
 }
@@ -512,6 +534,70 @@ test('вылазку не продолжить (новая версия): воз
   assert.deepEqual([first.w.run.kind, first.w.run.level, first.w.mod.campaign.summary], ['campaign', '1-1', null]);
 });
 
+test('вылазку не продолжить: лежавшее на земле у героя, как при обычном конце, и без второй прибавки', () => {
+  for (const lying of [false, true]) {
+    const g = level('1-3', at(2)), { s } = g;
+    steps(g, 1);
+    if (lying) die(g);
+    victory(g);
+    s.loot.drop('note', 5, 5, { ref: '1-3.1' });
+    s.loot.drop('artifact', 5, 5, { ref: 'hook' });
+    const drops = s.w.drops.filter((d) => !d.dead), items = drops.flatMap((d) => d.item?.uid ?? []);
+    const embers = drops.reduce((n, d) => n + (d.kind === 'embers' ? d.amount : 0), 0), had = s.w.profile.embers;
+    assert.ok(items.length > 0 && embers > 100);
+    const text = s.save(), after = broken(s), p = after.w.profile, m = after.w.mod.campaign;
+    for (const uid of items) assert.ok(after.loot.find(uid), uid);
+    assert.equal(p.embers, had + embers);
+    assert.ok(p.notes.includes('1-3.1') && p.artifacts.includes('hook') && m.news.includes('artifact:hook'));
+    assert.deepEqual([m.summary!.embers, m.summary!.seconds], [s.w.run.embers + embers, s.w.time]);
+    assert.deepEqual([...m.summary!.found].sort(), [...s.w.run.found, ...items].sort());
+    // Тот же миг, но игру не закрывали.
+    const same = loadSim(text);
+    same.command({ type: 'goHome' });
+    assert.deepEqual([same.w.profile.embers, same.w.profile.bag.length + same.w.profile.wagon.length], [p.embers, p.bag.length + p.wagon.length]);
+  }
+  // До первого маяка новое место снова 1-1: добыча прежней попытки в его счёт не идёт.
+  const g = start(firstRun(1));
+  g.s.loot.drop('embers', 5, 5, { amount: 40 });
+  const again = broken(g.s);
+  assert.deepEqual([again.w.run.level, again.w.profile.embers, again.w.run.embers, again.w.run.found], ['1-1', 40, 0, []]);
+  // Закрыли на итогах: всё уже роздано.
+  const done = level('1-3', at(2));
+  victory(done);
+  done.s.command({ type: 'goHome' });
+  assert.equal(broken(done.s).w.profile.embers, done.s.w.profile.embers);
+});
+
+test('после победы и лагеря новая вылазка снова открыта: Бездна, брошенная из-за версии, засчитана', () => {
+  const g = level('5-3', at(14));
+  victory(g);
+  send(g, { type: 'goHome' });
+  send(g, { type: 'goHome' });
+  const runs = g.s.w.profile.counters.runs;
+  const abyss = start({ kind: 'abyss', level: 'floor-1', difficulty: 'night', power: 50, seed: 3, conditions: [] }, g.s.w.profile);
+  assert.equal(broken(abyss.s).w.profile.counters.runs, runs + 1);
+});
+
+test('второй goHome на итогах и второй travel молчат; закрыли до отъезда — можно снова', () => {
+  const g = level('1-2', at(1)), { s } = g;
+  for (let n = 0; n < 4; n++) s.command({ type: 'goHome' });
+  assert.equal(of(g, 'travel').length, 1);
+  const again: GameEvent[] = [], b = loadSim(s.save(), { resume: true, listeners: [(e) => again.push(e)] });
+  b.command({ type: 'goHome' });
+  assert.equal(again.filter((e) => e.type === 'travel').length, 1);
+  const home = camp(at(1));
+  for (let n = 0; n < 2; n++) home.s.command({ type: 'travel', level: '1-1', difficulty: 'dusk' });
+  assert.equal(of(home, 'travel').length, 1);
+});
+
+test('продолжение открывает положенное, чего в записи ещё не было', () => {
+  const g = level('1-2', at(1)), w = JSON.parse(g.s.save()) as { w: Sim['w'] };
+  w.w.profile.unlocked = w.w.profile.unlocked.filter((u) => u !== 'service:scrap');
+  w.w.profile.decor = [];
+  assert.equal(loadSim(JSON.stringify(w)).campaign.unlocked('service:scrap'), false);
+  assert.equal(loadSim(JSON.stringify(w), { resume: true }).campaign.unlocked('service:scrap'), true);
+});
+
 test('вылазку не продолжить: Бездна — «забрать», у испытания исчезает выданная вещь; точки T88 и T89 зовутся один раз', () => {
   const calls: string[] = [];
   const o = { modules: modules.map((m) => (m.name === 'abyss' || m.name === 'trials'
@@ -521,6 +607,8 @@ test('вылазку не продолжить: Бездна — «забрат�
   a.s.loot.embers(500, 'drop');
   const s = broken(a.s, o);
   assert.deepEqual([s.w.run.kind, s.w.profile.embers, s.w.profile.counters.runs, s.w.mod.campaign.summary!.result], ['camp', 500, 1, 'win']);
+  // «Забрать» завершает вылазку: новый завоз и счёт до обещанной легендарной.
+  assert.deepEqual([s.w.profile.parts.loot!.shop?.power, s.w.profile.parts.loot!.dry], [68, 1]);
 
   // Закрыли уже на итогах гибели: ни второго счёта, ни победы.
   const b = start(spec, at(15));

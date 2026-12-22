@@ -99,7 +99,7 @@ export function steer(c: Crowd, g: Grid, i: number, ag: Agent, dx: number, dz: n
     // Отклонение от желаемого у каждой попытки постоянно, поэтому считано заранее.
     let cost = extra + (0.3 * Math.sqrt(ox * ox + oz * oz)) / v;
     // Развернуться на ходу дорого: сначала постоять. Иначе в толкотне мечется туда-сюда.
-    if (cx * ag.tx + cz * ag.tz < -0.1 * v * v) cost += BACK;
+    if (cx * ag.tx + cz * ag.tz < 0) cost += BACK;
     if (cost >= best) continue;
     if (k > 0 && (walls || shore)) {
       const qx = x + cx * 0.3, qz = z + cz * 0.3, room = walls ? g.room(qx, qz) - r : 1;

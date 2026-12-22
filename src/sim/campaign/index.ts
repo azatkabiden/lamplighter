@@ -1,5 +1,5 @@
 import type { Module, Sim } from '../../core/api.ts';
-import type { Run } from '../../core/types.ts';
+import type { Drop, Run, RunSpec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { ARTIFACT_GIFTS, LEVEL, STORAGE } from '../../data/rules.ts';
 import { due, homeRun, levelOpen, levelRun, light, open, stage } from './rules.ts';
@@ -22,6 +22,8 @@ interface State {
   walkUntil: number;
   /** Есть, когда вылазка кончилась. */
   summary: Summary | null;
+  /** Уже просили app увезти: второе нажатие не шлёт второй travel. */
+  away: boolean;
 }
 declare module '../../core/types.ts' {
   interface ModuleState { campaign: State }
@@ -36,7 +38,7 @@ declare module '../../core/api.ts' {
   interface TrialsApi { ended?(run: Run, over: 'win' | 'left'): void }
 }
 
-const blank = (s: Sim): State => ({ light: 0, stage: 0, levelFrom: s.w.profile.level, news: [], walkUntil: 0, summary: null });
+const blank = (s: Sim): State => ({ light: 0, stage: 0, levelFrom: s.w.profile.level, news: [], walkUntil: 0, summary: null, away: false });
 const seed = (s: Sim): number => Math.floor(s.rnd('level') * 4294967296);
 
 /** Открыть всё положенное, чего ещё нет. */
@@ -118,18 +120,45 @@ const summary = (run: Run, result: Summary['result'], seconds: number, levelFrom
 /**
  * app/save не смог продолжить вылазку (Ended). app строит новое место и сразу зовёт conclude, до первого шага:
  *   const s = createSim(homeRun(profile, ended.run, seed), profile, o); conclude(s, ended);
- * Обычная вылазка — добровольный возврат, Бездна — «забрать»; опыт, угольки и вещи уже в прогрессе.
- * Итоги лежат в mod.campaign.summary лагеря, время в них 0: его Ended не знает.
+ * Обычная вылазка — добровольный возврат, Бездна — «забрать». Опыт и подобранное уже в прогрессе,
+ * лежавшее на земле отдаётся здесь. Итоги в mod.campaign.summary лагеря.
  */
-export function conclude(s: Sim, ended: { run: Run; over: 'win' | 'left' }): void {
-  const { run, over: how } = ended, { profile, mod } = s.w, closed = profile.parts.campaign?.closed;
+export function conclude(s: Sim, ended: { run: Run; over: 'win' | 'left'; drops: Drop[]; seconds: number }): void {
+  const { over: how } = ended, { profile, mod } = s.w, closed = profile.parts.campaign?.closed, home = s.w.run.kind === 'camp';
+  let { run } = ended;
   // Закрыли на экране итогов: всё засчитано ещё там.
   if (!closed) {
+    run = { ...run, ...collect(s, ended.drops.splice(0), run) };
     if (run.kind === 'abyss') { s.meta.count('runs', 1); s.abyss.ended?.(run, how); }
     if (run.kind === 'trial') s.trials.ended?.(run, how);
-    if (s.w.run.kind === 'camp') profile.parts.campaign = { closed: how };
+    if (home) profile.parts.campaign = { closed: how };
   }
-  if (s.w.run.kind === 'camp') mod.campaign.summary = summary(run, closed || how, 0, profile.level, profile.level);
+  if (home) mod.campaign.summary = summary(run, closed || how, ended.seconds, profile.level, profile.level);
+}
+
+/** Поднять лежавшее. Не через s.loot.drop: прибавка к уголькам в amount уже есть. */
+function collect(s: Sim, drops: Drop[], run: Run): Pick<Run, 'embers' | 'found'> {
+  const { profile, mod } = s.w, found = [...run.found];
+  let { embers } = run;
+  for (const d of drops) {
+    if (d.dead) continue;
+    if (d.kind === 'item' && d.item && !found.includes(d.item.uid)) { s.loot.give(d.item); found.push(d.item.uid); }
+    if (d.kind === 'embers') { s.loot.embers(d.amount, 'drop'); embers += d.amount; }
+    if (d.kind === 'artifact' && !profile.artifacts.includes(d.ref)) { s.artifacts.own(d.ref); mod.campaign.news.push(`artifact:${d.ref}`); }
+    if (d.kind === 'note' && !profile.notes.includes(d.ref)) profile.notes.push(d.ref);
+  }
+  // Это добыча прежней вылазки. Новое место, а до первого маяка это снова 1-1, начинает счёт с нуля.
+  s.w.run.embers = 0;
+  s.w.run.found = [];
+  return { embers, found };
+}
+
+/** Просьба к app, одна на место. */
+function leave(s: Sim, spec: () => RunSpec): void {
+  const m = s.w.mod.campaign;
+  if (m.away) return;
+  m.away = true;
+  s.emit('travel', { spec: spec() });
 }
 
 /**
@@ -153,7 +182,12 @@ export const campaign: Module<'campaign'> = {
     promised(s);
   },
   // Запись могла быть сделана до появления раздела или новой строки открытий.
-  resume(s) { s.w.mod.campaign ??= blank(s); sync(s); },
+  resume(s) {
+    const m = (s.w.mod.campaign ??= blank(s));
+    // Игру закрыли между просьбой и отъездом.
+    m.away = false;
+    sync(s);
+  },
   steps: { settle(s) { const { run, mod, time } = s.w; if (run.done && !run.over && run.kind === 'campaign' && time >= mod.campaign.walkUntil) over(s, 'win'); } },
   on: {
     // У призванных и первой половины двойника награды нет: бой ещё идёт.
@@ -174,13 +208,13 @@ export const campaign: Module<'campaign'> = {
       const { run, profile } = s.w;
       if (run.kind === 'camp') s.emit('denied', { what: 'goHome' });
       else if (!run.over) over(s, 'left');
-      else s.emit('travel', { spec: homeRun(profile, run, seed(s)) });
+      else leave(s, () => homeRun(profile, run, seed(s)));
     },
     travel(s, c) {
-      const { run, profile } = s.w;
+      const { run, profile } = s.w, scrap = profile.parts.loot?.scrap?.uids ?? [];
       if (run.kind !== 'camp' || !levelOpen(profile, c.level, c.difficulty)) s.emit('denied', { what: 'travel' });
-      else if (profile.wagon.length > STORAGE.wagon) s.emit('denied', { what: 'wagon' });
-      else s.emit('travel', { spec: levelRun(c.level, c.difficulty, seed(s)) });
+      else if (profile.wagon.filter((it) => !scrap.includes(it.uid)).length > STORAGE.wagon) s.emit('denied', { what: 'wagon' });
+      else leave(s, () => levelRun(c.level, c.difficulty, seed(s)));
     },
   },
   content: {

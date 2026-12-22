@@ -283,6 +283,14 @@ export function makeGrid(s: Sim, map: GameMap) {
     ray(ax: number, az: number, bx: number, bz: number, low: boolean, N: { x: number; z: number }): number {
       const dx = bx - ax, dz = bz - az, len = hypot(dx, dz);
       let best = 1;
+      // Край карты не стена, а сторона: стоящий ровно на нём внутрь идёт свободно. В углу отвечает та сторона, в которую бьют прямее.
+      const rim = (d: number, t: number, nx: number, nz: number): void => {
+        t = Math.max(0, t);
+        if (!d || t > best || (t === best && (best === 1 || Math.abs(d) <= Math.abs(dx * N.x + dz * N.z)))) return;
+        best = t; N.x = nx; N.z = nz;
+      };
+      rim(dx, ((dx < 0 ? x0 : x1) - ax) / dx, dx < 0 ? 1 : -1, 0);
+      rim(dz, ((dz < 0 ? z0 : z1) - az) / dz, 0, dz < 0 ? 1 : -1);
       const test = (e: Edge): void => {
         if (e.low && !low) return;
         const t = cross(e, ax, az, dx, dz, best);
@@ -293,7 +301,7 @@ export function makeGrid(s: Sim, map: GameMap) {
         const k = len ? Math.min(1, d / len) : 0;
         if (len && d - 2 > best * len) break;
         const b = blockAt(ax + dx * k, az + dz * k);
-        for (let i = near.from[b]; i < near.from[b + 1]; i++) test(edges[near.items[i]]);
+        for (let i = near.from[b]; i < near.from[b + 1]; i++) if (near.items[i] < wallCount) test(edges[near.items[i]]);
       }
       for (const w of s.w.walls) if (!w.dead) test(edge(w));
       return best;
@@ -327,7 +335,9 @@ function cross(e: Edge, px: number, pz: number, dx: number, dz: number, best: nu
   const qx = ox - e.ux * k, qz = oz - e.uz * k, d = Math.sqrt(qx * qx + qz * qz);
   if (d <= R) {
     if (qx * dx + qz * dz >= 0 && d > 0) return best;
-    HIT.x = d ? qx / d : 1; HIT.z = d ? qz / d : 0;
+    // Из самой середины стены нормали нет: назад, откуда шёл.
+    const l = d || Math.sqrt(dx * dx + dz * dz) || 1;
+    HIT.x = (d ? qx : -dx) / l; HIT.z = (d ? qz : -dz) / l;
     return 0;
   }
   let t = best;

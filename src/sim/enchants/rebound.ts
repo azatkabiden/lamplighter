@@ -15,6 +15,12 @@ const own = (shot: Shot): boolean => !shot.blow.secondary && shot.data.second !=
 const lobbed = (shot: Shot): boolean => shot.total > 0;
 const modeOf = (shot: Shot): string => data.ranged[shot.def]?.mode ?? '';
 
+/** Сколько снаряд пролетел, м, вместе с путём до отскока. Бомба свой dist не ведёт. Диск на обратном пути уже не дальний: для него null. */
+export function flown(shot: Shot): number | null {
+  if (shot.returning) return null;
+  return (shot.data.before ?? 0) + (lobbed(shot) ? hypot(shot.vx, shot.vz) * Math.min(shot.t, shot.total) : shot.dist);
+}
+
 /** Ближайший к точке враг, которого этот выстрел ещё не задел. inner: радиус взрыва, внутри него уже досталось всем. */
 function neighbour(s: Sim, shot: Shot, x: number, z: number, skip: Id, inner = 0): Actor | null {
   let best: Actor | null = null, dist = 1e9;
@@ -30,17 +36,18 @@ function neighbour(s: Sim, shot: Shot, x: number, z: number, skip: Id, inner = 0
 /** Осколок бьёт сразу, с тем ростом и прибавками, что запечены в самом выстреле. */
 function shard(s: Sim, shot: Shot, to: Actor | null, x: number, z: number, share: number): void {
   if (!to) return;
-  const from: HitFrom = { source: shot.owner, team: shot.team, x, z, swing: shot.swing, mul: shot.mul * share, secondary: true };
+  const from: HitFrom = { source: shot.owner, team: shot.team, x, z, via: shot.id, swing: shot.swing, mul: shot.mul * share, secondary: true };
   if (shot.grown) { from.grown = shot.grown; from.add = shot.add; }
   s.combat.hit(to, shot.blow, from);
 }
 
-/** Отскок это новый вторичный снаряд. Вид у него свой: повадки семейства (возврат диска, запас) ему не нужны. */
+/** Отскок это новый вторичный снаряд. Вид у него свой, data исходного не копируется: с part и paid диска он вернул бы лишний заряд. */
 function leap(s: Sim, shot: Shot, x: number, z: number, to: Actor, share: number, bomb: boolean): void {
+  const before = flown(shot) ?? 0;
   const it = s.ranged.fire({
     def: bomb ? 'ricochet-bomb' : 'ricochet', owner: shot.owner, team: shot.team, x, z, face: atan2(to.z - z, to.x - x), speed: hypot(shot.vx, shot.vz), maxDist: NEAR + 2,
     blow: { ...shot.blow, secondary: true }, mul: shot.mul * share, swing: shot.swing, grown: shot.grown, add: shot.add,
-    ...(bomb ? { total: flight / 2, tx: to.x, tz: to.z, data: { area: shot.data.area } } : {}),
+    ...(bomb ? { total: flight / 2, tx: to.x, tz: to.z, data: { area: shot.data.area, before } } : { data: { before } }),
   });
   if (!bomb) it.hits.push(...shot.hits);
 }

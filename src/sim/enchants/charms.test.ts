@@ -182,6 +182,43 @@ test('Меткость и Дальнозоркость: урон выстрел�
   });
 });
 
+test('Дальнозоркость считает путь снаряда, а не место героя', () => {
+  for (const def of ['bow', 'sling', 'disc']) for (const [x, step, far] of [[8, 5, true], [4, -5, false]] as const) {
+    const damage = (level: number): number => {
+      const s = arena(), a = foe(s, x);
+      wear(s, 'ranged', def, { farsight: level });
+      s.addPerk(s.hero.actor(), 'try.steady');
+      if (def === 'sling') lob(s, x); else shoot(s, { def });
+      // Герой отошёл, пока снаряд летит: цель стала ближе или дальше.
+      s.place(s.hero.actor(), step, 0);
+      return dealt(run(s, 55), a.id);
+    };
+    assert.ok(near(damage(3) / damage(0), far ? 1.3 : 1), `${def}, цель в ${x} м: ${damage(3) / damage(0)}`);
+  }
+});
+
+test('отскок и осколок диска не возвращают заряд', () => {
+  const ammo = (charms: Record<string, number>): { back: number; second: number } => {
+    const s = arena();
+    wear(s, 'ranged', 'disc', charms);
+    for (const z of [0, 1.6, -1.6]) foe(s, 5, z);
+    let second = 0, back = 0;
+    for (let i = 0; i < 40; i++) {
+      s.w.hero.ammo = 1;
+      for (const e of run(s, 1, { held: held('ranged'), aimX: 5 })) if (e.type === 'hit' && e.secondary) second++;
+      for (let n = 0; n < 200; n++) {
+        for (const e of run(s, 1, { aimX: 5 })) if (e.type === 'hit' && e.secondary) second++;
+        for (const it of s.w.shots) if (it.def.startsWith('ricochet')) assert.ok(it.data.part === undefined && it.data.paid === undefined);
+      }
+      back = Math.max(back, s.w.hero.ammo);
+    }
+    return { back, second };
+  };
+  const bare = ammo({}), full = ammo({ ricochet: 3, pierce: 3 });
+  assert.ok(full.second > bare.second);
+  assert.equal(full.back, bare.back);
+});
+
 test('Запасливость: запас больше, доля та же', () => {
   each('stock', 'crossbow', (s, n) => {
     assert.equal(s.w.hero.ammoMax, Math.floor(8 * (1 + table('stock', 'ammo')[n - 1]) + 0.5));

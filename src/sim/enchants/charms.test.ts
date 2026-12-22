@@ -119,6 +119,8 @@ test('Уголь: сила огня не зависит от Света на ц�
   const base = power(() => {});
   assert.ok(near(power((a) => s.combat.status(a, { id: 'light', chance: 1, stacks: 1, time: 0, power: 0, scripted: false }, 0, 0)), base));
   assert.ok(near(power((a) => s.combat.shield(a, 1e5, 9)), base));
+  // Броня сработает на каждом тике сама.
+  assert.ok(near(power((a) => { a.mods.taken = 0.5; }), base));
   const smolder = { id: 'smolder' as const, chance: 1, stacks: 1, time: 3, power: 0.4 / 0.6, scripted: false };
   for (;;) {
     const a = foe(s, 3);
@@ -148,6 +150,7 @@ test('Казнь ниже 30% здоровья, Первый удар выше 8
     const at = (share: number) => (it: Sim) => foe(it, 3, 0, { hp: 1e6 * share });
     assert.ok(near(gain(s, swing(), at(yes)), 1 + table(id, 'damage')[n - 1]), `${id} ${n}`);
     assert.ok(near(gain(s, swing(), at(no)), 1), `${id} ${n} мимо`);
+    assert.ok(near(gain(s, swing(), at(id === 'execute' ? 0.3 : 0.8)), 1), `${id} ${n} ровно на границе`);
     const twin = (it: Sim) => { const body = foe(it, 5, 0, { hp: 1e6 * yes }); return foe(it, 3, 0, { hp: 1e6 * no, body: body.id }); };
     assert.ok(near(gain(s, swing(), twin), 1 + table(id, 'damage')[n - 1]), `${id} ${n} общее тело`);
   });
@@ -179,6 +182,7 @@ test('Меткость и Дальнозоркость: урон выстрел�
   each('farsight', 'bow', (s, n) => {
     assert.ok(near(gain(s, arrow(), (it) => foe(it, 6.1)), 1 + table('farsight', 'damage')[n - 1]));
     assert.ok(near(gain(s, arrow(), (it) => foe(it, 5.9)), 1));
+    assert.ok(near(gain(s, arrow(), (it) => foe(it, 6)), 1), 'ровно 6 м');
   });
 });
 
@@ -330,6 +334,98 @@ test('Пробой луча: второй на линии', () => {
   });
 });
 
+/** Сколько получили цели от луча за несколько тиков. Крита нет. */
+function beam(charms: Record<string, number>, spots: [number, number][]): number[] {
+  const s = arena();
+  wear(s, 'ranged', 'wand', charms);
+  s.addPerk(s.hero.actor(), 'try.steady');
+  const list = spots.map(([x, z]) => foe(s, x, z));
+  for (let i = 0; i < 60; i++) { s.w.hero.ammo = 4; list.forEach((a, n) => s.place(a, ...spots[n])); run(s, 1, { held: held('ranged') }); }
+  return list.map((a) => 1e6 - a.hp);
+}
+
+test('Пробой не ослабляет жезл: пробитому большая из двух долей, соседи прежние', () => {
+  const spots: [number, number][] = [[2, 0], [4, 0], [2, 2]], bare = beam({}, spots), { share } = data.ranged.wand.numbers;
+  assert.ok(near(bare[1] / bare[0], share) && near(bare[2] / bare[0], share));
+  for (const n of LEVELS) {
+    const got = beam({ pierce: n }, spots);
+    assert.ok(near(got[0], bare[0]) && near(got[2], bare[2]), `ступень ${n}: ${got} против ${bare}`);
+    assert.ok(near(got[1] / got[0], Math.max(share, table('pierce', 'share')[n - 1])), `ступень ${n}: ${got[1] / got[0]}`);
+    const far = beam({ pierce: n }, [[1.5, 0], [6.5, 0]]);
+    assert.ok(near(far[1] / far[0], table('pierce', 'share')[n - 1]), `дальше 4 м, ступень ${n}`);
+  }
+});
+
+test('Рикошет и Пробой: порядок чар на вещи ничего не меняет', () => {
+  for (const family of ['bow', 'wand']) {
+    const line = (charms: Record<string, number>): number[] => {
+      const s = arena(), out: number[] = [];
+      wear(s, 'ranged', family, charms);
+      s.addPerk(s.hero.actor(), 'try.steady');
+      const spots: [number, number][] = [[2, 0], [2, 4.5], [2, -4.8]], list = spots.map(([x, z]) => foe(s, x, z));
+      for (let i = 0; i < 300; i++) {
+        s.w.hero.ammo = 4;
+        list.forEach((a, n) => s.place(a, ...spots[n]));
+        if (family === 'bow' && i % 30 === 0) shoot(s);
+        run(s, 1, family === 'wand' ? { held: held('ranged') } : {});
+        for (const e of s.events) if (e.type === 'hit') out.push(e.amount);
+      }
+      return out;
+    };
+    const one = line({ ricochet: 3, pierce: 1 }), two = line({ pierce: 1, ricochet: 3 }), full = Math.max(...one);
+    assert.ok(one.length === two.length && one.every((v, i) => near(v, two[i])), `${family}: ${two.map((v) => v / full)}`);
+    assert.ok(one.some((v) => near(v / full, 0.6)), `${family}: отскоков не было`);
+  }
+});
+
+test('Дальнозоркость у жезла: соседу прибавка по расстоянию от героя, а не по концу луча', () => {
+  for (const [x, far] of [[2, false], [5.9, true]] as const) {
+    const spots: [number, number][] = [[x, 0], [x, 2.5]], share = 1 + table('farsight', 'damage')[2];
+    assert.ok(near(beam({ pierce: 3, farsight: 3 }, spots)[1] / beam({ pierce: 3 }, spots)[1], far ? share : 1), `сосед в ${x} м`);
+  }
+});
+
+test('стена: ни отскок, ни осколок сквозь неё не идут', () => {
+  for (const family of ['bow', 'sling', 'wand', 'disc']) for (const wall of [false, true]) {
+    const s = arena(), a = foe(s, 5), b = foe(s, 5, 4.5);
+    if (wall) s.map.walls.push({ x: 1, z: 2.7, x2: 12, z2: 2.7, r: 0.2, low: false });
+    wear(s, 'ranged', family, { ricochet: 3, pierce: 3 });
+    for (let i = 0; i < 40; i++) {
+      s.w.hero.ammo = 4;
+      s.place(a, 5, 0);
+      s.place(b, 5, 4.5);
+      if (family === 'sling') lob(s, 5); else if (family === 'wand') run(s, 14, { held: held('ranged') }); else shoot(s, { def: family });
+      run(s, 40);
+    }
+    assert.ok(a.hp < 1e6);
+    assert.equal(b.hp < 1e6, !wall, `${family}, стена: ${wall}`);
+  }
+});
+
+test('сменил вещь, пока летит снаряд: осколок и отскок бьют с прежней силой', () => {
+  for (const family of ['sling', 'disc', 'bow']) {
+    const id = family === 'bow' ? 'ricochet' : 'pierce', share = family === 'bow' ? 0.6 : table('pierce', 'share')[2];
+    let seen = 0;
+    for (let i = 0; i < 20; i++) {
+      const s = arena({ seed: i + 1 }), a = foe(s, 5), b = foe(s, 5, 4.5);
+      wear(s, 'ranged', family, { [id]: 3 });
+      s.addPerk(s.hero.actor(), 'try.steady');
+      const next = item(s, 'ranged', family, { [id]: 3, aim: 3 }, 'legendary', 40);
+      if (family === 'sling') lob(s, 5); else shoot(s, { def: family });
+      run(s, 2);
+      s.command({ type: 'equip', uid: next.uid });
+      s.addPerk(s.hero.actor(), 'try.steady');
+      // Обратный путь диска не в счёт: сравнивается первое попадание.
+      let first = 0, second = 0;
+      for (let n = 0; n < 60 && !second; n++) { const got = run(s, 1); first ||= dealt(got, a.id); second ||= dealt(got, b.id); }
+      if (!second) continue;
+      seen++;
+      assert.ok(near(first, 100 * 2 ** (1 / 20)) && near(second / first, share), `${family}: ${first}, ${second / first}`);
+    }
+    assert.ok(seen > 3, `${family}: осколков нет`);
+  }
+});
+
 // ───────────── Броня
 
 test('Крепость и Закалка', () => {
@@ -375,6 +471,10 @@ test('Шипы: доля ближнего урона обидчику, стре�
     const a = foe(s, 2), me = s.hero.actor(), by = { source: a.id, team: 'foe' as const, x: 2, z: 0 };
     const got = s.combat.hit(me, blow({ tag: 'bite', scale: 'raw', base: 12 }), by);
     assert.ok(near(1e6 - a.hp, got * table('thorns', 'share')[n - 1], 1e-5), `ступень ${n}`);
+    run(s, 60);
+    s.combat.shield(me, 5, 9);
+    const before = a.hp, rest = s.combat.hit(me, blow({ tag: 'bite', scale: 'raw', base: 12 }), by);
+    assert.ok(rest < got && near(before - a.hp, got * table('thorns', 'share')[n - 1], 1e-5), `ступень ${n}: щит ${before - a.hp}`);
     const left = a.hp;
     run(s, 60);
     for (const kind of ['ranged', 'status', 'zone'] as const) { s.combat.hit(me, blow({ tag: 'x', kind, scale: 'raw', base: 5 }), by); run(s, 30); }

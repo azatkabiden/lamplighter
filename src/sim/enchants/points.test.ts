@@ -162,7 +162,43 @@ test('неоконченный выбор переживает сохранен�
   assert.ok(!denied(s, { type: 'recut', uid: other.uid, place: 0 }));
 });
 
+test('перековка: два варианта всегда разные', () => {
+  const s = camp(), it = item(s, 'ranged', 'bow', { aim: 1 });
+  s.w.profile.embers = 1e9;
+  for (let i = 0; i < 200; i++) {
+    s.command({ type: 'recut', uid: it.uid, place: 0 });
+    const { options } = s.w.profile.parts.enchants!.recut!;
+    assert.notEqual(options[0], options[1]);
+    s.command({ type: 'recutPick', option: 2 });
+  }
+});
+
+test('вещь ждёт разбора: чары и перековка отказывают, очки и угольки целы, после отмены снова можно', () => {
+  const s = camp(), it = item(s, 'melee', 'sword', { sharp: 3, tempo: 0 }, 'rare'), p = s.w.profile, free = s.enchants.points(), old = structuredClone(it.charms);
+  p.unlocked.push('service:scrap');
+  assert.ok(!denied(s, { type: 'scrap', uids: [it.uid] }));
+  assert.ok(p.parts.loot!.scrap!.uids.includes(it.uid));
+  const { embers } = p, list: Command[] = [
+    { type: 'charmsReset', uid: it.uid }, { type: 'charmLevel', uid: it.uid, place: 0, level: 0 }, { type: 'charmPick', uid: it.uid, place: 1, option: 1 }, { type: 'recut', uid: it.uid, place: 0 },
+  ];
+  for (const c of list) assert.ok(denied(s, c), c.type);
+  assert.deepEqual([it.charms, s.enchants.points(), p.embers], [old, free, embers]);
+  s.command({ type: 'scrapUndo' });
+  for (const c of list) assert.ok(!denied(s, c), `${c.type} после отмены`);
+});
+
 // ───────────── Мена
+
+test('Мена: в бою вариант не выбрать, вне боя можно; без Мены можно и в бою', () => {
+  for (const conditions of [['swap'], []]) {
+    const s = arena({ conditions }), it = wear(s, 'melee', 'sword', { sharp: 3, tempo: 0 });
+    s.w.hero.combatUntil = s.w.time + 1;
+    assert.equal(denied(s, { type: 'charmPick', uid: it.uid, place: 1, option: 1 }), conditions.length > 0);
+    assert.equal(it.charms[1].pick, conditions.length ? 0 : 1);
+    s.w.hero.combatUntil = 0;
+    assert.ok(!denied(s, { type: 'charmPick', uid: it.uid, place: 1, option: 1 }));
+  }
+});
 
 test('Мена: ступени переставлены, сумма та же, вещь не меняется, на другом этаже другой порядок', () => {
   const seen = new Set<string>();

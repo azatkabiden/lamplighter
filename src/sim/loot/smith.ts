@@ -2,7 +2,7 @@ import type { Sim } from '../../core/api.ts';
 import type { CommandMap } from '../../core/commands.ts';
 import type { Item } from '../../core/types.ts';
 import { MAX_UPGRADES, scrapValue, transferCost, upgradeCost } from '../../data/formulas.ts';
-import { atHome, find, inCamp, isPending, isWorn, lists, parts } from './state.ts';
+import { atHome, find, inCamp, isPending, isRecut, isWorn, lists, parts } from './state.ts';
 
 /** Секунд на отмену разбора. На паузе время мира стоит: разбор завершает scrapCommit от app. */
 const UNDO = 10;
@@ -24,7 +24,7 @@ export function spend(s: Sim, amount: number, why: string): boolean {
 
 /** Посреди вылазки под рукой только сумка. */
 const reach = (s: Sim): Item[] => (atHome(s) ? lists(s.w.profile).flat() : s.w.profile.bag);
-const canScrap = (s: Sim, it: Item): boolean => !it.locked && !it.temporary && !isWorn(s.w.profile, it) && !isPending(s.w.profile, it.uid);
+const canScrap = (s: Sim, it: Item): boolean => !it.locked && !it.temporary && !isWorn(s.w.profile, it) && !isPending(s.w.profile, it.uid) && !isRecut(s.w.profile, it.uid);
 /** Замену пропавшей в Бездне разбирают даром. */
 export const worth = (it: Item): number => (it.starter ? 0 : scrapValue(it));
 export const junk = (s: Sim): Item[] => reach(s).filter((it) => it.rarity === 'common' && canScrap(s, it));
@@ -43,7 +43,7 @@ export function scrapUndo(s: Sim): void {
 export function scrapCommit(s: Sim): void {
   const p = s.w.profile, mine = parts(p), { found } = s.w.run;
   if (!mine.scrap) return;
-  const gone = lists(p).flat().filter((it) => mine.scrap!.uids.includes(it.uid) && !isWorn(p, it));
+  const gone = lists(p).flat().filter((it) => mine.scrap!.uids.includes(it.uid) && !isWorn(p, it) && !isRecut(p, it.uid));
   mine.scrap = null;
   if (!gone.length) return;
   for (const list of lists(p)) list.splice(0, list.length, ...list.filter((it) => !gone.includes(it)));

@@ -405,6 +405,27 @@ test('ждущую разбора нельзя улучшить, заперет�
   refused(l, { type: 'scrapUndo' });
 });
 
+test('вещь с невыбранной чарой перековки не разобрать и не отдать: оплата не сгорает', () => {
+  const l = camp((q) => { q.level = 60; q.unlocked.push('service:recut'); }), { s } = l, p = s.w.profile, it = put(p, 'melee', 20), top = put(p, 'melee', 5, 'legendary');
+  it.charms = [{ options: ['sharp', 'coal'], pick: 0, level: 0 }];
+  const recut = (): void => { s.command({ type: 'recut', uid: it.uid, place: 0 }); assert.equal(p.parts.enchants!.recut!.uid, it.uid); };
+  recut();
+  refused(l, { type: 'scrap', uids: [it.uid] });
+  refused(l, { type: 'transfer', legend: top.uid, from: it.uid });
+  assert.ok(!s.loot.junk().includes(it));
+  s.command({ type: 'recutPick', option: 1 });
+  assert.ok(s.loot.junk().includes(it));
+  // Перековали, пока вещь ждала разбора: она остаётся.
+  s.command({ type: 'scrap', uids: [it.uid] });
+  recut();
+  s.command({ type: 'scrapCommit' });
+  assert.equal(s.loot.find(it.uid), it);
+  s.command({ type: 'recutPick', option: 1 });
+  s.command({ type: 'scrap', uids: [it.uid] });
+  s.command({ type: 'scrapCommit' });
+  assert.equal(s.loot.find(it.uid), null);
+});
+
 test('разбор отвергнут целиком: надета, повтор, пусто, чужой номер, бой, услуги нет, сундук далеко', () => {
   const l = camp(), { s } = l, p = s.w.profile, it = put(p);
   for (const uids of [[], [p.worn.melee, it.uid], [it.uid, it.uid], [it.uid, 'нет']]) refused(l, { type: 'scrap', uids });

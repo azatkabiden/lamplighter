@@ -1,0 +1,165 @@
+// Облик миров: свет, вода и погода. Холодное и тёплое состояние из таблицы docs/STYLE.md.
+import type { GameMap } from '../../core/types.ts';
+import { FOREST, type Mood } from '../render/mood.ts';
+import type { Plan } from './weather.ts';
+
+export type Place = GameMap['world'] | 'abyss';
+type C3 = [number, number, number];
+/** Пара значений: холодное, тёплое. Цвета линейные. */
+type Two<T> = readonly [T, T];
+export type WaterLook = {
+  deep: Two<C3>; shallow: Two<C3>; foam: Two<C3>;
+  /** Лунные и солнечные блики: цвет, умноженный на яркость. */
+  glint: Two<C3>;
+  /** Тина на поверхности, 0…1. */
+  weed: number;
+  /** Течение, м/с. */
+  flow: number;
+  /** Сила отражения огней. */
+  mirror: number;
+  /** Плёнка воды на мостовой, 0…1. */
+  wet: Two<number>;
+};
+export type AirLook = {
+  mist: Two<C3>;
+  /** Светлячки и пыль: два цвета с яркостью. */
+  motes: Two<readonly [C3, C3]>;
+  /** Падающие листья, хлопья пепла: два цвета. */
+  leaves: Two<readonly [C3, C3]>;
+  /** Капли и снег. */
+  fall: C3;
+  /** Что остаётся от картинки в темноте. */
+  dark: C3;
+  /** Цветные переливы на земле: сияние перевала, радуга штолен. Сила в холодном и тёплом. */
+  aurora: Two<number>; rainbow: Two<number>;
+  /** Тени облаков, 0…1. */
+  clouds: Two<number>;
+};
+export type PlaceLook = { mood: { cold: Mood; warm: Mood }; water: WaterLook; air: AirLook; plan: { cold: Plan; warm: Plan } };
+
+type Soil = Mood['soil'];
+const F = FOREST, GLOW_WARM = F.warm.glow;
+const mood = (base: Mood, o: Partial<Mood>): Mood => ({ ...base, ...o });
+const tinted = (s: Soil, k: C3): Soil => s.map((c): C3 => [c[0] * k[0], c[1] * k[1], c[2] * k[2]]);
+
+const MARSH: Soil = [[0.045, 0.1, 0.05], [0.13, 0.2, 0.065], [0.045, 0.125, 0.095], [0.2, 0.2, 0.065], [0.13, 0.095, 0.06], [0.24, 0.18, 0.11], [0.07, 0.06, 0.045], [0.15, 0.13, 0.085]];
+const SLATE: Soil = [[0.1, 0.09, 0.13], [0.19, 0.17, 0.23], [0.085, 0.095, 0.15], [0.21, 0.16, 0.17], [0.16, 0.13, 0.15], [0.29, 0.24, 0.25], [0.09, 0.08, 0.11], [0.18, 0.15, 0.19]];
+const SNOW: Soil = [[0.5, 0.57, 0.7], [0.74, 0.78, 0.86], [0.44, 0.55, 0.72], [0.7, 0.72, 0.76], [0.46, 0.47, 0.54], [0.66, 0.66, 0.71], [0.3, 0.36, 0.46], [0.5, 0.56, 0.66]];
+const STREET: Soil = [[0.1, 0.105, 0.125], [0.17, 0.17, 0.19], [0.09, 0.11, 0.14], [0.18, 0.165, 0.155], [0.14, 0.13, 0.13], [0.23, 0.21, 0.2], [0.09, 0.09, 0.105], [0.16, 0.15, 0.16]];
+
+const RIVER: WaterLook = {
+  deep: [[0.005, 0.03, 0.062], [0.07, 0.19, 0.24]], shallow: [[0.014, 0.105, 0.135], [0.2, 0.4, 0.41]], foam: [[0.24, 0.4, 0.52], [0.92, 0.87, 0.76]],
+  glint: [[1.1, 1.5, 2.3], [2.6, 1.9, 1.1]], weed: 0, flow: 0.24, mirror: 1, wet: [0, 0],
+};
+const AIR: AirLook = {
+  mist: [[0.03, 0.07, 0.17], [0.62, 0.4, 0.24]],
+  motes: [[[2.3, 1.5, 0.5], [0.5, 1.9, 2.1]], [[2.6, 2, 1], [2.4, 1.5, 0.6]]],
+  leaves: [[[0.16, 0.2, 0.07], [0.3, 0.13, 0.05]], [[0.75, 0.3, 0.06], [0.7, 0.5, 0.1]]],
+  fall: [0.42, 0.56, 0.85], dark: [0.02, 0.02, 0.05], aurora: [0, 0], rainbow: [0, 0], clouds: [0.25, 0.35],
+};
+
+const forest: PlaceLook = {
+  mood: F, water: RIVER, air: AIR,
+  plan: {
+    cold: [['туман', 50, { mist: 0.65, motes: 0.8, leaves: 0.15 }], ['ясно', 40, { mist: 0.25, motes: 1, leaves: 0.25 }], ['дождь', 55, { mist: 0.45, rain: 0.7, motes: 0.15, leaves: 0.2, breeze: 0.4 }]],
+    warm: [['ясно', 70, { mist: 0.12, motes: 1, leaves: 0.7 }], ['листопад', 45, { mist: 0.1, motes: 0.7, leaves: 1, breeze: 0.5 }]],
+  },
+};
+
+const swamp: PlaceLook = {
+  mood: {
+    cold: mood(F.cold, { sun: { color: '#a8d8c0', power: 1.45, from: [-9, 15, -6], shade: 0.42 }, sky: '#4f8f86', ground: '#1c2c26', hemi: 0.78, haze: '#25483f', fog: 0.0175, exposure: 1.14, env: 0.26, grade: [0.95, 1.04, 0.97], soil: MARSH }),
+    warm: mood(F.warm, { sun: { color: '#ffb09a', power: 3.7, from: [-15, 10.5, -7], shade: 0.32 }, sky: '#e9c0e0', ground: '#80607a', hemi: 1.6, haze: '#eba6a8', fog: 0.0155, exposure: 0.88, env: 0.35, grade: [1.05, 0.98, 0.99], soil: tinted(MARSH, [1.5, 1.35, 1.25]) }),
+  },
+  water: {
+    deep: [[0.003, 0.012, 0.012], [0.09, 0.075, 0.105]], shallow: [[0.02, 0.05, 0.033], [0.33, 0.23, 0.24]], foam: [[0.2, 0.31, 0.24], [0.95, 0.72, 0.66]],
+    glint: [[0.75, 1.35, 1.1], [2.8, 1.7, 1.5]], weed: 0.75, flow: 0.05, mirror: 1.25, wet: [0, 0],
+  },
+  air: {
+    ...AIR, mist: [[0.1, 0.19, 0.155], [0.85, 0.5, 0.47]], motes: [[[1.5, 2.1, 0.45], [0.7, 2, 1]], [[2.7, 2, 0.8], [2.4, 1.3, 1.1]]],
+    leaves: [[[0.1, 0.14, 0.05], [0.16, 0.15, 0.05]], [[0.62, 0.36, 0.12], [0.75, 0.4, 0.33]]], fall: [0.42, 0.66, 0.58],
+  },
+  plan: {
+    cold: [['туман', 60, { mist: 1, motes: 0.7 }], ['морось', 45, { mist: 0.75, rain: 0.4, motes: 0.3 }], ['светлячки', 45, { mist: 0.6, motes: 1 }]],
+    warm: [['рассвет', 80, { mist: 0.55, motes: 1, leaves: 0.2 }], ['ясно', 50, { mist: 0.3, motes: 0.8, leaves: 0.3 }]],
+  },
+};
+
+const mines: PlaceLook = {
+  mood: {
+    cold: mood(F.cold, { sun: { color: '#9a8cff', power: 0.95, from: [-7, 17, -5], shade: 0.5 }, sky: '#5a48b8', ground: '#2a1c40', hemi: 0.72, haze: '#150c2c', fog: 0.017, exposure: 1.16, env: 0.24, grade: [1.01, 0.96, 1.07], soil: SLATE, rim: { hero: ['#9a8cff', 1.6], mob: ['#8f9cff', 2.6] } }),
+    warm: mood(F.warm, { sun: { color: '#ffb468', power: 2.5, from: [-10, 14, -6], shade: 0.45 }, sky: '#a68ad0', ground: '#7a4a3c', hemi: 1.15, haze: '#6a3a35', fog: 0.0125, exposure: 0.98, env: 0.32, grade: [1.05, 0.98, 0.93], soil: tinted(SLATE, [1.35, 1.15, 1.02]) }),
+  },
+  water: {
+    deep: [[0.002, 0.002, 0.008], [0.03, 0.022, 0.045]], shallow: [[0.022, 0.016, 0.055], [0.15, 0.1, 0.12]], foam: [[0.18, 0.15, 0.36], [0.72, 0.5, 0.34]],
+    glint: [[0.8, 0.7, 2], [2.4, 1.5, 0.7]], weed: 0, flow: 0.02, mirror: 1.8, wet: [0, 0],
+  },
+  air: {
+    ...AIR, mist: [[0.045, 0.028, 0.1], [0.3, 0.16, 0.09]], motes: [[[0.55, 0.42, 1.3], [0.3, 0.75, 1.4]], [[1.7, 1.1, 0.5], [1.3, 0.8, 0.9]]], leaves: [[[0.1, 0.09, 0.13], [0.1, 0.09, 0.13]], [[0.3, 0.2, 0.12], [0.3, 0.2, 0.12]]],
+    dark: [0.035, 0.022, 0.075], rainbow: [0.12, 0.85], clouds: [0, 0],
+  },
+  plan: { cold: [['тьма', 60, { mist: 0.4, motes: 0.7 }], ['сквозняк', 25, { mist: 0.55, motes: 1, breeze: 0.6 }]], warm: [['лампы', 80, { mist: 0.18, motes: 1 }]] },
+};
+
+const pass: PlaceLook = {
+  mood: {
+    cold: mood(F.cold, { sun: { color: '#bcd6ff', power: 1.5, from: [-9, 14, -6], shade: 0.62 }, sky: '#86a8e8', ground: '#4a5a88', hemi: 0.72, haze: '#6f8fc4', fog: 0.0185, exposure: 1, env: 0.22, grade: [0.96, 1, 1.05], soil: SNOW }),
+    warm: mood(F.cold, {
+      warm: 0, sun: { color: '#8fe8c8', power: 1.05, from: [-13, 12.5, -7], shade: 0.55 }, sky: '#8f7be0', ground: '#7a4a78', hemi: 0.82, haze: '#33306c', fog: 0.0115, exposure: 1.1, env: 0.24, grade: [1.02, 0.99, 1.03], soil: SNOW,
+      glow: GLOW_WARM, rim: { hero: ['#ffb0d8', 1.1], mob: ['#8f9cff', 2] },
+    }),
+  },
+  water: {
+    deep: [[0.07, 0.19, 0.31], [0.05, 0.13, 0.23]], shallow: [[0.34, 0.52, 0.66], [0.24, 0.36, 0.48]], foam: [[0.74, 0.84, 0.95], [0.7, 0.74, 0.88]],
+    glint: [[1.3, 1.6, 2], [0.8, 1.9, 1.6]], weed: 0, flow: 0, mirror: 0.7, wet: [0, 0],
+  },
+  air: {
+    ...AIR, mist: [[0.36, 0.47, 0.66], [0.12, 0.13, 0.27]], motes: [[[0.6, 0.75, 1], [0.6, 0.75, 1]], [[2.2, 1.4, 0.6], [0.6, 1.9, 1.3]]], leaves: [[[0.7, 0.8, 0.95], [0.6, 0.7, 0.9]], [[0.7, 0.8, 0.95], [0.6, 0.7, 0.9]]],
+    fall: [0.86, 0.92, 1], aurora: [0, 1], clouds: [0.3, 0],
+  },
+  plan: {
+    cold: [['снег', 50, { mist: 0.6, snow: 0.6, breeze: 0.3 }], ['метель', 35, { mist: 0.9, snow: 1, breeze: 0.8 }], ['мгла', 40, { mist: 1, snow: 0.35 }]],
+    warm: [['сияние', 80, { mist: 0.15, snow: 0.22, motes: 0.5 }]],
+  },
+};
+
+const city: PlaceLook = {
+  mood: {
+    cold: mood(F.cold, { sun: { color: '#9fb4d4', power: 1.45, from: [-9, 15, -6], shade: 0.4 }, sky: '#6a7da8', ground: '#2a2e40', hemi: 0.85, haze: '#26304a', fog: 0.0145, exposure: 1.12, env: 0.36, grade: [0.97, 0.99, 1.05], soil: STREET }),
+    warm: mood(F.warm, { sun: { color: '#ff9a78', power: 1.9, from: [-15, 10.5, -7], shade: 0.36 }, sky: '#a878c8', ground: '#6a3a58', hemi: 1.3, haze: '#7a3f6a', fog: 0.0125, exposure: 0.98, env: 0.34, grade: [1.05, 0.96, 1], soil: tinted(STREET, [1.25, 1.05, 1.05]) }),
+  },
+  water: {
+    deep: [[0.006, 0.012, 0.026], [0.045, 0.026, 0.055]], shallow: [[0.03, 0.05, 0.08], [0.17, 0.1, 0.14]], foam: [[0.3, 0.38, 0.5], [0.85, 0.56, 0.48]],
+    glint: [[0.9, 1.15, 1.7], [2.6, 1.4, 0.9]], weed: 0, flow: 0.12, mirror: 1.5, wet: [1, 0.55],
+  },
+  air: {
+    ...AIR, mist: [[0.07, 0.095, 0.15], [0.34, 0.14, 0.23]], motes: [[[0.5, 0.6, 0.8], [0.5, 0.6, 0.8]], [[2.6, 1.5, 0.55], [2.4, 1.1, 0.7]]],
+    leaves: [[[0.14, 0.13, 0.12], [0.24, 0.12, 0.05]], [[0.7, 0.26, 0.1], [0.55, 0.2, 0.25]]], fall: [0.5, 0.6, 0.8],
+  },
+  plan: {
+    cold: [['дождь', 60, { mist: 0.45, rain: 0.75, breeze: 0.25 }], ['ливень', 35, { mist: 0.6, rain: 1, breeze: 0.6, storm: 1 }], ['морось', 40, { mist: 0.65, rain: 0.3, leaves: 0.15 }]],
+    warm: [['вечер', 80, { mist: 0.15, motes: 0.8, leaves: 0.3 }]],
+  },
+};
+
+const camp: PlaceLook = {
+  mood: { cold: mood(F.cold, { sun: { ...F.cold.sun, power: 1.9 }, hemi: 0.75, haze: '#1d2c5c', fog: 0.0105 }), warm: mood(F.warm, { sun: { color: '#ffb878', power: 3.7, from: [-15, 10.5, -7], shade: 0.35 }, sky: '#c8b8ee', haze: '#e29a78', fog: 0.0095 }) },
+  water: RIVER, air: AIR,
+  plan: { cold: [['тихо', 90, { mist: 0.3, motes: 0.7, leaves: 0.2 }]], warm: [['вечер', 60, { mist: 0.1, motes: 1, leaves: 0.4 }], ['листопад', 40, { mist: 0.08, motes: 0.8, leaves: 0.9, breeze: 0.4 }]] },
+};
+
+/** Бездна: обгоревший фиолетовый сумрак, вместо листьев пепел, тепло там янтарное и слабое. */
+const abyss: PlaceLook = {
+  mood: {
+    cold: mood(F.cold, { sun: { color: '#c08cff', power: 1.35, from: [-9, 15, -6], shade: 0.5 }, sky: '#6a3ca8', ground: '#30163a', hemi: 0.78, haze: '#2a1040', fog: 0.0175, exposure: 1.12, env: 0.26, grade: [1.03, 0.94, 1.07], soil: tinted(SLATE, [1.1, 0.88, 1.12]) }),
+    warm: mood(F.warm, { sun: { color: '#ff9a5a', power: 2.3, from: [-12, 12, -7], shade: 0.42 }, sky: '#8a5ac0', ground: '#7a3038', hemi: 1.1, haze: '#5a2440', fog: 0.0135, exposure: 1, env: 0.3, grade: [1.06, 0.96, 0.96], soil: tinted(SLATE, [1.45, 1.02, 0.98]) }),
+  },
+  water: { deep: [[0.012, 0.002, 0.026], [0.075, 0.02, 0.045]], shallow: [[0.07, 0.022, 0.13], [0.3, 0.1, 0.1]], foam: [[0.42, 0.2, 0.62], [0.95, 0.5, 0.3]], glint: [[1.2, 0.6, 2.2], [2.6, 1.2, 0.6]], weed: 0, flow: 0.1, mirror: 1.4, wet: [0, 0] },
+  air: {
+    ...AIR, mist: [[0.085, 0.03, 0.15], [0.32, 0.12, 0.12]], motes: [[[1.5, 0.5, 2.2], [2, 0.7, 0.3]], [[2.6, 1.2, 0.4], [2.2, 0.7, 0.5]]],
+    leaves: [[[0.09, 0.07, 0.11], [0.3, 0.1, 0.05]], [[0.2, 0.13, 0.12], [0.7, 0.25, 0.08]]], dark: [0.03, 0.012, 0.06], clouds: [0.4, 0.3],
+  },
+  plan: { cold: [['пепел', 60, { mist: 0.65, motes: 0.8, leaves: 1, breeze: 0.3 }], ['мгла', 40, { mist: 1, motes: 0.5, leaves: 0.5 }]], warm: [['угли', 80, { mist: 0.3, motes: 1, leaves: 0.6 }]] },
+};
+
+export const PLACES: Record<Place, PlaceLook> = { forest, swamp, mines, pass, city, camp, abyss };

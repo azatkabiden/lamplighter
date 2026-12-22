@@ -74,6 +74,8 @@ export function find(p: Profile, uid: string): Item | null {
 }
 /** Надето сейчас или снято только на время испытания. */
 export const isWorn = (p: Profile, it: Item): boolean => p.worn[it.slot] === it.uid || parts(p).lent[it.slot] === it.uid;
+/** Перековка оплачена, а чара ещё не выбрана. */
+export const isRecut = (p: Profile, uid: string): boolean => p.parts.enchants?.recut?.uid === uid;
 /** Вещь ждёт разбора. */
 export const isPending = (p: Profile, uid: string): boolean => !!parts(p).scrap?.uids.includes(uid);
 /** Лагерь или итоги: рядом сундук и повозка. */

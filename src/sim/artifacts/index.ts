@@ -24,7 +24,7 @@ function use(s: Sim, slot: 0 | 1 | 2): boolean {
     return false;
   }
   const aim = { x: s.w.hero.aimX, z: s.w.hero.aimZ }, base = data.artifacts[id].cooldown;
-  if ((act.use as Use)(s, me, aim) === false) return no();
+  if (act.use(s, me, aim) === false) return no();
   const ctx = { id, slot, ...aim, cooldown: base * Math.max(MIN, 1 - me.mods.artifactRate) }, own = ctx.cooldown;
   s.cooldown(key, own);
   s.fire(me, 'artifact', ctx);

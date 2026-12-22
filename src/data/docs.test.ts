@@ -174,7 +174,7 @@ test('ITEMS: легендарные вещи', () => {
 
 test('ITEMS: артефакты, чары, линзы; GAME: зелья', () => {
   const artifacts: Record<string, string> = {
-    top: 'reach time radius', bell: 'stacks radius', fireflies: 'count damage time', hook: 'reach', 'thunder-jar': 'damage targets falloff', tar: 'reach radius time burn damage', 'owl-feather': 'time move', mirror: 'time',
+    top: 'reach time radius', bell: 'stacks radius', fireflies: 'count damage time', hook: 'reach', 'thunder-jar': 'reach damage targets falloff', tar: 'reach radius time burn damage', 'owl-feather': 'time move', mirror: 'time',
     seed: 'distance length thickness time', hourglass: 'time slow boss', 'warm-stone': 'radius time heal', drum: 'time speed', burrow: 'time', 'glow-jar': 'radius time',
   };
   match(ITEMS, 'Артефакт', 'artifacts', (id, row) => {

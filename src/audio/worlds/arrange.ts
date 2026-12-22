@@ -71,7 +71,7 @@ export function arrange(seed:number,bar:number,theme:Piece,state:State,previous:
   const drill=theme==='drill',lastBoss=theme==='snuffer'
   const listen=drill&&breath
   const quote=lastBoss&&phase===3&&k%2===0
-  const grid=drill&&line.length===5?pick(rng,['01235','02345','01356']):rhythms[theme][line.length]
+  const grid=listen?'012':drill&&line.length===5?pick(rng,['01235','02345','01356']):rhythms[theme][line.length]
   const swing=pick(rng,[0,0,.5])
   const lead=theme==='abyss'?(['keys','bell','cello','flute'] as const)[depth%4]:solos[theme]
   const down=theme==='toad'||theme==='drill'||lead==='cello'

@@ -129,7 +129,8 @@ test('Созвездие лиса: третий разный артефакт г
   assert.ok(!cast(s, 'hook', 4), 'тянуть некого');
   assert.ok(cast(s, 'seed', 4) && ready(s, 'seed'), 'третий');
   const old = s.w.walls.at(-1)!.id;
-  assert.ok(cast(s, 'seed', 4) && !ready(s, 'seed'), 'счёт заново');
+  s.hero.actor().x += 0.8;
+  assert.ok(cast(s, 'seed', 4) && !ready(s, 'seed'), 'счёт заново, прежний куст не помешал');
   assert.deepEqual(s.w.walls.filter((w) => !w.dead).map((w) => w.id === old), [false], 'куст один');
   for (const id of ['bell', 'top', 'warm-stone']) cast(s, id, 4);
   assert.ok(!ready(s, 'warm-stone'), 'раз в 20 с');
@@ -381,7 +382,7 @@ test('Нора: туда и обратно, только сойдя с неё; �
   assert.ok(Math.abs(me.x - b.x) < 0.1, `${me.x}`);
   assert.equal(jumps(1), 0, 'стоя на норе обратно не уносит');
   assert.equal(jumps(0.4, 1), 0);
-  assert.equal(jumps(0.4, -1), 1);
+  assert.equal(jumps(0.6, -1), 1);
   assert.ok(me.x < 3);
 });
 

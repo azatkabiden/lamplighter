@@ -76,7 +76,8 @@ export interface PlatformBehaviour {
   arrive?(s: Sim, p: Platform): void;
   step?(s: Sim, p: Platform, dt: number): void;
 }
-export interface ArtifactBehaviour { use(s: Sim, me: Actor, aim: Vec): void }
+/** use вернул false: применить было нельзя, перезарядка не тратится. */
+export interface ArtifactBehaviour { use(s: Sim, me: Actor, aim: Vec): boolean | void }
 export interface LensBehaviour { flash(s: Sim, me: Actor, r: number): void }
 export interface PotionBehaviour { drink(s: Sim, me: Actor): void }
 /** Условие Бездны: черты всем врагам или герою и свои шаги. */

@@ -88,7 +88,7 @@ function shine(s: Sim, z: Zone, a: Actor): void {
 
 // ───────────── Семечко
 
-const THICK = N.seed.thick / 2;
+const THICK = N.seed.thickness / 2;
 /** Встанет ли тело рядом с кустом там, куда его вытолкнет. (nx, nz) поперёк стены. */
 function spare(s: Sim, a: Actor, x: number, z: number, nx: number, nz: number): boolean {
   const off = (a.x - x) * nx + (a.z - z) * nz, far = a.r + THICK + 0.05;
@@ -98,20 +98,28 @@ function spare(s: Sim, a: Actor, x: number, z: number, nx: number, nz: number): 
 const rides = (s: Sim, x1: number, z1: number, x2: number, z2: number): boolean =>
   s.w.platforms.some((p) => p.moving && !p.dead && away(p.x, p.z, x1, z1, x2, z2) < hypot(p.hw, p.hd) + THICK);
 
+type Line = Vec & { x2: number; z2: number };
 /** Растёт от середины в обе стороны, пока есть место: стену, край и зажатое тело не трогает. */
-const seed: Use = (s, me) => {
-  const n = N.seed, to = { x: cos(me.face), z: sin(me.face) }, at = toss(s, me, { x: me.x + to.x * n.ahead, z: me.z + to.z * n.ahead }, n.ahead, THICK);
+function sprout(s: Sim, me: Actor): Line | null {
+  const n = N.seed, to = { x: cos(me.face), z: sin(me.face) }, at = toss(s, me, { x: me.x + to.x * n.distance, z: me.z + to.z * n.distance }, n.distance, THICK);
   const grows = (d: number): boolean => {
     const x = at.x - to.z * d, z = at.z + to.x * d;
     return s.nav.free(x, z, THICK) && s.near(x, z, THICK + 0.3).every((a) => a.layer === 'under' || spare(s, a, x, z, to.x, to.z));
   };
-  if (hypot(at.x - me.x, at.z - me.z) < me.r + THICK + 0.05 || !grows(0)) return false;
+  if (hypot(at.x - me.x, at.z - me.z) < me.r + THICK + 0.05 || !grows(0)) return null;
   const reach = (side: number): number => { let d = 0; while (d + 0.25 <= n.length / 2 + 1e-9 && grows(side * (d + 0.25))) d += 0.25; return side * d; };
   const a = reach(-1), b = reach(1), line = { x: at.x - to.z * a, z: at.z + to.x * a, x2: at.x - to.z * b, z2: at.z + to.x * b };
-  if (rides(s, line.x, line.z, line.x2, line.z2)) return false;
-  const st = s.w.mod.artifacts;
-  if (st.seed) s.level.dropWall(st.seed);
-  st.seed = s.level.wall({ def: 'artifact.seed', ...line, r: THICK, owner: me.id, until: s.w.time + n.time }).id;
+  return rides(s, line.x, line.z, line.x2, line.z2) ? null : line;
+}
+const seed: Use = (s, me) => {
+  const st = s.w.mod.artifacts, old = s.w.walls.find((w) => w.id === st.seed && !w.dead);
+  // Прежний куст уступает место новому, поэтому мешать ему не должен.
+  if (old) old.dead = true;
+  const line = sprout(s, me);
+  if (old) old.dead = false;
+  if (!line) return false;
+  if (old) s.level.dropWall(old.id);
+  st.seed = s.level.wall({ def: 'artifact.seed', ...line, r: THICK, owner: me.id, until: s.w.time + N.seed.time }).id;
 };
 /** Плот, проезжая, куст ломает: иначе прижал бы к нему людей. */
 export function stepSeed(s: Sim): void {

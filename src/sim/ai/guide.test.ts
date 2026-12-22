@@ -44,6 +44,23 @@ test('пример Рогача из описания папки работае�
   assert.ok(until(q, () => q.s.combat.has(b, 'stun'), 3), 'врезался в стену');
 });
 
+test('связка: второй удар сразу за первым, передышка одна, сам по себе второй не начинается', () => {
+  const [one, two] = ['ledorub.lunge', 'ledorub.second'].map((id) => data.attacks[id]);
+  const lunge = (row: typeof one) => ({ windup: row.windup, tail: row.tail, seat: 'melee' as const, warn: row.warn!, blow: blow({ tag: row.id, base: row.damage }) });
+  const pair: Content = { mobs: { ledorub: {} }, attacks: { [one.id]: { ...lunge(one), end(s, me) { s.ai.attack(me, two.id); } }, [two.id]: lunge(two) } };
+  const p = probe({ extra: probe().s.reg.mobs.ledorub ? [] : [pair] });
+  const a = foe(p, 'ledorub', 4, 0);
+  run(p, 20);
+  const seen = p.log.filter((l) => l.e.type === 'windup' && l.e.actor === a.id).map((l) => ({ t: l.t, id: (l.e as { id: string }).id }));
+  assert.ok(seen.length >= 8);
+  for (const [i, it] of seen.entries()) {
+    assert.equal(it.id, i % 2 ? two.id : one.id);
+    const gap = i ? it.t - seen[i - 1].t : 0;
+    if (i % 2) assert.ok(gap < one.windup + one.tail + 0.1, `второй через ${gap}`);
+    else if (i) assert.ok(gap > two.windup + two.tail + 0.75, `передышка: ${gap}`);
+  }
+});
+
 test('шаг ai при 40 врагах не дольше 0,05 мс', () => {
   let spent = 0;
   const timed = modules.map((m) => (m.name !== 'ai' ? m : { ...m, steps: { think: ((s, dt, i) => { const t = performance.now(); m.steps!.think!(s, dt, i); spent += performance.now() - t; }) as NonNullable<NonNullable<Module['steps']>['think']> } })) as Module[];

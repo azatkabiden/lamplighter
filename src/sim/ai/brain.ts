@@ -2,7 +2,7 @@ import type { Sim } from '../../core/api.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../core/math.ts';
 import type { Actor } from '../../core/types.ts';
 import { attack, giveTurns, going, leaveQueue, progress, queue, stepEchoes } from './attack.ts';
-import { LOST, detour, gather, goTo, scatter, vanish } from './lost.ts';
+import { LOST, detour, gather, goTo, scatter, trapped, vanish, watched } from './lost.ts';
 import { clever, farOf, kitOf, mindOf, ringOf, short } from './mind.ts';
 import type { Kit, Mind } from './mind.ts';
 import { inView, intoView } from './view.ts';
@@ -62,6 +62,7 @@ function goHome(s: Sim, me: Actor, m: Mind, target: Actor | null): void {
   if (me.hp < me.maxHp && s.w.tick % 30 === me.id % 30) s.combat.heal(me, me.maxHp * 0.1, 'other');
   if (target && gone > 1 && (s.w.tick + me.id) % SIGHT_EVERY === 0 && hypot(target.x - me.x, target.z - me.z) < SENSE.awake * 0.7 && s.nav.sees(me, target)) return alarm(s, me);
   if (d < 0.5) { if (me.hp >= me.maxHp) goTo(s, me, 'idle'); } else if (gone > LOST.scatter) {
+    if (d > 2 && gone < LOST.watched && watched(s, me.x, me.z, s.hero.actor()) && me.move.stuck < LOST.jam) return;
     if (d > 2) vanish(s, me, m, { x, z });
     else { me.ai.homeX = me.x; me.ai.homeZ = me.z; }
   }
@@ -95,7 +96,8 @@ function circle(s: Sim, me: Actor, m: Mind, target: Actor, r: number, speed: num
     }
   }
   const pull = Math.max(-1.5, Math.min(1.5, (r - d) * 1.5));
-  dir(me, -uz * m.side + ux * pull, ux * m.side + uz * pull, speed);
+  // Сменил сторону или уступает дорогу: быстрым шагом.
+  dir(me, -uz * m.side + ux * pull, ux * m.side + uz * pull, m.flipAt > now ? Math.max(speed, 0.9) : speed);
 }
 
 function approach(s: Sim, me: Actor, m: Mind, target: Actor, stop: number): void {
@@ -105,7 +107,8 @@ function approach(s: Sim, me: Actor, m: Mind, target: Actor, stop: number): void
     way.until = 0;
   }
   const dx = me.x - target.x, dz = me.z - target.z, d = hypot(dx, dz);
-  if (m.sees && clever(s) && d > stop + 1 && d < 9 && me.move.stuck < 0.4) {
+  // Крюк за спину. Давно не бил: идёт прямо, иначе в толпе крюку нет конца.
+  if (m.sees && clever(s) && d > stop + 1 && d < 9 && me.move.stuck < 0.4 && s.w.time - m.struckAt < 8) {
     const angle = atan2(dz, dx), rel = flank(s, m, target, angle);
     if (Math.abs(rel) < 2) {
       const a = angle + m.side * 0.9, x = target.x + cos(a) * stop, z = target.z + sin(a) * stop;
@@ -118,7 +121,9 @@ function approach(s: Sim, me: Actor, m: Mind, target: Actor, stop: number): void
 /** Войти в кадр. По прямой направлением, а не к точке: иначе встал бы в хвост за теми, кто уже стоит на краю. */
 function enter(s: Sim, me: Actor): void {
   const p = intoView(s, me);
-  if (me.move.stuck < 0.4 && s.nav.ray(me.x, me.z, p.x, p.z, true) === 1) dir(me, p.x - me.x, p.z - me.z, 1);
+  // Луч тонкий: плечо может упереться, поэтому шаг вперёд проверяется телом.
+  const k = 0.5 / (hypot(p.x - me.x, p.z - me.z) || 1), clear = s.nav.free(me.x + (p.x - me.x) * k, me.z + (p.z - me.z) * k, me.r) && s.nav.ray(me.x, me.z, p.x, p.z, true) === 1;
+  if (me.move.stuck < 0.4 && clear) dir(me, p.x - me.x, p.z - me.z, 1);
   else to(me, p.x, p.z, 0.2);
 }
 
@@ -139,10 +144,15 @@ function fight(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, far: number,
   else if (m.turn <= s.w.time || !ready || !m.sees) leaveQueue(m);
   const mine = m.turn > s.w.time;
   if (far) return keepRange(s, me, m, target, Math.min(me.data.near ?? kit.near, far - 1), far, d);
-  if (mine && first) return approach(s, me, m, target, (first.reach + target.r) * 0.75);
-  if (!m.sees || d > RING || (m.way && m.way.until > s.w.time)) return approach(s, me, m, target, m.sees ? ringOf(me) : 0.5);
+  if (mine && first) {
+    approach(s, me, m, target, (first.reach + target.r) * 0.75);
+    // Давно не бил: прорывается быстрее.
+    if (s.w.time - m.struckAt > 6) me.move.speed = 1.3;
+    return;
+  }
+  if (!m.sees || d > RING || (m.way && m.way.until > s.w.time)) return approach(s, me, m, target, m.sees ? ringOf(s, me, m) : 0.5);
   if (reached && !visible) { return enter(s, me); }
-  circle(s, me, m, target, ringOf(me), 0.55);
+  circle(s, me, m, target, ringOf(s, me, m), 0.55);
 }
 
 /** Начать удар, до которого достаёт: право есть, цель видна и перед лицом. */
@@ -166,7 +176,7 @@ function lost(s: Sim, me: Actor, m: Mind, target: Actor, d: number, reached: boo
   }
   if (me.rank === 'guard') return;
   const gone = now - m.reachAt;
-  if (tired || gone >= LOST.scatter) scatter(s, me, m, target);
+  if ((tired || gone >= LOST.scatter) && (now - m.struckAt > LOST.watched || !watched(s, me.x, me.z, target) || trapped(s, me, m, target))) scatter(s, me, m, target);
   else if (gone >= LOST.detour && (!m.way || (m.way.until <= now && m.way.next <= now)) && (!m.sees || me.move.stuck > 1)) detour(s, me, m, target);
 }
 

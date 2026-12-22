@@ -4,7 +4,7 @@ import { piece } from '../format.ts';
 export const passages = [
   // Стоянка под навесом: дорога огибает большой камень.
   piece('forest', {
-    id: 'sample.camping', role: 'passage', size: [24, 24], exits: 'w2 e1 s2',
+    id: 'forest.sample.camping', role: 'passage', size: [24, 24], exits: 'w2 e1 s2',
     map: ['######..............', '###.................', '##', '', '', '', '', '', '#....................###', '##...................###', '###.................####', '#####...............####'],
     walls: ['11,10 13,12 4'],
     spots: ['start 6,16', 'rest 15,17', 'decor 13,18 logs', 'decor 17,18 tent'],
@@ -12,7 +12,7 @@ export const passages = [
   }),
   // Тропа за кустами: ниша закрыта листвой.
   piece('forest', {
-    id: 'sample.bushes', role: 'passage', size: [32, 24], exits: 'w1 s4 n3 e2',
+    id: 'forest.sample.bushes', role: 'passage', size: [32, 24], exits: 'w1 s4 n3 e2',
     map: [
       '##############...............###',
       '..............................##',
@@ -37,7 +37,7 @@ export const passages = [
   }),
   // Дорога вокруг пруда: спокойная вода и скамья.
   piece('forest', {
-    id: 'sample.pond', role: 'passage', size: [24, 32], exits: 'n2 s1 e3 w2',
+    id: 'forest.sample.pond', role: 'passage', size: [24, 32], exits: 'n2 s1 e3 w2',
     map: [
       '######............######',
       '###..................###',
@@ -64,7 +64,7 @@ export const passages = [
 /** Развилки: дороги расходятся и сходятся в уникальном месте. */
 export const forks = [
   piece('forest', {
-    id: 'sample.crossroad', role: 'fork', size: [32, 32], exits: 'w2 n3 e3 s2',
+    id: 'forest.sample.crossroad', role: 'fork', size: [32, 32], exits: 'w2 n3 e3 s2',
     map: ['##########....................##', '######........................##', '###', '', '', '', '', '', '', '', '', '', '', '##..............................', '####........................####', '#####.....................######'],
     walls: ['14,8 15,12 3', '22,13 24,15 3.6', '11,20 13,21 3', '20,24 23,25 2.6'],
     spots: ['foe 12,4 19,18 25,8 6,20 17,27 27,24 9,12', 'foe 27,4 far', 'decor 17,15 signpost'],
@@ -75,7 +75,7 @@ export const forks = [
     ],
   }),
   piece('forest', {
-    id: 'sample.tongue', role: 'fork', size: [40, 24], exits: 'w2 e1 e3',
+    id: 'forest.sample.tongue', role: 'fork', size: [40, 24], exits: 'w2 e1 e3',
     map: [
       '#######.........................',
       '###',
@@ -104,7 +104,7 @@ export const forks = [
 export const specials = [
   // Спасение: опрокинутая телега в кольце камней.
   piece('forest', {
-    id: 'sample.cart', role: 'special', size: [32, 32], exits: 'w3 e2 s2 n3',
+    id: 'forest.sample.cart', role: 'special', size: [32, 32], exits: 'w3 e2 s2 n3',
     map: ['#####.....................######', '###..........................###', '#', '', '', '', '', '', '', '', '', '', '', '#', '##', '####........................####'],
     walls: ['12,10 16,9 2', '21,13 22,18 2', '11,20 11,15 2', '15,22 19,22 1.6'],
     spots: ['foe 7,7 25,7 26,22 7,24 19,26 6,14 27,14', 'foe 20,5 far', 'rescue 16,16', 'decor 15,14 cart'],
@@ -112,7 +112,7 @@ export const specials = [
   }),
   // Кольцо огней: шесть жаровен вокруг поляны.
   piece('forest', {
-    id: 'sample.fires', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
+    id: 'forest.sample.fires', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: ['######........................', '###', '#', '', '', '', '', '', '', '', '', '', '', '#', '###', '#####................................###'],
     walls: ['8,7 9,8 2.6', '31,24 33,24 3', '9,24 9,24 2.6', '32,9 33,8 2.4'],
     spots: [
@@ -123,7 +123,7 @@ export const specials = [
   }),
   // Плот: пруд во всю середину, обход по берегу, плот срезает путь.
   piece('forest', {
-    id: 'sample.raft', role: 'special', size: [40, 32], exits: 'w1 e4 e1 s1',
+    id: 'forest.sample.raft', role: 'special', size: [40, 32], exits: 'w1 e4 e1 s1',
     map: [
       '', '', '',
       '........~~~~~~~~~~~~~~~~~~~~~~~~',
@@ -146,13 +146,13 @@ export const specials = [
 /** Арены: стража и босса. */
 export const arenas = [
   piece('forest', {
-    id: 'sample.guard', role: 'arena', size: [32, 24], exits: 'w2 s3',
+    id: 'forest.sample.guard', role: 'arena', size: [32, 24], exits: 'w2 s3',
     map: ['########................########', '####........................####', '##............................##', '', '', '', '', '', '', '##............................##', '####........................####', '#######..................#######'],
     spots: ['boss 20,11', 'beacon 27,12', 'decor 9,5 24,18 stump'],
     layouts: [[], ['prop 14,6 trunk solid r=0.8'], ['prop 15,18 trunk solid r=0.8']],
   }),
   piece('forest', {
-    id: 'sample.boss', role: 'arena', size: [40, 32], exits: 'w2 s3',
+    id: 'forest.sample.boss', role: 'arena', size: [40, 32], exits: 'w2 s3',
     map: [
       '#############..............#############',
       '#########......................#########',

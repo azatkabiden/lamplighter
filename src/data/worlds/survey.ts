@@ -22,6 +22,10 @@ export function bar(s: { x: number; z: number; face?: number; tags?: readonly st
   return { x: s.x - u, z: s.z - v, x2: s.x + u, z2: s.z + v, r, low: false };
 }
 export const DOOR = 0.5;
+/** Стена постройки block: w поперёк взгляда, d вдоль. */
+export const blockOf = (s: Parameters<typeof bar>[0]): Wall => bar(s, tag(s.tags, 'd', 2) / 2);
+/** От устья одного куска до устья соседнего: по 2,25 м с каждой стороны. */
+export const SEAM = 4.5;
 
 /** Кусок без поворота: проходимость с закрытыми краями и тайниками. */
 export interface Survey {
@@ -48,6 +52,7 @@ export function pieceRaster(p: PieceDef, layout: number, open: PieceDef['exits']
   for (const s of list) {
     const r = radius(s);
     if (r) walls.push({ x: s.x, z: s.z, x2: s.x, z2: s.z, r, low: false });
+    if (s.kind === 'block') walls.push(blockOf(s));
     if (s.kind === 'door' && doors) walls.push(bar(s, DOOR));
   }
   return raster(box, walls, [], 0, base);

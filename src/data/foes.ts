@@ -58,7 +58,7 @@ export const foeAttacks: AttackDef[] = [
   attack('snezhnik.ball', 10, 0.6, { ...shoot(10, 13, { stacks: 1, parry: 1 }), element: 'cold' }),
   attack('snezhnik.wall', 0, 0.6, { seat: 'free', numbers: { length: 3, time: 8, every: 10 } }),
   attack('ledorub.lunge', 13, 0.45, { tail: 0, warn: line(5, 1), numbers: { dash: 0.2 } }),
-  attack('ledorub.second', 13, 0.35, { warn: line(5, 1), numbers: { dash: 0.2 } }),
+  attack('ledorub.second', 13, 0.35, { warn: line(5, 1), numbers: { dash: 0.2, follow: 1 } }),
   attack('vyuga.field', 5, 0.7, { seat: 'free', element: 'cold', warn: circle(4), numbers: { every: 1, stacks: 1 } }),
   attack('ten.strike', 12, 0.45, { warn: sector(2, 100) }),
   attack('maneken.slam', 20, 0.7, { tail: 0.6, heavy: true, warn: sector(2.4, 110) }),

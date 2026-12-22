@@ -549,7 +549,7 @@ attacks/bliznetsy.pincer/warn:r attacks/drill.claws/warn:r attacks/drill.rocks/n
 attacks/dvornik.sweep/warn:r attacks/fonarnik.snuff/numbers:reach attacks/fonarnik.strike/warn:arc,r attacks/fonarnik.strike:windup attacks/gnilushka.puddle/numbers:flight
 attacks/golovastik.leap/numbers:leap attacks/golovastik.leap/warn:arc,r attacks/guard.swing/warn:r attacks/hor.beat/numbers:gap attacks/hor.beat/warn:r
 attacks/kamenschik.slam/numbers:crack,crackWidth attacks/konduktor.run/numbers:dash attacks/konduktor.run/warn:w attacks/kustar.lunge/numbers:dash attacks/kustar.lunge/warn:w
-attacks/lavinschik.ball/numbers:speed attacks/lavinschik.ball/warn:w attacks/ledorub.lunge/numbers:dash attacks/ledorub.lunge/warn:w attacks/ledorub.second/numbers:dash
+attacks/lavinschik.ball/numbers:speed attacks/lavinschik.ball/warn:w attacks/ledorub.lunge/numbers:dash attacks/ledorub.lunge/warn:w attacks/ledorub.second/numbers:dash,follow
 attacks/ledorub.second/warn:w attacks/letuchka.dive/numbers:dash attacks/letuchka.dive/warn:len,w attacks/maneken.slam/warn:arc,r attacks/matka.ring/numbers:distance,radius
 attacks/omutnik.hands/numbers:len,width attacks/oskolok.lunge/numbers:dash attacks/oskolok.lunge/warn:len,w attacks/owl.cross/numbers:dash attacks/owl.cross/warn:w
 attacks/owl.dive/numbers:dash attacks/owl.dive/warn:w attacks/owl.feathers/numbers:radius,range,speed,spread attacks/owl.wing/warn:r attacks/plevun.spit/numbers:range

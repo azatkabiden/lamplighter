@@ -4,10 +4,19 @@ import type { Actor, Vec } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
 import { mindOf, short } from './mind.ts';
 import type { Mind } from './mind.ts';
-import { inView } from './view.ts';
+import { mayShow } from './view.ts';
 
 /** Не достал: через detour секунд ищет обход, через scatter рассыпается и появляется рядом. */
-export const LOST = { detour: 6, scatter: 12, /** Столько гонится без единого удара, даже если герой пробегал рядом. */ tired: 20, /** Сколько лежит угольками. */ gone: 0.6 };
+export const LOST = { detour: 6, scatter: 12, /** Столько гонится без единого удара, даже если герой пробегал рядом. */ tired: 20, /** На глазах у героя рассыпается, только если застрял или прошло столько без удара. */ watched: 30, /** Столько упирался без движения: по-настоящему застрял, а не ждёт в толпе. */ jam: 3, /** Столько мечется за забором, хотя дорога вроде есть. */ fence: 13, /** Сколько лежит угольками. */ gone: 0.6 };
+
+/** Видно ли это место игроку: в кадре и без высокой стены перед героем. */
+export const watched = (s: Sim, x: number, z: number, hero: Vec): boolean => mayShow(s, x, z) && s.nav.ray(x, z, hero.x, hero.z, false) === 1;
+
+/** На самом деле застрял: упёрся и не идёт или дороги к цели нет. Путь дорог, поэтому дважды в секунду и только через забор. */
+export function trapped(s: Sim, me: Actor, m: Mind, target: Vec): boolean {
+  if (me.move.stuck >= LOST.jam || (!m.sees && s.w.time - m.struckAt > LOST.fence)) return true;
+  return (s.w.tick + me.id) % 30 === 0 && s.nav.ray(me.x, me.z, target.x, target.z, true) < 1 && s.nav.distance(me, target) > 40;
+}
 
 /** Долгий поиск места: не больше одного на шаг на всех. */
 function maySearch(s: Sim): boolean {
@@ -42,10 +51,10 @@ export function detour(s: Sim, me: Actor, m: Mind, target: Vec): void {
 /** Место за поворотом: рядом с целью, но не на глазах. Нет поворота: за краем экрана, иначе просто поодаль. */
 function corner(s: Sim, me: Actor, target: Vec): Vec | null {
   const spots: { x: number; z: number; d: number; rank: number }[] = [];
-  for (const d of [7, 9, 11, 13]) for (let i = 0; i < 16; i++) {
+  for (const d of [7, 9, 11, 13, 15]) for (let i = 0; i < 16; i++) {
     const a = ((i + 0.5) / 16) * TAU, x = target.x + cos(a) * d, z = target.z + sin(a) * d;
     if (!s.nav.free(x, z, me.r + 0.1)) continue;
-    spots.push({ x, z, d, rank: s.nav.ray(target.x, target.z, x, z, false) < 1 ? 0 : inView(s, x, z) ? 2 : 1 });
+    spots.push({ x, z, d, rank: s.nav.ray(target.x, target.z, x, z, false) < 1 ? 0 : mayShow(s, x, z) ? 2 : 1 });
   }
   spots.sort((a, b) => a.rank - b.rank || a.d - b.d);
   const tries = [0, 0, 0];
@@ -78,6 +87,14 @@ export function vanish(s: Sim, me: Actor, m: Mind, at: Vec): void {
 export function gather(s: Sim, me: Actor, m: Mind): void {
   me.move.mode = 'stay';
   if (s.w.time - me.ai.since < LOST.gone) return;
+  // Пока лежал, герой мог подойти к месту: собраться на глазах нельзя, ищет другое. Искать может один за шаг, остальные ждут.
+  const hero = s.ai.target(me) ?? s.hero.actor();
+  if (m.way && !m.way.home && s.w.time - me.ai.since < LOST.gone + 2 && watched(s, m.way.x, m.way.z, hero)) {
+    if (!maySearch(s)) return;
+    const next = corner(s, me, hero);
+    if (next) { m.way.x = short(next.x); m.way.z = short(next.z); }
+    if (watched(s, m.way.x, m.way.z, hero)) return;
+  }
   const way = m.way ?? { x: me.x, z: me.z, home: false }, at = s.nav.free(way.x, way.z, me.r) ? way : s.nav.nearest(way.x, way.z, me.r);
   s.place(me, at.x, at.z);
   me.layer = 'ground';

@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Draft } from './format.ts';
 import { piece } from './format.ts';
-import { sample } from './sample/index.ts';
+import { sample, sampleOf } from './sample/index.ts';
 import { validatePiece, validateWorld } from './validate.ts';
 
 /** Годный проход, который портят по одному. */
 const base: Draft = {
-  id: 'проба', role: 'passage', size: [24, 24], exits: 'w2 e2', map: Array<string>(12).fill(''),
+  id: 'forest.проба', role: 'passage', size: [24, 24], exits: 'w2 e2', map: Array<string>(12).fill(''),
   spots: ['start 8,12', 'rest 16,16'], layouts: [['chest 12,5']],
 };
 const errors = (o: Partial<Draft>): string => validatePiece(piece('forest', { ...base, ...o })).join('\n');
@@ -42,7 +42,23 @@ test('ошибка куска говорит, где и что исправит�
     [{ layouts: [['secret 12,5']] }, /нужна метка вида/],
     [{ layouts: [['secret 12,5 lever']] }, /нет места lever/],
     [{ layouts: [['secret 12,5 bush', 'door 12,8 bush']] }, /доступен без двери/],
-    [{ layouts: [['lever 12,5']] }, /только вместе с secret/],
+    [{ layouts: [['lever 12,5']] }, /lever 12,5: нужен секрет «lever»/],
+    [{ layouts: [['door 12,5 w=4 bush']] }, /door бывает только вместе с secret/],
+    [{ layouts: [['secret 12,5 sound', 'track 12,8']] }, /track 12,8: нужен секрет «tracks»/],
+    [{ id: 'проба' }, /id начинается с имени мира: forest/],
+    [{ grounds: ['болото 4,4 3,3'] }, /незнакомая земля «болото»/],
+    [{ layouts: [['platform 5,5 raft a w=4 d=4']] }, /platform 5,5: нет ни одной остановки path с меткой «a»/],
+    [{ layouts: [['platform 5,5 raft a', 'path 9,5 b n=1']] }, /platform 5,5: нет .*«a»[^]*path 9,5: нет платформы с меткой «b»/],
+    [{ layouts: [['rescue 12,5']] }, /rescue 12,5: бывает только в роли special/],
+    [{ layouts: [['boss 12,5']] }, /boss 12,5: бывает только в роли arena/],
+    [{ role: 'fork', exits: 'w2 e2 n2' }, /start 8,12: бывает только в роли passage/],
+    [{ layouts: [['foe 12,5 fast']] }, /foe 12,5: незнакомая метка «fast», есть только far/],
+    [{ layouts: [['prop 12,5 r=1']] }, /prop 12,5: первой меткой нужен вид/],
+    [{ layouts: [['lamp 5,5']], walls: ['3,5 8,5 2'] }, /lamp 5,5 стоит в стене/],
+    [{ layouts: [['block 12,5 house w=0']] }, /block 12,5: w должно быть больше нуля/],
+    [{ layouts: [['block 12,12 house w=24 d=3']] }, /от выхода 1 до выхода 2 нет дороги/],
+    [{ layouts: [['block 6,5 house w=5 d=4', 'foe 6,5']] }, /foe 6,5: врагу тесно/],
+    [{ layouts: [['block 1,5@90 house w=8 d=2']] }, /block 1,5 торчит за край/],
     [{ role: 'fight', layouts: [[], [], []] }, /мест для врагов 0, нужно не меньше 8/],
     [{ role: 'fight' }, /расстановок 1, а у боевого куска их 3/],
   ];
@@ -57,7 +73,7 @@ test('длинный тупик без награды найден, с нагр�
 });
 
 test('в наборе мира не хватает кусков', () => {
-  const text = validateWorld('swamp', sample.slice(1)).join('\n');
+  const text = validateWorld('swamp', [...sampleOf('swamp').slice(1, 9), ...sample.slice(9)]).join('\n');
   assert.match(text, /swamp: кусков fight 8, а нужно 9/);
   assert.match(text, /мир forest, а лежит в swamp/);
 });

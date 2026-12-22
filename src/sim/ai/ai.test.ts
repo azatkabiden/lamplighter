@@ -181,6 +181,9 @@ test('обычного сбивает удар с базой от 25 и не ч�
   assert.ok(p.s.w.time - at < 3);
   strike(p, a, { base: 90 }, back);
   assert.ok(a.action, 'второй раз рано');
+  assert.ok(until(p, () => p.s.w.time - at > 3.05 && a.action?.phase === 'windup'));
+  strike(p, a, { base: 25 }, back);
+  assert.ok(!a.action, 'через 3 с снова сбивает');
 });
 
 test('тяжёлого и элитного сбивает только оглушение и заморозка, стража и босса заморозка нет', () => {
@@ -361,9 +364,10 @@ test('правило 6 и 12 секунд: обход, потом рассыпа
   let way = 0;
   assert.ok(until(p, () => { const w = p.s.w.mod.ai.minds[a.id]?.way; if (w && w.until > 0 && !way) way = p.s.w.time; return a.ai.state === 'scatter'; }, 20), a.ai.state);
   assert.ok(p.s.w.time >= LOST.scatter - 0.1 && p.s.w.time < LOST.scatter + 3, `рассыпался в ${p.s.w.time}`);
-  assert.ok(!way || way >= LOST.detour - 0.1, `обход в ${way}`);
+  assert.ok(way >= LOST.detour - 0.1 && way < LOST.detour + 1.5, `обход в ${way}`);
   assert.equal(a.layer, 'under');
-  assert.ok(until(p, () => a.ai.state === 'chase', 1));
+  assert.ok(until(p, () => a.ai.state === 'chase', 3));
+  assert.ok(near(a.restUntil - p.s.w.time, 1), 'секунду не бьёт');
   assert.ok(String(a.layer) === 'ground' && !(Math.abs(a.x - 9) < 3 && Math.abs(a.z) < 3), 'вышел из загона');
   assert.ok(until(p, () => of(p, 'hit').some((e) => e.source === a.id), 10), 'и достал');
 });
@@ -374,6 +378,63 @@ test('страж не рассыпается', () => {
   const a = foe(p, 'schitnik', 9, 0);
   a.rank = 'guard';
   run(p, 25, () => assert.notEqual(a.ai.state, 'scatter'));
+});
+
+test('появляется за стеной, а не на глазах, даже если герой подошёл к выбранному месту', () => {
+  const p = probe();
+  // Единственное укрытие на поле: короткая стена слева.
+  wall(p, -5, -2, -5, 2);
+  const a = foe(p, 'shoroh', 6, 0);
+  run(p, 0.1);
+  a.ai.state = 'scatter'; a.ai.since = p.s.w.time;
+  // Место выбрано давно, теперь оно прямо перед героем.
+  p.s.w.mod.ai.minds[a.id].way = { x: 5, z: 0, until: 0, next: 0, home: false };
+  assert.ok(until(p, () => a.ai.state === 'chase', 3));
+  assert.ok(a.x < -5 && p.s.nav.ray(0, 0, a.x, a.z, false) < 1, `появился в (${a.x}; ${a.z})`);
+});
+
+test('на глазах не рассыпается, пока может идти; невидимый рассыпается через 12 с', () => {
+  for (const hidden of [false, true]) {
+    const p = probe();
+    if (hidden) wall(p, 2.5, -14, 2.5, 14);
+    const a = foe(p, 'shoroh', 5, 0);
+    // Ударить не может: каркас видит, что право было, а удара нет.
+    a.restUntil = 1e9;
+    let at = 0;
+    run(p, 25, () => { const m = p.s.w.mod.ai.minds[a.id]; m.missed = 1; if (!at && a.ai.state === 'scatter') at = p.s.w.time; });
+    if (hidden) assert.ok(at >= LOST.scatter - 0.1 && at < LOST.scatter + 1, `за стеной: ${at}`); else assert.equal(at, 0, 'на виду');
+  }
+});
+
+test('кружит и у стены меняет сторону, а не упирается', () => {
+  const p = probe();
+  wall(p, 0, 2, 0, 7); wall(p, 0, -2, 0, -7);
+  const a = foe(p, 'shoroh', 4, 0), sides = new Set<number>();
+  a.restUntil = 1e9;
+  let stuck = 0, z0 = 9, z1 = -9;
+  run(p, 20, () => {
+    a.restUntil = 1e9;
+    sides.add(p.s.w.mod.ai.minds[a.id].side);
+    stuck = Math.max(stuck, a.move.stuck); z0 = Math.min(z0, a.z); z1 = Math.max(z1, a.z);
+  });
+  assert.equal(sides.size, 2);
+  assert.ok(stuck < 1 && z0 < -1 && z1 > 1, `упирался ${stuck}, ходил ${z0}…${z1}`);
+});
+
+// ───────────── Стены
+
+test('стена, выросшая в замахе, закрывает от удара; удару по земле не помеха', () => {
+  const quake: Content = { attacks: { quake: { windup: 0.5, tail: 0.3, seat: 'melee', warn: { r: 3 }, blow: blow({ tag: 'quake', base: 5 }), ground: true } } };
+  for (const [id, low, struck] of [['schitnik.push', false, false], ['schitnik.push', true, false], ['quake', false, true]] as const) {
+    const p = probe({ extra: [quake] }), a = foe(p, 'schitnik', 1.8, 0);
+    a.face = Math.PI;
+    assert.ok(p.s.ai.attack(a, id));
+    run(p, 0.2);
+    wall(p, 0.95, -4, 0.95, 4, low);
+    assert.ok(until(p, () => a.action?.phase === 'tail'));
+    run(p, 0.05);
+    assert.equal(of(p, 'hit').some((e) => e.target === p.me.id), struck, `${id} ${low}`);
+  }
 });
 
 // ───────────── Сложность

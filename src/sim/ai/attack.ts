@@ -1,7 +1,7 @@
 import type { AttackBehaviour, Sim } from '../../core/api.ts';
 import type { PerkBehaviour } from '../../core/hooks.ts';
 import { atan2, hypot } from '../../core/math.ts';
-import type { Action, Actor, Vec } from '../../core/types.ts';
+import type { Action, Actor, Id, Vec, Zone } from '../../core/types.ts';
 import { mindOf, short } from './mind.ts';
 import type { Echo, Mind } from './mind.ts';
 import { inView } from './view.ts';
@@ -9,7 +9,7 @@ import { inView } from './view.ts';
 export const SEATS = { melee: 3, ranged: 2 };
 type Seat = keyof typeof SEATS;
 /** Сверх мест подходит ещё один ближний: пока кто-то идёт сквозь толпу, место не пустует. Бить сверх мест он не начнёт. */
-const SPARE = { melee: 1, ranged: 0 };
+const SPARE = { melee: 2, ranged: 0 };
 /** Сколько живёт право на атаку. */
 const TURN = 3;
 const EPS = 1e-9;
@@ -30,7 +30,7 @@ function taken(s: Sim, seat: Seat, except: Actor, walking: boolean): number {
 }
 
 export function queue(s: Sim, m: Mind, seat: Seat): void {
-  m.since ||= short(s.w.time);
+  m.since ||= m.struckAt || short(s.w.time);
   if (m.want < 0) m.want = m.since;
   m.seat = seat;
 }
@@ -153,6 +153,24 @@ function followZone(s: Sim, me: Actor, act: Action, a: AttackBehaviour, rate: nu
   if (zone) { zone.x = me.x; zone.z = me.z; zone.face = act.face; }
 }
 
+declare module '../../core/api.ts' {
+  interface AttackBehaviour {
+    /** Удар идёт по земле: стена между ним и целью не помеха. Только для blow, в touch стену проверяет сама атака. */
+    ground?: boolean;
+  }
+}
+/** Закрыт ли стеной от середины удара: не видно ни середины тела, ни боков. Низкая стена тоже держит. Так же бьёт герой (sim/melee). */
+function walled(s: Sim, x: number, z: number, o: Actor): boolean {
+  const dx = o.x - x, dz = o.z - z, d = hypot(dx, dz), k = d > 0 ? (0.8 * o.r) / d : 0;
+  return ![0, k, -k].some((n) => s.nav.ray(x, z, o.x - dz * n, o.z + dx * n, true) === 1);
+}
+/** Кого зона накрыла, но стена закрыла: могла вырасти уже во время замаха. */
+function covered(s: Sim, me: Actor, zone: Zone): Id[] {
+  const list: Id[] = [];
+  for (const o of s.near(zone.x, zone.z, Math.max(zone.shape.r, zone.shape.len) + zone.shape.w)) if (o.team !== me.team && walled(s, zone.x, zone.z, o)) list.push(o.id);
+  return list;
+}
+
 /** Удар: свой touch или blow по нарисованной зоне. */
 function land(s: Sim, me: Actor, a: AttackBehaviour, act: Action): void {
   act.phase = 'tail';
@@ -160,7 +178,7 @@ function land(s: Sim, me: Actor, a: AttackBehaviour, act: Action): void {
   s.fire(me, 'swingTouch', act);
   let targets = 0;
   if (a.touch) a.touch(s, me, act);
-  else if (a.blow && zone) targets = s.combat.strike(zone.shape, zone.x, zone.z, zone.face, a.blow, { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, mul: act.power });
+  else if (a.blow && zone) targets = s.combat.strike(zone.shape, zone.x, zone.z, zone.face, a.blow, { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, mul: act.power, hits: a.ground ? null : covered(s, me, zone) });
   if (zone) zone.dead = true;
   act.data.targets = targets;
   s.fire(me, 'swingDone', act);
@@ -187,9 +205,9 @@ export function progress(s: Sim, me: Actor, act: Action, dt: number): void {
   pace(s, act, 1);
   // Связка: end сразу начинает следующий удар на том же месте в очереди.
   if (a.seat !== 'free') { const m = mindOf(s, me); m.seat = a.seat; m.turn = short(s.w.time + 0.01); }
+  me.action = null;
   a.end?.(s, me, act);
   s.fire(me, 'swingEnd', act);
-  if (me.action === act) me.action = null;
   leaveQueue(s.w.mod.ai.minds[me.id]);
   if (!me.action) me.restUntil = Math.max(me.restUntil, s.w.time + (0.8 + 0.8 * s.rnd('ai')) / haste);
 }

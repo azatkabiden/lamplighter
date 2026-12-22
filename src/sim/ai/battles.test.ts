@@ -21,11 +21,12 @@ function onScreen(dx: number, dz: number, aspect = 1.6): boolean {
   return true;
 }
 
-const FIGHTS = Number(process.env.FIGHTS ?? 1000), THREADS = 6, SECONDS = 40;
+/** FIRST: с какого зерна начать. */
+const FIGHTS = Number(process.env.FIGHTS ?? 1000), FIRST = Number(process.env.FIRST ?? 0), THREADS = 6, SECONDS = 40;
 const KINDS = ['shoroh', 'shoroh', 'shoroh', 'plevun', 'schitnik', 'svechkoduv'];
 
-interface Totals { fights: number; foes: number; attacks: number; hits: number; interrupted: number; scattered: number; home: number; wait: number; still: number; idle: number; bad: string[] }
-const zero = (): Totals => ({ fights: 0, foes: 0, attacks: 0, hits: 0, interrupted: 0, scattered: 0, home: 0, wait: 0, still: 0, idle: 0, bad: [] });
+interface Totals { fights: number; foes: number; attacks: number; hits: number; interrupted: number; scattered: number; /** Рассыпались на глазах, из них ближе 8 м; собрались на глазах. */ seen: number; close: number; gathered: number; home: number; wait: number; still: number; idle: number; bad: string[] }
+const zero = (): Totals => ({ fights: 0, foes: 0, attacks: 0, hits: 0, interrupted: 0, scattered: 0, seen: 0, close: 0, gathered: 0, home: 0, wait: 0, still: 0, idle: 0, bad: [] });
 
 /** Бот-мишень: бродит, стоит, бегает вдоль стен, иногда бьёт и катается. В каждом четвёртом бою стоит столбом. */
 function makeBot(rng: RngState, still: boolean): (s: Sim, i: Input) => void {
@@ -107,7 +108,14 @@ function fight(seed: number, out: Totals): void {
         out.hits++;
         if (!(seen.get(e.source)?.warned ?? -1)) say(`урон ${e.tag} без замаха`);
       } else if (e.type === 'interrupted') out.interrupted++;
-      else if (e.type === 'cue' && e.id === 'foe.scatter') out.scattered++;
+      else if (e.type === 'cue' && (e.id === 'foe.scatter' || e.id === 'foe.gather')) {
+        const visible = onScreen(e.x - me.x, e.z - me.z) && s.nav.ray(e.x, e.z, me.x, me.z, false) === 1, away = e.id === 'foe.scatter';
+        if (away) out.scattered++;
+        if (!visible) continue;
+        if (!away) { out.gathered++; continue; }
+        out.seen++;
+        if (hypot(e.x - me.x, e.z - me.z) < 8) out.close++;
+      }
     }
     if (n % 60 === 0) for (const a of s.w.actors) if (a.ai.state === 'home') out.home++;
   }
@@ -121,7 +129,7 @@ if (!isMainThread && workerData?.battles) {
 } else {
   test('1000 случайных боёв с ботом-мишенью', { timeout: 600000 }, async () => {
     const parts = await Promise.all(Array.from({ length: THREADS }, (_, k) => new Promise<Totals>((done, fail) => {
-      const w = new Worker(new URL(import.meta.url), { workerData: { battles: true, from: Math.floor((k * FIGHTS) / THREADS) + 1, to: Math.floor(((k + 1) * FIGHTS) / THREADS) + 1 } });
+      const w = new Worker(new URL(import.meta.url), { workerData: { battles: true, from: FIRST + Math.floor((k * FIGHTS) / THREADS) + 1, to: FIRST + Math.floor(((k + 1) * FIGHTS) / THREADS) + 1 } });
       w.on('message', done).on('error', fail);
     })));
     const all = zero();
@@ -133,6 +141,8 @@ if (!isMainThread && workerData?.battles) {
     console.log(JSON.stringify({ ...all, bad: all.bad.length }));
     assert.deepEqual(all.bad, []);
     assert.equal(all.fights, FIGHTS);
+    // Рассыпаться на глазах можно, только если по-настоящему застрял.
+    assert.ok(all.seen <= 0.15 * all.scattered && all.close <= 0.015 * FIGHTS && all.gathered <= 0.01 * FIGHTS, `на виду ${all.seen} из ${all.scattered}, ближе 8 м ${all.close}, собрались ${all.gathered}`);
     assert.ok(all.attacks > FIGHTS * 20 && all.hits > FIGHTS, 'враги бьют и попадают');
   });
 }

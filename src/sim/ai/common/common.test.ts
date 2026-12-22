@@ -71,7 +71,10 @@ test('Щитник: спереди держит 80%, сзади нет, тяжё
   assert.ok(of(p, 'cue').some((e) => e.id === 'schitnik.open'));
   assert.ok(Math.abs(hurt({}, front) - 100) < 1e-6, 'щит опущен');
   p.s.place(p.me, 0, 0);
-  run(p, OPEN);
+  run(p, OPEN - 0.1);
+  a.face = PI;
+  assert.ok(Math.abs(hurt({}, { x: a.x - 3, z: a.z }) - 100) < 1e-6, 'почти три секунды прошло, щит ещё опущен');
+  run(p, 0.1);
   a.face = PI;
   assert.ok(Math.abs(hurt({}, { x: a.x - 3, z: a.z }) - 20) < 1e-6, 'щит поднят');
 });

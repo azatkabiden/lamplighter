@@ -43,8 +43,8 @@ export function mindOf(s: Sim, me: Actor): Mind {
     reachAt: short(s.w.time), best: 1e9, fromX: 0, fromZ: 0, struckAt: short(s.w.time), way: null, lost: null, alertAt: 0, steadyUntil: 0,
   });
 }
-/** На каком расстоянии ждёт: у каждого своё, 3,4–4,6 м. */
-export const ringOf = (me: Actor): number => 3.4 + 1.2 * ((me.id * 0.618) % 1);
+/** На каком расстоянии ждёт: только что бил — до 5 м, дальше всё ближе, до 3,4 м. Так голодные стоят впереди сытых. */
+export const ringOf = (s: Sim, me: Actor, m: Mind): number => 4.6 + 0.4 * ((me.id * 0.618) % 1) - 1.2 * Math.min(1, (s.w.time - m.struckAt) / 6);
 
 /** Повадка вида из таблиц. Собирается один раз. */
 export interface Kit {
@@ -65,7 +65,8 @@ export function kitOf(s: Sim, def: string): Kit {
   kit = { attacks: [], reach: 0, near: far ? (row.numbers.near ?? 0) : 0, far, known: !!row || !!s.reg.mobs[def] };
   for (const id of row?.attacks ?? []) {
     const a = s.reg.attacks[id];
-    if (!a || a.seat === 'free') continue;
+    // Второй удар связки начинает end первого, сам по себе он не выбирается.
+    if (!a || a.seat === 'free' || data.attacks[id]?.numbers.follow) continue;
     const w = a.warn, own = a.atTarget || !w ? 0 : w.kind === 'line' ? w.len : w.r;
     kit.attacks.push({ id, seat: a.seat, reach: row.numbers.reach ?? (a.seat === 'ranged' ? far || 10 : own || far || 2) });
   }

@@ -16,6 +16,13 @@ export function inView(s: Sim, x: number, z: number): boolean {
   return dz >= -VIEW.up && dz <= VIEW.down && Math.abs(x - h.x) <= sideAt(dz);
 }
 
+/** Наоборот, где враг может оказаться в кадре: с тем же запасом наружу и на экране 16:9. Здесь прячутся и появляются только за стеной. */
+const EDGE = { up: 24, down: 10.5, side: 14.5, /** Вдаль видно шире, на метр. */ widen: 0.5 };
+export function mayShow(s: Sim, x: number, z: number): boolean {
+  const h = s.hero.actor(), dz = z - h.z;
+  return dz >= -EDGE.up && dz <= EDGE.down && Math.abs(x - h.x) <= EDGE.side + EDGE.widen * Math.max(0, -dz);
+}
+
 /** Ближайшее видимое место для me. */
 export function intoView(s: Sim, me: Actor): { x: number; z: number } {
   const h = s.hero.actor(), dz = Math.max(0.5 - VIEW.up, Math.min(VIEW.down - 0.5, me.z - h.z)), side = sideAt(dz) - 0.5;

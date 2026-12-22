@@ -4,7 +4,7 @@ import { piece } from '../format.ts';
 export const fights = [
   // Каменное кольцо: бой ходит по кругу, в середину ведёт один проход.
   piece('forest', {
-    id: 'sample.ring', role: 'fight', size: [32, 24], exits: 'w2 e2 s3',
+    id: 'forest.sample.ring', role: 'fight', size: [32, 24], exits: 'w2 e2 s3',
     map: [
       '######....................######',
       '###..........................###',
@@ -28,7 +28,7 @@ export const fights = [
   }),
   // Две поляны и брод: ручей поперёк, два моста.
   piece('forest', {
-    id: 'sample.brook', role: 'fight', size: [40, 24], exits: 'w2 e1 e3 n3',
+    id: 'forest.sample.brook', role: 'fight', size: [40, 24], exits: 'w2 e1 e3 n3',
     map: [
       '###...........~~~.............####',
       '#.............~~~',
@@ -52,7 +52,7 @@ export const fights = [
   }),
   // Уступы: три стены лесенкой, между ними зигзаг и обход.
   piece('forest', {
-    id: 'sample.steps', role: 'fight', size: [24, 32], exits: 'n1 s3 e2',
+    id: 'forest.sample.steps', role: 'fight', size: [24, 32], exits: 'n1 s3 e2',
     map: [
       '..........######........',
       '..........#######.......',
@@ -78,12 +78,12 @@ export const fights = [
       ['foe 8,23 18,8', 'foe 20,28 far', 'secret 3,27 sound', 'note 6,20'],
     ],
   }),
-  // Валуны: открытое поле с восемью камнями, укрытий много, стен нет.
+  // Валуны: открытое поле, камни и избушка посередине, укрытий много, стен нет.
   piece('forest', {
-    id: 'sample.boulders', role: 'fight', size: [32, 32], exits: 'n2 e3 s2 w3',
+    id: 'forest.sample.boulders', role: 'fight', size: [32, 32], exits: 'n2 e3 s2 w3',
     map: ['####......................######', '##...........................###', '#', '', '', '', '', '', '', '', '', '', '', '#..............................#', '##............................##', '####........................####'],
-    walls: ['8,7 9,8 3', '20,8 21,8 2.4', '26,11 26,12 3', '14,14 16,15 3.4', '7,16 7,16 2.4', '22,20 23,19 3', '12,23 13,24 2.6', '24,27 25,27 2.4'],
-    spots: ['foe 14,8 21,13 9,20 18,26 27,17 5,11 17,20', 'chest 29,4'],
+    walls: ['8,7 9,8 3', '20,8 21,8 2.4', '26,11 26,12 3', '7,16 7,16 2.4', '22,20 23,19 3', '12,23 13,24 2.6', '24,27 25,27 2.4'],
+    spots: ['foe 14,8 21,13 9,20 18,26 27,17 5,11 17,20', 'chest 29,4', 'block 15,14.5@20 sample.hut w=4 d=3'],
     layouts: [
       ['foe 25,7 6,26', 'foe 28,23 far', 'note 4,28'],
       ['foe 10,12 28,20', 'foe 4,5 far', 'chest 4,27', 'secret 28,28 tracks', 'track 18,29 21,28 24,29'],
@@ -92,7 +92,7 @@ export const fights = [
   }),
   // Старый двор: стены с проломами, внутри низкие ограды.
   piece('forest', {
-    id: 'sample.yard', role: 'fight', size: [40, 32], exits: 'w3 e2 s4 n2',
+    id: 'forest.sample.yard', role: 'fight', size: [40, 32], exits: 'w3 e2 s4 n2',
     map: [
       '####',
       '##',
@@ -120,7 +120,7 @@ export const fights = [
   }),
   // Овраг: провал посередине, два перехода, стрелки на той стороне.
   piece('forest', {
-    id: 'sample.gully', role: 'fight', size: [32, 32], exits: 'w1 e4 e1 s1',
+    id: 'forest.sample.gully', role: 'fight', size: [32, 32], exits: 'w1 e4 e1 s1',
     map: [
       '..............................##',
       '................................',
@@ -149,7 +149,7 @@ export const fights = [
   }),
   // Развалина с тайником: угол дома, за стеной ниша.
   piece('forest', {
-    id: 'sample.ruin', role: 'fight', size: [32, 24], exits: 'n3 w1 s2 e3',
+    id: 'forest.sample.ruin', role: 'fight', size: [32, 24], exits: 'n3 w1 s2 e3',
     map: [
       '#############................###',
       '..............................##',
@@ -174,7 +174,7 @@ export const fights = [
   }),
   // Корни: длинные изогнутые стены, толпа приходит с двух сторон.
   piece('forest', {
-    id: 'sample.roots', role: 'fight', size: [40, 24], exits: 'w1 w3 e2 s4',
+    id: 'forest.sample.roots', role: 'fight', size: [40, 24], exits: 'w1 w3 e2 s4',
     map: ['###', '', '', '', '', '', '', '', '', '', '', '##......................'],
     walls: ['7,12 10,11 14,13 2', '20,1 20,5 23,8 2', '21,15 26,16 30,13 2', '14,23 14,21 2', '34,6 35,7 2.4'],
     spots: ['foe 10,6 15,8 27,10 25,20 18,19 34,11', 'foe 27,4 far'],
@@ -186,7 +186,7 @@ export const fights = [
   }),
   // Два островка в мелкой воде.
   piece('forest', {
-    id: 'sample.shoal', role: 'fight', size: [32, 24], exits: 'n1 e2 s4 w2',
+    id: 'forest.sample.shoal', role: 'fight', size: [32, 24], exits: 'n1 e2 s4 w2',
     map: [
       '.............,,,,,.......######',
       '..........,,,,,,,,,.......######',

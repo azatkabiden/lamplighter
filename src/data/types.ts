@@ -1,4 +1,4 @@
-import type { Difficulty, Rarity, Weight, World5 } from '../core/types.ts';
+import type { Difficulty, Element, Rarity, Shape, StatusId, Weight, World5 } from '../core/types.ts';
 
 /** Строки таблиц из docs. Проценты записаны долями: 0.15 значит 15%. Углы в радианах, время в секундах. */
 
@@ -6,15 +6,15 @@ import type { Difficulty, Rarity, Weight, World5 } from '../core/types.ts';
 export interface Grip { type: 'one' | 'two' | 'bow' | 'pair' | 'hoop'; at: [number, number, number]; axis: [number, number, number]; radius: number; second?: [number, number, number] }
 
 export interface MeleeHit { damage: number; time: number; reach: number; arc: number; shape: 'sector' | 'line' | 'circle' }
-export interface MeleeFamily { id: string; name: string; hits: MeleeHit[]; /** Доля времени удара до касания. */ touch: number; /** Скорость ходьбы во время удара. */ walk: number; grip?: Grip }
+export interface MeleeFamily { id: string; name: string; hits: MeleeHit[]; /** Доля времени удара до касания. */ touch: number; /** Скорость ходьбы во время удара. */ walk: number; grip?: Grip; about: string; /** Числа особенности. */ numbers: Record<string, number> }
 export interface RangedFamily {
   id: string; name: string;
   mode: 'shot' | 'draw' | 'burst' | 'lob' | 'beam' | 'disc';
   damage: number; drawnDamage: number; time: number; drawTime: number; burst: number;
   ammo: number; ammoPerSwing: number; speed: number; range: number; spread: number; spreadMoving: number; area: number;
-  grip?: Grip;
+  grip?: Grip; about: string; numbers: Record<string, number>;
 }
-export interface ArmorKit { id: string; name: string; health: number; move: number }
+export interface ArmorKit { id: string; name: string; health: number; move: number; about: string; numbers: Record<string, number> }
 /** family — семейство оружия или комплект. difficulty — с какой сложности падает. */
 export interface Legend { id: string; name: string; slot: 'melee' | 'ranged' | 'armor'; family: string; difficulty: Difficulty; about: string; joke: string; numbers: Record<string, number> }
 export interface ArtifactDef { id: string; name: string; cooldown: number; about: string; joke: string; numbers: Record<string, number> }
@@ -29,11 +29,30 @@ export interface FoeDef {
   attacks: string[];
   about: string; weakness: string; numbers: Record<string, number>;
 }
-export interface GuardDef { id: string; name: string; base: string; level: string; hp: number; r: number; attacks: string[]; about: string }
-export interface BossDef { id: string; name: string; level: string; hp: number; r: number; light: number; heavy: number; arena: number; intro: string }
+/** Числа атаки врага, стража или босса. Поведение лежит в реестре attacks под тем же id. */
+export interface AttackDef {
+  id: string; damage: number; windup: number; tail: number;
+  seat: 'melee' | 'ranged' | 'free';
+  /** Опасная зона одного удара. null: снаряд, призыв или несколько зон, их числа в numbers. */
+  warn: Partial<Shape> | null;
+  /** Зона у цели, а не у врага. */
+  atTarget: boolean;
+  /** Сбивает героя с ног. */
+  heavy: boolean;
+  element: Element; numbers: Record<string, number>;
+}
+export interface StatusDef { id: StatusId; name: string; time: number; heroTime: number; /** Предел зарядов. */ max: number; power: number; about: string; numbers: Record<string, number> }
+export interface GuardDef { id: string; name: string; base: string; level: string; hp: number; r: number; attacks: string[]; about: string; numbers: Record<string, number> }
+export interface BossDef {
+  id: string; name: string; level: string; hp: number; r: number; light: number; heavy: number; arena: number; intro: string;
+  lens: string; world: World5; /** Пороги следующих фаз. */ phases: number[]; attacks: string[];
+  about: string; night: string; dark: string; numbers: Record<string, number>;
+}
 export interface EliteDef { id: string; name: string; from: Difficulty; bossAllowed: boolean; forbids: string[]; about: string; numbers: Record<string, number> }
 export interface ConditionDef { id: string; name: string; forbids: string[]; about: string; numbers: Record<string, number> }
-export interface LevelDef { id: string; name: string; world: World5; power: Record<Difficulty, number>; pieces: string[]; special: string; guard: string; boss: string; rescue: string }
+export interface LevelDef { id: string; /** Порядок в кампании с 0. */ number: number; name: string; world: World5; power: Record<Difficulty, number>; pieces: string[]; special: string; guard: string; boss: string; rescue: string; numbers: Record<string, number> }
+export interface WorldDef { id: World5; name: string; boss: string; foes: string[]; about: string; numbers: Record<string, number> }
+export interface UnlockDef { level: string; difficulty: Difficulty; gives: string[] }
 export interface AchievementDef { id: string; name: string; group: string; about: string; goal: number; counter: string; star: boolean }
 export interface DecorDef { id: string; name: string; price: number; about: string }
 
@@ -52,8 +71,8 @@ export interface GameData {
   melee: Record<string, MeleeFamily>; ranged: Record<string, RangedFamily>; armor: Record<string, ArmorKit>;
   legends: Record<string, Legend>; artifacts: Record<string, ArtifactDef>; charms: Record<string, CharmDef>;
   lenses: Record<string, LensDef>; potions: Record<string, PotionDef>;
-  foes: Record<string, FoeDef>; guards: Record<string, GuardDef>; bosses: Record<string, BossDef>;
-  elites: Record<string, EliteDef>; conditions: Record<string, ConditionDef>; levels: Record<string, LevelDef>;
+  foes: Record<string, FoeDef>; attacks: Record<string, AttackDef>; statuses: Record<StatusId, StatusDef>; guards: Record<string, GuardDef>; bosses: Record<string, BossDef>;
+  elites: Record<string, EliteDef>; conditions: Record<string, ConditionDef>; levels: Record<string, LevelDef>; worlds: Record<World5, WorldDef>; unlocks: UnlockDef[];
   achievements: Record<string, AchievementDef>; decor: Record<string, DecorDef>;
   pieces: Record<string, PieceDef>;
   text: Record<string, string>;

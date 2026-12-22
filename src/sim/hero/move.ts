@@ -1,0 +1,110 @@
+import type { Sim } from '../../core/api.ts';
+import type { Input } from '../../core/commands.ts';
+import { atan2, clamp, cos, hypot, sin, turn } from '../../core/math.ts';
+import { takePress } from '../../core/make.ts';
+import type { Actor } from '../../core/types.ts';
+import { data } from '../../data/index.ts';
+import { HERO } from '../../data/rules.ts';
+
+const ROLL = HERO.dodge;
+/** Поворот, рад/с; до предмета под E, м от края до края. */
+const TURN = 18, USE_REACH = 1.2;
+
+export function halt(me: Actor): void {
+  me.move.mode = 'stay';
+  me.move.x = me.move.z = 0;
+}
+
+/** Разгон и остановка за env.accel секунд. */
+export function walk(s: Sim, me: Actor, i: Input, dt: number): void {
+  const m = me.move, len = hypot(i.moveX, i.moveZ), k = len > 1 ? 1 / len : 1;
+  const x = i.moveX * k, z = i.moveZ * k, left = hypot(x - m.x, z - m.z), max = dt / s.w.env.accel;
+  m.mode = 'dir';
+  m.x = left > max ? m.x + ((x - m.x) / left) * max : x;
+  m.z = left > max ? m.z + ((z - m.z) / left) * max : z;
+  m.speed = me.action ? (data.melee[me.action.id]?.walk ?? HERO.attackWalk) + me.mods.attackMove : 1;
+
+  // В ударе и перекате лицом управляют они.
+  if (me.action || me.drive) return;
+  const fight = s.hero.inCombat(), dx = fight ? s.w.hero.aimX - me.x : x, dz = fight ? s.w.hero.aimZ - me.z : z;
+  if (hypot(dx, dz) > 0.1) me.face += clamp(turn(me.face, atan2(dz, dx)), -TURN * dt, TURN * dt);
+}
+
+export const dodgeMax = (me: Actor): number => ROLL.charges + me.mods.dodgeFlat;
+const refillTime = (me: Actor): number => ROLL.refill / (1 + me.mods.dodgeRate);
+
+/** Заряды возвращаются по одному. refillAt = 0: все на месте. */
+export function refill(s: Sim, me: Actor): void {
+  const d = s.w.hero.dodge, max = dodgeMax(me), now = s.w.time;
+  if (d.charges < max && d.refillAt && now >= d.refillAt) { d.charges++; d.refillAt = 0; }
+  if (d.charges >= max) { d.charges = max; d.refillAt = 0; } else if (!d.refillAt) d.refillAt = now + refillTime(me);
+}
+
+export function dodge(s: Sim, me: Actor, i: Input): void {
+  const h = s.w.hero, d = me.drive;
+  // Из хватки и крюка перекат вырывает.
+  if ((d && d.mode !== 'pull' && d.t < d.time) || h.dodge.charges < 1 || !takePress(h, 'dodge', s.w.time)) return;
+  let dx = i.moveX, dz = i.moveZ;
+  if (hypot(dx, dz) < 0.1) { dx = h.aimX - me.x; dz = h.aimZ - me.z; }
+  if (hypot(dx, dz) < 0.1) { dx = cos(me.face); dz = sin(me.face); }
+  const len = hypot(dx, dz);
+  dx /= len;
+  dz /= len;
+  h.dodge.charges--;
+  h.dodge.refillAt ||= s.w.time + refillTime(me);
+  s.melee.cancel('dodge');
+  s.ranged.cancel();
+  s.nav.dash(me, me.x + dx * ROLL.distance, me.z + dz * ROLL.distance, ROLL.time, true);
+  me.safeUntil = Math.max(me.safeUntil, s.w.time + ROLL.safe);
+  // Пара dodgeStart и dodgeEnd держится на этой метке: drive могут забрать стена, крюк, гибель.
+  me.data.roll = 1;
+  s.emit('dodge', { actor: me.id, dirX: dx, dirZ: dz });
+  s.fire(me, 'dodgeStart');
+}
+
+export function endRoll(s: Sim, me: Actor): void {
+  if (!me.data.roll) return;
+  me.data.roll = 0;
+  s.fire(me, 'dodgeEnd');
+}
+
+/** После движения: сквозь кого прошёл перекат и не кончился ли он. */
+export function rolled(s: Sim, me: Actor): void {
+  const d = me.drive;
+  if (!me.data.roll || me.hp <= 0) return;
+  if (d?.mode === 'dash') for (const a of [...s.near(me.x, me.z, me.r)]) {
+    if (a.team !== 'foe' || a.layer !== 'ground' || d.passed.includes(a.id)) continue;
+    d.passed.push(a.id);
+    s.fire(me, 'dodgePass', a);
+  }
+  if (d?.mode !== 'dash' || d.t >= d.time) endRoll(s, me);
+}
+
+/** Действие по E: ближайший предмет под рукой. useLeft < 0: дело сделано, кнопку ещё не отпустили. */
+export function use(s: Sim, me: Actor, dt: number): void {
+  const h = s.w.hero;
+  let best = 0, dist = USE_REACH;
+  for (const p of s.w.props) {
+    const b = s.reg.props[p.def];
+    if (!b?.use || p.dead || (b.usable && !b.usable(s, p))) continue;
+    const d = hypot(p.x - me.x, p.z - me.z) - p.r - me.r;
+    if (d < dist) { dist = d; best = p.id; }
+  }
+  const p = s.prop(best), act = p && s.reg.props[p.def], hold = act?.hold ?? 0;
+  if (best !== h.useProp) { h.useProp = best; h.useLeft = h.useTime = hold; }
+  if (!p || !act) return;
+  if (hold) {
+    if (!h.held.use || me.data.roll) { h.useLeft = hold; return; }
+    if (h.useLeft < 0) return;
+    h.useLeft = Math.max(0, h.useLeft - dt);
+    // Сумма шагов по 1/60 не попадает ровно в ноль.
+    if (h.useLeft > 1e-9) return;
+    h.useLeft = -1;
+  } else if (!takePress(h, 'use', s.w.time)) return;
+  act.use!(s, p, me);
+}
+
+export function dropUse(s: Sim): void {
+  const h = s.w.hero;
+  h.useProp = h.useLeft = h.useTime = 0;
+}

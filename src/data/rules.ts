@@ -1,0 +1,69 @@
+import type { Difficulty, Rarity, Slot } from '../core/types.ts';
+import { deg } from './units.ts';
+
+/** Числа правил, у которых нет строки в таблице. Доли: 0.15 значит 15%, метры и секунды. */
+
+/** GAME, «Герой» и «Управление». */
+export const HERO = {
+  health: 100, run: 5.2, attackWalk: 0.4, radius: 0.4, maxLevel: 60, tries: 3, reviveDelay: 2,
+  dodge: { distance: 4, time: 0.38, safe: 0.25, charges: 2, refill: 2.5 },
+  safeAfterHit: 0.35, downTime: 0.6, downEvery: 3, combatTime: 3, lowHealth: 0.25,
+  spark: { chance: 0.08, heal: 0.06 },
+  buffer: 0.15, comboReset: 0.8, swapTouch: 0.18, aimArc: deg(25), aimReach: 1.3,
+  fallDamage: 0.1, artifactSlotLevels: [1, 5, 12], light: 10,
+};
+export const FLASH = { radius: 5, cost: 100, every: 8, bigCharge: 5, bigShare: 0.02 };
+/** Запас сам возвращает заряд раз в refill. maxShare: предел урона одного выстрела по одной цели. */
+export const AMMO = { refill: 6, maxShare: 1.2 };
+
+/** BALANCE, «Защита от имбы» и «Рост». */
+export const COMBAT = {
+  critChance: 0.05, critMul: 1.5,
+  caps: { critChance: 0.4, critMul: 2, attackSpeed: 0.5, damage: 1, taken: 0.6, cooldown: 0.4, move: 0.3, hitHeal: 0.02, heal: 0.05 },
+  area: { full: 5, falloff: 0.15, min: 0.4 },
+  percentCaps: { plain: 0.4, elite: 0.1, big: 0.06, bigEvery: 12 },
+  /** Прерывание замаха: мелкого в первые small замаха, обычного ударом с базой от normal. */
+  interrupt: { small: 0.6, normal: 25, every: 3 },
+  puddle: 4,
+  fall: { small: 1, normal: 0.25, heavy: 0.25, elite: 0.1 },
+};
+
+/** ENEMIES, «Поведение», «Элитные», «Стражи». */
+export const FOES = {
+  rest: [0.8, 1.6], seats: { melee: 3, ranged: 2 }, circle: [3, 5], reroute: 6, scatter: 12, leash: 25, kinds: 4, alive: 40, summoned: 6, summonedCharge: 0.5,
+  elite: { scale: 1.25, health: { small: 300, normal: 450, heavy: 560 }, damage: 1.3, stun: 0.5, escort: 3 },
+  boss: { phaseSafe: 1.5, rest: [1.5, 2.5], reviveHeal: 0.15 },
+};
+
+/** GAME, «Сложности». traits: свойств у элитного, big: у стража и босса. */
+export const DIFFICULTY: Record<Difficulty, { name: string; elites: [number, number]; traits: [number, number]; big: number; windup: number; minWindup: number }> = {
+  dusk: { name: 'Сумерки', elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0 },
+  night: { name: 'Ночь', elites: [5, 6], traits: [1, 2], big: 1, windup: 1, minWindup: 0 },
+  dark: { name: 'Тьма', elites: [7, 8], traits: [2, 2], big: 2, windup: 0.85, minWindup: 0.35 },
+};
+/** WORLDS, «Как строится уровень». */
+export const LEVEL = { pieces: [9, 12], secrets: [1, 3], chests: [5, 7], rests: [2, 3], foes: { small: 70, normal: 35, heavy: 6 }, fight: [6, 12], waves: [2, 3], passage: 3, beaconWalk: 60, warmTime: 4, arena: 20 };
+
+/** BALANCE, «Лут». chance: обычная, редкая, легендарная. power: разброс Силы от Р. */
+export const LOOT = {
+  perRun: [6, 9],
+  chance: { plain: { common: 0.7, rare: 0.27, legendary: 0.03 }, elite: { common: 0, rare: 0.9, legendary: 0.1 }, guard: { common: 0, rare: 0.9, legendary: 0.1 }, boss: { common: 0, rare: 0.8, legendary: 0.2 } } satisfies Record<string, Record<Rarity, number>>,
+  power: { plain: [-3, 4], elite: [1, 5], guard: [1, 5], boss: [1, 5] },
+  /** Потолок Силы: в начале, после Гасильщика на Сумерках, после Гасильщика на Ночи. */
+  cap: [50, 85, 130],
+  artifact: { chest: 0.03, guard: 0.25 }, pity: 5, recent: 3, recentWeight: 0.5, newLegendWeight: 3,
+  charms: { common: 1, rare: 2, legendary: 3 } satisfies Record<Rarity, number>,
+};
+/** Гарантированные артефакты: страж 1-1 и сундуки 1-3 и 2-1. */
+export const ARTIFACT_GIFTS: Record<string, string> = { '1-1': 'top', '1-3': 'bell', '2-1': 'thunder-jar' };
+/** Начало игры. */
+export const START: { power: number; gear: Record<Slot, string>; potion: string; lens: string; firstChest: { slot: Slot; family: string; rarity: Rarity; power: number } } = {
+  power: 1, gear: { melee: 'sword', ranged: 'bow', armor: 'cloak' }, potion: 'resin', lens: 'plain',
+  firstChest: { slot: 'melee', family: 'hammer', rarity: 'rare', power: 3 },
+};
+export const STORAGE = { bag: 60, chest: 120, wagon: 20 };
+export const SHOP = { items: 3, artifacts: 1, power: [-1, 3], rare: 0.4, refreshes: 1 };
+
+/** GAME, «Бездна» и «Испытания дня». */
+export const ABYSS = { restEvery: 3, share: 1 / 3, elites: 2, risk: 0.25, riskMax: 1, loss: 0.75, bossEvery: 10, bossTraits: 1, shadowFloor: 50, shadowTraits: 2, pieces: [3, 5], checkpoint: 10, conditionEvery: 5, conditionFrom: 6, conditionMax: 3 };
+export const TRIALS = { power: [-5, 0, 5], conditions: [1, 2, 3], resetHours: 20, choice: 3, decorInstead: 2000 };

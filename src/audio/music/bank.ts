@@ -1,6 +1,8 @@
+import {extra,paint} from '../worlds/sound.ts'
 import {makeRng,next} from '../../core/rng.ts'
 
 const specs = {
+  ...extra,
   keys:[43,6,4], bass:[33,3,3], flute:[57,4,4], guitar:[50,5,3],
   cello:[43,4,4], log:[60,1,.95], creak:[60,1,1.3], strings:[43,6,5], bell:[62,4,3], wood:[60,1,.28], brush:[60,1,.48], kick:[60,1,.55],
   tape:[60,1,7], cold:[60,1,13], warm:[60,1,13], fire:[60,1,11]
@@ -23,6 +25,10 @@ function* synth(ctx:BaseAudioContext,bank:Bank) {
     const list:AudioBuffer[] = []
     bank.set(name,list)
     for(let n=0;n<count;n++) {
+      if(name in extra) {
+        list.push(yield* paint(ctx,name as keyof typeof extra,base+7*n,duration))
+        continue
+      }
       const buf = ctx.createBuffer(1,Math.ceil(hz*duration),hz)
       list.push(buf)
       const pcm = buf.getChannelData(0)
@@ -118,14 +124,21 @@ function* synth(ctx:BaseAudioContext,bank:Bank) {
 
 export async function prepareMusic(ctx:BaseAudioContext,measure?:(ms:number)=>void) {
   const bank:Bank=new Map()
+  // Таймеры во вложенных вызовах получают лишние 4 мс на каждую порцию.
+  const {port1,port2}=new MessageChannel()
   let start=performance.now()
   for(const _ of synth(ctx,bank)) {
     const elapsed=performance.now()-start
     if(elapsed<5) continue
     measure?.(elapsed)
-    await new Promise(resolve=>setTimeout(resolve,0))
+    await new Promise<void>(resolve=>{
+      port1.onmessage=()=>resolve()
+      port2.postMessage(0)
+    })
     start=performance.now()
   }
   measure?.(performance.now()-start)
+  port1.close()
+  port2.close()
   return bank
 }

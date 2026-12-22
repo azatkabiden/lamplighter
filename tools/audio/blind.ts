@@ -16,16 +16,18 @@ function track(name:string,ids:string[]) {
   })
   execFileSync('ffmpeg',['-y','-loglevel','error','-f','f32le','-ar',String(rate),'-i','-',dir+'/'+name+'.wav'],{input:Buffer.from(pcm.buffer)})
 }
-for(const [name,index,reps] of [['A',1,4],['B',0,3],['C',2,7]] as const) {
+for(const [name,index,reps] of [['A',1,4],['B',0,4],['C',2,14]] as const) {
   const pool = Array.from({length:reps},()=>axes[index]).flat()
-  if(name==='C') pool.splice(randomInt(pool.length),1)
+  const pairs = axes[0].flatMap(w=>axes[1].map(m=>[w,m]))
+  if(name==='C') while(pool.length>pairs.length) pool.splice(randomInt(pool.length),1)
   const ids = []
   while(pool.length) {
-    const parts = axes.map(pick)
+    const parts = name==='C' ? pairs.splice(randomInt(pairs.length),1)[0] : axes.map(pick)
     parts[index] = pool.splice(randomInt(pool.length),1)[0]
     ids.push('hit.'+parts.join('.'))
   }
   track(name,ids)
+  writeFileSync(dir+'/'+name+'.ids',ids.join(' '))
   writeFileSync(dir+'/'+name+'.key',ids.map(id=>id.split('.')[index+1]).join(' '))
 }
 track('examples',[...axes[0].map(w=>'hit.'+w+'.bark.light'),...axes[1].map(m=>'hit.sword.'+m+'.light'),

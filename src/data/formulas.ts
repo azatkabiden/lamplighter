@@ -1,11 +1,11 @@
-import type { Rarity } from '../core/types.ts';
-import { pow } from '../core/math.ts';
+import type { Difficulty, Rarity } from '../core/types.ts';
+import { pow, round } from '../core/math.ts';
 
 /** Формулы BALANCE. */
 export const growth = (power: number): number => pow(2, power / 20);
 export const RARITY: Record<Rarity, number> = { common: 1, rare: 1.06, legendary: 1.1 };
 
-export const expectedLevel = (power: number): number => Math.min(60, 1 + (24 * (power - 1)) / 44);
+export const expectedLevel = (power: number): number => Math.max(1, Math.min(60, 1 + (24 * (power - 1)) / 44));
 const charmShare = (power: number): number => Math.max(0, Math.min(1, (expectedLevel(power) - 1) / 54));
 export const charmFactor = (power: number): number => 1 + 0.45 * charmShare(power);
 export const foeHealth = (power: number): number => growth(power) * charmFactor(power);
@@ -13,5 +13,51 @@ export const foeDamage = (power: number): number => growth(power) * (1 + 0.35 * 
 
 export const xpToNext = (level: number): number => 100 * pow(1.16, level - 1);
 export const WEIGHT = { small: 1, normal: 3, heavy: 6, elite: 15, guard: 40, boss: 80 };
+/** Вес всех врагов полного уровня. */
+export const FULL_WEIGHT = 310;
 /** Заряд вспышки за убитого. */
 export const CHARGE = { small: 3, normal: 6, heavy: 10, elite: 25 };
+
+/** Опыт за полный уровень силы power. Уровень на 10 и больше ниже Силы героя даёт четверть. */
+export const xpPerRun = (power: number): number => 1.4 * xpToNext(expectedLevel(power));
+export const xpPerWeight = (power: number, hero = power): number => (xpPerRun(power) / FULL_WEIGHT) * (hero - power >= 10 ? 0.25 : 1);
+
+// ───────────── Угольки. Суммы целые: цена вверх до ближайшего, разбор вниз, чтобы округление не дарило угольков.
+
+export const coin = (power: number): number => pow(1.03, power);
+const price = (v: number): number => Math.floor(v) + (v > Math.floor(v) ? 1 : 0);
+
+export const SCRAP: Record<Rarity, number> = { common: 15, rare: 35, legendary: 130 };
+export const REFUND = 0.35;
+export const MAX_UPGRADES = 12;
+
+export const incomePerRun = (power: number): number => 1000 * coin(power);
+/** Доли дохода вылазки. */
+export const INCOME = { foes: 0.45, chests: 0.2, scrap: 0.25, beacon: 0.1 };
+export const embersPerWeight = (power: number): number => (incomePerRun(power) * INCOME.foes) / FULL_WEIGHT;
+
+export const upgradeCost = (power: number, done: number): number => price(220 * coin(power) * pow(1.12, done));
+export const shopCost = (power: number): number => price(800 * coin(power));
+/** power: Сила героя, у артефакта своей нет. */
+export const artifactCost = (power: number): number => price(1200 * coin(power));
+export const refreshCost = (power: number): number => price(150 * coin(power));
+export const recutCost = (power: number): number => price(450 * coin(power));
+/** С здесь большая из двух Сил: иначе слабая легендарная дёшево получала бы дорогой разбор. */
+export const transferCost = (legend: number, given: number): number => price(600 * coin(Math.max(legend, given)));
+export const scrapValue = (item: { power: number; rarity: Rarity; invested: number }): number => Math.floor(SCRAP[item.rarity] * coin(item.power) + REFUND * item.invested);
+export const achievementReward = (power: number): number => round(200 * coin(power));
+
+// ───────────── Вылазки
+
+/** Рекомендованная Сила этажа Бездны. */
+export const abyssPower = (floor: number): number => (floor <= 26 ? 50 + 3 * (floor - 1) : 125 + (floor - 26));
+export const abyssRules = (floor: number): Difficulty => (abyssPower(floor) <= 80 ? 'night' : 'dark');
+/** Условия добавляются на 6, 11, 16…, действуют последние три. */
+export const abyssConditions = (floor: number): number => Math.max(0, Math.min(3, Math.floor((floor - 1) / 5)));
+/** Правила испытания: по силе, но не труднее открытого. */
+export const trialRules = (power: number, open: Difficulty): Difficulty => {
+  const want = power <= 45 ? 0 : power <= 80 ? 1 : 2, order = ['dusk', 'night', 'dark'] as const;
+  return order[Math.min(want, order.indexOf(open))];
+};
+/** Очки, вложенные в чару ступени level. */
+export const charmCost = (level: number): number => (level * (level + 1)) / 2;

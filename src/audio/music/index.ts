@@ -1,10 +1,11 @@
+import {bedFor,syllables,type Resident} from '../worlds/sound.ts'
 import {sample,type Bank,type Instrument} from './bank.ts'
 import {barLength,score,type State,type Theme,type Stage,type Intensity,type Note} from './score.ts'
 
 export {prepareMusic} from './bank.ts'
 export type {Theme,Stage,Intensity} from './score.ts'
 
-type Buses = {music:GainNode,ambient:GainNode}
+type Buses = {music:GainNode,ambient:GainNode,voices?:GainNode}
 
 export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:number) {
   const wanted:State={theme:'forest',intensity:'calm',stage:0,warm:false}
@@ -43,7 +44,7 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     s.onended=()=>active.delete(s)
     return s
   }
-  function play(start:number,n:Note) {
+  function play(start:number,n:Note,bus?:GainNode) {
     const s=source(n.voice,n.pitch)
     const gain=ctx.createGain(), side=ctx.createStereoPanner()
     const at=start+n.time, end=at+n.length
@@ -52,12 +53,12 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     gain.gain.setValueAtTime(n.gain,end)
     gain.gain.linearRampToValueAtTime(0,end+release)
     side.pan.value=n.pan
-    s.connect(gain).connect(side).connect(n.voice==='bass'||n.voice==='kick'?low:master)
+    s.connect(gain).connect(side).connect(bus??(n.voice==='bass'||n.voice==='kick'?low:master))
     s.start(at)
     s.stop(end+release+.01)
   }
   function ambience(at:number) {
-    const bed=wanted.theme==='camp'?'fire':wanted.warm?'warm':'cold'
+    const bed=bedFor(wanted.theme,wanted.warm)
     for(const voice of [bed,'tape'] as const) {
       if(beds.has(voice)) continue
       const gain=ctx.createGain(), s=source(voice,60)
@@ -114,7 +115,12 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
       voice:kind==='danger'?'strings':'bell',pitch,time:i*.16,length:1.24,gain:.112,pan:i*.12-.2
     }))
   }
-  return {setTheme,setIntensity:(level:Intensity)=>{wanted.intensity=level},
+  let phrase=seed
+  function speak(who:Resident) {
+    for(const n of syllables(who,phrase++)) play(ctx.currentTime+.01,n,buses.voices)
+  }
+  return {speak,setAbyssFloor:(floor:number)=>{wanted.floor=Math.max(1,Math.floor(floor))},
+    setTheme,setIntensity:(level:Intensity)=>{wanted.intensity=level},
     setWarm:(warm:boolean)=>{wanted.warm=warm},setCampStage:(stage:Stage)=>{wanted.stage=stage},
     setBossPhase:(phase?:1|2|3)=>{wanted.bossPhase=phase},stinger,duck,stop,tick}
 }

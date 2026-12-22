@@ -35,7 +35,7 @@ interface HostInfo {
 
 **HTTP.** Только `127.0.0.1`, порт любой свободный, адреса `/api/…` на том же порту, что и игра. Ответы `Cache-Control: no-store`. Сервер отвергает (403) запрос, у которого `Host` не `127.0.0.1:<порт>` и не `localhost:<порт>`, а для `PUT`, `POST`, `DELETE` ещё и без заголовка `X-Host: 1`: так чужой сайт не тронет сохранения. Ошибка: `{"error":"<код>"}` с кодом 400 `badkey`, 413 `toobig`, 507 `nospace`, 500 `io`.
 
-**Mac.** `window.webkit.messageHandlers.host.postMessage(сообщение)` возвращает промис (`WKScriptMessageHandlerWithReply`, обычный мир страницы). Ошибка: промис отклоняется строкой с тем же кодом (`badkey`, `toobig`, `nospace`, `io`). Незнакомый `op`: код `badop`.
+**Mac.** `window.webkit.messageHandlers.host.postMessage(сообщение)` возвращает промис (`WKScriptMessageHandlerWithReply`, обычный мир страницы). Ошибка: промис отклоняется строкой или `Error` с тем же кодом в `message` (так делает WebKit), `host.ts` принимает оба вида (`badkey`, `toobig`, `nospace`, `io`). Незнакомый `op`: код `badop`.
 
 **Оболочка → страница (Mac):** `window.dispatchEvent(new CustomEvent('host', { detail }))`, где `detail`:
 - `{type:'before-quit'}`: Cmd+Q, красная кнопка, выключение. Страница сохраняет и сама зовёт `quit`. Оболочка ждёт ответа 3 с, потом закрывается.
@@ -59,7 +59,7 @@ interface HostInfo {
 | `src/core/make.ts` | сборка `Blow`, `Shape`, `StatusSpec`, `takePress`, `inside` |
 | `src/core/math.ts`, `rng.ts` | своя математика и случайность |
 | `src/data/types.ts`, `formulas.ts` | строки таблиц, формулы BALANCE |
-| `src/sim/sim.ts` | `createSim`, `loadSim`, `fingerprint`, `newProfile`, шаг |
+| `src/sim/sim.ts` | `createSim`, `loadSim` (точная копия; с `resume: true` продолжение вылазки: модули по порядку получают `resume`), `fingerprint`, `newProfile`, шаг |
 | `src/sim/examples/` | наброски на контрактах: три легендарные вещи, Царь-Жаба, Гасильщик, плот, клеть |
 
 `src/core` меняет только ведущий. Не хватает поля: `data: Record<string, number>` есть у существ, снарядов, зон, предметов, платформ, таймеров, черт и ударов; своё состояние модуля лежит в `s.w.mod.<имя>`, прогресс в `s.w.profile.parts.<имя>`. Типы к ним модуль дописывает у себя:
@@ -77,13 +77,20 @@ declare module '../../core/types.ts' { interface ModuleState { loot: { shop: Ite
 5. **`s.near()` без `out` отдаёт общий массив**: если внутри цикла зовётся что-то ещё, обходить копию `[...s.near(…)]`.
 6. **Удаление:** `dead = true`, список чистит мир в конце шага, порядок остальных не меняется. Существ убивает `s.combat.kill`. Герой не получает `dead`: у него `hp = 0`.
 7. **Объекты после смерти переиспользуются.** Хранить `id`, а не объект. Картинке нужен погибший: всё о нём в событии `kill`.
-8. **События** копятся за шаг и раздаются модулям (`on`) в конце шага, вместе с теми, что появились при раздаче. Картинке, звуку и интерфейсу их отдаёт `listeners` из `createSim`. Нужен ответ сразу: это крючок, а не событие.
+8. **События** копятся за шаг и раздаются модулям (`on`) в конце шага, вместе с теми, что появились при раздаче. Картинке, звуку и интерфейсу их отдаёт `listeners` из `createSim`. Нужен ответ сразу: это крючок, а не событие. `s.emit` между шагами раздаётся до следующего шага, команда из слушателя посреди шага выполняется после него.
 9. **Случайность:** `s.rnd('combat')` или функции `core/rng` с `s.w.rng.<поток>`. Карту генератор строит своим потоком от `spec.seed`: одинаковая вылазка даёт одинаковую карту, она не сохраняется, загрузка сверяет отпечаток.
 10. Числа и тексты в `data`, в поведении только имена полей.
+11. **Таймер**, заведённый в этом шаге, сработает не раньше следующего, даже с нулевой задержкой.
+12. **Две неуязвимости.** `safeUntil`: перекат и передышка после удара, закрывает прямые удары, но не состояния и лужи. `wardUntil`: закрывает любой урон (Дверь маяка, смена фазы, возврат к привалу).
+13. **Вторичный удар:** `hit.secondary` это `blow.secondary || from.secondary`. Крючки и событие `hit` смотрят на него, а не в `blow`.
+14. **Снаряд запекает хозяина.** `ranged.fire` в миг пуска берёт `s.combat.bake(blow, хозяин)` и кладёт в `shot.grown` рост (по `blow.scale`: сила вещи и редкость, сила героя или Р врага), в `shot.add` сумму прибавок хозяина, и при попадании передаёт их в `HitFrom.grown` и `add`. combat берёт их вместо роста и `mods` источника. Поэтому гибель хозяина и смена вещи в полёте урон не меняют. Шанс крита и крючок `dealing` остаются за живым хозяином. Отражённый снаряд запекает заново тот, кто отразил.
+15. **Время зоны.** Зона с `tempo` каждый шаг сдвигает `from`, `hitAt`, `until`, `nextTick` на `dt * (1 - tempo)`, движение и рост умножает на `tempo`. ai ставит зоне замаха `tempo * speed` хозяина, поэтому заполнение и удар совпадают и под замедлением. Урон зоны умножается на `zone.mul`.
+16. **Сорванный замах.** `s.ai.interrupt` зовёт `cancel` атаки (вместо `touch` и `end`) и гасит ещё не сработавшие (`hitAt > 0`) зоны с тем же `swing`. Гибель делает то же самое. Своим зонам атака ставит `swing: act.swing`; зоны без `hitAt` (вдох) гасит сам `cancel`.
+17. **ai зовёт `swingStart`, `swingTouch`, `swingDone`, `swingEnd` и для врагов**, как melee для героя: на них держатся свойства элитных и условия. `s.ai.repeat(me, act, delay)` повторяет атаку с новым предупреждением (Эхо).
 
 ## Порядок шага
 
-Внутри фазы модули идут так: level, combat, hero, enchants, melee, ranged, artifacts, ai, elite, boss, nav, loot, campaign, abyss, trials, meta.
+Внутри фазы модули идут так: level, combat, hero, enchants, melee, ranged, artifacts, ai, difficulty, elite, boss, nav, loot, campaign, abyss, trials, meta.
 
 | Фаза | Что происходит |
 |---|---|
@@ -92,7 +99,7 @@ declare module '../../core/types.ts' { interface ModuleState { loot: { shop: Ite
 | `mods` | combat: `tempo`, `mods` с нуля, крючки `mods` и `step`; hero: здоровье по броне |
 | `act` | hero: движение, перекат, E, зелье, вспышка, артефакты; melee и ranged: удары и выстрелы героя |
 | `think` | ai: кто спрятан, замахи, повадки; boss: фазы и мысли босса |
-| `world` | level: вода, тепло, предметы, платформы, временные стены, волны; abyss: условия |
+| `world` | level: `levels[map.world]` (механика мира), потом `levels[run.level]` (механика уровня); вода, тепло, предметы, платформы, временные стены, волны; abyss: условия |
 | `zones` | combat: зоны едут, растут, бьют; nav: ветер и вдох в `fx, fz` |
 | `move` | nav: `drive`, ходьба, толчки, стены, толпа, платформы, падение |
 | `shots` | ranged: полёт и попадания |
@@ -105,20 +112,21 @@ declare module '../../core/types.ts' { interface ModuleState { loot: { shop: Ite
 |---|---|---|---|
 | hero | T10 | `w.hero` (кроме `combo*`, `ammo*`, `flash`), `move` и `face` героя, `hp/maxHp` при смене брони, `run.tries`, `run.rest` | `equip` |
 | combat | T11 | `hp`, `shield*`, `statuses`, `tempo`, `mods`, `kx, kz`, `dead`, `safeUntil` героя после удара, вся жизнь `w.zones` | |
-| melee | T12 | `action` героя, `hero.combo*` | |
-| ranged | T13 | `w.shots`, `hero.ammo*` | |
+| melee | T12 | `action` героя (удары), `hero.combo*` | |
+| ranged | T13 | `action` героя (натяжение, очередь, луч), `w.shots`, `hero.ammo*` | |
 | nav | T14 | `x, z`, `vx, vz`, `fx, fz`, `drive`, `platform`, `safeX, safeZ`, `move.stuck`, `layer` на время прыжка | |
 | ai | T15 | `move`, `action`, `face`, `ai`, `target`, `lure*`, `hidden` врагов | |
 | elite | T16 | `rank`, здоровье и черты элитного | |
-| boss | T16 | `hpFloor`, `hpCap`, `data.phase` босса | |
+| difficulty | T85 | черты `difficulty.*` врагам при появлении | |
+| boss | T16 | `wardUntil` на смене фазы, новый бой при `resume`, `hpFloor`, `hpCap`, `data.phase` босса | |
 | level | T17 | `s.map`, `w.props`, `w.platforms`, `w.walls`, `w.env`, `navVersion`, `run.opened`, `run.secrets` | |
 | loot | T18 | `w.drops`, вещи, сумка, сундук, повозка, угольки, опыт, лавка | `take scrap* upgrade transfer buy refreshShop lock seen` |
 | enchants | T19 | чары вещей, `hero.flash`, `profile.lens, potion` | `charm* recut* potion lens` |
 | artifacts | T43 | `profile.artifacts, artifactSlots` | `artifactSlot` |
 | campaign | T44 | `run.done, over`, `profile.beacons, unlocked` | `travel goHome` |
-| abyss, trials, meta | T88–T90 | свои разделы, счётчики, достижения | `abyss* trial* decor` |
+| abyss, trials, meta | T88–T90 | свои разделы, счётчики, достижения | `abyss* trial* clock decor` |
 
-Содержимое (враг, босс, механика мира) может менять `data` и состояние своих предметов и платформ, ставить `drive` через `s.nav`, `layer = 'under'`, `safeUntil` и `restUntil` своего существа, `env` через `s.level` или напрямую на своём уровне.
+Содержимое (враг, босс, механика мира) может менять `data` и состояние своих предметов и платформ, ставить `drive` через `s.nav`, `layer = 'under'`, `safeUntil`, `wardUntil` и `restUntil` своего существа, `env` через `s.level` или напрямую на своём уровне.
 
 Место существа вне nav меняет только `s.place`. Замах прерывает `s.ai.interrupt`. Законченный `drive` виден один шаг (`t = time`, `hitWall`), там и решают, что дальше.
 
@@ -129,10 +137,11 @@ declare module '../../core/types.ts' { interface ModuleState { loot: { shop: Ite
 - **Свойство вещи, чара, комплект:** строка в `data` и черта в `perks` с именем `legend.<id>`, `charm.<id>`, `kit.<id>` или `family.<id>`. hero сам вешает её с надетой вещи, `perk.from` это uid вещи, `perk.level` ступень. Перезарядка вещи: `s.cooldown(perk.from + ':имя', секунды)`, она переживает снятие. Образец: `examples/legends.ts`. Вещь без поведения работает без особенности: полноту проверяет тест сборки.
 - **Враг:** строка `data.foes`, поведение `mobs.<id>` (`think` пишет `me.move` и зовёт `s.ai.attack`) и `attacks['<id>.<атака>']`: замах, фигура, `blow` или `touch`. Предупреждение, очередь и передышку ведёт ai. Образец: `sim/ai/common/mobs.ts`.
 - **Свойство элитного:** черта `elite.<id>`. Условие Бездны: `conditions.<id>` со ссылками на черты.
-- **Страж, босс:** `bosses.<id>` с порогами фаз и `think`, атаки с местом `free`, начало через `s.boss.start`. Порог, неуязвимость и чистку снарядов ведёт boss. Образцы: `examples/toad.ts`, `snuffer.ts`.
+- **Страж, босс:** `bosses.<id>` с порогами фаз и `think`, атаки с местом `free`, начало через `s.boss.start`. Порог, неуязвимость и чистку снарядов ведёт boss. `resume` возвращает арену в начало, когда вылазку продолжили посреди боя: предметы уже стоят. Образцы: `examples/toad.ts`, `snuffer.ts`.
 - **Предмет арены:** `props.<id>`: `use` (и `hold`), `hit`, `touch`, `expire`. Ставит `s.level.prop`, состояние меняет `s.level.setProp`, отсюда событие `prop`.
 - **Плот, клеть, трамвай:** `platforms.<id>` и `s.level.platform({ path })`. Образец: `examples/transport.ts`.
-- **Кусок карты:** строка `PieceDef` в `src/data/worlds/<мир>`: стены, земля, выходы, места `spots`. Механика уровня: `levels['1-2']` с `start` и `step`.
+- **Кусок карты:** строка `PieceDef` в `src/data/worlds/<мир>`: стены, земля, выходы, места `spots`. Механика уровня: `levels['1-2']`, механика всего мира: `levels.forest`, обе с `start` и `step`. level зовёт сначала мир, потом уровень.
+- **Горючая лужа (смола, яд Гнилушки, газ):** пара «зона + предмет» в одном месте. Зона замедляет или травит, предмет ловит огонь в `hit` и меняет зону на горящую. Зоны друг друга и удары не слышат. id пары лежит в `data`.
 - **Артефакт, линза, зелье:** `artifacts.<id>`, `lenses.<id>`, `potions.<id>` и строка в `data`.
 - **Отложенное дело:** `s.after(секунды, 'имя', { owner })` и `timers['имя']` или крючок `timer` у черты с таким id.
 

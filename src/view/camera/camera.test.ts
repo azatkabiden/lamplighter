@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { blankActor } from '../../core/make.ts';
+import { covers, DISTANCE, LOOK, makeFader, makeRig, PITCH, SHAKE, sightTargets } from './index.ts';
+import type { Blocker } from './index.ts';
+
+const hero = (x: number, z: number) => ({ x, z, mouse: null, arena: false });
+/** Путь героя, где он бежит, резко поворачивает, перекатывается и стоит. */
+function path(t: number): { x: number; z: number } {
+  const leg = (from: number, to: number, v: number): number => Math.max(0, Math.min(to, t) - from) * v;
+  return { x: leg(0.2, 1.2, 5.2) + leg(1.2, 1.58, 10.5) - leg(1.58, 2.4, 5.2), z: leg(0.7, 1.2, -5.2) + leg(1.58, 2, 5.2) };
+}
+
+test('наклон и расстояние как в F2-0', () => {
+  assert.ok(Math.abs((PITCH * 180) / Math.PI - 34.6) < 0.05);
+  assert.ok(Math.abs(DISTANCE - 21.2) < 0.05);
+});
+
+test('путь камеры одинаков при 30, 60, 90, 120, 144 к/с и при рваных кадрах', () => {
+  const run = (frames: () => number): Map<number, number[]> => {
+    const rig = makeRig(), marks = new Map<number, number[]>();
+    rig.update(hero(0, 0), 0);
+    let t = 0, mark = 0.2;
+    while (mark < 3) {
+      const next = Math.min(t + frames(), mark), p = path(next);
+      rig.update({ ...p, mouse: { x: t < 1 ? 1280 : 0, y: 300 }, arena: t >= 2 }, next - t);
+      t = next;
+      if (t === mark) { marks.set(Math.round(mark * 10), [rig.eye.x, rig.eye.y, rig.eye.z]); mark = Math.round((mark + 0.2) * 10) / 10; }
+    }
+    return marks;
+  };
+  let n = 0;
+  const base = run(() => 1 / 1000);
+  for (const [name, frames] of [...[30, 60, 90, 120, 144].map((f) => [String(f), () => 1 / f] as const), ['рваные', () => [1 / 144, 1 / 30, 1 / 60][n++ % 3]] as const]) {
+    for (const [mark, at] of run(frames)) for (let k = 0; k < 3; k++) assert.ok(Math.abs(at[k] - base.get(mark)![k]) < 0.06, `${name} к/с, ${mark / 10} с, ось ${k}: ${at[k]} и ${base.get(mark)![k]}`);
+  }
+});
+
+test('на ровном бегу герой неподвижен на экране, даже если кадры рваные', () => {
+  const gaps = [1 / 144, 1 / 30, 1 / 60, 1 / 45];
+  const rig = makeRig();
+  let x = 0, low = Infinity, high = -Infinity;
+  for (let i = 0; i < 600; i++) {
+    const dt = i ? gaps[(i * 7) % 4] : 0;
+    x += 5.2 * dt;
+    rig.update(hero(x, 0), dt);
+    if (i > 300) { low = Math.min(low, x - rig.eye.x); high = Math.max(high, x - rig.eye.x); }
+  }
+  assert.ok(high - low < 1e-6, `разброс ${high - low} м`);
+  assert.ok(high < 0.5, `отставание ${high} м`);
+});
+
+test('курсор уводит кадр не дальше 1,5 м и не больше при любом месте', () => {
+  const rig = makeRig();
+  rig.resize(1920, 1080);
+  for (const [px, py] of [[1920, 540], [0, 0], [1920, 1080], [960, 0], [-500, 5000]]) {
+    for (let i = 0; i < 300; i++) rig.update({ x: 0, z: 0, mouse: { x: px, y: py }, arena: false }, 1 / 60);
+    assert.ok(Math.abs(Math.hypot(rig.focus.x, rig.focus.z) - LOOK) < 1e-3, `${px},${py}`);
+  }
+  for (let i = 0; i < 300; i++) rig.update(hero(0, 0), 1 / 60);
+  assert.ok(Math.hypot(rig.focus.x, rig.focus.z) < 1e-6);
+});
+
+test('арена босса: плавно дальше на 15%; прыжок к привалу без проезда', () => {
+  const rig = makeRig(), far = (): number => Math.hypot(rig.eye.y - rig.focus.y, rig.eye.z - rig.focus.z);
+  rig.update(hero(0, 0), 0);
+  rig.update({ ...hero(0, 0), arena: true }, 1 / 60);
+  assert.ok(far() < DISTANCE * 1.01);
+  for (let i = 0; i < 600; i++) rig.update({ ...hero(0, 0), arena: true }, 1 / 60);
+  assert.ok(Math.abs(far() / DISTANCE - 1.15) < 1e-4);
+  rig.update({ ...hero(30, 0), arena: true }, 1 / 60);
+  assert.equal(rig.focus.x, 30);
+});
+
+test('тряска: не дальше 0,12 м, затихает, выключается, прицел не сбивает', () => {
+  const rig = makeRig();
+  rig.update(hero(0, 0), 0);
+  const still = { ...rig.eye }, aim = rig.ground(900, 200);
+  const off = (): number => Math.hypot(rig.eye.x - still.x, rig.eye.y - still.y, rig.eye.z - still.z);
+  let most = 0;
+  for (let i = 0; i < 4000; i++) {
+    if (i % 3 === 0 && i < 3900) rig.shake(5);
+    rig.update(hero(0, 0), 1 / 100);
+    most = Math.max(most, off());
+    assert.deepEqual(rig.ground(900, 200), aim);
+  }
+  assert.ok(most > 0.06 && most <= SHAKE, `наибольшая ${most}`);
+  assert.ok(off() < 1e-9);
+  rig.shaking = false;
+  rig.shake(1);
+  rig.update(hero(0, 0), 1 / 100);
+  assert.ok(off() < 1e-9);
+});
+
+test('точка на земле совпадает с камерой Three на разных экранах', () => {
+  for (const [w, h] of [[1280, 720], [3840, 2160], [1728, 1080], [3440, 1440]]) {
+    const rig = makeRig(), camera = new PerspectiveCamera();
+    rig.resize(w, h);
+    for (let i = 0; i < 40; i++) rig.update({ x: i * 0.05, z: -i * 0.08, mouse: { x: w * 0.8, y: h * 0.2 }, arena: true }, 1 / 60);
+    rig.apply(camera);
+    for (const [px, py] of [[0, 0], [w, h], [w / 2, h / 2], [w * 0.31, h * 0.77]]) {
+      const at = rig.ground(px, py), p = new Vector3(at.x, 0, at.z).project(camera);
+      assert.ok(Math.hypot(((p.x + 1) / 2) * w - px, ((1 - p.y) / 2) * h - py) < 1e-6);
+    }
+  }
+});
+
+const eye = { x: 0, y: 13, z: 17.5 }, chest = { x: 0, y: 0.9, z: 0 };
+test('кого закрывают преграды', () => {
+  const tree: Blocker = { id: 1, x: 0, z: 2, r: 1.2, y0: 0.5, y1: 6, cone: true };
+  assert.ok(covers(tree, chest, eye));
+  assert.ok(!covers({ ...tree, z: -2 }, chest, eye), 'за спиной');
+  assert.ok(!covers({ ...tree, x: 2 }, chest, eye), 'сбоку');
+  assert.ok(!covers({ ...tree, y1: 1.5 }, chest, eye), 'низкая');
+  assert.ok(!covers({ ...tree, z: 9 }, chest, eye), 'верхушка ниже взгляда');
+  assert.ok(covers({ id: 2, x: -5, z: 1, x2: 5, z2: 1, r: 0.3, y1: 3 }, chest, eye), 'стена');
+  assert.ok(!covers({ id: 2, x: 1, z: 1, x2: 5, z2: 1, r: 0.3, y1: 3 }, chest, eye), 'стена сбоку');
+  assert.ok(covers({ id: 3, x: 0, z: 3, r: 0.5, y0: 2.5, y1: 3.5 }, chest, eye), 'свод арки');
+  assert.ok(!covers({ id: 3, x: 0, z: 1, r: 0.5, y0: 2.5, y1: 3.5 }, chest, eye), 'под сводом видно');
+});
+
+test('прозрачность меняется плавно, не мигает и заканчивается полной', () => {
+  for (const fps of [30, 60, 144]) {
+    const fader = makeFader(), tree: Blocker = { id: 7, x: 0, z: 2, r: 1.2, y1: 6 };
+    let last = 1, low = 1;
+    const step = (targets: (typeof chest)[]): number => { const v = fader.update([tree], targets, eye, 1 / fps)[0]?.opacity ?? 1; assert.ok(Math.abs(v - last) <= 0.75 / 0.18 / fps + 1e-9); last = v; low = Math.min(low, v); return v; };
+    for (let i = 0; i < fps; i++) step([chest]);
+    assert.equal(low, 0.25);
+    // Цель то за деревом, то рядом: 10 раз в секунду.
+    for (let i = 0; i < fps * 2; i++) assert.equal(step(Math.floor((i / fps) * 10) % 2 ? [] : [chest]), 0.25);
+    for (let i = 0; i < fps * 2; i++) step([]);
+    assert.equal(fader.list.length, 0);
+  }
+});
+
+test('цели: герой и видимые враги рядом', () => {
+  const at = (id: number, x: number, o = {}) => ({ ...blankActor(), id, x, px: x - 1, team: 'foe' as const, ...o });
+  const actors = [at(1, 0, { team: 'hero' }), at(2, 3), at(3, 12), at(4, 2, { layer: 'under' }), at(5, 2, { hidden: true }), at(6, 2, { dead: true })];
+  const got = sightTargets(actors, 1, 0.5);
+  assert.deepEqual(got.map((t) => t.x), [-0.5, 2.5]);
+  assert.equal(sightTargets(actors, 99, 1, got).length, 0);
+});
+
+test('500 предметов и 12 целей: меньше 0,3 мс на кадр', () => {
+  const fader = makeFader(), targets = Array.from({ length: 12 }, (_, i) => ({ x: (i % 4) * 3 - 5, y: 0.9, z: Math.floor(i / 4) * 3 - 3 }));
+  const blockers = Array.from({ length: 500 }, (_, i): Blocker => ({ id: i, x: (i % 25) * 2 - 25, z: Math.floor(i / 25) * 2 - 20, r: 0.9, y1: 6, cone: true }));
+  let best = Infinity;
+  for (let k = 0; k < 20; k++) { const from = performance.now(); for (let i = 0; i < 50; i++) fader.update(blockers, targets, eye, 1 / 60); best = Math.min(best, (performance.now() - from) / 50); }
+  console.log(`преграды ${best.toFixed(3)} мс`);
+  assert.ok(best < 0.3, `${best} мс`);
+});

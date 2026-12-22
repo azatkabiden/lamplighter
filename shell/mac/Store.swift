@@ -1,0 +1,188 @@
+// Сохранения и файлы игры. Договор: docs/CONTRACTS.md, раздел «Host». Порядок записи тот же, что в serve.py.
+import Darwin
+import Foundation
+
+struct HostError: Error {
+    let code: String
+    init(_ code: String) { self.code = code }
+    static func disk(_ e: Int32) -> HostError { HostError(e == ENOSPC || e == EDQUOT ? "nospace" : "io") }
+}
+
+final class Store: @unchecked Sendable {
+    static let limit = 8 * 1024 * 1024
+    static let copies = 3
+    let dir: String
+
+    init(dir: String) { self.dir = dir }
+
+    func path(_ key: String, _ n: Int = 0) throws -> String {
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-".utf8)
+        guard (1...32).contains(key.utf8.count), key.utf8.allSatisfy({ allowed.contains($0) }),
+              (0...Store.copies).contains(n) else { throw HostError("badkey") }
+        return n == 0 ? "\(dir)/\(key).json" : "\(dir)/\(key).\(n).json"
+    }
+
+    func load(_ key: String, backup: Int) throws -> String? {
+        let file = try path(key, backup)
+        guard exists(file) else { return nil }
+        // Битые байты заменяются, а не прячут файл: сумму проверяет страница.
+        return String(decoding: try read(file), as: UTF8.self)
+    }
+
+    func save(_ key: String, _ text: String) throws {
+        let cur = try path(key)
+        let data = Data(text.utf8)
+        guard data.count <= Store.limit else { throw HostError("toobig") }
+        do {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: nil)
+        } catch let e as CocoaError where e.code == .fileWriteOutOfSpace {
+            throw HostError("nospace")
+        } catch { throw HostError("io") }
+        let tmp = "\(dir)/\(key).tmp"
+        do {
+            try write(data, to: tmp)
+            guard try read(tmp) == data else { throw HostError("io") }
+            try shift(key)
+            try move(tmp, cur)
+        } catch {
+            unlink(tmp)
+            throw error
+        }
+        syncDir()
+    }
+
+    func remove(_ key: String) throws {
+        // Копии раньше текущего: обрыв не оставит удалённую игру «восстановимой из копии».
+        for n in stride(from: Store.copies, through: 0, by: -1) {
+            if unlink(try path(key, n)) != 0 {
+                let e = errno
+                if e != ENOENT { throw HostError.disk(e) }
+            }
+        }
+    }
+
+    func backups(_ key: String) throws -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        for n in 1...Store.copies {
+            guard let a = try? FileManager.default.attributesOfItem(atPath: try path(key, n)),
+                  let date = a[.modificationDate] as? Date, let size = a[.size] as? NSNumber else { continue }
+            out.append(["n": n, "time": (date.timeIntervalSince1970 * 1000).rounded(.down), "size": size])
+        }
+        return out
+    }
+
+    /// Текущий файл становится копией 1, но сам остаётся на месте до замены.
+    private func shift(_ key: String) throws {
+        let cur = try path(key), first = try path(key, 1)
+        guard exists(cur) else { return }
+        // Прошлая запись оборвалась между сдвигом и заменой: копия уже снята.
+        if exists(first), let a = inode(cur), let b = inode(first), a == b { return }
+        // Сдвигаем только до первого пропуска, чтобы после обрыва не терять старые копии.
+        var n = 1
+        while n < Store.copies, exists(try path(key, n)) { n += 1 }
+        while n > 1 {
+            try move(try path(key, n - 1), try path(key, n))
+            n -= 1
+        }
+        if link(cur, first) != 0 {
+            let e = errno
+            if e == ENOSPC || e == EDQUOT { throw HostError("nospace") }
+            // Диск без жёстких ссылок.
+            let part = "\(dir)/\(key).copy.tmp"
+            try write(try read(cur), to: part)
+            try move(part, first)
+        }
+    }
+
+    private func write(_ data: Data, to file: String) throws {
+        let fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        guard fd >= 0 else { throw HostError.disk(errno) }
+        defer { close(fd) }
+        let bytes = [UInt8](data)
+        var done = 0
+        while done < bytes.count {
+            let n = bytes[done...].withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+            if n < 0 {
+                let e = errno
+                if e == EINTR { continue }
+                throw HostError.disk(e)
+            }
+            done += n
+        }
+        // Обычный fsync на Mac не доводит данные до диска.
+        if fcntl(fd, F_FULLFSYNC) != 0 && fsync(fd) != 0 { throw HostError.disk(errno) }
+    }
+
+    private func read(_ file: String) throws -> Data {
+        do { return try Data(contentsOf: URL(fileURLWithPath: file)) } catch { throw HostError("io") }
+    }
+
+    private func move(_ from: String, _ to: String) throws {
+        if rename(from, to) != 0 { throw HostError.disk(errno) }
+    }
+
+    private func exists(_ file: String) -> Bool { access(file, F_OK) == 0 }
+
+    private func inode(_ file: String) -> UInt64? {
+        let a = try? FileManager.default.attributesOfItem(atPath: file)
+        return (a?[.systemFileNumber] as? NSNumber)?.uint64Value
+    }
+
+    private func syncDir() {
+        let fd = open(dir, O_RDONLY)
+        if fd >= 0 {
+            _ = fsync(fd)
+            close(fd)
+        }
+    }
+}
+
+/// Файлы игры внутри приложения.
+struct Site {
+    let root: String
+
+    init(root: String) { self.root = URL(fileURLWithPath: root).resolvingSymlinksInPath().path }
+
+    static let types = [
+        "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
+        "json": "application/json", "png": "image/png", "jpg": "image/jpeg", "svg": "image/svg+xml",
+        "woff2": "font/woff2", "wasm": "application/wasm",
+    ]
+
+    /// `path` уже без %-кодов: так его отдаёт URL.path.
+    func file(_ path: String) -> (data: Data, type: String)? {
+        let parts = path.split(separator: "/").map(String.init)
+        guard !parts.contains(".."), !path.contains("\0") else { return nil }
+        let name = parts.isEmpty ? "index.html" : parts.joined(separator: "/")
+        let url = URL(fileURLWithPath: root + "/" + name).resolvingSymlinksInPath()
+        guard url.path.hasPrefix(root + "/"), let data = try? Data(contentsOf: url) else { return nil }
+        let ext = url.pathExtension.lowercased()
+        let type = Site.types[ext] ?? "application/octet-stream"
+        if ext == "bin", data.count > 2, data[0] == 0x1f, data[1] == 0x8b {
+            guard let plain = Site.gunzip(data) else { return nil }
+            return (plain, type)
+        }
+        return (data, type)
+    }
+
+    static func gunzip(_ data: Data) -> Data? {
+        let b = [UInt8](data)
+        guard b.count >= 18, b[0] == 0x1f, b[1] == 0x8b, b[2] == 8 else { return nil }
+        let flags = b[3]
+        var at = 10
+        if flags & 4 != 0 { at += 2 + Int(b[at]) + Int(b[at + 1]) << 8 }
+        for bit: UInt8 in [8, 16] where flags & bit != 0 {  // имя и примечание, оба до нуля
+            while at < b.count, b[at] != 0 { at += 1 }
+            at += 1
+        }
+        if flags & 2 != 0 { at += 2 }
+        let end = b.count - 8
+        guard at < end else { return nil }
+        let size = (0..<4).reduce(0) { $0 | Int(b[end + 4 + $1]) << (8 * $1) }
+        if size == 0 { return Data() }
+        // «zlib» у Apple означает голый deflate, без заголовка.
+        guard let out = try? NSData(data: Data(b[at..<end])).decompressed(using: .zlib) else { return nil }
+        let plain = Data(referencing: out)
+        return plain.count == size ? plain : nil
+    }
+}

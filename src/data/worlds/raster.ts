@@ -1,0 +1,148 @@
+import type { Ground, Vec, Wall } from '../../core/types.ts';
+import { cos, hypot, sin } from '../../core/math.ts';
+
+/** Клетчатая карта проходимости: в каждой клетке расстояние до ближайшей преграды, но не больше FAR. */
+export interface Raster { x0: number; z0: number; w: number; d: number; clear: Float32Array }
+export const STEP = 0.5;
+const FAR = 3;
+
+export function gap(w: Wall, x: number, z: number): number {
+  const dx = w.x2 - w.x, dz = w.z2 - w.z, len = dx * dx + dz * dz;
+  const t = len > 0 ? Math.max(0, Math.min(1, ((x - w.x) * dx + (z - w.z) * dz) / len)) : 0;
+  return hypot(x - w.x - dx * t, z - w.z - dz * t) - w.r;
+}
+
+const cellOf = (at: number, from: number, size: number): number => Math.max(0, Math.min(size - 1, Math.floor((at - from) / STEP)));
+
+export function raster(box: { x0: number; z0: number; x1: number; z1: number }, walls: readonly Wall[], grounds: readonly Ground[], water = 0): Raster {
+  const { x0, z0 } = box, w = Math.floor((box.x1 - x0) / STEP), d = Math.floor((box.z1 - z0) / STEP);
+  const clear = new Float32Array(w * d).fill(FAR);
+  const stamp = (wall: Wall): void => {
+    const m = wall.r + FAR;
+    const to = cellOf(Math.max(wall.x, wall.x2) + m, x0, w), end = cellOf(Math.max(wall.z, wall.z2) + m, z0, d);
+    for (let j = cellOf(Math.min(wall.z, wall.z2) - m, z0, d); j <= end; j++) for (let i = cellOf(Math.min(wall.x, wall.x2) - m, x0, w); i <= to; i++) {
+      const g = gap(wall, x0 + (i + 0.5) * STEP, z0 + (j + 0.5) * STEP);
+      if (g < clear[j * w + i]) clear[j * w + i] = g;
+    }
+  };
+  for (const it of walls) stamp(it);
+  if (grounds.some((g) => g.kind === 'deep' || g.kind === 'pit' || g.kind === 'lava' || g.level < water - 1)) {
+    const bad = new Uint8Array(w * d);
+    for (const g of grounds) {
+      const c = cos(g.face), n = sin(g.face), r = hypot(g.hw, g.hd), dry = g.kind !== 'deep' && g.kind !== 'pit' && g.kind !== 'lava' && water - g.level <= 1;
+      for (let j = cellOf(g.z - r, z0, d); j <= cellOf(g.z + r, z0, d); j++) for (let i = cellOf(g.x - r, x0, w); i <= cellOf(g.x + r, x0, w); i++) {
+        const dx = x0 + (i + 0.5) * STEP - g.x, dz = z0 + (j + 0.5) * STEP - g.z;
+        if (Math.abs(dx * c + dz * n) <= g.hw && Math.abs(dz * c - dx * n) <= g.hd) bad[j * w + i] = dry ? 0 : 1;
+      }
+    }
+    for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
+      const k = j * w + i;
+      if (!bad[k]) continue;
+      const inner = i > 0 && i < w - 1 && j > 0 && j < d - 1 && bad[k - 1] && bad[k + 1] && bad[k - w] && bad[k + w];
+      if (inner) { clear[k] = -1; continue; }
+      const x = x0 + (i + 0.5) * STEP, z = z0 + (j + 0.5) * STEP;
+      stamp({ x, z, x2: x, z2: z, r: STEP / 2, low: false });
+    }
+  }
+  return { x0, z0, w, d, clear };
+}
+
+export const indexOf = (r: Raster, x: number, z: number): number => cellOf(z, r.z0, r.d) * r.w + cellOf(x, r.x0, r.w);
+export const pointOf = (r: Raster, k: number): Vec => ({ x: r.x0 + ((k % r.w) + 0.5) * STEP, z: r.z0 + (Math.floor(k / r.w) + 0.5) * STEP });
+
+/** Путь от клеток from по местам с запасом min: десятые доли метра, −1 — не дойти. */
+export function flood(r: Raster, min: number, from: Iterable<number>): Int32Array {
+  const dist = new Int32Array(r.w * r.d).fill(-1), { w, d, clear } = r;
+  const ring: number[][] = Array.from({ length: 8 }, () => []);
+  let left = 0;
+  for (const k of from) if (clear[k] >= min && dist[k] < 0) { dist[k] = 0; ring[0].push(k); left++; }
+  for (let at = 0; left > 0; at++) {
+    const list = ring[at % 8];
+    for (const k of list) {
+      left--;
+      if (dist[k] !== at) continue;
+      const i = k % w, j = (k - i) / w;
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
+        if ((!u && !v) || i + u < 0 || i + u >= w || j + v < 0 || j + v >= d) continue;
+        const n = k + v * w + u, to = at + (u && v ? 7 : 5);
+        if (clear[n] < min || (dist[n] >= 0 && dist[n] <= to)) continue;
+        dist[n] = to;
+        ring[to % 8].push(n);
+        left++;
+      }
+    }
+    list.length = 0;
+  }
+  return dist;
+}
+
+/** Клетки кратчайшего пути от to назад к истоку. */
+export function trace(r: Raster, dist: Int32Array, to: number): number[] {
+  if (dist[to] < 0) return [];
+  const out = [to];
+  for (let k = to; dist[k] > 0;) {
+    const i = k % r.w;
+    let best = k;
+    for (const n of [k - 1, k + 1, k - r.w, k + r.w, k - r.w - 1, k - r.w + 1, k + r.w - 1, k + r.w + 1]) {
+      if (n >= 0 && n < dist.length && Math.abs((n % r.w) - i) <= 1 && dist[n] >= 0 && dist[n] < dist[best]) best = n;
+    }
+    if (best === k) break;
+    out.push(k = best);
+  }
+  return out.reverse();
+}
+
+/** Ближайшая к точке клетка, где стоит круг min и куда дошёл dist. −1 — нет в reach метрах. */
+export function snap(r: Raster, x: number, z: number, min: number, reach: number, dist?: Int32Array): number {
+  let best = -1, far = reach * reach;
+  for (let j = cellOf(z - reach, r.z0, r.d); j <= cellOf(z + reach, r.z0, r.d); j++) for (let i = cellOf(x - reach, r.x0, r.w); i <= cellOf(x + reach, r.x0, r.w); i++) {
+    const k = j * r.w + i, dx = r.x0 + (i + 0.5) * STEP - x, dz = r.z0 + (j + 0.5) * STEP - z, q = dx * dx + dz * dz;
+    if (q <= far && r.clear[k] >= min && (!dist || dist[k] >= 0)) { far = q; best = k; }
+  }
+  return best;
+}
+
+/** Виден ли отрезок целиком: ни одной клетки с преградой. */
+export function visible(r: Raster, a: Vec, b: Vec): boolean {
+  const n = Math.max(1, Math.floor(hypot(b.x - a.x, b.z - a.z) / STEP));
+  for (let i = 0; i <= n; i++) if (r.clear[indexOf(r, a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)] < 0) return false;
+  return true;
+}
+
+/** Щели: места, где герой пройдёт насквозь, а круг шириной wide нет. Одна точка на щель. */
+export function slits(r: Raster, wide: number, hero: number, main: Int32Array): Vec[] {
+  const { w, d, clear } = r, near = new Uint8Array(w * d), span = wide - hero + 0.35, cells = Math.floor(span / STEP) + 1;
+  for (let k = 0; k < near.length; k++) {
+    if (main[k] < 0) continue;
+    const i = k % w, j = (k - i) / w;
+    // Внутри широкого места соседи и так отмечены.
+    if (i > 0 && i < w - 1 && j > 0 && j < d - 1 && main[k - 1] >= 0 && main[k + 1] >= 0 && main[k - w] >= 0 && main[k + w] >= 0) { near[k] = 1; continue; }
+    for (let v = -cells; v <= cells; v++) for (let u = -cells; u <= cells; u++) {
+      if (i + u >= 0 && i + u < w && j + v >= 0 && j + v < d && hypot(u, v) * STEP <= span) near[k + v * w + u] = 1;
+    }
+  }
+  const out: Vec[] = [], seen = new Uint8Array(w * d);
+  const around = (k: number, each: (n: number) => void): void => {
+    const i = k % w;
+    for (let v = -w; v <= w; v += w) for (let u = -1; u <= 1; u++) if ((u || v) && i + u >= 0 && i + u < w && k + u + v >= 0 && k + u + v < near.length) each(k + u + v);
+  };
+  for (let k = 0; k < near.length; k++) {
+    if (near[k] || seen[k] || clear[k] < hero) continue;
+    const touch = new Set<number>(), list = [k];
+    seen[k] = 1;
+    for (const c of list) around(c, (n) => {
+      if (clear[n] < hero) return;
+      if (near[n]) touch.add(n); else if (!seen[n]) { seen[n] = 1; list.push(n); }
+    });
+    // Сколько раздельных входов у узкого места.
+    let mouths = 0;
+    while (touch.size) {
+      mouths++;
+      const wave = [touch.values().next().value!];
+      touch.delete(wave[0]);
+      for (const c of wave) around(c, (n) => { if (touch.delete(n)) wave.push(n); });
+    }
+    if (mouths > 1) out.push(pointOf(r, list[Math.floor(list.length / 2)]));
+  }
+  return out;
+}

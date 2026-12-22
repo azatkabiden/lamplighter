@@ -1,11 +1,12 @@
+import {arrange,tempos,ending} from '../worlds/arrange.ts'
 import {makeRng,next,pick} from '../../core/rng.ts'
 import type {Instrument} from './bank.ts'
 
-export const bpm = {camp:72,forest:78,stump:102}
+export const bpm = {...tempos,camp:72,forest:78,stump:102}
 export type Theme = keyof typeof bpm
 export type Intensity = 'calm'|'alert'|'combat'|'boss'
 export type Stage = 0|1|2|3|4|5
-export type State = {theme:Theme,intensity:Intensity,warm:boolean,stage:Stage,bossPhase?:1|2|3}
+export type State = {theme:Theme,intensity:Intensity,warm:boolean,stage:Stage,floor?:number,bossPhase?:1|2|3}
 export type Note = {voice:Instrument,pitch:number,time:number,length:number,gain:number,pan:number,melody?:boolean}
 
 // Восьмые, ступени от тоники вверх. Дефис тянет звук, точка даёт вдох.
@@ -41,10 +42,14 @@ const stump = [
   ['03605040','44-7-9-b a--5-8-3 6--3-1-6 7---.... 5-97--52 4--21-0- v---.14- 0-------']
 ]
 const songs={camp,forest,stump}
-export const barLength=(theme:Theme)=>240/bpm[theme]
+export const barLength=(theme:Theme)=>(theme==='city'?180:240)/bpm[theme]
 
-export function score(seed:number,bar:number,state:State,previous=state) {
+export function score(seed:number,bar:number,state:State,previous=state):Note[] {
   const {theme,warm,stage}=state
+  if(theme==='credits'||theme==='finale')
+    return ending(score(seed,bar,{...state,theme:'camp',stage:5}),theme,bar)
+  if(theme!=='camp'&&theme!=='forest'&&theme!=='stump')
+    return arrange(seed,bar,theme,state,previous)
   const home=theme==='camp', boss=theme==='stump'
   const beat=barLength(theme)/4
   const section=Math.floor(bar/8)%8, k=bar%8

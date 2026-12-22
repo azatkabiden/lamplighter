@@ -19,12 +19,12 @@ function contact(p: Patch, material: string) {
         .air(.041,.045,1260,3.8).tone(.041,.055,372,.75,288)
       break
     case 'stone':
-      for(const [at,hz,level] of [[0,567,1],[.105,715,.83],[.184,526,.6]])
+      for(const [at,hz,level] of [[0,567,1],[.066,715,.69],[.095,526,.51]])
         p.air(at,.055,1220,2.4*level).tone(at,.073,hz,.69*level,hz*.92)
       break
     case 'ice':
-      for(const [at,hz] of [[0,1670],[.03,2150],[.059,1830],[.092,2390],[.135,2010]])
-        p.air(at,.038,1640,1.55).tone(at,.059,hz,.53,hz*.994,.001)
+      for(const [at,hz] of [[0,2390],[.027,2150],[.048,1980],[.071,1830],[.095,1670]])
+        p.air(at,.038,1640,1.04).tone(at,.059,hz,.29,hz*.994,.001)
       break
     case 'cloth':
       p.air(0,.24,670,3.9,.027).air(.034,.18,1080,1.7,.04)
@@ -38,31 +38,32 @@ function contact(p: Patch, material: string) {
 function signature(p: Patch, weapon: string) {
   switch(weapon) {
     case 'sword':
-      p.air(0,.167,1610,2.9,.015).tone(0,.105,1290,.32,630,.012)
+      p.air(0,.167,1610,2.9,.015).tone(0,.185,1510,.75,628,.019)
       break
     case 'daggers':
-      for(const at of [0,.119]) p.air(at,.056,1580,3.1).tone(at,.076,813,.63,395)
+      p.air(0,.056,1580,3.1).tone(0,.076,813,.63,395)
+        .air(.156,.061,1470,3.9).tone(.156,.083,566,.95,302)
       break
     case 'hammer':
       p.tone(.009,.5,112,.84,59,.015).air(.02,.42,515,3,.035)
       break
     case 'spear':
-      p.air(0,.027,1840,3.5).tone(.083,.175,287,.69,242).tone(.083,.128,578,.34,480)
+      p.air(0,.027,1840,3.5).tone(.084,.202,303,.81,251).tone(.084,.158,606,.46,502)
       break
     case 'scythe':
       p.air(.006,.43,1480,2.9,.08,43).tone(.02,.33,776,.29,357,.06,47)
       break
     case 'axe':
-      p.air(.013,.113,970,3.7).tone(.013,.144,416,.78,105).air(.083,.116,1540,2.8).tone(.081,.109,182,.76,91)
+      p.air(.013,.113,970,3.7).tone(.013,.161,416,.91,105).air(.087,.176,950,3.2,.014,32).tone(.087,.194,465,.83,154,.006,29)
       break
     case 'censer':
       for(let i=0;i<6;i++) {
-        const at = .055+i*.037
-        p.air(at,.045,1510,2.2).tone(at,.056,i%2?1219:880,.53)
+        const at = .044+i*.032
+        p.air(at,.045,1510,2.2).tone(at,.056,1420-i*147,.51-i*.032)
       }
       break
     case 'gloves':
-      p.air(0,.082,625,3).tone(0,.085,215,.87,94)
+      p.air(0,.059,625,3.2).tone(0,.066,215,1.18,94)
   }
 }
 for (const [weapon,[body,time]] of Object.entries(weapons)) {
@@ -80,9 +81,16 @@ for (const [weapon,[body,time]] of Object.entries(weapons)) {
       contact(hit,material)
       signature(hit,weapon)
       if (kind==='heavy') hit.tone(.065,.285,147,.95,68).air(.065,.21,705,3.3)
-      if (kind==='crit') hit.air(.018,.056,1750,3.3).tone(.014,.062,658,.74,723)
-        .tone(.138,.165,1016,1.18,1090,.008).tone(.138,.115,1524,.28,1635,.009)
-        .air(.138,.085,1080,1.65,.006)
+      if (kind==='crit') {
+        hit.air(.018,.056,1750,2.6).tone(.014,.062,658,.62,723)
+        // Длинный бас молота и скрежет цепи сильнее маскируют второй акцент.
+        const lift = weapon==='hammer' ? 1.52 : ['axe','censer','gloves'].includes(weapon) ? 1.18 : weapon==='sword' ? 1.09 : 1
+        const at = weapon==='daggers' ? .184 : weapon==='censer' ? .171 : .144
+        const level = lift*(material==='metal' ? 1.08 : 1)
+        hit.tone(at,.169,1020,1.14*level,1180,.011)
+          .tone(at,.123,1530,.31*level,1770,.013)
+          .air(at,.072,1030,1.45*level,.006)
+      }
       add(`hit.${weapon}.${material}.${kind}`,hit,kind==='crit' ? .56 : kind==='heavy' ? .49 : .32)
     }
   }

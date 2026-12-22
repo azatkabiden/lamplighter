@@ -8,6 +8,8 @@ import { inView } from './view.ts';
 
 export const SEATS = { melee: 3, ranged: 2 };
 type Seat = keyof typeof SEATS;
+/** Сверх мест подходит ещё один ближний: пока кто-то идёт сквозь толпу, место не пустует. Бить сверх мест он не начнёт. */
+const SPARE = { melee: 1, ranged: 0 };
 /** Сколько живёт право на атаку. */
 const TURN = 3;
 const EPS = 1e-9;
@@ -16,12 +18,13 @@ const EPS = 1e-9;
 
 const isFoe = (s: Sim, a: Actor): boolean => a.team === 'foe' && !a.dead && a.id !== s.w.hero.id;
 
-/** Занятые места: кто бьёт и кто получил право, но ещё идёт. */
-function taken(s: Sim, seat: Seat, except: Actor | null): number {
+/** Сколько бьёт, а с walking ещё и сколько получили право, но идут. */
+function taken(s: Sim, seat: Seat, except: Actor, walking: boolean): number {
   let n = 0;
   for (const a of s.w.actors) {
     if (a === except || !isFoe(s, a)) continue;
-    if (a.action) { if (s.reg.attacks[a.action.id].seat === seat) n++; } else { const m = s.w.mod.ai.minds[a.id]; if (m && m.turn > s.w.time && m.seat === seat) n++; }
+    const m = s.w.mod.ai.minds[a.id];
+    if (a.action ? s.reg.attacks[a.action.id].seat === seat : walking && m && m.turn > s.w.time && m.seat === seat) n++;
   }
   return n;
 }
@@ -62,7 +65,7 @@ export function giveTurns(s: Sim): void {
 }
 function give(s: Sim, seat: Seat): void {
   const list = line[seat], now = s.w.time, { minds } = s.w.mod.ai;
-  let free = SEATS[seat] - used[seat];
+  let free = SEATS[seat] + SPARE[seat] - used[seat];
   if (free <= 0 || !list.length) return;
   list.sort((a, b) => minds[a.id].want - minds[b.id].want || a.id - b.id);
   for (; free > 0 && list.length; free--) {
@@ -79,12 +82,12 @@ function give(s: Sim, seat: Seat): void {
 
 function seated(s: Sim, me: Actor, seat: Seat): boolean {
   const m = mindOf(s, me);
-  if (m.turn > s.w.time && m.seat === seat) return true;
+  if (m.turn > s.w.time && m.seat === seat) return taken(s, seat, me, false) < SEATS[seat];
   const ahead = s.w.actors.some((a) => {
     const o = s.w.mod.ai.minds[a.id];
     return o && a !== me && isFoe(s, a) && !a.action && o.seat === seat && o.want >= 0 && o.turn === 0;
   });
-  if (!ahead && taken(s, seat, me) < SEATS[seat]) return true;
+  if (!ahead && taken(s, seat, me, true) < SEATS[seat]) return true;
   queue(s, m, seat);
   return false;
 }

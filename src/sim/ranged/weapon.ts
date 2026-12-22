@@ -178,7 +178,7 @@ function begin(s: Sim, me: Actor, f: RangedFamily): void {
     rest(s, me, f.time / rate(me));
     if (f.mode === 'burst') { st.burst = f.burst; st.burstAt = s.w.time; bolts(s, me, f); }
     else if (f.mode === 'lob') lob(s, me, f);
-    else if (f.mode === 'disc') loose(s, me, f, { bounce: f.numbers.bounce, data: { back: 1, full: 2, clean: f.numbers.bounce, radius: f.numbers.radius, part: paid / h.ammoMax } });
+    else if (f.mode === 'disc') loose(s, me, f, { bounce: f.numbers.bounce, data: { back: 1, full: 2, clean: f.numbers.bounce, radius: f.numbers.radius, part: paid / h.ammoMax, paid } });
     else loose(s, me, f);
   }
 }

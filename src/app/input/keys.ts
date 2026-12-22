@@ -15,8 +15,9 @@ export const DEFAULTS: Readonly<Bindings> = {
   bag: 'Tab', map: 'KeyM', pause: 'Escape',
 };
 
-/** Cmd забирает система, CapsLock на Mac не сообщает об отпускании, F-клавиши нужны браузеру, системе и замеру. */
-export const bindable = (code: string): boolean => /^[A-Z]\w*$/.test(code) && !/^(Meta|OS|CapsLock|Fn|F\d+$|ContextMenu|PrintScreen|Unidentified)/.test(code);
+/** Белый список. Нет Cmd (его забирает система), CapsLock (Mac не сообщает об отпускании) и F-клавиш (нужны браузеру, системе и замеру). */
+const CODES = /^(Key[A-Z]|Digit\d|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter|Equal|Comma)|Arrow(Up|Down|Left|Right)|Mouse[0-4]|(Shift|Control|Alt)(Left|Right)|Space|Tab|Escape|Enter|Backspace|Insert|Delete|Home|End|PageUp|PageDown|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Intl(Backslash|Ro|Yen))$/;
+export const bindable = (code: string): boolean => CODES.test(code);
 
 /** Клавиши, на которых висит больше одного действия. Это предупреждение, а не запрет: сработают все. */
 export function doubles(keys: Bindings): { code: string; actions: Action[] }[] {

@@ -3,6 +3,7 @@
 export type Quality = {
   /** доля разрешения экрана, в котором рисуется мир */
   scale: number;
+  /** поверх FXAA; в кадре 2560×1440 разницы почти не видно, а граней вдвое больше */
   msaa: 0 | 2;
   fxaa: boolean;
   /** выборок крупного затенения в половине разрешения, 0: только в вершинах */
@@ -23,7 +24,7 @@ export type Quality = {
 export type Level = 'low' | 'medium' | 'high';
 
 export const QUALITY: Record<Level, Quality> = {
-  high: { scale: 1, msaa: 2, fxaa: true, ao: 8, dof: true, bloom: true, sunSize: 3072, sunTaps: 4, lanternSize: 512, lamps: 8, grass: 34, detail: 26, lod: 1 },
+  high: { scale: 1, msaa: 0, fxaa: true, ao: 8, dof: true, bloom: true, sunSize: 3072, sunTaps: 4, lanternSize: 512, lamps: 8, grass: 34, detail: 26, lod: 1 },
   medium: { scale: 0.85, msaa: 0, fxaa: true, ao: 6, dof: true, bloom: true, sunSize: 2048, sunTaps: 4, lanternSize: 256, lamps: 8, grass: 28, detail: 20, lod: 0.85 },
   low: { scale: 0.7, msaa: 0, fxaa: true, ao: 0, dof: false, bloom: true, sunSize: 1536, sunTaps: 1, lanternSize: 256, lamps: 4, grass: 24, detail: 0, lod: 0.7 },
 };

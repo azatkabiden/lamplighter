@@ -1,9 +1,8 @@
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
-import { emptyMods } from '../../core/make.ts';
+import { buttons, emptyMods } from '../../core/make.ts';
 import type { Item, Profile, Rank, RunSpec } from '../../core/types.ts';
 import type { Input } from '../../core/commands.ts';
-import { buttons } from '../../core/make.ts';
 
 /** Общее для тестов этой папки. Сами миры тест собирает через createSim. */
 export const idle = (): Input => ({ moveX: 0, moveZ: 0, aimX: 1, aimZ: 0, held: buttons(false), pressed: [], commands: [], assist: true });

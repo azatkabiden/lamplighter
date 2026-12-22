@@ -10,10 +10,10 @@ import { foeOf, isBig } from './common.ts';
 const N = Object.fromEntries(Object.values(data.elites).map((e) => [e.id, e.numbers]));
 const { fast, thrower, vampire, teleport, magnet, mirror } = N, trail = N['fire-trail'], light = N['light-shield'];
 
-/** Урон кома по ENEMIES. Остального в таблице нет: первый раз не сразу, предупреждение магнита, тик огня. */
-const BALL = thrower.damage ?? 12, FIRST = 2, MAGNET_WARN = 0.6, TICK = 0.5, EPS = 1e-6;
+/** Этого в таблице нет: первый раз не сразу, тик огня. */
+const FIRST = 2, TICK = 0.5, EPS = 1e-6;
 
-const ball = blow({ tag: 'elite.throw', kind: 'ranged', base: BALL, area: true });
+const ball = blow({ tag: 'elite.throw', kind: 'ranged', base: thrower.damage, area: true });
 const fire = blow({ tag: 'elite.fire-trail', kind: 'zone', element: 'fire', base: trail.damage * TICK });
 
 /** Стрелков одновременно не больше двух, метатель считается вместе с ними. */
@@ -91,7 +91,7 @@ export const fight: Content = {
         p.data.at ??= now + FIRST;
         if (now < p.data.at || hypot(t.x - me.x, t.z - me.z) > magnet.radius) return;
         p.data.at = now + magnet.every;
-        const from = now + MAGNET_WARN;
+        const from = now + magnet.windup;
         s.addZone({ def: 'elite.magnet', owner: me.id, team: me.team, x: me.x, z: me.z, follow: me.id, shape: { r: magnet.radius }, pull: magnet.pull, from, until: from + magnet.time });
       },
     },

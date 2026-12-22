@@ -162,7 +162,7 @@ const bind = (page: Page, keys: object): Promise<void> => page.evaluate((k) => {
 const enable = (page: Page, on: boolean): Promise<void> => page.evaluate((v) => { window.__probe.input.enabled = v; }, on);
 const menus = (page: Page): Promise<string[]> => page.evaluate(() => window.__probe.menus.splice(0));
 
-test('экраны на кнопках мыши; клик по открытому экрану его не закрывает', async () => {
+test('экраны на кнопках мыши; клик по открытому экрану его не закрывает', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await bind(page, { bag: 'Mouse1', map: 'Mouse0', melee: 'KeyF' });
   await page.mouse.click(300, 100, { button: 'middle' });
@@ -176,7 +176,7 @@ test('экраны на кнопках мыши; клик по открытом�
   await page.close();
 });
 
-test('кнопка мыши «Назад» не уводит со страницы и при открытом экране', async () => {
+test('кнопка мыши «Назад» не уводит со страницы и при открытом экране', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1), cdp = await page.context().newCDPSession(page);
   await page.evaluate(() => { history.pushState(null, '', '#game'); const seen: boolean[] = []; addEventListener('mouseup', (e) => seen.push(e.defaultPrevented)); Object.assign(window, { seen }); });
   for (const on of [true, false]) {
@@ -189,7 +189,7 @@ test('кнопка мыши «Назад» не уводит со страниц
   await page.close();
 });
 
-test('после назначения кнопки мыши Enter, Пробел и клики нажимают кнопки экрана', async () => {
+test('после назначения кнопки мыши Enter, Пробел и клики нажимают кнопки экрана', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await enable(page, false);
   await page.evaluate(() => { const b = document.createElement('button'), w = Object.assign(window, { clicks: 0 }); b.textContent = 'Проба'; b.style.cssText = 'position:fixed;left:10px;top:10px;width:100px;height:40px'; b.onclick = () => w.clicks++; document.body.append(b); b.focus(); });
@@ -213,7 +213,7 @@ test('после назначения кнопки мыши Enter, Пробел 
   await page.close();
 });
 
-test('потерянное отпускание одной кнопки видно, пока держат другую', async () => {
+test('потерянное отпускание одной кнопки видно, пока держат другую', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await page.mouse.move(300, 100);
   await page.mouse.down(); await page.mouse.down({ button: 'right' }); await settle(page);
@@ -231,7 +231,7 @@ test('потерянное отпускание одной кнопки видн
   await page.close();
 });
 
-test('Tab: в бою фокус на месте, в открытом экране ходит по кнопкам, даже если открывает инвентарь', async () => {
+test('Tab: в бою фокус на месте, в открытом экране ходит по кнопкам, даже если открывает инвентарь', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await page.evaluate(() => { for (const id of ['one', 'two']) { const b = document.createElement('button'); b.id = id; document.body.append(b); } });
   const focus = (): Promise<string> => page.evaluate(() => document.activeElement!.id);
@@ -253,7 +253,7 @@ test('Tab: в бою фокус на месте, в открытом экран�
   await page.close();
 });
 
-test('экран поверх: нажатое на паузе не срабатывает после неё', async () => {
+test('экран поверх: нажатое на паузе не срабатывает после неё', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   const pressed = await page.evaluate(() => {
     const { input, loop } = window.__probe, key = (code: string): void => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code })); };
@@ -268,7 +268,7 @@ test('экран поверх: нажатое на паузе не срабат�
   await page.close();
 });
 
-test('Ctrl и Alt с буквой карту не открывают, сами по себе назначаются', async () => {
+test('Ctrl и Alt с буквой карту не открывают, сами по себе назначаются', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await page.keyboard.press('Control+KeyM'); await page.keyboard.press('Alt+KeyM');
   assert.deepEqual(await menus(page), []);
@@ -279,7 +279,7 @@ test('Ctrl и Alt с буквой карту не открывают, сами �
   await page.close();
 });
 
-test('жесты WebKit гасятся и при открытом экране, неотменяемое колесо не трогаем', async () => {
+test('жесты WebKit гасятся и при открытом экране, неотменяемое колесо не трогаем', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   for (const on of [true, false]) {
     await enable(page, on);

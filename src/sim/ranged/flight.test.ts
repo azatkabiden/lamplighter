@@ -4,6 +4,7 @@ import type { Content } from '../../core/api.ts';
 import { cos, hypot, sin } from '../../core/math.ts';
 import { makeRng, range as rnd } from '../../core/rng.ts';
 import { foeDamage } from '../../data/formulas.ts';
+import { fly, meet } from './flight.ts';
 import { dry, dummy, hurt, of, range, run, shot, sum, tap, UNIT, wear } from './stand.test.ts';
 
 test('цель не проскочить ни на какой скорости, стоит она или бежит', () => {
@@ -196,4 +197,27 @@ test('осколок, рождённый в полёте, ждёт следую�
   shot(s, { def: 'split', maxDist: 0.01 });
   const seen = run(s, 10);
   assert.equal(of(seen, 'shot').length, 10);
+});
+
+test('в толпе разного роста задеты ровно те, кого находит полный перебор', () => {
+  const r = makeRng(3, 'crowd');
+  let hits = 0;
+  for (let n = 0; n < 60; n++) {
+    const s = range('bow'), list = [];
+    s.w.props.length = 0;
+    for (let i = 0; i < 40; i++) list.push(dummy(s, rnd(r, -9, 9), rnd(r, -9, 9), { r: i % 10 ? rnd(r, 0.2, 0.6) : rnd(r, 1, 2.5) }));
+    // Стоят на месте: проверяется только отбор, без толкотни и шагов.
+    for (const a of list) { a.px = a.x; a.pz = a.z; }
+    for (let shots = 0; shots < 10; shots++) {
+      const x = rnd(r, -9, 9), z = rnd(r, -9, 9), face = rnd(r, -3, 3), d = 8;
+      const it = shot(s, { x, z, face, speed: rnd(r, 5, 300), maxDist: d, pierce: 99, ghost: true });
+      s.w.shots.splice(0, s.w.shots.length, it);
+      for (let k = 0; k < 200 && !it.dead; k++) fly(s, 1 / 60);
+      const dx = cos(face) * d, dz = sin(face) * d;
+      const all: number[] = list.filter((a) => meet(x - a.x, z - a.z, dx, dz, a.r + it.r, a.r) >= 0).map((a) => a.id);
+      assert.deepEqual([...it.hits].sort((a, b) => a - b), all, `зерно ${n}, выстрел ${shots}`);
+      hits += all.length;
+    }
+  }
+  assert.ok(hits > 100, `${hits}`);
 });

@@ -32,10 +32,10 @@ export function onHit(s: Sim, e: EventMap['hit']): void {
   drop(s, me);
 }
 
-/** Пока хоть один враг видит героя, бой идёт. Запас 0,1 с: команды следующего шага идут раньше этой проверки. */
+/** Пока хоть один враг видит героя, бой идёт. Страж, от которого герой ушёл, ждёт дома и не в счёт. Запас 0,1 с: команды следующего шага идут раньше этой проверки. */
 export function watch(s: Sim): void {
   const h = s.w.hero;
-  if (s.w.actors.some((a) => a.team === 'foe' && !a.dead && !UNAWARE.includes(a.ai.state))) h.combatUntil = Math.max(h.combatUntil, s.w.time + 0.1);
+  if (s.w.actors.some((a) => a.team === 'foe' && !a.dead && !UNAWARE.includes(a.ai.state) && !(a.ai.state === 'boss' && s.w.mod.boss?.away))) h.combatUntil = Math.max(h.combatUntil, s.w.time + 0.1);
 }
 
 /** Гибель, ожидание и возврат. true: герой лежит, ввод не действует. */

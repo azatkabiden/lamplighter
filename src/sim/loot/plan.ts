@@ -60,9 +60,9 @@ export function makePlan(rng: RngState, p: Profile, o: Sources): Plan {
     else plan.elites[order[i % order.length]].push(find('elite'));
   }
 
-  const all = [plan.final, ...plan.elites, plan.chests];
+  // Сундук можно не найти, а мимо стража и босса не пройти: обещанная у него.
+  const all = o.final ? [plan.final] : [...plan.elites, plan.chests];
   if (mine.dry >= LOOT.pity && !all.some((list) => list.some((it) => it.rarity === 'legendary'))) {
-    // Мимо стража и босса пройти нельзя, поэтому обещанная у него.
     const list = all.find((l) => l.length > 0);
     if (list) list[list.length - 1] = find(list === plan.final && o.final ? o.final : list === plan.chests ? 'plain' : 'elite', 'legendary');
   }

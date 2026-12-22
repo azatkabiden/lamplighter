@@ -2,7 +2,7 @@ import type { Input } from '../../core/commands.ts';
 import { buttons } from '../../core/make.ts';
 import { BUTTONS, DT } from '../../core/types.ts';
 import type { Button } from '../../core/types.ts';
-import { controls, WALK } from './keys.ts';
+import { controls, readControls, WALK } from './keys.ts';
 import type { Controls } from './keys.ts';
 
 /** Что включается одним нажатием в режиме press. Самое долгое действие по E длится 1 с, дальше оно отпускается само. */
@@ -30,7 +30,7 @@ export function makeState() {
 
   return {
     get controls(): Controls { return set; },
-    set controls(c: Controls) { set = c; release(); },
+    set controls(c: Controls) { set = readControls(c); release(); },
     down(code: string, repeat = false): void {
       if (isCmd(code)) return release();
       if (down.has(code)) return;

@@ -26,8 +26,6 @@ export const blankFight = (): Fight => ({ id: 0, introUntil: 0, away: false, ent
 
 /** Секунд: вступление босса, стража и повторного боя; между атаками одной связки; после возвращения героя. */
 export const TIME = { boss: 3, guard: 1.5, again: 0.6, gap: 0.35, back: 1 };
-/** На Тьме передышки короче. */
-const DARK_REST = 0.75;
 
 export const heroNow = (s: Sim): Enter => { const h = s.hero.actor(); return { hp: h.hp / h.maxHp, shield: h.shield / h.maxHp, flash: s.w.hero.flash }; };
 /** Страж, поставленный без s.boss.start, в бою: заметил героя или ранен. */
@@ -158,7 +156,7 @@ function waitHome(s: Sim, f: Fight, all: Actor[]): void {
   f.away = true;
 }
 
-/** После атаки: внутри связки (data.link) короткая пауза, после неё передышка. Свою длинную паузу атаки не трогаем. */
+/** После атаки: внутри связки (data.link) короткая пауза, после неё передышка. Паузу, которую босс назначил себе сам (длинную или никакой), не трогаем. */
 function rest(s: Sim, me: Actor): void {
   const d = me.data, now = s.w.time;
   if (me.action) { if (!me.action.id.startsWith('elite.')) d.acted = 1; return; }
@@ -166,11 +164,11 @@ function rest(s: Sim, me: Actor): void {
   d.acted = 0;
   const more = d.link ?? 0;
   d.link = Math.max(0, more - 1);
-  if (me.restUntil <= now + FOES.rest[1] + 0.01) me.restUntil = now + (more > 0 ? TIME.gap : pause(s, me));
+  if (me.restUntil > now && me.restUntil <= now + FOES.rest[1] + 0.01) me.restUntil = now + (more > 0 ? TIME.gap : pause(s, me));
 }
 export function pause(s: Sim, me: Actor): number {
-  const [lo, hi] = FOES.boss.rest;
-  return (range(s.w.rng.boss, lo, hi) * (s.difficulty.rules() === 'dark' ? DARK_REST : 1)) / (1 + Math.max(0, me.mods.attackSpeed));
+  const { rest: [lo, hi], darkRest } = FOES.boss;
+  return (range(s.w.rng.boss, lo, hi) * (s.difficulty.rules() === 'dark' ? darkRest : 1)) / (1 + Math.max(0, me.mods.attackSpeed));
 }
 
 export function step(s: Sim, dt: number): void {

@@ -3,6 +3,7 @@ import type { World5 } from '../../core/types.ts';
 import type { PieceDef } from '../types.ts';
 import { CELL, tag } from './format.ts';
 import { flood, indexOf, slits, snap, snapAll, ways } from './raster.ts';
+import { EDGE } from './place.ts';
 import { BODY, deadEnds, mouth, pieceRaster, REWARD_NEAR, REWARDS, road, survey, WIDE } from './survey.ts';
 
 export const KINDS = [
@@ -30,7 +31,12 @@ export function validatePiece(p: PieceDef): string[] {
     if (e.width < 4 || e.width > 7) bad(`выход ${i + 1} шириной ${e.width}, а можно от 4 до 7 м`);
     if (p.exits.findIndex((o) => o.x === e.x && o.z === e.z) !== i) bad(`выход ${i + 1} повторяется`);
   });
-  for (const w of p.walls) if (w.at.some((v, i) => i < 4 && (v < -1 || v > (i % 2 ? p.d : p.w) + 1)) || !(w.at[4] > 0)) bad(`стена ${w.at.join(' ')} вне куска или без толщины`);
+  for (const { at: [x, z, x2, z2, thick] } of p.walls) {
+    const r = thick / 2;
+    if (!(thick > 0)) bad(`стена ${x},${z} ${x2},${z2} без толщины`);
+    // Край куска сам стена в полметра наружу: дальше неё чужая сторона.
+    if (Math.min(x, x2) - r < -EDGE || Math.min(z, z2) - r < -EDGE || Math.max(x, x2) + r > p.w + EDGE || Math.max(z, z2) + r > p.d + EDGE) bad(`стена ${x},${z} ${x2},${z2} торчит за край куска и сузит проход соседу`);
+  }
   if (!p.layouts.length) bad('нет ни одной расстановки');
   if (p.role === 'fight' && p.layouts.length !== 3) bad(`расстановок ${p.layouts.length}, а у боевого куска их 3`);
   if (out.length) return out;

@@ -52,22 +52,24 @@ export const pointOf = (r: Raster, k: number): Vec => ({ x: r.x0 + ((k % r.w) + 
 
 /** Путь от клеток from по местам с запасом min: десятые доли метра, −1 — не дойти. */
 export function flood(r: Raster, min: number, from: Iterable<number>): Int32Array {
-  const dist = new Int32Array(r.w * r.d).fill(-1), { w, d, clear } = r;
-  const ring: number[][] = Array.from({ length: 8 }, () => []);
+  const { w, d, clear } = r, size = w * d, dist = new Int32Array(size).fill(-1);
+  // Шаг стоит 5 или 7, поэтому хватает восьми очередей по кругу.
+  const ring: number[][] = [[], [], [], [], [], [], [], []], near = [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1];
   let left = 0;
   for (const k of from) if (clear[k] >= min && dist[k] < 0) { dist[k] = 0; ring[0].push(k); left++; }
   for (let at = 0; left > 0; at++) {
-    const list = ring[at % 8];
-    for (const k of list) {
+    const list = ring[at & 7], side = ring[(at + 5) & 7], slant = ring[(at + 7) & 7];
+    for (let q = 0; q < list.length; q++) {
+      const k = list[q];
       left--;
       if (dist[k] !== at) continue;
-      const i = k % w, j = (k - i) / w;
-      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
-        if ((!u && !v) || i + u < 0 || i + u >= w || j + v < 0 || j + v >= d) continue;
-        const n = k + v * w + u, to = at + (u && v ? 7 : 5);
-        if (clear[n] < min || (dist[n] >= 0 && dist[n] <= to)) continue;
+      const i = k % w, edge = i === 0 || i === w - 1;
+      for (let e = 0; e < 8; e++) {
+        const n = k + near[e], to = at + (e < 4 ? 5 : 7);
+        if (n < 0 || n >= size || clear[n] < min || (dist[n] >= 0 && dist[n] <= to)) continue;
+        if (edge && Math.abs((n % w) - i) > 1) continue;
         dist[n] = to;
-        ring[to % 8].push(n);
+        (e < 4 ? side : slant).push(n);
         left++;
       }
     }

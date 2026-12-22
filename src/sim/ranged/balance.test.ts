@@ -45,7 +45,7 @@ test('200 снарядов: не больше 0,1 мс на шаг', () => {
   for (let i = 0; i < 8; i++) s.map.walls.push({ x: cos(i) * 13, z: sin(i) * 11, x2: cos(i) * 13 + 1, z2: sin(i) * 11 + 1, r: 0.5, low: false });
   run(s, 2);
   const times: number[] = [];
-  for (let round = 0; round < 60; round++) {
+  for (let round = 0; round < 240; round++) {
     s.w.shots.length = 0;
     for (let i = 0; i < 200; i++) shot(s, { x: cos(i * 1.7) * 9, z: sin(i * 1.7) * 9, face: i * 0.7, speed: 9 + (i % 20), maxDist: 1e6, pierce: 1e6, bounce: 1e6, team: i % 2 ? 'hero' : 'foe', blow: dry({ base: 0 }), data: { clean: 1e6, radius: 0.01 } });
     s.events.length = 0;
@@ -56,7 +56,7 @@ test('200 снарядов: не больше 0,1 мс на шаг', () => {
   }
   times.sort((a, b) => a - b);
   // Соседи по машине мешают только в большую сторону: берётся четверть быстрых раундов.
-  const ms = times[15];
-  console.log(`200 снарядов: ${ms.toFixed(4)} мс на шаг, середина ${times[30].toFixed(4)}`);
+  const ms = times[60];
+  console.log(`200 снарядов: ${ms.toFixed(4)} мс на шаг, середина ${times[120].toFixed(4)}`);
   assert.ok(ms <= 0.1, `${ms}`);
 });

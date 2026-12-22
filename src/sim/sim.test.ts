@@ -49,12 +49,13 @@ test('крючки боя зовутся, снятая черта молчит',
   const me = s.hero.actor(), i = emptyInput();
   s.addPerk(me, 'spy');
   s.w.profile.artifactSlots[0] = 'bell';
-  const spawn = () => { const f = s.ai.spawn('dummy', 1.5, 0); f.hp = f.maxHp = 60; return f; };
+  const spawn = (hp = 60) => { const f = s.ai.spawn('dummy', 1.5, 0); f.hp = f.maxHp = hp; return f; };
   spawn();
   i.held.melee = true;
   for (let n = 0; n < 120; n++) s.step(i);
   i.held.melee = false;
-  spawn();
+  // Переживёт вспышку и колокол: стрела долетает после них.
+  spawn(2000);
   s.after(0.1, 'spy', { owner: me.id });
   i.held.ranged = true;
   for (let n = 0; n < 60; n++) s.step(i);

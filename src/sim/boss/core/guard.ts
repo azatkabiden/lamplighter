@@ -20,7 +20,8 @@ function kitOf(s: Sim, def: string): Kit {
   // Пока атаки нет в реестре, страж обходится остальными. «.second» начинает первая атака сама.
   const list = data.guards[def].attacks.filter((id) => s.reg.attacks[id] && !id.endsWith('.second')), own = list.filter((id) => id.startsWith(`${def}.`));
   const others = list.filter((id) => id !== SWING && !own.includes(id));
-  kit = { base: others.filter((id) => data.attacks[id].damage > 0), swing: list.filter((id) => id === SWING), own, help: others.filter((id) => data.attacks[id].damage === 0 && data.attacks[id].numbers.every) };
+  const base = others.filter((id) => data.attacks[id].damage > 0);
+  kit = { base, swing: list.includes(SWING) || !(base.length + own.length) ? [SWING] : [], own, help: others.filter((id) => data.attacks[id].damage === 0 && data.attacks[id].numbers.every) };
   all.set(def, kit);
   return kit;
 }
@@ -47,10 +48,10 @@ function think(s: Sim, me: Actor, _phase: number, dt: number): void {
   for (const id of kit.help) if ((d.helpAt ?? 0) <= now && s.ai.attack(me, id)) { d.helpAt = now + data.attacks[id].numbers.every; return; }
   const turns = [kit.base, kit.swing, kit.own], turn = d.turn ?? 0, ids = turns[turn];
   const next = (): void => { d.turn = (turn + 1) % 3; d.since = now; };
-  if (!ids.length) { next(); if (!turns.some((it) => it.length)) go(me, t, 2); return; }
+  if (!ids.length) { next(); return; }
   const id = ids[(d.used ?? 0) % ids.length], reach = reachOf(data.attacks[id]) + t.r;
-  // Удар вблизи идёт только вдогонку. Кроме него, может, ничего и нет: тогда подходит.
-  if (turn === 1 && far > reach && kit.base.length + kit.own.length) { next(); me.restUntil = now + pause(s, me); return; }
+  // Удар вблизи идёт вдогонку к атаке основы. Без основы за ним подходит.
+  if (turn === 1 && far > reach && kit.base.length) { next(); me.restUntil = now + pause(s, me); return; }
   if (far <= reach && s.nav.sees(me, t)) {
     d.link = turn === 0 && kit.swing.length ? 1 : 0;
     if (s.ai.attack(me, id)) {

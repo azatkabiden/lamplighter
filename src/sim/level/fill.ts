@@ -1,12 +1,13 @@
-import { hypot, PI, round } from '../../core/math.ts';
+import { hypot, PI } from '../../core/math.ts';
 import { int } from '../../core/rng.ts';
 import type { RngState } from '../../core/rng.ts';
 import type { GameMap, Placed, Spot, Vec, Wall, World5 } from '../../core/types.ts';
 import type { FoeDef, PieceDef } from '../../data/types.ts';
 import { BUILD } from '../../data/worlds/norms.ts';
 import { edges, faceOnMap, groundOnMap, toMap, wallOnMap } from '../../data/worlds/place.ts';
-import { indexOf, pointOf, snap, trace, visible } from '../../data/worlds/raster.ts';
-import { bar, deadEnds, DOOR, REWARD_NEAR, REWARDS, survey, WIDE } from '../../data/worlds/survey.ts';
+import { flood, indexOf, pointOf, snapAll, visible, ways } from '../../data/worlds/raster.ts';
+import type { Raster } from '../../data/worlds/raster.ts';
+import { bar, deadEnds, DOOR, pieceRaster, REWARD_NEAR, REWARDS, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
 import { placed, shuffle } from './frame.ts';
 import type { Node } from './frame.ts';
 import { plan } from './foes.ts';
@@ -43,35 +44,43 @@ function goals(n: Node): Vec[] {
   return [end ?? mouths[mouths.findIndex((_, i) => !n.ins.includes(i))] ?? mouths[0]];
 }
 
-/** Клетки всех дорог куска: по ним считаются тупики. */
-function roads(n: Node): number[] {
-  const s = survey(n.pose.piece, n.layout), cells = new Set<number>();
-  for (const a of doorsIn(n)) {
-    for (const e of goals(n)) { const k = snap(s.shut, e.x, e.z, WIDE, 2, s.wide(a)); for (const c of trace(s.shut, s.wide(a), k)) cells.add(c); }
-  }
-  for (const p of spotsOf(n)) if (p.kind === 'start' && n.role === 'entry') {
-    const k = snap(s.shut, p.x, p.z, WIDE, 2, s.wide(n.outs[0]));
-    for (const c of trace(s.shut, s.wide(n.outs[0]), k)) cells.add(c);
-  }
-  return [...cells];
+type Spots = readonly PieceSpot[];
+/** Кусок с дорогами от каждого входа к каждому выходу. */
+interface View { r: Raster; legs: { left: Int32Array; cells: number[] }[]; dead: Vec[] }
+/** Куски не меняются, поэтому каждый вид считается один раз. */
+function memo<T>(make: (n: Node, taken: Spots) => T): (n: Node, taken: Spots) => T {
+  const known = new WeakMap<PieceDef, Map<string, T>>();
+  return (n, taken) => {
+    let map = known.get(n.pose.piece);
+    if (!map) known.set(n.pose.piece, map = new Map());
+    const key = [n.layout, n.role, ...n.ins, '', ...n.outs, '', ...taken.map((s) => spotsOf(n).indexOf(s)).sort((a, b) => a - b)].join();
+    let it = map.get(key);
+    if (it === undefined) map.set(key, it = make(n, taken));
+    return it;
+  };
 }
+const solid = (s: PieceSpot): boolean => s.kind === 'chest' || s.kind === 'rescue';
 
-/** Тупики куска при его дорогах. Считаются один раз: куски не меняются. */
-const known = new WeakMap<PieceDef, Map<string, Vec[]>>();
-function dead(n: Node): Vec[] {
-  let map = known.get(n.pose.piece);
-  if (!map) known.set(n.pose.piece, map = new Map());
-  const key = [n.layout, n.role === 'entry', n.role === 'arena', ...n.ins, '', ...n.outs].join();
-  let list = map.get(key);
-  if (!list) { const cells = roads(n); map.set(key, list = cells.length ? deadEnds(survey(n.pose.piece, n.layout).shut, cells) : []); }
-  return list;
-}
+/** taken — сундуки, которые в этом куске и правда стоят: дорога обходит их. */
+const view = memo((n, taken): View => {
+  const { mouths } = survey(n.pose.piece, n.layout), r = pieceRaster(n.pose.piece, n.layout, [], true, (p) => (taken.includes(p) ? 0.5 : solid(p) ? 0 : solidOf(p)));
+  const start = spotsOf(n).filter((p) => p.kind === 'start'), froms = n.ins.length ? n.ins.map((i) => mouths[i]) : start;
+  const legs = goals(n).flatMap((goal) => {
+    const left = flood(r, WIDE, snapAll(r, goal.x, goal.z, WIDE, 2));
+    return froms.flatMap((from) => {
+      const at = snapAll(r, from.x, from.z, WIDE, 2, left), cells = ways(flood(r, WIDE, at), left, at);
+      return cells.length ? [{ left, cells }] : [];
+    });
+  });
+  const all = new Set(legs.flatMap((l) => l.cells));
+  return { r, legs, dead: all.size ? deadEnds(r, [...all]) : [] };
+});
 
 interface Prize { node: number; spot: PieceSpot; kind: string; must: boolean }
 /** Награды куска; must — та, что оправдывает тупик; plain — записок нет, на их местах сундуки. */
 function prizes(n: Node, node: number, plain: boolean): Prize[] {
   const list = spotsOf(n).filter((s) => REWARDS.includes(s.kind)).map((spot): Prize => ({ node, spot, kind: plain && spot.kind === 'note' ? 'chest' : spot.kind, must: spot.kind === 'rescue' && n.role === 'special' }));
-  for (const e of dead(n)) {
+  for (const e of view(n, list.map((p) => p.spot).filter(solid)).dead) {
     const near = list.filter((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR);
     if (near.length && !near.some((p) => p.must)) near[0].must = true;
   }
@@ -105,42 +114,47 @@ function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; sec
     const secrets = low > top ? null : choose(rng, all, ['secret'], int(rng, low, top));
     const notes = choose(rng, all, ['note'], o.notes);
     const lure = nodes.some((it) => it.role === 'danger') && !bait;
-    if (chests && secrets && notes && !lure) return { chests, secrets, notes };
+    const calm = chests && secrets && notes && nodes.every((it, i) => {
+      const own = [...chests, ...secrets, ...notes].filter((p) => p.node === i);
+      return view(it, own.filter((p) => p.kind !== 'note' && p.kind !== 'secret').map((p) => p.spot)).dead.every((e) => own.some((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR));
+    });
+    if (calm && !lure) return { chests, secrets, notes };
     for (const it of nodes) it.layout = int(rng, 0, it.pose.piece.layouts.length - 1);
   }
   throw new Error(`Не хватает мест под награды: ${nodes.map((it) => it.pose.piece.id).join(', ')}`);
 }
 
-/** Фонари от входа к выходу: шаг 9 м, у стены, каждый виден от прошлого. */
-function lamps(n: Node): Vec[] {
-  const s = survey(n.pose.piece, n.layout), r = s.shut, out: Vec[] = [];
-  for (const [i, from] of doorsIn(n).entries()) for (const [j, goal] of goals(n).entries()) {
-    // Вторая дорога сквозь уникальное место доводит до первой, дальше она общая.
-    if (i > 0 && j > 0) continue;
-    // Первый кусок: дорога от места старта к выходу, считается задом наперёд.
-    const end = n.ins.length ? goal : spotsOf(n).find((p) => p.kind === 'start');
-    if (!end) continue;
-    const path = trace(r, s.wide(from), snap(r, end.x, end.z, WIDE, 2, s.wide(from)));
-    if (!n.ins.length) path.reverse();
-    let seen = pointOf(r, path[0] ?? 0);
-    for (let c = 6; c < path.length; c++) {
-      const at = pointOf(r, path[c]);
-      const last = c === path.length - 1, turn = !visible(r, seen, pointOf(r, path[Math.min(path.length - 1, c + 2)]));
-      if (!last && !turn && hypot(at.x - seen.x, at.z - seen.z) < BUILD.lampStep) continue;
-      if (last && hypot(at.x - seen.x, at.z - seen.z) < 2) break;
-      let best = at, score = 1e9;
-      for (let u = -5; u <= 5; u++) for (let v = -5; v <= 5; v++) {
-        const p = { x: at.x + u * 0.5, z: at.z + v * 0.5 };
-        if (p.x < 0.7 || p.z < 0.7 || p.x > n.pose.piece.w - 0.7 || p.z > n.pose.piece.d - 0.7) continue;
-        const clear = r.clear[indexOf(r, p.x, p.z)], cost = Math.abs(clear - 0.7) + hypot(u, v) * 0.05;
-        if (clear >= 0.5 && cost < score && visible(r, seen, p) && visible(r, at, p)) { best = p; score = cost; }
+/** Фонари куска: с любого места дороги виден следующий, ближе к выходу. */
+const lamps = memo((n, taken): Vec[] => {
+  const { r, legs } = view(n, taken), out: Vec[] = [];
+  // У стены фонарь не мешает бою. Посреди поляны он встаёт, только когда от стен дорогу не осветить.
+  const posts: Vec[] = [], open: Vec[] = [];
+  r.clear.forEach((c, k) => { if (c >= 0.5) (c < 1.1 ? posts : open).push(pointOf(r, k)); });
+  for (const { left, cells } of legs) {
+    const way = cells.filter((k) => left[k] >= 20).map((k) => ({ at: pointOf(r, k), left: left[k] })).sort((a, b) => b.left - a.left);
+    const ahead = (p: Vec): number => snapAll(r, p.x, p.z, WIDE, 4, left).reduce((m, k) => Math.max(m < 1e9 ? m : 0, left[k]), 1e9);
+    const covers = (p: Vec, to: number, w: { at: Vec; left: number }): boolean => to < w.left - 12 && hypot(p.x - w.at.x, p.z - w.at.z) < 17 && visible(r, w.at, p);
+    // Сначала по редким клеткам, потом добираются пропущенные.
+    for (const step of [Math.floor(1 + way.length / 100), 1]) {
+      let blind = way.filter((_, i) => i % step === 0);
+      for (const o of out) { const to = ahead(o); blind = blind.filter((w) => !covers(o, to, w)); }
+      while (blind.length) {
+        const [first] = blind;
+        let best: Vec | null = null, score = 0, rest = blind;
+        for (const places of [posts, open]) if (!best) for (const at of places) {
+          const far = hypot(at.x - first.at.x, at.z - first.at.z);
+          if (far > BUILD.lampStep || out.some((o) => hypot(o.x - at.x, o.z - at.z) < 2)) continue;
+          const to = ahead(at);
+          if (!covers(at, to, first)) continue;
+          const dark = blind.filter((w) => !covers(at, to, w)), gain = blind.length - dark.length - to * 0.02 + 50;
+          if (gain > score) { best = at; score = gain; rest = dark; }
+        }
+        if (best) { out.push(best); blind = rest; } else blind = blind.slice(1);
       }
-      if (!out.some((o) => hypot(o.x - best.x, o.z - best.z) < 3)) out.push(best);
-      seen = at;
     }
   }
   return out;
-}
+});
 
 export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: Fill): GameMap {
   const { chests, secrets, notes } = treasure(rng, nodes, o);
@@ -186,7 +200,7 @@ export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: F
     if (secret) copy(room, secret.spot);
     for (const c of chests) if (c.node === room) copy(room, c.spot, [items.has(c) ? 'item' : 'embers'], c.kind);
     for (const c of notes) if (c.node === room) copy(room, c.spot);
-    for (const l of lamps(n)) add('lamp', room, l.x, l.z, 0, ['lit', `light=${BUILD.lampLight}`]);
+    for (const l of lamps(n, chests.filter((c) => c.node === room).map((c) => c.spot))) add('lamp', room, l.x, l.z, 0, ['lit', `light=${BUILD.lampLight}`]);
     stand(rng, n, alive.filter((w) => w.room === room), foes, (x, z, tags) => add('foe', room, x, z, 0, tags));
     if (o.end && room === nodes.length - 1) {
       const [e] = n.role === 'arena' ? list.filter((it) => it.kind === 'beacon') : goals(n);
@@ -221,11 +235,10 @@ function stand(rng: RngState, n: Node, waves: Wave[], foes: readonly FoeDef[], p
       const skip = int(rng, 0, 2);
       for (const [n0, [u, v]] of NEAR.entries()) {
         if (n0 && n0 <= skip * 3) continue;
-        const x = base.x + u, z = base.z + v;
+        const k = indexOf(s.shut, base.x + u, base.z + v), { x, z } = pointOf(s.shut, k);
         if (x < 0.8 || z < 0.8 || x > n.pose.piece.w - 0.8 || z > n.pose.piece.d - 0.8) continue;
-        const k = indexOf(s.shut, x, z);
         if (s.shut.clear[k] < room || hero[k] < 0 || taken.some((t) => hypot(t.x - x, t.z - z) < room + 0.6)) continue;
-        at = { x: round(x * 100) / 100, z: round(z * 100) / 100 };
+        at = { x, z };
         break;
       }
       at ??= { x: base.x, z: base.z };

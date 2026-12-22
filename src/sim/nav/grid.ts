@@ -10,8 +10,8 @@ const BLOCK = 4, SIDE = BLOCK * CELL, HALF = SIDE * 0.7072;
 const REACH = 2.6;
 /** До центра своей клетки не дальше половины диагонали. */
 const HALF_CELL = CELL * 0.7072;
-/** Насколько от опасного края список земли клетки ещё полный. */
-const SHORE = 1;
+/** Насколько вокруг опасной земли берег считается точно, м. */
+const SHORE = 0.7;
 
 export const isDeadly = (k: GroundKind): boolean => k === 'deep' || k === 'pit' || k === 'lava';
 
@@ -107,16 +107,19 @@ export function makeGrid(s: Sim, map: GameMap) {
     const { g, c, n } = lands[i], w = Math.abs(c) * g.hw + Math.abs(n) * g.hd + m, h = Math.abs(n) * g.hw + Math.abs(c) * g.hd + m;
     return [g.x - w, g.z - h, g.x + w, g.z + h];
   };
-  const soil = lists(lands.length, (i) => span(i, SHORE), (i, x, z) => covers(i, x, z, SHORE + HALF));
+  const soil = lists(lands.length, (i) => span(i, 0), (i, x, z) => covers(i, x, z, HALF));
   /** Верхний прямоугольник клетки, 0: просто пол. */
   const top = new Uint16Array(count);
-  for (let i = 0; i < lands.length; i++) {
-    const [ax, az, bx, bz] = span(i, 0), cx0 = inX(ax), cx1 = inX(bx), cz1 = inZ(bz);
-    for (let cz = inZ(az); cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) if (covers(i, x0 + (cx + 0.5) * CELL, z0 + (cz + 0.5) * CELL, 0)) top[cz * cols + cx] = i + 1;
+  /** Записать value в клетки, чей центр не дальше m от прямоугольника. */
+  function mark(into: Uint16Array | Uint8Array, i: number, m: number, value: number): void {
+    const [ax, az, bx, bz] = span(i, m), cx0 = inX(ax), cx1 = inX(bx), cz1 = inZ(bz);
+    for (let cz = inZ(az); cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) if (covers(i, x0 + (cx + 0.5) * CELL, z0 + (cz + 0.5) * CELL, m)) into[cz * cols + cx] = value;
   }
+  for (let i = 0; i < lands.length; i++) mark(top, i, 0, i + 1);
   /** Опасен ли сейчас прямоугольник (номер + 1). */
   const deadly = new Uint8Array(lands.length + 1);
-  const risky = new Uint8Array(bCols * bRows);
+  /** Клетка не дальше SHORE от опасной земли: только там берег проверяется точно. */
+  const coast = new Uint8Array(count);
   /** Клетка под стоящей платформой: по ней можно пройти над водой. */
   const deck = new Uint8Array(count);
   let wet = false;
@@ -131,10 +134,8 @@ export function makeGrid(s: Sim, map: GameMap) {
     });
     if (!changed) return;
     wet = deadly.includes(1);
-    for (let b = 0; b < risky.length; b++) {
-      risky[b] = 0;
-      for (let k = soil.from[b]; k < soil.from[b + 1]; k++) risky[b] |= deadly[soil.items[k] + 1];
-    }
+    coast.fill(0);
+    for (let i = 0; i < lands.length; i++) if (deadly[i + 1]) mark(coast, i, SHORE + HALF_CELL, 1);
   }
 
   // ───────────── Временное
@@ -209,7 +210,7 @@ export function makeGrid(s: Sim, map: GameMap) {
     },
     /** Есть ли рядом хоть какая-то земля, кроме пола. */
     plain(x: number, z: number): boolean { if (!lands.length) return true; const b = blockAt(x, z); return soil.from[b] === soil.from[b + 1]; },
-    risky: (x: number, z: number): boolean => wet && risky[blockAt(x, z)] === 1,
+    risky: (x: number, z: number): boolean => wet && coast[cellAt(x, z)] === 1,
     /** Ось прямоугольника под точкой: вдоль него скользят по берегу. */
     axis(x: number, z: number): { c: number; n: number } | null {
       const b = blockAt(x, z);
@@ -234,11 +235,14 @@ export function makeGrid(s: Sim, map: GameMap) {
     },
     /** Пройдёт ли существо радиуса r по прямой. */
     open(ax: number, az: number, bx: number, bz: number, r: number, fly: boolean): boolean {
-      const dx = bx - ax, dz = bz - az, n = Math.floor(hypot(dx, dz) / 0.35) + 1;
-      for (let i = 1; i <= n; i++) {
-        const x = ax + (dx * i) / n, z = az + (dz * i) / n, c = cellAt(x, z);
-        if (clear[c] < r + HALF_CELL && grid.room(x, z) < r - 0.02) return false;
-        if (!fly && deadly[top[c]] === 1 && deck[c] === 0) return false;
+      const len = hypot(bx - ax, bz - az), ux = len ? (bx - ax) / len : 0, uz = len ? (bz - az) / len : 0, land = wet && !fly;
+      for (let d = Math.min(0.35, len); ; ) {
+        const x = ax + ux * d, z = az + uz * d, c = cellAt(x, z), spare = clear[c] - r - HALF_CELL;
+        if (spare < 0 && grid.room(x, z) < r - 0.02) return false;
+        if (land && deadly[top[c]] === 1 && deck[c] === 0) return false;
+        if (d >= len) break;
+        // В пустом месте шагаем на весь свободный радиус, у берега мельче.
+        d = Math.min(len, d + Math.max(0.35, land ? Math.min(coast[c] ? 0 : SHORE, spare) : spare));
       }
       return true;
     },

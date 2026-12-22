@@ -30,10 +30,22 @@ const refHooks: Plugin = {
       // ---------- кадр ----------`);
     swap('  comp.render();', `
       const sync=()=>{const g=renderer.getContext();g.bindFramebuffer(g.FRAMEBUFFER,null);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(4));};
-      comp.render();sync();const n=+(Q.get('n')||0);if(n){const t0=performance.now();for(let i=0;i<n;i++){comp.render();sync();}console.info('ВРЕМЯ '+((performance.now()-t0)/n).toFixed(1));}`);
+      comp.render();sync();const n=+(Q.get('n')||0);if(n){await fetch('/mark');const t0=performance.now();for(let i=0;i<n;i++){comp.render();sync();}console.info('ВРЕМЯ '+((performance.now()-t0)/n).toFixed(1));await fetch('/mark');}`);
     return code;
   },
 };
+
+/** Процессорное время всех дочерних процессов, мс. От соседей по машине зависит слабо, в отличие от времени по часам. */
+export function cpuTime(): number {
+  const all = readdirSync('/proc').filter((d) => /^\d+$/.test(d)).flatMap((pid) => {
+    try { const f = readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /s, '').split(' '); return [{ pid: +pid, parent: +f[1], ms: (+f[11] + +f[12]) * 10 }]; } catch { return []; } // процесс успел закрыться
+  });
+  const own = new Set([process.pid]);
+  for (let grown = true; grown;) { grown = false; for (const p of all) if (own.has(p.parent) && !own.has(p.pid)) { own.add(p.pid); grown = true; } }
+  return all.reduce((s, p) => s + (own.has(p.pid) && p.pid !== process.pid ? p.ms : 0), 0);
+}
+/** Отметки процессорного времени, которые ставит страница эталона. */
+export const marks: number[] = [];
 
 const service: Plugin & { done?: () => void } = {
   name: 'perf-service',
@@ -53,6 +65,7 @@ const service: Plugin & { done?: () => void } = {
       } else if (u.pathname === '/log') body((b) => console.log(b.toString()));
       else if (u.pathname === '/dump') body((b) => writeFileSync(join(cache, `dump-${u.searchParams.get('n')}.json`), b));
       else if (u.pathname === '/save') body((b) => { const f = join(root, 'shots/T02', u.searchParams.get('n') + '.png'); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, b); });
+      else if (u.pathname === '/mark') { marks.push(cpuTime()); res.end(''); }
       else if (u.pathname === '/next') body(() => service.done?.());
       else next();
     });

@@ -16,7 +16,7 @@ export const mapOf = (w: number, d: number, walls: Wall[] = [], grounds: Ground[
 
 const part = <K extends keyof Apis>(name: K, api: (s: Sim) => Partial<Apis[K]>, rest: Partial<Module> = {}): Module => ({ name, api, ...rest }) as unknown as Module;
 
-/** drive двигает врагов вместо ai: зовётся каждый шаг до nav. */
+/** lead двигает врагов вместо ai: зовётся каждый шаг до nav. */
 export function yard(map: GameMap, lead: (s: Sim) => void = () => {}): Module[] {
   return [
     part('level', (s) => ({
@@ -89,7 +89,7 @@ export function arena(rng: RngState): GameMap {
   }
   return mapOf(w, d, walls);
 }
-/** Лабиринт: сетка комнатушек с проходами от 3 м, стены повёрнуты на случайный угол вместе с картой нельзя, поэтому углы дают косые простенки. */
+/** Лабиринт: сетка комнатушек, проходы от 3,2 м, несколько петель. */
 export function maze(rng: RngState): GameMap {
   const nx = int(rng, 4, 7), nz = int(rng, 3, 5), step = range(rng, 3.8, 5.5), w = nx * step, d = nz * step, walls: Wall[] = [];
   const root = Array.from({ length: nx * nz }, (_, i) => i);

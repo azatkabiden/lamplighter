@@ -70,7 +70,8 @@ export function find(p: Profile, uid: string): Item | null {
   for (const list of lists(p)) for (const it of list) if (it.uid === uid) return it;
   return null;
 }
-export const isWorn = (p: Profile, it: Item): boolean => p.worn[it.slot] === it.uid;
+/** Надето сейчас или снято только на время испытания. */
+export const isWorn = (p: Profile, it: Item): boolean => p.worn[it.slot] === it.uid || parts(p).lent[it.slot] === it.uid;
 /** Вещь ждёт разбора. */
 export const isPending = (p: Profile, uid: string): boolean => !!parts(p).scrap?.uids.includes(uid);
 /** Лагерь или итоги: рядом сундук и повозка. */

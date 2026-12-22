@@ -1,10 +1,10 @@
-import { hypot } from '../../core/math.ts';
+import { cos, hypot, sin } from '../../core/math.ts';
 import type { GameMap, RunSpec, Spot, Vec } from '../../core/types.ts';
 import { ABYSS, DIFFICULTY, LEVEL, FOES } from '../../data/rules.ts';
 import { tag } from '../../data/worlds/format.ts';
 import { BUILD } from '../../data/worlds/norms.ts';
-import { flood, indexOf, pointOf, raster, slits, snap, trace, visible } from '../../data/worlds/raster.ts';
-import { bar, BODY, deadEnds, DOOR, REWARD_NEAR, REWARDS, WIDE } from '../../data/worlds/survey.ts';
+import { flood, indexOf, pointOf, raster, slits, snap, snapAll, visible, ways } from '../../data/worlds/raster.ts';
+import { bar, BODY, deadEnds, DOOR, REWARD_NEAR, REWARDS, solidOf, WIDE } from '../../data/worlds/survey.ts';
 
 /** Независимая проверка готовой карты: не верит генератору и меряет всё заново. Пустой список — карта годна. */
 export function inspect(map: GameMap, spec: RunSpec): string[] {
@@ -23,7 +23,7 @@ export function inspect(map: GameMap, spec: RunSpec): string[] {
     if (j > i && Math.abs(a.x - b.x) < (w(a) + w(b)) / 2 && Math.abs(a.z - b.z) < (d(a) + d(b)) / 2) bad(`куски ${i} и ${j} перекрываются`);
   }));
 
-  const doors = of('door'), solid = of('chest', 'rescue').map((s) => ({ x: s.x, z: s.z, x2: s.x, z2: s.z, r: 0.5, low: false }));
+  const doors = of('door'), solid = map.spots.filter((s) => solidOf(s) > 0).map((s) => ({ x: s.x, z: s.z, x2: s.x, z2: s.z, r: solidOf(s), low: false }));
   const shut = raster(map.bounds, [...map.walls, ...doors.map((s) => bar(s, DOOR)), ...solid], map.grounds);
   const [start] = of('start'), goal = of('boss')[0] ?? of('descent')[0];
   if (!start || !goal) return [...out, 'нет входа или цели'];
@@ -40,20 +40,30 @@ export function inspect(map: GameMap, spec: RunSpec): string[] {
   const bare = raster(map.bounds, [...map.walls, ...doors.map((s) => bar(s, DOOR))], map.grounds);
   for (const p of slits(bare, WIDE, 0.45, flood(bare, WIDE, [snap(bare, start.x, start.z, WIDE, 1.5)])).slice(0, 3)) bad(`щель уже 3 м у ${p.x},${p.z}`);
 
-  // Дорога: к каждому выходу «дальше» и к цели, обе ветки развилки.
-  const road = new Set<number>();
-  for (const s of [...of('exit').filter((e) => e.tags.includes('out')), goal]) for (const k of trace(shut, wide, at(s, WIDE, 2, wide))) road.add(k);
-  const home = flood(shut, WIDE, [at(goal, WIDE, 2)]);
-  for (const s of of('exit').filter((e) => e.tags.includes('out'))) for (const k of trace(shut, home, at(s, WIDE, 2, home))) road.add(k);
+  // Дорога по кускам: от каждого входа к каждому выходу, обе ветки развилки. С неё виден фонарь впереди.
+  const road = new Set<number>(), exits = of('exit'), room = (s: Spot): number => tag(s.tags, 'room', 0);
+  const lamps = of('lamp');
+  let dark = 0;
+  /** Точка в 2,25 м от выхода внутрь куска. */
+  const inside = (s: Spot): Vec => (s.kind === 'exit' ? { x: s.x - cos(s.face) * 2.25, z: s.z - sin(s.face) * 2.25 } : s);
+  map.pieces.forEach((_, i) => {
+    const mine = exits.filter((e) => room(e) === i), outs = mine.filter((e) => e.tags.includes('out')), froms = i ? mine.filter((e) => e.tags.includes('in')) : [start];
+    for (const to of outs.length ? outs : [goal]) {
+      const home = flood(shut, WIDE, snapAll(shut, inside(to).x, inside(to).z, WIDE, 2)), next = tag(to.tags, 'to', -1);
+      const near = lamps.filter((l) => room(l) === i || room(l) === next).map((l) => ({ l, left: room(l) === next ? -1 : home[at(l, WIDE, 4, home)] ?? 1e9 }));
+      for (const from of froms) {
+        const p = inside(from), begin = snapAll(shut, p.x, p.z, WIDE, 2, home), cells = ways(flood(shut, WIDE, begin), home, begin);
+        if (!cells.length) bad(`кусок ${i}: нет дороги`);
+        cells.forEach((c, n) => {
+          road.add(c);
+          if (n % 4 || home[c] < 40) return;
+          const p = pointOf(shut, c);
+          if (!near.some(({ l, left }) => left < home[c] - 10 && hypot(l.x - p.x, l.z - p.z) < 18 && visible(shut, p, l))) dark++;
+        });
+      }
+    }
+  });
   for (const e of deadEnds(shut, [...road])) if (!of(...REWARDS).some((s) => hypot(s.x - e.x, s.z - e.z) <= REWARD_NEAR)) bad(`тупик без награды у ${e.x},${e.z}`);
-
-  const lamps = of('lamp').map((l) => ({ x: l.x, z: l.z, left: home[at(l, WIDE, 4, home)] ?? 0 }));
-  let dark = 0, n = 0;
-  for (const k of road) {
-    if (n++ % 8 || home[k] < 100) continue;
-    const p = pointOf(shut, k);
-    if (!lamps.some((l) => l.left < home[k] - 10 && hypot(l.x - p.x, l.z - p.z) < 18 && visible(shut, p, l))) dark++;
-  }
   if (dark) bad(`с ${dark} мест дороги не видно фонаря впереди`);
   return out;
 }

@@ -4,17 +4,15 @@ import { cos, exp, hypot, sin } from '../../core/math.ts';
 import type { Actor, Platform } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { COMBAT, HERO } from '../../data/rules.ts';
-import { makeCrowd, part } from './crowd.ts';
+import { inside, makeCrowd, part, push } from './crowd.ts';
 import { isDeadly, onPlatform } from './grid.ts';
 import type { Grid, Point } from './grid.ts';
-import { makeMind } from './mind.ts';
-import { GOING, mm } from './paths.ts';
+import { EVERY, makeMind } from './mind.ts';
+import { cm, GOING, mm } from './paths.ts';
 import type { Agent, Paths } from './paths.ts';
 
 /** Толчок гаснет так, что его длина в метрах равна скорости ÷ 8: столько и просит combat. */
 const FADE = 8;
-/** Думает раз в столько шагов, каждый в свой черёд. */
-const EVERY = 4;
 /** Возврат после падения не ближе этого к воде. */
 const INLAND = 0.5;
 const MASS = { small: 1, normal: 2, heavy: 6 };
@@ -51,19 +49,24 @@ export function makeWalk(s: Sim, paths: Paths) {
   function shore(a: Actor, dx: number, dz: number): boolean {
     go.x = dx; go.z = dz;
     if (a.layer !== 'ground' || !(g.risky(a.x, a.z) || g.risky(a.x + dx, a.z + dz)) || !deadlyAt(a.x + dx, a.z + dz) || deadlyAt(a.x, a.z)) return false;
-    let best = 0;
     go.x = go.z = 0;
-    for (const axis of [g.axis(a.x + dx, a.z + dz), g.axis(a.x, a.z), deck(a.x, a.z)]) {
-      if (!axis) continue;
-      const along = 'c' in axis ? axis : turned(axis);
-      for (let side = 0; side < 2; side++) {
-        const ux = side ? -along.n : along.c, uz = side ? along.c : along.n, d = dx * ux + dz * uz;
-        if (Math.abs(d) <= best || deadlyAt(a.x + ux * d, a.z + uz * d)) continue;
-        best = Math.abs(d);
-        go.x = ux * d; go.z = uz * d;
-      }
-    }
+    if (along(a, dx, dz, g.axis(a.x + dx, a.z + dz)) || along(a, dx, dz, g.axis(a.x, a.z))) return true;
+    const p = deck(a.x, a.z);
+    if (p) along(a, dx, dz, turned(p));
     return true;
+  }
+
+  /** Оставить от сдвига ту часть вдоль осей берега, что не ведёт в воду. */
+  function along(a: Actor, dx: number, dz: number, axis: { c: number; n: number } | null): boolean {
+    if (!axis) return false;
+    const u = dx * axis.c + dz * axis.n, v = dz * axis.c - dx * axis.n;
+    for (let side = Math.abs(u) >= Math.abs(v) ? 0 : 1, k = 0; k < 2; k++, side = 1 - side) {
+      const x = side ? -axis.n * v : axis.c * u, z = side ? axis.c * v : axis.n * u;
+      if (deadlyAt(a.x + x, a.z + z)) continue;
+      go.x = x; go.z = z;
+      return true;
+    }
+    return false;
   }
 
   function slide(a: Actor, dx: number, dz: number): void {
@@ -120,7 +123,7 @@ export function makeWalk(s: Sim, paths: Paths) {
     } else if (speed) {
       // Героя ведёт игрок, под землёй обходить некого.
       const to = m.mode === 'to', dx = to ? m.x - a.x : m.x, dz = to ? m.z - a.z : m.z, len = hypot(dx, dz);
-      const v = len < (to ? m.stop + 0.04 : 0.001) ? 0 : (speed * (to ? 1 : Math.min(1, len))) / len;
+      const v = len < (to ? m.stop + 0.04 : 0.001) ? 0 : (to ? Math.min(speed, (len - m.stop) * 6) : speed * Math.min(1, len)) / len;
       tx = dx * v; tz = dz * v;
     }
     const x = a.x, z = a.z;
@@ -183,6 +186,8 @@ export function makeWalk(s: Sim, paths: Paths) {
     if (a.layer !== 'ground' || (a.drive && a.drive.mode !== 'dash' && a.drive.t < a.drive.time)) return;
     if (!g.risky(a.x, a.z)) { a.safeX = a.x; a.safeZ = a.z; return; }
     if (!deadlyAt(a.x, a.z)) {
+      // Врагу место возврата довольно помнить с точностью до пары шагов.
+      if (a.id !== s.w.hero.id && (s.w.tick + a.id) % 4) return;
       const inland = !deadlyAt(a.x + INLAND, a.z) && !deadlyAt(a.x - INLAND, a.z) && !deadlyAt(a.x, a.z + INLAND) && !deadlyAt(a.x, a.z - INLAND);
       if (inland) { a.safeX = a.x; a.safeZ = a.z; }
       return;
@@ -230,6 +235,11 @@ export function makeWalk(s: Sim, paths: Paths) {
     c.soft[i] = ag?.trouble && ag.trouble.soft > s.w.time ? 1 : 0;
   }
 
+  function soften(i: number): void {
+    const t = minds[i]?.trouble;
+    if (t) t.soft = Math.max(t.soft, cm(s.w.time + 0.2));
+  }
+
   return function step(dt: number): void {
     paths.step();
     g = paths.grid();
@@ -263,11 +273,15 @@ export function makeWalk(s: Sim, paths: Paths) {
       c.x[i] = a.x; c.z[i] = a.z; c.vx[i] = a.vx; c.vz[i] = a.vz;
       if (a.layer === 'ground' && c.layer[i] === 2) c.layer[i] = 1;
     }
-    for (let pass = 0; pass < 3 && part(c); pass++) for (let i = 0; i < n; i++) {
+    part(c);
+    inside(c, soften);
+    for (let pass = 0; pass < 6 && push(c); pass++) for (let i = 0; i < n; i++) {
       const a = list[i], dx = c.x[i] - a.x, dz = c.z[i] - a.z;
       if (!dx && !dz) continue;
       shore(a, dx, dz);
       slide(a, go.x, go.z);
+      // Прижатому к стене или воде отступать некуда: дальше пусть подвинется сосед.
+      if (hypot(c.x[i] - a.x, c.z[i] - a.z) > 0.3 * hypot(dx, dz)) c.w[i] *= 0.1;
       c.x[i] = a.x; c.z[i] = a.z;
     }
     for (let i = 0; i < n; i++) {

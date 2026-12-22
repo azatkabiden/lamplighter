@@ -115,7 +115,10 @@ export const ai: Module<'ai'> = {
     },
     status(s, e) {
       const a = e.on && (e.status === 'stun' || e.status === 'frozen') ? s.actor(e.target) : null;
-      if (a && a.id !== s.w.hero.id && a.action?.phase === 'windup') interrupt(s, a);
+      if (!a || a.id === s.w.hero.id || a.action?.phase !== 'windup') return;
+      // Стража и босса заморозка не сбивает, только оглушение.
+      if (e.status === 'frozen' && (a.rank === 'guard' || a.rank === 'boss')) return;
+      interrupt(s, a);
     },
     swing(s, e) { const a = s.actor(e.actor); if (a?.hidden) reveal(s, a, 2); },
     shot(s, e) { const a = s.actor(e.owner); if (a?.hidden) reveal(s, a, 2); },

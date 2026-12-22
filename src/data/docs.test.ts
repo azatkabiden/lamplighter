@@ -290,7 +290,7 @@ test('ENEMIES: стражи', () => {
 });
 
 test('ENEMIES: элитные', () => {
-  const spec: Record<string, string> = { fast: 'rate', 'fire-trail': 'time', 'light-shield': 'shield every', twin: 'share', thrower: 'every radius damage windup', leader: 'damage', vampire: 'heal', icy: 'radius windup', teleport: 'every windup', magnet: 'every time', mirror: 'time', 'last-breath': 'time' };
+  const spec: Record<string, string> = { fast: 'rate', 'fire-trail': 'time', 'light-shield': 'shield every', twin: 'share', thrower: 'every radius damage windup', leader: 'damage', vampire: 'heal', icy: 'radius windup', teleport: 'every windup', magnet: 'every time windup', mirror: 'time', 'last-breath': 'time' };
   match(part(ENEMIES, '## Элитные', '## Стражи'), 'Свойство', 'elites', (id, row) => {
     read(`elites/${id}/numbers`, row['Что делает'], spec[id]);
     is(`elites/${id}/from`, FROM[row['С какой сложности']]);

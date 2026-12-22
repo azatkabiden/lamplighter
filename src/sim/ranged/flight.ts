@@ -10,7 +10,7 @@ type Why = EventMap['shotEnd']['why'];
 /**
  * Необязательные поля shot.data, которые понимает полёт:
  * back: долетев, возвращается к хозяину; wait: столько секунд висит перед возвратом; speed: скорость возврата (ставит fire);
- * part: доля полного запаса, которую вернёт ловля; full: полный урон выстрела в долях base, если это не 1 (диск туда и обратно: 2);
+ * part: доля полного запаса, которую вернёт ловля, paid: сколько это зарядов, осколкам их не передавать; full: полный урон выстрела в долях base, если это не 1 (диск туда и обратно: 2);
  * area: радиус взрыва при падении; radius: на сколько отскакивает к соседу;
  * share: доля урона после отскока, такой отскок вторичный; clean: сколько первых отскоков идут без потери.
  */
@@ -36,6 +36,8 @@ export function meet(x: number, z: number, dx: number, dz: number, R: number, bo
 interface Contact { t: number; a: Actor | null; p: Prop | null }
 // Черновики одного вызова, между шагами в них ничего нет.
 const contacts: Contact[] = [], around: Actor[] = [], alive: Actor[] = [], solid: Prop[] = [], within: Actor[] = [];
+/** Прямоугольники путей за шаг, по четыре числа на каждого из alive и solid. */
+const aliveBox: number[] = [], solidBox: number[] = [];
 
 /** Раньше встреченный идёт раньше. Их почти всегда не больше двух. */
 function note(t: number, a: Actor | null, p: Prop | null): void {
@@ -49,27 +51,59 @@ function gather(s: Sim): void {
   alive.length = solid.length = 0;
   for (const a of s.w.actors) if (!a.dead && a.team !== 'none') alive.push(a);
   for (const p of s.w.props) if (!p.dead && (p.solid || s.reg.props[p.def]?.hit)) solid.push(p);
+  // Слева направо: снаряд бросает перебор на первом, кто правее него.
+  alive.sort(byLeft);
+  solid.sort(byLeft);
+  frame(alive, aliveBox);
+  frame(solid, solidBox);
+}
+const left = (o: Actor | Prop): number => Math.min(o.x, o.px) - o.r;
+const byLeft = (a: Actor | Prop, b: Actor | Prop): number => left(a) - left(b) || a.id - b.id;
+/** Последним числом после прямоугольников: самая большая ширина. */
+function frame(list: (Actor | Prop)[], box: number[]): void {
+  let j = 0, wide = 0;
+  for (const { x, z, px, pz, r } of list) {
+    wide = Math.max(wide, Math.abs(x - px) + 2 * r);
+    box[j++] = Math.min(x, px) - r;
+    box[j++] = Math.max(x, px) + r;
+    box[j++] = Math.min(z, pz) - r;
+    box[j++] = Math.max(z, pz) + r;
+  }
+  box[j] = wide;
+}
+/** Первый из n, чей правый край мог достать до x: левее никого нужного нет. */
+function first(box: number[], n: number, x: number): number {
+  const from = x - box[n * 4] - EPS;
+  let a = 0, b = n;
+  while (a < b) { const m = (a + b) >> 1; if (box[m * 4] < from) a = m + 1; else b = m; }
+  return a;
 }
 
 /** Доля шага до встречи с телом, −1: мимо. Тело тоже двигалось этот шаг, доля его пути part. */
 function reach(shot: Shot, dx: number, dz: number, o: Actor | Prop, part: number): number {
   const ax = (o.x - o.px) * part, az = (o.z - o.pz) * part, R = o.r + shot.r, x = shot.x - o.x + ax, z = shot.z - o.z + az, mx = dx - ax, mz = dz - az;
-  // Почти все далеко: отсечь прямоугольником.
-  if ((mx > 0 ? x > R || x + mx < -R : x < -R || x + mx > R) || (mz > 0 ? z > R || z + mz < -R : z < -R || z + mz > R)) return -1;
   return meet(x, z, mx, mz, R, o.r);
 }
 
 /** Кого снаряд встретит на пути (dx, dz), не дальше доли limit. */
 function scan(s: Sim, shot: Shot, dx: number, dz: number, limit: number, part: number): void {
-  contacts.length = 0;
-  for (const a of alive) {
-    if (a.team === shot.team) continue;
+  if (contacts.length) contacts.length = 0;
+  const { x, z, r, team } = shot, n = alive.length, m = solid.length;
+  const x0 = Math.min(x, x + dx) - r, x1 = Math.max(x, x + dx) + r, z0 = Math.min(z, z + dz) - r, z1 = Math.max(z, z + dz) + r;
+  // Почти все далеко: сначала прямоугольники из плоского списка, поля живых читаются только у близких.
+  for (let i = first(aliveBox, n, x0), j = i * 4; i < n && aliveBox[j] <= x1; i++, j += 4) {
+    if (aliveBox[j + 1] < x0 || aliveBox[j + 2] > z1 || aliveBox[j + 3] < z0) continue;
+    const a = alive[i];
+    if (a.team === team) continue;
     const t = reach(shot, dx, dz, a, part);
-    if (t >= 0 && t <= limit && !shot.hits.includes(a.id) && s.combat.canHit(shot.team, a, shot.blow)) note(t, a, null);
+    if (t >= 0 && t <= limit && !shot.hits.includes(a.id) && s.combat.canHit(team, a, shot.blow)) note(t, a, null);
   }
-  for (const p of solid) {
+  for (let i = first(solidBox, m, x0), j = i * 4; i < m && solidBox[j] <= x1; i++, j += 4) {
+    if (solidBox[j + 1] < x0 || solidBox[j + 2] > z1 || solidBox[j + 3] < z0) continue;
+    const p = solid[i];
+    if (p.dead) continue;
     const t = reach(shot, dx, dz, p, part);
-    if (t >= 0 && t <= limit && !p.dead && !shot.hits.includes(p.id)) note(t, null, p);
+    if (t >= 0 && t <= limit && !shot.hits.includes(p.id)) note(t, null, p);
   }
 }
 
@@ -174,7 +208,11 @@ export function end(s: Sim, shot: Shot, why: Why): void {
   const out = !shot.returning, owner = s.actor(shot.owner), caught = why === 'caught';
   if (caught) {
     shot.dead = true;
-    if (shot.data.part && shot.owner === s.w.hero.id) s.ranged.addAmmo(shot.data.part * s.w.hero.ammoMax);
+    if (shot.data.part && shot.owner === s.w.hero.id) {
+      const back = shot.data.part * s.w.hero.ammoMax;
+      // В бою смена оружия хранит число зарядов, а не долю: диск, пойманный с луком в руках, это одна стрела, а не треть колчана.
+      s.ranged.addAmmo(s.hero.inCombat() ? Math.min(back, shot.data.paid ?? back) : back);
+    }
   }
   s.reg.shots[shot.def]?.end?.(s, shot, why);
   if (owner) s.fire(owner, caught ? 'shotReturn' : 'shotEnd', shot);

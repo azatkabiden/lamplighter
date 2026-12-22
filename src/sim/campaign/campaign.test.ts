@@ -260,6 +260,10 @@ test('герой и босс погибли одновременно, босс �
     victory(g);
     steps(g, 200);
     assert.deepEqual([g.s.w.run.done, g.s.w.run.over, g.s.w.profile.beacons.dusk], [true, '', 3], String(wait));
+    assert.deepEqual([g.s.w.run.tries, of(g, 'heroDown').length], wait ? [0, 1] : [1, 0]);
+    g.s.w.mod.campaign.walkUntil = g.s.w.time;
+    steps(g, 1);
+    assert.deepEqual([g.s.w.run.over, g.s.w.mod.campaign.summary!.result], ['win', 'win']);
   }
   const g = level('1-3', at(2));
   g.s.w.run.tries = 1;

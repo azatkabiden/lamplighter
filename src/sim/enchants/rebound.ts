@@ -6,8 +6,8 @@ import { data } from '../../data/index.ts';
 
 /** Рикошет и Пробой для всех пяти семейств: стрела и диск летят, бомба падает, луч бьёт сразу. */
 
-/** Сосед там же, где у отскока дисков, м. */
-const NEAR = data.ranged.disc.numbers.radius;
+/** Как далеко отскок и осколок ищут соседа, м. */
+const NEAR = data.charms.ricochet.levels.radius[0];
 const { flight } = data.ranged.sling.numbers;
 
 /** Свой первичный выстрел. Отражённый чужой снаряд и осколки сюда не входят. */

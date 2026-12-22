@@ -1,4 +1,4 @@
-import { cos, sin } from '../../core/math.ts';
+import { cos, hypot, sin } from '../../core/math.ts';
 import type { Grid } from './grid.ts';
 import type { Agent } from './paths.ts';
 
@@ -42,8 +42,8 @@ export function makeCrowd() {
 export type Crowd = ReturnType<typeof makeCrowd>;
 
 /** ahead: сколько кому идти. Впереди стоит тот, кто ближе к той же цели и уже никуда не идёт: место занято, пора ждать. */
-export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j: number) => number): boolean {
-  const goalLeft = ahead(i);
+export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j: number) => number, slack: number): boolean {
+  const goalLeft = ahead(i) + slack;
   for (let j = 0; j < c.n; j++) {
     if (j === i || c.layer[j] !== c.layer[i]) continue;
     const px = c.x[j] - c.x[i], pz = c.z[j] - c.z[i], reach = c.r[i] + c.r[j] + 0.35, dd = px * px + pz * pz;
@@ -61,6 +61,8 @@ export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j
   return false;
 }
 
+/** Цена разворота. */
+const BACK = 1.5;
 /** Соседи того, кто сейчас думает: место от него, радиус, скорость. */
 const MAX = 16;
 const nx = new Float64Array(MAX), nz = new Float64Array(MAX), nc = new Float64Array(MAX), nvx = new Float64Array(MAX), nvz = new Float64Array(MAX), share = new Float64Array(MAX);
@@ -96,6 +98,8 @@ export function steer(c: Crowd, g: Grid, i: number, ag: Agent, dx: number, dz: n
     const ox = cx - ag.tx, oz = cz - ag.tz;
     // Отклонение от желаемого у каждой попытки постоянно, поэтому считано заранее.
     let cost = extra + (0.3 * Math.sqrt(ox * ox + oz * oz)) / v;
+    // Развернуться на ходу дорого: сначала постоять. Иначе в толкотне мечется туда-сюда.
+    if (cx * ag.tx + cz * ag.tz < 0 * v * v) cost += BACK;
     if (cost >= best) continue;
     if (k > 0 && (walls || shore)) {
       const qx = x + cx * 0.3, qz = z + cz * 0.3, room = walls ? g.room(qx, qz) - r : 1;
@@ -122,32 +126,49 @@ export function steer(c: Crowd, g: Grid, i: number, ag: Agent, dx: number, dz: n
 
 /** Насколько перекрытие исправляется за проход: быстро, но без рывка. */
 const FIX = 0.06;
+/** Пары шага подряд: i, j. */
+const pairs: number[] = [];
 /**
- * Развести перекрывшихся: новые места сразу в x, z, чтобы поправки от нескольких соседей не складывались с перебором.
- * Скорость внутрь соседа гасится, чужая не прибавляется. false: все на своих местах.
+ * Развести перекрывшихся в два приёма: part находит пары, push двигает. Новые места сразу в x, z, чтобы поправки от нескольких соседей не складывались с перебором.
+ * Скорость внутрь соседа гасится, чужая не прибавляется.
  */
-export function part(c: Crowd): boolean {
+export function part(c: Crowd): void {
   const { n, x, z, r } = c;
-  let any = false;
+  let m = 0;
+  // Близкие пары ищем один раз: за шаг далёкие не успеют сойтись.
   for (let i = 0; i < n; i++) {
-    const layer = c.layer[i], ri = r[i];
+    const layer = c.layer[i];
     if (!layer) continue;
     for (let j = i + 1; j < n; j++) {
-      const dx = x[j] - x[i], dz = z[j] - z[i], R = ri + r[j], dd = dx * dx + dz * dz;
-      if (dd >= R * R || c.layer[j] !== layer) continue;
-      const sum = c.w[i] + c.w[j];
-      if (!sum) continue;
-      const d = Math.sqrt(dd), over = R * (c.soft[i] && c.soft[j] ? 0.45 : 1) - d;
-      if (over <= 1e-4) continue;
-      const ux = d > 1e-6 ? dx / d : 1, uz = d > 1e-6 ? dz / d : 0, k = Math.min(over, 2 * FIX) / sum;
-      x[i] -= ux * k * c.w[i]; z[i] -= uz * k * c.w[i];
-      x[j] += ux * k * c.w[j]; z[j] += uz * k * c.w[j];
-      const vi = c.vx[i] * ux + c.vz[i] * uz, vj = c.vx[j] * ux + c.vz[j] * uz;
-      const ci = vi - Math.max(0, vj), cj = vj - Math.min(0, vi);
-      if (ci > 0) { c.vx[i] -= ux * ci; c.vz[i] -= uz * ci; }
-      if (cj < 0) { c.vx[j] -= ux * cj; c.vz[j] -= uz * cj; }
-      any = true;
+      const dx = x[j] - x[i], dz = z[j] - z[i], R = r[i] + r[j] + 2 * FIX;
+      if (dx * dx + dz * dz < R * R && c.layer[j] === layer) { pairs[m++] = i; pairs[m++] = j; }
     }
+  }
+  pairs.length = m;
+}
+/** Кто ещё протискивается сквозь соседа: им рано твердеть, иначе вытолкнет рывком. */
+export function inside(c: Crowd, keep: (i: number) => void): void {
+  for (let q = 0; q < pairs.length; q += 2) {
+    const i = pairs[q], j = pairs[q + 1];
+    if (c.soft[i] && c.soft[j] && hypot(c.x[j] - c.x[i], c.z[j] - c.z[i]) < c.r[i] + c.r[j]) { keep(i); keep(j); }
+  }
+}
+/** Один проход по найденным парам. false: все на своих местах. */
+export function push(c: Crowd): boolean {
+  const { x, z, r } = c;
+  let any = false;
+  for (let q = 0; q < pairs.length; q += 2) {
+    const i = pairs[q], j = pairs[q + 1], dx = x[j] - x[i], dz = z[j] - z[i], R = r[i] + r[j], dd = dx * dx + dz * dz, sum = c.w[i] + c.w[j];
+    if (dd >= R * R || !sum) continue;
+    const d = Math.sqrt(dd), over = R * (c.soft[i] && c.soft[j] ? 0.45 : 1) - d;
+    if (over <= 1e-4) continue;
+    const ux = d > 1e-6 ? dx / d : 1, uz = d > 1e-6 ? dz / d : 0, k = Math.min(over, 2 * FIX) / sum;
+    x[i] -= ux * k * c.w[i]; z[i] -= uz * k * c.w[i];
+    x[j] += ux * k * c.w[j]; z[j] += uz * k * c.w[j];
+    const vi = c.vx[i] * ux + c.vz[i] * uz, vj = c.vx[j] * ux + c.vz[j] * uz, ci = vi - Math.max(0, vj), cj = vj - Math.min(0, vi);
+    if (ci > 0) { c.vx[i] -= ux * ci; c.vz[i] -= uz * ci; }
+    if (cj < 0) { c.vx[j] -= ux * cj; c.vz[j] -= uz * cj; }
+    any = true;
   }
   return any;
 }

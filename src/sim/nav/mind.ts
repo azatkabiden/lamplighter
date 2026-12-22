@@ -13,7 +13,11 @@ const JAM = 0.7;
 /** Один и тот же герой или место, м. */
 const SAME = 1.5;
 /** Дольше путь не живёт: мир вокруг уже другой. */
-const OLD = 3;
+const OLD = 6;
+/** Думает раз в столько шагов, каждый в свой черёд. */
+export const EVERY = 6;
+/** Стоящий в толкотне пробует пойти раз в столько раздумий. */
+const PAUSE = 4;
 
 /** Мысли идущих врагов: куда повернуть, ждать ли, как разойтись. */
 export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (Agent | null)[]) {
@@ -92,7 +96,8 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
   function squeeze(i: number, ag: Agent): void {
     const stuck = list[i].move.stuck;
     for (let j = 0; j < c.n; j++) {
-      if (j === i || c.layer[j] !== c.layer[i]) continue;
+      // Героя не протиснуть: он сам себе хозяин.
+      if (j === i || !minds[j] || c.layer[j] !== c.layer[i]) continue;
       const dx = c.x[j] - c.x[i], dz = c.z[j] - c.z[i], R = c.r[i] + c.r[j], dd = dx * dx + dz * dz;
       if (dd > (R + 0.4) * (R + 0.4)) continue;
       const meet = stuck > 2 * JAM && list[j].move.stuck > 2 * JAM && !sameGoal(i, j) && (c.dx[j] * ag.dx + c.dz[j] * ag.dz < -0.5 || stuck > 4 * JAM);
@@ -119,17 +124,20 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
         if (left <= (ag.rest === HERE ? 0.05 + Math.min(0.3, m.stop * 0.3) : 0.04) && s.nav.ray(a.x, a.z, m.x, m.z, m.stop < 3) === 1) {
           ag.path = [];
           ag.dx = ag.dz = 0;
-          ag.trouble = null;
+          if (ag.trouble && ag.trouble.soft <= s.w.time) ag.trouble = null;
           stop(HERE);
           return;
         }
         route(i, a, ag, dist);
-        if ((ag.rest === QUEUED || ag.gain < 0.25 * speed) && mustQueue(c, i, ag.dx, ag.dz, ahead)) { stop(QUEUED); return; }
+        // Разным радиусам путь разный, поэтому долго упёршийся сравнивает длину с запасом. Ненадолго: иначе двое ждали бы друг друга.
+        if ((ag.rest === QUEUED || ag.gain < 0.25 * speed) && mustQueue(c, i, ag.dx, ag.dz, ahead, m.stuck > 2 * JAM ? 4 : 0)) { stop(QUEUED); return; }
         if (ag.path.length) left = 1e9; else if (left < 1) speed = Math.min(speed, Math.max(0.3, left * 6));
       }
       if (!speed || (!ag.dx && !ag.dz)) { stop(GOING); return; }
       ag.rest = GOING;
       if (m.stuck > 2 * JAM || (ag.trouble && ag.trouble.soft > s.w.time)) squeeze(i, ag);
+      // Остановился в толкотне: осмотреться не сразу. Иначе топчется туда-сюда.
+      if (!ag.tx && !ag.tz && m.stuck > 0.05 && m.stuck < 2 * JAM && Math.floor((s.w.tick + a.id) / EVERY) % PAUSE) return;
       steer(c, g, i, ag, ag.dx, ag.dz, speed, left, 1 / (1 + Math.max(0, m.stuck - 0.5)), a.layer === 'air');
       ag.tx = mm(ag.tx); ag.tz = mm(ag.tz);
     },

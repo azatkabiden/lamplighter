@@ -148,14 +148,11 @@ export const loot: Module<'loot'> = {
       const ref = planOf(s)?.boxes.shift();
       if (ref) s.loot.drop('artifact', e.x, e.z, { ref });
     },
-    beacon(s, e) {
+    // Вещь и линзу первой победы вручает campaign.
+    beacon(s) {
       if (!complete(s)) return;
-      const me = s.hero.actor(), boss = data.bosses[data.levels[e.level]?.boss];
+      const me = s.hero.actor();
       s.loot.drop('embers', me.x, me.z, { amount: incomePerRun(s.w.run.power) * INCOME.beacon });
-      if (!e.first || !boss) return;
-      const dusk = e.difficulty === 'dusk';
-      if (dusk) s.loot.drop('lens', me.x, me.z, { ref: boss.lens });
-      s.loot.drop('item', me.x, me.z, { item: s.loot.rollItem(s.w.run.power, 'boss', dusk ? 'rare' : 'legendary') });
     },
     runOver(s, e) {
       // Что выпало, то найдено: забывать на земле нечего.

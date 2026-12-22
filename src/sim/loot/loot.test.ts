@@ -82,7 +82,7 @@ test('слабый уровень даёт четверть опыта', () => {
 test('искра: 8% врагов, 15% под Голодом, лечит 6%, при полном здоровье лежит', () => {
   for (const [conditions, want] of [[[], 0.08], [['hunger'], 0.15]] as const) {
     const { s, seen } = lab({ conditions: [...conditions] });
-    for (let n = 0; n < 6000; n++) s.emit('kill', { source: 1, target: 0, def: 'x', rank: 'plain', weight: 'small', kind: 'melee', tag: 'x', reward: 1, charge: 0, power: 1, x: 9, z: 0, elite: [] });
+    for (let n = 0; n < 6000; n++) { if (n % 500 === 0) s.step(idle()); s.emit('kill', { source: 1, target: 0, def: 'x', rank: 'plain', weight: 'small', kind: 'melee', tag: 'x', reward: 1, charge: 0, power: 1, x: 9, z: 0, elite: [] }); }
     steps(s, 1);
     const share = of(seen, 'drop').filter((e) => e.kind === 'spark').length / 6000;
     assert.ok(Math.abs(share - want) < 0.015, String(share));
@@ -92,7 +92,8 @@ test('искра: 8% врагов, 15% под Голодом, лечит 6%, п�
   steps(s, 40);
   assert.equal(s.w.drops.length, 1);
   me.hp = me.maxHp / 2;
-  steps(s, 1);
+  // Потолок лечения 5% в секунду: остаток приходит чуть позже.
+  steps(s, 70);
   assert.ok(Math.abs(me.hp / me.maxHp - 0.56) < 1e-9);
   assert.equal(s.w.drops.length, 0);
 });
@@ -111,22 +112,19 @@ test('уровни до 60, потом Дар огня: редкая вещь з
   assert.equal(of(seen, 'cue').filter((e) => e.id === 'loot.gift').length, 2);
 });
 
-test('маяк: десятая часть дохода один раз, босс впервые: линза и редкая, на Ночи легендарная', () => {
-  for (const [difficulty, level, rarity] of [['dusk', '2-3', 'rare'], ['night', '2-3', 'legendary'], ['dusk', '2-2', '']] as const) {
-    for (const first of [true, false]) {
-      const p = starter(newProfile());
-      p.beacons = { dusk: difficulty === 'night' ? 15 : data.levels[level].number + (first ? 0 : 1), night: difficulty === 'night' ? data.levels[level].number + (first ? 0 : 1) : 0, dark: 0 };
-      p.lenses = ['plain'];
-      const { s, seen } = lab({ level, difficulty }, p);
-      steps(s, 1);
-      s.campaign.beacon();
-      s.campaign.beacon();
-      s.step(idle());
-      const kinds = of(seen, 'drop').map((e) => e.kind), items = s.w.drops.filter((d) => d.item);
-      assert.equal(s.w.drops.find((d) => d.kind === 'embers')!.amount, Math.floor(incomePerRun(14) * 0.1));
-      assert.deepEqual(items.map((d) => d.item!.rarity), first && rarity ? [rarity] : [], `${difficulty} ${level} ${first}`);
-      assert.equal(kinds.filter((k) => k === 'lens').length, first && difficulty === 'dusk' && rarity ? 1 : 0);
-    }
+test('маяк: десятая часть дохода один раз; за первую победу над боссом ровно одна вещь и линза', () => {
+  for (const [difficulty, level, rarity] of [['dusk', '2-3', 'rare'], ['night', '2-3', 'legendary'], ['dusk', '2-2', '']] as const) for (const first of [true, false]) {
+    const p = starter(newProfile()), number = data.levels[level].number + (first ? 0 : 1);
+    p.beacons = difficulty === 'night' ? { dusk: 15, night: number, dark: 0 } : { dusk: number, night: 0, dark: 0 };
+    const { s } = lab({ level, difficulty }, p), lenses = p.lenses.length;
+    steps(s, 1);
+    s.campaign.beacon();
+    s.campaign.beacon();
+    s.step(idle());
+    const items = s.w.run.found.map((uid) => s.loot.find(uid)!.rarity);
+    assert.deepEqual(s.w.drops.map((d) => d.amount), [Math.floor(incomePerRun(14) * 0.1)]);
+    assert.deepEqual(items, first && rarity ? [rarity] : [], `${difficulty} ${level} ${first}`);
+    assert.equal(p.lenses.length - lenses, first && difficulty === 'dusk' && rarity ? 1 : 0);
   }
 });
 
@@ -356,6 +354,7 @@ test('«разобрать всё обычное»: только обычное,
   put(p, 'melee', 3, 'rare');
   put(p).locked = true;
   s.loot.lend('ranged', 'sling', 4);
+  // Снятый на время испытания лук тоже цел.
   assert.deepEqual(s.loot.junk().map((i) => i.uid), [a.uid, b.uid]);
 });
 

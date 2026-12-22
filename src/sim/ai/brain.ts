@@ -136,7 +136,7 @@ function fight(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, far: number,
   const ready = me.restUntil <= s.w.time, first = kit.attacks[0], visible = inView(s, me.x, me.z);
   if (first && ready && reached && visible) queue(s, m, first.seat);
   // Уже получил право: доведёт дело, даже если героя отбросило.
-  else if (m.turn <= s.w.time || !ready) leaveQueue(m);
+  else if (m.turn <= s.w.time || !ready || !m.sees) leaveQueue(m);
   const mine = m.turn > s.w.time;
   if (far) return keepRange(s, me, m, target, Math.min(me.data.near ?? kit.near, far - 1), far, d);
   if (mine && first) return approach(s, me, m, target, (first.reach + target.r) * 0.75);
@@ -156,8 +156,11 @@ function strike(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, d: number):
 /** Не достал за 6 с: обход, за 12: рассыпается. Кому дали право, а он не дошёл, тот не достал. Сам приблизился на метр: счёт заново. */
 function lost(s: Sim, me: Actor, m: Mind, target: Actor, d: number, reached: boolean): void {
   const now = s.w.time;
-  const tired = !reached && now - m.struckAt > LOST.tired;
+  // Подошёл ближе, но так и не ударил: стена и толпа считаются с последнего удара, бегущий герой ещё дольше.
+  const tired = me.rank !== 'guard' && (!reached || m.missed > 0) && now - m.struckAt > (m.sees && !m.missed ? LOST.tired : LOST.scatter);
   if (!tired && ((reached && !m.missed) || (d < m.best - 1 && hypot(me.x - m.fromX, me.z - m.fromZ) > 0.5))) {
+    // Раз в четверть секунды: точнее не нужно, а врагов сорок.
+    if (reached && now - m.reachAt < 0.25) return;
     m.best = short(d); m.reachAt = short(now); m.fromX = short(me.x); m.fromZ = short(me.z);
     return;
   }

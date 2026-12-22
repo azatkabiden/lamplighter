@@ -1,21 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hypot } from '../../core/math.ts';
-import type { EventMap } from '../../core/events.ts';
+import type { EventMap, GameEvent } from '../../core/events.ts';
 import type { Difficulty } from '../../core/types.ts';
+import { foeHealth } from '../../data/formulas.ts';
 import { data } from '../../data/index.ts';
-import { emptyInput } from '../examples/fight.ts';
+import { emptyInput, quiet } from '../examples/fight.ts';
 import { loadSim } from '../sim.ts';
 import { field, hurt, immortal, pairs, put, run } from './probe.test.ts';
 
 const near = (a: number, b: number, e = 1e-6): void => assert.ok(Math.abs(a - b) <= e, `${a} вместо ${b}`);
-const kills = (seen: { type: string }[]) => seen.filter((e) => e.type === 'kill') as unknown as EventMap['kill'][];
+/** Гибель между шагами слышат только слушатели. */
+function witness(): { listeners: ((e: GameEvent) => void)[]; dead: EventMap['kill'][] } {
+  const dead: EventMap['kill'][] = [];
+  return { dead, listeners: [(e) => { if (e.type === 'kill') dead.push(e); }] };
+}
 
 test('элитный: здоровье по весу, рост ×1,25, урон ×1,3; у мелкого свита из трёх простых', () => {
   const s = field(), k = data.foes;
   for (const [def, hp] of [['shoroh', 300], ['plevun', 450], ['rogach', 560]] as const) {
     const before = s.w.actors.length, a = s.ai.spawn(def, 10, 5, { elite: [], power: 1 });
-    near(a.maxHp, hp);
+    near(a.maxHp, hp * foeHealth(1));
     near(a.r, k[def].r * 1.25);
     assert.equal(a.rank, 'elite');
     const crowd = s.w.actors.slice(before + 1);
@@ -57,12 +62,12 @@ test('выбор свойств: по сложности, без повторо�
 });
 
 test('Быстрый: ходьба и темп +25%, замах прежний', () => {
-  const s = field(), a = put(s, ['fast'], 6, 0, 'plevun'), b = put(s, [], 6, 5, 'plevun');
+  const s = field(), a = put(s, ['fast'], 6, 0, 'plevun');
   run(s, 1 / 60);
   near(a.mods.move, 0.25);
   near(a.mods.attackSpeed, 0.25);
-  assert.ok(s.ai.attack(a, 'plevun.spit') && s.ai.attack(b, 'plevun.spit'));
-  assert.equal(a.action!.windup, b.action!.windup);
+  const seen = run(s, 4).filter((e) => e.type === 'windup');
+  assert.ok(seen.length > 0 && seen.every((e) => e.time === data.attacks['plevun.spit'].windup));
 });
 
 test('Огненный след: полоса 4 с, внахлёст жжёт 4 в секунду, а не вдвое', () => {
@@ -99,7 +104,7 @@ test('Щит светом: 25% раз в 15 с, у стража 5%, вспышк
 });
 
 test('Двойник: ровно на половине делится на двух по 25%, награда одна, с последней половины', () => {
-  const s = field(), a = put(s, ['twin', 'leader']), full = a.maxHp;
+  const w = witness(), s = field('dusk', w), a = put(s, ['twin', 'leader']), full = a.maxHp;
   hurt(s, a, full * 0.9);
   near(a.hp, full / 2);
   run(s, 1 / 60);
@@ -107,19 +112,20 @@ test('Двойник: ровно на половине делится на дв�
   assert.equal(two.length, 2);
   for (const o of two) { near(o.hp, full / 4); near(o.maxHp, full / 4); assert.equal(o.rank, 'elite'); assert.deepEqual(o.perks.filter((p) => p.id.startsWith('elite.')).map((p) => p.id).sort(), ['elite.leader', 'elite.twin']); }
   hurt(s, two[1], full);
-  const first = kills(run(s, 0.2));
+  run(s, 0.2);
   hurt(s, two[0], full);
-  const last = kills(run(s, 0.2));
-  assert.deepEqual([first.map((e) => [e.reward, e.charge]), last.map((e) => [e.reward, e.charge])], [[[0, 0]], [[1, 1]]]);
+  run(s, 0.2);
+  assert.deepEqual(w.dead.map((e) => [e.target, e.reward, e.charge]), [[two[1].id, 0, 0], [two[0].id, 1, 1]]);
 });
 
 test('Двойник: обе половины одним ударом дают одну награду, мелкий при делении свиты не зовёт', () => {
-  const s = field(), a = put(s, ['twin'], 6, 0, 'shoroh');
+  const w = witness(), s = field('dusk', w), a = put(s, ['twin'], 6, 0, 'shoroh');
   hurt(s, a, 1e4);
   run(s, 1 / 60);
   assert.equal(s.w.actors.filter((o) => o.def === 'shoroh').length, 5);
   for (const o of s.w.actors) if (o.rank === 'elite') hurt(s, o, 1e4);
-  assert.deepEqual(kills(run(s, 1 / 60)).map((e) => e.reward).sort(), [0, 1]);
+  run(s, 1 / 60);
+  assert.deepEqual(w.dead.map((e) => e.reward).sort(), [0, 1]);
 });
 
 test('Метатель: раз в 6 с круг 3 м, виден 0,8 с, урон 12', () => {
@@ -229,14 +235,14 @@ test('Зеркало: 2 с после замаха снаряд летит на�
 });
 
 test('Последний вздох: после гибели бьётся 3 с, не лечится, вспышка гасит сразу', () => {
-  const s = field(), a = put(s, ['last-breath', 'vampire']), start = s.w.time;
+  const w = witness(), s = field('dusk', w), a = put(s, ['last-breath', 'vampire']), start = s.w.time;
   hurt(s, a, 1e5);
   s.combat.heal(a, 1e5, 'other');
   assert.equal(a.hp, 1);
   let end = 0;
-  const seen = run(s, 4, {}, () => { if (!end && a.dead) end = s.w.time; });
+  run(s, 4, {}, () => { if (!end && a.dead) end = s.w.time; });
   near(end - start, 3, 0.05);
-  assert.deepEqual(kills(seen).map((e) => [e.source, e.reward]), [[s.w.hero.id, 1]]);
+  assert.deepEqual(w.dead.map((e) => [e.source, e.reward]), [[s.w.hero.id, 1]]);
   const b = put(s, ['last-breath']);
   hurt(s, b, 1e5);
   run(s, 0.5);
@@ -257,19 +263,14 @@ test('стражу и боссу: ни здоровья, ни урона, ни �
 });
 
 test('сохранение посреди боя с двойником, магнитом и последним вздохом: дальше всё так же', () => {
-  const s = field('dark'), i = emptyInput();
-  for (const [n, p] of [['twin', 'magnet'], ['last-breath', 'thrower'], ['fire-trail', 'teleport']].entries()) put(s, p, 5 + n * 2, n * 3 - 3, 'plevun');
-  hurt(s, s.w.actors.find((a) => a.perks.some((p) => p.id === 'elite.last-breath'))!, 1e5);
+  // Камни остаются: загрузка строит карту заново и сверяет её.
+  const s = quiet({}, { difficulty: 'dark' }), i = emptyInput(), of = (id: string) => s.w.actors.find((a) => a.perks.some((p) => p.id === `elite.${id}`))!;
+  for (const [n, p] of [['twin', 'magnet'], ['last-breath', 'thrower'], ['fire-trail', 'teleport']].entries()) put(s, p, 5, n * 3 - 3, 'plevun');
+  hurt(s, of('last-breath'), 1e5);
   run(s, 2, {}, immortal(s));
-  hurt(s, s.w.actors.find((a) => a.perks.some((p) => p.id === 'elite.twin'))!, 1e5);
-  const text = s.save(), map = JSON.parse(field('dark').save()).map;
-  // Камни с арены убраны руками, поэтому сверяется отпечаток настоящей карты.
-  const real = JSON.stringify({ ...JSON.parse(text), map: JSON.parse(text).map });
-  assert.ok(map);
-  let again;
-  try { again = loadSim(real); } catch { again = null; }
-  if (!again) return assert.fail('карта не сошлась');
-  again.map.walls.length = 0;
-  for (let n = 0; n < 300; n++) { immortal(s)(); immortal(again)(); s.step(i); again.step(i); }
+  hurt(s, of('twin'), 1e5);
+  const again = loadSim(s.save());
+  for (let n = 0; n < 300; n++) { for (const it of [s, again]) { immortal(it)(); it.step(i); } }
+  assert.ok(s.w.actors.filter((a) => a.perks.some((p) => p.id === 'elite.twin')).length === 2);
   assert.equal(again.save(), s.save());
 });

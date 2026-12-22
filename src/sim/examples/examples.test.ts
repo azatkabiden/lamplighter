@@ -95,8 +95,9 @@ test('Царь-Жаба: язык тянет, прыжок по воздуху, 
   assert.equal(s.w.actors.filter((a) => a.master === boss.id).length, 3);
   boss.hp -= 200;
   const hurt = boss.hp;
-  wait(s, 7);
-  assert.ok(boss.hp > hurt && boss.hp <= boss.maxHp * 0.65, 'съел своих и вылечился не выше порога');
+  // Стоящий герой до обеда не доживает, а без цели босс ждёт.
+  for (let i = 0; i < 60 * 12 && s.w.actors.some((a) => a.master === boss.id); i++) { keep(); wait(s, 1 / 60); }
+  assert.ok(!s.w.actors.some((a) => a.master === boss.id) && boss.hp > hurt && boss.hp <= boss.maxHp * 0.65, 'съел своих и вылечился не выше порога');
   // Газ у пасти оглушает и босса.
   const bubble = s.level.prop('gas', boss.x, boss.z);
   s.combat.strike({ kind: 'circle', r: 1, r0: 0, arc: 0, len: 0, w: 0, gaps: [] }, boss.x, boss.z, 0, blow({ tag: 'spark', element: 'fire', scale: 'raw' }), mine(s));

@@ -37,20 +37,21 @@ export function sightTargets(actors: readonly Actor[], hero: Id, alpha: number, 
 
 /** Пересекает ли взгляд от цели к глазу предмет. */
 export function covers(b: Blocker, t: Target, eye: Target): boolean {
-  const y0 = b.y0 ?? 0, rise = eye.y - t.y;
+  // Нулевая толщина дала бы бесконечное число шагов по лучу.
+  const thick = Math.max(b.r, 0.05), y0 = b.y0 ?? 0, rise = eye.y - t.y;
   // Часть луча, что идёт на высоте предмета.
   const from = Math.max(0, (y0 - t.y) / rise), to = Math.min(1, (b.y1 - t.y) / rise);
   if (from >= to) return false;
   const dx = eye.x - t.x, dz = eye.z - t.z, x2 = b.x2 ?? b.x, z2 = b.z2 ?? b.z;
   const ax = t.x + dx * from, az = t.z + dz * from, bx = t.x + dx * to, bz = t.z + dz * to;
-  if (Math.max(ax, bx) < Math.min(b.x, x2) - b.r || Math.min(ax, bx) > Math.max(b.x, x2) + b.r || Math.max(az, bz) < Math.min(b.z, z2) - b.r || Math.min(az, bz) > Math.max(b.z, z2) + b.r) return false;
+  if (Math.max(ax, bx) < Math.min(b.x, x2) - thick || Math.min(ax, bx) > Math.max(b.x, x2) + thick || Math.max(az, bz) < Math.min(b.z, z2) - thick || Math.min(az, bz) > Math.max(b.z, z2) + thick) return false;
   const wx = x2 - b.x, wz = z2 - b.z, ww = wx * wx + wz * wz;
   // Шаг по лучу не крупнее четверти радиуса: и край стены, и верхушка ели считаются одинаково.
-  const n = Math.max(1, Math.ceil((Math.hypot(bx - ax, bz - az) / b.r) * 4));
+  const n = Math.max(1, Math.ceil((Math.hypot(bx - ax, bz - az) / thick) * 4));
   for (let i = 0; i <= n; i++) {
     const k = i / n, x = ax + (bx - ax) * k, z = az + (bz - az) * k;
     const u = ww > 0 ? Math.max(0, Math.min(1, ((x - b.x) * wx + (z - b.z) * wz) / ww)) : 0;
-    const r = b.cone ? b.r * (1 - (t.y + rise * (from + (to - from) * k) - y0) / (b.y1 - y0)) : b.r;
+    const r = b.cone ? thick * (1 - (t.y + rise * (from + (to - from) * k) - y0) / (b.y1 - y0)) : thick;
     if (Math.hypot(x - b.x - wx * u, z - b.z - wz * u) <= r) return true;
   }
   return false;

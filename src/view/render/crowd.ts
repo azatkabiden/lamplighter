@@ -7,6 +7,7 @@ const ROW = MAX_BONES * 3 * 4;
 
 export class BoneTexture {
   readonly data = new Float32Array(ROW * MAX_ACTORS);
+  readonly #dirty = new Uint8Array(MAX_ACTORS);
   readonly texture = new THREE.DataTexture(this.data, MAX_BONES * 3, MAX_ACTORS, THREE.RGBAFormat, THREE.FloatType);
   #free = Array.from({ length: MAX_ACTORS }, (_, i) => MAX_ACTORS - 1 - i);
 
@@ -16,11 +17,34 @@ export class BoneTexture {
     for (let b = 0; b < MAX_BONES; b++) this.set(row, b, IDENTITY);
     return row;
   }
+  constructor() { this.texture.needsUpdate = true; }
+
+  /** Заливает только изменённые строки. Свой вызов, потому что частичная заливка Three каждый раз спрашивает состояние у видеокарты и ждёт её. */
+  upload(renderer: THREE.WebGLRenderer): void {
+    const gl = renderer.getContext() as WebGL2RenderingContext, known = renderer.properties.get(this.texture) as { __webglTexture?: WebGLTexture }, dirty = this.#dirty;
+    if (!known.__webglTexture) { renderer.initTexture(this.texture); dirty.fill(0); return; }
+    let bound = false;
+    for (let y = 0; y < MAX_ACTORS; y++) {
+      if (!dirty[y]) continue;
+      const from = y;
+      while (y < MAX_ACTORS && dirty[y]) dirty[y++] = 0;
+      if (!bound) {
+        bound = true;
+        renderer.state.activeTexture(gl.TEXTURE0);
+        renderer.state.bindTexture(gl.TEXTURE_2D, known.__webglTexture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      }
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, from, MAX_BONES * 3, y - from, gl.RGBA, gl.FLOAT, this.data, from * ROW);
+    }
+  }
   give(row: number): void { this.#free.push(row); }
 
   /** m: матрица кости из позы покоя в текущую, по столбцам, как в Three. */
   set(row: number, bone: number, m: ArrayLike<number>): void {
     const d = this.data, o = row * ROW + bone * 12;
+    this.#dirty[row] = 1;
     d[o] = m[0]; d[o + 1] = m[4]; d[o + 2] = m[8]; d[o + 3] = m[12];
     d[o + 4] = m[1]; d[o + 5] = m[5]; d[o + 6] = m[9]; d[o + 7] = m[13];
     d[o + 8] = m[2]; d[o + 9] = m[6]; d[o + 10] = m[10]; d[o + 11] = m[14];
@@ -31,38 +55,76 @@ const IDENTITY = new THREE.Matrix4().elements;
 /** Один живой. Поля меняют напрямую, картинка подхватывает их на следующем кадре. */
 export type Actor = { readonly row: number; readonly position: THREE.Vector3; readonly turn: THREE.Quaternion; scale: number; readonly tint: THREE.Color; flash: number; visible: boolean };
 
-/** Все копии одной модели: общие атрибуты расстановки для каждой её группы. */
-export class Crowd {
-  readonly actors: Actor[] = [];
-  readonly geometries: THREE.InstancedBufferGeometry[];
-  readonly #pos: THREE.InstancedBufferAttribute;
-  readonly #rot: THREE.InstancedBufferAttribute;
-  readonly #col: THREE.InstancedBufferAttribute;
-  readonly #row: THREE.InstancedBufferAttribute;
-  readonly bones: BoneTexture;
-  readonly radius: number;
-  readonly capacity: number;
+const byte = (v: number): number => Math.min(255, Math.max(0, v));
 
-  constructor(bases: THREE.BufferGeometry[], bones: BoneTexture, radius: number, capacity: number) {
-    this.capacity = capacity;
-    this.bones = bones;
-    this.radius = radius;
-    this.#pos = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
-    this.#rot = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
-    this.#col = new THREE.InstancedBufferAttribute(new Uint8Array(capacity * 4), 4, true);
-    this.#row = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
-    for (const a of [this.#pos, this.#rot, this.#col, this.#row]) a.setUsage(THREE.DynamicDrawUsage);
+/** Копии, которые рисуются одной сеткой: свой список на каждую ступень и отдельный на тени. */
+class Ranks {
+  readonly pos: THREE.InstancedBufferAttribute;
+  readonly rot: THREE.InstancedBufferAttribute;
+  readonly col: THREE.InstancedBufferAttribute;
+  readonly row: THREE.InstancedBufferAttribute;
+  readonly geometries: THREE.InstancedBufferGeometry[];
+  count = 0;
+
+  constructor(bases: THREE.BufferGeometry[], capacity: number) {
+    this.pos = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+    this.rot = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+    this.col = new THREE.InstancedBufferAttribute(new Uint8Array(capacity * 4), 4, true);
+    this.row = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+    for (const a of [this.pos, this.rot, this.col, this.row]) a.setUsage(THREE.DynamicDrawUsage);
     this.geometries = bases.map((b) => {
       const g = new THREE.InstancedBufferGeometry();
       for (const [k, a] of Object.entries(b.attributes)) g.setAttribute(k, a);
       g.setIndex(b.index);
-      return g.setAttribute('iPos', this.#pos).setAttribute('iRot', this.#rot).setAttribute('iCol', this.#col).setAttribute('iBone', this.#row) as THREE.InstancedBufferGeometry;
+      g.instanceCount = 0;
+      return g.setAttribute('iPos', this.pos).setAttribute('iRot', this.rot).setAttribute('iCol', this.col).setAttribute('iBone', this.row) as THREE.InstancedBufferGeometry;
     });
+  }
+
+  put(a: Actor): void {
+    const n = this.count++, o = n * 4, P = this.pos.array, R = this.rot.array, C = this.col.array;
+    P[o] = a.position.x; P[o + 1] = a.position.y; P[o + 2] = a.position.z; P[o + 3] = a.scale;
+    R[o] = a.turn.x; R[o + 1] = a.turn.y; R[o + 2] = a.turn.z; R[o + 3] = a.turn.w;
+    // 2 и 1 это пределы: больше байт переполнится и цвет пойдёт с нуля
+    C[o] = byte(a.tint.r * 127.5); C[o + 1] = byte(a.tint.g * 127.5); C[o + 2] = byte(a.tint.b * 127.5); C[o + 3] = byte(a.flash * 255);
+    this.row.array[n] = a.row;
+  }
+
+  flush(): void {
+    for (const g of this.geometries) g.instanceCount = this.count;
+    if (this.count) this.pos.needsUpdate = this.rot.needsUpdate = this.col.needsUpdate = this.row.needsUpdate = true;
+  }
+}
+
+/** Дальше этого от камеры враг рисуется второй ступенью, метры. Герой при обычной камере в 21 м: ближняя ступень достаётся тем, кто перед ним. */
+export const FAR_ACTOR = 20.5;
+
+/** Все копии одной модели. */
+export class Crowd {
+  readonly actors: Actor[] = [];
+  /** ступени от ближней к дальней, последней идёт теневая */
+  readonly ranks: Ranks[];
+  readonly geometries: THREE.InstancedBufferGeometry[];
+  readonly bones: BoneTexture;
+  readonly radius: number;
+  readonly capacity: number;
+  readonly #until: number[];
+  readonly #boned: boolean;
+
+  /** lods: сетки каждой ступени; shade: что рисовать в тень; until: до какого расстояния от камеры ступень годится. */
+  constructor(lods: THREE.BufferGeometry[][], bones: BoneTexture, radius: number, capacity: number, o: { shade?: THREE.BufferGeometry[]; until?: number[]; boned?: boolean } = {}) {
+    this.capacity = capacity;
+    this.bones = bones;
+    this.radius = radius;
+    this.#until = o.until ?? [];
+    this.#boned = o.boned ?? true;
+    this.ranks = [...lods, o.shade ?? []].map((b) => new Ranks(b, capacity));
+    this.geometries = this.ranks.flatMap((r) => r.geometries);
   }
 
   add(): Actor {
     if (this.actors.length >= this.capacity) throw new Error('толпа полна');
-    const a: Actor = { row: this.bones.take(), position: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: 1, tint: new THREE.Color(1, 1, 1), flash: 0, visible: true };
+    const a: Actor = { row: this.#boned ? this.bones.take() : 0, position: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: 1, tint: new THREE.Color(1, 1, 1), flash: 0, visible: true };
     this.actors.push(a);
     return a;
   }
@@ -70,21 +132,20 @@ export class Crowd {
     const i = this.actors.indexOf(a);
     if (i < 0) return;
     this.actors.splice(i, 1);
-    this.bones.give(a.row);
+    if (this.#boned) this.bones.give(a.row);
   }
 
-  update(seen: (center: THREE.Vector3, radius: number) => boolean): void {
-    let n = 0;
-    const P = this.#pos.array, R = this.#rot.array, C = this.#col.array;
+  update(seen: (center: THREE.Vector3, radius: number) => boolean, eye: THREE.Vector3, scale = 1): void {
+    const last = this.ranks.length - 1;
+    for (const r of this.ranks) r.count = 0;
     for (const a of this.actors) {
       if (!a.visible || !seen(a.position, this.radius * a.scale + 3)) continue;
-      const o = n * 4;
-      P[o] = a.position.x; P[o + 1] = a.position.y; P[o + 2] = a.position.z; P[o + 3] = a.scale;
-      R[o] = a.turn.x; R[o + 1] = a.turn.y; R[o + 2] = a.turn.z; R[o + 3] = a.turn.w;
-      C[o] = a.tint.r * 127.5; C[o + 1] = a.tint.g * 127.5; C[o + 2] = a.tint.b * 127.5; C[o + 3] = a.flash * 255;
-      this.#row.array[n++] = a.row;
+      const d = a.position.distanceTo(eye);
+      let k = 0;
+      while (k < last - 1 && d >= (this.#until[k] ?? FAR_ACTOR) * scale) k++;
+      this.ranks[k].put(a);
+      this.ranks[last].put(a);
     }
-    for (const g of this.geometries) g.instanceCount = n;
-    for (const a of [this.#pos, this.#rot, this.#col, this.#row]) a.needsUpdate = n > 0;
+    for (const r of this.ranks) r.flush();
   }
 }

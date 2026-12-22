@@ -13,7 +13,7 @@ const u8 = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255))
 
 type Rule = { mat?: number; glow?: number; shine?: number };
 const RULES: Record<string, Rule> = {
-  gold: { shine: 0.06 }, gem: { shine: 0.45 }, gem2: { shine: 0.02 }, crystal: { shine: 0.2 },
+  gold: { shine: 0.16 }, gem: { shine: 0.45 }, gem2: { shine: 0.02 }, crystal: { shine: 0.2 },
   eye: { glow: GLOW.eye }, spot: { glow: GLOW.spot }, window: { glow: GLOW.window }, lens: { glow: GLOW.lens }, flame: { glow: GLOW.lamp }, glass: { glow: GLOW.lamp },
 };
 const swayOf = (name: string, x: number, y: number, z: number): number =>
@@ -86,6 +86,26 @@ function thin(g: Old, keepIf: (i: number) => boolean): Old {
   return { pos: cut(pos, 3), nor: cut(g.nor, 3), col: cut(g.col, 3), bake: cut(g.bake, 4), uvw: cut(g.uvw, 3), idx: index };
 }
 
+/** Вторая ступень живого: вершины в одной ячейке сливаются, пустые треугольники выпадают. Замена ступеням, которые модель игры печёт сама. */
+function coarse(g: Group, cell: number): Group {
+  const n = g.position.length / 4, first = new Map<string, number>(), to = new Int32Array(n), keep: number[] = [], idx: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const key = [0, 1, 2].map((k) => Math.round((g.position[i * 4 + k] * UNIT) / cell)).join() + g.bake[i * 4 + 3];
+    let k = first.get(key);
+    if (k === undefined) { first.set(key, (k = keep.length)); keep.push(i); }
+    to[i] = k;
+  }
+  const seen = new Set<string>();
+  for (let i = 0; i < g.index.length; i += 3) {
+    const t = [0, 1, 2].map((k) => to[g.index[i + k]]), key = [...t].sort((a, b) => a - b).join();
+    if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2] || seen.has(key)) continue;
+    seen.add(key);
+    idx.push(...t);
+  }
+  const pick = <T extends Int16Array | Int8Array | Uint8Array>(a: T): T => (a.constructor as unknown as { from: (v: number[]) => T }).from(keep.flatMap((i) => Array.from(a.subarray(i * 4, i * 4 + 4))));
+  return { position: pick(g.position), normal: pick(g.normal), color: pick(g.color), bake: pick(g.bake), paint: pick(g.paint), ...(g.skin ? { skin: pick(g.skin) } : {}), index: Uint16Array.from(idx) };
+}
+
 /** Условный скелет для нагрузки: 16 костей по самым удалённым точкам, у каждой точки две ближние. */
 function rig(g: Group, count: number): { skin: Uint8Array; bones: Model['bones'] } {
   const n = g.position.length / 4, P = g.position, at = (i: number): number[] => [P[i * 4] * UNIT, P[i * 4 + 1] * UNIT, P[i * 4 + 2] * UNIT], d2 = (a: number[], b: number[]): number => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
@@ -109,11 +129,12 @@ function model(name: string, base: string): Model {
   // имя с «~» это та же модель, прореженная вдвое
   const half = name.endsWith('~');
   name = name.replace('~', '');
-  const src = Object.entries(raw[name]).map(([k, g]) => [k, half ? thin(g, (i) => i % 2 === 0) : /horizon/.test(name) ? thin(g, (i) => i % 3 > 0) : g] as [string, Old]);
+  const src = Object.entries(raw[name]).map(([k, g]) => [k, half ? thin(g, (i) => i % 2 === 0) : /horizon/.test(name) ? thin(g, (i) => i % 2 > 0) : g] as [string, Old]);
   const lod: Lod = {}, solid = src.filter(([k]) => k !== 'glass'), glass = src.filter(([k]) => k === 'glass');
   if (base === 'leaf') lod.leaf = convert(name, src, false);
   else {
     lod.solid = convert(name, solid, base === 'std');
+    if (/shroom/.test(name)) lod.solid = coarse(lod.solid, 0.02); // с высоты камеры гриб в палец занимает десяток пикселей
     if (glass.length) lod.glass = convert(name, glass, false);
   }
   const m: Model = { lods: [lod], radius: 2.5 };
@@ -122,6 +143,7 @@ function model(name: string, base: string): Model {
     lod.solid!.skin = r.skin;
     if (lod.glass) lod.glass.skin = new Uint8Array((lod.glass.position.length / 4) * 4).fill(0).map((_, i) => (i % 4 === 2 ? 255 : 0));
     m.bones = r.bones;
+    m.lods.push({ ...lod, solid: coarse(lod.solid!, base === 'hero' ? 0.022 : /brute/.test(name) ? 0.05 : 0.042) });
   }
   return m;
 }
@@ -195,7 +217,7 @@ for (const shot of [0, 1]) {
     } else if (r.base === 'leaf') {
       const names = r.names!.filter(([, until]) => until > 0).flatMap(([n, until]): [string, number][] => (/mgrass|mfern|clover/.test(n) ? [[n, 21], [n + '~', Math.min(until, /clover/.test(n) ? 25 : 99)]] : [[n, until]]));
       out.scatters.push({ lods: names.map(([n, until]) => [use(n, 'leaf'), until]), items: b64(Float32Array.from(r.list!.filter((m) => !/pine/.test(names[0][0]) || inFrame(d.cam, m)).flatMap(item))), shadow: !!r.shadow, grass: /grass/.test(names[0][0]), height: HEIGHT.find(([e]) => e.test(names[0][0]))![1] });
-    } else for (const m of r.list!) out.statics.push({ model: use(r.names![0][0], r.base), m: m.slice(0, 16), far: /shroom|cone|pebble/.test(r.names![0][0]) ? 26 : undefined });
+    } else for (const m of r.list!) out.statics.push({ model: use(r.names![0][0], r.base), m: m.slice(0, 16), far: /shroom|cone|pebble/.test(r.names![0][0]) ? 23 : undefined });
   }
   for (const f of d.fx) {
     if (f.points) {

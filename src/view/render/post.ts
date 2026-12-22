@@ -48,13 +48,15 @@ void main(){vec3 c=smoothed();
 
 export type Post = ReturnType<typeof makePost>;
 
-export function makePost(renderer: THREE.WebGLRenderer) {
+export type DepthLinks = { tDepth: THREE.IUniform<THREE.Texture | null>; uNear: THREE.IUniform<THREE.Vector2>; uPixel: THREE.IUniform<THREE.Vector2> };
+
+export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
   const camera = new THREE.Camera();
   // 11 бит на цвет вдвое легче полуточности; где такая цель не рисуется, берём полуточность
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const light = !!gl.getExtension('EXT_color_buffer_float');
   const hdr = light ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } as const : { type: THREE.HalfFloatType, format: THREE.RGBAFormat } as const;
-  const shared = { uNear: { value: new THREE.Vector2() }, tDepth: { value: null as THREE.Texture | null } };
+  const shared = { uNear: links.uNear, tDepth: links.tDepth };
   const u = {
     ao: { ...shared, uProj: { value: new THREE.Vector4() }, uPx: { value: new THREE.Vector2() } },
     map: { tMap: { value: null as THREE.Texture | null }, uPx: { value: new THREE.Vector2() }, uCut: { value: 0 }, uGain: { value: 1 } },
@@ -63,7 +65,7 @@ export function makePost(renderer: THREE.WebGLRenderer) {
   const ao = fullscreen(AO, u.ao, { TAPS: 8 }), blur = fullscreen(AO_BLUR, u.map), down = fullscreen(DOWN, u.map), up = fullscreen(UP, u.map), final = fullscreen(FINAL, u.final);
   up.material.blending = THREE.AdditiveBlending;
   up.material.transparent = true;
-  let main: THREE.WebGLRenderTarget, half: THREE.WebGLRenderTarget, aoA: THREE.WebGLRenderTarget, aoB: THREE.WebGLRenderTarget, chain: THREE.WebGLRenderTarget[] = [];
+  let main: THREE.WebGLRenderTarget, late: THREE.WebGLRenderTarget | null = null, half: THREE.WebGLRenderTarget, aoA: THREE.WebGLRenderTarget, aoB: THREE.WebGLRenderTarget, chain: THREE.WebGLRenderTarget[] = [];
   let quality: Quality;
   let all: THREE.WebGLRenderTarget[] = [];
 
@@ -88,9 +90,20 @@ export function makePost(renderer: THREE.WebGLRenderer) {
 
   return {
     get target() { return main; },
+    /** Тот же цвет без глубины: сюда рисуют слои, которым глубину нужно читать. */
+    get late(): THREE.WebGLRenderTarget {
+      if (!late) {
+        late = target(main.width, main.height);
+        late.texture.dispose();
+        late.texture = main.texture;
+        renderer.initRenderTarget(late);
+      }
+      return late;
+    },
     resize(width: number, height: number, q: Quality) {
       for (const t of all) t.dispose();
       all = [];
+      late = null;
       quality = q;
       const w = Math.round(width * q.scale), h = Math.round(height * q.scale), hw = w >> 1, hh = h >> 1;
       const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
@@ -109,6 +122,7 @@ export function makePost(renderer: THREE.WebGLRenderer) {
       ao.material.defines = { TAPS: q.ao || 1 };
       ao.material.needsUpdate = true;
       shared.tDepth.value = depthTexture;
+      links.uPixel.value.set(1 / w, 1 / h);
       Object.assign(u.final.tScene, { value: main.texture });
       u.final.tAo.value = aoB.texture;
       u.final.tHalf.value = half.texture;

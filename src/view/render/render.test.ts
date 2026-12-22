@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { BoneTexture, Crowd, MAX_ACTORS, MAX_BONES } from './crowd.ts';
+import { BoneTexture, Crowd, FAR_ACTOR, MAX_ACTORS, MAX_BONES } from './crowd.ts';
 import { MAT, packModel, triangles, UNIT, unpackModel, type Group, type Model } from './model.ts';
 import { FOREST, skyLight } from './mood.ts';
 import { chooseLevel, QUALITY, SIMPLIFY } from './quality.ts';
@@ -95,16 +97,51 @@ test('кости: матрица ложится строками, место ж�
 });
 
 test('толпа: рисуются только видимые, убранный освобождает место', () => {
-  const c = new Crowd([geometryOf(piece({ skin: true }))], new BoneTexture(), 1, 2), a = c.add(), b = c.add();
+  const c = new Crowd([[geometryOf(piece({ skin: true }))]], new BoneTexture(), 1, 2), a = c.add(), b = c.add();
   assert.throws(() => c.add(), /полна/);
   a.visible = false;
   b.position.set(4, 0, 0);
-  c.update(() => true);
+  c.update(() => true, new THREE.Vector3());
   assert.equal(c.geometries[0].instanceCount, 1);
   assert.equal(c.geometries[0].getAttribute('iPos').getX(0), 4);
   assert.equal(c.geometries[0].getAttribute('iBone').getX(0), b.row);
   c.remove(a);
   c.add();
+});
+
+test('толпа: ближние подробной ступенью, дальние грубой, в тень все одной сеткой', () => {
+  const g = (): THREE.BufferGeometry => geometryOf(piece({ skin: true })), c = new Crowd([[g()], [g()]], new BoneTexture(), 1, 8, { shade: [g()] }), counts = (): number[] => c.geometries.map((x) => x.instanceCount);
+  for (const d of [5, FAR_ACTOR - 0.1, FAR_ACTOR + 0.1, 60]) c.add().position.set(d, 0, 0);
+  c.update(() => true, new THREE.Vector3());
+  assert.deepEqual(counts(), [2, 2, 4]);
+  c.update(() => true, new THREE.Vector3(), 0.1); // качество ниже: граница ближе
+  assert.deepEqual(counts(), [0, 4, 4]);
+});
+
+test('толпа: перебор вспышки и цвета упирается в предел, а не начинается с нуля', () => {
+  const c = new Crowd([[geometryOf(piece({ skin: true }))]], new BoneTexture(), 1, 1), a = c.add();
+  a.flash = 1.02;
+  a.tint.setRGB(2.01, 0, -0.5);
+  c.update(() => true, new THREE.Vector3());
+  assert.deepEqual(Array.from(c.geometries[0].getAttribute('iCol').array), [255, 0, 0, 255]);
+});
+
+test('в кадре нет вызовов, которые ждут видеокарту', () => {
+  // sync() для замеров единственный, кому ждать положено; copyTextureToTexture и addUpdateRange у текстур спрашивают состояние внутри Three
+  const waits = /getParameter|getError|readPixels|\.finish\(\)|clientWaitSync|getBufferSubData|copyTextureToTexture|copyFramebufferToTexture|readRenderTargetPixels|texture\.addUpdateRange/;
+  const lines = readdirSync(import.meta.dirname).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).flatMap((f) => readFileSync(join(import.meta.dirname, f), 'utf8').split('\n').filter((l) => waits.test(l) && !/^\s*(\/\/|sync\(\))/.test(l)).map((l) => f + ': ' + l.trim()));
+  assert.deepEqual(lines, []);
+});
+
+test('в шейдерах нет flat: WebKit ради него переписывает индексы', () => {
+  assert.doesNotMatch(readFileSync(join(import.meta.dirname, 'glsl.ts'), 'utf8'), /\bflat\s+(in|out)\b/);
+});
+
+test('цвета воды, мха и грибов: без них лес, со своими берутся свои', () => {
+  const own = skyLight({ ...FOREST.cold, moss: [[1, 0, 0], [0, 1, 0]] }).tone, plain = skyLight(FOREST.cold).tone;
+  assert.equal(plain.length, 8);
+  assert.deepEqual(own.slice(4, 6).map((v) => v.toArray()), [[1, 0, 0], [0, 1, 0]]);
+  for (const i of [0, 1, 2, 3, 6, 7]) assert.deepEqual(own[i].toArray(), plain[i].toArray());
 });
 
 test('тень солнца ходит только целыми текселями', () => {

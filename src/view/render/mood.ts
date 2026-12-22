@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 
 type Hex = THREE.ColorRepresentation;
+type C3 = [number, number, number];
 export type Mood = {
   /** 0 холодное окружение для бликов, 1 тёплое */
   warm: 0 | 1;
@@ -15,6 +16,12 @@ export type Mood = {
   /** трава тёмная, светлая, сизая, жёлтая; земля тёмная, светлая; берег тёмный, светлый: линейные */
   soil: [number, number, number][];
   rim: Record<'hero' | 'mob', [Hex, number]>;
+  /** Необязательное, без него как в лесу. Цвета линейные. Вода: глубина, мель, струи, пена. */
+  water?: [C3, C3, C3, C3];
+  /** Мох на камне и дереве: тёмный, светлый. */
+  moss?: [C3, C3];
+  /** Шляпки грибов: низ, верх. В холодном мире верх ещё и светится. */
+  mush?: [C3, C3];
 };
 
 const vec = (c: Hex, k = 1): THREE.Vector3 => { const q = new THREE.Color(c); return new THREE.Vector3(q.r, q.g, q.b).multiplyScalar(k); };
@@ -33,7 +40,7 @@ export type SkyLight = {
   /** тёплое пятно неба спереди: главный узнаваемый отсвет, поэтому считается отдельным светом */
   fill: THREE.Vector3; shade: number;
   ambient: THREE.Vector3[]; sun: THREE.Vector3; dir: THREE.Vector3; haze: THREE.Vector3; fog: number; exposure: number; env: number;
-  grade: THREE.Vector3; glow: THREE.Vector3[]; soil: THREE.Vector3[]; rim: Record<'hero' | 'mob', THREE.Vector4>;
+  grade: THREE.Vector3; glow: THREE.Vector3[]; soil: THREE.Vector3[]; tone: THREE.Vector3[]; rim: Record<'hero' | 'mob', THREE.Vector4>;
 };
 
 /** Рассеянный свет сводится к четырём векторам: общий и по осям нормали. */
@@ -56,10 +63,16 @@ export function skyLight(m: Mood): SkyLight {
   const fill = new THREE.Vector3(5, 2.3, 0.8).multiplyScalar((2 / mix(16, 20, m.warm)) * m.env);
   return {
     ambient, fill, shade: m.sun.shade, sun: vec(m.sun.color, m.sun.power / Math.PI), dir: new THREE.Vector3(...m.sun.from).normalize(), haze: vec(m.haze), fog: m.fog, exposure: m.exposure, env: m.env,
-    grade: new THREE.Vector3(...m.grade), glow: m.glow.map(([c, k]) => vec(c, k)), soil: m.soil.map((s) => new THREE.Vector3(...s)), rim: { hero: rim(m.rim.hero), mob: rim(m.rim.mob) },
+    grade: new THREE.Vector3(...m.grade), glow: m.glow.map(([c, k]) => vec(c, k)), soil: m.soil.map((s) => new THREE.Vector3(...s)), tone: [...(m.water ?? WATER[m.warm]), ...(m.moss ?? MOSS), ...(m.mush ?? MUSH[m.warm])].map((s) => new THREE.Vector3(...s)), rim: { hero: rim(m.rim.hero), mob: rim(m.rim.mob) },
   };
 }
 
+const WATER: [C3, C3, C3, C3][] = [
+  [[0.004, 0.046, 0.042], [0.014, 0.15, 0.12], [0.05, 0.13, 0.15], [0.26, 0.4, 0.46]],
+  [[0.075, 0.2, 0.25], [0.21, 0.41, 0.42], [0.72, 0.7, 0.55], [0.92, 0.88, 0.78]],
+];
+const MOSS: [C3, C3] = [[0.045, 0.12, 0.035], [0.27, 0.4, 0.09]];
+const MUSH: [C3, C3][] = [[[0.02, 0.16, 0.38], [0.05, 0.62, 0.72]], [[0.26, 0.025, 0.03], [0.66, 0.1, 0.045]]];
 const GRASS: [number, number, number][] = [[0.055, 0.17, 0.065], [0.16, 0.31, 0.075], [0.05, 0.19, 0.12], [0.3, 0.36, 0.08]];
 const EARTH: [number, number, number][] = [[0.27, 0.165, 0.095], [0.44, 0.3, 0.175], [0.17, 0.115, 0.08], [0.3, 0.22, 0.15]];
 

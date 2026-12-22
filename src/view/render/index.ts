@@ -11,8 +11,13 @@ import { BoneTexture, Crowd } from './crowd.ts';
 import { skyLight, type Mood } from './mood.ts';
 
 export type { Placement, Scatter, Mood };
-export type Lamp = { at: [number, number, number]; color: THREE.ColorRepresentation; power: number; range: number; /** не светит круче вниз, чем это: 0 везде, 0.25 только в стороны */ under?: number };
-export type Kind = 'hero' | 'mob';
+export type Lamp = { at: [number, number, number]; color: THREE.ColorRepresentation; power: number; range: number; /** не светит круто вниз и вверх: 0 везде, 0.25 узкий пояс, 0.75 только в стороны */ under?: number };
+/** prop: подвижный предмет без костей. */
+export type Kind = 'hero' | 'mob' | 'prop';
+export type CrowdOptions = { /** до какого расстояния от камеры годится каждая ступень модели, метры */ until?: number[] };
+/** То, что положили в вид, можно убрать целиком. */
+export type Placed = { remove: () => void };
+export type Sparks = THREE.InstancedBufferGeometry & Placed & { /** массивы at и color изменены: залить первые count искр */ refresh: (count?: number) => void };
 export type Stats = { calls: number; triangles: number; shadowCalls: number; shadowTriangles: number; cpu: number; fullscreen: number; passes: number; postTaps: number };
 export type FxMesh = { positions: Float32Array; colors: Float32Array; index: Uint32Array };
 
@@ -20,8 +25,13 @@ export type FxMesh = { positions: Float32Array; colors: Float32Array; index: Uin
 type Host = { fade: (on: boolean) => void; add?: (row: number) => void };
 type Spot = { x: number; z: number; row: number; host: Host };
 export type Fade = { id: number; opacity: number };
-type Field = { field: ScatterField; batches: Batch[]; shadow?: Batch; near?: Batch };
+type Field = { field: ScatterField; batches: Batch[]; limits: number[]; shadow?: Batch; near?: Batch };
+type Chunk = { mesh: Meshed; lan?: Meshed; box: THREE.Box3; far: number };
+/** Чужой слой в кадре. depth: true, если шейдеру нужен DEPTH_GLSL: такой слой рисуется после всего мира и сам решает, что его закрывает. */
+export type LayerOptions = { depth?: boolean };
 type Meshed = THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial>;
+/** Всё, что вид завёл под одну вещь: снимается разом. */
+type Undo = { mesh: <T extends THREE.Object3D>(o: T) => T; own: <T extends { dispose: () => void }>(d: T) => T; also: (f: () => void) => void; remove: () => void };
 
 export function createView(canvas: HTMLCanvasElement, start: { quality: Quality | Level; cold: Mood; warm: Mood }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
@@ -29,8 +39,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z);
   let quality: Quality = typeof start.quality === 'string' ? QUALITY[start.quality] : start.quality;
   let width = 1, height = 1;
-  const scene = new THREE.Scene(), still = new THREE.Scene(), live = new THREE.Scene(), around = new THREE.Scene();
-  for (const s of [scene, still, live, around]) s.matrixWorldAutoUpdate = false;
+  const scene = new THREE.Scene(), late = new THREE.Scene(), still = new THREE.Scene(), live = new THREE.Scene(), around = new THREE.Scene();
+  for (const s of [scene, late, still, live, around]) s.matrixWorldAutoUpdate = false;
   const bones = new BoneTexture(), sun = new SunShadow(), lantern = new LanternShadow();
   let paint: Paint, env: ReturnType<typeof makeEnvironment>, post: ReturnType<typeof makePost>;
 
@@ -38,11 +48,12 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   const U = {
     uTime: { value: 0 }, uWarm: { value: 0 }, uEye: v3(), uSunDir: v3(), uSunCol: v3(), uGaze: v3(), uFill: v3(), uShade: { value: 1 }, uAmb: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },
     uLan: { value: new THREE.Vector4(0, -99, 0, 16) }, uLanCol: v3(), uLampPos: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLampCol: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLamps: { value: 0 },
-    uFogCol: v3(), uFog: { value: 0 }, uSunMat: { value: sun.matrix }, tSun: sun.map, tLan: lantern.map, uTexel: sun.texel, uLanSize: lantern.size,
+    uFogCol: v3(), uFog: { value: 0 }, uSunMat: { value: sun.matrix }, tSun: sun.map, tLive: sun.liveMap, uLive: sun.live, tLan: lantern.map, uTexel: sun.texel, uLanSize: lantern.size,
     tPaint: { value: null as THREE.Texture | null }, tBump: { value: null as THREE.Texture | null }, tNoise: { value: null as THREE.Texture | null }, tEnv: { value: null as THREE.Texture | null }, uEnv: { value: 0.3 },
-    uMat: { value: materialTable() }, uDetail: { value: 20 }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uSoil: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
+    uMat: { value: materialTable() }, uDetail: { value: 20 }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uSoil: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uTone: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
     uFade: { value: Array.from({ length: SRC.MAX_FADES }, () => new THREE.Vector4()) }, uFades: { value: 0 },
-    tBones: { value: bones.texture }, uPush: { value: new THREE.Vector4(0, -99, 0, 0) },
+    tDepth: { value: null as THREE.Texture | null }, uNear: { value: new THREE.Vector2(1, 100) }, uPixel: { value: new THREE.Vector2(1, 1) },
+    tBones: { value: bones.texture }, uPush: { value: new THREE.Vector4(0, -99, 0, 0) }, uSwing: { value: new THREE.Vector3(1, 0, 1) },
   };
   const soft = (): string => String(quality.sunTaps > 1); // строкой: false Three выбросил бы из define
   const material = (vertexShader: string, fragmentShader: string, defines: Record<string, unknown> = {}, o: THREE.ShaderMaterialParameters = {}, own: Record<string, THREE.IUniform> = {}): THREE.RawShaderMaterial =>
@@ -67,10 +78,16 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     mob: material(SRC.SOLID_VS, SRC.SOLID_FS, { INST: 1, SKIN: 1, CHAR: 1 }, {}, rim.mob),
     leaf: material(SRC.LEAF_VS, SRC.LEAF_FS, { INST: 1, SWAY: 1 }, twoSided),
     ground: material(SRC.GROUND_VS, SRC.GROUND_FS),
-    water: material(SRC.GROUND_VS, SRC.WATER_FS, {}, { transparent: true, depthWrite: false }),
+    prop: material(SRC.SOLID_VS, SRC.SOLID_FS, { INST: 1, CHAR: 1 }, {}, rim.none),
     glass: material(SRC.SOLID_VS, SRC.GLASS_FS, { FADE: 3 }, glassy),
+    glassProp: material(SRC.SOLID_VS, SRC.GLASS_FS, { INST: 1 }, glassy),
     glassLive: material(SRC.SOLID_VS, SRC.GLASS_FS, { INST: 1, SKIN: 1 }, glassy),
     fx: new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'in vec3 position;in vec4 rgba;out vec3 c;uniform mat4 projectionMatrix,viewMatrix;void main(){c=rgba.rgb*rgba.a;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: 'precision highp float;in vec3 c;out vec4 o;void main(){o=vec4(c,1.);}' }),
+  };
+  /** Река по умолчанию течёт вдоль x. */
+  const water = (flow: [number, number] = [0.18, 0]): THREE.RawShaderMaterial => {
+    const speed = Math.hypot(...flow), k = speed || 1;
+    return material(SRC.GROUND_VS, SRC.WATER_FS, {}, { transparent: true, depthWrite: false }, { uFlow: { value: new THREE.Vector3(speed ? flow[0] / k : 1, flow[1] / k, speed) } });
   };
   const spark = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'in vec3 position,iCol;in vec4 iPos;out vec3 c;out vec2 q;uniform mat4 projectionMatrix,viewMatrix;void main(){c=iCol;q=position.xy;vec4 p=viewMatrix*vec4(iPos.xyz,1.);p.xy+=q*iPos.w;p.z+=.05;gl_Position=projectionMatrix*p;}', fragmentShader: 'precision highp float;in vec3 c;in vec2 q;out vec4 o;void main(){o=vec4(c*pow(max(1.-length(q),0.),2.2),1.);}' });
   const shadowMaterial = (defines: Record<string, unknown>, side: THREE.Side = THREE.DoubleSide): [THREE.RawShaderMaterial, THREE.RawShaderMaterial] => [
@@ -90,53 +107,71 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   };
 
   // ---------- наполнение ----------
-  const chunks: { meshes: Meshed[]; lan?: Meshed; box: THREE.Box3; far: number }[] = [];
+  const chunks: Chunk[] = [];
   const fields: Field[] = [];
-  const crowds: { crowd: Crowd; meshes: Meshed[] }[] = [];
-  const disposables: { dispose: () => void }[] = [];
+  const crowds: { crowd: Crowd; undo: Undo }[] = [];
+  const disposables = new Set<{ dispose: () => void }>();
   const spots = new Map<number, Spot[]>(), thinned = new Set<Host>();
   let fades: readonly Fade[] = [];
   const mark = (id: number, s: Spot): void => { const l = spots.get(id); if (l) l.push(s); else spots.set(id, [s]); };
+  const waters = new Set<THREE.RawShaderMaterial>();
   /** Пара прозрачных сеток: после земли и воды, до стекла и огней. */
   const ghosts = (g: THREE.BufferGeometry, kind: keyof typeof see, culled: boolean): Meshed[] => [mesh(scene, g, see[kind].depth, culled, 5.2), mesh(scene, g, see[kind].ghost, culled, 5.4)];
+  function undoer(): Undo {
+    const steps: (() => void)[] = [];
+    return {
+      mesh(o) { steps.push(() => o.removeFromParent()); return o; },
+      own(d) { disposables.add(d); steps.push(() => { d.dispose(); disposables.delete(d); }); return d; },
+      also(f) { steps.push(f); },
+      remove() { for (const f of steps) f(); steps.length = 0; },
+    };
+  }
+  const drop = <T>(list: T[], it: T): void => { const i = list.indexOf(it); if (i >= 0) list.splice(i, 1); };
+  const forget = (host: Host): void => { for (const [id, l] of spots) { const rest = l.filter((s) => s.host !== host); if (rest.length) spots.set(id, rest); else spots.delete(id); } thinned.delete(host); };
   const soil: { mesh: Meshed; box: THREE.Box3; from: number; until: number }[] = [];
 
-  function addStatic(list: Placement[]): void {
+  /** Неподвижное. Убирается только тем же набором, каким положено: что ломается или двигается, кладите отдельно или через addCrowd(…, 'prop'). */
+  function addStatic(list: Placement[]): Placed {
+    const undo = undoer();
     for (const c of mergeStatic(list)) {
-      disposables.push(c.geometry);
-      const at = (o: Meshed): Meshed => { o.position.copy(c.origin); o.scale.setScalar(CHUNK_SCALE); o.updateMatrix(); o.matrixWorld.copy(o.matrix); return o; };
+      undo.own(c.geometry);
+      const at = (o: Meshed): Meshed => { o.position.copy(c.origin); o.scale.setScalar(CHUNK_SCALE); o.updateMatrix(); o.matrixWorld.copy(o.matrix); return undo.mesh(o); };
       const box = c.geometry.boundingBox!.clone();
       box.min.multiplyScalar(CHUNK_SCALE).add(c.origin);
       box.max.multiplyScalar(CHUNK_SCALE).add(c.origin);
-      if (c.kind === 'glass') { chunks.push({ meshes: [at(mesh(scene, c.geometry, M.glass, true, 6))], box, far: c.far }); continue; }
-      at(mesh(still, c.geometry, sunStill));
-      const main = at(mesh(scene, c.geometry, M.solid, true, 1));
-      if (c.marks.length) {
+      const glass = c.kind === 'glass', main = at(mesh(scene, c.geometry, glass ? M.glass : M.solid, true, glass ? 6 : 1));
+      if (!glass) at(mesh(still, c.geometry, sunStill));
+      if (!glass && c.marks.length) {
         const pair = ghosts(c.geometry, 'solid', true).map(at);
         const host: Host = { fade(on) { main.material = on ? see.solid.cut : M.solid; for (const o of pair) o.visible = on && main.visible; } };
         host.fade(false);
         for (const m of c.marks) mark(m.id, { x: m.x, z: m.z, row: -1, host });
+        undo.also(() => forget(host));
       }
-      chunks.push({ meshes: [main], lan: c.far < Infinity ? undefined : at(mesh(around, c.geometry, lanStill, false)), box, far: c.far });
+      const chunk: Chunk = { mesh: main, lan: glass || c.far < Infinity ? undefined : at(mesh(around, c.geometry, lanStill, false)), box, far: c.far };
+      chunks.push(chunk);
+      undo.also(() => drop(chunks, chunk));
     }
+    undo.also(() => sun.touch());
     sun.touch();
+    return undo;
   }
 
-  function addScatter(s: Scatter, kind: 'leaf' | 'solid' = 'leaf'): void {
-    const field = new ScatterField(s);
-    if (!field.count) return;
+  function addScatter(s: Scatter, kind: 'leaf' | 'solid' = 'leaf'): Placed {
+    const field = new ScatterField(s), undo = undoer();
+    if (!field.count) return undo;
     const bases = s.lods.map((l) => geometryOf(l.group));
     const own: Meshed[] = [], name = kind === 'leaf' ? 'leaf' : 'solidInst';
     const batch = (g: THREE.BufferGeometry, to: THREE.Scene, m: THREE.RawShaderMaterial, order = 0): Batch => {
       const b = new Batch(g, field.count);
-      disposables.push(b.geometry);
-      const o = mesh(to, b.geometry, m, false, order);
+      undo.own(b.geometry);
+      const o = undo.mesh(mesh(to, b.geometry, m, false, order));
       if (to === scene) own.push(o);
       return b;
     };
-    const f: Field = { field, batches: bases.map((g) => batch(g, scene, M[name], s.grass ? 3 : 2)) };
+    const f: Field = { field, limits: s.lods.map((l) => l.until), batches: bases.map((g) => batch(g, scene, M[name], s.grass ? 3 : 2)) };
     if (s.ids) {
-      const few = bases.map((g) => { const b = new Batch(g, SRC.MAX_FADES); disposables.push(b.geometry); return { b, pair: ghosts(b.geometry, name, false) }; });
+      const few = bases.map((g) => { const b = new Batch(g, SRC.MAX_FADES); undo.own(b.geometry); return { b, pair: ghosts(b.geometry, name, false).map((o) => undo.mesh(o)) }; });
       const host: Host = {
         fade(on) {
           for (const o of own) o.material = on ? see[name].cut : M[name];
@@ -150,6 +185,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       };
       host.fade(false);
       for (let i = 0; i < field.count; i++) if (s.ids[i] >= 0) mark(s.ids[i], { x: s.items[i * ITEM], z: s.items[i * ITEM + 2], row: i, host });
+      undo.also(() => forget(host));
     }
     if (s.shadow) {
       // в тень идёт средний уровень: силуэт тот же, вершин вчетверо меньше
@@ -159,94 +195,170 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     }
     fields.push(f);
     dirtyScatter = true;
+    lastLan.setX(Infinity); // иначе тень фонаря появится, только когда герой сойдёт с места
     sun.touch();
+    undo.also(() => { drop(fields, f); sun.touch(); });
+    return undo;
   }
 
   /** Земля и вода: сетки в мировых метрах, см. docs/RENDER.md. */
-  function addGround(lods: { group: Group; until: number }[], o: { at?: [number, number, number]; scale?: number; water?: boolean } = {}): void {
+  function addGround(lods: { group: Group; until: number }[], o: { at?: [number, number, number]; scale?: number; water?: boolean; /** куда и как быстро течёт вода, м/с по x и z */ flow?: [number, number] } = {}): Placed {
+    const undo = undoer(), own = o.water ? undo.own(water(o.flow)) : M.ground;
+    if (o.water) { waters.add(own); undo.also(() => waters.delete(own)); }
     let from = 0;
     for (const { group, until } of lods) {
       const geometry = geometryOf(group);
       bound(geometry);
-      disposables.push(geometry);
-      const m = mesh(scene, geometry, o.water ? M.water : M.ground, true, o.water ? 5 : 4);
+      undo.own(geometry);
+      const m = undo.mesh(mesh(scene, geometry, own, true, o.water ? 5 : 4));
       m.position.set(...(o.at ?? [0, 0, 0]));
       m.scale.setScalar(o.scale ?? 1);
       m.updateMatrix();
       m.matrixWorld.copy(m.matrix);
-      soil.push({ mesh: m, box: geometry.boundingBox!.clone().applyMatrix4(m.matrix), from, until });
+      const piece = { mesh: m, box: geometry.boundingBox!.clone().applyMatrix4(m.matrix), from, until };
+      soil.push(piece);
+      undo.also(() => drop(soil, piece));
       from = until;
     }
+    return undo;
   }
 
   /** Искры и светлячки одним вызовом: x, y, z, радиус и цвет, умноженный на яркость. */
-  function addSparks(at: Float32Array, color: Float32Array): THREE.InstancedBufferGeometry {
-    const g = new THREE.InstancedBufferGeometry();
+  function addSparks(at: Float32Array, color: Float32Array): Sparks {
+    const undo = undoer(), g = undo.own(new THREE.InstancedBufferGeometry()), pos = new THREE.InstancedBufferAttribute(at, 4), col = new THREE.InstancedBufferAttribute(color, 3);
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)).setIndex([0, 1, 2, 0, 2, 3]);
-    g.setAttribute('iPos', new THREE.InstancedBufferAttribute(at, 4)).setAttribute('iCol', new THREE.InstancedBufferAttribute(color, 3));
+    g.setAttribute('iPos', pos).setAttribute('iCol', col);
     g.instanceCount = at.length / 4;
-    disposables.push(g);
-    mesh(scene, g, spark, false, 8);
-    return g;
+    undo.mesh(mesh(scene, g, spark, false, 8));
+    return Object.assign(g, {
+      remove: undo.remove,
+      refresh(count = at.length / 4): void {
+        g.instanceCount = count;
+        for (const a of [pos, col]) { a.clearUpdateRanges(); a.addUpdateRange(0, count * a.itemSize); a.needsUpdate = count > 0; }
+      },
+    });
   }
 
-  function addCrowd(model: Model, kind: Kind, capacity: number): Crowd {
-    const lod = model.lods[0], parts: [Group, 'solid' | 'glass'][] = [];
-    if (lod.solid) parts.push([lod.solid, 'solid']);
-    if (lod.glass) parts.push([lod.glass, 'glass']);
-    const crowd = new Crowd(parts.map(([g]) => geometryOf(g)), bones, model.radius, capacity), meshes: Meshed[] = [];
-    crowd.geometries.forEach((g, i) => {
-      disposables.push(g);
-      if (parts[i][1] === 'glass') { meshes.push(mesh(scene, g, M.glassLive, false, 6)); return; }
-      meshes.push(mesh(scene, g, M[kind], false, 0), mesh(live, g, sunSkin, false), mesh(around, g, lanSkin, false));
-    });
-    crowds.push({ crowd, meshes });
+  /** Живые и подвижное: один вызов на ступень модели. Ступени берутся из model.lods, в тень идёт вторая. */
+  function addCrowd(model: Model, kind: Kind, capacity: number, o: CrowdOptions = {}): Crowd {
+    const undo = undoer(), names = ['solid', 'glass'] as const, boned = kind !== 'prop';
+    const lods = model.lods.map((lod) => names.filter((n) => lod[n]).map((n) => ({ n, g: geometryOf(lod[n]!) })));
+    const shade = lods[Math.min(1, lods.length - 1)].filter((x) => x.n === 'solid').map((x) => x.g);
+    const crowd = new Crowd(lods.map((l) => l.map((x) => x.g)), bones, model.radius, capacity, { shade, until: o.until ?? (kind === 'hero' ? [Infinity] : undefined), boned });
+    crowd.ranks.forEach((rank, i) => rank.geometries.forEach((g, k) => {
+      undo.own(g);
+      const part = lods[i]?.[k].n;
+      if (part) undo.mesh(mesh(scene, g, part === 'solid' ? M[kind] : boned ? M.glassLive : M.glassProp, false, part === 'solid' ? 0 : 6));
+      else { undo.mesh(mesh(live, g, boned ? sunSkin : sunInst, false)); undo.mesh(mesh(around, g, boned ? lanSkin : lanInst, false)); }
+    }));
+    crowds.push({ crowd, undo });
     return crowd;
+  }
+  function removeCrowd(c: Crowd): void {
+    const it = crowds.find((x) => x.crowd === c);
+    if (!it) return;
+    while (c.actors.length) c.remove(c.actors[0]);
+    it.undo.remove();
+    drop(crowds, it);
   }
 
   /** Светящиеся сетки в мировых координатах; цвет уже умножен на яркость. */
-  function addFx(f: FxMesh): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
+  function addFx(f: FxMesh): THREE.BufferGeometry & Placed {
+    const undo = undoer(), g = undo.own(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(f.positions, 3)).setAttribute('rgba', new THREE.BufferAttribute(f.colors, 4)).setIndex(new THREE.BufferAttribute(f.index, 1));
-    disposables.push(g);
-    mesh(scene, g, M.fx, false, 7);
-    return g;
+    undo.mesh(mesh(scene, g, M.fx, false, 7));
+    return Object.assign(g, { remove: undo.remove });
+  }
+
+  const layers = new Set<THREE.Object3D>();
+  /** Свой слой в кадре мира. order: место среди своих, см. docs/RENDER.md. Возвращает снятие; ресурсы слоя освобождает хозяин. */
+  function addLayer(o: THREE.Object3D, order: number, options: LayerOptions = {}): () => void {
+    o.traverse((x) => {
+      const m = x as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.renderOrder = order + m.renderOrder / 1000; // порядок внутри группы сохраняется
+      m.frustumCulled = false;
+      m.geometry.boundingSphere ??= new THREE.Sphere(new THREE.Vector3(), Infinity);
+    });
+    o.updateMatrixWorld(true);
+    layers.add(o);
+    (options.depth ? late : scene).add(o);
+    warmed = false;
+    return () => { layers.delete(o); o.removeFromParent(); };
+  }
+  /** При потере контекста всё своё у слоёв заливается заново. */
+  function freeLayers(): void {
+    for (const l of layers) l.traverse((x) => {
+      const m = x as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      for (const s of [m.material].flat() as THREE.ShaderMaterial[]) {
+        for (const u of Object.values(s.uniforms ?? {})) { const t = u.value as THREE.Texture | null; if (t?.isTexture && !t.isRenderTargetTexture) t.dispose(); }
+        s.dispose();
+      }
+    });
   }
 
   // ---------- свет ----------
-  let warm = 0, envWarm = -1;
+  let warm = 0, envWarm = -1, thick = 1;
   const look = { focus: [18, 6.5, 0.336, 3.7] as [number, number, number, number], grade: new THREE.Vector3(1, 1, 1), exposure: 1, bloom: 0.38 };
   let allLamps: Lamp[] = [];
   const mixV = (out: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 => out.lerpVectors(a, b, warm);
+  const mixAll = (out: THREE.Vector3[], a: THREE.Vector3[], b: THREE.Vector3[]): void => { for (let i = 0; i < out.length; i++) mixV(out[i], a[i], b[i]); };
   const L = [start.cold, start.warm].map(skyLight);
   function setWarm(w: number): void {
     warm = Math.min(1, Math.max(0, w));
     const [a, b] = L, mix = (k: 'fog' | 'exposure' | 'env' | 'shade'): number => a[k] + (b[k] - a[k]) * warm;
     U.uWarm.value = warm;
-    U.uFog.value = mix('fog');
+    U.uFog.value = mix('fog') * thick;
     U.uEnv.value = mix('env');
     U.uShade.value = mix('shade');
     look.exposure = mix('exposure');
-    for (const [to, k] of [[U.uSunCol, 'sun'], [U.uFogCol, 'haze'], [U.uFill, 'fill']] as const) mixV(to.value, a[k], b[k]);
+    mixV(U.uSunCol.value, a.sun, b.sun);
+    mixV(U.uFogCol.value, a.haze, b.haze);
+    mixV(U.uFill.value, a.fill, b.fill);
     mixV(U.uSunDir.value, a.dir, b.dir).normalize();
     mixV(look.grade, a.grade, b.grade);
-    for (const k of ['ambient', 'glow', 'soil'] as const) (k === 'ambient' ? U.uAmb : k === 'glow' ? U.uGlow : U.uSoil).value.forEach((v, i) => mixV(v, a[k][i], b[k][i]));
-    for (const k of ['hero', 'mob'] as const) rim[k].uRim.value.lerpVectors(a.rim[k], b.rim[k], warm);
+    mixAll(U.uAmb.value, a.ambient, b.ambient);
+    mixAll(U.uGlow.value, a.glow, b.glow);
+    mixAll(U.uSoil.value, a.soil, b.soil);
+    mixAll(U.uTone.value, a.tone, b.tone);
+    rim.hero.uRim.value.lerpVectors(a.rim.hero, b.rim.hero, warm);
+    rim.mob.uRim.value.lerpVectors(a.rim.mob, b.rim.mob, warm);
+  }
+  /** Туман гуще или реже, чем в Mood: 1 как есть. Держится и при смене теплоты. */
+  function setFog(k: number): void { thick = k; U.uFog.value = (L[0].fog + (L[1].fog - L[0].fog) * warm) * k; }
+  /** Куда дует и как сильно качает траву и ели: 0 штиль, 1 обычный ветерок, 4 буря. Длина (x, z) не важна. */
+  function setWind(x: number, z: number, strength: number): void {
+    const l = Math.hypot(x, z) || 1;
+    U.uSwing.value.set(x / l, z / l, Math.min(4, Math.max(0, strength)));
   }
   function setLantern(at: THREE.Vector3, color: THREE.ColorRepresentation, power: number, range: number): void {
     U.uLan.value.set(at.x, at.y, at.z, range);
-    const c = new THREE.Color(color);
-    U.uLanCol.value.set(c.r, c.g, c.b).multiplyScalar(power / Math.PI);
+    lampColor.set(color);
+    U.uLanCol.value.set(lampColor.r, lampColor.g, lampColor.b).multiplyScalar(power / Math.PI);
   }
-  const lampColor = new THREE.Color();
+  const lampColor = new THREE.Color(), near: Lamp[] = [], nearness: number[] = [];
+  /** Ближние к фокусу лампы. Списки общие на все кадры. */
   function pickLamps(focus: THREE.Vector3): void {
-    const near = allLamps.map((l) => ({ l, d: Math.hypot(l.at[0] - focus.x, l.at[1] - focus.y, l.at[2] - focus.z) - l.range })).sort((a, b) => a.d - b.d).slice(0, quality.lamps);
-    U.uLamps.value = near.length;
-    near.forEach(({ l }, i) => {
-      U.uLampPos.value[i].set(...l.at, l.range);
+    let n = 0;
+    for (const l of allLamps) {
+      const d = Math.hypot(l.at[0] - focus.x, l.at[1] - focus.y, l.at[2] - focus.z) - l.range;
+      let i = n;
+      while (i > 0 && nearness[i - 1] > d) i--;
+      if (i >= quality.lamps) continue;
+      n = Math.min(n + 1, quality.lamps);
+      for (let k = n - 1; k > i; k--) { near[k] = near[k - 1]; nearness[k] = nearness[k - 1]; }
+      near[i] = l;
+      nearness[i] = d;
+    }
+    U.uLamps.value = n;
+    for (let i = 0; i < n; i++) {
+      const l = near[i];
+      U.uLampPos.value[i].set(l.at[0], l.at[1], l.at[2], l.range);
       lampColor.set(l.color).multiplyScalar(l.power / Math.PI);
       U.uLampCol.value[i].set(lampColor.r, lampColor.g, lampColor.b, l.under ? l.under : -1);
-    });
+    }
   }
 
   // ---------- кадр ----------
@@ -266,24 +378,50 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     wide.copy(frustum);
     for (const p of wide.planes) p.constant += SLACK;
     for (const f of fields) {
-      const s = f.field.source, until = s.lods.map((l) => l.until * (l.until < 90 ? quality.lod : 1));
-      if (s.grass) { const cut = until.length - 1; for (let i = 0; i < cut; i++) until[i] = Math.min(until[i], quality.grass); }
-      f.field.fill(f.batches, until, (b) => wide.intersectsBox(b), camera.position);
+      const s = f.field.source, last = s.lods.length - 1;
+      for (let i = 0; i <= last; i++) {
+        const u = s.lods[i].until;
+        f.limits[i] = u < 90 ? u * quality.lod : u;
+        if (s.grass && i < last) f.limits[i] = Math.min(f.limits[i], quality.grass);
+      }
+      f.field.fill(f.batches, f.limits, inWide, camera.position);
     }
   }
+  const inWide = (b: THREE.Box3): boolean => wide.intersectsBox(b), inReach = (b: THREE.Box3): boolean => b.intersectsSphere(reach), inSun = (b: THREE.Box3): boolean => sunView.intersectsBox(b);
+  const seen = (p: THREE.Vector3, r: number): boolean => { ball.center.copy(p); ball.radius = r; return frustum.intersectsSphere(ball); };
+  const sunView = new THREE.Frustum(), EVERY = [Infinity], NEAR = [8], sheet: Batch[] = [];
+  let sunFocus = new THREE.Vector3();
+  const fillSun = (c: THREE.OrthographicCamera): void => {
+    sunView.setFromProjectionMatrix(pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+    for (const s of fields) if (s.shadow) { sheet[0] = s.shadow; s.field.fill(sheet, EVERY, inSun, sunFocus); }
+  };
 
-  function applyFades(): void {
+  const picked = Array.from({ length: SRC.MAX_FADES }, () => ({ d: 0, opacity: 1, spot: null as Spot | null }));
+  function applyFades(focus: THREE.Vector3): void {
     for (const h of thinned) h.fade(false);
     thinned.clear();
     let n = 0;
     for (const f of fades) {
       if (f.opacity >= 1) continue;
-      for (const s of spots.get(f.id) ?? []) {
-        if (n >= SRC.MAX_FADES) break;
-        U.uFade.value[n++].set(s.x, s.z, f.opacity, 0);
-        s.host.add?.(s.row);
-        thinned.add(s.host);
+      const list = spots.get(f.id);
+      if (list) for (const s of list) {
+        // мест не хватило: остаются ближние к герою, они его и закрывают
+        const d = (s.x - focus.x) ** 2 + (s.z - focus.z) ** 2;
+        let i = n;
+        while (i > 0 && picked[i - 1].d > d) i--;
+        if (i >= SRC.MAX_FADES) continue;
+        n = Math.min(n + 1, SRC.MAX_FADES);
+        const free = picked[n - 1];
+        for (let k = n - 1; k > i; k--) picked[k] = picked[k - 1];
+        picked[i] = free;
+        free.d = d; free.opacity = f.opacity; free.spot = s;
       }
+    }
+    for (let i = 0; i < n; i++) {
+      const { spot, opacity } = picked[i];
+      U.uFade.value[i].set(spot!.x, spot!.z, opacity, 0);
+      spot!.host.add?.(spot!.row);
+      thinned.add(spot!.host);
     }
     U.uFades.value = n;
     for (const h of thinned) h.fade(true);
@@ -300,24 +438,23 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     if (Math.abs(envWarm - warm) > 0.04 || (envWarm !== warm && (warm === 0 || warm === 1))) env.update((envWarm = warm));
     pickLamps(focus);
     refill(camera);
-    for (const c of chunks) for (const m of c.meshes) m.visible = c.box.distanceToPoint(camera.position) < c.far * quality.lod;
-    applyFades();
+    for (const c of chunks) c.mesh.visible = c.box.distanceToPoint(camera.position) < c.far * quality.lod;
+    applyFades(focus);
     for (const s of soil) { const d = s.box.distanceToPoint(camera.position); s.mesh.visible = d >= s.from * quality.lod && d < s.until * quality.lod; }
-    for (const c of crowds) c.crowd.update((p, r) => { ball.center.copy(p); ball.radius = r; return frustum.intersectsSphere(ball); });
-    bones.texture.needsUpdate = true;
+    for (const c of crowds) c.crowd.update(seen, camera.position, quality.lod);
+    bones.upload(renderer);
+    if (!warmed) { prepare(camera); info.reset(); }
 
-    sun.update(renderer, focus, U.uSunDir.value, still, live, (c) => {
-      const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
-      for (const s of fields) s.shadow && s.field.fill([s.shadow], [Infinity], (b) => f.intersectsBox(b), focus);
-    });
+    sunFocus = focus;
+    sun.update(renderer, focus, U.uSunDir.value, still, live, fillSun);
     U.uTexel.value.y = quality.lanternSize ? 1 / (quality.lanternSize * 3) : 0;
-    if (quality.lanternSize && U.uLanCol.value.x > 0) {
+    if (quality.lanternSize && U.uLanCol.value.x + U.uLanCol.value.y + U.uLanCol.value.z > 0) {
       const l = U.uLan.value;
       reach.set(ball.center.set(l.x, l.y, l.z), Math.min(l.w, 7));
       for (const c of chunks) if (c.lan) c.lan.visible = c.box.intersectsSphere(reach);
       if (lastLan.distanceTo(reach.center) > 0.7) {
         lastLan.copy(reach.center);
-        for (const s of fields) s.near?.geometry && s.field.fill([s.near], [8], (b) => b.intersectsSphere(reach), reach.center);
+        for (const s of fields) if (s.near) { sheet[0] = s.near; s.field.fill(sheet, NEAR, inReach, reach.center); }
       }
       lantern.update(renderer, around);
     } else lantern.clear(renderer);
@@ -326,21 +463,64 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
 
     renderer.setClearColor(haze.setRGB(U.uFogCol.value.x, U.uFogCol.value.y, U.uFogCol.value.z), 1);
     renderer.setRenderTarget(post.target);
-    if (!warmed) { warmed = true; renderer.compile(rehearsal, camera); } // иначе первая же ель перед героем дёрнет кадр
     renderer.render(scene, camera);
+    if (late.children.length) {
+      U.uNear.value.set(camera.near, camera.far);
+      renderer.autoClear = false;
+      renderer.setRenderTarget(post.late);
+      renderer.render(late, camera);
+      renderer.autoClear = true;
+    }
     count.triangles = info.render.triangles - count.shadowTriangles;
     post.finish(camera, look, out);
     count.calls = info.render.calls;
     count.cpu = performance.now() - t0;
   }
-  const haze = new THREE.Color(), rehearsal = new THREE.Scene(), blank = new THREE.BufferGeometry();
-  for (const s of Object.values(see)) for (const m of [s.cut, s.ghost]) rehearsal.add(new THREE.Mesh(blank, m));
+  const haze = new THREE.Color();
   let warmed = false;
+
+  /** Рисует по точке каждым материалом: видеокарта собирает их при первом показе, и без этого первый враг или ель перед героем дёргают кадр. */
+  function prepare(camera: THREE.PerspectiveCamera): void {
+    warmed = true;
+    const four = <T extends ArrayLike<number>>(Type: new (n: number) => T): T => new Type(12);
+    const dot: Group = { position: four(Int16Array), normal: four(Int8Array), color: four(Uint8Array), bake: four(Uint8Array), paint: four(Int16Array), skin: four(Uint8Array), index: new Uint16Array(3) };
+    const plain = geometryOf({ ...dot, skin: undefined }), copies = new Batch(plain, 1), folk = new Crowd([[geometryOf(dot)]], bones, 1, 1, { boned: false });
+    copies.count = 1;
+    copies.flush();
+    folk.add();
+    folk.update(() => true, camera.position);
+    const boned = folk.ranks[0].geometries[0], color = new THREE.Scene(), sunny = new THREE.Scene(), lit = new THREE.Scene();
+    const put = (to: THREE.Scene, m: THREE.RawShaderMaterial): void => { const d = m.defines; mesh(to, d?.SKIN ? boned : d?.INST ? copies.geometry : plain, m, false); };
+    for (const m of [...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x)), ...waters]) if (m !== M.fx) put(color, m);
+    for (const m of [sunStill, sunInst, sunSkin]) put(sunny, m);
+    for (const m of [lanStill, lanInst, lanSkin]) put(lit, m);
+    sun.rehearse(renderer, sunny);
+    lantern.update(renderer, lit);
+    renderer.setRenderTarget(post.target);
+    renderer.render(color, camera);
+    // чужие слои до первого показа обычно спрятаны
+    const hidden: { o: THREE.Object3D; visible: boolean; g?: THREE.InstancedBufferGeometry; count: number }[] = [];
+    for (const l of layers) l.traverse((o) => {
+      const g = (o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry | undefined;
+      hidden.push({ o, visible: o.visible, g, count: g?.instanceCount ?? 0 });
+      o.visible = true;
+      if (g?.isInstancedBufferGeometry && !g.instanceCount) g.instanceCount = 1;
+    });
+    const world = scene.children.filter((o) => !layers.has(o) && o.visible);
+    for (const o of world) o.visible = false;
+    renderer.render(scene, camera);
+    for (const o of world) o.visible = true;
+    if (late.children.length) { renderer.setRenderTarget(post.late); renderer.render(late, camera); }
+    for (const h of hidden) { h.o.visible = h.visible; if (h.g?.isInstancedBufferGeometry) h.g.instanceCount = h.count; }
+    for (const g of [plain, copies.geometry, ...folk.geometries]) g.dispose();
+    lastLan.setX(Infinity);
+  }
 
   // ---------- размер, качество, потеря контекста ----------
   function resize(w: number, h: number): void {
     width = w;
     height = h;
+    dirtyScatter = true; // по бокам открылось новое
     renderer.setPixelRatio(1);
     renderer.setSize(w, h, false);
     post.resize(w, h, quality);
@@ -350,7 +530,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     U.uDetail.value = quality.detail;
     sun.resize(quality.sunSize);
     lantern.resize(quality.lanternSize);
-    for (const m of [...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x))]) if (m.defines && 'SOFT' in m.defines && m.defines.SOFT !== soft()) { m.defines.SOFT = soft(); m.needsUpdate = true; }
+    for (const m of [...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x)), ...waters]) if (m.defines && 'SOFT' in m.defines && m.defines.SOFT !== soft()) { m.defines.SOFT = soft(); m.needsUpdate = true; }
     dirtyScatter = true;
     post.resize(width, height, quality);
     warmed = false;
@@ -358,7 +538,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   function build(): void {
     paint = makePaint(renderer, Math.min(4, renderer.capabilities.getMaxAnisotropy()));
     env = makeEnvironment(renderer);
-    post = makePost(renderer);
+    post = makePost(renderer, U);
     U.tPaint.value = paint.paint;
     U.tBump.value = paint.bump;
     U.tNoise.value = paint.noise;
@@ -371,7 +551,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   let lost = false;
   const free = (): void => { for (const x of [paint, env, post, sun, lantern, bones.texture, ...disposables, ...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x)), spark, sunStill, lanStill, sunInst, lanInst, sunSkin, lanSkin]) x.dispose(); };
   // Освобождаем сразу при потере: после возврата старые объекты принадлежат мёртвому контексту, и их удаление ругается.
-  const onLost = (e: Event): void => { e.preventDefault(); lost = true; free(); };
+  const onLost = (e: Event): void => { e.preventDefault(); lost = true; free(); freeLayers(); };
   const onRestored = (): void => {
     build();
     lost = false;
@@ -383,7 +563,9 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   setWarm(0);
   build();
   return {
-    renderer, canvas, look, addStatic, addScatter, addGround, addCrowd, addFx, addSparks, setWarm, setLantern, resize, setQuality,
+    /** Общие величины: свет, время, туман, глубина. Кладите в uniforms своего слоя как есть: { ...view.shared, свои }. */
+    shared: U as Record<string, THREE.IUniform>,
+    renderer, canvas, look, addLayer, addStatic, addScatter, addGround, addCrowd, removeCrowd, addFx, addSparks, setWarm, setFog, setWind, setLantern, resize, setQuality,
     setLamps(l: Lamp[]): void { allLamps = l; },
     /** Прозрачные сейчас преграды: fader.list камеры. Список читается каждый кадр, копию не держим. */
     setFade(list: readonly Fade[]): void { fades = list; },
@@ -414,7 +596,9 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     get quality(): Quality { return quality; },
     get lost(): boolean { return lost; },
     get sunRebuilds(): number { return sun.rebuilds; },
-    touchShadows(): void { sun.touch(); },
+    touchShadows(): void { sun.touch(); lastLan.setX(Infinity); },
+    /** Собрать все материалы заранее, под экраном загрузки. Не позвали: сделает первый кадр. */
+    prepare,
     stats(): Stats { const c = post.cost(); return { ...count, fullscreen: c.fullscreen, passes: c.passes, postTaps: c.taps }; },
     dispose(): void {
       canvas.removeEventListener('webglcontextlost', onLost);

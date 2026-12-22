@@ -47,6 +47,18 @@ export function cpuTime(): number {
 /** Отметки процессорного времени, которые ставит страница эталона. */
 export const marks: number[] = [];
 
+// порча=glsl.ts|что|чем: проверка обязана заметить испорченный рендер
+const spoil = process.argv.find((a) => a.startsWith('порча='))?.slice(6).split('|');
+const spoiler: Plugin = {
+  name: 'perf-spoil',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!spoil || !id.includes('/src/view/render/' + spoil[0])) return;
+    if (!code.includes(spoil[1])) throw new Error('портить нечего: ' + spoil[1]);
+    return code.replace(spoil[1], () => spoil[2]);
+  },
+};
+
 const service: Plugin & { done?: () => void } = {
   name: 'perf-service',
   configureServer(server) {
@@ -75,7 +87,7 @@ export const onNext = (f: () => void): void => { service.done = f; };
 
 export async function serve(): Promise<{ url: string; server: ViteDevServer }> {
   mkdirSync(cache, { recursive: true });
-  const server = await createServer({ root, configFile: false, cacheDir: '.cache/T02/vite', logLevel: 'warn', plugins: [refHooks, service], server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
+  const server = await createServer({ root, configFile: false, cacheDir: '.cache/T02/vite', logLevel: 'warn', plugins: [refHooks, spoiler, service], server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
   await server.listen();
   const a = server.httpServer!.address();
   return { url: `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}`, server };
@@ -87,6 +99,7 @@ export async function launch(width: number, height: number): Promise<{ browser: 
   const bin = ['chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-linux/headless_shell'].map((p) => join(dir, v, p)).find(existsSync);
   const browser = await chromium.launch({ executablePath: bin, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--hide-scrollbars'] });
   const page = await browser.newPage({ viewport: { width, height } });
+  page.setDefaultNavigationTimeout(200000); // занятая машина грузит страницу долго
   const problems: string[] = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(`${m.type()}: ${m.text()}`); });
   page.on('pageerror', (e) => problems.push('исключение: ' + (e.stack ?? e.message)));

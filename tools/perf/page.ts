@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { buildProbe, type Probe, type ProbeData } from './probe.ts';
 import { benchmark, NAMES, OFF, report, type BenchRow } from './bench.ts';
+import { DEPTH_GLSL, LAYER_GLSL } from '../../src/view/render/glsl.ts';
 import { QUALITY, SIMPLIFY, type Level, type Quality } from '../../src/view/render/quality.ts';
 
 const Q = new URLSearchParams(location.search);
@@ -29,7 +30,7 @@ async function open(shot: number): Promise<void> {
   probe = buildProbe(canvas, await load(shot), quality);
   probe.setCrowd(crowd);
   fit();
-  Object.assign(g, { __probe: { get probe() { return probe; }, open, QUALITY, SIMPLIFY, OFF, THREE, benchmark: (series: number, names: string) => benchmark(probe, size(), undefined, series, 0, names) } });
+  Object.assign(g, { __probe: { get probe() { return probe; }, open, QUALITY, SIMPLIFY, OFF, THREE, LAYER_GLSL, DEPTH_GLSL, benchmark: (series: number, names: string) => benchmark(probe, size(), undefined, series, 0, names) } });
 }
 await open(+(Q.get('shot') ?? 0));
 addEventListener('resize', fit);

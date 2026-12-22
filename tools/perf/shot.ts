@@ -13,8 +13,8 @@ const { url, server } = await serve(), { browser, page, problems } = await launc
 type Probed = { __probe?: { probe: { frame(t: number, dt?: number): void; view: { sync(): void; stats(): object } } } };
 try {
   await page.goto(`${url}/dev/render.html?${p}`);
-  await page.waitForFunction(() => (window as unknown as Probed).__probe, null, { timeout: 60000 });
-  if (code) await page.evaluate(code);
+  await page.waitForFunction(() => (window as unknown as Probed).__probe, null, { timeout: 200000 });
+  if (code) { const said = await page.evaluate(code); if (said) console.log(said); }
   const r = await page.evaluate((n) => {
     const { probe } = (window as unknown as Probed).__probe!, s = (): number => performance.now();
     probe.frame(1);

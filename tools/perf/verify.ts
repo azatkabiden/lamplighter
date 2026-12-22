@@ -1,13 +1,15 @@
 // Проверка рендера на пробе: пределы кадра, каждый выключатель, теплота, смена сцены, «Авто», потеря контекста.
-// node tools/perf/verify.ts [part=ночь|день|свет|жизнь] [proba=путь к собранному файлу]. Без part все части идут подряд, до двух минут.
+// порча=файл|что|чем портит код рендера на лету, файл не меняя: так видно, что проверка ловит поломку.
+// node tools/perf/verify.ts [part=ночь|день|свет|преграды|живые|слои|предметы|кадр|жизнь] [proba=путь к собранному файлу]. Без part все части идут подряд, до трёх минут.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type * as Three from 'three';
 import type { buildProbe } from './probe.ts';
 import type { QUALITY, Quality, SIMPLIFY } from '../../src/view/render/quality.ts';
 import { launch, root, serve } from './browser.ts';
 
-type Page = { probe: ReturnType<typeof buildProbe>; open: (shot: number) => Promise<void>; QUALITY: typeof QUALITY; SIMPLIFY: typeof SIMPLIFY; OFF: Record<string, Partial<Quality>> };
+type Page = { probe: ReturnType<typeof buildProbe>; open: (shot: number) => Promise<void>; QUALITY: typeof QUALITY; SIMPLIFY: typeof SIMPLIFY; OFF: Record<string, Partial<Quality>>; THREE: typeof Three; LAYER_GLSL: string; DEPTH_GLSL: string };
 type Result = { bad: string[]; shots: Record<string, string> };
 const packed = process.argv.find((a) => a.startsWith('proba='))?.slice(6);
 const only = process.argv.find((a) => a.startsWith('part='))?.slice(5) ?? '';
@@ -16,7 +18,7 @@ const { url, server } = await serve(), { browser, page, problems } = await launc
 page.on('console', (m) => { if (m.type() === 'log') console.log(m.text()); });
 try {
   await page.goto(packed ? `${pathToFileURL(resolve(packed))}?${query}` : `${url}/dev/render.html?${query}`);
-  await page.waitForFunction(() => (window as unknown as { __probe?: Page }).__probe, null, { timeout: 60000 });
+  await page.waitForFunction(() => (window as unknown as { __probe?: Page }).__probe, null, { timeout: 200000 });
   const r = await page.evaluate(async (only): Promise<Result> => {
     const P = (window as unknown as { __probe: Page }).__probe, bad: string[] = [], shots: Record<string, string> = {};
     const canvas = document.querySelector('canvas')!, flat = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })!;
@@ -38,7 +40,7 @@ try {
       grab();
       const s = P.probe.view.stats();
       must(s.calls <= 250, `кадр ${shot}, толпа 40: вызовов ${s.calls} из 250`);
-      must(s.triangles <= 1.2e6, `кадр ${shot}, толпа 40: треугольников ${Math.round(s.triangles / 1000)} тыс. из 1200, в тенях ещё ${Math.round(s.shadowTriangles / 1000)}`);
+      must(s.triangles <= 1e6, `кадр ${shot}, толпа 40: треугольников ${Math.round(s.triangles / 1000)} тыс. из 1000, в тенях ещё ${Math.round(s.shadowTriangles / 1000)}`);
       P.probe.setCrowd(0);
       const full = grab(), high = P.QUALITY.high;
       const all: [string, Quality][] = [['Среднее', P.QUALITY.medium], ['Низкое', P.QUALITY.low], ...P.SIMPLIFY.map((x): [string, Quality] => [x.name, { ...high, ...x.set(high) }]), ...Object.entries(P.OFF).map(([k, v]): [string, Quality] => [k, { ...high, ...v }])];
@@ -51,12 +53,14 @@ try {
       must(differ(full, grab()) < 0.05, `кадр ${shot}: возврат к Высокому даёт тот же кадр`);
     }
 
-    if (wants('свет') || wants('жизнь')) await P.open(1);
+    if (wants('свет') || wants('преграды') || wants('жизнь')) await P.open(1);
     if (wants('свет')) {
     const light: number[] = [];
     for (let i = 0; i <= 4; i++) { P.probe.warm(i / 4); for (let k = 0; k < 4; k++) P.probe.frame(1); light.push(mean(grab(`warm-${i / 4}`))); }
     must(light.every((x, i) => !i || x > light[i - 1]), 'от холода к теплу кадр светлеет ровно: ' + light.map((x) => x.toFixed(0)).join(' '));
-
+    }
+    if (wants('преграды')) {
+    for (let i = 0; i < 6; i++) P.probe.frame(1); // пусть тень солнца достроится, иначе её вызовы попадут в счёт
     const v = P.probe.view, solid = grab(), calls = v.stats().calls;
     v.setFade([{ id: 0, opacity: 0.25 }, { id: 1, opacity: 0.25 }, { id: 1003, opacity: 0.25 }, { id: 2009, opacity: 0.6 }]);
     const thin = differ(solid, grab('fade')), more = v.stats().calls - calls;
@@ -64,7 +68,162 @@ try {
     v.setFade([]);
     must(differ(solid, grab()) < 0.05, 'преграды вернулись без следа');
     }
+    const extra = wants('слои') || wants('предметы') || wants('кадр');
+    if (wants('живые') || extra) await P.open(1);
+    const T = P.THREE;
+    /** Средняя яркость квадратика вокруг точки мира. */
+    const spot = (px: Uint8ClampedArray, at: Three.Vector3, r = 3): number => {
+      const p = at.clone().project(P.probe.camera), cx = Math.round((p.x + 1) / 2 * canvas.width), cy = Math.round((1 - p.y) / 2 * canvas.height);
+      let s = 0, n = 0;
+      for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) { const i = (y * canvas.width + x) * 4; s += px[i] + px[i + 1] + px[i + 2]; n += 3; }
+      return s / n;
+    };
+    if (wants('живые')) {
+      const { view: v, focus } = P.probe, high = P.QUALITY.high;
+      v.setQuality({ ...high, bloom: false, ao: 0, dof: false }); // ореол и затенение щелей мешают мерить одну точку
+      // лампа: светит рядом с собой и только там
+      const lamp = new T.Vector3(focus.x + 3, 1, focus.z), away = new T.Vector3(focus.x - 6, 0, focus.z + 1);
+      v.setLamps([]);
+      const dark = grab();
+      v.setLamps([{ at: [lamp.x, 1.2, lamp.z], color: '#ffb060', power: 20, range: 4 }]);
+      const lit = grab('lamp'), under = lamp.clone().setY(0);
+      must(spot(lit, under) - spot(dark, under) > 25 && Math.abs(spot(lit, away) - spot(dark, away)) < 3, `лампа: под ней ${spot(dark, under).toFixed(0)} → ${spot(lit, under).toFixed(0)}, в стороне ${spot(dark, away).toFixed(0)} → ${spot(lit, away).toFixed(0)}`);
+      P.probe.warm(1);
+
+      // живой висит над поляной: сам он в одном месте кадра, тень в другом
+      v.setLantern(new T.Vector3(0, -99, 0), '#000000', 0, 16);
+      const sun = v.shared.uSunDir.value as Three.Vector3, foot = new T.Vector3(focus.x + 1.6, 0, focus.z + 0.3);
+      focus.x += 1.5; // карта живых идёт за героем, готовая карта ещё стоит на старом месте
+      const empty = grab(), c = P.probe.crowd('mob_a:mob', 'mob'), a = c.add();
+      P.probe.model('mob_a:mob').bones!.forEach((_, i) => c.bones.set(a.row, i, new T.Matrix4().elements));
+      a.position.copy(foot).addScaledVector(sun, 3 / sun.y);
+      const shade = foot.clone().addScaledVector(sun, -0.4 / sun.y).setY(0); // середина тела выше ступней на 0,4
+      const hung = grab('shade');
+      /** Сколько точек потемнело в круге радиусом с тело вокруг места на земле. */
+      const darker = (at: Three.Vector3): number => {
+        const p = at.clone().project(P.probe.camera), cx = (p.x + 1) / 2 * canvas.width, cy = (1 - p.y) / 2 * canvas.height;
+        let n = 0;
+        for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) { const i = (y * canvas.width + x) * 4; if (Math.hypot(x - cx, y - cy) < 9 && empty[i] + empty[i + 1] + empty[i + 2] - hung[i] - hung[i + 1] - hung[i + 2] > 9) n++; }
+        return n;
+      };
+      const there = darker(shade), beside = [[1.7, 0], [-1.7, 0.4], [0, 1.7]].map(([x, z]) => darker(shade.clone().add(new T.Vector3(x, 0, z))));
+      must(there > 15 && beside.every((n) => n < there / 5), `тень живого есть и на своём месте: потемнело точек ${there}, рядом ${beside.join(', ')}`);
+      // поворот: морда вперёд и спина вперёд это разные картинки, полный оборот возвращает ту же
+      a.position.copy(foot);
+      const front = grab();
+      a.turn.setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
+      const back = grab('turned');
+      a.turn.setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI * 2);
+      must(differ(front, back) > 0.05 && differ(front, grab()) < 0.02, `поворот живого виден: ${differ(front, back).toFixed(2)}`);
+      a.flash = 1.02; a.tint.setRGB(2.01, 2.01, 2.01);
+      const white = grab(), chest = foot.clone().setY(0.6);
+      a.flash = 0; a.tint.setRGB(1, 1, 1);
+      must(spot(white, chest) > spot(front, chest), 'вспышка с перебором светит, а не гаснет');
+      c.remove(a);
+      // огонь у самой земли светит тепло, а не выжигает
+      v.setLantern(foot.clone().setY(0.35), '#ffa65c', 30, 16);
+      const burnt = grab('lantern'), hot = [0, 1, 2].map((k) => { const p = foot.clone().project(P.probe.camera), i = (Math.round((1 - p.y) / 2 * canvas.height) * canvas.width + Math.round((p.x + 1) / 2 * canvas.width)) * 4; return burnt[i + k]; });
+      must(spot(burnt, foot) > spot(empty, foot) + 20 && hot[2] < 125, `фонарь в 35 см от земли: ${hot.join(' ')}, не белое`);
+      v.setLantern(new T.Vector3(0, -99, 0), '#000000', 0, 16);
+      must(differ(empty, grab()) < 0.02, 'убранный живой не оставил ни себя, ни тени');
+      focus.x -= 1.5;
+      v.setQuality(high);
+    }
+    if (extra) {
+      const { view: v, focus, camera } = P.probe, seen = grab();
+      if (wants('слои')) {
+        const quad = (fragment: string, o: Three.ShaderMaterialParameters = {}): Three.Mesh => {
+          const g = new T.PlaneGeometry(3, 3).rotateX(-Math.PI / 2);
+          return new T.Mesh(g, new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: { ...v.shared }, transparent: true, depthWrite: false, vertexShader: 'in vec3 position;uniform mat4 projectionMatrix,viewMatrix,modelMatrix;out vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}', fragmentShader: P.LAYER_GLSL + P.DEPTH_GLSL + 'in vec3 p;out vec4 o;void main(){' + fragment + '}', ...o }));
+        };
+        // алая зона с обычным смешением, свет мира внутри шейдера
+        const zone = quad('o=vec4(vec3(.7,.02,.03)*(ambient(vec3(0,1,0))+uSunCol*sunShade(p,vec3(0,1,0),true)),.6);'), at = new T.Vector3(focus.x + 3.2, 0.12, focus.z);
+        zone.position.copy(at);
+        const off = v.addLayer(zone, 5.1), red = grab('layer');
+        const px = (a: Uint8ClampedArray, k: number): number => { const p = at.clone().project(camera); return a[(Math.round((1 - p.y) / 2 * canvas.height) * canvas.width + Math.round((p.x + 1) / 2 * canvas.width)) * 4 + k]; };
+        must(px(red, 1) < px(seen, 1) * 0.8 && px(red, 0) > px(red, 1) * 1.5, `слой с обычным смешением красит землю: ${[0, 1, 2].map((k) => px(seen, k)).join(' ')} → ${[0, 1, 2].map((k) => px(red, k)).join(' ')}`);
+        off();
+        must(differ(seen, grab()) < 0.02, 'снятый слой не оставил следа');
+        // слой с глубиной: рисуется без проверки глубины и сам прячется за тем, что ближе
+        const mist = quad('float gap=sceneZ()-layerZ(p);if(gap<0.)discard;o=vec4(0.,1.,1.,clamp(gap*.5+.2,0.,1.));', { depthTest: false });
+        mist.scale.setScalar(20);
+        mist.position.set(focus.x, 0.9, focus.z);
+        mist.updateMatrixWorld(true);
+        const offMist = v.addLayer(mist, 1, { depth: true }), foggy = grab('layer-depth'), tower = new T.Vector3(-4.2, 3.2, -6.2), lawn = new T.Vector3(focus.x + 3, 0, focus.z);
+        must(spot(foggy, lawn) > spot(seen, lawn) + 15 && Math.abs(spot(foggy, tower) - spot(seen, tower)) < 8, `слой с глубиной: поляна ${spot(seen, lawn).toFixed(0)} → ${spot(foggy, lawn).toFixed(0)}, башня перед ним ${spot(seen, tower).toFixed(0)} → ${spot(foggy, tower).toFixed(0)}`);
+        offMist();
+        must(differ(seen, grab()) < 0.02, 'снятый слой с глубиной не оставил следа');
+
+      }
+      if (wants('предметы')) {
+        // ветер клонит траву, туман густеет, оба возвращаются
+        v.setWind(1, 0, 3);
+        const windy = differ(seen, grab('wind'));
+        v.setWind(1, 0, 1);
+        v.setFog(2);
+        const haze = differ(seen, grab('fog'));
+        P.probe.warm(1);
+        const kept = differ(seen, grab());
+        v.setFog(1);
+        must(windy > 0.5 && haze > 1 && Math.abs(kept - haze) < 0.01 && differ(seen, grab()) < 0.02, `ветер ${windy.toFixed(2)}, туман ${haze.toFixed(2)}, после возврата тот же кадр`);
+
+        // положили и убрали: ни сеток, ни пикселей
+        const memory = { ...v.renderer.info.memory }, chest = P.probe.model('prop_chest:clean'), m = (x: number): Three.Matrix4 => new T.Matrix4().makeTranslation(focus.x + x, 0, focus.z + 0.5);
+        const item = new Float32Array([focus.x + 2, 0, focus.z + 1, 1, 0, 0, 0, 1, 1, 1, 1]);
+        const at4 = new Float32Array([focus.x + 2, 1, focus.z, 0.3]), glow = new Float32Array([4, 2, 1]), sparks = v.addSparks(at4, glow), spark0 = grab();
+        at4[0] -= 4;
+        sparks.refresh();
+        const spark1 = grab();
+        must(differ(spark0, seen) > 0.01 && differ(spark0, spark1) > 0.01, 'искры видны и двигаются');
+        const things = [sparks, v.addStatic([{ model: chest, at: m(2.4) }]), v.addScatter({ lods: [{ group: chest.lods[0].solid!, until: 999 }], items: item, shadow: true, grass: false, height: 1 }, 'solid')], prop = v.addCrowd(chest, 'prop', 2), box = prop.add();
+        box.position.set(focus.x - 2.4, 0, focus.z + 1);
+        const full = grab('things');
+        box.position.x -= 1;
+        must(differ(seen, full) > 0.3 && differ(full, grab()) > 0.1, `предметы появились, подвижный двигается: ${differ(seen, full).toFixed(2)}`);
+        for (const x of things) x.remove();
+        v.removeCrowd(prop);
+        for (let i = 0; i < 6; i++) P.probe.frame(1);
+        const left = differ(seen, grab('removed')), now = v.renderer.info.memory;
+        must(left < 0.02 && now.geometries === memory.geometries && now.textures === memory.textures, `всё убрано: отличие ${left.toFixed(3)}, сеток ${memory.geometries} → ${now.geometries}, текстур ${memory.textures} → ${now.textures}`);
+
+      }
+      if (wants('кадр')) {
+        // преград больше, чем мест: прозрачны ближние к герою
+        const pines = P.probe.pines.map(([id]) => ({ id, opacity: 0.3 }));
+        v.setFade(pines);
+        P.probe.frame(1);
+        const used = v.shared.uFades.value as number, far = (v.shared.uFade.value as Three.Vector4[]).slice(0, used).map((f) => Math.hypot(f.x - focus.x, f.y - focus.z));
+        const every = P.probe.pines.map(([, x, z]) => Math.hypot(x - focus.x, z - focus.z)).sort((a, b) => a - b);
+        must(used === 16 && far.every((d, i) => Math.abs(d - every[i]) < 0.01), `прозрачных преград ${used} из ${every.length}, дальняя в ${far.at(-1)?.toFixed(1)} м`);
+        v.setFade([]);
+
+        // узкое окно стало широким: трава и ели по бокам на месте сразу
+        const size = [canvas.width, canvas.height] as const;
+        camera.aspect = 0.5; camera.updateProjectionMatrix(); v.resize(size[1] / 2, size[1]);
+        v.setQuality(P.QUALITY.high); // трава набрана по узкому окну
+        P.probe.frame(1);
+        camera.aspect = size[0] / size[1]; camera.updateProjectionMatrix(); v.resize(...size);
+        must(differ(seen, grab()) < 0.02, 'после смены размера кадр полон сразу');
+
+        // ни один вызов в кадре не ждёт видеокарту: бой, ходьба, фонарь, перестройка тени
+        P.probe.setCrowd(40);
+        for (let i = 0; i < 3; i++) P.probe.frame(i);
+        const gl = v.renderer.getContext() as unknown as Record<string, (...a: unknown[]) => unknown>, waits: Record<string, number> = {}, home = camera.position.clone(), was = focus.clone(), rebuilt = v.sunRebuilds;
+        const slow = ['getParameter', 'getError', 'readPixels', 'finish', 'getProgramParameter', 'getShaderParameter', 'getSyncParameter', 'clientWaitSync', 'getBufferSubData', 'checkFramebufferStatus', 'getUniformLocation', 'getTexParameter', 'getFramebufferAttachmentParameter', 'getProgramInfoLog', 'isContextLost'];
+        for (const k of slow) { const real = gl[k]; gl[k] = (...a) => { waits[k] = (waits[k] ?? 0) + 1; return real.apply(gl, a); }; }
+        for (let i = 0; i < 10; i++) {
+          camera.position.x = home.x + i * 0.4; focus.x = was.x + i * 0.4;
+          v.setLantern(focus.clone().setY(1), '#ffa65c', 20, 16);
+          P.probe.warm(1 - i / 10);
+          P.probe.frame(i, 1 / 60);
+      }
+        for (const k of slow) delete gl[k];
+        camera.position.copy(home); focus.copy(was);
+        must(!Object.keys(waits).length && v.sunRebuilds > rebuilt, `10 кадров боя на ходу: ожиданий видеокарты ${JSON.stringify(waits)}, тень солнца перестроена ${v.sunRebuilds - rebuilt} раз`);
+      }
+    }
     if (!wants('жизнь')) return { bad, shots };
+    if (extra) await P.open(1);
 
     const { view, camera, home, focus } = P.probe, full = [canvas.width, canvas.height] as const, rebuilds = view.sunRebuilds, at = focus.clone();
     // первый проход заливает то, чего ещё не было в кадре, второй не должен добавить ничего

@@ -37,7 +37,7 @@ vec4 paint(vec2 q,out float h){
  if(layer==0){ // камень, 2 м
   vec4 cr=texture(A,q+.21),pt=texture(A,q*2.+.6);float ck2=texture(A,q+.21+vec2(.004,.006)).b,p2=texture(A,q*2.+.6+vec2(-.005,.008)).a;
   m*=mix(.72,1.24,ss(.1,.9,mix(a.r,b.r,.5)));m=mix(m,m*vec3(1.16,1.,.82),ss(.5,.75,n.r)*.8);m=mix(m,m*vec3(.82,.93,1.16),ss(.48,.3,n.r)*.7);
-  m*=1.-.72*cr.b;m+=.5*clamp(ck2-cr.b,0.,1.);m*=1.-.4*pt.a;m+=.45*clamp(p2-pt.a,0.,1.);w=.5+(a.r-.5)*.3+(n.r-.5)*.7;h=b.g*.0012-cr.b*.012-pt.a*.006+ss(.2,.8,a.r)*.0018+n.r*.007;
+  m*=1.-.86*cr.b;m+=.65*clamp(ck2-cr.b,0.,1.);m*=1.-.4*pt.a;m+=.45*clamp(p2-pt.a,0.,1.);w=.5+(a.r-.5)*.3+(n.r-.5)*.7;h=b.g*.0012-cr.b*.012-pt.a*.006+ss(.2,.8,a.r)*.0018+n.r*.007;
  }else if(layer==1){ // дерево: 1 м поперёк, 2 м вдоль волокна
   float g=texture(B,vec2(q.x,q.y)).a,an=texture(B,q*vec2(.5,.5)+.3).r,ring=fract(abs(fract(q.x+.33)-.5)*11.+(an-.5)*3.+g*.9),l=ss(0.,.2,ring)*(1.-ss(.82,1.,ring)),t=texture(A,vec2(q.x,q.y)+.2).r,ck=ss(.66,.74,texture(B,q*vec2(2.,1.)+vec2(.4,.2)).a);
   m*=mix(.55,1.38,ss(.3,.72,g));m=mix(m,m*vec3(1.2,1.02,.75),t*.55);m*=mix(.62,1.05,l);m*=1.-.6*ck;w=g;h=g*.008+l*.004-ck*.012;
@@ -110,6 +110,7 @@ export function makePaint(renderer: THREE.WebGLRenderer, anisotropy: number): Pa
     const rt = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, LAYER_COUNT, { ...options, anisotropy, generateMipmaps: true });
     uniforms.bump.value = isBump;
     for (let i = 0; i < LAYER_COUNT; i++) {
+      rt.texture.generateMipmaps = i === LAYER_COUNT - 1; // уменьшенные копии один раз, после последнего слоя
       uniforms.layer.value = i;
       uniforms.metres.value.set(...(METRES[i] ?? [1, 1]));
       draw(mesh, rt, i);

@@ -23,18 +23,19 @@ export type ProbeData = {
 const bytes = (s: string): ArrayBuffer => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 const floats = (s: string): Float32Array => new Float32Array(bytes(s));
 
-export type Probe = { view: View; camera: THREE.PerspectiveCamera; focus: THREE.Vector3; home: THREE.Vector3; hero: Actor | null; setCrowd: (n: number) => void; animate: (t: number) => void; warm: (w: number) => void; frame: (t: number, dt?: number) => void };
+export type Probe = { view: View; camera: THREE.PerspectiveCamera; focus: THREE.Vector3; home: THREE.Vector3; hero: Actor | null; setCrowd: (n: number) => void; animate: (t: number) => void; warm: (w: number) => void; frame: (t: number, dt?: number) => void; /** для проверок: толпа и модель по имени */ crowd: (name: string, kind: 'hero' | 'mob') => Crowd; model: (name: string) => Model; /** номера и места елей */ pines: [number, number, number][] };
 
 export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: Quality | Level): Probe {
   const view = createView(canvas, { quality, ...FOREST }), models = new Map<string, Model>();
   const get = (n: string): Model => { let m = models.get(n); if (!m) models.set(n, (m = unpackModel(bytes(data.models[n])))); return m; };
   view.addStatic(data.statics.map((s, id) => ({ model: get(s.model), at: new THREE.Matrix4().fromArray(s.m), far: s.far, id: /^arch/.test(s.model) ? id : undefined })));
   data.scatters.forEach((s, k) => view.addScatter({ ids: /pine/.test(s.lods[0][0]) ? Array.from({ length: floats(s.items).length / ITEM }, (_, i) => (k + 1) * 1000 + i) : undefined, lods: s.lods.map(([n, until]) => ({ group: get(n).lods[0].leaf!, until })), items: floats(s.items), shadow: s.shadow, grass: s.grass, height: s.height }));
+  const pines = data.scatters.flatMap((s, k) => { const p = floats(s.items); return /pine/.test(s.lods[0][0]) ? Array.from({ length: p.length / ITEM }, (_, i): [number, number, number] => [(k + 1) * 1000 + i, p[i * ITEM], p[i * ITEM + 2]]) : []; });
   for (const g of data.ground) view.addGround(g.lods.map((l) => ({ group: unpackModel(bytes(l.model)).lods[0].solid!, until: l.until })), g);
   for (const f of data.fx) view.addFx({ positions: floats(f.positions), colors: floats(f.colors), index: new Uint32Array(bytes(f.index)) });
   view.addSparks(floats(data.sparks.at), floats(data.sparks.color));
 
-  const crowds = new Map<string, Crowd>(), crowd = (n: string, kind: 'hero' | 'mob'): Crowd => { let c = crowds.get(n); if (!c) crowds.set(n, (c = view.addCrowd(get(n), kind, kind === 'hero' ? 2 : 64))); return c; };
+  const crowds = new Map<string, Crowd>(), crowd = (n: string, kind: 'hero' | 'mob'): Crowd => { let c = crowds.get(n); if (!c) crowds.set(n, (c = view.addCrowd(get(n), kind, kind === 'hero' ? 2 : 64, /brute/.test(n) ? { until: [32] } : {}))); return c; };
   let hero: Actor | null = null;
   for (const a of data.actors) {
     const o = crowd(a.model, a.kind).add(), [x, y, z, s, ...q] = a.item;
@@ -57,7 +58,7 @@ export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: 
     { at: [6.1, 0.8, 0.4], color: '#46d8e0', power: 5, range: 4 }, { at: [5, 0.7, 2.6], color: '#46d8e0', power: 3, range: 3 }, { at: [-0.55, 0.4, 1.55], color: '#ff9a45', power: 6, range: 4 }, { at: [0.9, 2.5, 2.3], color: '#ffb27a', power: 9, range: 7 },
   ];
   const lit: Lamp[] = [
-    { at: [-4.2, 5.6, -7.6], color: '#ffa54e', power: 85, range: 24, under: 0.42 }, { at: [3.72, 1.25, -2.05], color: '#ffb03d', power: 2.2, range: 4 },
+    { at: [-4.2, 5.6, -7.6], color: '#ffa54e', power: 85, range: 24, under: 0.36 }, { at: [-4.2, 5.2, -7.6], color: '#ffa54e', power: 14, range: 2.5 }, { at: [3.72, 1.25, -2.05], color: '#ffb03d', power: 2.2, range: 4 },
     ...data.posts.map((p): Lamp => ({ at: [p[0], p[1], p[2]], color: '#ffa348', power: 11, range: 7 })),
   ];
   const warm = (w: number): void => {
@@ -93,5 +94,5 @@ export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: 
       });
     }
   }
-  return { view, camera, focus, home, hero, setCrowd, animate, warm, frame(t, dt = 0) { animate(t); view.render(camera, focus, dt); } };
+  return { view, camera, focus, home, hero, crowd, model: get, pines, setCrowd, animate, warm, frame(t, dt = 0) { animate(t); view.render(camera, focus, dt); } };
 }

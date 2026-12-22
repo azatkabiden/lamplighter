@@ -182,7 +182,8 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
       if (!a.perks.length) return;
       // Попадание и конец вторичного снаряда нового урона не рождают.
       const was = w.chain;
-      if (AFTER_SHOT.has(hook) && (args[0] as Shot).chain) w.chain = Math.max(was, 2);
+      const shot = AFTER_SHOT.has(hook) ? (args[0] as Shot) : null;
+      if (shot && (shot.chain || shot.blow.secondary)) w.chain = Math.max(was, 2);
       try { for (const p of a.perks) (reg.perks[p.id][hook] as ((...all: unknown[]) => void) | undefined)?.(s, a, p, ...args); } finally { w.chain = was; }
     },
     rnd: (stream) => next(w.rng[stream]),

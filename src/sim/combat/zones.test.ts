@@ -111,3 +111,46 @@ test('едет с хозяином и кончается вместе с ним;
   run(s, 1);
   assert.equal(s.w.zones.filter((it) => it.def === 'seed').length, 1);
 });
+
+test('спад волны считает только задетых: предметы и неуязвимые не в счёт', () => {
+  const s = arena({ extra: [{ props: { bell: { hit: () => {} } } }] }), list = Array.from({ length: 7 }, (_, i) => dummy(s, 4 + i, 0));
+  for (const x of [2, 3]) { s.level.prop('bell', x, 2); dummy(s, x, 0, { safeUntil: 1e9 }); }
+  zone(s, { shape: { kind: 'ring', r: 1, r0: 0.5 }, grow: 8, hits: [], blow: plain({ area: true }), until: s.w.time + 1.5 });
+  run(s, 1.5);
+  assert.deepEqual(list.map((a) => Math.floor(1000 - a.hp + 0.5)), [100, 100, 100, 100, 100, 85, 70]);
+});
+
+test('рост радиуса: у кольца растут оба, у круга только внешний', () => {
+  const s = arena(), circle = zone(s, { shape: { r: 1 }, grow: 2, blow: null }), ring = zone(s, { shape: { kind: 'ring', r: 1, r0: 0.5 }, grow: 2, blow: null }), inner = circle.shape.r0;
+  run(s, 1);
+  assert.ok(near(circle.shape.r, 3, 1e-6) && circle.shape.r0 === inner);
+  assert.ok(near(ring.shape.r, 3, 1e-6) && near(ring.shape.r0, 2.5, 1e-6));
+});
+
+test('лужа под чужим tempo: тики реже во столько же раз', () => {
+  const s = arena(), a = dummy(s, 2);
+  zone(s, { every: 0.5, nextTick: s.w.time + 0.5, tempo: 0.5 });
+  run(s, 0.95);
+  assert.equal(a.hp, 1000);
+  run(s, 3.1);
+  // За 4,05 с своего времени прошло 2,025: тики на 0,5, 1, 1,5 и 2.
+  assert.equal(a.hp, 960);
+});
+
+test('зона героя берёт Силу и прибавки в миг создания, враг остаётся при своей', () => {
+  const s = arena({ extra: [{ perks: { rage: { mods: (_s, _me, _p, m) => { m.damage += 0.5; } } } }] }), a = dummy(s, 2), sword = s.hero.weapon('melee')!, me = s.hero.actor();
+  sword.power = 20;
+  s.addPerk(me, 'rage');
+  run(s, 1 / 60);
+  const o = { every: 0.5, until: s.w.time + 0.4, blow: plain({ base: 10, kind: 'zone', scale: 'melee' }) } as const;
+  zone(s, o);
+  sword.power = 80;
+  s.dropPerk(me, 'rage');
+  run(s, 0.5);
+  assert.ok(near(1000 - a.hp, 10 * 2 * 1.5), `${1000 - a.hp}`);
+  a.hp = 1000;
+  // Объект из запаса прежнего числа не помнит.
+  zone(s, { ...o, until: s.w.time + 0.4 });
+  run(s, 0.5);
+  assert.ok(near(1000 - a.hp, 10 * 16), `${1000 - a.hp}`);
+});

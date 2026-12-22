@@ -190,3 +190,42 @@ test('итог огня и яда точный при любом сроке и �
     assert.ok(near(1000 - a.hp + loss(s, a, 2), 8 * (time + 1.5), 1e-6));
   }
 });
+
+test('заморозка срывает замах в том же шаге, стражу только прописанная', () => {
+  const act = (a: Actor): void => { a.action = { id: 'shoroh.bite', step: 0, phase: 'windup', t: 0, windup: 9, total: 9, speed: 1, held: 0, area: 1, power: 1, swing: 1, face: 0, x: 0, z: 0, zone: 0, data: {} }; };
+  const s = arena(), a = dummy(s), guard = dummy(s, 5, 0, { rank: 'guard' });
+  act(a);
+  put(s, a, { id: 'cold', stacks: 5 });
+  assert.equal(a.action, null);
+  act(guard);
+  put(s, guard, { id: 'cold', stacks: 5 });
+  assert.ok(guard.action);
+  put(s, guard, { id: 'frozen', scripted: true });
+  assert.equal(guard.action, null);
+});
+
+test('слабое долгое замедление отработает после сильного короткого, лишнее не копится, события по одному', () => {
+  const s = arena(), a = dummy(s), move = (): number => { run(s, 1 / 60); return a.mods.move; };
+  put(s, a, { id: 'slow', power: 0.5, time: 1 });
+  put(s, a, { id: 'slow', power: 0.2, time: 3 });
+  put(s, a, { id: 'slow', power: 0.2, time: 2 });
+  put(s, a, { id: 'slow', power: 0.1, time: 2 });
+  assert.equal(a.statuses.length, 2);
+  assert.equal(s.events.filter((e) => e.type === 'status').length, 1);
+  assert.ok(near(move(), -0.5));
+  let off = run(s, 1).filter((e) => e.type === 'status').length;
+  assert.ok(near(move(), -0.2) && off === 0);
+  off = run(s, 2.1).filter((e) => e.type === 'status' && !e.on).length;
+  assert.ok(move() === 0 && off === 1 && !s.combat.has(a, 'slow'));
+  put(s, a, { id: 'slow', power: 0.2, time: 1 });
+  put(s, a, { id: 'slow', power: 0.4, time: 2 });
+  assert.equal(a.statuses.length, 1, 'сильное и долгое заменяет');
+});
+
+test('темп мира: foeTempo на обычных и элитных, bossTempo на стражах и боссах, герой при своём', () => {
+  const s = arena(), list = (['plain', 'elite', 'guard', 'boss'] as const).map((rank, i) => dummy(s, 3 + i, 0, { rank }));
+  s.w.env.foeTempo = 0.4;
+  s.w.env.bossTempo = 0.7;
+  run(s, 1 / 60);
+  assert.deepEqual([...list, s.hero.actor()].map((a) => a.tempo), [0.4, 0.4, 0.7, 0.7, 1]);
+});

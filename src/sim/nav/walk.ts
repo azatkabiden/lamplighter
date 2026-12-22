@@ -83,7 +83,8 @@ export function makeWalk(s: Sim, paths: Paths) {
 
   function drive(a: Actor, dt: number): void {
     const d = a.drive!, before = d.time > 0 ? d.t / d.time : 0;
-    d.t = Math.min(d.time, d.t + dt * a.tempo);
+    d.t += dt * a.tempo;
+    if (d.t > d.time - 1e-6) d.t = d.time;
     const k = d.time > 0 ? d.t / d.time : 1, dx = d.x - d.x0, dz = d.z - d.z0;
     if (d.mode === 'leap') { a.x = d.x0 + dx * k; a.z = d.z0 + dz * k; return; }
     if (d.mode === 'dash' && a.id !== s.w.hero.id && shore(a, dx * (k - before), dz * (k - before))) { d.t = d.time; return; }
@@ -140,8 +141,8 @@ export function makeWalk(s: Sim, paths: Paths) {
     if (s.w.platforms.length && !a.platform) { const p = deck(a.x + go.x, a.z + go.z); if (p?.closed && p.moving) go.x = go.z = 0; }
     let ox = a.fx * dt + a.kx * reach, oz = a.fz * dt + a.kz * reach;
     if ((ox || oz) && big(a)) { const px = go.x, pz = go.z; shore(a, ox, oz); ox = go.x; oz = go.z; go.x = px; go.z = pz; }
-    // Стоящего тоже проверить: стена могла вырасти на нём.
-    if (go.x || go.z || ox || oz || g.clear[g.cellAt(x, z)] < a.r + 0.4) {
+    // Стоящего тоже проверить: стена могла вырасти на нём, предмет наехать.
+    if (go.x || go.z || ox || oz || g.busy() || g.clear[g.cellAt(x, z)] < a.r + 0.4) {
       slide(a, go.x + ox, go.z + oz);
       const into = P.hit ? a.vx * P.nx + a.vz * P.nz : 0;
       if (into < 0) { a.vx -= P.nx * into; a.vz -= P.nz * into; }

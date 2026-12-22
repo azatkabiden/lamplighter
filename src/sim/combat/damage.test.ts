@@ -368,3 +368,87 @@ test('перекат в настоящую пропасть стоит 10% зд�
   assert.ok(seen.some((e) => e.type === 'fall'));
   assert.ok(near(me.hp, me.maxHp * 0.9), `${me.hp} из ${me.maxHp}`);
 });
+
+test('лужа и таймер погибшего бьют с его силой, даже если лужа выйдет из снаряда после гибели', () => {
+  const pool = plain({ scale: 'foe', base: 1, kind: 'zone' }), s = arena({ extra: [{
+    shots: { jar: { end: (it, o) => { it.addZone({ def: 'try', owner: o.owner, team: o.team, x: 0, z: 0, shape: { r: 3 }, hitAt: it.w.time + 0.3, until: it.w.time + 0.4, blow: pool }); } } },
+    timers: { boom: (it, t) => { it.combat.hit(it.hero.actor(), pool, { source: t.owner, team: 'none', x: 1, z: 0 }); } },
+  }] });
+  const throwJar = (id: number): void => { s.ranged.fire({ def: 'jar', owner: id, team: 'foe', x: 9, z: 9, face: 0, speed: 10, maxDist: 3, blow: plain({ scale: 'foe' }) }); };
+  for (const start of [throwJar, (id: number) => { s.after(0.3, 'boom', { owner: id }); }]) {
+    const a = dummy(s, 8, 0, { power: 45 });
+    start(a.id);
+    s.combat.kill(a, 0, 'x');
+    const hit = run(s, 1).find((e) => e.type === 'hit');
+    assert.ok(hit?.type === 'hit' && near(hit.amount, foeDamage(45)), `${hit?.type === 'hit' && hit.amount}`);
+    assert.equal(s.w.mod.combat.ghosts.length, 0, 'память о погибшем снята');
+  }
+});
+
+test('прибавки своего вида: артефакты и вспышка; отрицательная сумма не ниже −90%', () => {
+  const s = hero((m) => { m.artifactDamage += 0.3; m.flashDamage += 0.6; m.meleeDamage -= 0.4; m.rangedDamage -= 5; }), a = dummy(s);
+  const got = (kind: 'artifact' | 'flash' | 'melee' | 'ranged' | 'echo'): number => s.combat.hit(a, plain({ scale: 'foe', base: 10, kind }), mine(s)) / (10 * foeDamage(1));
+  for (const [kind, want] of [['artifact', 1.3], ['flash', 1.6], ['melee', 0.6], ['ranged', 0.1], ['echo', 1]] as const) assert.ok(near(got(kind), want), kind);
+});
+
+test('доля здоровья: броня один раз, со множителем черт не больше 60%, уязвимость не выше потолка, лечить не может', () => {
+  let mul = 1;
+  const s = hero(() => {}, { taking: (_s, _me, _p, h) => { h.mul *= mul; } }), me = s.hero.actor();
+  const got = (base: number, taken: number, m: number): number => { me.hp = me.maxHp; me.safeUntil = 0; me.mods.taken = taken; mul = m; return s.combat.hit(me, plain({ scale: 'percent', kind: 'hazard', base }), theirs()) / me.maxHp; };
+  assert.ok(near(got(0.2, 0.5, 1), 0.1));
+  assert.ok(near(got(0.2, 0.5, 0.5), 0.08), 'вместе 75%, пускаем 60%');
+  assert.ok(near(got(0.2, 0, 0.1), 0.08), 'черта одна: тот же потолок');
+  assert.ok(near(got(0.8, 0.5, 1), 0.4), 'сначала броня, потом потолок');
+  assert.ok(near(got(0.2, -0.5, 1), 0.3) && near(got(0.35, -0.5, 1), 0.4));
+  assert.equal(got(0.2, 0, -1), 0);
+  const a = dummy(s);
+  a.mods.taken = 0.5;
+  s.combat.hit(a, plain({ scale: 'percent', kind: 'hazard', base: 0.2, statuses: [status({ id: 'fire' })] }), mine(s));
+  assert.ok(near(a.statuses[0].power * 3, 200 * 0.3), 'огонь считается до брони');
+});
+
+test('передышку даёт только прямой удар: лужа и состояние её не дают', () => {
+  const s = arena(), me = s.hero.actor();
+  for (const kind of ['zone', 'status'] as const) s.combat.hit(me, plain({ base: 5, kind }), theirs());
+  assert.ok(me.safeUntil <= s.w.time);
+  assert.equal(s.combat.hit(me, plain({ base: 5 }), theirs()), 5);
+  assert.ok(near(me.safeUntil - s.w.time, 0.35));
+});
+
+test('событие shield: сколько снято и сломан ли; в ударе absorbed', () => {
+  const s = arena(), a = dummy(s);
+  s.combat.shield(a, 150, 9);
+  for (let i = 0; i < 3; i++) s.combat.hit(a, plain(), mine(s));
+  assert.deepEqual(s.events.filter((e) => e.type === 'shield').map((e) => e.type === 'shield' && [e.target, e.amount, e.broken]), [[a.id, 100, false], [a.id, 50, true]]);
+  assert.deepEqual(s.events.filter((e) => e.type === 'hit').map((e) => e.type === 'hit' && [e.absorbed, e.amount]), [[100, 0], [50, 50], [0, 100]]);
+});
+
+test('толчок не дальше 5 м, сколько бы ударов ни сложилось', () => {
+  const s = arena(), a = dummy(s, 2);
+  for (let i = 0; i < 4; i++) s.combat.hit(a, plain({ push: 3 }), mine(s));
+  assert.ok(near(a.kx, 40));
+  run(s, 2);
+  assert.ok(near(a.x, 7, 0.02), `${a.x}`);
+});
+
+test('лечение от ударов считается отдельно: другое лечение их 2% не тратит', () => {
+  const s = arena(), me = s.hero.actor();
+  me.maxHp = 1000;
+  me.hp = 100;
+  assert.ok(near(s.combat.heal(me, 25, 'zone'), 25));
+  assert.ok(near(s.combat.heal(me, 90, 'hit'), 20));
+  assert.equal(s.combat.heal(me, 90, 'hit'), 0);
+  assert.ok(near(s.combat.heal(me, 90, 'regen'), 5));
+});
+
+test('предмет внутри удара предмета получает свой удар, а не общий', () => {
+  const seen: number[] = [];
+  const s = arena({ extra: [{ props: { bell: { hit: (it, p, h) => {
+    if (p.x < 2) it.combat.strike(shape({ r: 0.5 }), 5, 0, 0, plain({ base: 7 }), mine(it));
+    seen.push(h.amount);
+  } } } }] });
+  s.level.prop('bell', 1, 0);
+  s.level.prop('bell', 5, 0);
+  s.combat.strike(shape({ r: 2 }), 0, 0, 0, plain(), mine(s));
+  assert.deepEqual(seen, [7, 100]);
+});

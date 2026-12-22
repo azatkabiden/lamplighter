@@ -121,6 +121,7 @@ const inside = (name: string, v: number): void => assert.ok(v >= 0.1 && v <= 0.2
 test('третья ступень чар урона даёт 10–20%', () => {
   for (const id of ['sharp', 'tempo', 'precise', 'finale', 'coal', 'venom']) inside(id, more(id, 'sword', ONE, 100));
   for (const id of ['aim', 'farsight']) inside(id, more(id, 'bow', FAR, 20));
+  for (const family of ['bow', 'sling']) inside(`fuel, ${family}`, more('fuel', family, FAR, 100));
   inside('stock', shots({ stock: 3 }) / shots({}) - 1);
   inside('opener', faster('opener', 'sword', 90, 40, 'plain', 8));
   inside('ricochet', crowd('ricochet', 'disc', 30));
@@ -129,7 +130,7 @@ test('третья ступень чар урона даёт 10–20%', () => {
 test('известные выходы за 10–20% не выросли и не пропали', () => {
   const known = (name: string, v: number, from: number, to: number): void => assert.ok(v >= from && v <= to, `${name}: ${show(v)}, ждали ${show(from)}–${show(to)}`);
   known('quick-hands без счёта запаса', more('quick-hands', 'bow', FAR, 60), 0.2, 0.23);
-  known('fuel: поджигает всегда, огонь не складывается', more('fuel', 'bow', FAR, 100), 0.08, 0.1);
+  known('fuel не для лука и пращи: диск', more('fuel', 'disc', FAR, 60), 0.05, 0.09);
   known('mark только себе', more('mark', 'bow', FAR, 60), 0.09, 0.101);
   known('execute, обычные', faster('execute', 'sword', 90, 40, 'plain', 1), 0.02, 0.1);
 });

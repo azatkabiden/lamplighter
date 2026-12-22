@@ -203,6 +203,9 @@ export function makeGrid(s: Sim, map: GameMap) {
 
     // ───────────── Вопросы про место
 
+    /** Едут ли сейчас твёрдые предметы: их нет в clear. */
+    busy: (): boolean => movers.length > 0,
+
     groundAt(x: number, z: number): GroundKind {
       const b = blockAt(x, z);
       for (let k = soil.from[b + 1] - 1; k >= soil.from[b]; k--) if (covers(soil.items[k], x, z, 0)) return lands[soil.items[k]].kind;

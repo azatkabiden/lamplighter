@@ -6,6 +6,8 @@ import { shape, status } from '../../core/make.ts';
 import { int, makeRng, next, pick } from '../../core/rng.ts';
 import type { RngState } from '../../core/rng.ts';
 import type { Actor, Blow } from '../../core/types.ts';
+import { quiet } from '../examples/fight.ts';
+import { loadSim } from '../sim.ts';
 import { arena, dummy, mine, near, plain, run, theirs } from './probe.test.ts';
 
 const HOOKS = ['dealing', 'taking', 'dealt', 'taken', 'kill', 'died', 'lethal'] as const;
@@ -83,4 +85,58 @@ test('снаряд осколком от удара: сам вторичный, 
   assert.ok(near(s.w.shots.length, 1) && s.w.shots[0].blow.secondary);
   run(s, 2);
   assert.equal(a.hp, 899);
+});
+
+test('черта без проверки hit.secondary бьёт через таймер, зону и снаряд своим ударом: один вторичный ответ, цепочки нет и после загрузки', () => {
+  const b = plain({ base: 1 }), from = (me: Actor) => ({ source: me.id, team: me.team, x: me.x, z: me.z });
+  const all = (s: Sim, me: Actor): void => { for (const a of [...s.near(3, 0, 1)]) if (a.team !== me.team) s.combat.hit(a, b, from(me)); };
+  const owner = (s: Sim, id: number): Actor => s.actor(id)!;
+  const zone = (s: Sim, me: Actor, o: object): void => { s.addZone({ def: 'late', owner: me.id, team: me.team, x: 3, z: 0, shape: { r: 1 }, until: s.w.time + 0.2, ...o }); };
+  const shoot = (s: Sim, me: Actor, def: string): void => { s.ranged.fire({ def, owner: me.id, team: me.team, x: 3, z: 3, face: 1.57, speed: 20, maxDist: 1, blow: b }); };
+  const extra = { extra: [{
+    zones: { late: { hit: (s: Sim, z: { owner: number }) => all(s, owner(s, z.owner)) }, bye: { end: (s: Sim, z: { owner: number }) => all(s, owner(s, z.owner)) } },
+    timers: { late: (s: Sim, t: { owner: number }) => all(s, owner(s, t.owner)), pool: (s: Sim, t: { owner: number }) => zone(s, owner(s, t.owner), { hitAt: s.w.time + 0.1 }), bow: (s: Sim, t: { owner: number }) => shoot(s, owner(s, t.owner), 'late') },
+    shots: { late: { end: (s: Sim, o: { owner: number }) => all(s, owner(s, o.owner)) } },
+    perks: {
+      timer: { dealt: (s, me) => { s.after(0.1, 'late', { owner: me.id }); } },
+      own: { dealt: (s, me) => { s.after(0.1, 'own', { owner: me.id }); }, timer: (s, me) => all(s, me) },
+      pool: { dealt: (s, me) => zone(s, me, { hitAt: s.w.time + 0.1 }) },
+      bye: { dealt: (s, me) => zone(s, me, { def: 'bye', until: s.w.time + 0.1 }) },
+      shot: { dealt: (s, me) => shoot(s, me, 'late') },
+      both: { dealt: (s, me) => { s.after(0.1, 'pool', { owner: me.id }); } },
+      bow: { dealt: (s, me) => { s.after(0.1, 'bow', { owner: me.id }); } },
+      // Таймер заводит снаряд, а отвечает на его попадание.
+      loop: { dealt: (s, me) => shoot(s, me, 'plain'), shotEnd: (s, me) => all(s, me) },
+    } satisfies Record<string, PerkBehaviour>,
+  }] };
+  for (const [id, want] of [['timer', 1], ['own', 1], ['pool', 1], ['bye', 1], ['shot', 1], ['both', 1], ['bow', 1], ['loop', 0]] as const) for (const reload of [false, true]) {
+    let s = quiet(extra);
+    dummy(s, 3);
+    s.addPerk(s.hero.actor(), id);
+    s.combat.hit(s.near(3, 0, 0.1)[0], plain(), mine(s));
+    if (reload) s = loadSim(s.save(), extra);
+    const hits = run(s, 3).filter((e) => e.type === 'hit');
+    assert.equal(hits.length, want, `${id}, загрузка ${reload}`);
+    assert.ok(hits.every((e) => e.type === 'hit' && e.secondary), id);
+    assert.equal(s.w.chain, 0);
+    assert.ok(!s.w.timers.length && !s.w.zones.some((z) => z.def === 'late'), 'ничего не ждёт');
+  }
+});
+
+test('взрыв погибшего через таймер бьёт как первичный, а вторичный удар лечить не может: привал и зона могут', () => {
+  const got: number[] = [];
+  const s = arena({ extra: [{
+    timers: { boom: (it, t) => { it.combat.strike(shape({ r: 2 }), t.x, t.z, 0, plain({ base: 7 }), { source: t.owner, team: 'none', x: t.x, z: t.z }); } },
+    perks: {
+      boom: { died: (it, me) => { it.after(0.1, 'boom', { owner: me.id, x: me.x, z: me.z }); } },
+      heal: { dealt: (it, me, _p, h) => { if (h.secondary) for (const why of ['hit', 'spark', 'regen', 'other', 'zone', 'rest'] as const) got.push(it.combat.heal(me, 1, why)); } },
+    },
+  }] }), a = dummy(s, 6), b = dummy(s, 7), me = s.hero.actor();
+  s.addPerk(a, 'boom');
+  s.addPerk(me, 'heal');
+  me.hp = 50;
+  s.combat.hit(a, plain({ base: 1e6 }), mine(s, { secondary: true }));
+  assert.deepEqual(got, [0, 0, 0, 0, 1, 1]);
+  const boom = run(s, 0.5).filter((e) => e.type === 'hit');
+  assert.deepEqual(boom.map((e) => e.type === 'hit' && [e.target, e.amount, e.secondary]), [[b.id, 7, false]]);
 });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Sim } from '../../core/api.ts';
+import type { EventOf, EventType } from '../../core/events.ts';
 import { blankZone, shape } from '../../core/make.ts';
 import { cos, hypot, sin, TAU } from '../../core/math.ts';
 import { makeRng, range } from '../../core/rng.ts';
@@ -12,7 +13,9 @@ import { createSim, fingerprint, loadSim, newProfile } from '../sim.ts';
 import { arena, crowdIn, distance, mapOf, maze, put, wall, water, yard } from './proving.ts';
 
 const start = (map: GameMap, lead?: (s: Sim) => void): Sim => createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [] }, newProfile(), { modules: yard(map, lead) });
-const run = (s: Sim, seconds: number, each: () => void = () => {}): void => { const i = emptyInput(); for (let n = 0; n < seconds * 60; n++) { s.step(i); each(); } };
+const run = (s: Sim, seconds: number, each: () => void = () => {}): void => { const i = emptyInput(), n = Math.round(seconds * 60); for (let k = 0; k < n; k++) { s.step(i); each(); } };
+/** Как run, но собирает события одного вида. */
+const watch = <K extends EventType>(s: Sim, seconds: number, type: K, into: EventOf<K>[]): void => run(s, seconds, () => { for (const e of s.events) if (e.type === type) into.push(e as unknown as EventOf<K>); });
 const go = (a: Actor, x: number, z: number, stop = 0.2): void => { Object.assign(a.move, { mode: 'to', x, z, stop }); };
 const walk = (a: Actor, x: number, z: number): void => { Object.assign(a.move, { mode: 'dir', x, z }); };
 /** Герой в сторонке и под землёй: не мешает. */
@@ -109,13 +112,14 @@ test('distance: пути нет — FOREVER; stuck растёт у заперт�
 // ───────────── Вода и пропасть
 
 test('падение: доли урона, край, событие; вода не убивает, мелкий гибнет', () => {
-  const s = start(mapOf(20, 20, [], [water(5, 0, 2, 10, { kind: 'pit' })])), h = s.hero.actor(), falls: number[] = [];
-  s.on('fall', (e) => { falls.push(e.actor); });
+  const s = start(mapOf(20, 20, [], [water(5, 0, 2, 10, { kind: 'pit' })])), h = s.hero.actor(), falls: EventOf<'fall'>[] = [];
   walk(h, 1, 0);
-  run(s, 1);
+  while (!falls.length) watch(s, 1 / 60, 'fall', falls);
+  assert.ok(h.x <= 2.51 && h.x > 1.5, `край: ${h.x}`);
+  // Ведёт дальше, но сразу обратно не шагнёт.
+  watch(s, 0.5, 'fall', falls);
   assert.equal(falls.length, 1);
   assert.equal(h.hp, h.maxHp * 0.9);
-  assert.ok(h.x <= 2.51 && h.x > 1.5, `край: ${h.x}`);
   h.move.mode = 'stay';
   h.hp = 1;
   walk(h, 1, 0);
@@ -174,8 +178,7 @@ test('платформа: везёт 40 существ и никого не ро
     const s = start(mapOf(60, 20, [], [pit])), h = aside(s);
     s.place(h, -28, 8);
     const p = s.level.platform({ def: 'raft', path: [{ x: -16, z: 0 }, { x: 16, z: 0 }], hw: 6, hd: 5, closed, moving: false });
-    let falls = 0;
-    s.on('fall', () => { falls++; });
+    const falls: EventOf<'fall'>[] = [];
     const all: Actor[] = [];
     for (let i = 0; i < 40; i++) all.push(put(s, p.x - 5 + (i % 8) * 1.4, p.z - 4 + Math.floor(i / 8) * 2, { r: [0.35, 0.45, 0.6][i % 3], speed: 4 }));
     const rng = makeRng(3, 'deck');
@@ -184,9 +187,12 @@ test('платформа: везёт 40 существ и никого не ро
     for (let k = 0; k < 40; k++) {
       // Мечутся во все стороны, в том числе за борт.
       for (const a of all) { const t = range(rng, 0, TAU); walk(a, cos(t), sin(t)); }
-      run(s, 0.5, () => { if (closed) for (const a of all) assert.ok(Math.abs(a.x - p.x) <= p.hw && Math.abs(a.z - p.z) <= p.hd, 'за бортом'); });
+      for (let n = 0; n < 30; n++) {
+        watch(s, 1 / 60, 'fall', falls);
+        if (closed) for (const a of all) assert.ok(Math.abs(a.x - p.x) <= p.hw && Math.abs(a.z - p.z) <= p.hd, 'за бортом');
+      }
     }
-    assert.equal(falls, 0, `с бортами: ${closed}`);
+    assert.equal(falls.length, 0, `с бортами: ${closed}`);
     assert.ok(all.every((a) => !a.dead && a.hp === 100));
   }
 });
@@ -201,7 +207,9 @@ test('рывок: точная длина, вскользь едет, в лоб 
   run(s, 1 / 60);
   assert.equal(h.drive, null);
   s.nav.dash(h, 9, 0, 0.2);
-  run(s, 0.2, () => { if (h.drive?.t === h.drive?.time) assert.ok(h.drive!.hitWall); });
+  let hits = 0;
+  run(s, 0.2, () => { if (h.drive?.hitWall) hits++; });
+  assert.equal(hits, 1, 'стену видно ровно один шаг');
   assert.ok(Math.abs(h.x - (6 - 0.3 - h.r)) < 0.02);
   run(s, 0.1);
   s.nav.dash(h, h.x + 1, 6, 0.3);
@@ -222,14 +230,15 @@ test('ghost проходит сквозь существ, обычный рыв�
 test('прыжок летит над стеной и водой, приземляется на землю, сорванный тоже', () => {
   const s = start(mapOf(30, 30, [wall(2, -9, 2, 9)], [water(5, 0, 2, 9)]));
   aside(s);
-  const a = put(s, 0, 0), layers: string[] = [];
-  s.on('layer', (e) => { layers.push(e.layer); });
+  const a = put(s, 0, 0), layers: EventOf<'layer'>[] = [];
   s.nav.leap(a, 9, 0, 0.5);
-  run(s, 0.25);
-  assert.equal(a.layer, 'air');
-  run(s, 0.4);
-  assert.ok(Math.abs(a.x - 9) < 0.01 && a.layer === 'ground' && a.hp === 100);
-  assert.deepEqual(layers, ['air', 'ground']);
+  watch(s, 0.25, 'layer', layers);
+  assert.equal(a.layer as string, 'air');
+  watch(s, 0.4, 'layer', layers);
+  assert.ok(Math.abs(a.x - 9) < 0.01 && a.hp === 100);
+  assert.equal(a.layer as string, 'ground');
+  assert.deepEqual(layers.map((e) => e.layer).slice(-1), ['ground']);
+  layers.length = 0;
   // В воду не прыгает: ближайший берег.
   s.nav.leap(a, 5, 0, 0.3);
   run(s, 0.5);

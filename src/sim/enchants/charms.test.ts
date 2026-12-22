@@ -232,7 +232,8 @@ test('Быстрые руки: прибавка к темпу и натяжен�
 
 test('Горючее, Ледяной наконечник, Метка: доля попаданий', () => {
   for (const [id, status] of [['fuel', 'fire'], ['ice-tip', 'cold'], ['mark', 'light']] as const) each(id, 'bow', (s, n) => {
-    const { share } = rate(s, arrow(), status);
+    const { share, power } = rate(s, arrow(), status);
+    if (id === 'fuel') assert.ok(near(power, (0.5 * 100 * 2 ** (1 / 20)) / 3, 1e-5), `огонь ${power}`);
     assert.ok(Math.abs(share - table(id, 'chance')[n - 1]) < 0.03, `${id} ${n}: ${share}`);
   });
 });

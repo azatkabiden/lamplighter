@@ -25,7 +25,7 @@ async function open(width: number, height: number, scale: number): Promise<{ pag
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GPU stall')) problems.push(m.text()); });
   page.on('pageerror', (e) => problems.push(String(e)));
   const at = server.httpServer!.address();
-  await page.goto(`http://127.0.0.1:${typeof at === 'object' && at ? at.port : 0}/src/app/input/probe.html`);
+  await page.goto(`http://127.0.0.1:${typeof at === 'object' && at ? at.port : 0}/dev/input.html`);
   await page.waitForFunction(() => window.__ready);
   return { page, problems };
 }

@@ -188,6 +188,7 @@ class Server(ThreadingHTTPServer):
         self.origins = {f'http://{h}:{self.port}' for h in ('127.0.0.1', 'localhost')}
         self.pages = 0
         self.seen = False
+        self.closing = False
         self.gone = time.monotonic()
         self.pages_lock = threading.Lock()
 
@@ -386,7 +387,7 @@ def open_window(server, command):
             print('Окно не открылось:', e, file=sys.stderr)
 
     def fallback():
-        if child and (child.wait() == 0 or server.seen):
+        if child and (child.wait() == 0 or server.seen or server.closing):
             return
         if not webbrowser.open(server.url):
             print('Откройте в браузере:', server.url, file=sys.stderr, flush=True)
@@ -455,6 +456,7 @@ def main():
 
     def leave():
         # Сначала окно: его прощальная запись должна застать сервер.
+        server.closing = True
         close_window(child)
         server.shutdown()
 

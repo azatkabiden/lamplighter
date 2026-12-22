@@ -192,7 +192,8 @@ export function shoot(s: Sim, dt: number): void {
   if (me.hp <= 0 || me.tempo === 0 || h.downUntil > now) { if (st.burst || data.ranged[me.action?.id ?? '']) cancel(s); return; }
   const act = me.action, rolling = me.drive !== null && me.drive.t < me.drive.time;
   if (act?.id === f.id) { if (f.mode === 'beam') shine(s, me, act, f, dt); else draw(s, me, act, f, dt); return; }
-  if (rolling) return;
+  // Перекат освобождает руку от своей паузы, чужую не трогает.
+  if (rolling) { if (Math.abs(me.restUntil - (s.w.cooldowns[KEY]?.ready ?? 0)) < EPS) me.restUntil = 0; return; }
   if (!act && st.burst > 0) { bolts(s, me, f); return; }
   const pressed = live(s, 'ranged'), enough = h.ammo >= costOf(f) - EPS;
   if (act) {
@@ -206,10 +207,12 @@ export function shoot(s: Sim, dt: number): void {
   else if (pressed) s.emit('denied', { what: 'ammo' });
 }
 
-/** Перекат, падение, смена вещи: натяжение, очередь и луч обрываются, рука свободна. Темп выстрелов остаётся. */
+/** Перекат, падение, смена вещи: натяжение, очередь и луч обрываются. Темп остаётся, иначе его снимала бы смена на такую же вещь. */
 export function cancel(s: Sim): void {
-  const me = s.hero.actor(), ready = s.w.cooldowns[KEY]?.ready;
-  if (me.action && data.ranged[me.action.id]) me.action = null;
+  const me = s.hero.actor(), act = me.action, f = data.ranged[act?.id ?? ''];
+  if (act && f) {
+    if (f.mode === 'beam' && act.data.next > act.t) rest(s, me, (act.data.next - act.t) / act.speed);
+    me.action = null;
+  }
   if (s.w.mod.ranged) s.w.mod.ranged.burst = 0;
-  if (ready && Math.abs(me.restUntil - ready) < EPS) me.restUntil = 0;
 }

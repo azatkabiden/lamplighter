@@ -33,9 +33,9 @@ declare module '../../core/types.ts' {
 /** Вылазка кончилась без своего мира, см. conclude. Мир уже лагерь, run — прежняя вылазка. */
 declare module '../../core/api.ts' {
   /** Место T88: 'win' значит «забрать», терять ничего не нужно. Рекорд и конец спуска. */
-  interface AbyssApi { ended?(run: Run, over: 'win' | 'left'): void }
+  interface AbyssApi { ended?(run: Run, over: 'win' | 'left' | 'lost'): void }
   /** Место T89: 'win' — испытание пройдено, но награда могла не успеть. Выданную вещь уже убрал loot. */
-  interface TrialsApi { ended?(run: Run, over: 'win' | 'left'): void }
+  interface TrialsApi { ended?(run: Run, over: 'win' | 'left' | 'lost'): void }
 }
 
 const blank = (s: Sim): State => ({ light: 0, stage: 0, levelFrom: s.w.profile.level, news: [], walkUntil: 0, summary: null, away: false });

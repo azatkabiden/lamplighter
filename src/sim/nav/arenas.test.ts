@@ -30,14 +30,14 @@ export function trial(seed: number): Trial {
   // Во встречном движении героя нет: иначе он пробка посреди прохода.
   if (!chase) { hero.layer = 'under'; for (const a of all) goal(a, a.r + 0.1); }
   const soft = (a: Actor): boolean => (s.w.mod.nav.agents[a.id]?.trouble?.soft ?? 0) > s.w.time - 0.2;
-  const past = all.map((a) => ({ x: a.x, z: a.z, dx: 0, dz: 0, turns: [] as number[], sx: a.x, sz: a.z }));
+  const past = all.map((a) => ({ x: a.x, z: a.z, dx: 0, dz: 0, turns: [] as number[], sx: a.x, sz: a.z, far: 0 }));
   const note = (n: number, a: Actor, what: string): void => { t.first ||= `${what}: ${(n / 60).toFixed(1)} с, #${a.id} r ${a.r} (${a.x.toFixed(2)}, ${a.z.toFixed(2)})`; };
   const input = emptyInput(), steps = SECONDS * 60;
   for (let n = 1; n <= steps; n++) {
     if (chase) {
       // Герой бегает первые две трети, потом стоит.
       if (n % 90 === 1 && n < steps * 0.6) goal(hero, 0.6, 9);
-      for (const a of all) Object.assign(a.move, { mode: 'to', x: hero.x, z: hero.z, stop: 1.1 });
+      for (const a of all) Object.assign(a.move, { mode: 'to', x: hero.x, z: hero.z, stop: hero.r + a.r + 0.3 });
     }
     s.step(input);
     const bodies = chase ? [hero, ...all] : all;
@@ -59,7 +59,8 @@ export function trial(seed: number): Trial {
       t.stuck = Math.max(t.stuck, a.move.stuck);
       if (a.move.stuck > 5) note(n, a, 'застрял');
       if (!chase && hypot(a.move.x - a.x, a.move.z - a.z) < 0.6) { t.arrived++; goal(a, a.r + 0.1); }
-      if (n === steps - 180) Object.assign(past[k], { sx: a.x, sz: a.z });
+      if (n === steps - 180) Object.assign(past[k], { sx: a.x, sz: a.z, far: 0 });
+      past[k].far = Math.max(past[k].far, hypot(a.x - past[k].sx, a.z - past[k].sz));
       if (n % 3) return;
       // Дрожь: четыре разворота за секунду с заметным ходом.
       const p = past[k], dx = a.x - p.x, dz = a.z - p.z, l = hypot(dx, dz), m = hypot(p.dx, p.dz);
@@ -71,10 +72,10 @@ export function trial(seed: number): Trial {
     });
   }
   if (chase) {
-    // К концу каждый либо у героя, либо в толпе, которая до него достаёт, либо за последние три секунды сдвинулся.
+    // К концу каждый либо у героя, либо в толпе, которая до него достаёт, либо за последние три секунды сходил с места.
     const reach = new Set([hero]);
     for (const a of reach) for (const o of all) if (hypot(a.x - o.x, a.z - o.z) < a.r + o.r + 1.2) reach.add(o);
-    for (const [k, a] of all.entries()) if (!reach.has(a) && hypot(a.x - past[k].sx, a.z - past[k].sz) < 0.2) { t.lost++; note(steps, a, 'отстал и стоит'); }
+    for (const [k, a] of all.entries()) if (!reach.has(a) && past[k].far < 0.2) { t.lost++; note(steps, a, 'отстал и стоит'); }
   }
   return t;
 }

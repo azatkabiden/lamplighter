@@ -20,7 +20,7 @@ const bell: Use = (s, me) => { s.combat.strike(shape({ r: N.bell.radius }), me.x
 const near = (at: Vec) => (a: Actor, b: Actor): number => hypot(a.x - at.x, a.z - at.z) - hypot(b.x - at.x, b.z - at.z) || a.id - b.id;
 const sees = (s: Sim, p: Vec, a: Actor): boolean => s.nav.ray(p.x, p.z, a.x, a.z, false) === 1;
 
-/** Спрятанного не берут ни крюк, ни гром, как и удары героя. */
+/** Спрятанного не берут, как и удары героя. */
 const seen = (s: Sim, a: Actor): boolean => !a.hidden || a.revealUntil > s.w.time;
 
 const thunder: Use = (s, me, aim) => {
@@ -85,7 +85,7 @@ function fly(s: Sim, z: Zone, dt: number): void {
   if (s.w.time >= d.next) {
     d.next += n.every;
     if (!prey) {
-      const list = s.near(me.x, me.z, n.radius).filter((a) => fits(a, n.radius) && (!a.hidden || a.revealUntil > s.w.time) && sees(s, me, a)).sort(near(me));
+      const list = s.near(me.x, me.z, n.radius).filter((a) => fits(a, n.radius) && seen(s, a) && sees(s, me, a)).sort(near(me));
       prey = list[d.i % Math.max(1, list.length)] ?? null;
       d.target = prey?.id ?? 0;
     }

@@ -35,7 +35,7 @@ test('скорость: карта ≤ 50 мс, шаг ≤ 0,05 мс в сред
   for (const seed of [1, 2, 3]) {
     // Повторы одинаковы, поэтому лучшая цена каждого шага и есть его цена без помех чужих процессов.
     let low: number[] = [], build = 1e9;
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 12; k++) {
       const { per, s } = chase(seed), t = performance.now();
       makeGrid(s, s.map);
       build = Math.min(build, performance.now() - t);

@@ -1,6 +1,6 @@
 import type { Sim } from '../../core/api.ts';
 import type { EventMap } from '../../core/events.ts';
-import { shape } from '../../core/make.ts';
+import { inside, shape } from '../../core/make.ts';
 import { hypot } from '../../core/math.ts';
 import type { Actor, Prop, Shot } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
@@ -79,9 +79,9 @@ function first(box: number[], n: number, x: number): number {
   return a;
 }
 
-/** Доля шага до встречи с телом, −1: мимо. Тело тоже двигалось этот шаг, доля его пути part. */
+/** Доля пути снаряда до встречи с телом, −1: мимо. Тело за это время прошло часть part своего шага; 0: луч, тело там, где стоит. */
 function reach(shot: Shot, dx: number, dz: number, o: Actor | Prop, part: number): number {
-  const ax = (o.x - o.px) * part, az = (o.z - o.pz) * part, R = o.r + shot.r, x = shot.x - o.x + ax, z = shot.z - o.z + az, mx = dx - ax, mz = dz - az;
+  const ax = (o.x - o.px) * part, az = (o.z - o.pz) * part, R = o.r + shot.r, x = shot.x - (part ? o.px : o.x), z = shot.z - (part ? o.pz : o.z), mx = dx - ax, mz = dz - az;
   return meet(x, z, mx, mz, R, o.r);
 }
 
@@ -233,11 +233,19 @@ export function end(s: Sim, shot: Shot, why: Why): void {
 function land(s: Sim, shot: Shot): void {
   shot.x = shot.tx;
   shot.z = shot.tz;
-  s.combat.strike(shape({ r: Math.max(shot.r, shot.data.area ?? 0) }), shot.x, shot.z, 0, shot.blow, { ...from(shot), x: shot.x, z: shot.z, hits: shot.hits });
+  const { x, z, team } = shot, zone = shape({ r: Math.max(shot.r, shot.data.area ?? 0) }), can = (a: Actor): boolean => s.combat.canHit(team, a, shot.blow);
+  // Кого заденет на самом деле: неуязвимые о снаряде не узнают, а любой другой может его отразить.
+  const met = s.near(x, z, zone.r, []).filter((a) => can(a) && !shot.hits.includes(a.id) && inside(zone, x, z, 0, a.x, a.z, a.r) && !immune(s, a));
+  met.sort((a, b) => hypot(a.x - x, a.z - z) - hypot(b.x - x, b.z - z) || a.id - b.id);
+  for (const a of met) {
+    if (can(a)) s.fire(a, 'shotMeet', shot);
+    if (shot.team !== team || shot.dead) return;
+  }
+  s.combat.strike(zone, x, z, 0, shot.blow, { ...from(shot), x, z, hits: shot.hits });
   const owner = s.actor(shot.owner);
   for (const id of [...shot.hits]) {
     const a = s.actor(id);
-    if (!a) continue;
+    if (!a || !met.includes(a)) continue;
     s.reg.shots[shot.def]?.hit?.(s, shot, a);
     if (owner) s.fire(owner, 'shotHit', shot, a);
   }
@@ -321,6 +329,8 @@ export function beam(s: Sim, shot: Shot): Actor | null {
       if (!immune(s, a)) first ??= a;
     }
   }
+  // Отражённый луч гаснет там, где встретил зеркало.
+  if (shot.team !== 'hero') { end(s, shot, 'hit'); return null; }
   if (!shot.dead) { at(wall); end(s, shot, wall < 1 ? 'wall' : 'range'); }
   return first;
 }

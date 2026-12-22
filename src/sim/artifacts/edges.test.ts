@@ -93,7 +93,7 @@ test('Зеркальце: удар ушёл в щит, половина всё �
   same(1e4 - a.hp, 5);
 });
 
-test('Зеркальце отражает дугу', { todo: 'T13: land до strike должен звать shotMeet' }, () => {
+test('Зеркальце отражает дугу', () => {
   const s = field(), a = foe(s, 4), me = s.hero.actor(), hp = me.hp;
   a.speed = 0;
   cast(s, 'mirror', 4);

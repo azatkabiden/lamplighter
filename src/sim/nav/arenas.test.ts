@@ -97,7 +97,7 @@ if (isMainThread) {
     assert.deepEqual(names(all.filter((t) => t.out > 0.001 || t.stuck > 5 || t.lost)), []);
     // Редкое на 360 000 «тело × секунда»: давка между стеной и бегущим героем. Числа держим, чтобы не росли.
     const rough = all.filter((t) => t.over > 0.08 || t.shakes || (t.squeezed && t.kind !== 'встречные в лабиринте'));
-    assert.ok(rough.length <= 15 && rough.every((t) => t.over < 0.2), names(rough).join('\n'));
+    assert.ok(rough.length <= 8 && rough.every((t) => t.over < 0.1), names(rough).join('\n'));
   });
 } else {
   const out: Trial[] = [];

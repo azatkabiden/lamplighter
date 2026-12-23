@@ -62,6 +62,7 @@ export const states: State[] = [
   { id: 'bag-full', name: 'Инвентарь: полно, худший случай', spec: CAMP, profile: lights(15), set(x) { huge(x); x.items.open('bag'); } },
   { id: 'bag-fight', name: 'Инвентарь: в бою', spec: { level: '1-2' }, profile: lights(1), set(x) { rich(x); const it = make(x, 'armor', 'shell', 47, 'legendary', 'stone-word', { fresh: true }); x.p.bag.push(it); fight(x); x.items.open('bag'); } },
   { id: 'bag-scrap', name: 'Инвентарь: вещь ждёт разбора', spec: { level: '1-2' }, profile: lights(1), set(x) { rich(x); x.p.bag.push(make(x, 'armor', 'chain', 24, 'rare', '', { fresh: true })); x.items.open('bag'); clickText('Разобрать'); } },
+  { id: 'bag-ask', name: 'Инвентарь: вопрос перед разбором', spec: CAMP, profile: lights(15), set(x) { huge(x); x.p.bag.find((it) => it.legend === longest.id)!.fresh = true; x.items.open('bag'); clickText('Разобрать'); } },
   // ─── Чары
   { id: 'charms', name: 'Чары: обычно', spec: { level: '1-2' }, profile: lights(1), set(x) { rich(x); x.items.open('bag', { tab: 'charms' }); } },
   { id: 'charms-new', name: 'Чары: ещё не выбраны', set(x) { x.p.level = 4; x.items.open('bag', { tab: 'charms' }); } },
@@ -77,6 +78,7 @@ export const states: State[] = [
   { id: 'chest', name: 'Сундук: обычно', spec: CAMP, profile: lights(3), set(x) { rich(x); x.p.chest.push(...many(x, 31, 8)); x.items.open('chest'); } },
   { id: 'chest-empty', name: 'Сундук: пусто', spec: CAMP, profile: lights(3), set(x) { rich(x, 0); x.items.open('chest'); } },
   { id: 'chest-full', name: 'Сундук: полны оба, повозка ждёт', spec: CAMP, profile: lights(15), set(x) { huge(x); x.items.open('chest'); } },
+  { id: 'chest-wagon', name: 'Сундук: в повозке немного', spec: CAMP, profile: lights(3), set(x) { rich(x); x.p.wagon.push(...many(x, 3, 20)); x.items.open('chest'); } },
   // ─── Кузница
   { id: 'forge', name: 'Кузница: улучшить', spec: CAMP, profile: lights(3), set(x) { rich(x); x.items.open('forge'); } },
   { id: 'forge-free', name: 'Кузница: первый раз бесплатно', spec: CAMP, profile: lights(1), set(x) { x.items.open('forge'); } },
@@ -91,6 +93,7 @@ export const states: State[] = [
   { id: 'scrap-none', name: 'Разбор: надета, нечего отмечать', spec: CAMP, profile: lights(3), set(x) { x.items.open('forge', { tab: 'scrap' }); } },
   { id: 'scrap-full', name: 'Разбор: 200 вещей', spec: CAMP, profile: lights(15), set(x) { huge(x); x.items.open('forge', { tab: 'scrap' }); clickText('Отметить всё'); } },
   { id: 'scrap-wait', name: 'Разбор: можно вернуть', spec: CAMP, profile: lights(3), set(x) { rich(x, 24); x.items.open('forge', { tab: 'scrap' }); clickText('Отметить всё'); clickText('Разобрать 1'); } },
+  { id: 'scrap-ask', name: 'Разбор: среди отмеченных дорогие', spec: CAMP, profile: lights(15), set(x) { huge(x); x.items.open('forge', { tab: 'scrap' }); clickText('Отметить всё'); document.querySelectorAll<HTMLElement>('.items .list .tile.legendary:not(:has(.on))').forEach((n) => n.click()); clickText('Разобрать 1'); } },
   // ─── Лавка
   { id: 'shop', name: 'Лавка: обычно', spec: CAMP, profile: lights(4), set(x) { rich(x); stocked(x); x.items.open('shop'); } },
   { id: 'shop-early', name: 'Лавка: артефактов ещё нет, угольков мало', spec: CAMP, profile: lights(2), set(x) { rich(x); stocked(x, { dear: true, refreshed: true }); x.items.open('shop'); } },

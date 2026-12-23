@@ -1,7 +1,7 @@
 import type { Sim } from '../../core/api.ts';
 import { data } from '../../data/index.ts';
 import { HERO } from '../../data/rules.ts';
-import { count, el, emptyTile, icons, num, picture, roll, svg, WORDS } from '../kit/index.ts';
+import { count, el, emptyTile, icons, keycap, num, picture, roll, svg, WORDS } from '../kit/index.ts';
 import { action, sideSheet } from './common.ts';
 import type { Action, Ctx } from './common.ts';
 import { whyLens, whySlot } from './why.ts';
@@ -23,7 +23,7 @@ export function relicBoard(ctx: Ctx) {
   let kind: 'artifact' | 'lens' = 'artifact', id = p.artifactSlots.find((a) => a) || p.artifacts[0] || '', drawn = '';
   if (!id) { kind = 'lens'; id = p.lens; }
   const relics = el('div', 'list grid'), lenses = el('div', 'list grid'), known = el('small'), side = sideSheet();
-  const root = el('div', 'things relics', roll(el('div', 'store', el('h3', '', 'Артефакты ', known), relics, el('h3', '', 'Линзы фонаря'), lenses, el('p', 'clue', 'Клавиши 1, 2, 3 ставят артефакт на место.'))), side);
+  const root = el('div', 'things relics', roll(el('div', 'store', el('h3', '', 'Артефакты ', known), relics, el('h3', '', 'Линзы фонаря'), lenses, el('p', 'clue keys', ...SLOTS.map((i) => keycap(() => ctx.kit.host.key(`Digit${i + 1}`)).root), ' ставят артефакт на место'))), side);
   const look = (k: 'artifact' | 'lens', v: string): void => { if (k === kind && v === id) return; kind = k; id = v; ctx.update(); };
 
   const put = (slot: Slot3): void => {
@@ -45,9 +45,9 @@ export function relicBoard(ctx: Ctx) {
   }
   /** Ввод на артефакте: на первое пустое место, а нет пустых, решает игрок цифрой. */
   const auto = (): void => {
-    if (p.artifactSlots.includes(id)) { ctx.refuse('Уже стоит, место меняют цифры'); return; }
+    if (p.artifactSlots.includes(id)) { ctx.refuse('Уже стоит, место меняют кнопки внизу'); return; }
     const free = SLOTS.find((slot) => !p.artifactSlots[slot] && !whySlot(s, { slot, id }));
-    if (free === undefined) ctx.refuse('Свободных мест нет, выбери место цифрой'); else put(free);
+    if (free === undefined) ctx.refuse('Свободных мест нет, выбери место кнопкой внизу'); else put(free);
   };
   const unknown = (n: number): HTMLElement[] => Array.from({ length: n }, () => emptyTile('Ещё не найдено', 'lock'));
 

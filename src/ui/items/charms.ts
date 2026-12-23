@@ -29,11 +29,11 @@ export function charmBoard(ctx: Ctx, item: () => Item | null) {
     });
     const steps = !id ? [el('p', 'clue', 'Выбери одну из двух. Передумать можно, пока нет очков.')] : [1, 2, 3].map((n) => {
       const full = c.level >= n, to = (full ? n - 1 : n) as Level, why = whyLevel(s, it, at, to), price = charmCost(n) - charmCost(full ? n - 1 : c.level);
-      const b = el('button', `step${full ? ' full' : ''}${why ? ' off' : ''}`, el('i', 'gem'), el('b', '', gain(id, n)), el('small', '', full ? (n === c.level ? 'вернуть' : 'есть') : why || count(price, WORDS.point)));
+      const b = el('button', `step${full ? ' full' : ''}${why ? ' off' : ''}`, el('i', 'gem'), el('b', '', gain(id, n)), el('small', '', full ? `вернуть ${count(charmCost(c.level) - charmCost(n - 1), WORDS.point)}` : why || count(price, WORDS.point)));
       b.type = 'button';
       b.dataset.spot = `${at}-s${n}`;
       b.setAttribute('aria-pressed', String(full));
-      b.setAttribute('aria-label', `Ступень ${n}: ${charmText(id, n)} ${full ? 'Вложена.' : why || `Стоит ${count(price, WORDS.point)}.`}`);
+      b.setAttribute('aria-label', `Ступень ${n}: ${charmText(id, n)} ${full ? `Вложена, вернётся ${count(charmCost(c.level) - charmCost(n - 1), WORDS.point)}.` : why || `Стоит ${count(price, WORDS.point)}.`}`);
       b.addEventListener('click', () => ctx.send({ type: 'charmLevel', uid: it.uid, place: at, level: to }, why, () => it.charms[at].level === to));
       return b;
     });

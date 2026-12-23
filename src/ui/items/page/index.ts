@@ -29,9 +29,9 @@ export function start(t: Tools): void {
   const ui = mount([hudCss, metaCss, itemsCss]), log: string[] = [], sound = (n: string): void => { log.push(n); };
   ui.look({ scale: Number(q.get('scale') ?? 1), bigText: q.has('big'), scheme: (q.get('scheme') ?? 'plain') as Scheme, calm: q.has('calm') });
   let sim: Sim | null = null;
-  const out = { /** Игра молчит на команды. */ deaf: false };
+  const out = { /** Игра молчит на команды. */ deaf: false, /** Что делали с живым героем: ?hero. */ hero: [] as string[] };
   const sent: Sent[] = [], screens = makeScreens(ui.root, { sound }), notices = makeNotices(ui.root), KEYS: Record<string, string> = { KeyE: 'У', KeyX: 'Ч', KeyF: 'А', KeyC: 'С', KeyR: 'К', KeyG: 'П', KeyZ: 'Я' };
-  const items = makeItems({ screens, notices, host: { key: (c) => KEYS[c] ?? { Escape: 'Esc' }[c] ?? c.replace(/Digit|Key/, ''), send: (c) => { const before = look(sim!); if (!out.deaf) sim!.command(c); sent.push({ c, before, after: look(sim!) }); }, sound } });
+  const items = makeItems({ screens, notices, host: { key: (c) => KEYS[c] ?? { Escape: 'Esc' }[c] ?? c.replace(/Digit|Key/, ''), send: (c) => { const before = look(sim!); if (!out.deaf) sim!.command(c); sent.push({ c, before, after: look(sim!) }); }, sound, ...(q.has('hero') ? { hero: (place: HTMLElement) => { out.hero.push('встал'); place.append(document.createElement('canvas')); return { refresh() { out.hero.push('переоделся'); }, dispose() { out.hero.push('ушёл'); } }; } } : {}) } });
   const profile = t.starter(t.newProfile()), spec: RunSpec = { kind: 'campaign', level: '1-1', difficulty: 'dusk', power: 1, seed: 5, conditions: [], ...state.spec };
   state.profile?.(profile, t);
   sim = t.createSim(spec, profile, { listeners: [(e: GameEvent) => items.event(e)] });

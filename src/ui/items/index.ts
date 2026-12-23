@@ -27,6 +27,7 @@ const NEWS = new Set<GameEvent['type']>(['pickup', 'embers', 'levelUp', 'equippe
  *   items.world(s) на каждом новом месте; items.refresh() после команды clock.
  * Tab: onMenu('bag') → screens.menu('bag') || (!screens.open && (items.open('bag'), true)).
  * Лагерь: сундук 'chest', Захар 'forge', Галка 'shop', Мята 'herbs', Искра 'gems'; своя вкладка и строка жителя: open('forge', { tab: 'scrap', talk: 'Захар: «Тише»' }).
+ * Раскладка или назначения сменились: input onLabels → hud.relabel() (или relabel() набора). Он перечитает клавиши и на открытом экране вещей, своего звать не нужно.
  * Экран открыт: сборка ставит паузу по screens onChange. Команда выполняется сразу: ответ виден на следующей строке.
  */
 export function makeItems(parts: ItemsKit) {

@@ -137,6 +137,9 @@ export const broken = (on: Page, whole: boolean): Promise<string[]> => on.evalua
   // Длинны по праву только список разбора и сетки.
   if (whole) for (const n of shown.querySelectorAll<HTMLElement>('.side,.places,.shelf,.gem-side,.store,.final')) if (n.dataset.roll !== undefined && !n.querySelector('.ledger') && n.scrollHeight > n.clientHeight + 1) bad.push(`не влезло ${n.scrollHeight - n.clientHeight}: ${n.className}`);
   const now = document.activeElement as HTMLElement, roll = now.closest('[data-roll]');
+  // Рамка выбора целиком внутри всех, кто режет по краю.
+  const ring = getComputedStyle(now, '::after'), size = now.getBoundingClientRect(), t = size.top + now.clientTop + parseFloat(ring.top), l = size.left + now.clientLeft + parseFloat(ring.left);
+  if (ring.content !== 'none') for (let n = now.parentElement; n && n !== shown.parentElement; n = n.parentElement) { const box = n.getBoundingClientRect(); if (getComputedStyle(n).overflowY !== 'visible' && (t < box.top - 0.5 || l < box.left - 0.5)) bad.push(`рамка выбора срезана: ${now.textContent}`); }
   if (!shown.contains(now)) bad.push('выбора нет');
   else if (roll) { const a = now.getBoundingClientRect(), b = roll.getBoundingClientRect(); if (a.top < b.top - 2 || a.bottom > b.bottom + 2) bad.push(`выбор под краем: ${now.textContent}`); }
   return bad;
@@ -144,8 +147,8 @@ export const broken = (on: Page, whole: boolean): Promise<string[]> => on.evalua
 
 const only = process.env.ONLY?.split(',');
 /** Все состояния на двух страницах сразу; ONLY=bag,shop сужает. */
-export const each = async (work: (s: State, page: Page) => Promise<void>): Promise<void> => {
-  const queue = states.filter((s) => !only || only.includes(s.id));
+export const each = async (work: (s: State, page: Page) => Promise<void>, some = (_: State): boolean => true): Promise<void> => {
+  const queue = states.filter((s) => (!only || only.includes(s.id)) && some(s));
   assert.ok(queue.length, 'есть что проверять');
   await Promise.all([page, spare].map(async (p) => { for (let s = queue.shift(); s; s = queue.shift()) await work(s, p); }));
 };

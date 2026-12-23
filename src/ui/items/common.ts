@@ -1,11 +1,11 @@
 import type { Sim } from '../../core/api.ts';
 import type { Command } from '../../core/commands.ts';
 import type { Item, Rarity, Slot } from '../../core/types.ts';
-import { scrapValue } from '../../data/formulas.ts';
-import { button, confirm, counter, count, el, icons, itemName, itemTile, list, num, panel, RARITY_WORD, replay, roll, SLOT_WORD, svg, tip, versus, WORDS } from '../kit/index.ts';
+import { charmCost, scrapValue } from '../../data/formulas.ts';
+import { button, confirm, counter, count, el, icons, itemName, itemTile, list, num, panel, RARITY_WORD, relabel, replay, roll, SLOT_WORD, svg, tip, versus, WORDS } from '../kit/index.ts';
 import type { Child, IconName, MenuKey } from '../kit/index.ts';
 import type { Kit } from './host.ts';
-import { waits, worn } from './why.ts';
+import { waits, whyScrap, worn } from './why.ts';
 import type { Why } from './why.ts';
 
 export type ScreenId = 'bag' | 'chest' | 'forge' | 'shop' | 'herbs' | 'gems';
@@ -49,7 +49,8 @@ const UNDO_KEY = 'KeyZ';
 export interface Scrap {
   /** Кнопка в углу шапки, пока ещё можно вернуть. Сообщение поверх экрана закрывало бы кнопки. */
   root: HTMLElement;
-  start(items: Item[], why: Why): boolean;
+  /** Дорогое сначала спросит. true: вещи ждут разбора. */
+  start(items: Item[]): Promise<boolean>;
   undo(): void;
   commit(): void;
   /** Мир мог сменить ждущих сам: вещь надели, сохранение завершило разбор. */
@@ -67,8 +68,14 @@ function makeScrap(ctx: Ctx): Scrap {
   const hide = (): void => { const held = root === document.activeElement; clearTimeout(timer); root.hidden = true; if (held) (from?.isConnected ? from : root.closest('.screen')?.querySelector<HTMLElement>('.body button'))?.focus(); };
   const scrap: Scrap = {
     root,
-    start(items, why) {
-      const uids = items.map((it) => it.uid), ok = ctx.send({ type: 'scrap', uids }, why, () => uids.length > 0 && uids.every((uid) => waits(p, uid)));
+    async start(items) {
+      const why = (): Why => items.map((it) => whyScrap(s, it)).find(Boolean) ?? '', dear = items.filter(precious), sum = total(items);
+      if (dear.length && !why()) {
+        if (!(await ask(ctx, { title: 'Разобрать?', text: farewell(items, dear), yes: 'Разобрать' }))) return false;
+        // Под вопросом мир мог смениться: разбираем ровно то, о чём спросили.
+        if (items.some((it) => s.loot.find(it.uid) !== it) || items.filter(precious).length !== dear.length || total(items) !== sum) { ctx.refuse(CHANGED); ctx.update(); return false; }
+      }
+      const uids = items.map((it) => it.uid), ok = ctx.send({ type: 'scrap', uids }, why(), () => uids.length > 0 && uids.every((uid) => waits(p, uid)));
       if (!ok) return false;
       clearTimeout(timer);
       timer = window.setTimeout(scrap.commit, UNDO * 1000);
@@ -95,6 +102,20 @@ function makeScrap(ctx: Ctx): Scrap {
   };
   return scrap;
 }
+/** Очки, вложенные в чары вещи. */
+export const spent = (it: Item): number => it.charms.reduce((v, c) => v + charmCost(c.level), 0);
+/** Такую одной клавишей не разобрать: выход из экрана завершает разбор сразу, и «Вернуть» не спасёт. */
+export const precious = (it: Item): boolean => it.rarity === 'legendary' || it.upgrades > 0 || spent(it) > 0;
+export const CHANGED = 'Пока решали, всё изменилось. Посмотри ещё раз';
+function farewell(items: readonly Item[], dear: readonly Item[]): string {
+  const back = `Получишь ${count(total(items), WORDS.ember)}${items.some((it) => spent(it) > 0) ? ', очки чар вернутся' : ''}.`;
+  if (items.length === 1) {
+    const it = items[0], what = [it.rarity === 'legendary' && 'легендарная', it.upgrades > 0 && `улучшена +${num(it.upgrades)}`, spent(it) > 0 && `в чарах ${count(spent(it), WORDS.point)}`].filter(Boolean).join(', ');
+    return `«${itemName(it)}» исчезнет: ${what}. ${back}`;
+  }
+  const names = [...dear].sort((a, b) => scrapValue(b) - scrapValue(a)).slice(0, 3).map((it) => `«${itemName(it)}»`);
+  return `Исчезнет ${count(items.length, WORDS.item)}, среди них дорогие: ${names.join(', ')}${dear.length > 3 ? ` и ещё ${num(dear.length - 3)}` : ''}. ${back}`;
+}
 export const total = (items: readonly Item[]): number => items.reduce((v, it) => v + scrapValue(it), 0);
 
 // ─── Кнопка дела: причина отказа стоит на ней самой. Нельзя, но выбор с неё не уходит: второй Ввод не нажмёт соседнюю
@@ -116,11 +137,16 @@ export function action(ctx: Ctx, o: { label: string; code?: string; icon?: IconN
   };
 }
 
+/** Сменить кнопки или страницу. Раскладка могла смениться, пока новые лежали в стороне: подписи клавиш перечитываем. */
+export function swap(root: HTMLElement, ...kids: HTMLElement[]): void { root.replaceChildren(...kids); relabel(root); }
+
 /** Угольки и очки чар: число дёргается, когда меняется. */
 export function purse(ctx: Ctx, points = false): { root: HTMLElement; update(): void } {
   const embers = counter('ember', WORDS.ember), free = counter('level', WORDS.point), root = el('div', 'purses', embers.root, points && free.root);
   let was = -1;
-  return { root, update() { const p = ctx.s.w.profile; embers.set(p.embers); free.set(ctx.s.enchants.points()); if (was >= 0 && was !== p.embers) replay(embers.root, 'pop'); was = p.embers; } };
+  // Набор сокращает миллионы, и трата не видна. Здесь место есть: число целиком.
+  const exact = embers.root.querySelector('b')!;
+  return { root, update() { const p = ctx.s.w.profile; embers.set(p.embers); exact.textContent = num(p.embers); free.set(ctx.s.enchants.points()); if (was >= 0 && was !== p.embers) replay(embers.root, 'pop'); was = p.embers; } };
 }
 
 // ─── Сетка вещей

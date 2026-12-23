@@ -1,7 +1,7 @@
 /** Стили экранов вещей. Всё внутри .items: чужих экранов не касается. Прокручиваются только сетки, полки и лист, низ с кнопками стоит. */
 export const itemsCss = `
 .panel.items{width:min(128rem,100vw - 3rem);height:min(76rem,100vh - 3rem);max-width:none;max-height:none}
-.panel.items>.head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.2rem var(--s3);padding:0 .4rem var(--s2)}
+.panel.items>.head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.2rem var(--s3);padding:0 .4rem .2rem}
 .items>.head>h2{grid-area:1/2}
 .items>.head>p{grid-area:2/2;margin:0!important;max-width:56rem}
 .items .have{grid-area:1/1/3/2;display:flex;align-items:flex-start;gap:var(--s3);text-align:left}
@@ -12,11 +12,12 @@ export const itemsCss = `
 .items .undo .left{position:absolute;left:0;right:0;bottom:-.6rem;height:.4rem;border-radius:.2rem;background:var(--lamp);transform-origin:left;animation:ui-left linear forwards}
 .items .relics .store>*{flex:none}
 .items .away{grid-area:1/3/3/4;justify-self:end;align-self:start}
-.items>.body{display:flex;flex-direction:column;gap:var(--s2);overflow:hidden;padding:0 .4rem}
+.items>.body{display:flex;flex-direction:column;gap:var(--s2);overflow:hidden;padding:.6rem .4rem 0}
 .items>.more{display:none}
 .items>.foot{flex-wrap:nowrap;justify-content:flex-end;align-items:center;gap:var(--s3);padding:var(--s3) .4rem 0;min-height:7rem}
 .items>.foot>p{margin-right:auto;flex:0 1 26rem;min-width:12rem;text-wrap:balance}
 .items>.foot>.deeds{flex:0 1 auto}
+.items>.foot>.promise{flex:1 1 40rem}
 .items>.foot>p:empty{display:none}
 .items h3{font-size:var(--t-m);line-height:1.2;color:var(--brass-light)}
 .items .paper h3{color:inherit;font-size:var(--t-l)}
@@ -33,6 +34,7 @@ export const itemsCss = `
 .items .size{color:var(--straw)}
 .panel.items .size.full,.items h3.full{color:var(--bad);font-weight:700}
 .items .clue{color:var(--straw)}
+.items .clue.keys{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .items .paper .clue{padding:.4rem;text-align:center;text-wrap:balance;color:var(--ink-soft)}
 .items .page{flex:1;min-height:0;display:grid}
 .items [data-play^=pop]{animation:pop-a .3s}.items [data-play=pop-b]{animation-name:pop-b}
@@ -144,7 +146,7 @@ export const itemsCss = `
 .items .stores:has(.tabs) .store>h3{padding-top:1.7rem}
 .ui .items .ware{position:relative;display:flex;align-items:center;gap:var(--s3);width:100%;padding:1rem 1.4rem;border-radius:1.2rem;border:.2rem solid var(--night);background:linear-gradient(#6d432799,#4a2b1b99);min-height:9.4rem}
 .ui .items .ware:focus::after{inset:-.4rem;border:.25rem solid var(--brass-light);outline:0}
-.ui .items .ware.picked{background:linear-gradient(#a8713fcc,#6d4327cc);border-color:var(--brass)}
+.ui .items .ware.picked{background:linear-gradient(#5f3c22,#4a2d1a);border-color:var(--brass)}
 .items .ware .what{flex:1;display:grid;justify-items:start}
 .items .ware .what>b{font-size:var(--t-l);line-height:1.15}
 .items .ware .what small{color:var(--straw)}
@@ -203,7 +205,9 @@ export const itemsCss = `
 .items .things{grid-template-columns:minmax(0,1fr) 30rem}
 .items .things>.filters{grid-area:1/1/2/3}
 .items .things>.side,.items .things>.gem-side{grid-area:2/2}
-.items .stores{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28rem;gap:var(--s2)}
+.items .stores{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 28rem;gap:var(--s2)}
+.items .far-bar .tabs{flex-wrap:nowrap;padding:0}
+.items .far-bar .tab{padding-inline:.9rem!important}
 .items .counter-top{grid-template-columns:minmax(0,1fr) 30rem}
 .items .side .nest.big{width:7rem;height:7rem}
 .items .side .nest.big .picture{width:5rem;height:5rem}

@@ -2,7 +2,7 @@ import type { Item } from '../../core/types.ts';
 import { MAX_UPGRADES, scrapValue, transferCost } from '../../data/formulas.ts';
 import { count, el, icons, itemCard, itemName, num, picture, svg, tabs, WORDS } from '../kit/index.ts';
 import { remark } from './bag.ts';
-import { action, ask, emptyWords, filters, itemGrid, openShell, purse, repick, sift, total, wornOf, sideSheet } from './common.ts';
+import { action, ask, CHANGED, emptyWords, filters, itemGrid, openShell, purse, repick, sift, swap, total, wornOf, sideSheet } from './common.ts';
 import type { Ctx } from './common.ts';
 import { everything, priceUpgrade, waits, whyScrap, whyTransfer, whyUpgrade, worn } from './why.ts';
 
@@ -37,7 +37,7 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
     const lost = to.upgrades ? ` Прежние улучшения «${itemName(to)}» пропадут.` : '';
     if (!(await ask(ctx, { title: 'Переплавить?', text: `«${itemName(to)}» получит Силу ${num(from.power)}. «${itemName(from)}» исчезнет навсегда.${lost} Цена: ${count(cost, WORDS.ember)}.`, yes: 'Переплавить' }))) return;
     // Под вопросом мир мог смениться: по другой цене молча не платим.
-    if (find(to.uid) !== to || find(from.uid) !== from || transferCost(to.power, from.power) !== cost) { ctx.refuse('Пока решали, всё изменилось. Посмотри ещё раз'); ctx.update(); return; }
+    if (find(to.uid) !== to || find(from.uid) !== from || transferCost(to.power, from.power) !== cost) { ctx.refuse(CHANGED); ctx.update(); return; }
     const power = from.power;
     if (ctx.send({ type: 'transfer', legend: to.uid, from: from.uid }, whyTransfer(s, to, from), () => !find(from.uid) && to.power === power)) legends.focus();
   }
@@ -48,10 +48,7 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
   // ─── Разобрать
   const clear = action(ctx, { label: 'Снять отметки', code: 'KeyR', kind: 'quiet', run: () => { marks.clear(); kit.screens.sound('ui.back'); ctx.update(); } });
   const junk = action(ctx, { label: 'Отметить всё обычное', code: 'KeyG', kind: 'plain', run: () => { for (const it of s.loot.junk()) marks.add(it.uid); kit.screens.sound('ui.accept'); ctx.update(); } });
-  const scrap = action(ctx, { label: 'Разобрать', code: 'KeyE', kind: 'main', icon: 'ember', run: () => {
-    const list = everything(p).filter((it) => marks.has(it.uid)), bad = list.find((it) => whyScrap(s, it));
-    if (ctx.scrap.start(list, bad ? whyScrap(s, bad) : '')) { marks.clear(); ctx.update(); }
-  } });
+  const scrap = action(ctx, { label: 'Разобрать', code: 'KeyE', kind: 'main', icon: 'ember', run: () => void ctx.scrap.start(everything(p).filter((it) => marks.has(it.uid))).then((ok) => { if (ok) { marks.clear(); ctx.update(); } }) });
   const scrapGrid = itemGrid(ctx, {
     label: 'Что разобрать', empty: none, tap: true, picked: () => near, marked: (it) => marks.has(it.uid), pick: (it) => { if (near !== it.uid) { near = it.uid; ctx.update(); } },
     use: (it) => { const why = whyScrap(s, it); if (waits(p, it.uid)) { ctx.scrap.undo(); return; } if (why) { ctx.refuse(why); return; } if (!marks.delete(it.uid)) marks.add(it.uid); kit.screens.sound('ui.accept'); ctx.update(); },
@@ -68,7 +65,7 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
     update() {
       const all = everything(p);
       money.update();
-      if (shown !== tab) { shown = tab; box.replaceChildren(pages[tab]); foot.replaceChildren(...deeds[tab].map((a) => a.root)); }
+      if (shown !== tab) { shown = tab; swap(box, pages[tab]); swap(foot, ...deeds[tab].map((a) => a.root)); }
       if (tab === 'upgrade') {
         const items = sift(all, ctx.filter);
         picked = repick(items, picked, at.up);

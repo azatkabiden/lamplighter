@@ -1,9 +1,8 @@
 import type { Item, Slot } from '../../core/types.ts';
-import { charmCost } from '../../data/formulas.ts';
 import { HERO, STORAGE } from '../../data/rules.ts';
 import { count, el, emptyTile, icons, itemCard, itemName, itemTile, num, SLOT_WORD, svg, tabs, WORDS } from '../kit/index.ts';
 import { charmBoard } from './charms.ts';
-import { action, emptyWords, filters, itemGrid, openShell, purse, repick, sift, total, wornOf, sideSheet } from './common.ts';
+import { action, emptyWords, filters, itemGrid, openShell, purse, repick, sift, spent, swap, total, wornOf, sideSheet } from './common.ts';
 import type { Ctx } from './common.ts';
 import { drawnHero } from './hero.ts';
 import { relicBoard, relicTile } from './relics.ts';
@@ -69,13 +68,12 @@ export function openBag(ctx: Ctx, start: BagTab = 'things'): void {
     if (!it) return;
     if (ctx.send({ type: 'equip', uid: it.uid }, whyEquip(s, it), () => worn(p, it))) ctx.scrap.sync();
   } });
-  const melt = action(ctx, { label: 'Разобрать', code: 'KeyX', run: () => { const it = item(); if (!it) return; if (waits(p, it.uid)) ctx.scrap.undo(); else ctx.scrap.start([it], whyScrap(s, it)); } });
+  const melt = action(ctx, { label: 'Разобрать', code: 'KeyX', run: () => { const it = item(); if (!it) return; if (waits(p, it.uid)) ctx.scrap.undo(); else void ctx.scrap.start([it]); } });
   const lock = action(ctx, { label: 'Замок', code: 'KeyF', kind: 'quiet', run: () => { const it = item(); if (it) { const on = !it.locked; ctx.send({ type: 'lock', uid: it.uid, on }, whyLock(s, it), () => it.locked === on); } } });
   const charm = action(ctx, { label: 'Чары', code: 'KeyC', kind: 'quiet', run: () => { tab = 'charms'; bar.go(tab); ctx.update(); charms.first()?.focus(); } });
 
   // ─── Чары
   const charms = charmBoard(ctx, item);
-  const spent = (it: Item): number => it.charms.reduce((v, c) => v + charmCost(c.level), 0);
   /** Снятое держит очки зря. */
   const idle = (): Item[] => everything(p).filter((it) => !worn(p, it) && !waits(p, it.uid) && spent(it) > 0);
   const reset = action(ctx, { label: 'Вернуть очки', code: 'KeyR', run: () => { const it = item(); if (it) ctx.send({ type: 'charmsReset', uid: it.uid }, whyReset(s, it), () => spent(it) === 0); } });
@@ -119,7 +117,7 @@ export function openBag(ctx: Ctx, start: BagTab = 'things'): void {
       leave();
       money.update();
       bar.go(tab);
-      if (shown !== tab) { shown = tab; page.replaceChildren({ things, charms: charms.root, relics: relics.root }[tab]); foot.replaceChildren(...deeds[tab].map((a) => a.root)); }
+      if (shown !== tab) { shown = tab; swap(page, { things, charms: charms.root, relics: relics.root }[tab]); swap(foot, ...deeds[tab].map((a) => a.root)); }
       paintHero();
       const it = item();
       if (tab === 'things') {

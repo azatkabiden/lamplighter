@@ -18,7 +18,8 @@ test('мышь: наведение и прокрутка не выбирают, 
   await page.mouse.wheel(0, 400);
   await page.waitForTimeout(100);
   assert.equal(await picked(), old, 'прокрутка под мышью не выбирает');
-  await press('KeyX');
+  // На листе легендарная: сначала вопрос.
+  await press('KeyX', 'ArrowRight', 'Enter');
   assert.equal((await waiting()).length, 1);
   assert.equal((await prof()).parts.loot.scrap.uids[0], (await prof()).bag.find((it) => it.power === 142)!.uid, 'разобрана та, что на листе');
   await press('KeyZ');

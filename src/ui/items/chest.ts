@@ -18,7 +18,7 @@ export function openChest(ctx: Ctx): void {
     const it = item(), a = from(), to = a === 'bag' ? 'chest' : 'bag';
     if (it) ctx.send({ type: 'take', uid: it.uid, from: a, to }, whyTake(s, it, to), () => p[to].includes(it));
   } });
-  const melt = action(ctx, { label: 'Разобрать', code: 'KeyX', run: () => { const it = item(); if (!it) return; if (waits(p, it.uid)) ctx.scrap.undo(); else ctx.scrap.start([it], whyScrap(s, it)); } });
+  const melt = action(ctx, { label: 'Разобрать', code: 'KeyX', run: () => { const it = item(); if (!it) return; if (waits(p, it.uid)) ctx.scrap.undo(); else void ctx.scrap.start([it]); } });
   const lock = action(ctx, { label: 'Замок', code: 'KeyF', kind: 'quiet', run: () => { const it = item(); if (it) { const on = !it.locked; ctx.send({ type: 'lock', uid: it.uid, on }, whyLock(s, it), () => it.locked === on); } } });
   const grids = {
     bag: itemGrid(ctx, { label: 'Сумка', empty: '', picked: () => (side === 'bag' ? picked.bag : ''), pick: (it) => pick('bag', it.uid), use: () => move.press() }),

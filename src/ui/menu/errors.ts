@@ -12,7 +12,7 @@ export function tell(screens: Screens, o: { id?: string; title: string; text: st
     let answer = false;
     const end = (v: boolean): void => { answer = v; screens.sound(v ? 'ui.accept' : 'ui.back'); screens.close(id); };
     const yes = o.yes ? button({ label: o.yes, kind: 'main', onPress: () => end(true) }) : null, no = button({ label: o.no ?? 'Понятно', kind: o.yes ? 'plain' : 'main', onPress: () => end(false) });
-    const root = panel({ title: o.title, cls: 'small message', body: [el('div', 'sign', svg(icons.warn)), el('p', '', o.text), !!o.more && el('p', 'more-words', o.more)], foot: [no, yes] });
+    const root = panel({ title: o.title, cls: 'menu small message', body: [el('div', 'sign', svg(icons.warn)), el('p', '', o.text), !!o.more && el('p', 'also', o.more)], foot: [no, yes] });
     root.setAttribute('role', 'alertdialog');
     screens.show({ id, root, first: () => yes ?? no, onClose: () => done(answer) });
   });
@@ -24,20 +24,23 @@ export function tell(screens: Screens, o: { id?: string; title: string; text: st
  */
 export function openNoSaves<T>(screens: Screens, retry: () => Promise<T>): Promise<T> {
   return new Promise((done) => {
-    const text = el('p', '', 'Игра не может ни прочитать сохранения, ни записать новые, поэтому не начинается. Прогресс на диске цел.'), more = el('p', 'more-words', 'Обычно помогает повтор. Если нет, закрой игру и запусти снова.');
+    const text = el('p', '', 'Игра не может ни прочитать сохранения, ни записать новые, поэтому не начинается. Прогресс на диске цел.'), more = el('p', 'also', 'Обычно помогает повтор. Если нет, закрой игру и запусти снова.');
     let tries = 0;
     const again = button({ label: 'Попробовать снова', kind: 'main', icon: 'key', onPress: () => void (async () => {
-      again.set({ label: 'Ищу сохранения…', disabled: true });
+      // Кнопка не гаснет, а молчит: выбор остаётся на ней.
+      if (again.getAttribute('aria-busy')) return;
+      again.setAttribute('aria-busy', 'true');
+      again.set({ label: 'Ищу сохранения…' });
       try { const got = await retry(); screens.close('nosaves'); done(got); } catch {
         tries++;
-        again.set({ label: 'Попробовать снова', disabled: false });
-        again.focus();
+        again.removeAttribute('aria-busy');
+        again.set({ label: 'Попробовать снова' });
         screens.sound('ui.error');
         more.textContent = tries > 1 ? 'Связи всё ещё нет. Закрой игру и запусти её снова: прогресс на диске не пропадёт.' : 'Пока не вышло. Попробуй ещё раз через несколько секунд.';
       }
     })() });
     more.setAttribute('role', 'status');
-    const root = panel({ title: 'Сохранения недоступны', cls: 'small message', body: [el('div', 'sign', svg(icons.warn)), text, more], foot: [again] });
+    const root = panel({ title: 'Сохранения недоступны', cls: 'menu small message', body: [el('div', 'sign', svg(icons.warn)), text, more], foot: [again] });
     root.setAttribute('role', 'alertdialog');
     screens.show({ id: 'nosaves', root, closable: false, first: () => again });
   });

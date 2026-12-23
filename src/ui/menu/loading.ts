@@ -24,7 +24,7 @@ export function view(host: Pick<MenuHost, 'picture'> | null, place: Place, warm:
  * Страница занята одним куском дольше половины секунды: рисунок не успеет появиться. Такое дело уступает кадр между шагами.
  */
 export async function cover<T>({ screens, host }: { screens: Screens; host: Pick<MenuHost, 'picture' | 'line'> | null }, o: { place: Place; title: string; warm?: boolean }, job: (progress: Progress) => Promise<T>): Promise<T> {
-  const root = el('div', 'loading'), pipe = bar('lamp', 'Загрузка');
+  const root = el('div', 'menu-load'), pipe = bar('lamp', 'Загрузка');
   let shown = 0, share = 0;
   pipe.set(0);
   const show = (): void => {

@@ -20,7 +20,7 @@ export interface Tools {
 
 /**
  * Страница просмотра: ?state=title-first&scale=1.4&big&calm. state=none: пустой экран, стол пустой, всё в __menu.
- * Разметку и настоящие модули даёт browser.test.ts: OPEN=1 node --test src/ui/menu/browser.test.ts
+ * Разметку и настоящие модули даёт stand.test.ts: OPEN=1 node --test src/ui/menu/walk.test.ts
  */
 export function start(t: Tools): void {
   // Материалы рисуются долго: корень один на все состояния.
@@ -33,7 +33,7 @@ function open(t: Tools, ui: Ui, id: string): () => void {
   const q = new URLSearchParams(location.search), state = states.find((s) => s.id === id);
   const log: unknown[][] = [], sound = (n: string): void => { log.push(['sound', n]); };
   const screens = makeScreens(ui.root, { sound }), notices = makeNotices(ui.root);
-  const back = (stage: number | null): void => { document.body.style.backgroundImage = `url(/references/img/F2-${stage === null ? 0 : 1}.jpg)`; };
+  const back = (stage: number | null): void => { document.body.dataset.stage = stage === null ? 'cold' : 'warm'; };
   back(null);
   const did = (name: keyof Gear) => (...a: unknown[]): unknown => { log.push([name, ...a]); if (name === 'look') ui.look(a[0] as object); const real = t.gear?.[name] as ((...b: unknown[]) => unknown) | undefined; return real?.(...a) ?? (name === 'fullscreen' ? Promise.resolve(a[0]) : undefined); };
   const names = ['quality', 'fps', 'fullscreen', 'look', 'volume', 'background', 'controls', 'shake', 'lessFlashes', 'numbers', 'hints', 'outline', 'pace'] as const;

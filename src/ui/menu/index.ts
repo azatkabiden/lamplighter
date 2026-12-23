@@ -4,13 +4,19 @@ import { openLevelMap } from './map.ts';
 import { openWorldMap } from './world.ts';
 
 /**
- * Меню. Сборка:
- *   const options = makeOptions(settings, gear, { read: readControls, doubles, label: input.label, capture: input.capture, cancelCapture: input.cancelCapture });
- *   options.start();                                         // картинка, звук и ввод уже есть
- *   const kit = { host, screens, notices, options };
- *   await openTitle(kit);                                    // меню само откроет сохранения и настройки
- *   onLabels ввода: relabel() набора (или hud.relabel());  onMenu ввода: screens.menu(a) || a === 'map' && openMap(s, kit)
- *   openMap(s, kit);                                         // клавиша карты; pause.settings: () => openSettings(kit)
+ * Меню. Сборка, по порядку:
+ *   ui = mount([hudCss, menuCss, …]);  input = makeInput(…)      // ввод раньше меню: он первым перехватывает клавиши
+ *   const host = await findHost().catch(() => openNoSaves(screens, findHost));
+ *   const options = makeOptions(await loadSettings(host), gear, { read: readControls, doubles, label: input.label, capture: input.capture, cancelCapture: input.cancelCapture });
+ *   options.start();                                          // картинка, звук и ввод уже есть; новый мир: options.renew('look', 'quality', 'shake')
+ *   const kit = { host: menuHost, screens, notices, options };  // menuHost: MenuHost из host.ts
+ *   await openTitle(kit);                                     // сохранения, настройки и загрузку меню откроет само
+ * enter(slot, how, progress): saves.open(slot, o), для copy saves.open(slot, o, true), для new saves.create(slot). Не ok: вернуть state, меню скажет словами.
+ *   Сразу после открытия, до первой записи: writer.onState(makeSaveNotice(notices, info.savesDir)), иначе первый сбой пройдёт молча.
+ *   recovered: copyTaken(notices). loaded.ended: лагерь, потом openEnded(screens, ended). HostInfo.recovered: pictureBack(notices).
+ * Ввод: onLabels → relabel() набора или hud.relabel();  onMenu(a) → screens.menu(a) || (a === 'map' && openMap(s, kit)).
+ * Пауза: settings: () => openSettings(kit). Событие travel: закрыть экраны и везти, долгое через cover(kit, …).
+ * Экран сменили мимо настроек (событие fullscreen): options.fullscreenIs(on).
  */
 export * from './host.ts';
 export { makeOptions, OPTIONS, TABS } from './options.ts';

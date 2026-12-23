@@ -40,7 +40,7 @@ const GLYPH: Record<'fir' | 'willow' | 'reed' | 'crystal' | 'peak' | 'house' | '
   crystal: (p) => path('M-4 0l-13-4 1-13 7-7 7 8z', p.leaf) + path('M4 0l12-5 2-12-6-6-7 7z', p.leaf) + path('M-8 0l-1-26 9-16 9 16-1 26z', p.leaf) + path('M-8 0l-1-26 9-16-2 17-1 25z', p.leaf2, ' stroke="none" opacity=".8"'),
   peak: (p) => path('M-34 0l22-40 8 10 10-16 28 46z', p.far) + path('M-12-40l8 10 10-16 9 15-6-2-4 7-6-6-6 7-7-6-7 3z', p.leaf2),
   house: (p, lit) => path('M-13 0v-23h26v23z', p.leaf) + path('M-17-22L-2-42 17-22z', p.near) + path('M5-40h6v13l-6-6z', p.trunk) + path('M-8-17h6v8h-6zM3-17h6v8h-6z', lit ? '#ffc766' : '#182030'),
-  mushroom: (p, lit) => path('M-3 0c1-6 0-9-1-13h8c-1 4-1 8 0 13z', '#e9dcc0') + path('M-14-12c1-16 27-16 28 0-8 4-20 4-28 0z', lit ? '#dc6a3c' : '#3aa7a4') + path('M-7-17l4-2 1 4-4 1zM3-20l4 1-1 4-4-1z', '#ffffffcc', ' stroke="none"'),
+  mushroom: (p, lit) => path('M-3 0c1-6 0-9-1-13h8c-1 4-1 8 0 13z', '#e9dcc0') + path('M-14-12c1-16 27-16 28 0-8 4-20 4-28 0z', p === SKETCH ? '#d3ba84' : lit ? '#dc6a3c' : '#3aa7a4') + path('M-7-17l4-2 1 4-4 1zM3-20l4 1-1 4-4-1z', '#ffffffcc', ' stroke="none"'),
   tent: (p, lit) => path('M-26 0L0-34 26 0z', lit ? '#c4763c' : '#5a5264') + path('M0-34L-8 0h16z', lit ? '#ffcf7a' : '#241c2c') + path('M-26 0L0-34-14 0z', '#ffffff', ' stroke="none" opacity=".16"'),
 };
 const KIND: Record<Place, (keyof typeof GLYPH)[]> = {
@@ -76,19 +76,40 @@ export function scene(place: Place, lit: boolean): string {
     + row(6, 184, 1.5, place === 'camp' ? [70, 250] : [92, 262]) + `<g stroke="none">${dots}</g>`, 'scene');
 }
 
+/** Фонарь вывески на цепи, 120 × 150: горит, если в мире есть хоть один маяк. */
+export const lantern = (lit: boolean): string => `<svg viewBox="0 0 120 150" stroke="${color.night}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><defs><radialGradient id="lamp-glow"><stop stop-color="#ffe7ac" stop-opacity=".95"/><stop offset=".3" stop-color="#ffb04a" stop-opacity=".5"/><stop offset="1" stop-color="#ff9d3a" stop-opacity="0"/></radialGradient></defs>`
+  + '<path d="M60-900V40" stroke-width="7"/><path d="M60-900V40" stroke="#b08a50" stroke-width="3" stroke-dasharray="5 4"/>'
+  + (lit ? '<circle class="glow" cx="60" cy="104" r="104" fill="url(#lamp-glow)" stroke="none"/>' : '')
+  + '<path d="M47 56c0-22 26-22 26 0" fill="none" stroke-width="8"/><path d="M47 56c0-22 26-22 26 0" fill="none" stroke="#c99242" stroke-width="3.500"/>'
+  + path('M38 76h44v50H38z', lit ? '#ffb347' : '#2a2630') + (lit ? path('M60 82c11 12 13 20 9 32H51c-4-12-2-18 3-23l3 6c1-5 0-9 3-15z', '#fff0c0', ' stroke="none"') : path('M57 126v-14h6v14z', '#5a5264', ' stroke-width="2"'))
+  + path('M36 74h6v54h-6zM78 74h6v54h-6zM57 74h6v8h-6zM57 120h6v8h-6z', lit ? '#b0762c' : '#6b5a48') + path('M28 78l12-20h40l12 20z', lit ? '#d99a3e' : '#7c6a55') + path('M28 78l12-20h13L43 78z', '#ffffff', ' stroke="none" opacity=".25"')
+  + path('M32 126h56l4 12H28z', lit ? '#cf9739' : '#7c6a55') + path('M32 126h18l-4 12H28z', '#ffffff', ' stroke="none" opacity=".2"') + '</svg>';
+
+/** Роза ветров, 110 × 110. */
+const ROSE = `<circle r="38" fill="none" stroke="#6a4a2a" stroke-width="2"/><circle r="31" fill="none" stroke="#6a4a2a" stroke-width="1"/>${path('M0-30l5 25 25 5-25 5-5 25-5-25-25-5 25-5z', '#a8713f', ' transform="rotate(45)" stroke-width="1.200"')}${path('M0-52l8 44 44 8-44 8-8 44-8-44-44-8 44-8z', '#d9a65c')}${path('M0-52l8 44-8 8zM52 0l-44 8-8-8zM0 52l-8-44 8-8zM-52 0l44-8 8 8z', '#6b4220')}`;
+export const rose = `<svg viewBox="-55 -55 110 110" stroke="${color.ink}" stroke-width="1.600" stroke-linejoin="round">${ROSE}</svg>`;
+
 // ───────────── Карта мира
 
-export const MAP = { w: 1000, h: 560 };
+export const MAP = { w: 1000, h: 580 };
 /** Места 15 маяков по порядку: змейкой от леса к городу. */
-export const NODES: readonly [number, number][] = [[92, 420], [186, 352], [290, 420], [392, 436], [498, 374], [604, 436], [714, 428], [818, 404], [896, 316], [866, 196], [762, 122], [648, 178], [520, 222], [404, 142], [276, 208]];
+export const NODES: readonly [number, number][] = [[118, 446], [196, 372], [296, 432], [398, 452], [500, 388], [604, 446], [712, 442], [812, 412], [892, 328], [862, 208], [758, 134], [646, 190], [520, 226], [404, 146], [282, 212]];
+/** Лагерь: отсюда начинается дорога. */
+const CAMP: [number, number] = [64, 516];
 /** Середина страны, половины сторон, место надписи. */
 const LAND: Record<Exclude<Place, 'camp' | 'abyss'>, { x: number; y: number; w: number; h: number; name: [number, number] }> = {
-  forest: { x: 186, y: 416, w: 166, h: 118, name: [186, 533] }, swamp: { x: 498, y: 438, w: 160, h: 98, name: [498, 536] }, mines: { x: 818, y: 392, w: 158, h: 128, name: [850, 516] },
-  pass: { x: 764, y: 164, w: 176, h: 112, name: [764, 48] }, city: { x: 398, y: 184, w: 182, h: 118, name: [398, 52] },
+  forest: { x: 192, y: 424, w: 150, h: 104, name: [208, 530] }, swamp: { x: 500, y: 446, w: 152, h: 88, name: [500, 536] }, mines: { x: 814, y: 408, w: 148, h: 122, name: [826, 530] },
+  pass: { x: 762, y: 172, w: 166, h: 100, name: [762, 60] }, city: { x: 400, y: 186, w: 172, h: 104, name: [400, 60] },
 };
 export const LANDS = LAND;
 type Land = keyof typeof LAND;
 export const WORLDS = Object.keys(LAND) as Land[];
+/** Краска страны на карте: ночь и свет. Темнее самих картинок: на ней стоят светлые маяки. */
+const TINT: Record<Land, [cold: string, warm: string]> = { forest: ['#5c8f83', '#b7bf62'], swamp: ['#7d9c84', '#b5bb80'], mines: ['#8576ac', '#dfb06c'], pass: ['#a5c0d6', '#e6dcea'], city: ['#75869f', '#dfa27a'] };
+/** Куда свет не дошёл, страна только намечена пером. */
+const SKETCH: Paint = { sky: ['#dcc592', '#dcc592'], far: '#d3ba84', mid: '#dcc592', near: '#cbb07a', leaf: '#dfca99', leaf2: '#e9d8ae', trunk: '#c4a870', spark: '#e9d8ae' };
+/** Большая примета каждой страны. */
+const MARK: Record<Land, [x: number, y: number, k: number, what: keyof typeof GLYPH]> = { forest: [246, 356, 1.2, 'fir'], swamp: [452, 390, 1.1, 'willow'], mines: [760, 372, 1.25, 'crystal'], pass: [698, 128, 1.35, 'peak'], city: [462, 226, 1.2, 'house'] };
 
 function blob(x: number, y: number, w: number, h: number, r: (a: number, b: number) => number): string {
   const n = 14, pts = Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, k = r(0.9, 1.08); return [x + Math.cos(a) * w * k, y + Math.sin(a) * h * k] as const; });
@@ -96,29 +117,45 @@ function blob(x: number, y: number, w: number, h: number, r: (a: number, b: numb
   return `M${mid(n - 1)}${pts.map((p, i) => `Q${n1(p[0])} ${n1(p[1])} ${mid(i)}`).join('')}z`;
 }
 
-/** done: сколько маяков горит на этой сложности, open: докуда открыта дорога. Зажжённая страна тёплая, закрытая прячется под туманом. */
+/** done: сколько маяков горит на этой сложности, open: докуда открыта дорога. Зажжённая страна тёплая, открытая холодная, закрытая ещё не раскрашена. */
 export function worldMap(done: number, open: number): string {
-  let out = '', veil = '';
-  const r = dice(77);
-  for (let i = 0; i < 46; i++) { const x = r(10, 980), y = r(12, 548); out += `<path d="M${n1(x)} ${n1(y)}q6-5 12 0t12 0" fill="none" stroke="#8a6a3c" opacity=".28"/>`; }
+  const r = dice(77), INK = color.ink, coast = dice(5);
+  // Суша одним куском: страны с полями и перешейки между ними.
+  const land = [...WORLDS.map((id) => { const l = LAND[id]; return blob(l.x, l.y, l.w + 30, l.h + 26, coast); }), blob(344, 446, 90, 70, coast), blob(660, 452, 90, 74, coast), blob(858, 290, 96, 80, coast), blob(582, 178, 90, 62, coast), blob(78, 500, 62, 52, coast)].join('');
+  let out = '';
+  for (let i = 0; i < 70; i++) { const x = r(24, 960), y = r(28, 556); out += `<path d="M${n1(x)} ${n1(y)}q6-6 12 0t12 0" fill="none" stroke="#4f6a5c" opacity="${n1(r(0.25, 0.55))}"/>`; }
+  // Мели: кольца светлеют к берегу.
+  for (const [w, paint] of [[46, '#b9c2a4'], [30, '#c8ccaa'], [14, '#dad4ac']] as const) out += `<path d="${land}" fill="${paint}" stroke="${paint}" stroke-width="${w}"/>`;
+  out += `<path d="${land}" fill="${INK}" stroke="${INK}" stroke-width="6"/><path d="${land}" fill="#ecd7a4" stroke="none"/>`;
+  // Лодка в заливе.
+  out += at(92, 270, 0.95, `${path('M-24 0h48l-9 13h-30z', '#8a5a34')}${path('M-2-4v-40l24 36z', '#f6e8c6')}${path('M-6-4v-32l-15 28z', '#d4502f')}<path d="M-2 0v-46M-40 18q7-6 14 0t14 0 14 0 14 0 14 0" fill="none"/>`);
   WORLDS.forEach((id, i) => {
-    const l = LAND[id], lit = done >= i * 3 + 3, closed = open < i * 3, p = LOOK[id][lit ? 1 : 0], q = dice(31 + i * 17), shape = blob(l.x, l.y, l.w, l.h, q);
-    let inner = path(shape, lit ? p.leaf2 : p.mid, ' stroke="none"') + `<path d="${blob(l.x - 14, l.y - 10, l.w * 0.74, l.h * 0.7, q)}" fill="${lit ? p.sky[1] : p.leaf}" opacity=".45" stroke="none"/>`;
-    if (id === 'swamp') for (let n = 0; n < 6; n++) inner += path(blob(l.x + q(-110, 110), l.y + q(-50, 56), q(16, 30), q(6, 11), q), lit ? '#e8b7a4' : '#5d8f8a', ' stroke-width="1.200"');
-    // Штуки стоят рядами сверху вниз и не лезут на маяки и дорогу.
-    const spots: [number, number][] = [], room = id === 'pass' ? 38 : id === 'city' ? 27 : 24;
+    const l = LAND[id], lit = done >= i * 3 + 3, closed = open < i * 3, p = closed ? SKETCH : LOOK[id][lit ? 1 : 0], q = dice(31 + i * 17), shape = blob(l.x, l.y, l.w, l.h, q), tint = closed ? '#e2cd99' : TINT[id][lit ? 1 : 0];
+    let inner = path(shape, tint, ' stroke="none"') + `<path d="${blob(l.x - 10, l.y - 8, l.w * 0.72, l.h * 0.66, q)}" fill="#fff" opacity="${closed ? 0.12 : 0.16}" stroke="none"/>`;
+    if (id === 'swamp') for (let n = 0; n < 6; n++) inner += path(blob(l.x + q(-110, 110), l.y + q(-42, 50), q(18, 32), q(7, 12), q), closed ? '#d3ba84' : lit ? '#8fb3ae' : '#4d7f80', ' stroke-width="1.200"');
+    // Штуки стоят рядами сверху вниз и не лезут на маяки, их номера и надпись страны.
+    const [mx, my, mk, what] = MARK[id], spots: [number, number][] = [], room = id === 'pass' ? 46 : id === 'city' ? 34 : 31;
     for (let n = 0; n < 420; n++) {
-      const a = q(0, 6.283), k = Math.sqrt(q(0, 1)) * 0.9, x = l.x + Math.cos(a) * l.w * k, y = l.y + Math.sin(a) * l.h * k + 9;
-      if (NODES.some(([nx, ny]) => Math.abs(nx - x) < 42 && y - ny > -30 && y - ny < 68) || spots.some(([sx, sy]) => Math.hypot(sx - x, (sy - y) * 1.5) < room) || (Math.abs(x - l.name[0]) < 104 && Math.abs(y - 12 - l.name[1]) < 28)) continue;
+      const a = q(0, 6.283), k = Math.sqrt(q(0, 1)) * 0.88, x = l.x + Math.cos(a) * l.w * k, y = l.y + Math.sin(a) * l.h * k + 11;
+      if (NODES.some(([nx, ny]) => Math.abs(nx - x) < 46 && y - ny > -34 && y - ny < 78) || spots.some(([sx, sy]) => Math.hypot(sx - x, (sy - y) * 1.5) < room) || (Math.abs(x - l.name[0]) < 118 && y > l.name[1] - 20 && y < l.name[1] + 56) || Math.hypot(x - mx, (y - my) * 1.2) < 44) continue;
       spots.push([x, y]);
     }
-    spots.sort((a, b) => a[1] - b[1]).forEach(([x, y], n) => { inner += at(x, y, 0.62 * q(0.85, 1.1), GLYPH[KIND[id][n % KIND[id].length]](p, lit)); });
-    out += `<g${closed ? ' filter="url(#dim)"' : ''}>${inner}<path d="${shape}" fill="none" stroke="${color.ink}" stroke-width="3"/></g>`;
-    if (closed) veil += `<path d="${shape}" fill="#d8bd87" opacity=".5" stroke="none"/>`;
+    const all = [...spots.map(([x, y], n) => ({ y, art: at(x, y, 0.7 * q(0.82, 1.18), GLYPH[KIND[id][n % KIND[id].length]](p, lit)) })), { y: my, art: at(mx, my, mk, GLYPH[what](p, lit)) }];
+    for (const it of all.sort((a, b) => a.y - b.y)) inner += it.art;
+    out += `<g${closed ? ' stroke="#8a6a3c" stroke-width="1.300" opacity=".85"' : ''}>${inner}<path d="${shape}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="9 6" opacity=".6"/></g>`;
   });
-  let road = '';
-  NODES.forEach(([x, y], i) => { if (i) { const [a, b] = NODES[i - 1]; road += `<path d="M${a} ${b}Q${n1((a + x) / 2 + (b - y) * 0.18)} ${n1((b + y) / 2 + (x - a) * 0.18)} ${x} ${y}" fill="none" stroke="${i <= done ? '#ffcf6a' : color.paper}" stroke-width="${i <= open ? 5 : 3}" stroke-dasharray="${i <= done ? 'none' : '2 11'}" opacity="${i <= open ? 1 : 0.6}"/>`; } });
-  const under = road.replaceAll(/stroke="#[0-9a-f]+" stroke-width="(\d)"/g, (_, w) => `stroke="${color.ink}" stroke-width="${Number(w) + 5}"`);
-  const rose = at(92, 118, 1, `<circle r="38" fill="none" stroke="#6a4a2a" stroke-width="2"/>${path('M0-52l8 44 44 8-44 8-8 44-8-44-44-8 44-8z', '#c9954a')}${path('M0-52l8 44-8 8zM52 0l-44 8-8-8zM0 52l-8-44 8-8zM-52 0l44-8 8 8z', '#6b4220')}`);
-  return FRAME(MAP.w, MAP.h, `<defs>${GLOW}<filter id="dim"><feColorMatrix type="saturate" values=".25"/></filter></defs>${out}${veil}${under}${road}${rose}`, 'atlas');
+  // Свет от зажжённых маяков ложится на землю.
+  out += NODES.slice(0, done).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="78" fill="url(#glow)" opacity=".55" stroke="none"/>`).join('');
+  out += at(...CAMP, 0.9, GLYPH.tent(LOOK.camp[1], true)) + at(CAMP[0] + 28, CAMP[1] + 10, 0.55, path('M-15 0l26-7 3 4-27 7zM15 0l-26-7-3 4 27 7z', '#7a4a29') + path('M1-32c9 9 12 15 9 22-3 7-17 7-20 0-2-7 2-10 5-14l3 4c0-4 1-8 3-12z', '#ff8d3a'));
+  let under = '', road = '';
+  [CAMP, ...NODES].forEach(([x, y], i, all) => {
+    if (!i) return;
+    const [a, b] = i === 1 ? [CAMP[0] + 26, CAMP[1] - 14] : all[i - 1], n = i - 1, lit = n < done, d = `M${a} ${b}Q${n1((a + x) / 2 + (b - y) * 0.18)} ${n1((b + y) / 2 + (x - a) * 0.18)} ${x} ${y}`;
+    if (n > open && !lit) { road += `<path d="${d}" fill="none" stroke="#8a6a3c" stroke-width="3" stroke-dasharray="1 10"/>`; return; }
+    under += `<path d="${d}" fill="none" stroke="${INK}" stroke-width="9"/>`;
+    road += `<path d="${d}" fill="none" stroke="${lit ? '#ffcf6a' : color.paper}" stroke-width="4.500"/>`;
+  });
+  // Рамка старой карты: шашечки по краю.
+  const edge = `M9 9h${MAP.w - 18}v${MAP.h - 18}h${18 - MAP.w}z`, frame = `<path d="${edge}" fill="none" stroke="${INK}" stroke-width="11"/><path d="${edge}" fill="none" stroke="#ecd7a4" stroke-width="7"/><path d="${edge}" fill="none" stroke="#8a5a34" stroke-width="7" stroke-dasharray="28 28" stroke-linecap="butt"/>`;
+  return FRAME(MAP.w, MAP.h, `<defs>${GLOW}</defs>${out}${under}${road}${at(104, 128, 1.05, ROSE)}${frame}`, 'chart');
 }

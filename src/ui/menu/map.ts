@@ -1,14 +1,15 @@
 import type { Sim } from '../../core/api.ts';
 import { drawRooms } from '../hud/index.ts';
 import { placeName } from '../hud/words.ts';
-import { button, el, icons, num, panel, svg } from '../kit/index.ts';
+import { button, el, icons, num, panel, roll, svg } from '../kit/index.ts';
 import { color } from '../kit/tokens.ts';
+import { rose } from './art.ts';
 import type { MenuKit } from './host.ts';
 import { difficultyName } from './words.ts';
 
 const SIGNS: Record<string, [icon: string, word: string]> = { beacon: ['beacon', 'Маяк'], rest: ['rest', 'Привал'], chest: ['chest', 'Закрытый сундук'], rescue: ['person', 'Кто-то ждёт помощи'], descent: ['key', 'Спуск'] };
 /** Точек карты на метр: больше не надо, даже когда открыта одна комната. */
-const CLOSE = 11;
+const CLOSE = 8;
 
 const image = (id: string): Promise<HTMLImageElement | null> => {
   const img = new Image();
@@ -25,8 +26,8 @@ export function survey(s: Sim) {
 }
 
 /** Карта уровня: открытые места, сундуки, секреты. */
-export function openLevelMap(s: Sim, { screens }: Pick<MenuKit, 'screens'>): void {
-  const { run } = s.w, info = survey(s), me = s.actor(s.w.hero.id), canvas = el('canvas'), sheet = el('div', 'sheet', canvas), signs = new Map<string, HTMLImageElement>();
+export function openLevelMap(s: Sim, { screens, options }: Pick<MenuKit, 'screens' | 'options'>): void {
+  const { run } = s.w, info = survey(s), me = s.actor(s.w.hero.id), canvas = el('canvas'), wind = svg(rose, 'rose'), sheet = el('div', 'field', canvas, wind), signs = new Map<string, HTMLImageElement>();
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', `Открыто мест: ${info.rooms[0]} из ${info.rooms[1]}`);
 
@@ -40,7 +41,11 @@ export function openLevelMap(s: Sim, { screens }: Pick<MenuKit, 'screens'>): voi
     if (me) put(me.x, me.z, 6, 6);
     if (box.x0 > box.x1) return;
     const edge = rem * 3, k = Math.min((w - edge * 2) / (box.x1 - box.x0), (h - edge * 2) / (box.z1 - box.z0), CLOSE * (rem / 10) * 1.4);
-    const ox = w / 2 - ((box.x0 + box.x1) / 2) * k, oz = h / 2 - ((box.z0 + box.z1) / 2) * k, size = rem * 3.4;
+    const ox = w / 2 - ((box.x0 + box.x1) / 2) * k, oz = h / 2 - ((box.z0 + box.z1) / 2) * k, size = Math.min(rem * 3.4, Math.max(rem * 2.2, k * 5));
+    // Роза ветров стоит в углу, где нет комнат; нет такого: не нужна.
+    const wide = rem * 11, spot = [[1, 0], [0, 0], [1, 1], [0, 1]].find(([right, low]) => !info.seen.some((i) => { const p = s.map.pieces[i]; if (!p) return false; const flat = p.quarter % 2 === 0, hw = ((flat ? p.w : p.d) / 2) * k, hd = ((flat ? p.d : p.w) / 2) * k, x = ox + p.x * k, z = oz + p.z * k; return (right ? x + hw > w - wide : x - hw < wide) && (low ? z + hd > h - wide : z - hd < wide); }));
+    wind.hidden = !spot;
+    if (spot) Object.assign(wind.style, { left: spot[0] ? 'auto' : '2.2rem', right: spot[0] ? '2.2rem' : 'auto', top: spot[1] ? 'auto' : '2.2rem', bottom: spot[1] ? '2.2rem' : 'auto' });
     c.save(); c.translate(ox, oz); drawRooms(c, s.map, info.seen, k); c.restore();
     for (const p of info.marks) { const img = signs.get(SIGNS[p.def][0]); if (!img) continue; c.globalAlpha = p.def === 'rest' && p.uses === 0 && p.state === 'idle' ? 0.75 : 1; c.drawImage(img, ox + p.x * k - size / 2, oz + p.z * k - size / 2, size, size); c.globalAlpha = 1; }
     if (!me) return;
@@ -53,12 +58,12 @@ export function openLevelMap(s: Sim, { screens }: Pick<MenuKit, 'screens'>): voi
 
   const tally = (icon: string, name: string, [n, of]: readonly [number, number], word = 'из'): HTMLElement | null => (of ? el('div', 'fact', svg(icons[icon], 'glyph'), el('span', '', name), el('b', '', `${num(n)} ${word} ${num(of)}`)) : null);
   const kinds = [...new Set(info.marks.map((p) => p.def))], hero = svg(`<svg viewBox="0 0 24 24"><path d="M12 2l8 20-8-5-8 5z" fill="${color.hoodLight}" stroke="${color.night}" stroke-width="3" stroke-linejoin="round"/></svg>`, 'glyph');
-  const side = el('div', 'side paper', el('div', 'facts', tally('world', 'Места', info.rooms), tally('chest', 'Сундуки', info.chests), tally('secret', 'Секреты', info.secrets)),
+  const side = el('div', 'paper', roll(el('div', 'rest', el('div', 'facts', tally('world', 'Места', info.rooms), tally('chest', 'Сундуки', info.chests), tally('secret', 'Секреты', info.secrets)),
     info.secrets[1] > info.secrets[0] && el('p', '', 'Секрет выдают трещины в стене, следы и погасшие фонари.'),
-    el('ul', 'legend', el('li', '', hero, 'Ты здесь'), ...kinds.map((d) => el('li', '', svg(icons[SIGNS[d][0]], 'glyph'), SIGNS[d][1]))));
+    el('ul', 'signs', el('li', '', hero, 'Ты здесь'), ...kinds.map((d) => el('li', '', svg(icons[SIGNS[d][0]], 'glyph'), SIGNS[d][1]))))));
   const root = panel({
-    title: placeName(run), note: run.kind === 'campaign' ? difficultyName(run.difficulty) : '', cls: 'level-map', body: [el('div', 'map-row', sheet, side)],
-    foot: [button({ label: 'Закрыть карту', onPress: () => { screens.sound('ui.back'); screens.close('level-map'); } })],
+    title: placeName(run), note: run.kind === 'campaign' ? difficultyName(run.difficulty) : '', cls: 'menu level-map', body: [el('div', 'plan', sheet, side)],
+    foot: [button({ label: 'Закрыть', kind: 'quiet', key: () => options.keys.label('Escape'), onPress: () => { screens.sound('ui.back'); screens.close('level-map'); } })],
   });
   const watch = new ResizeObserver(draw);
   screens.show({ id: 'level-map', key: 'map', root, onClose: () => watch.disconnect() });

@@ -1,13 +1,13 @@
 import type { Difficulty } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { DIFFICULTY } from '../../data/rules.ts';
-import { num } from '../kit/index.ts';
+import { count, num } from '../kit/index.ts';
 import type { Card, Entered, Place } from './host.ts';
 
 export const LEVELS = Object.values(data.levels).sort((a, b) => a.number - b.number);
 export const difficultyName = (d: Difficulty): string => DIFFICULTY[d]?.name ?? 'Неизвестная сложность';
 const BEACONS = ['маяк', 'маяка', 'маяков'] as const;
-export const beacons = (n: number): string => { const t = n % 100, l = n % 10; return `${num(n)}\u00a0${BEACONS[t > 10 && t < 15 ? 2 : l === 1 ? 0 : l > 1 && l < 5 ? 1 : 2]}`; };
+export const beacons = (n: number): string => count(n, BEACONS);
 
 /** Какой мир рисовать. Уровень из другой версии игры: лес. */
 export const placeOf = (c: Pick<Card, 'kind' | 'level'>): Place => (c.kind === 'camp' ? 'camp' : c.kind === 'abyss' ? 'abyss' : data.levels[c.level]?.world ?? 'forest');

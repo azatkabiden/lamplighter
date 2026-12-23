@@ -51,7 +51,7 @@ export const states: State[] = [
   { id: 'world-last', name: 'Карта мира: Гасильщик на Сумерках', run: world([14]) },
   { id: 'world-all', name: 'Карта мира: всё горит', run: world([15, 15, 15], 'dark') },
   { id: 'world-wagon', name: 'Карта мира: повозка переполнена', run(x) { const s = x.world({ kind: 'camp', level: 'camp' }, beacons(3)); x.wagon(s, 27); openWorldMap(s, x.kit); } },
-  { id: 'map-start', name: 'Карта уровня: только вошли', run: (x) => openLevelMap(x.world({ level: '1-1' }), x.kit) },
+  { id: 'map-start', name: 'Карта уровня: только вошли', run(x) { const s = x.world({ level: '1-1' }); x.explore(s, 1); openLevelMap(s, x.kit); } },
   { id: 'map-half', name: 'Карта уровня: полпути', run(x) { const s = x.world({ level: '1-2' }, beacons(1)); x.explore(s, 5); s.w.run.secrets = 1; openLevelMap(s, x.kit); } },
   { id: 'map-all', name: 'Карта уровня: всё открыто', run(x) { const s = x.world({ level: '2-3', difficulty: 'dark' }, beacons(15, 15)); x.explore(s, 99); openLevelMap(s, x.kit); } },
   { id: 'map-abyss', name: 'Карта этажа Бездны', run(x) { const s = x.world({ kind: 'abyss', level: 'floor-7', difficulty: 'night', power: 68 }, beacons(15)); x.explore(s, 3); openLevelMap(s, x.kit); } },

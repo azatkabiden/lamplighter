@@ -3,7 +3,7 @@ import { skeleton } from '../anim/skeleton.ts';
 import { BONES } from './rig.ts';
 import { track, type Key, type State, type Track } from './track.ts';
 
-export type Move = { track: Track; /** Время перехода из прошлой позы, с. */ fade?: number };
+export type Move = { track: Track; /** Время перехода из прошлой позы, с. */ fade?: number; /** Рукам не до фонаря: он остаётся, где был, в ладони или на крюке. */ keep?: boolean };
 
 const LAMP = { at: [0.62, 0.97, 0.34], dir: [-0.97, 0, 0.26] } as const;
 /** Покой F2: молот на плече, фонарь в согнутых пальцах. */
@@ -15,7 +15,7 @@ export const CALM: Key = {
 };
 const WIDE = { L: [0.2, 0.2, 0.2], R: [-0.24, -0.22, -0.6] } as const, LOW = { L: [0.26, 0.16, 0.35], R: [-0.28, -0.14, -0.5] } as const;
 
-export const KEYS: Record<string, { fade?: number; keys: readonly Key[] }> = {
+export const KEYS: Record<string, { fade?: number; keep?: boolean; keys: readonly Key[] }> = {
   'hammer.idle': { keys: [CALM] },
   // справа налево: корпус скручен вправо, потом вкладывается, фонарь уходит назад противовесом
   'hammer.0': { keys: [
@@ -39,21 +39,21 @@ export const KEYS: Record<string, { fade?: number; keys: readonly Key[] }> = {
     { at: 0.45, hips: [-0.02, -0.06, 0.02], lean: [0.08, -0.34, 0.06], right: { at: [-0.83, 0.62, 0.23], dir: [-0.41, 0.91, 0.03], face: [-0.34, -0.02, -0.94] }, hit: 0, left: { at: [0.62, 1.18, 0.49], dir: [-0.91, 0, 0.41] } },
     { ...CALM, at: 1 },
   ] },
-  // сверху в землю двумя руками, фонарь на крюке за спиной
+  // сверху в землю двумя руками: левая вешает фонарь на пояс и догоняет рукоять, после удара возвращается за ним
   'hammer.2': { keys: [
-    { at: -1 },
-    { at: -0.7, hips: [-0.02, -0.02, -0.03], hipTurn: [0, -0.18, 0], lean: [0, -0.28, 0.05], head: [-0.05, 0.38, 0], right: { at: [-0.18, 1.17, 0.47], dir: [-0.62, 0.73, -0.3], face: [-0.09, 0.42, 0.9] }, left: { at: [0.15, 1.42, 0.46], dir: [-0.98, 0, 0.18] }, stand: WIDE, hook: 0.3 },
-    { at: -0.33, hips: [-0.02, 0.01, -0.05], hipTurn: [-0.05, -0.2, 0], lean: [-0.06, -0.35, 0.04], head: [-0.02, 0.45, 0], right: { at: [-0.27, 1.16, 0.56], dir: [0.31, 0.95, -0.09], face: [0.35, 0, 0.94] }, second: 1, hook: 1, hit: 1 },
+    { at: -1, hook: 1 },
+    { at: -0.7, hips: [-0.02, -0.02, -0.03], hipTurn: [0, -0.18, 0], lean: [0, -0.28, 0.05], head: [-0.05, 0.38, 0], right: { at: [-0.18, 1.17, 0.47], dir: [-0.62, 0.73, -0.3], face: [-0.09, 0.42, 0.9] }, stand: WIDE },
+    { at: -0.33, hips: [-0.02, 0.01, -0.05], hipTurn: [-0.05, -0.2, 0], lean: [-0.06, -0.35, 0.04], head: [-0.02, 0.45, 0], right: { at: [-0.27, 1.16, 0.56], dir: [0.31, 0.95, -0.09], face: [0.35, 0, 0.94] }, second: 1, hit: 1 },
     { at: -0.17, hips: [0, -0.03, 0.02], hipTurn: [0.12, -0.12, 0], lean: [0.18, -0.2, 0.02], head: [-0.12, 0.28, 0], right: { at: [-0.25, 0.74, 0.53], dir: [0.42, 0.74, 0.53], face: [0.04, -0.59, 0.81] } },
-    { at: 0, hips: [0, -0.2, 0], hipTurn: [0.42, 0, 0], lean: [0.62, -0.08, 0], head: [-0.62, 0.05, 0], right: { at: [-0.27, 0.42, 0.38], dir: [0.34, 0.15, 0.93], face: [-0.02, -0.99, 0.13] }, stand: LOW },
-    { at: 0.28, hips: [0, -0.21, 0], lean: [0.64, -0.08, 0], head: [-0.56, 0.05, 0], right: { at: [-0.35, 0.52, 0.27], dir: [0.24, 0.02, 0.97], face: [0, -0.99, -0.13] } },
-    { at: 0.44, hips: [0, -0.13, 0.01], hipTurn: [0.24, -0.05, 0], lean: [0.38, -0.14, 0], head: [-0.32, 0.12, 0], right: { at: [-0.28, 0.54, 0.46], dir: [0.38, 0.55, 0.74], face: [0.1, -0.93, 0.36] } },
-    { at: 0.6, hips: [0, -0.06, 0.02], hipTurn: [0.06, -0.1, 0], lean: [0.12, -0.2, 0], head: [-0.1, 0.2, 0], right: { at: [-0.33, 0.88, 0.6], dir: [0.61, 0.69, 0.38], face: [0.41, -0.49, 0.77] }, second: 1, hit: 0 },
-    { at: 0.72, left: { at: [0.03, 1.19, 0.65], dir: [-1, 0, 0.03] }, right: { at: [-0.29, 1.01, 0.64], dir: [-0.33, 0.94, -0.07], face: [0.12, 0.18, 0.98] }, second: 0, hook: 0.45, stand: CALM.stand },
+    { at: 0, hips: [0, -0.13, 0], hipTurn: [0.26, 0, 0], lean: [0.72, -0.08, 0], head: [-0.6, 0.05, 0], right: { at: [-0.27, 0.42, 0.38], dir: [0.34, 0.15, 0.93], face: [-0.02, -0.99, 0.13] }, stand: LOW },
+    { at: 0.28, hips: [0, -0.14, 0], lean: [0.74, -0.08, 0], head: [-0.54, 0.05, 0], right: { at: [-0.35, 0.52, 0.27], dir: [0.24, 0.02, 0.97], face: [0, -0.99, -0.13] } },
+    { at: 0.44, hips: [0, -0.1, 0.01], hipTurn: [0.18, -0.05, 0], lean: [0.38, -0.14, 0], head: [-0.32, 0.12, 0], right: { at: [-0.28, 0.54, 0.46], dir: [0.38, 0.55, 0.74], face: [0.1, -0.93, 0.36] } },
+    { at: 0.6, hips: [0, -0.06, 0.02], hipTurn: [0.06, -0.1, 0], lean: [0.12, -0.2, 0], head: [-0.1, 0.2, 0], right: { at: [-0.33, 0.88, 0.6], dir: [0.61, 0.69, 0.38], face: [0.41, -0.49, 0.77] }, second: 0, hook: 0, hit: 0 },
+    { at: 0.72, right: { at: [-0.29, 1.01, 0.64], dir: [-0.33, 0.94, -0.07], face: [0.12, 0.18, 0.98] }, stand: CALM.stand },
     { ...CALM, at: 1 },
   ] },
   // кувырок вперёд по ходу: вещи отведены вбок, поэтому не задевают землю
-  dodge: { fade: 0.07, keys: [
+  dodge: { fade: 0.07, keep: true, keys: [
     { at: -1, hips: [0, -0.12, 0.04], lean: [0.5, 0, 0], head: [0.2, 0, 0], roll: 0.15, fling: 0.9, right: { at: [-0.34, 0.87, 0.36], dir: [-0.46, 0.87, -0.19], face: [0, 0.26, 0.97] }, left: { at: [0.7, 1.01, 0.18], dir: [-0.2, 0.23, 0.95] } },
     { at: -0.5, hips: [0, -0.2, 0], hipTurn: [0.1, 0, 0], lean: [0.95, 0, 0], head: [0.5, 0, 0], right: { at: [-0.36, 0.41, 0.45], dir: [-0.86, 0.37, -0.35], face: [-0.06, -0.93, 0.36] }, left: { at: [0.78, 0.6, -0.12], dir: [0.75, 0.38, 0.54] }, tuck: { L: [0.13, 0.36, 0.26, 0.5], R: [-0.13, 0.36, 0.26, 0.5] }, free: 1, fling: 1, blink: 1, roll: 1.05 },
     { at: -0.15, roll: 2.3 },
@@ -70,12 +70,12 @@ export const KEYS: Record<string, { fade?: number; keys: readonly Key[] }> = {
     { ...CALM, at: 1 },
   ] },
   // вздрагивание
-  hurt: { fade: 0.05, keys: [
+  hurt: { fade: 0.05, keep: true, keys: [
     { at: -1, hips: [0, -0.05, -0.05], lean: [-0.2, 0.2, 0.06], head: [0.22, -0.1, 0.1], blink: 1, right: { at: [-0.35, 1.17, 0.22], dir: [-0.29, 0.65, -0.7], face: [0, -0.72, -0.69] }, left: { at: [0.72, 0.99, 0.44], dir: [-0.89, 0, 0.46] } },
     { at: 0, hips: [0, -0.07, -0.05], lean: [-0.12, 0.14, 0.04], blink: 0.6 }, { ...CALM, at: 1 },
   ] },
   // сбит с ног и встаёт
-  down: { fade: 0.12, keys: [
+  down: { fade: 0.12, keep: true, keys: [
     { at: -1, hips: [0, -0.15, -0.05], lean: [-0.2, 0, 0], blink: 1, right: { at: [-0.33, 0.82, 0.39], dir: [-0.77, 0.64, 0.03], face: [-0.01, 0.24, 0.97] }, left: { at: [0.79, 0.92, 0.43], dir: [-0.91, 0, 0.41] } },
     { at: -0.2, hips: [0, -0.34, -0.3], hipTurn: [-0.7, 0, 0.05], lean: [0.12, 0, 0], head: [0.35, 0, 0], right: { at: [-0.19, 0.53, 0.17], dir: [-0.98, 0.1, 0.15], face: [-0.04, 0.24, 0.97] }, left: { at: [0.7, 0.89, -0.04], dir: [-0.87, 0, 0.49] }, tuck: { L: [0.2, 0.25, 0.62, 0], R: [-0.17, 0.2, 0.55, 0] }, free: 1 },
     { at: 0.25 },
@@ -83,7 +83,7 @@ export const KEYS: Record<string, { fade?: number; keys: readonly Key[] }> = {
     { ...CALM, at: 1 },
   ] },
   // гибель: оседает на колени, опираясь на молот, и ставит фонарь рядом
-  death: { fade: 0.16, keys: [
+  death: { fade: 0.16, keep: true, keys: [
     { at: -1, hips: [0, -0.06, -0.03], lean: [-0.15, 0.1, 0.05], head: [0.15, 0, 0.1], right: { at: [0.03, 0.91, 0.39], dir: [-0.62, 0.7, 0.34], face: [0.02, 0.32, 0.95] }, left: { at: [0.64, 1.11, 0.33], dir: [-0.96, 0, 0.27] } },
     { at: -0.35, hips: [0, -0.26, -0.05], hipTurn: [0.05, 0, 0], lean: [0.3, 0, 0.05], head: [0.3, 0, 0.08], right: { at: [-0.01, 0.46, 0.42], dir: [-0.75, 0.07, 0.66], face: [0.02, 0.96, 0.29] }, left: { at: [0.59, 0.88, 0.35], dir: [-0.98, 0, 0.22] }, tuck: { L: [0.13, 0.2, -0.05, 0], R: [-0.13, 0.2, -0.05, 0] }, free: 0.9, blink: 0.4 },
     { at: 0, hips: [0, -0.36, -0.08], hipTurn: [0.12, 0, 0], lean: [0.42, 0, 0.02], head: [0.42, 0, 0.05], free: 1, blink: 0.8, right: { at: [0.18, 0.5, 0.27], dir: [-0.54, 0.05, 0.84], face: [0.07, 0.92, 0.38] }, left: { at: [0.57, 0.92, 0.38], dir: [-0.97, 0, 0.26] }, tuck: { L: [0.13, 0.36, -0.06, 0], R: [-0.13, 0.36, -0.06, 0] } },
@@ -91,7 +91,7 @@ export const KEYS: Record<string, { fade?: number; keys: readonly Key[] }> = {
     { at: 1 },
   ] },
 };
-type Source = { base: Key; fade?: number; keys: readonly Key[] };
+type Source = { base: Key; fade?: number; keep?: boolean; keys: readonly Key[] };
 const RIG = skeleton(BONES), built = new Map<string, Move>(), added = new Map<string, Source>();
 /** Все движения вместе с добавленными: '<семейство>.<номер>' и общие без точки. */
 export const movesOf = (family: string): string[] => [...Object.keys(KEYS), ...added.keys()].filter((id) => !id.includes('.') || (id.startsWith(family + '.') && /\.\d+$/.test(id)));
@@ -101,10 +101,10 @@ export const sourceOf = (id: string): Source | undefined => added.get(id) ?? (KE
 export function moveOf(id: string, family = ''): Move {
   if (family && added.has(`${family}.${id}`)) id = `${family}.${id}`;
   let m = built.get(id);
-  if (!m) { const k = KEYS[id]; if (!k) throw new Error(`нет движения «${id}»`); built.set(id, (m = { track: track(RIG, CALM, k.keys), fade: k.fade })); }
+  if (!m) { const k = KEYS[id]; if (!k) throw new Error(`нет движения «${id}»`); built.set(id, (m = { track: track(RIG, CALM, k.keys), fade: k.fade, keep: k.keep })); }
   return m;
 }
 /** Руки свободно перед собой: через эту позу идут далёкие переходы. */
 export const OPEN: State = track(RIG, CALM, [{ ...CALM, at: 0, right: { at: [-0.5, 0.86, 0.36], dir: [-0.1, 0.8, 0.6], face: [1, 0, 0] }, left: { at: [0.62, 0.97, 0.36], dir: [-0.97, 0, 0.26] } }]).states[0];
 /** Добавить движения семейства: base это его стойка, от неё наследуют все ключи. */
-export function addMoves(base: Key, moves: Record<string, { fade?: number; keys: readonly Key[] }>, second = 0.3): void { for (const [id, m] of Object.entries(moves)) { added.set(id, { base, ...m }); built.set(id, { track: track(RIG, base, m.keys, second), fade: m.fade }); } }
+export function addMoves(base: Key, moves: Record<string, { fade?: number; keep?: boolean; keys: readonly Key[] }>, second = 0.3): void { for (const [id, m] of Object.entries(moves)) { added.set(id, { base, ...m }); built.set(id, { track: track(RIG, base, m.keys, second), fade: m.fade, keep: m.keep }); } }

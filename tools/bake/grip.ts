@@ -1,16 +1,29 @@
-// Отчёт хвата: node tools/bake/grip.ts [часть имени сцены] [номер/частей, чтобы считать параллельно] [full: полный набор] [kinds: по видам] [json: для теста] [weapon=melee/sword] [body=hero/knight]
+// Отчёт хвата: node tools/bake/grip.ts [часть имени сцены] [номер/частей, чтобы считать параллельно: 0/3, 1/3, 2/3] [full: полный набор] [hard: без ткани, для подбора] [rough: вместо модели отрезки из HOLDS]
+// [kinds: по видам] [json: для теста] [weapon=melee/sword] [offhand=ranged/bow] [body=hero/knight]. Ни одной сцены это ошибка, а не чистый отчёт.
 import { familyOf, HOLDS, take } from '../../src/view/hero/holds.ts';
 import { movesOf } from '../../src/view/hero/moves.ts';
-import { checkGrip, kinds, summary } from './check-grip.ts';
+import type { Model } from '../../src/view/render/model.ts';
+import { checkGrip, kinds, summary, type Things } from './check-grip.ts';
+import { loadMoves } from './moves.ts';
+import { rough } from './rough.ts';
 import { scenes } from './scenes.ts';
 import { readBaked, targetOf } from './store.ts';
 
-const get = (n: string): NonNullable<ReturnType<typeof readBaked>> => { const m = readBaked(targetOf(`models/${n}.model.ts`)); if (!m) throw new Error(`нет ${n}: сначала node tools/bake/run.ts`); return m; };
-const args = process.argv.slice(2), given = (k: string, d: string): string => args.find((a) => a.startsWith(k + '='))?.slice(k.length + 1) ?? d, held = given('weapon', 'melee/hammer'), family = familyOf(held);
-if (HOLDS[family]?.offhand) console.log('вещь в левой руке здесь не проверяется: смотрите её на снимках');
-const things = { weapon: get(held), lantern: get('hero/lantern'), body: get(given('body', 'hero/body')), head: get('hero/head') };
-const bare = args.filter((a) => !a.includes('=')), part = bare.map((a) => /^(\d+)\/(\d+)$/.exec(a)).find(Boolean), full = bare.includes('full'), want = bare.find((a) => !/^(\d+\/\d+|full|kinds|json)$/.test(a)) ?? '';
-const list = scenes(movesOf(family).filter((m) => m.includes('.')), full).filter((s) => s.name.includes(want)).filter((_, i) => !part || i % +part[2] === +part[1]), r = checkGrip(things, list, (h) => take(h, family));
+const fail = (why: string): never => { console.error(`✗ ${why}`); process.exit(1); };
+const get = (n: string): Model => readBaked(targetOf(`models/${n}.model.ts`)) ?? fail(`нет готовой модели «${n}», сначала node tools/bake/run.ts ${n}`);
+const args = process.argv.slice(2), given = (k: string): string | undefined => args.find((a) => a.startsWith(k + '='))?.slice(k.length + 1), held = given('weapon') ?? 'melee/hammer', family = familyOf(held), hold = HOLDS[family] ?? fail(`нет хвата «${family}», есть: ${Object.keys(HOLDS).join(', ')}`);
+await loadMoves();
+// лук целиком в левой руке; у парного оружия во второй руке такая же вещь, если не названа другая
+const left = given('offhand') ?? (hold.offhand ? held : undefined);
+const bow = family === 'bow', sketch = args.includes('rough'), thing = (n: string): Model | null => (sketch ? rough(HOLDS[familyOf(n)]) : get(n));
+const things: Things = { weapon: bow ? null : thing(held), offhand: left ? thing(left) : null, lantern: get('hero/lantern'), body: get(given('body') ?? 'hero/body'), head: get('hero/head') };
+const bare = args.filter((a) => !a.includes('=')), part = bare.map((a) => /^(\d+)\/(\d+)$/.exec(a)).find(Boolean), full = bare.includes('full'), want = bare.find((a) => !/^(\d+\/\d+|full|hard|rough|kinds|json)$/.test(a)) ?? '';
+if (part && +part[1] >= +part[2]) fail(`часть ${part[0]}: счёт с нуля, последняя ${+part[2] - 1}/${part[2]}`);
+const hits = movesOf(family).filter((m) => m.includes('.')), all = scenes(hits, full).filter((s) => s.name.includes(want)), list = all.filter((_, i) => !part || i % +part[2] === +part[1]);
+if (sketch) console.error('вещь грубая, из HOLDS: перед сдачей повторите с готовой моделью');
+if (!list.length) fail(all.length ? `сцен всего ${all.length}, в части ${part![0]} пусто` : `ни одной сцены с «${want}» для ${held}`);
+if (!hits.length) console.error(`у «${family}» нет ударов: проверяются стойка и общие движения`);
+const r = checkGrip(things, list, (h) => take(h, family), !bare.includes('hard'));
 // выходить сразу нельзя: длинный отчёт в трубу обрывается
 if (bare.includes('json')) process.stdout.write(JSON.stringify({ frames: r.frames, problems: r.problems, worst: r.worst }));
 else {

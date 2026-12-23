@@ -39,6 +39,8 @@ export class Chain {
   readonly #s: Skeleton; readonly #pos: Vec[]; readonly #vel: Vec[]; readonly #dir: Vec[]; readonly #len: Float64Array; /** Толщина для каждой капсулы из against. */ readonly #fat: Float64Array; readonly #goal: Vec[];
   /** Прибавка к пределу отклонения, рад: на коленях и лёжа ткани нужно больше свободы. */
   loose = 0;
+  /** Тело лежит, 0…1: полотнище тяжелеет и не встаёт дыбом выше своего начала. */
+  lying = 0;
   #fresh = true;
   constructor(s: Skeleton, o: ChainOptions) {
     this.#s = s;
@@ -76,6 +78,7 @@ export class Chain {
         // тяжесть уже учтена в покое, поэтому добавляется только то, на что наклонился родитель
         const u = par * 12, ux = par < 0 ? 0 : world[u + 1], uy = par < 0 ? 1 : world[u + 5], uz = par < 0 ? 0 : world[u + 9];
         K[0] = (wind[0] * cos - wind[2] * sin) * sail + ux * weight; K[1] = wind[1] * sail + (uy - 1) * weight; K[2] = (wind[0] * sin + wind[2] * cos) * sail + uz * weight;
+        const lying = this.lying; if (lying > 0) { K[0] *= 1 - lying; K[1] = K[1] * (1 - lying) - 12 * lying; K[2] *= 1 - lying; }
         if (wide && K[2] > 0) K[2] *= 0.3; // к ногам ветер прижимает полотнище слабо: его держат сами ноги
         for (let k = 0; k < subs; k++) {
           copy(Q, P);
@@ -93,6 +96,7 @@ export class Chain {
           fix(P, A, G);
           if (wide) { const m = A[0] + G[0] * L, e = L * 0.16, far = L * 0.34, lo = Math.max(m - e, A[0] - far), hi = Math.min(m + e, A[0] + far); P[0] = Math.min(hi, Math.max(lo, P[0])); fix(P, A, G); }
           if (P[1] < ground) lay(P, A, wide);
+          else if (lying > 0 && P[1] > A[1] + L * (1 - 1.15 * lying)) { NUM[4] = Math.max(ground, A[1] + L * (1 - 1.15 * lying)); lay(P, A, wide); NUM[4] = ground; }
           for (let c = 0; c < 3; c++) H[c] = (P[c] - Q[c]) / h;
         }
         toWorld(pos, P, root);

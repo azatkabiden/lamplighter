@@ -12,6 +12,8 @@ export const SHAPES = {
   bail: { fingers: 0.14, tips: 0.23, thumb: 0.32, spread: 0, thin: GRIP_R - BAIL_R },
   /** Пустая рука чуть раскрыта. */
   open: { fingers: -0.55, tips: -0.7, thumb: -0.35, spread: 0.2, thin: 0 },
+  /** Свободная рука: ни кулак, ни растопыренная ладонь. */
+  loose: { fingers: -0.32, tips: -0.4, thumb: -0.25, spread: 0.1, thin: 0 },
   /** Три пальца на тетиве. */
   string: { fingers: 0.5, tips: 0.62, thumb: 0.7, spread: 0.1, thin: 0.03 },
   /** Диск за край, зелье, монета. */

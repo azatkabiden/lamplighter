@@ -9,16 +9,22 @@ import { HERO } from '../../src/data/rules.ts';
 import { Mob } from '../../src/view/anim/clips.ts';
 import { PAWS } from '../../src/view/anim/shoroh.ts';
 import { pose, solve, STEP, world } from '../../src/view/anim/skeleton.ts';
-import { createHero, Hero, type HeroInput } from '../../src/view/hero/index.ts';
+import { guard } from '../../src/view/hero/avoid.ts';
+import { createHero, Hero, movesOf, type HeroInput } from '../../src/view/hero/index.ts';
+import { FAR_ACTOR } from '../../src/view/render/crowd.ts';
+import { UNIT, type Model } from '../../src/view/render/model.ts';
 import { BONE_LIMIT } from './check-models.ts';
 import { fakeView } from './fake.ts';
 import { MOBS } from './mobs.ts';
+import { scenes } from './scenes.ts';
 import { readBaked, ROOT, targetOf } from './store.ts';
 import { heroTiming } from './timing.ts';
 
 const get = (n: string): NonNullable<ReturnType<typeof readBaked>> => { const m = readBaked(targetOf(`models/${n}.model.ts`)); assert.ok(m, `нет ${n}: node tools/bake/run.ts`); return m; };
 const still = (): HeroInput => ({ x: 0, z: 0, face: 0, vx: 0, vz: 0, act: null });
 const tris = (n: string, lod = 0): number => Object.values(get(n).lods[lod]).reduce((a, g) => a + g.index.length / 3, 0);
+/** Светлые грани у рта: зубы. */
+const mouth = (m: Model, lod: number): number => { const g = m.lods[lod].solid!; let n = 0; for (let k = 0; k < g.index.length; k += 3) { const v = g.index[k] * 4, [x, y, z] = [0, 1, 2].map((c) => g.position[v + c] * UNIT), light = g.color[v] + g.color[v + 1] + g.color[v + 2]; if (Math.abs(x) < 0.22 && y > 0.3 && y < 0.55 && z > 0.2 && light > 480) n++; } return n; };
 const shoroh = MOBS['mobs/common/shoroh'], kind = shoroh.kind(get('mobs/common/shoroh').bones!);
 
 test('пределы паспорта прежние, одетый герой в них помещается', () => {
@@ -26,6 +32,9 @@ test('пределы паспорта прежние, одетый герой в
   assert.deepEqual(BONE_LIMIT, { hero: 40, small: 16 });
   const all = tris('hero/head') + tris('hero/body'); assert.ok(all <= 25000, `треугольников ${all}`);
   assert.ok(tris('mobs/common/shoroh', 1) < tris('mobs/common/shoroh') * 0.45, 'дальняя ступень Шороха дешевле');
+  // рядом с героем враг не меняется на глазах: зубы и язык есть на обеих ступенях, а граница за спиной героя
+  const eye = [0, 14, 16.4]; assert.ok(Math.hypot(0, eye[1], eye[2] + 3) < FAR_ACTOR, 'ближняя ступень кончается у героя');
+  for (const lod of [0, 1]) assert.ok(mouth(get('mobs/common/shoroh'), lod) > 40, `ступень ${lod}: зубов ${mouth(get('mobs/common/shoroh'), lod)}`);
 });
 test('смена вещей и уход героя не оставляют толп', () => {
   const view = fakeView(), models = { head: get('hero/head'), body: get('hero/body'), lantern: get('hero/lantern'), hook: get('hero/hook'), weapon: get('melee/hammer') }, h = createHero(view, models), count = (): number => view.crowds.size, on = (m: unknown): number => [...view.crowds].filter((c) => c.model === m).reduce((a, c) => a + c.actors.size, 0);
@@ -37,6 +46,28 @@ test('смена вещей и уход героя не оставляют то�
   const armor = { ...models.body }; for (let k = 0; k < 20; k++) h.dress(k % 2 ? models.body : armor);
   assert.equal(count(), 5); assert.equal(on(armor), 0);
   h.free(); assert.equal(count(), 0);
+});
+test('герой в кадре: стоит и повёрнут за героем, прячется целиком, вспыхивает, свет у фонаря', () => {
+  type Seen = { visible: boolean; flash: number; position: { x: number; y: number; z: number }; turn: { x: number; y: number; z: number; w: number } };
+  const view = fakeView(), body = get('hero/body'), hammer = get('melee/hammer'), h = createHero(view, { head: get('hero/head'), body, lantern: get('hero/lantern'), hook: get('hero/hook'), weapon: hammer }), i = still(), all = (): Seen[] => [...view.crowds].flatMap((c) => [...c.actors] as Seen[]), of = (m: unknown): Seen => [...[...view.crowds].find((c) => c.model === m)!.actors][0] as Seen;
+  for (let k = 0; k < 90; k++) {
+    i.face += 0.05; i.vx = 3; i.x += 0.05; if (k === 40) i.act = { id: 'hammer.2', t: 0, ...heroTiming('hammer.2') }; if (i.act) i.act.t += 1 / 60; h.update(i, 1 / 60);
+    const a = of(body), q = a.turn, sin = 2 * (q.x * q.z + q.w * q.y), cos = 1 - 2 * (q.x ** 2 + q.y ** 2);
+    assert.ok(Math.hypot(a.position.x - i.x, a.position.z - i.z) < 1e-6 && Math.hypot(sin - Math.sin(i.face), cos - Math.cos(i.face)) < 1e-5, `модель смотрит на ${Math.atan2(sin, cos).toFixed(2)}, герой на ${i.face.toFixed(2)}`);
+    const l = h.hero.lantern.at, far = Math.hypot(h.fire[0] - l[0], h.fire[1] - l[1], h.fire[2] - l[2]); assert.ok(far > 0.2 && far < 0.95, `кадр ${k}: свет в ${far.toFixed(2)} м от дужки фонаря`);
+  }
+  h.flash(1); assert.ok(all().length === 5 && all().every((a) => a.flash === 1), 'вспышка на всех частях'); h.flash(0); assert.ok(all().every((a) => a.flash === 0));
+  assert.ok(all().every((a) => a.visible)); h.show(false); const armor = { ...body }; h.dress(armor); h.arm('daggers', { ...hammer }, { ...hammer }); h.update(i, 1 / 60);
+  assert.ok(all().every((a) => !a.visible), 'спрятанный герой не показывает ни новой брони, ни оружия'); h.show(true); h.arm('hammer', hammer); h.update(i, 1 / 60); assert.ok(all().length === 5 && all().every((a) => a.visible));
+});
+test('худший кадр героя с вещами в руках до 1 мс', () => {
+  const list = scenes(movesOf('hammer').filter((m) => m.includes('.')), true).filter((s, k) => s.fps === 60 && k % 9 === 0), best = new Map<string, number>(), W = guard(get('melee/hammer')), L = guard(get('hero/lantern'));
+  // один и тот же кадр меряется пять раз, в счёт идёт лучший: чужая загрузка машины не в счёт
+  for (let round = 0; round < 6; round++) for (const sc of list) {
+    const h = new Hero(), i = still(); h.weaponGuard = W; h.lanternGuard = L; let n = 0; for (let k = 0; k < 10; k++) h.update(i, 1 / 60);
+    for (const s of sc.steps) for (let t = 1 / 60; t <= (s.until ?? s.total) + 1e-6; t += 1 / 60) { i.vx = s.vx ?? 0; i.vz = s.vz ?? 0; i.face += (s.turn ?? 0) / 60; i.x += i.vx / 60; i.z += i.vz / 60; i.act = s.act ? { id: s.act, t, touch: s.touch, total: s.total } : null; const a = performance.now(); h.update(i, 1 / 60); const d = performance.now() - a, key = `${sc.name} ${++n}`; if (round) best.set(key, Math.min(best.get(key) ?? 99, d)); }
+  }
+  const [name, ms] = [...best].reduce((a, b) => (b[1] > a[1] ? b : a)); assert.ok(best.size > 1500 && ms < 1, `${ms.toFixed(2)} мс: ${name}, кадров ${best.size}`);
 });
 test('кадр не выделяет память: герой и враг', async () => {
   // отдельный процесс с ручной сборкой мусора: чужая работа не попадает в счёт, а сборка посередине не прячет выделенное

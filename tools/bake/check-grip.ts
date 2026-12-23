@@ -3,10 +3,13 @@ import { MAT, UNIT, type Model } from '../../src/view/render/model.ts';
 import { CAPSULES, Hero, RIG, type HeroInput } from '../../src/view/hero/body.ts';
 import { inside, type Angles } from '../../src/view/hero/arm.ts';
 import { LAMP_BODY } from '../../src/view/hero/arms.ts';
-import { guard } from '../../src/view/hero/avoid.ts';
+import { guard, type Guard } from '../../src/view/hero/avoid.ts';
+import { HOOK } from '../../src/view/hero/lamp.ts';
+import { SHAPES } from '../../src/view/hero/hands.ts';
 import { ankle, type Foot } from '../../src/view/hero/feet.ts';
 import { GRIP_R, REST } from '../../src/view/hero/rig.ts';
 import { C } from '../../src/view/hero/track.ts';
+import { heroTiming } from './timing.ts';
 import { cloud, near, pose, type Cloud } from './skinned.ts';
 import { cape as sheets } from '../../models/hero/body.model.ts';
 
@@ -16,7 +19,8 @@ export type Step = { act: string | null; touch: number; total: number; until?: n
 export type Scene = { name: string; steps: Step[]; /** Кадров в секунду. */ fps?: number };
 export type Problem = { scene: string; act: string; time: number; what: string; size: number };
 export type Report = { frames: number; problems: Problem[]; /** Худшие числа по всем кадрам и где. */ worst: Record<string, number>; where: Record<string, string> };
-export type Things = { weapon: Model; lantern: Model; body: Model; head: Model };
+/** weapon пуст у лука: он целиком в левой руке, offhand. */
+export type Things = { weapon: Model | null; offhand?: Model | null; lantern: Model; body: Model; head: Model };
 
 /** Допуски, м. Капсулы тоньше одежды, поэтому касание складок не считается входом. */
 export const ALLOW = {
@@ -25,6 +29,8 @@ export const ALLOW = {
   /** Зазор и вход пальцев, мм. */ gap: [-2, 3],
   /** Взгляд: вверх и вниз от горизонта, градусы, стоя. */ look: [30, 60],
   /** Рывок локтя и кисти: насколько место отличается от продолжения прошлого движения, м за 1/60 с. В кувырке и при падении руки встречают землю, там предел свой. */ jerk: 0.13, tumble: 0.5,
+  /** Середина дужки от ладони или от крюка: третьего места у фонаря нет. */ hold: 0.003,
+  /** Рывок в осях мира, без пройденного пути: таз, грудь и голова, вещи. */ shake: 0.08, swing: 0.16,
 } as const;
 const NAMES = CAPSULES.map((c) => RIG.bones[c.a].name), DEG = 180 / Math.PI;
 const FIST_R = 0.1;
@@ -63,7 +69,7 @@ function capeHem(x: number, z: number): number {
   return low[at(x, z)];
 }
 const kept = new WeakMap<Things, ReturnType<typeof prepare>>();
-function prepare(t: Things): { weapon: Float32Array; lantern: Float32Array; hang: [Cloud, string][]; cape: Cloud; top: Cloud; over: Int32Array; tail: Cloud; legs: Cloud; arms: Cloud; sheet: Cloud; sleeve: Cloud; onSleeve: Int32Array; hem: Cloud; solid: Cloud[]; fingers: Record<string, Cloud>; guards: [Float32Array, Float32Array] } {
+function prepare(t: Things): { weapon: Float32Array; lantern: Float32Array; hang: [Cloud, string][]; cape: Cloud; top: Cloud; over: Int32Array; tail: Cloud; legs: Cloud; arms: Cloud; sheet: Cloud; sleeve: Cloud; onSleeve: Int32Array; hem: Cloud; solid: Cloud[]; fingers: Record<string, Cloud>; guards: [Guard | null, Guard]; offhand: Float32Array | null; offGuard: Guard | null } {
   const out = (v: { x: number; z: number; nx: number; nz: number }): boolean => v.x * v.nx + (v.z + 0.01) * v.nz > 0;
   const isLayer = (v: { x: number; y: number; z: number; mat: number }, n: 'cape' | 'cloak'): boolean => v.mat === MAT.cloth && layerOf(v.x, v.y, v.z) === n, isCape = (v: { x: number; y: number; z: number; mat: number }): boolean => isLayer(v, 'cape');
   const cape = cloud(t.body, (v) => isCape(v) && out(v)), top = cloud(t.body, (v) => v.y > 0.8 && isLayer(v, 'cloak') && out(v));
@@ -76,32 +82,32 @@ function prepare(t: Things): { weapon: Float32Array; lantern: Float32Array; hang
   const fingers: Record<string, Cloud> = {};
   for (const n of ['L', 'R']) for (const f of ['fingers', 'tips', 'thumb', 'hand']) fingers[`${f}.${n}`] = cloud(t.body, (v) => (v.w >= 0.5 ? v.a : v.b) === `${f}.${n}`);
   return {
-    weapon: points(t.weapon, 5), lantern: points(t.lantern, 5), guards: [guard(t.weapon), guard(t.lantern)], cape, top, legs, arms, sheet, over: near(top, cape, 4, 0.12), sleeve, onSleeve: near(sleeve, cape, 4, 0.12), fingers,
+    weapon: t.weapon ? points(t.weapon, 5) : new Float32Array(0), lantern: points(t.lantern, 5), guards: [t.weapon && guard(t.weapon), guard(t.lantern)], offhand: t.offhand ? points(t.offhand, 5) : null, offGuard: t.offhand ? guard(t.offhand) : null, cape, top, legs, arms, sheet, over: near(top, cape, 4, 0.12), sleeve, onSleeve: near(sleeve, cape, 4, 0.12), fingers,
     hang: [[cloud(t.body, (v) => isCape(v) && !capeEdge(v.x, v.y, v.z), 3), 'накидка'], [cloud(t.body, (v) => isLayer(v, 'cloak') && v.y <= 0.8, 3), ''], [cloud(t.head, (v) => /^scarf/.test(v.w > 0.5 ? v.a : v.b), 3), 'шарф']],
     tail: cloud(t.head, (v) => /^scarf/.test(v.a) || /^scarf/.test(v.b)), hem: cloud(t.body, (v) => isCape(v) && v.z > 0.1 && Math.abs(v.x) < 0.36),
     solid: [cloud(t.body, (v) => v.mat !== MAT.cloth, 9), cloud(t.head, () => true, 9)],
   };
 }
-export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: Hero) => void = () => {}): Report {
+export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: Hero) => void = () => {}, /** Без ткани втрое быстрее: для подбора, не для сдачи. */ cloth = true): Report {
   if (!kept.has(things)) kept.set(things, prepare(things));
-  const { weapon, lantern, hang, cape, top, over, sleeve, onSleeve, legs, arms, sheet, tail, hem: capeHem, solid, fingers, guards } = kept.get(things)!, problems: Problem[] = [], worst: Record<string, number> = {}, where: Record<string, string> = {};
+  const { weapon, lantern, hang, cape, top, over, sleeve, onSleeve, legs, arms, sheet, tail, hem: capeHem, solid, fingers, guards, offhand, offGuard } = kept.get(things)!, problems: Problem[] = [], worst: Record<string, number> = {}, where: Record<string, string> = {};
   let frames = 0;
   for (const sc of scenes) {
     const h = new Hero(), input: HeroInput = { x: 0, z: 0, face: 0, vx: 0, vz: 0, act: null }, dt = 1 / (sc.fps ?? 60), A = new Float64Array(3);
-    [h.weaponGuard, h.lanternGuard] = guards;
+    [h.weaponGuard, h.lanternGuard] = guards; h.offhandGuard = offGuard;
     setup(h);
     for (let i = 0; i < 40; i++) h.update(input, 1 / 60);
-    const last = { L: [0, 0, 0], R: [0, 0, 0], on: { L: false, R: false } }, trail: Record<string, number[][]> = {};
+    let was = h.hung, spun = 0, met = 0; const last = { L: [0, 0, 0], R: [0, 0, 0], on: { L: false, R: false } }, trail: Record<string, number[][]> = {};
     for (const st of sc.steps) for (let t = dt; t <= (st.until ?? st.total) + 1e-6; t += dt) {
       input.vx = st.vx ?? 0; input.vz = st.vz ?? 0; input.face += (st.turn ?? 0) * dt; input.x += input.vx * dt; input.z += input.vz * dt; input.dash = st.dash;
       input.act = st.act ? { id: st.act, t, touch: st.touch, total: st.total } : null;
       h.update(input, dt); frames++;
       const s = h.state, act = st.act ?? 'покой', at = (): string => `${sc.name}: ${act} ${t.toFixed(3)}`, say = (what: string, size: number): void => { problems.push({ scene: sc.name, act, time: +t.toFixed(3), what, size }); }, note = (k: string, v: number): void => { if (!(v <= (worst[k] ?? -Infinity))) { worst[k] = v; where[k] = at(); } };
-      const hit = s[C.hit] > 0.02, second = s[C.second], hook = s[C.hook], free = s[C.free], cap = h.body, [rx, ry, rz, sin, cos] = h.root;
+      const hit = s[C.hit] > 0.02, second = h.arms.both(), hung = h.hung, free = s[C.free], cap = h.body, [rx, ry, rz, sin, cos] = h.root;
       const local = (p: P3): number[] => { const x = p[0] - rx, z = p[2] - rz; return [x * cos - z * sin, p[1] - ry, x * sin + z * cos]; }, way = (p: P3): number[] => [p[0] * cos - p[2] * sin, p[1], p[0] * sin + p[2] * cos];
       if (!h.world.every(Number.isFinite)) { say('поза не число', 1); continue; }
       // ───── руки: пределы, ладонь на вещи, кулак мимо головы и груди, без рывков
-      const right = handOf(h, 'R'), left = handOf(h, 'L'), onShaft = second > 0.98, onBail = hook < 0.02 && second < 0.02, W = local(h.weapon.at), dirW = way(axisY(h.weapon.turn)), L = local(h.lantern.at);
+      const right = handOf(h, 'R'), left = handOf(h, 'L'), onShaft = second > 0.98, onBail = !hung, rolling = free > 0.05 || s[C.roll] !== 0, W = local(h.weapon.at), dirW = way(axisY(h.weapon.turn)), L = local(h.lantern.at);
       const hand = (a: Hand, n: string, wide: boolean): void => {
         const g = a.angles;
         note(`${n}: сгиб`, Math.abs(g.flex)); note(`${n}: к мизинцу`, g.side); note(`${n}: к большому`, -g.side); note(`${n}: поворот`, g.twist); note(`${n}: хват от 90`, Math.abs(g.grip - 90)); note(`${n}: вылет`, a.stretch);
@@ -110,7 +116,7 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
         for (const p of [a.elbow, a.wrist]) { const d = CAPSULES[3].r + 0.06 - segment(p[0], p[1], p[2], cap.at[3], cap.to[3]); if (d > deep) { deep = d; on = 'head, предплечье'; } }
         note(`${n}: в теле, мм`, deep * 1000); if (deep > ALLOW.fist) say(`${n} рука в ${on} на ${(deep * 1000).toFixed(0)} мм`, deep);
         const T = (trail[n] ??= []); T.push([...inChest(h, a.elbow), ...inChest(h, a.palm)]); if (T.length > 3) T.shift();
-        if (T.length === 3) for (const [o, what] of [[0, 'локоть'], [3, 'кисть']] as const) { const j = Math.hypot(...[0, 1, 2].map((k) => T[2][o + k] - 2 * T[1][o + k] + T[0][o + k])) / Math.max(1, dt * 60) ** 2; note(`${n}: рывок, ${what}, мм`, j * 1000); if (j > (free > 0.05 || s[C.roll] !== 0 ? ALLOW.tumble : ALLOW.jerk)) say(`${n} рука: рывок, ${what} ${(j * 1000).toFixed(0)} мм`, j); }
+        if (T.length === 3) for (const [o, what] of [[0, 'локоть'], [3, 'кисть']] as const) { const j = Math.hypot(...[0, 1, 2].map((k) => T[2][o + k] - 2 * T[1][o + k] + T[0][o + k])) / Math.max(1, dt * 60) ** 2; note(`${n}: рывок, ${what}, мм`, j * 1000); if (j > (rolling ? ALLOW.tumble : ALLOW.jerk)) say(`${n} рука: рывок, ${what} ${(j * 1000).toFixed(0)} мм`, j); }
       };
       hand(right, 'правая', hit); hand(left, 'левая', hit && second > 0.5);
       const palm = (a: Hand, n: string, at: P3, axis: P3, thin: number, what: string): void => {
@@ -118,9 +124,28 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
         note(`${n}: ладонь от ${what}, мм`, off * 1000); note(`${n}: перекос на ${what}, °`, skew);
         if (off > ALLOW.palm || skew > 2) say(`${n} ладонь не на ${what}: ${(off * 1000).toFixed(0)} мм, ${skew.toFixed(0)}°`, off);
       };
-      palm(right, 'правая', W, dirW, h.rightShape.thin, 'рукояти');
+      if (things.weapon) palm(right, 'правая', W, dirW, h.rightShape.thin, 'рукояти');
+      if (offhand && h.armed) palm(left, 'левая', local(h.offhand.at), way(axisY(h.offhand.turn)), h.leftShape.thin, 'своём оружии');
+      // ───── фонарь: в ладони или на крюке, в каждом кадре без исключений
+      const hips = RIG.index.hips * 12, hookAt = [0, 4, 8].map((c) => [0, 1, 2].reduce((a, k) => a + h.world[hips + c + k] * (HOOK[k] - RIG.rest[RIG.index.hips * 3 + k]), h.world[hips + c + 3])), fist = along(left.palm, left.z, -SHAPES.bail.thin), apart = Math.hypot(...sub(L, hung ? hookAt : fist));
+      note('фонарь от ладони или крюка, мм', apart * 1000); if (apart > ALLOW.hold) say(`фонарь сам по себе: ${hung ? 'от крюка' : 'от ладони'} ${(apart * 1000).toFixed(0)} мм`, apart);
+      if (Math.hypot(...sub(local(h.rack.at), hookAt)) > ALLOW.hold) say('крюк не на поясе', 1);
+      // хозяин меняется между кадрами, и ладонь уже идёт дальше: место сверяется по кадру до этого
+      const d0 = met; met = Math.hypot(...sub(fist, hookAt));
+      if (hung !== was) { const d = Math.min(d0, met); was = hung; note('ладонь от крюка, когда фонарь меняет хозяина, мм', d * 1000); if (d > 0.006) say(`фонарь сменил хозяина в ${(d * 1000).toFixed(0)} мм от крюка`, d); }
+      // ───── рывки в осях мира: поворот корпуса рывком в осях груди не виден
+      // удар, ускоренный в полтора раза, и рвёт в квадрат раз сильнее
+      const fast = st.act ? Math.max(1, heroTiming(st.act).total / st.total) : 1;
+      // взгляд, рванувший с места, честно дёргает и то, что вынесено на вытянутую руку
+      const jolt = (0.7 * Math.abs((st.turn ?? 0) - spun) * dt) / Math.max(1, dt * 60) ** 2; spun = st.turn ?? 0;
+      { const b = (n: string): number[] => { const t = RIG.index[n] * 12, x = h.world[t + 3], z = h.world[t + 11]; return [x * cos + z * sin, h.world[t + 7], z * cos - x * sin]; }, off = (p: P3): number[] => [p[0] - rx, p[1] - ry, p[2] - rz], H = RIG.index.head * 12, up = [0, 4, 8].map((c) => h.world[H + c + 3] + 0.29 * h.world[H + c + 1]), face = [up[0] * cos + up[2] * sin, up[1], up[2] * cos - up[0] * sin];
+        for (const [n, p, top] of [['таз', b('hips'), ALLOW.shake], ['голова', face, ALLOW.shake], ['левое плечо', b('arm.L'), ALLOW.shake], ['фонарь', off(h.lantern.at), ALLOW.swing], ['оружие', off(offhand && !weapon.length ? h.offhand.at : h.weapon.at), ALLOW.swing]] as const) {
+          const T = (trail['мир ' + n] ??= []); T.push(p); if (T.length > 3) T.shift(); if (T.length < 3) continue;
+          const j = Math.hypot(...[0, 1, 2].map((k) => T[2][k] - 2 * T[1][k] + T[0][k])) / Math.max(1, dt * 60) ** 2, lim = rolling ? ALLOW.tumble : top * fast ** 2 + (top === ALLOW.swing ? jolt : 0);
+          note(`${n}: рывок в мире, мм`, j * 1000); if (j > lim) say(`${n}: рывок в мире ${(j * 1000).toFixed(0)} мм`, j);
+        } }
       if (onShaft) palm(left, 'левая', along(W, dirW, h.second), dirW, 0, 'рукояти');
-      if (onBail) palm(left, 'левая', L, way(axisX(h.lantern.turn)), h.leftShape.thin, 'дужке');
+      if (onBail) palm(left, 'левая', L, way(axisX(h.lantern.turn)), SHAPES.bail.thin, 'дужке');
       // ───── пальцы в кадре: лежат на рукояти
       const touch = (n: 'L' | 'R', a: Hand, thin: number): void => {
         const c = along(a.palm, a.z, -thin), r = GRIP_R - thin;
@@ -131,12 +156,13 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
           if (mm < ALLOW.gap[0] || mm > ALLOW.gap[1]) say(`${f}.${n} от рукояти ${mm.toFixed(1)} мм`, Math.abs(mm) / 1000);
         }
       };
-      touch('R', right, h.rightShape.thin); if (onShaft) touch('L', left, 0); if (onBail) touch('L', left, h.leftShape.thin);
+      if (things.weapon) touch('R', right, h.rightShape.thin); if (offhand && h.armed) touch('L', left, h.leftShape.thin); if (onShaft) touch('L', left, 0); if (onBail) touch('L', left, SHAPES.bail.thin);
       // ───── голова: стоя смотрит вперёд, а не в небо
       { const b = RIG.index.head * 12, w = h.world, up = Math.asin(Math.max(-1, Math.min(1, w[b + 6]))) * DEG; if (free < 0.02) { note('взгляд вверх, °', up); note('взгляд вниз, °', -up); if (up > ALLOW.look[0] || -up > ALLOW.look[1]) say(`взгляд ${up.toFixed(0)}° от горизонта`, 1); } }
       // ───── вещи
       const thing = (name: string, pts: Float32Array, at: P3, q: P3, own: string): void => {
         let deep = 0, on = '', low = 9;
+        if (!pts.length) return;
         const [x, y, z, w] = q;
         for (let i = 0; i < pts.length; i += 3) {
           const X = pts[i], Y = pts[i + 1], Z = pts[i + 2], a = 2 * (y * Z - z * Y), b = 2 * (z * X - x * Z), c = 2 * (x * Y - y * X), wx = at[0] + X + w * a + y * c - z * b - rx, wy = at[1] + Y + w * b + z * a - x * c - ry, wz = at[2] + Z + w * c + x * b - y * a - rz, mx = wx * cos - wz * sin, mz = wx * sin + wz * cos, far = X * X + Y * Y + Z * Z > 0.17 ** 2;
@@ -148,11 +174,20 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
         if (-low > ALLOW.ground) say(`${name} в земле на ${(-low * 1000).toFixed(0)} мм`, -low);
       };
       thing('оружие', weapon, h.weapon.at, h.weapon.turn, 'R');
-      thing('фонарь', lantern, h.lantern.at, h.lantern.turn, hook < 0.02 ? 'L' : '');
+      if (offhand && h.armed) thing('вещь в левой руке', offhand, h.offhand.at, h.offhand.turn, 'L');
+      thing('фонарь', lantern, h.lantern.at, h.lantern.turn, !hung || h.arms.lamp.n[0] > 0.5 ? 'L' : '');
       { const d = axisY(h.lantern.turn), a = along(h.lantern.at, d, -LAMP_BODY[0]), b = along(h.lantern.at, d, -LAMP_BODY[1]), [x, y, z, w] = h.weapon.turn, O = h.weapon.at; let deep = 0;
         for (let i = 0; i < weapon.length; i += 3) { const X = weapon[i], Y = weapon[i + 1], Z = weapon[i + 2], e = 2 * (y * Z - z * Y), f = 2 * (z * X - x * Z), g = 2 * (x * Y - y * X), q = LAMP_BODY[2] - segment(O[0] + X + w * e + y * g - z * f, O[1] + Y + w * f + z * e - x * g, O[2] + Z + w * g + x * f - y * e, a, b); if (q > deep) deep = q; }
         note('оружие в фонаре, мм', deep * 1000); if (deep > ALLOW.body) say(`оружие в фонаре на ${(deep * 1000).toFixed(0)} мм`, deep); }
-      if (s[C.fling] < 0.01 && onBail) { const tilt = Math.abs(Math.asin(axisX(h.lantern.turn)[1])) * DEG; note('наклон ручки фонаря, °', tilt); if (tilt > 3) say(`ручка фонаря наклонена на ${tilt.toFixed(1)}°`, tilt); }
+      if (s[C.fling] < 0.01 && onBail && h.arms.lamp.n[0] === 0) { const tilt = Math.abs(Math.asin(axisX(h.lantern.turn)[1])) * DEG; note('наклон ручки фонаря, °', tilt); if (tilt > 3) say(`ручка фонаря наклонена на ${tilt.toFixed(1)}°`, tilt); }
+      // ───── стопы: опорная точка неподвижна, нога дотягивается
+      for (const n of ['L', 'R'] as const) {
+        const f: Foot = h.feet[n], on = !f.up && free < 0.02;
+        if (on && last.on[n]) { const d = Math.hypot(f.x - last[n][0], f.z - last[n][1]); note('скольжение стопы, мм/кадр', d * 1000); if (d > ALLOW.slide) say(`стопа скользит ${(d * 1000).toFixed(0)} мм за кадр`, d); }
+        if (on) { ankle(A, f); const t = RIG.index[`foot.${n}`] * 12, w = h.world, g = local(A), d = Math.hypot(w[t + 3] - g[0], w[t + 7] - g[1], w[t + 11] - g[2]); note('нога не достаёт, мм', d * 1000); if (d > 0.012) say(`нога не достаёт до опоры на ${(d * 1000).toFixed(0)} мм`, d); }
+        last[n] = [f.x, f.z, 0]; last.on[n] = on;
+      }
+      if (!cloth) continue;
       // ───── ткань: не в теле, не в земле, слои по порядку
       let inCloth = 0, part = '', low = 9, hemY = 9, lowHem = '', sunk = '';
       const boneAt = (c: Cloud, i: number): string => RIG.bones[c.bones[i * 2 + (c.w[i] > 0.5 ? 0 : 1)]].name;
@@ -190,13 +225,6 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
       let edge = 0;
       for (let i = 0; i < capeHem.count; i++) { const x = capeHem.at[i * 3], y = capeHem.at[i * 3 + 1], z = capeHem.at[i * 3 + 2]; let best = 0.03 ** 2, d = 0; for (let j = 0; j < tail.count; j++) { if (tail.n[j * 3 + 2] < 0.4) continue; const a = x - tail.at[j * 3], b = y - tail.at[j * 3 + 1], c = z - tail.at[j * 3 + 2], l = a * a + b * b; if (l < best && Math.abs(c) < 0.05) { best = l; d = l < 0.015 ** 2 ? a * tail.n[j * 3] + b * tail.n[j * 3 + 1] + c * tail.n[j * 3 + 2] : 0; } } if (d > edge) edge = d; }
       note('кайма сквозь шарф, мм', edge * 1000); if (edge > ALLOW.layer) say(`кайма накидки сквозь шарф на ${(edge * 1000).toFixed(0)} мм`, edge);
-      // ───── стопы: опорная точка неподвижна, нога дотягивается
-      for (const n of ['L', 'R'] as const) {
-        const f: Foot = h.feet[n], on = !f.up && free < 0.02;
-        if (on && last.on[n]) { const d = Math.hypot(f.x - last[n][0], f.z - last[n][1]); note('скольжение стопы, мм/кадр', d * 1000); if (d > ALLOW.slide) say(`стопа скользит ${(d * 1000).toFixed(0)} мм за кадр`, d); }
-        if (on) { ankle(A, f); const t = RIG.index[`foot.${n}`] * 12, w = h.world, g = local(A), d = Math.hypot(w[t + 3] - g[0], w[t + 7] - g[1], w[t + 11] - g[2]); note('нога не достаёт, мм', d * 1000); if (d > 0.012) say(`нога не достаёт до опоры на ${(d * 1000).toFixed(0)} мм`, d); }
-        last[n] = [f.x, f.z, 0]; last.on[n] = on;
-      }
     }
   }
   return { frames, problems, worst, where };

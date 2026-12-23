@@ -13,7 +13,7 @@ export type { Act, HeroInput } from './body.ts';
 export { addMoves, moveOf, movesOf } from './moves.ts';
 export { familyOf, HOLDS, take } from './holds.ts';
 
-/** head и body на скелете героя (rig.ts), остальное вещи с одной костью. hook виден, пока фонарь за спиной. */
+/** head и body на скелете героя (rig.ts), остальное вещи с одной костью. hook крюк на поясе, виден всегда. */
 export type HeroModels = { head: Model; body: Model; lantern: Model; hook: Model; weapon: Model | null; /** В левой руке: второй кинжал, лук. */ offhand?: Model | null };
 export type HeroView = {
   readonly hero: Hero;
@@ -44,11 +44,13 @@ export function createHero(view: View, models: HeroModels): HeroView {
     if (old) { delete parts[k]; old.crowd.remove(old.actor); if (!KINDS.some((n) => parts[n]?.crowd === old.crowd)) view.removeCrowd(old.crowd); }
     if (k === 'weapon') hero.weaponGuard = m && guard(m);
     if (k === 'lantern') hero.lanternGuard = m && guard(m);
+    if (k === 'offhand') hero.offhandGuard = m && guard(m);
     if (!m) return;
     let c: Crowd | undefined;
     for (const n of KINDS) if (parts[n]?.model === m) c = parts[n].crowd;
     c ??= view.addCrowd(m, 'hero', 2);
     parts[k] = { crowd: c, actor: c.add(), model: m };
+    parts[k].actor.visible = seen && (k !== 'offhand' || hero.armed);
   };
   for (const k of KINDS) wear(k, models[k] ?? null);
   const cloth = (p: Part | undefined): void => { if (!p) return; write(RIG, hero.world, p.crowd.bones, p.actor.row); p.actor.position.fromArray(hero.root); p.actor.turn.fromArray(FACE); };
@@ -60,7 +62,7 @@ export function createHero(view: View, models: HeroModels): HeroView {
       const x = hero.root[0], z = hero.root[2];
       FACE[1] = Math.sin(hero.face / 2); FACE[3] = Math.cos(hero.face / 2); cloth(parts.head); cloth(parts.body);
       place(parts.weapon, hero.weapon); place(parts.offhand, hero.offhand); place(parts.lantern, hero.lantern); place(parts.hook, hero.rack);
-      if (parts.hook) parts.hook.actor.visible = seen && hero.hook > 0.15;
+      if (parts.offhand) parts.offhand.actor.visible = seen && hero.armed; // вторая вещь появляется, когда рука уже отдала фонарь крюку
       const f = models.lantern.points?.fire ?? FIRE, q = hero.lantern.turn, qx = q[0], qy = q[1], qz = q[2], qw = q[3], a = 2 * (qy * f[2] - qz * f[1]), b = 2 * (qz * f[0] - qx * f[2]), d = 2 * (qx * f[1] - qy * f[0]);
       fire[0] = hero.lantern.at[0] + f[0] + qw * a + qy * d - qz * b; fire[1] = hero.lantern.at[1] + f[1] + qw * b + qz * a - qx * d; fire[2] = hero.lantern.at[2] + f[2] + qw * d + qx * b - qy * a;
       // источник чуть дальше от тела, чем огонь: вплотную он выжигает одежду добела
@@ -68,9 +70,9 @@ export function createHero(view: View, models: HeroModels): HeroView {
       fire[0] += (dx / l) * AWAY; fire[1] += 0.12; fire[2] += (dz / l) * AWAY;
     },
     dress(m) { wear('body', m); },
-    arm(family, weapon, offhand = null) { take(hero, family); wear('weapon', weapon); wear('offhand', offhand); for (const k of ['weapon', 'offhand'] as const) if (parts[k]) parts[k].actor.visible = seen; },
+    arm(family, weapon, offhand = null) { take(hero, family); wear('weapon', weapon); wear('offhand', offhand); },
     flash(v) { for (let i = 0; i < KINDS.length; i++) { const p = parts[KINDS[i]]; if (p) p.actor.flash = v; } },
-    show(v) { seen = v; for (const p of Object.values(parts)) p.actor.visible = v; },
+    show(v) { seen = v; for (const k of KINDS) { const p = parts[k]; if (p) p.actor.visible = v && (k !== 'offhand' || hero.armed); } },
     free() { for (const k of KINDS) wear(k, null); },
   };
 }

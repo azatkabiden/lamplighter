@@ -24,9 +24,13 @@ export function scenes(hits: readonly string[], full = false): Scene[] {
   add('шаг назад и вбок', () => [rest(1, { vz: -SLOW }), rest(1, { vx: SLOW })]);
   add('повороты и смена бега', () => [rest(0.4, { vz: RUN }), rest(0.35, { vx: RUN, turn: 5 }), rest(0.35, { vz: -RUN, turn: -5 }), rest(0.35, { vx: -RUN, turn: 7 }), rest(0.3, { vz: RUN, turn: -7 }), rest(0.4)]);
   add('разворот на бегу', () => [rest(0.5, { vz: RUN, turn: 3 }), rest(0.5, { vx: RUN, vz: 0, turn: 10 }), rest(0.3)]);
-  for (const id of hits) add(id, () => [act(id), rest(0.4)]);
+  // взгляд ведёт за целью, бег не меняется: лицом, боком, спиной и обратно, в обе стороны
+  for (const [v, w] of [[RUN, 2], [RUN, -2], [RUN, 4.5], [SLOW, -3], [1.6, 2.5]] as const) add(`взгляд по кругу ${w} рад/с на ходу ${v.toFixed(1)}`, () => [rest(0.3, { vz: v }), rest((Math.PI * 2) / Math.abs(w) + 0.2, { vz: v, turn: w })]);
+  add('взгляд дрожит у границы бега спиной', () => [rest(0.9, { vz: RUN, turn: 2.2 }), ...Array.from({ length: 16 }, (_, k) => rest(0.1, { vz: RUN, turn: k % 2 ? 5 : -5 }))]);
+  add('бег туда и обратно', () => [rest(0.5, { vx: RUN }), rest(0.5, { vx: -RUN }), rest(0.4, { vz: -RUN }), rest(0.5, { vz: RUN }), rest(0.4, { vx: -D * RUN, vz: -D * RUN }), rest(0.3)]);
+  for (const id of hits) add(id, () => [act(id), rest(0.8)]);
   for (const id of ['hurt', 'down', 'death']) add(id, () => [act(id), rest(0.4)]);
-  add('серия', () => [...hits.map((h) => act(h)), rest(0.4)]);
+  add('серия', () => [...hits.map((h) => act(h)), rest(0.9)]);
   add('серия ×1,5', () => [...hits.map((h) => act(h, heroTiming(h, 1.5))), rest(0.4)]);
   add('вспышка в покое', () => [act('flash'), rest(0.3)]);
   for (const [g, [x, z]] of Object.entries(WAYS)) {
@@ -40,10 +44,10 @@ export function scenes(hits: readonly string[], full = false): Scene[] {
     // перекат из каждого кадра удара; в выборке каждый седьмой, со сдвигом у каждого удара
     for (const fps of FPS) for (let k = 1; k <= Math.floor(total * fps); k++) if (full || (k * 60) / fps % 21 === (hits.indexOf(id) * 7 + fps / 30) % 21) out.push({ name: `перекат из ${id}, кадр ${k}, ${fps} к/с`, fps, steps: [act(id, { until: k / fps }), act('dodge', { vz: ROLL }), rest(0.35)] });
     for (const [what, at] of [['на замахе', touch * 0.5], ['в касание', touch], ['после', (touch + total) / 2]] as const) {
-      add(`гибель из ${id} ${what}`, () => [act(id, { until: at }), act('death'), rest(0.3)]);
+      add(`гибель из ${id} ${what}`, () => [act(id, { until: at }), act('death'), rest(0.9)]);
       add(`падение из ${id} ${what}`, () => [act(id, { until: at }), act('down'), rest(0.3)]);
-      add(`вспышка из ${id} ${what}`, () => [act(id, { until: at }), act('flash'), rest(0.3)]);
-      if (full) for (const next of hits) add(`${next} из ${id} ${what}`, () => [act(id, { until: at }), act(next), rest(0.3)]);
+      add(`вспышка из ${id} ${what}`, () => [act(id, { until: at }), act('flash'), rest(0.9)]);
+      if (full) for (const next of hits) add(`${next} из ${id} ${what}`, () => [act(id, { until: at }), act(next), rest(0.9)]);
     }
   }
   return out;

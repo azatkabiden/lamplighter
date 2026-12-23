@@ -46,4 +46,4 @@ function parts(): Part[] {
     mossPads([[0.12, 0.83, -0.16, 0.1], [-0.05, 0.84, -0.2, 0.09], [0.02, 0.75, -0.3, 0.11], [-0.17, 0.75, -0.2, 0.08]], { asym: true, h: 0.0145, facets: undefined, tris: 260, wear: 0.02, bone: 'body' }),
   ];
 }
-export default define({ kind: 'small', size: [1.3, 1.26, 1.03], slack: 0.12, bones: BONES, reach: 0.5, points: { mouth: [0, 0.41, 0.34], chest: [0, 0.5, 0] }, options: { ground: 0, symmetric: true }, lods: 2, parts: (lod) => (lod ? simpler(parts().flat(), 0.36, ['язык', 'зубы верх', 'зубы низ', 'когти ног']).map((p) => (p.name === 'мох' ? { ...p, tris: 170 } : p)) : parts()) });
+export default define({ kind: 'small', size: [1.3, 1.26, 1.03], slack: 0.12, bones: BONES, reach: 0.5, points: { mouth: [0, 0.41, 0.34], chest: [0, 0.5, 0] }, options: { ground: 0, symmetric: true }, lods: 2, parts: (lod) => (lod ? simpler(parts().flat(), 0.36, ['когти ног']).map((p) => (p.name === 'мох' ? { ...p, tris: 170 } : p)) : parts()) });

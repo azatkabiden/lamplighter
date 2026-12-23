@@ -5,8 +5,19 @@ import type { Body } from '../anim/chain.ts';
 import { quat, vec, type Vec } from '../anim/vec.ts';
 import type { World } from '../anim/skeleton.ts';
 
-/** Крайние точки вещи в её осях, подряд x, y, z. */
-export type Guard = Float32Array;
+/** Крайние точки вещи в её осях, подряд x, y, z, по кучкам: шар кучки [x, y, z, радиус] и где она кончается. Далёкая кучка пропускается целиком. */
+export type Guard = { readonly points: Float32Array; readonly balls: Float64Array; readonly ends: Uint16Array };
+/** Разложить точки на кучки вокруг самых разнесённых из них. */
+function clusters(p: Float32Array, k: number): Guard {
+  const n = p.length / 3, own = new Uint16Array(n), far = new Float64Array(n).fill(Infinity), points = new Float32Array(p.length), balls = new Float64Array(k * 4), ends = new Uint16Array(k); let seed = 0, at = 0;
+  for (let c = 0; c < k; c++) { let top = 0; for (let i = 0; i < n; i++) { const d = (p[i * 3] - p[seed * 3]) ** 2 + (p[i * 3 + 1] - p[seed * 3 + 1]) ** 2 + (p[i * 3 + 2] - p[seed * 3 + 2]) ** 2; if (d < far[i]) { far[i] = d; own[i] = c; } } for (let i = 1; i < n; i++) if (far[i] > far[top]) top = i; seed = top; }
+  for (let c = 0; c < k; c++) {
+    const mine = [...own.keys()].filter((i) => own[i] === c), mid = [0, 1, 2].map((e) => (Math.min(...mine.map((i) => p[i * 3 + e])) + Math.max(...mine.map((i) => p[i * 3 + e]))) / 2);
+    for (const i of mine) points.set(p.subarray(i * 3, i * 3 + 3), at++ * 3);
+    balls.set([...mid, Math.max(0, ...mine.map((i) => Math.hypot(...mid.map((v, e) => v - p[i * 3 + e]))))], c * 4); ends[c] = at;
+  }
+  return { points, balls, ends };
+}
 /** Выбрать n самых разнесённых точек поверхности модели. */
 export function guard(m: Model, n = 340): Guard {
   const all: number[][] = [], far: number[] = [], out = new Float32Array(n * 3);
@@ -32,7 +43,7 @@ export function guard(m: Model, n = 340): Guard {
     out.set(q, k * 3); next = 0;
     for (let i = 0; i < all.length; i++) { far[i] = Math.min(far[i], ((all[i][0] - q[0]) ** 2 + (all[i][1] - q[1]) ** 2 + (all[i][2] - q[2]) ** 2) * fine[i]); if (far[i] > far[next]) next = i; }
   }
-  return out;
+  return clusters(out, 14);
 }
 
 /** Препятствия в осях груди: капсулы подряд [начало, конец, радиус] и плоскость пола. */
@@ -59,23 +70,37 @@ export class Room {
 export type Dent = { readonly deep: Float64Array; on: number; readonly n: Vec; readonly at: Vec; readonly to: Vec };
 export const dent = (): Dent => ({ deep: new Float64Array(1), on: -1, n: vec(), at: vec(), to: vec() });
 const FIST = 0.17 ** 2;
-const POINT = new Float32Array(3), STILL = quat();
+const POINT: Guard = { points: new Float32Array(3), balls: new Float64Array(4), ends: Uint16Array.of(1) }, STILL = quat();
 /** Вещь g на месте at с поворотом q. own: капсулы держащей руки, их не касаются только точки дальше кулака. grip: на какой высоте рукояти второй кулак (own2 его рука), меньше −9 нет. Есть ли вход глубже 1 мм. Всё в одной функции: дробные числа между функциями ложатся в кучу. */
 export function dentOf(o: Dent, g: Guard, at: Vec, q: Vec, room: Room, mask: number, own: number, gap: number, grip = -10, own2 = 0): boolean {
   const x = q[0], y = q[1], z = q[2], w = q[3], a0 = at[0], a1 = at[1], a2 = at[2], u = room.up, u0 = u[0], u1 = u[1], u2 = u[2], u3 = u[3], c = room.caps, count = room.count, n = o.n, A = o.at, T = o.to;
-  let deep = 0, on = -1;
-  for (let i = 0; i < g.length; i += 3) {
-    const X = g[i], Y = g[i + 1], Z = g[i + 2], a = 2 * (y * Z - z * Y), b = 2 * (z * X - x * Z), d = 2 * (x * Y - y * X), e = Y - grip;
-    const px = a0 + X + w * a + y * d - z * b, py = a1 + Y + w * b + z * a - x * d, pz = a2 + Z + w * d + x * b - y * a;
-    const bits = mask | (X * X + Y * Y + Z * Z > FIST ? own : 0) | (e * e > FIST ? own2 : 0), low = gap - (u0 * px + u1 * py + u2 * pz + u3);
-    if (low > deep) { deep = low; on = -1; n[0] = u0; n[1] = u1; n[2] = u2; A[0] = px; A[1] = py; A[2] = pz; }
-    for (let k = 0; k < count; k++) {
-      if (!((bits >> k) & 1)) continue;
-      const j = k * 7, c0 = c[j], c1 = c[j + 1], c2 = c[j + 2], sx = px - c0, sy = py - c1, sz = pz - c2, dx = c[j + 3] - c0, dy = c[j + 4] - c1, dz = c[j + 5] - c2, r = c[j + 6] + gap, m = r - deep;
-      const f = (sx * dx + sy * dy + sz * dz) / (dx * dx + dy * dy + dz * dz || 1), t = f < 0 ? 0 : f > 1 ? 1 : f, ex = sx - dx * t, ey = sy - dy * t, ez = sz - dz * t, l2 = ex * ex + ey * ey + ez * ez;
-      if (m <= 0 || l2 >= m * m) continue;
-      const l = Math.sqrt(l2) || 1e-6;
-      deep = r - l; on = k; n[0] = ex / l; n[1] = ey / l; n[2] = ez / l; A[0] = px; A[1] = py; A[2] = pz; T[0] = c0 + dx * t; T[1] = c1 + dy * t; T[2] = c2 + dz * t;
+  const P = g.points, balls = g.balls, ends = g.ends, all = mask | own | own2;
+  let deep = 0, on = -1, i = 0;
+  for (let e = 0; e < ends.length; e++) {
+    const end = ends[e] * 3; let live = 0, floor = false;
+    {
+      const X = balls[e * 4], Y = balls[e * 4 + 1], Z = balls[e * 4 + 2], R = balls[e * 4 + 3], a = 2 * (y * Z - z * Y), b = 2 * (z * X - x * Z), d = 2 * (x * Y - y * X), px = a0 + X + w * a + y * d - z * b, py = a1 + Y + w * b + z * a - x * d, pz = a2 + Z + w * d + x * b - y * a;
+      floor = gap + R - (u0 * px + u1 * py + u2 * pz + u3) > deep;
+      for (let k = 0; k < count; k++) {
+        if (!((all >> k) & 1)) continue;
+        const j = k * 7, c0 = c[j], c1 = c[j + 1], c2 = c[j + 2], sx = px - c0, sy = py - c1, sz = pz - c2, dx = c[j + 3] - c0, dy = c[j + 4] - c1, dz = c[j + 5] - c2, m = c[j + 6] + gap + R - deep, f = (sx * dx + sy * dy + sz * dz) / (dx * dx + dy * dy + dz * dz || 1), t = f < 0 ? 0 : f > 1 ? 1 : f, ex = sx - dx * t, ey = sy - dy * t, ez = sz - dz * t;
+        if (m > 0 && ex * ex + ey * ey + ez * ez < m * m) live |= 1 << k;
+      }
+    }
+    if (!live && !floor) { i = end; continue; }
+    for (; i < end; i += 3) {
+      const X = P[i], Y = P[i + 1], Z = P[i + 2], a = 2 * (y * Z - z * Y), b = 2 * (z * X - x * Z), d = 2 * (x * Y - y * X), h = Y - grip;
+      const px = a0 + X + w * a + y * d - z * b, py = a1 + Y + w * b + z * a - x * d, pz = a2 + Z + w * d + x * b - y * a;
+      const bits = live & (mask | (X * X + Y * Y + Z * Z > FIST ? own : 0) | (h * h > FIST ? own2 : 0)), low = gap - (u0 * px + u1 * py + u2 * pz + u3);
+      if (low > deep) { deep = low; on = -1; n[0] = u0; n[1] = u1; n[2] = u2; A[0] = px; A[1] = py; A[2] = pz; }
+      for (let k = 0; bits >> k; k++) {
+        if (!((bits >> k) & 1)) continue;
+        const j = k * 7, c0 = c[j], c1 = c[j + 1], c2 = c[j + 2], sx = px - c0, sy = py - c1, sz = pz - c2, dx = c[j + 3] - c0, dy = c[j + 4] - c1, dz = c[j + 5] - c2, r = c[j + 6] + gap, m = r - deep;
+        const f = (sx * dx + sy * dy + sz * dz) / (dx * dx + dy * dy + dz * dz || 1), t = f < 0 ? 0 : f > 1 ? 1 : f, ex = sx - dx * t, ey = sy - dy * t, ez = sz - dz * t, l2 = ex * ex + ey * ey + ez * ez;
+        if (m <= 0 || l2 >= m * m) continue;
+        const l = Math.sqrt(l2) || 1e-6;
+        deep = r - l; on = k; n[0] = ex / l; n[1] = ey / l; n[2] = ez / l; A[0] = px; A[1] = py; A[2] = pz; T[0] = c0 + dx * t; T[1] = c1 + dy * t; T[2] = c2 + dz * t;
+      }
     }
   }
   o.deep[0] = deep; o.on = on;

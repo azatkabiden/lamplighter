@@ -1,15 +1,18 @@
 // Обе руки и вещи в них. Движение даёт углы суставов, здесь они чуть поправляются, пока всё сразу не станет годным: вещь мимо тела и земли,
 // кулак мимо головы, вторая ладонь на рукояти, ручка фонаря по горизонту. Каждая поправка это наименьшее движение суставов. Всё в осях груди.
-import { matrix, quat, copy, cross, dot, len, lerp, mad, norm, perp, put, smooth, sub, vec, type Vec } from '../anim/vec.ts';
+import { clamp, matrix, mix, quat, copy, cross, dot, len, lerp, mad, norm, perp, put, smooth, sub, vec, type Vec } from '../anim/vec.ts';
 import { fromMatrix, multiply } from '../anim/skeleton.ts';
 import { arm, clampJoints, ON, pose, pull, shift, type Arm } from './arm.ts';
 import { ARM } from './rig.ts';
 import { dent, dentBall, dentOf, Room, type Guard } from './avoid.ts';
+import { SHAPES } from './hands.ts';
+import { HOOK, HOOK_DIR, Lamp } from './lamp.ts';
+import { plan } from './plan.ts';
 import { C, type State } from './track.ts';
 
 /** Номера капсул тела (CAPSULES в body.ts) битами. Последняя капсула это фонарь. */
-export const BIT = { hard: 0b00111001111111, trunk: 0b1111, head: 0b1000, left: 0b110000000, right: 0b11000000000000, lamp: 1 << 14 } as const;
-const ARM_R = 12, ARM_L = 7, LAMP = 14, GAP = 0.012, FIST = 0.105, /** До земли: раскрытые пальцы длиннее кулака. */ OPEN_FIST = 0.125, ROUNDS = 60, UPPER_R = 0.105, FORE_R = 0.095;
+export const BIT = { hard: 0b00111001111111, trunk: 0b1111, head: 0b1000, /** Голени и стопы. */ shins: 0b110001100000, left: 0b110000000, right: 0b11000000000000, lamp: 1 << 14 } as const;
+const ARM_R = 12, ARM_L = 7, LAMP = 14, GAP = 0.012, FIST = 0.105, /** До земли: раскрытые пальцы длиннее кулака. */ OPEN_FIST = 0.125, ROUNDS = 24, UPPER_R = 0.105, FORE_R = 0.095;
 /** Корпус фонаря под ладонью: отрезок и радиус. */
 export const LAMP_BODY = [0.36, 0.7, 0.17] as const;
 
@@ -37,44 +40,98 @@ export class Arms {
   readonly turn = quat();
   /** Фонарь: точка дужки и поворот. */
   readonly lampAt = vec(); readonly lampTurn = quat();
-  /** На сколько фонарь за спиной отклонён телом, рад. */
+  /** Левая рука занята своим: у этого вида оружия фонарь всегда на крюке. */
+  own = false;
+  /** В ладони фонарь или на крюке. */
+  readonly lamp = new Lamp();
+  /** Крюк в осях груди: точка, ось ручки и куда смотрит низ таза. */
+  readonly hookAt = vec(); readonly hookDir = vec(); readonly hipsDown = vec();
+  /** На сколько висящий фонарь отклонён телом и землёй, рад. */
   lean = 0;
+  /** Насколько ладонь не дошла до крюка, м. */
+  readonly off = new Float64Array(1);
 
   /** Прошлые поправки рук: поворот плечевой кости и четыре угла. Поиск начинается с них, и они сами затухают: вещь обходит тело с той же стороны, а не прыгает и не застревает. */
   readonly #fix = { R: new Fix(), L: new Fix() };
-  reset(): void { this.lean = 0; this.#fix.R.clear(); this.#fix.L.clear(); }
+  reset(): void { this.lean = 0; this.off[0] = 9; this.tie[0] = this.#tuck[0] = 0; this.#fix.R.clear(); this.#fix.L.clear(); }
+  /** Фонарь шагает первым: по нему сгибаются пальцы и ставятся руки. */
+  step(want: boolean, stay: boolean, second: number, at: number, dt: number): void {
+    // за фонарём, отклонённым далеко, рука не спешит: даёт ему повиснуть; но он может и опираться о ногу, поэтому ждёт недолго
+    const l = this.lamp, w = this.#wait, leans = !want && l.hung && l.n[0] === 0 && Math.abs(this.lean) > 0.45; w[0] = leans ? w[0] + dt : 0;
+    l.step(want || (leans && w[0] < WAIT), stay, this.off, dt);
+    // за рукоятью, которая ещё за плечом, рука не тянется: ждёт, пока правая вынесет её вперёд
+    if (second > 0 && this.tie[0] === 0) { const { right: r, left: a } = this; mad(T, r.palm, r.y, at); sub(N, T, a.shoulder); if (T[2] < 0.22 || len(N) > 0.68) second = 0; }
+    // с рукояти рука уходит не рывком, даже если движение оборвано
+    this.tie[0] += clamp(second - this.tie[0], (stay ? -2 : -1) * LET * dt, LET * dt);
+  }
+  /** Насколько обе руки заняты рукоятью: идёт за движением не быстрее LET. */
+  readonly tie = new Float64Array(1);
+  /** Насколько левая рука на рукояти: только пока фонарь висит, а рука не у крюка. */
+  both(): number { return this.lamp.hung ? Math.min(this.tie[0], 1 - this.lamp.n[0]) : 0; }
 
-  /** sway: насколько шаг качает ладони, правую и левую. */
-  solve(s: State, weapon: Guard | null, lamp: Guard | null, second: number, thinR: number, thinL: number, swayR: Vec, swayL: Vec, dt: number): void {
-    const { right: r, left: l, room, turn } = this, both = s[C.second], hook = s[C.hook], fling = s[C.fling], roll = s[C.spin];
+  /** sway: насколько шаг качает ладони, правую и левую. offhand: вещь в левой руке. */
+  solve(s: State, weapon: Guard | null, lamp: Guard | null, offhand: Guard | null, second: number, thinR: number, thinL: number, swayR: Vec, swayL: Vec, dt: number): void {
+    const { right: r, left: l, room, turn } = this, both = this.both(), hung = this.lamp.hung, go = this.lamp.n[0], fling = s[C.fling], roll = s[C.spin];
     put(UP, room.up[0], room.up[1], room.up[2]);
-    r.thin[0] = thinR; l.thin[0] = thinL * (1 - both);
+    r.thin[0] = thinR; l.thin[0] = mix(thinL, SHAPES.bail.thin, hung ? go : 1) * (1 - both);
     read(r, s, C.right); read(l, s, C.left);
     move(r, swayR); move(l, swayL);
+    if (hung && this.tie[0] > 0.01) this.#toGrip(second, smooth(0, 1, this.tie[0])); else this.#gripWarm = false;
+    // пустая рука держится у груди, подальше от висящего фонаря; своё оружие прижимается к ней только в кувырке и лёжа
+    const low = this.own && fling < 0.05 && s[C.free] < 0.05 ? 0 : 1, q = this.#tuck; q[0] = low ? Math.min(1, q[0] + 16 * dt) : Math.max(0, q[0] - 6 * dt); if (!this.own) q[0] = 1;
+    const tuck = hung ? smooth(0, 1, q[0]) * (1 - both) : 0; if (tuck > 0) blend(l, TUCKED, tuck);
+    if (go > 0) this.#toHook(go); else this.#warm = false;
     const fix = this.#fix, keep = Math.exp(-10 * dt); fix.R.start(r); fix.L.start(l);
-    // вторая ладонь тянется к рукояти, чем ближе движение к двуручному, тем сильнее
-    const tied = smooth(0.5, 1, both), lit = 1 - smooth(0, 0.1, hook), held = (1 - fling) * lit, inHand = lamp !== null && both < 0.3 && hook < 0.1;
+    // вторая ладонь тянется к рукояти, чем ближе движение к двуручному, тем сильнее; у крюка фонарь держит отвес, а рука его слушается
+    const tied = smooth(0.8, 1, both), lit = hung ? 0 : 1 - go, held = (1 - fling) * lit, inHand = lamp !== null && lit > 0.02;
+    // на бегу голень мелькает быстро: от неё качнётся фонарь, а рука не дёргается
+    const around = (BIT.hard | BIT.right) & ~(fling > 0 || s[C.free] > 0 ? 0 : BIT.shins);
     copy(FROM, l.palm); copy(WAS, l.y);
-    fix.R.add(r, keep); fix.L.add(l, keep);
-    const level = dot(l.y, UP) * (1 - held), behind = hook > 0.95 ? BIT.lamp : 0;
+    fix.R.add(r, keep); fix.L.add(l, keep * (1 - go));
+    const level = dot(l.y, UP) * (1 - held), hanging = hung ? BIT.lamp : 0;
+    if (hung) lampBody(room, this.hookAt, this.lampTurn);
     for (let k = 0; k < ROUNDS; k++) {
       let bad = tied > 0 && this.#join(second, tied, true);
       this.#capsules(); weaponTurn(turn, r, roll);
-      if (weapon) for (let e = 0; e < 2 && dentOf(DENT, weapon, r.palm, turn, room, BIT.hard | BIT.left | behind, BIT.right, GAP, both > 0.5 ? second : -10, BIT.left); e++) { this.#push(r, ON.hand, 1); weaponTurn(turn, r, roll); this.#capsules(); bad = true; }
-      if (this.#off(r) || this.#off(l)) bad = true;
+      if (weapon) for (let e = 0; e < 2 && dentOf(DENT, weapon, r.palm, turn, room, BIT.hard | BIT.left | hanging, BIT.right, GAP, both > 0.5 ? second : -10, BIT.left); e++) { this.#push(r, ON.hand, 1); weaponTurn(turn, r, roll); this.#capsules(); bad = true; }
+      if (offhand) { weaponTurn(LQ, l, 0); if (dentOf(DENT, offhand, l.palm, LQ, room, BIT.hard | BIT.right | hanging, BIT.left, GAP)) { this.#push(l, ON.hand, 1); this.#capsules(); bad = true; } }
+      if (this.#fist(r) || this.#fist(l)) bad = true;
       if (inHand) {
-        this.hang(LQ, l.y, 0, fling); lampBody(room, l.palm, LQ); // по отвесу: качание потом само уступит телу
-        if (dentOf(DENT, lamp, l.palm, LQ, room, BIT.hard | BIT.right, BIT.left, GAP)) { this.#push(l, ON.hand, lit, l.palm); bad = true; }
+        this.hang(LQ, l.y, this.#ease(dt), fling); lampBody(room, l.palm, LQ); // по отвесу: качание потом само уступит телу, а снятый наклонённым выпрямляется постепенно и руку не толкает
+        if (dentOf(DENT, lamp, l.palm, LQ, room, around, BIT.left, GAP)) { this.#push(l, ON.hand, lit, l.palm); bad = true; }
         if (weapon) { this.#capsules(); lampBody(room, l.palm, LQ); if (dentOf(DENT, weapon, r.palm, turn, room, BIT.lamp, 0, GAP)) { this.#push(r, ON.hand, lit); bad = true; } }
       }
-      if (held > 0 && both < 0.99) { const e = level - dot(l.y, UP); if (Math.abs(e) * held > 2e-3) { pull(PA, l, ON.hand, l.y, UP, 1, true); shift(e * held, l, PA); bad = true; } }
+      if (held > 0) { const e = level - dot(l.y, UP); if (Math.abs(e) * held > 2e-3) { pull(PA, l, ON.hand, l.y, UP, 1, true); shift(e * held, l, PA); bad = true; } }
       if (!bad) break;
     }
-    // последнее слово за хватом: ладонь ровно на рукояти
+    // последнее слово за хватом: ладонь ровно на рукояти или ровно на крюке
     if (both > 0.98) for (let k = 0; k < 10 && this.#join(second, tied, false); k++);
     fix.R.keep(r); fix.L.keep(l);
+    if (go === 1) { reach(l, this.hookAt, this.hookDir, 12); sub(N, l.palm, this.hookAt); this.off[0] = len(N); } else this.off[0] = 9;
     this.#capsules(); weaponTurn(turn, r, roll);
   }
+  /** Рука, которая держит дужку на крюке, и доля пути к ней. */
+  #toHook(go: number): void {
+    const l = this.left, h = this.#hooked;
+    h.thin[0] = l.thin[0];
+    // решение прошлого кадра уже почти верно; первый раз начинаем с готовой руки
+    if (!this.#warm) { this.#warm = true; same(h, HOOKED); }
+    pose(h); reach(h, this.hookAt, this.hookDir, 12);
+    blend(l, h, go);
+  }
+  /** Рука на второй точке рукояти: от неё путь к крюку идёт напрямую, а не через покой. */
+  #toGrip(second: number, share: number): void {
+    const l = this.left, r = this.right, h = this.#gripped;
+    h.thin[0] = 0;
+    if (!this.#gripWarm) { this.#gripWarm = true; same(h, l); }
+    copy(h.shoulder, l.shoulder); pose(h); mad(T, r.palm, r.y, second); copy(R, T); reach(h, R, r.y, 12);
+    blend(l, h, share);
+  }
+  /** Сколько рука ждёт наклонённый фонарь, с. */
+  readonly #wait = new Float64Array(1);
+  /** Насколько рука прижата к груди. */
+  readonly #tuck = new Float64Array(1);
+  readonly #hooked: Arm = arm(1); #warm = false; readonly #gripped: Arm = arm(1); #gripWarm = false;
   /** Подвести левую ладонь ко второй точке рукояти. together: уступает и оружие. */
   #join(second: number, tied: number, together: boolean): boolean {
     const { right: r, left: l } = this, give = smooth(0.85, 1, tied), b = together && give > 0 ? r : null; let bad = false; // уходящая ладонь оружие за собой не тянет
@@ -98,14 +155,14 @@ export class Arms {
   /** Отвести вещь a и то, что она задела, друг от друга. at: точка едет вместе с этой точкой (фонарь висит под ладонью). */
   #push(a: Arm, part: number, share: number, at: Vec = DENT.at): void {
     pull(PA, a, part, at, DENT.n, 1);
-    const on = DENT.on, other = on === ARM_L || on === ARM_L + 1 || on === LAMP ? this.left : on === ARM_R || on === ARM_R + 1 ? this.right : null;
+    const on = DENT.on, other = on === ARM_L || on === ARM_L + 1 || (on === LAMP && !this.lamp.hung) ? this.left : on === ARM_R || on === ARM_R + 1 ? this.right : null;
     if (!other) { shift(DENT.deep[0] * share, a, PA); return; }
     const where = on === LAMP ? ON.hand : on === ARM_L || on === ARM_R ? ON.upper : ON.fore;
     pull(PB, other, where, on === LAMP ? other.palm : DENT.to, DENT.n, -1);
     if (other === a) { for (let k = 0; k < 7; k++) PA[k] += PB[k]; shift(DENT.deep[0] * share, a, PA); } else shift(DENT.deep[0] * share, a, PA, other, PB);
   }
   /** Кулак и предплечье мимо головы и груди. */
-  #off(a: Arm): boolean {
+  #fist(a: Arm): boolean {
     let bad = false;
     if (dentBall(DENT, a.palm, FIST, this.room, BIT.trunk)) { this.#push(a, ON.hand, 1); bad = true; }
     if (dentBall(DENT, a.palm, OPEN_FIST, this.room, 0)) { this.#push(a, ON.hand, 1); bad = true; }
@@ -117,45 +174,69 @@ export class Arms {
     const { right: r, left: l, room } = this;
     room.set(ARM_R, r.shoulder, r.elbow, UPPER_R); room.set(ARM_R + 1, r.elbow, r.wrist, FORE_R); room.set(ARM_L, l.shoulder, l.elbow, UPPER_R); room.set(ARM_L + 1, l.elbow, l.wrist, FORE_R);
   }
-  /** Поворот висящего фонаря: ручка d, качание swing вокруг неё, fling насколько корпус отнесён вбок. */
+  /** Поворот висящего фонаря: ручка d, качание swing вокруг неё, fling насколько корпус отнесён кувырком: в руке вбок, на крюке вдоль таза. */
   hang(out: Vec, d: Vec, swing: number, fling: number): void {
-    put(DOWN, -UP[0] * (1 - fling) + fling, -UP[1] * (1 - fling), -UP[2] * (1 - fling)); copy(F, d); perp(DOWN, DOWN, F); cross(E, F, DOWN); // ручка лежит в ладони, корпус висит поперёк неё
+    const h = this.lamp.hung, D = this.hipsDown;
+    put(DOWN, -UP[0] * (1 - fling) + (h ? D[0] : 1) * fling, -UP[1] * (1 - fling) + (h ? D[1] : 0) * fling, -UP[2] * (1 - fling) + (h ? D[2] : 0) * fling); copy(F, d); perp(DOWN, DOWN, F); cross(E, F, DOWN); // ручка лежит в ладони, корпус висит поперёк неё
     const c = Math.cos(swing), s = Math.sin(swing);
     put(DOWN, DOWN[0] * c + E[0] * s, DOWN[1] * c + E[1] * s, DOWN[2] * c + E[2] * s); cross(E, DOWN, F);
     M[0] = F[0]; M[1] = -DOWN[0]; M[2] = E[0]; M[3] = F[1]; M[4] = -DOWN[1]; M[5] = E[1]; M[6] = F[2]; M[7] = -DOWN[2]; M[8] = E[2];
     fromMatrix(out, 0, M);
   }
-  #stuck(lamp: Guard): boolean { return dentOf(DENT, lamp, this.lampAt, this.lampTurn, this.room, BIT.hard | BIT.right, BIT.left, 0) && DENT.deep[0] > 0.004; }
-  /** Поставить фонарь: в руке, на крюке или между ними. */
-  setLamp(lamp: Guard | null, hook: number, both: number, fling: number, rack: Vec, swing: number): void {
-    const { lampAt, lampTurn, room, left: l } = this;
-    hook = smooth(0.02, 1, hook); // рука выпускает дужку плавно
-    copy(lampAt, l.palm); copy(AX, l.y);
-    if (hook > 0) {
-      // сначала наружу, потом назад: мимо локтя и левого бока, а не сквозь них
-      const out = 0.62 * Math.sin(Math.PI * hook) ** 0.6, back = hook * hook * (3 - 2 * hook), late = back * back;
-      put(lampAt, l.palm[0] + (rack[0] - l.palm[0]) * back + out, l.palm[1] + (rack[1] - l.palm[1]) * back, l.palm[2] + (rack[2] - l.palm[2]) * (0.3 * back + 0.7 * late));
-      put(R, -1, 0, 0); mad(R, R, UP, -dot(R, UP)); norm(R); lerp(AX, AX, R, both > 0.5 && hook > 0.98 ? 1 : hook); norm(AX);
-    }
-    const mask = BIT.hard | BIT.left | BIT.right, sw = swing * (1 - hook * 0.7);
-    if (!lamp || hook <= 0) {
-      this.lean = 0; this.hang(lampTurn, AX, sw, fling);
-      // качание не вносит корпус в тело: остаётся наибольшая доля, при которой он свободен
-      if (lamp && this.#stuck(lamp)) { let lo = 0, hi = 1; for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; this.hang(lampTurn, AX, sw * m, fling); if (this.#stuck(lamp)) hi = m; else lo = m; } this.hang(lampTurn, AX, sw * lo, fling); }
-    } else {
-      // за спиной фонарь лежит на теле: отклоняется ровно настолько, чтобы не войти в него
-      cross(E, AX, UP); const out = E[2] > 0 ? 1 : -1;
-      if (hook > 0.5) {
-        this.hang(lampTurn, AX, sw + this.lean * out, fling);
-        if (!dentOf(DENT, lamp, lampAt, lampTurn, room, mask, 0, 0)) {
-          for (let k = 0; k < 6 && this.lean > 0; k++) { const less = Math.max(0, this.lean - 0.03); this.hang(LQ, AX, sw + less * out, fling); if (dentOf(DENT, lamp, lampAt, LQ, room, mask, 0, 0)) break; this.lean = less; }
-        } else for (let k = 0; k < 40 && this.lean < 1.9; k++) { this.lean += 0.04; this.hang(LQ, AX, sw + this.lean * out, fling); if (!dentOf(DENT, lamp, lampAt, LQ, room, mask, 0, 0)) break; }
-      } else this.lean = 0;
-      this.hang(lampTurn, AX, sw + this.lean * out, fling);
-      if (hook < 0.99) for (let e = 0; e < 24 && dentOf(DENT, lamp, lampAt, lampTurn, room, mask, 0, 0.004); e++) { mad(lampAt, lampAt, DENT.n, DENT.deep[0]); lampAt[0] += DENT.deep[0] * 0.5; } // из локтевого сгиба выход только наружу
-    }
+  /** Отклонение возвращается к отвесу. */
+  #ease(dt: number): number { return this.lean > 0 ? Math.max(0, this.lean - BACK * dt) : Math.min(0, this.lean + BACK * dt); }
+  /** За что фонарь подвешен: ладонь или крюк. Место и ось ручки. */
+  attach(): void { const h = this.lamp.hung; copy(this.lampAt, h ? this.hookAt : this.left.palm); copy(this.axis, h ? this.hookDir : this.left.y); }
+  readonly axis = vec();
+  /** Повернуть фонарь: висит по отвесу, качается и отклоняется от тела и земли ровно настолько, чтобы в них не войти. */
+  setLamp(lamp: Guard | null, fling: number, swing: number, dt: number): void {
+    const { lampAt, lampTurn, room, axis } = this, hung = this.lamp.hung;
+    if (lamp) {
+      const mask = BIT.hard | BIT.right | (hung && (fling > 0 || this.lamp.n[0] < 0.3) ? BIT.left : 0), own = hung ? 0 : BIT.left; this.#capsules();
+      const into = (a: number): number => { this.hang(LQ, axis, a, fling); return dentOf(DENT, lamp, lampAt, LQ, room, mask, own, GAP) ? DENT.deep[0] : 0; };
+      let a = this.#ease(dt), deep = into(swing + a);
+      if (hung || this.lamp.n[0] > 0 || fling === 0) {
+        // ищем ближайший свободный угол в обе стороны; прямо висит свободно, значит возвращается, даже если отклонился далеко
+        if (deep > 0 && into(swing) > 0) {
+          let up = a, down = a, du = deep, dd = deep, best = deep;
+          for (let k = 0; k < 24 && best > 0; k++) {
+            let at = 0;
+            if (k % 2) at = up += clamp(du * 1.6, 0.06, 0.3); else at = down -= clamp(dd * 1.6, 0.06, 0.3);
+            if (at > 1.9 || at < -1.9) continue;
+            const d = into(swing + at); if (k % 2) du = d; else dd = d;
+            if (d < best) { best = d; a = at; }
+          }
+        }
+      } else if (deep > 0) { let lo = 0, hi = 1; for (let k = 0; k < 5; k++) { const m = (lo + hi) / 2; if (into(a + swing * m) > 0) hi = m; else lo = m; } swing *= lo; } // в руке уступает только качание, остальное отводит рука
+      this.lean = a;
+    } else this.lean = 0;
+    this.hang(lampTurn, axis, swing + this.lean, fling);
     lampBody(room, lampAt, lampTurn);
   }
+}
+/** Рука на крюке, когда герой стоит прямо. */
+export const HOOKED = arm(1); HOOKED.thin[0] = SHAPES.bail.thin; plan(HOOKED, HOOK, HOOK_DIR, vec(0, 1.475, -0.04), null);
+function same(o: Arm, a: Arm): void { copy(o.shoulder, a.shoulder); for (let k = 0; k < 4; k++) { o.turn[k] = a.turn[k]; o.joints[k] = a.joints[k]; } }
+/** Увести руку o к руке a на долю k по углам. */
+function blend(o: Arm, a: Arm, k: number): void {
+  const p = o.turn, q = a.turn, sg = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] < 0 ? -1 : 1; let n = 0;
+  lerp(o.shoulder, o.shoulder, a.shoulder, k);
+  for (let c = 0; c < 4; c++) { p[c] += (q[c] * sg - p[c]) * k; n += p[c] * p[c]; o.joints[c] += (a.joints[c] - o.joints[c]) * k; }
+  n = Math.sqrt(n); for (let c = 0; c < 4; c++) p[c] /= n;
+  clampJoints(o); pose(o);
+}
+/** Свободная левая рука, пока фонарь на крюке. */
+const TUCKED = arm(1); plan(TUCKED, vec(-0.05, 0.88, 0.4), vec(-0.3, 0.95, 0.1), vec(0, 1.475, -0.04), null);
+/** Поставить ладонь в точку at осью вдоль dir. */
+function reach(o: Arm, at: Vec, dir: Vec, n: number): void {
+  for (let k = 0; k < n; k++) {
+    let bad = false;
+    sub(N, at, o.palm); const d = len(N); if (d > 2e-4) { norm(N); pull(PA, o, ON.hand, o.palm, N, 1); shift(d, o, PA); bad = true; }
+    cross(N, o.y, dir); const s = len(N); if (s > 1e-3) { perp(N, dir, o.y); pull(PA, o, ON.hand, o.y, N, 1, true); shift(Math.min(0.5, s), o, PA); bad = true; }
+    if (!bad) return;
+  }
+  // место важнее наклона
+  for (let k = 0; k < 4; k++) { sub(N, at, o.palm); const d = len(N); if (d < 2e-4) return; norm(N); pull(PA, o, ON.hand, o.palm, N, 1); shift(d, o, PA); }
 }
 /** Углы руки из состояния: плечо, поворот, четыре угла. */
 function read(o: Arm, s: State, i: number): void {
@@ -181,4 +262,6 @@ function lampBody(room: Room, at: Vec, q: Vec): void {
   const x = q[0], y = q[1], z = q[2], w = q[3]; put(E, 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x));
   mad(A, at, E, -LAMP_BODY[0]); mad(B, at, E, -LAMP_BODY[1]); room.set(LAMP, A, B, LAMP_BODY[2]);
 }
+/** Как быстро отклонённый фонарь возвращается к отвесу, рад/с. */
+const BACK = 7, /** и ладонь отпускает рукоять, долей в секунду. */ LET = 8, /** и сколько рука ждёт наклонённый фонарь, с. */ WAIT = 0.25;
 const DENT = dent(), PA = new Float64Array(7), PB = new Float64Array(7), UP = vec(0, 1, 0), FROM = vec(), WAS = vec(), DOWN = vec(), E = vec(), F = vec(), G = vec(), N = vec(), R = vec(), T = vec(), A = vec(), B = vec(), AX = vec(), LQ = quat(), RQ = quat(), M = matrix();

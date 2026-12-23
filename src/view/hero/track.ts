@@ -24,7 +24,7 @@ export type Key = {
   tuck?: { L: readonly number[]; R: readonly number[] }; free?: number;
   /** 1: левая рука на второй точке оружия. */
   second?: number;
-  /** 1: фонарь на крюке за спиной. */
+  /** 1: фонарь должен висеть на крюке у бедра. Рука сама отнесёт его туда и сама вернётся за ним (lamp.ts): путь руки к крюку в ключах не нужен. */
   hook?: number;
   /** 1: рабочая часть удара, пределы хвата шире. */
   hit?: number;
@@ -42,7 +42,7 @@ function unify(s: State): State { for (let k = 0; k < 2; k++) { const o = QUATS[
 const flip = (a: State, b: State, o: number): number => (a[o] * b[o] + a[o + 1] * b[o + 1] + a[o + 2] * b[o + 2] + a[o + 3] * b[o + 3] < 0 ? -1 : 1);
 /** t доля пути тела, arms доля пути рук: вещь не перелетает за три кадра, даже если тело уже катится. via: свободная поза рук перед собой; далёкий переход идёт дугой через неё, а не сквозь тело. */
 export function mixState(out: State, a: State, b: State, t: number, arms = t, via: State | null = null): State {
-  for (let i = 0; i < C.size; i++) out[i] = a[i] + (b[i] - a[i]) * ((i >= C.right && i < C.stand) || i === C.hook ? arms : i === C.second ? (b[i] < a[i] ? Math.min(1, arms * (1 + 0.6 * b[C.fling])) : arms) : t);
+  for (let i = 0; i < C.size; i++) out[i] = a[i] + (b[i] - a[i]) * ((i >= C.right && i < C.stand) ? arms : i === C.second ? (b[i] < a[i] ? Math.min(1, arms * (1 + 0.6 * b[C.fling])) : arms) : t);
   for (let k = 0; k < 2; k++) { const o = QUATS[k]; if (flip(a, b, o) < 0) for (let i = o; i < o + 4; i++) out[i] = a[i] - (b[i] + a[i]) * arms; }
   out[C.spin] = a[C.spin] + wrap(b[C.spin] - a[C.spin]) * arms;
   unify(out);
@@ -54,13 +54,13 @@ export function mixState(out: State, a: State, b: State, t: number, arms = t, vi
 }
 
 /** Насколько далеки руки двух состояний: наибольшая разница углов, рад. */
-export function apart(a: State, b: State): number { let d = Math.max(Math.abs(a[C.second] - b[C.second]), Math.abs(a[C.hook] - b[C.hook])); for (let k = 0; k < 2; k++) { const o = QUATS[k], s = flip(a, b, o); for (let i = 0; i < 8; i++) d = Math.max(d, Math.abs(a[o + i] - b[o + i] * (i < 4 ? s : 1)) * (i < 4 ? 2 : 1)); } return d; }
+export function apart(a: State, b: State): number { let d = Math.abs(a[C.second] - b[C.second]); for (let k = 0; k < 2; k++) { const o = QUATS[k], s = flip(a, b, o); for (let i = 0; i < 8; i++) d = Math.max(d, Math.abs(a[o + i] - b[o + i] * (i < 4 ? s : 1)) * (i < 4 ? 2 : 1)); } return d; }
 /** Сдвинуть руки a вслед за движением: на столько же, на сколько b ушло от прошлого места at. at запоминает новое. */
 export function follow(a: State, b: State, at: State, w: number): void {
   for (let k = 0; k < 2; k++) if (flip(a, b, QUATS[k]) < 0) for (let i = 0; i < 4; i++) a[QUATS[k] + i] *= -1;
   for (let k = 0; k < 2; k++) if (flip(at, b, QUATS[k]) < 0) for (let i = 0; i < 4; i++) at[QUATS[k] + i] *= -1;
   for (let i = C.right; i < C.stand; i++) { a[i] += (b[i] - at[i]) * w; at[i] = b[i]; }
-  a[C.second] += (b[C.second] - at[C.second]) * w; a[C.hook] += (b[C.hook] - at[C.hook]) * w; at[C.second] = b[C.second]; at[C.hook] = b[C.hook];
+  a[C.second] += (b[C.second] - at[C.second]) * w; at[C.second] = b[C.second];
 }
 
 /** Туловище по состоянию: таз, поясница, грудь, голова. */

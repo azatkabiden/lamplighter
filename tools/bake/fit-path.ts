@@ -3,10 +3,11 @@
 import { pathToFileURL } from 'node:url';
 import { Hero, RIG, type HeroInput } from '../../src/view/hero/body.ts';
 import { BIT } from '../../src/view/hero/arms.ts';
-import { dent, dentBall, dentOf, guard } from '../../src/view/hero/avoid.ts';
+import { dent, dentBall, dentOf, guard, type Guard } from '../../src/view/hero/avoid.ts';
 import { C, track, type Key } from '../../src/view/hero/track.ts';
 import { HOLDS, take } from '../../src/view/hero/holds.ts';
 import { moveOf, sourceOf } from '../../src/view/hero/moves.ts';
+import { loadMoves } from './moves.ts';
 import { readBaked, targetOf } from './store.ts';
 import { heroTiming } from './timing.ts';
 import { HERO } from '../../src/data/rules.ts';
@@ -16,7 +17,7 @@ type P3 = [number, number, number];
 type Grip = { at: P3; dir: P3; face?: P3 };
 const unit = (v: readonly number[]): P3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 /** Точки готовой модели; понятная ошибка, если её нет. */
-export function pointsOf(name: string): Float32Array {
+export function pointsOf(name: string): Guard {
   const m = readBaked(targetOf(`models/${name}.model.ts`));
   if (!m) throw new Error(`нет готовой модели «${name}». Соберите её: node tools/bake/run.ts ${name}. Если модель называется иначе, дайте имя третьим доводом: node tools/bake/fit-path.ts <движение> 40 melee/sword-frost`);
   return guard(m);
@@ -25,7 +26,7 @@ const D = dent(), GAP = 0.02;
 /** Как герой идёт, пока движение проверяется: [vx, vz, вес]. */
 const WALKS: readonly [number, number, number][] = [[0, 0, 1], [0, 1, 0.6], [1, 0, 0.5], [-1, -1, 0.4]];
 /** Цена всего движения base+keys; what получает описание нарушений. */
-export function pathCost(id: string, base: Key, keys: readonly Key[], weapon: Float32Array, lantern: Float32Array, what?: Map<string, number>): number {
+export function pathCost(id: string, base: Key, keys: readonly Key[], weapon: Guard, lantern: Guard, what?: Map<string, number>): number {
   const family = id.split('.')[0], move = moveOf(id) as { track: unknown }, was = move.track, dt = 1 / 60, { touch, total } = heroTiming(id), own = HOLDS[family], built = track(RIG, base, keys, own?.second);
   let cost = 0;
   const add = (n: string, c: number): void => { cost += c; if (what && c > 0.05) what.set(n, Math.max(what.get(n) ?? 0, c)); };
@@ -40,9 +41,9 @@ export function pathCost(id: string, base: Key, keys: readonly Key[], weapon: Fl
       for (let t = dt; t <= total + 0.1; t += dt) {
         i.act = t <= total ? { id, t, touch, total } : null; i.x += i.vx * dt; i.z += i.vz * dt;
         h.update(i, dt);
-        const a = h.arms, s = h.state, both = s[C.second], hook = s[C.hook], when = `${t.toFixed(2)} (${wx}, ${wz})`, hit = (n: string, yes: boolean): void => { if (yes) add(`${when} ${n} ${D.on < 0 ? 'в земле' : `в капсуле ${D.on}`} ${(D.deep[0] * 1000).toFixed(0)} мм`, weight * (0.15 + D.deep[0] * 25)); };
-        hit('оружие', dentOf(D, weapon, a.right.palm, a.turn, a.room, BIT.hard | BIT.left | (hook < 0.4 ? BIT.lamp : 0), BIT.right, GAP, both > 0.5 ? h.second : -10, BIT.left));
-        if (hook < 0.02) hit('фонарь', dentOf(D, lantern, a.lampAt, a.lampTurn, a.room, BIT.hard | BIT.right, BIT.left, GAP));
+        const a = h.arms, s = h.state, both = a.both(), when = `${t.toFixed(2)} (${wx}, ${wz})`, hit = (n: string, yes: boolean): void => { if (yes) add(`${when} ${n} ${D.on < 0 ? 'в земле' : `в капсуле ${D.on}`} ${(D.deep[0] * 1000).toFixed(0)} мм`, weight * (0.15 + D.deep[0] * 25)); };
+        hit('оружие', dentOf(D, weapon, a.right.palm, a.turn, a.room, BIT.hard | BIT.left | BIT.lamp, BIT.right, GAP, both > 0.5 ? h.second : -10, BIT.left));
+        if (!h.hung) hit('фонарь', dentOf(D, lantern, a.lampAt, a.lampTurn, a.room, BIT.hard | BIT.right, BIT.left, GAP));
         for (const [n, r] of [['правая', a.right], ['левая', a.left]] as const) { hit(`${n} кисть`, dentBall(D, r.palm, 0.12, a.room, BIT.trunk)); hit(`${n} запястье`, dentBall(D, r.wrist, 0.09, a.room, BIT.head)); hit(`${n} локоть`, dentBall(D, r.elbow, 0.09, a.room, BIT.head)); }
         // рывок: кисти и локти в осях груди идут без изломов
         prev.push([...a.right.palm, ...a.right.elbow, ...a.left.palm, ...a.left.elbow]); if (prev.length > 3) prev.shift();
@@ -54,7 +55,7 @@ export function pathCost(id: string, base: Key, keys: readonly Key[], weapon: Fl
 }
 
 /** Покоординатный спуск по местам рук. Ключи без своих рук не трогаются. */
-export function fitPath(id: string, base: Key, source: readonly Key[], weapon: Float32Array, lantern: Float32Array, seconds: number): { keys: Key[]; from: number; to: number; left: Map<string, number> } {
+export function fitPath(id: string, base: Key, source: readonly Key[], weapon: Guard, lantern: Guard, seconds: number): { keys: Key[]; from: number; to: number; left: Map<string, number> } {
   const keys = structuredClone(source) as (Key & { right?: Grip; left?: Grip })[], end = Date.now() + seconds * 1000;
   // концы, взятые из стойки, не двигаются
   const free = (i: number, side: 'right' | 'left'): boolean => source[i][side] !== undefined && source[i][side] !== base[side];
@@ -84,8 +85,9 @@ export function fitPath(id: string, base: Key, source: readonly Key[], weapon: F
   return { keys, from, to: best, left };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await loadMoves();
   const id = process.argv[2] ?? '', k = sourceOf(id), family = id.includes('.') ? id.split('.')[0] : 'hammer';
-  if (!k) throw new Error(`нет движения «${id}»: его добавляют в KEYS (moves.ts) или через addMoves`);
+  if (!k) throw new Error(`нет движения «${id}»: его добавляют в KEYS (moves.ts) или через addMoves в любом файле src/view/hero`);
   const r = fitPath(id, k.base, k.keys, pointsOf(process.argv[4] ?? `${family in melee ? 'melee' : 'ranged'}/${family}`), pointsOf('hero/lantern'), Number(process.argv[3] ?? 40)), n = (v: readonly number[], d = 2): string => `[${v.map((x) => +x.toFixed(d)).join(', ')}]`;
   console.log(`# цена ${r.from.toFixed(1)} → ${r.to.toFixed(1)}`);
   for (const [w, c] of [...r.left].sort((a, b) => b[1] - a[1]).slice(0, 14)) console.log(`# ${w} (${c.toFixed(1)})`);

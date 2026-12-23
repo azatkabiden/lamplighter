@@ -17,16 +17,18 @@ export type Feet = {
   readonly L: Foot; readonly R: Foot;
   /** Фаза шага 0…1 и сила шага 0…1: 0 стоит, 1 идёт. */
   phase: number; walk: number; run: number;
-  /** Разворот таза к бегу и бежит ли спиной. */
-  hipYaw: number; back: boolean;
+  /** Разворот таза к бегу, бежит ли спиной и насколько: way плавно идёт от 1 (лицом) к −1 (спиной), от него наклоны тела и перекат стопы. */
+  hipYaw: number; back: boolean; way: number;
+  /** Скорости hipYaw и way и сколько секунд прошло с прошлой смены стороны. */
+  hipRate: number; wayRate: number; since: number;
   fresh: boolean; moving: boolean;
 };
 const foot = (side: 1 | -1): Foot => ({ side, x: 0, z: 0, yaw: 0, y: 0, pitch: 0, up: false, t: 0, time: 0.16, q0: 0, fx: 0, fz: 0, fyaw: 0, fpitch: 0 });
-export const feet = (): Feet => ({ L: foot(1), R: foot(-1), phase: 0, walk: 0, run: 0, hipYaw: 0, back: false, fresh: true, moving: false });
+export const feet = (): Feet => ({ L: foot(1), R: foot(-1), phase: 0, walk: 0, run: 0, hipYaw: 0, back: false, way: 1, hipRate: 0, wayRate: 0, since: 9, fresh: true, moving: false });
 
 /** Забыть всё: следующий шаг поставит стопы заново. */
 export function renew(f: Feet): void {
-  f.phase = f.walk = f.run = f.hipYaw = 0; f.back = f.moving = false; f.fresh = true;
+  f.phase = f.walk = f.run = f.hipYaw = f.hipRate = f.wayRate = 0; f.way = 1; f.since = 9; f.back = f.moving = false; f.fresh = true;
   for (let e = 0; e < 2; e++) { const p = e ? f.R : f.L; p.x = p.z = p.yaw = p.y = p.pitch = p.t = p.q0 = p.fx = p.fz = p.fyaw = p.fpitch = 0; p.time = 0.16; p.up = false; }
 }
 
@@ -43,10 +45,14 @@ export function step(f: Feet, x: number, z: number, face: number, vx: number, vz
   let rel = 0;
   if (moving) {
     rel = wrap(Math.atan2(vx, vz) - face);
-    f.back = Math.abs(rel) > (f.back ? 1.65 : 2.0);
+    // граница с запасом и не чаще раза в 0,2 с: взгляд, дрожащий около неё, не дёргает героя
+    const back = Math.abs(rel) > (f.back ? 1.65 : 2.0); f.since += dt; if (back !== f.back && f.since > 0.2) { f.back = back; f.since = 0; }
     if (f.back) rel = wrap(rel - Math.PI);
   }
-  f.hipYaw += (clamp(rel, -1, 1) * f.walk - f.hipYaw) * ease(13, dt);
+  { // пружина без перелёта: разворот начинается и кончается без рывка
+    const w = 14, keep = Math.exp(-w * dt), hip = clamp(rel, -1, 1) * f.walk, way = f.back ? -1 : 1, a = f.hipYaw - hip, b = f.way - way, p = (f.hipRate + w * a) * dt, q = (f.wayRate + w * b) * dt;
+    f.hipYaw = hip + (a + p) * keep; f.hipRate = (f.hipRate - w * p) * keep; f.way = way + (b + q) * keep; f.wayRate = (f.wayRate - w * q) * keep;
+  }
   const L = stride(v), D = duty(v), base = face + f.hipYaw;
   if (moving && !f.moving) { // первый шаг делает та нога, что дальше сзади
     f.phase = (f.L.x - f.R.x) * vx + (f.L.z - f.R.z) * vz < 0 ? D : (D + 0.5) % 1;
@@ -59,8 +65,9 @@ export function step(f: Feet, x: number, z: number, face: number, vx: number, vz
     const rx = x + hx * c + hz * s + Math.sin(yaw) * BALL, rz = z - hx * s + hz * c + Math.cos(yaw) * BALL;
     if (f.fresh) { p.x = rx; p.z = rz; p.yaw = yaw; p.up = false; p.y = 0; p.pitch = 0; continue; }
     if (moving) {
-      const q = (f.phase + (p.side > 0 ? 0 : 0.5)) % 1, along = f.back ? -1 : 1;
-      const far = ((p.x - rx) * vx + (p.z - rz) * vz) / v < -(L * D) / 2 - 0.12 || span(p.x - rx, p.z - rz) > (L * D) / 2 + (f.back ? 0.02 : 0.17), landed = p.up && q < p.q0;
+      const q = (f.phase + (p.side > 0 ? 0 : 0.5)) % 1, along = f.way, behind = (1 - along) / 2, gone = span(p.x - rx, p.z - rz), trail = ((p.x - rx) * vx + (p.z - rz) * vz) / v;
+      // нога позади дотягивается носком, на бегу спиной она впереди и кончается раньше
+      const front = ((p.x - rx) * s + (p.z - rz) * c) / (gone + 1e-6), far = trail < -(L * D) / 2 - 0.12 || gone > (L * D) / 2 + 0.02 + 0.15 * clamp(-front) - 0.08 * clamp(-(vx * s + vz * c) / v), landed = p.up && q < p.q0;
       if (q < D && !(p.up && !landed) && !far) {
         if (p.up) { p.up = false; p.y = 0; }
         const e = q / D;
@@ -71,7 +78,7 @@ export function step(f: Feet, x: number, z: number, face: number, vx: number, vz
         const u = clamp((q - p.q0) / Math.max(0.05, 1 - p.q0)), left = ((1 - q) * L) / v, ahead = (L * D) / 2 - BALL * 0.3, w = u * u * (3 - 2 * u), tx = rx + vx * left + (vx / v) * ahead, tz = rz + vz * left + (vz / v) * ahead;
         p.x = mix(p.fx, tx, w); p.z = mix(p.fz, tz, w); p.yaw = p.fyaw + wrap(yaw - p.fyaw) * w;
         p.y = mix(0.09, 0.2, f.run) * Math.sin(Math.PI * Math.min(1, u * 1.04)) ** 1.2;
-        p.pitch = mix(p.fpitch, (f.back ? 0 : -0.16) * (1 - f.run), smooth(0.25, 0.95, u)) + along * 0.35 * f.run * Math.sin(Math.PI * u) * (1 - u);
+        p.pitch = mix(p.fpitch, -0.16 * (1 - behind) * (1 - f.run), smooth(0.25, 0.95, u)) + along * 0.35 * f.run * Math.sin(Math.PI * u) * (1 - u);
       }
     } else if (p.up) { // доставить стопу на место
       if (p.t >= p.time || p.t === 0) { p.fx = p.x; p.fz = p.z; p.fyaw = p.yaw; p.fpitch = p.pitch; p.t = 0; }

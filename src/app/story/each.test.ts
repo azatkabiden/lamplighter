@@ -1,75 +1,9 @@
 // Каждая подсказка сама по себе: без повода её нет, повод держится wait секунд, она появляется, дело её гасит навсегда, время нет.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Sim } from '../../core/api.ts';
-import type { GameEvent } from '../../core/events.ts';
-import type { Actor, Profile } from '../../core/types.ts';
-import { emptyInput } from '../../sim/examples/fight.ts';
-import { homeRun } from '../../sim/campaign/index.ts';
-import { makeItem, starter } from '../../sim/loot/index.ts';
-import { createSim, newProfile } from '../../sim/sim.ts';
+import { cases, DT, item, stage, story, tick, until, view } from './cases.test.ts';
+import type { Stage } from './cases.test.ts';
 import { HINTS, PATIENCE } from './hints.ts';
-import { makeStory } from './index.ts';
-import { quietView } from './view.ts';
-
-const DT = 1 / 60;
-interface Stage { s: Sim; p: Profile; me: Actor; emit(e: GameEvent): void; foe(dx: number, dz: number): Actor; top: string }
-interface Case { camp?: boolean; known?: string[]; /** Повода ещё нет, но он близко. */ almost?(x: Stage): void; cause(x: Stage): void; /** Не то дело: не засчитывается. */ other?(x: Stage): void; deed(x: Stage): void }
-
-const hit = (x: Stage, kind: 'melee' | 'ranged', source = x.me.id): void => x.emit({ type: 'hit', source, target: 9, targetDef: 'shoroh', tag: '', kind, element: 'none', amount: 5, absorbed: 0, crit: false, heavy: false, secondary: false, last: false, x: 0, z: 0, dirX: 0, dirZ: 0 } as GameEvent);
-const swing = (x: Stage, a: Actor): void => x.emit({ type: 'windup', actor: a.id, def: a.def, id: 'shoroh.bite', time: 1, x: a.x, z: a.z } as GameEvent);
-const cases: Record<string, Case> = {
-  walk: { cause() {}, deed(x) { for (let i = 0; i < 10; i++) { x.me.x += 0.2; tick(x); } } },
-  melee: { almost: (x) => void x.foe(9, 0), cause: (x) => void x.foe(2.5, 0), other: (x) => { hit(x, 'ranged'); hit(x, 'melee', 77); }, deed: (x) => hit(x, 'melee') },
-  dodge: { known: ['melee'], almost: (x) => void x.foe(2.5, 0), cause: (x) => swing(x, x.foe(2.5, 0)), other: (x) => x.emit({ type: 'dodge', actor: 77 } as GameEvent), deed: (x) => x.emit({ type: 'dodge', actor: x.me.id } as GameEvent) },
-  ranged: { known: ['melee'], almost: (x) => void x.foe(3, 0), cause: (x) => { for (const a of x.s.w.actors) if (a.team === 'foe') a.dead = true; x.foe(8, 0); }, other: (x) => hit(x, 'melee'), deed: (x) => x.emit({ type: 'shot', owner: x.me.id } as GameEvent) },
-  flash: { almost: (x) => void x.foe(3, 0), cause: (x) => { x.s.w.hero.flash = 100; }, deed: (x) => x.emit({ type: 'flash' } as GameEvent) },
-  potion: { almost: (x) => { x.me.hp = x.me.maxHp * 0.6; }, cause: (x) => { x.me.hp = x.me.maxHp * 0.4; }, other: (x) => x.emit({ type: 'heal', target: x.me.id, amount: 1 } as GameEvent), deed: (x) => x.emit({ type: 'potion', id: 'resin' } as GameEvent) },
-  artifact: { almost: (x) => { x.p.artifacts = ['top']; x.p.artifactSlots = ['top', '', '']; }, cause: (x) => void x.foe(4, 0), deed: (x) => x.emit({ type: 'artifact', id: 'top' } as unknown as GameEvent) },
-  use: { known: ['walk'], almost: (x) => void x.s.level.prop('chest', x.me.x + 12, x.me.z), cause: (x) => void x.s.level.prop('chest', x.me.x + 4, x.me.z), other: (x) => x.emit({ type: 'prop', prop: 999 } as GameEvent), deed: (x) => press(x, 'chest', 0.2) },
-  hold: { known: ['walk'], almost: (x) => void x.s.level.prop('mound', x.me.x + 4, x.me.z), cause: (x) => void x.s.level.prop('mound', x.me.x + 1.1, x.me.z), other: (x) => press(x, '', 0.25), deed: (x) => press(x, '', 3) },
-  wear: { almost: (x) => { x.p.bag.push(item(x, 0)); }, cause: (x) => { x.p.bag.push(item(x, 5)); }, other: (x) => { x.top = 'bag'; tick(x); x.top = ''; }, deed: (x) => x.emit({ type: 'equipped' } as GameEvent) },
-  slot: { cause: (x) => { x.p.artifacts = ['top']; }, other: (x) => { x.top = 'bag'; tick(x); x.top = ''; }, deed: (x) => { x.p.artifactSlots[0] = 'top'; } },
-  charm: { cause: (x) => { x.p.level = 2; }, deed: (x) => { for (const k of ['melee', 'ranged', 'armor'] as const) for (const c of x.s.hero.weapon(k)?.charms ?? []) c.level = 1; } },
-  map: { almost: (x) => { x.s.w.mod.level.seen = [0, 1, 2, 3]; }, cause: (x) => { x.s.w.tick = 95 * 60; }, other: (x) => { x.top = 'bag'; tick(x); x.top = ''; }, deed: (x) => { x.top = 'level-map'; tick(x); x.top = ''; } },
-  forge: { camp: true, cause: (x) => { x.p.unlocked = ['person:zahar', 'service:upgrade']; }, deed: (x) => x.emit({ type: 'cue', id: 'loot.upgrade' } as GameEvent) },
-  road: { camp: true, known: ['forge'], cause() {}, other: (x) => { x.top = 'world'; tick(x); x.top = ''; }, deed: (x) => x.emit({ type: 'travel' } as GameEvent) },
-};
-const item = (x: Stage, more: number) => { const it = makeItem(x.p, 'melee', 'hammer', (x.s.hero.weapon('melee')?.power ?? 1) + more, 'rare'); it.fresh = true; return it; };
-let view = quietView(), story = makeStory(view, { label: (k) => k });
-/** Кадр мира. Враги стоят и не бьют: повод меняет только проверка. */
-function tick(x: Stage, input = emptyInput()): void {
-  x.s.step(input);
-  for (const a of x.s.w.actors) if (a.team === 'foe') { a.restUntil = 1e9; a.move.mode = 'stay'; a.vx = a.vz = 0; a.x = a.px = a.ai.homeX; a.z = a.pz = a.ai.homeZ; }
-  story.update(DT, x.top);
-}
-/** Настоящее нажатие у предмета def (пусто: у того, что под рукой). */
-function press(x: Stage, def: string, seconds: number): void {
-  const p = def && x.s.w.props.filter((q) => q.def === def).at(-1);
-  if (p) { x.me.x = x.me.px = p.x - 1.1; tick(x); }
-  const input = emptyInput();
-  input.held.use = true;
-  tick(x, { ...input, pressed: ['use'] });
-  for (let t = 0; t < seconds; t += DT) tick(x, input);
-}
-function stage(id: string, c: Case, done: string[]): Stage {
-  const p = starter(newProfile()), x = { p, top: '' } as Stage, o = { listeners: [(e: GameEvent) => story.event(e)] };
-  if (c.camp) p.beacons.dusk = 1;
-  view = quietView();
-  story = makeStory(view, { label: (k) => k, random: () => 0 });
-  x.s = createSim(c.camp ? homeRun(p, { difficulty: 'dusk', power: 1 }, 1) : { kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [] }, p, o);
-  // Открытия своего маяка мир дописал сам: их скажут жители, а не подсказки.
-  if (c.camp) p.unlocked = id === 'forge' ? ['person:zahar'] : p.unlocked;
-  p.parts.story = { done, shown: {}, said: ['person:zahar', 'service:upgrade', 'service:scrap', 'camp:map'].map((u) => `open.${u}`), read: [], last: {}, sad: false };
-  if (!c.camp) x.s.w.props.length = 0;
-  x.me = x.s.hero.actor();
-  x.emit = (e) => { const { type, ...rest } = e; x.s.emit(type, rest as never); };
-  x.foe = (dx, dz) => { x.s.ai.spawn('shoroh', x.me.x + dx, x.me.z + dz); const a = x.s.w.actors.at(-1)!; a.x = a.px = a.ai.homeX = x.me.x + dx; a.z = a.pz = a.ai.homeZ = x.me.z + dz; return a; };
-  story.world(x.s);
-  return x;
-}
-/** Через сколько секунд подсказка появилась, −1: не появилась. */
-function until(x: Stage, id: string, limit: number): number { for (let t = 0; t < limit; t += DT) { tick(x); if (story.now.hint?.id === id) return t; } return -1; }
 
 test('у каждой подсказки есть своя проверка', () => { assert.deepEqual(Object.keys(cases).sort(), HINTS.map((h) => h.id).sort()); });
 for (const h of HINTS) test(`${h.id}: вовремя, по делу, один раз`, () => {
@@ -109,4 +43,99 @@ test('не сделал: гаснет сама, напоминает реже и
   assert.equal(shows.length, PATIENCE.perPlace);
   assert.ok(shows[1] - shows[0] >= PATIENCE.show + PATIENCE.again[0] - 0.2 && shows[2] - shows[1] > shows[1] - shows[0], shows.join());
   assert.deepEqual(x.p.parts.story!.done.includes('melee'), false);
+});
+
+// ───────────── Повода нет, подсказки нет
+
+/** Всё готово к подсказке, но одно условие не выполнено. */
+const fight = (x: Stage): void => { x.s.hero.inCombat = () => true; };
+const foes = (x: Stage): Stage['s']['w']['actors'] => x.s.w.actors.filter((a) => a.team === 'foe');
+const unseen: Record<string, (x: Stage) => void> = {
+  'враг спрятан': (x) => void x.keep.push(() => { for (const a of foes(x)) a.hidden = true; }),
+  'враг под землёй': (x) => void x.keep.push(() => { for (const a of foes(x)) a.layer = 'under'; }),
+  'враг мёртв': (x) => void x.keep.push(() => { for (const a of foes(x)) a.dead = true; }),
+};
+const away = (d: number) => (x: Stage): void => void x.keep.push(() => { for (const a of foes(x)) { a.x = a.px = a.ai.homeX = x.me.x + d; a.z = a.pz = a.ai.homeZ = x.me.z; } });
+const cooling = (key: string) => (x: Stage): void => { x.s.w.cooldowns[key] = { from: 0, ready: 1e9 }; };
+const forget = (id: string) => (x: Stage): void => { const { done } = x.p.parts.story!; done.splice(done.indexOf(id), 1); x.s.w.props.length = 0; };
+const chests = (f: (p: Stage['s']['w']['props'][number]) => void) => (x: Stage): void => void x.keep.push(() => x.s.w.props.forEach(f));
+const no: Record<string, Record<string, (x: Stage) => void>> = {
+  potion: { 'здоров больше чем наполовину': (x) => void x.keep.push(() => { x.me.hp = x.me.maxHp * 0.51; }), 'зелье ещё не готово': cooling('potion') },
+  dodge: {
+    ...unseen, 'перекатов не осталось': (x) => void x.keep.push(() => { x.s.w.hero.dodge.charges = 0; }), 'бить ещё не учили': forget('melee'),
+    'замах давно прошёл': (x) => { const hide = (): void => { for (const a of foes(x)) a.hidden = x.s.w.time < 2.5; }; x.keep.push(hide); },
+  },
+  flash: { ...unseen, 'заряд неполный': (x) => void x.keep.push(() => { x.s.w.hero.flash = 99; }), 'враги далеко': away(6) },
+  melee: { ...unseen, 'враг далеко': away(5.5) },
+  ranged: { ...unseen, 'нет запаса': (x) => void x.keep.push(() => { x.s.w.hero.ammo = 0; }), 'враг рядом': away(4), 'враг слишком далеко': away(13.9), 'нечем стрелять': (x) => { x.p.worn.ranged = ''; }, 'бить ещё не учили': forget('melee') },
+  artifact: { ...unseen, 'артефакт не готов': cooling('artifact:top'), 'место пустое': (x) => { x.p.artifactSlots = ['', '', '']; } },
+  walk: { 'в бою': fight },
+  hold: { 'предмет открывают нажатием': (x) => { x.s.w.props.length = 0; x.s.level.prop('chest', x.me.x + 1.1, x.me.z); }, 'предмет не под рукой': chests((p) => { p.x += 3; }) },
+  use: {
+    'в бою': fight, 'ходить ещё не учили': forget('walk'), 'уже открыт': chests((p) => { p.state = 'open'; p.uses = 1; }), 'разбит': chests((p) => { p.dead = true; }),
+    'комнату не видели': (x) => { x.s.w.mod.level.seen = [0]; chests((p) => { p.data.room = 5; })(x); }, 'вплотную: клавишу рисует экран боя': (x) => { const [p] = x.s.w.props; x.me.x = x.me.px = p.x - 1.1; },
+  },
+  wear: { 'в бою': fight, 'вещь старая': (x) => { for (const it of x.p.bag) it.fresh = false; }, 'вещь слабее': (x) => { for (const it of x.p.bag) it.power = 1; }, 'уже надета': (x) => { x.p.worn.melee = x.p.bag.at(-1)!.uid; } },
+  slot: { 'в бою': fight, 'артефакта нет': (x) => { x.p.artifacts = []; }, 'место занято': (x) => { x.p.artifactSlots[1] = 'top'; } },
+  charm: { 'в бою': fight, 'очков нет': (x) => { x.p.level = 1; }, 'в вещах нет чар': (x) => { for (const k of ['melee', 'ranged', 'armor'] as const) x.s.hero.weapon(k)!.charms = []; } },
+  map: { 'в бою': fight, 'маяк уже зажжён': (x) => { x.s.w.run.done = true; }, 'рано': (x) => { x.s.w.tick = 60 * 60; }, 'карта почти пуста': (x) => { x.s.w.mod.level.seen = [0, 1, 2]; } },
+  forge: { 'дело ещё не открыто': (x) => { x.p.unlocked = ['person:zahar']; } },
+  road: { 'кузницу ещё не показали': (x) => { x.s.campaign.unlocked = () => false; const { done } = x.p.parts.story!; done.splice(done.indexOf('forge'), 1); } },
+};
+test('отказы есть у каждой подсказки', () => assert.deepEqual(Object.keys(no).sort(), HINTS.map((h) => h.id).sort()));
+for (const h of HINTS) for (const [why, spoil] of Object.entries(no[h.id])) test(`${h.id}: ${why}, и подсказки нет`, () => {
+  const c = cases[h.id], x = stage(h.id, c, HINTS.map((o) => o.id).filter((o) => o !== h.id));
+  c.cause(x);
+  spoil(x);
+  assert.equal(until(x, h.id, h.wait + 1.5), -1);
+});
+test('замахнулись вдалеке: перекат ни при чём, хотя рядом кто-то есть', () => {
+  for (const far of [8, 3]) {
+    const x = stage('dodge', cases.dodge, HINTS.map((o) => o.id).filter((o) => o !== 'dodge'));
+    x.foe(2.5, 0);
+    x.emit({ type: 'windup', actor: 0, def: 'shoroh', id: 'shoroh.bite', time: 1, x: x.me.x + far, z: x.me.z } as never);
+    assert.equal(until(x, 'dodge', 2) >= 0, far === 3);
+  }
+});
+test('в забеге нет подсказок лагеря, в лагере подсказок тропы', () => {
+  for (const id of ['forge', 'road', 'walk', 'use', 'wear', 'map']) {
+    const h = HINTS.find((o) => o.id === id)!, c = { ...cases[id], camp: !cases[id].camp }, x = stage(id, c, HINTS.map((o) => o.id).filter((o) => o !== id));
+    c.cause(x);
+    x.p.unlocked.push('service:upgrade');
+    if (id === 'wear') x.p.bag.push(item(x, 9));
+    assert.equal(until(x, id, h.wait + 1.5), -1, id);
+  }
+});
+test('ни одна не запирает следующую: показали, отстала или прошла минута', () => {
+  for (const [id, before] of [['road', 'forge'], ['dodge', 'melee'], ['ranged', 'melee'], ['use', 'walk']]) {
+    const c = cases[id], h = HINTS.find((o) => o.id === id)!, all = HINTS.map((o) => o.id).filter((o) => o !== id && o !== before);
+    const ready = (shown: number): Stage => { const x = stage(id, c, all); x.p.parts.story!.shown = { [before]: shown }; if (before === 'forge') x.s.campaign.unlocked = () => false; return x; };
+    // Показанная, но не сделанная: лимит показов у неё вышел.
+    const x = ready(PATIENCE.total);
+    c.cause(x);
+    assert.ok(until(x, id, h.wait + 1.5) >= 0, `${id} ждёт ${before}, а она отстала`);
+    // Повода у прежней не было вовсе.
+    const y = ready(0);
+    for (let t = 0; t < 61; t += DT) tick(y);
+    c.cause(y);
+    y.keep.push(() => { const i = y.p.parts.story!.shown; if (story.now.hint?.id === before) i[before] = PATIENCE.total; });
+    assert.ok(until(y, id, 14) >= 0, `${id} ждёт ${before} вечно`);
+  }
+});
+test('кузницу показали, улучшать не стал: про дорогу скажут в тот же приход', () => {
+  const x = stage('forge', cases.forge, HINTS.map((o) => o.id).filter((o) => o !== 'forge' && o !== 'road'));
+  cases.forge.cause(x);
+  assert.ok(until(x, 'forge', 3) >= 0);
+  assert.ok(until(x, 'road', PATIENCE.show + 6) >= 0);
+});
+test('артефакт: клавиша и гнездо того, который готов', () => {
+  const x = stage('artifact', cases.artifact, HINTS.map((o) => o.id).filter((o) => o !== 'artifact'));
+  x.p.artifacts = ['top', 'bell'];
+  x.p.artifactSlots = ['top', 'bell', ''];
+  cooling('artifact:top')(x);
+  x.foe(4, 0);
+  assert.ok(until(x, 'artifact', 3) >= 0);
+  const [key] = view.seen.hint!.parts;
+  assert.equal(typeof key === 'string' ? key : typeof key.key === 'string' ? key.key : key.key(), 'art2');
+  assert.deepEqual(view.seen.spot, { on: 'slot', slot: 'art2' });
 });

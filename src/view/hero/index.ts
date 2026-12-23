@@ -4,17 +4,19 @@ import type { Actor, Crowd } from '../render/crowd.ts';
 import type { Model } from '../render/model.ts';
 import { write } from '../anim/skeleton.ts';
 import { quat } from '../anim/vec.ts';
-import { guard } from './avoid.ts';
+import { guard, type Guard } from './avoid.ts';
 import { Hero, RIG, type Held, type HeroInput } from './body.ts';
 import { take } from './holds.ts';
 
 export { Hero, RIG } from './body.ts';
 export type { Act, HeroInput } from './body.ts';
+export { ARTIFACT, GESTURES } from './gestures.ts';
+export { Drive, faceOf } from './drive.ts';
 export { addMoves, moveOf, movesOf } from './moves.ts';
 export { familyOf, HOLDS, take } from './holds.ts';
 
 /** head и body на скелете героя (rig.ts), остальное вещи с одной костью. hook крюк на поясе, виден всегда. */
-export type HeroModels = { head: Model; body: Model; lantern: Model; hook: Model; weapon: Model | null; /** В левой руке: второй кинжал, лук. */ offhand?: Model | null };
+export type HeroModels = { head: Model; body: Model; lantern: Model; hook: Model; weapon: Model | null; /** В левой руке: второй кинжал, лук. */ offhand?: Model | null; /** В левой руке на время жеста: склянка, артефакт. */ item?: Model | null };
 export type HeroView = {
   readonly hero: Hero;
   /** Огонь фонаря в мире: сюда ставить view.setLantern. */
@@ -24,19 +26,24 @@ export type HeroView = {
   dress(body: Model): void;
   /** Взять оружие семейства: стойка, хват и модели. У лука weapon пустой, сам он в левой руке. */
   arm(family: string, weapon: Model | null, offhand?: Model | null): void;
+  /** Что достать на время жеста: видна сама, когда пальцы на ней сомкнуты. Ось Y вдоль ручки радиуса GRIP_R, ладонь в нуле. */
+  item(model: Model | null): void;
   /** Вспышка попадания 0…1 и видимость. */
   flash(v: number): void; show(v: boolean): void;
   /** Убрать героя со сцены совсем: дальше им пользоваться нельзя. */
   free(): void;
 };
 /** Отступ источника света от огня, м. */
-const AWAY = 0.3, FIRE = [0, -0.55, 0], KINDS = ['head', 'body', 'lantern', 'hook', 'weapon', 'offhand'] as const;
+const AWAY = 0.3, FIRE = [0, -0.55, 0], KINDS = ['head', 'body', 'lantern', 'hook', 'weapon', 'offhand', 'item'] as const;
 /** Поворот всего героя. Числа передаются списком: по одному они ложатся в кучу. */
 const FACE = quat();
 export function createHero(view: View, models: HeroModels): HeroView {
   type Part = { crowd: Crowd; actor: Actor; model: Model };
   const hero = new Hero(), parts: Partial<Record<keyof HeroModels, Part>> = {}, fire = [0.5, 0.5, 0.5];
   let seen = true;
+  const shown = (k: keyof HeroModels): boolean => seen && (k === 'offhand' ? hero.armed : k !== 'item' || hero.holding);
+  /** Артефакты меняются в бою, а точки обхода считаются долго: один раз на модель. */
+  const guards = new Map<Model, Guard>(), guardOf = (m: Model): Guard => { let g = guards.get(m); if (!g) guards.set(m, (g = guard(m))); return g; };
   const wear = (k: keyof HeroModels, m: Model | null): void => {
     const old = parts[k];
     if (old?.model === m) return;
@@ -45,12 +52,13 @@ export function createHero(view: View, models: HeroModels): HeroView {
     if (k === 'weapon') hero.weaponGuard = m && guard(m);
     if (k === 'lantern') hero.lanternGuard = m && guard(m);
     if (k === 'offhand') hero.offhandGuard = m && guard(m);
+    if (k === 'item') hero.itemGuard = m && guardOf(m);
     if (!m) return;
     let c: Crowd | undefined;
     for (const n of KINDS) if (parts[n]?.model === m) c = parts[n].crowd;
     c ??= view.addCrowd(m, 'hero', 2);
     parts[k] = { crowd: c, actor: c.add(), model: m };
-    parts[k].actor.visible = seen && (k !== 'offhand' || hero.armed);
+    parts[k].actor.visible = shown(k);
   };
   for (const k of KINDS) wear(k, models[k] ?? null);
   const cloth = (p: Part | undefined): void => { if (!p) return; write(RIG, hero.world, p.crowd.bones, p.actor.row); p.actor.position.fromArray(hero.root); p.actor.turn.fromArray(FACE); };
@@ -61,8 +69,9 @@ export function createHero(view: View, models: HeroModels): HeroView {
       hero.update(input, dt);
       const x = hero.root[0], z = hero.root[2];
       FACE[1] = Math.sin(hero.face / 2); FACE[3] = Math.cos(hero.face / 2); cloth(parts.head); cloth(parts.body);
-      place(parts.weapon, hero.weapon); place(parts.offhand, hero.offhand); place(parts.lantern, hero.lantern); place(parts.hook, hero.rack);
-      if (parts.offhand) parts.offhand.actor.visible = seen && hero.armed; // вторая вещь появляется, когда рука уже отдала фонарь крюку
+      place(parts.weapon, hero.weapon); place(parts.offhand, hero.offhand); place(parts.item, hero.offhand); place(parts.lantern, hero.lantern); place(parts.hook, hero.rack);
+      if (parts.item) parts.item.actor.visible = shown('item');
+      if (parts.offhand) parts.offhand.actor.visible = shown('offhand'); // вторая вещь появляется, когда рука уже отдала фонарь крюку
       const f = models.lantern.points?.fire ?? FIRE, q = hero.lantern.turn, qx = q[0], qy = q[1], qz = q[2], qw = q[3], a = 2 * (qy * f[2] - qz * f[1]), b = 2 * (qz * f[0] - qx * f[2]), d = 2 * (qx * f[1] - qy * f[0]);
       fire[0] = hero.lantern.at[0] + f[0] + qw * a + qy * d - qz * b; fire[1] = hero.lantern.at[1] + f[1] + qw * b + qz * a - qx * d; fire[2] = hero.lantern.at[2] + f[2] + qw * d + qx * b - qy * a;
       // источник чуть дальше от тела, чем огонь: вплотную он выжигает одежду добела
@@ -71,8 +80,9 @@ export function createHero(view: View, models: HeroModels): HeroView {
     },
     dress(m) { wear('body', m); },
     arm(family, weapon, offhand = null) { take(hero, family); wear('weapon', weapon); wear('offhand', offhand); },
+    item(m) { wear('item', m); },
     flash(v) { for (let i = 0; i < KINDS.length; i++) { const p = parts[KINDS[i]]; if (p) p.actor.flash = v; } },
-    show(v) { seen = v; for (const k of KINDS) { const p = parts[k]; if (p) p.actor.visible = v && (k !== 'offhand' || hero.armed); } },
+    show(v) { seen = v; for (const k of KINDS) { const p = parts[k]; if (p) p.actor.visible = shown(k); } },
     free() { for (const k of KINDS) wear(k, null); },
   };
 }

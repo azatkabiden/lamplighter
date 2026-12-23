@@ -50,14 +50,17 @@ const LOOK_EVERY = 6;
  */
 export function makeTalk(root: HTMLElement, { host, screens }: TalkKit) {
   const layer = el('div', 'talk'), at: Point = { x: 0, y: 0, seen: true };
-  const keys = el('span', 'talk-keys'), words = el('span'), tail = el('i', 'talk-tail'), hint = el('div', 'talk-hint', tail, keys, words, svg(icons.check, 'talk-tick'));
-  hint.setAttribute('role', 'status');
+  const keys = el('span', 'talk-keys'), words = el('span'), tail = el('i', 'talk-tail'), way = el('i', 'talk-way'), hint = el('div', 'talk-hint', tail, keys, words, svg(icons.check, 'talk-tick'), way);
+  // Чтец экрана слышит перемену текста, а не новый узел: оба места пусты и стоят всегда, картинка рядом для него скрыта.
+  const tell = (): HTMLElement => { const n = el('p', 'talk-live'); n.setAttribute('role', 'status'); return n; }, tip = tell(), voice = tell();
+  hint.setAttribute('aria-hidden', 'true');
   hint.hidden = true;
-  layer.append(hint);
+  layer.append(tip, voice, hint);
   // Под экранами, над экраном боя.
   root.append(layer);
-  let spot: Spot | null = null, speech: HTMLElement | null = null, rem = 10, floor = 0, width = 0, height = 0, was = 0, count = 0, still: Box[] = [];
-  const up = classCell(tail, 'up'), move = cell((v: string) => { hint.style.transform = v; }), point = cell((v: boolean) => { tail.hidden = !v; });
+  let spot: Spot | null = null, speech: HTMLElement | null = null, next: HTMLElement | null = null, rem = 10, floor = 0, width = 0, height = 0, was = 0, count = 0, still: Box[] = [];
+  const up = classCell(tail, 'up'), move = cell((v: string) => { hint.style.transform = v; }), point = cell((v: boolean) => { tail.hidden = !v; }), turn = cell((v: string) => { way.hidden = !v; way.style.transform = v; });
+  const plain = (parts: Part[]): string => parts.map((p) => (typeof p === 'string' ? p : typeof p.key === 'string' ? p.key : p.key())).join(' ');
   function measure(): void {
     rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     floor = innerHeight - (parseFloat(root.style.getPropertyValue('--floor')) || 9 * rem);
@@ -102,6 +105,7 @@ export function makeTalk(root: HTMLElement, { host, screens }: TalkKit) {
     aim(p: Spot): void { spot = p; },
     hint(h: HintCard | null): void {
       hint.hidden = !h;
+      if (!h) tip.textContent = ''; else if (hint.dataset.hint !== h.id || !h.done) tip.textContent = plain(h.parts);
       if (!h) return;
       if (hint.dataset.hint !== h.id) was = 0;
       hint.dataset.hint = h.id;
@@ -113,15 +117,20 @@ export function makeTalk(root: HTMLElement, { host, screens }: TalkKit) {
     },
     line(l: Line | null): void {
       speech?.remove();
-      speech = null;
+      speech = next = null;
+      voice.textContent = l ? `${l.name}: ${l.text}` : '';
       if (!l) return;
-      speech = el('div', `talk-line${l.note ? ' note' : ''}`, l.note ? svg(icons.note, 'picture') : picture(FACE[l.who] ?? 'person', l.who, 48), el('p', '', !l.note && el('b', '', l.name), l.note ? l.text.replace(/^«|»$/g, '') : l.text, keycap(l.skip).root));
-      speech.setAttribute('role', 'status');
+      const [, text, sign] = l.note ? SIGNED.exec(l.text.replace(/^«|»$/g, ''))! : ['', l.text, ''];
+      next = el('span', 'talk-next', keycap(l.skip).root, 'дальше');
+      speech = el('div', `talk-line${l.note ? ' note' : ''}`, l.note ? svg(icons.note, 'picture') : picture(FACE[l.who] ?? 'person', l.who, 48), el('p', '', !l.note && el('b', '', l.name), text, sign ? el('span', 'talk-foot', next, el('span', 'talk-sign', sign)) : next));
+      speech.setAttribute('aria-hidden', 'true');
       layer.append(speech);
       host.sound?.('ui.focus');
     },
     /** Каждый кадр после камеры. Под открытым экраном слоя не видно, итоги тоже экран. */
     frame(s: Sim): void {
+      // E сейчас откроет сундук, а не перевернёт реплику.
+      next?.classList.toggle('off', !!s.w.hero.useProp);
       const aim = !hint.hidden && spot && target(s, spot);
       if (!aim) return;
       const low = spot!.on === 'hero' || (spot!.on === 'prop' && !!(spot as { under?: boolean }).under), list = spots(aim, width, height, 0.8 * rem, low), edge = 1.2 * rem;
@@ -134,6 +143,9 @@ export function makeTalk(root: HTMLElement, { host, screens }: TalkKit) {
       const middle = (aim.left + aim.right) / 2, above = b.bottom <= aim.top + 1;
       point(Math.abs((b.left + b.right) / 2 - middle) < 2 && (above ? aim.top - b.bottom : b.top - aim.bottom) < 1.2 * rem && (above || b.top >= aim.bottom - 1));
       up(!above);
+      // Цель за краем: плашка у края показывает, куда идти.
+      const x = middle, y = (aim.top + aim.bottom) / 2, away = spot!.on !== 'slot' && (x < edge || x > innerWidth - edge || y < edge || y > floor);
+      turn(away ? `rotate(${Math.round((Math.atan2(y - (b.top + b.bottom) / 2, x - (b.left + b.right) / 2) * 180) / Math.PI / 15) * 15}deg)` : '');
       move(`translate(${Math.round(b.left)}px,${Math.round(b.top)}px)`);
     },
     talk(c: Chat): void {
@@ -154,10 +166,14 @@ export function makeTalk(root: HTMLElement, { host, screens }: TalkKit) {
       show();
       screens.show({ id: 'talk', root: panel, first: () => (more.hidden ? deed ?? bye : deed ?? more) });
     },
+    /** Наверху большое сообщение боя: «открылось», новый уровень. */
+    big(): boolean { const n = root.querySelector<HTMLElement>('.herald'); return !!n && !n.hidden; },
     close(): void { screens.close('talk'); },
     dispose(): void { root.removeEventListener(LOOK, measure); watch.disconnect(); screens.close('talk'); layer.remove(); },
   };
 }
+/** Записка: слова и подпись, если её оставили. */
+const SIGNED = /^(.*?)(?: (И\.|Захар|Мята|Искра|Тихон))?$/;
 /** У боссов портрет врага. */
 const FACE: Record<string, 'foe'> = { stump: 'foe', toad: 'foe', drill: 'foe', owl: 'foe', snuffer: 'foe' };
 export type TalkView = Omit<ReturnType<typeof makeTalk>, 'root'>;

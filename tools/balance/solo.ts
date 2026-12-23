@@ -29,7 +29,7 @@ export async function solo(m: Meter, d: Desk, ids: readonly string[], deep: bool
     if (!want(id)) continue;
     const vs = (stand: string, ref: string): { a: Side; b: Side } => ({ a: { stand, build: id, field: 'far' }, b: { stand: ref, build: 'sword', field: 'all' } });
     go({ id, what: 'одна цель с запасом, доля меча', law: true, lo: RANGED.one[0], hi: RANGED.one[1], ...vs('duel', 'one'), n: 4, max: 32, advice: raise });
-    go({ id, what: 'толпа из 5 с запасом, доля меча в той же толпе', law: true, lo: RANGED.five[0], hi: RANGED.five[1], ...vs('party', 'group'), n: 24, max: 96, advice: raise });
+    go({ id, what: 'толпа из 5 с запасом, доля меча в той же толпе', law: true, lo: RANGED.five[0], hi: RANGED.five[1], ...vs('party', 'group'), n: 48, max: 192, advice: raise });
     go({ id, what: 'ходящая цель с запасом, доля меча', law: false, lo: OWN.chase, ...vs('chase', 'one'), n: 6, advice: () => 'быстрее снаряд или шире попадание, урон не трогать' });
   }
   // ── Чары: лучший стенд из всех должен попасть в 10–20%
@@ -86,15 +86,15 @@ export async function shadowed(m: Meter, d: Desk, ids: readonly string[], deep: 
 export async function rules(m: Meter, d: Desk, deep: boolean): Promise<void> {
   const k = deep ? 2 : 1, go = (p: Omit<Probe, 'max'> & { max?: number }): Promise<Est> => d.judge({ max: p.n * 4 * k, ...p, n: p.n * k });
   const HEALER = 'sword+life-spark3+tempo3+sweep3', LAMP = 'sword+finale3+opener3+lantern-steel3';
-  const [cond] = await Promise.all([
+  await Promise.all([
     go({ id: 'conditional', what: 'сумма прибавок «по условию» в одном ударе, больше единицы без потолка', law: false, hi: OWN.cond, a: { stand: 'peak', build: LAMP, field: 'cond' }, n: 2, repeat: `build "${LAMP}"`, advice: () => 'потолок суммы «по условию» в rules, как у урона: +100%' }),
     go({ id: 'life-spark', what: 'лечение без зелья за лучшую секунду, доля здоровья', law: true, hi: HEAL.all * 1.02, a: { stand: 'siege', build: HEALER, field: 'top' }, n: 6, repeat: `build "${HEALER}"`, advice: () => 'вернуть потолки лечения' }),
     ...(['small', 'normal', 'heavy'] as const).map((w) => go({ id: w, what: `секунд на врага веса ${w}, меч без чар`, law: true, lo: KILL[w][0], hi: KILL[w][1], a: { stand: w, build: 'sword', field: 'each' }, n: 6, repeat: 'item sword', advice: (v, b) => `здоровье ×${num(b / v)}` })),
     ...(['low', 'high'] as const).flatMap((place) => [
-      go({ id: 'schitnik+svechkoduv', what: `элитный Щитник в лоб со Свечкодувом, ${WHEN[place]}, с (90 значит «не убить»)`, law: false, hi: KILL.elite[1] * 2, place, a: { stand: 'shield', build: 'sword', field: 'time' }, n: 3, repeat: 'item schitnik', advice: () => 'щит элитного ≤60% или лечение Свечкодува вдвое реже по элитным' }),
-      go({ id: 'schitnik', what: `он же в спину, ${WHEN[place]}, с`, law: false, hi: KILL.elite[1] * 2, place, a: { stand: 'shield', build: 'sword', field: 'back' }, n: 3, repeat: 'item schitnik' }),
+      go({ id: 'schitnik+svechkoduv', what: `элитный Щитник в лоб со Свечкодувом, ${WHEN[place]}, с (90 значит «не убить»)`, law: false, hi: KILL.elite[1] * 2, place, a: { stand: 'shield', build: 'sword', field: 'time' }, n: 3, repeat: 'rules', advice: () => 'щит элитного ≤60% или лечение Свечкодува вдвое реже по элитным' }),
+      go({ id: 'schitnik', what: `он же в спину, ${WHEN[place]}, с`, law: false, hi: KILL.elite[1] * 2, place, a: { stand: 'shield', build: 'sword', field: 'back' }, n: 3, repeat: 'rules' }),
     ]),
-    ...Object.keys(data.ranged).map((id) => go({ id: 'mirror', what: `«Зеркало» на Тьме, самый больной возврат, ${nameOf(id)}: доля здоровья`, law: false, hi: OWN.mirror, place: 'high', a: { stand: 'mirror', build: `${id}+aim3`, field: 'hit' }, n: 3, repeat: 'item mirror', advice: () => 'damage у «Зеркала»' })),
+    ...Object.keys(data.ranged).map((id) => go({ id: 'mirror', what: `«Зеркало» на Тьме, самый больной возврат, ${nameOf(id)}: доля здоровья`, law: false, hi: OWN.mirror, place: 'high', a: { stand: 'mirror', build: `${id}+aim3`, field: 'hit' }, n: 3, repeat: 'rules', advice: () => 'damage у «Зеркала»' })),
     ...SPENDERS.flatMap((who) => [
       go({ id: 'embers', what: `угольки: запас «${who}», доходов вылазки`, law: true, hi: PURSE.top, a: { stand: 'purse', build: who, field: 'top' }, n: 8, max: 32, repeat: 'economy', advice: (v) => `лишних ${num(v - PURSE.top, 1)} дохода: дать, на что их тратить, или меньше класть врагам` }),
       go({ id: 'embers', what: `угольки: вылазок подряд без денег, «${who}»`, law: true, hi: PURSE.dry, a: { stand: 'purse', build: who, field: 'dry' }, n: 8, max: 32, repeat: 'economy' }),
@@ -102,6 +102,5 @@ export async function rules(m: Meter, d: Desk, deep: boolean): Promise<void> {
     go({ id: 'shop', what: 'купить у Галки и разобрать: угольков с одного', law: true, hi: 1, a: { stand: 'trade', build: '', field: 'shop' }, n: 1, max: 1, repeat: 'economy', advice: (v) => `цены разбора ×${num(0.5 / v)}` }),
     go({ id: 'upgrade', what: 'улучшить и разобрать: угольков с одного', law: true, hi: 1, a: { stand: 'trade', build: '', field: 'upgrade' }, n: 1, max: 1, repeat: 'economy', advice: () => 'меньше возврат за улучшения' }),
   ]);
-  void cond;
 }
 const WHEN = { low: 'первые часы', high: 'Тьма' };

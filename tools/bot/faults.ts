@@ -1,17 +1,33 @@
 import type { Sim } from '../../src/core/api.ts';
 import { hypot } from '../../src/core/math.ts';
+import type { Vec } from '../../src/core/types.ts';
+import { within } from '../../src/data/worlds/place.ts';
 
-/** Нарочные ошибки: на них проверяется сторож. Имя совпадает с видом находки. */
+/** Нарочные ошибки: на них проверяется сторож. Имя до точки совпадает с видом находки. */
 type Fault = (s: Sim, first: boolean) => void;
 /** Мир, с которого началась порча: его загруженная копия пойдёт иначе. */
 const marked = new WeakSet<Sim>();
 
+/** Место в границах карты, которого не покрывает ни один кусок. */
+function gap(s: Sim): Vec | null {
+  const b = s.map.bounds;
+  for (let x = b.x0 + 1; x < b.x1; x += 2) for (let z = b.z0 + 1; z < b.z1; z += 2) if (!s.map.pieces.some((p) => within(p, x, z, -1.5))) return { x, z };
+  return null;
+}
+
 export const faults: Record<string, Fault> = {
   nan: (s, first) => { if (first) s.hero.actor().kx = NaN; },
+  /** Первый же снаряд или зона с этого шага. */
+  'nan.shot': (s) => { for (const o of s.w.shots) o.x = NaN; },
+  'nan.zone': (s) => { for (const o of s.w.zones) o.z = NaN; },
   outside: (s) => { const me = s.hero.actor(); me.x = s.map.bounds.x1 + 5; },
+  /** Внутри карты, но между кусками: пола там нет. */
+  'outside.gap': (s) => { const me = s.hero.actor(), at = gap(s); if (at) { me.x = me.px = at.x; me.z = me.pz = at.z; } },
   stuck: (s) => { const me = s.hero.actor(); me.x = me.safeX; me.z = me.safeZ; me.drive = null; },
   endless: (s) => { for (const a of s.w.actors) a.wardUntil = s.w.time + 1; },
   items: (s, first) => { if (first) s.w.profile.bag.push({ ...s.w.profile.bag[0], uid: 'i9999' }); },
+  /** Вещь из сумки, ненадетая и поднятая давно, пропала молча. */
+  'items.lost': (s) => { const p = s.w.profile, i = s.w.tick % 600 ? -1 : p.bag.findIndex((it) => !Object.values(p.worn).includes(it.uid)); if (i >= 0) p.bag.splice(i, 1); },
   embers: (s, first) => { if (first) s.w.profile.embers += 100; },
   crash: (_s, first) => { if (first) throw new Error('нарочная ошибка'); },
   hang: (_s, first) => { while (first); },

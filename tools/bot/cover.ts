@@ -2,6 +2,8 @@ import type { Sim } from '../../src/core/api.ts';
 import type { GameEvent } from '../../src/core/events.ts';
 import { data } from '../../src/data/index.ts';
 import { content } from '../../src/sim/content.ts';
+import { modules } from '../../src/sim/modules.ts';
+import { knows } from './blows.ts';
 import { options } from './scene.ts';
 import type { Turn } from './words.ts';
 
@@ -9,6 +11,9 @@ import type { Turn } from './words.ts';
 export type Met = Record<string, string[]>;
 
 const COMMANDS = ['equip', 'take', 'scrap', 'scrapUndo', 'scrapCommit', 'upgrade', 'transfer', 'buy', 'refreshShop', 'lock', 'seen', 'charmPick', 'charmLevel', 'charmsReset', 'recut', 'recutPick', 'potion', 'lens', 'artifactSlot', 'travel', 'goHome', 'abyssStart', 'abyssChoice', 'trialStart', 'trialPick', 'decor', 'clock'];
+
+/** Метки ударов, силы которых сторож не знает: их надо внести в blows.ts. */
+const BLIND = 'без таблицы';
 
 export function makeCover() {
   const met: Record<string, Set<string>> = {};
@@ -22,6 +27,7 @@ export function makeCover() {
       for (const o of turn.ops) if (o.op !== 'command') add('app', o.op); else if (!denied.has(o.c.type)) add('команды', o.c.type);
       if (!turn.input.assist) add('app', 'без доводки');
       for (const e of events) {
+        if (e.type === 'hit' && !knows(e.tag)) add(BLIND, e.tag);
         if (e.type === 'artifact') add('артефакты', e.id);
         if (e.type === 'flash') add('линзы', e.lens);
         if (e.type === 'potion') add('зелья', e.id);
@@ -46,28 +52,31 @@ export function makeCover() {
   };
 }
 
-/** Всё, что в игре есть, и чего в ней пока нет: описано в data, а поведения ещё не написали. */
-function world(): { all: Record<string, string[]>; draft: Set<string> } {
-  const code = [...content, ...(options().extra ?? [])], has = (kind: 'mobs' | 'attacks' | 'bosses'): Set<string> => new Set(code.flatMap((c) => Object.keys(c?.[kind] ?? {})));
-  const mobs = has('mobs'), bosses = has('bosses'), attacks = has('attacks'), chiefs = [...Object.keys(data.guards), ...Object.keys(data.bosses)];
+/** Всё, что в игре описано, и чего в ней пока нет: в data есть, а поведения ещё не написали. */
+function world(): { all: Record<string, string[]>; draft: Record<string, (id: string) => boolean> } {
+  const code = [...content, ...(options().extra ?? []), ...modules.map((m) => m.content)];
+  const lacks = (kind: 'mobs' | 'attacks' | 'bosses' | 'perks', head = ''): ((id: string) => boolean) => { const has = new Set(code.flatMap((c) => Object.keys(c?.[kind] ?? {}))); return (id) => !has.has(head + id); };
+  const mobs = lacks('mobs'), bosses = lacks('bosses'), orders = new Set(modules.flatMap((m) => Object.keys(m.commands ?? {})));
   return {
     all: {
-      'враги': [...Object.keys(data.foes), ...chiefs], 'удары врагов': Object.keys(data.attacks), 'свойства': Object.keys(data.elites), 'состояния': Object.keys(data.statuses),
+      'враги': [...Object.keys(data.foes), ...Object.keys(data.guards), ...Object.keys(data.bosses)], 'удары врагов': Object.keys(data.attacks), 'свойства': Object.keys(data.elites), 'состояния': Object.keys(data.statuses),
       'вещи': [data.melee, data.ranged, data.armor].flatMap((o) => Object.keys(o)), 'легенды': Object.keys(data.legends), 'чары': Object.keys(data.charms), 'артефакты': Object.keys(data.artifacts),
       'линзы': Object.keys(data.lenses), 'зелья': Object.keys(data.potions), 'угольки на': ['upgrade', 'transfer', 'shop', 'refresh', 'recut'],
       'тайники': ['tracks', 'sound', 'bush', 'crack', 'lever', 'lamp'], 'двери тайников': ['crack', 'lever', 'deadlamp', 'thicket'],
       'команды': COMMANDS, 'app': ['reload', 'pause', 'hide', 'без доводки'],
     },
-    draft: new Set([...Object.keys(data.foes).filter((id) => !mobs.has(id)), ...chiefs.filter((id) => !bosses.has(id)), ...Object.keys(data.attacks).filter((id) => !attacks.has(id))]),
+    draft: { 'враги': (id) => (data.foes[id] ? mobs(id) : bosses(id)), 'удары врагов': lacks('attacks'), 'легенды': lacks('perks', 'legend.'), 'чары': lacks('perks', 'charm.'), 'команды': (id) => !orders.has(id) },
   };
 }
 
-/** Итог набора: сколько встретилось и чего не было. */
+/** Итог набора: сколько встретилось, чего не было и чего в игре ещё нет. */
 export function covered(results: readonly { met: Met }[]): string {
-  const { all, draft } = world(), rows: string[] = [];
+  const { all, draft } = world(), rows: string[] = [], seen = (group: string): Set<string> => new Set(results.flatMap((r) => r.met[group] ?? []));
   for (const [group, ids] of Object.entries(all)) {
-    const met = new Set(results.flatMap((r) => r.met[group] ?? [])), real = ids.filter((id) => !draft.has(id) || met.has(id)), none = real.filter((id) => !met.has(id)), wait = ids.length - real.length;
-    rows.push(`  ${group}: ${real.length - none.length} из ${real.length}${none.length ? `, не было: ${none.join(', ')}` : ''}${wait ? `; ещё без поведения ${wait}` : ''}`);
+    const met = seen(group), wait = ids.filter((id) => draft[group]?.(id)), real = ids.filter((id) => !wait.includes(id)), none = real.filter((id) => !met.has(id));
+    rows.push(`  ${group}: ${real.length - none.length} из ${real.length}${none.length ? `, не было: ${none.join(', ')}` : ''}${wait.length ? `; в игре ещё нет: ${wait.join(', ')}` : ''}`);
   }
+  const blind = [...seen(BLIND)];
+  if (blind.length) rows.push(`  сторож не знает силы ударов: ${blind.join(', ')}`);
   return `встретилось:\n${rows.join('\n')}`;
 }

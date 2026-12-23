@@ -1,0 +1,169 @@
+import type { Sim } from '../../src/core/api.ts';
+import type { GameEvent } from '../../src/core/events.ts';
+import { atan2, hypot, turn } from '../../src/core/math.ts';
+import type { Actor, Id } from '../../src/core/types.ts';
+import { data } from '../../src/data/index.ts';
+import { COMBAT, DIFFICULTY, FOES, HERO } from '../../src/data/rules.ts';
+import { makeGrid } from '../../src/sim/nav/grid.ts';
+import type { Grid } from '../../src/sim/nav/grid.ts';
+
+/** Движение и замах: кто с какой скоростью идёт, за сколько бьёт, сквозь что не проходит и сколько может стоять. */
+const CAP = COMBAT.caps, ROLL = HERO.dodge, STEP = 1 / 60, EPS = 1e-6;
+/** Сколько враг может стоять без дела, если герой рядом и на виду, с. Дальше NEAR ему можно ждать своей очереди. */
+const FROZEN = 3, NEAR = 5;
+/** Голодный враг идёт быстрее, но не больше этого; страж и босс не быстрее стольких м/с. */
+const HURRY = 1.3, BIG = [3, 4.5] as const;
+/** Столько шагов ходьбы хватит, чтобы хоть раз набрать полную скорость. */
+const WALK = 600;
+/** Замахи и снаряды набросков из sim/examples: в data их нет. */
+const WINDUPS: Record<string, number> = { 'snuffer.combo': 0.5, 'snuffer.bolt': 0.6, 'snuffer.fist': 0.9, 'toad.tongue': 0.7, 'toad.jump': 1, 'toad.spit': 0.8, 'toad.inhale': 3, 'elite.throw': data.elites.thrower.numbers.windup };
+const DRAFT_SHOT = 12;
+const N = { x: 0, z: 0 };
+
+const big = (a: Actor): boolean => a.rank === 'guard' || a.rank === 'boss';
+function paceOf(a: Actor): number {
+  const row = data.foes[a.def] ?? data.foes[data.guards[a.def]?.base];
+  return big(a) ? Math.max(BIG[0], Math.min(BIG[1], data.guards[a.def] ? row.speed : BIG[1])) : (row?.speed ?? 0);
+}
+
+export function makeMotion() {
+  let grid: Grid, path = 0, limit = 0, steps = 0;
+  const still = new Map<Id, { x: number; z: number; face: number; since: number }>();
+  /** Чей замах когда начался и сколько длится. */
+  const windups = new Map<Id, { id: string; at: number; time: number }>();
+  let swing = { at: -9, windup: 0, total: 0, open: false, broken: true };
+  /** Лучшая доля полной скорости за шаги ходьбы: герой и каждый вид врагов. */
+  const walked = new Map<string, { n: number; best: number }>();
+
+  /** Удар врага сквозь стену: ни середины, ни боков героя из середины удара не видно. */
+  function walls(s: Sim, events: readonly GameEvent[]): string {
+    for (const e of events) {
+      const row = e.type === 'hit' && e.target === s.w.hero.id && !e.secondary ? s.reg.attacks[e.tag] : null;
+      if (e.type !== 'hit' || !row?.blow || !row.warn || row.touch || row.ground || row.atTarget) continue;
+      const a = s.actor(e.source);
+      if (!a || a.drive) continue;
+      const dx = e.x - a.x, dz = e.z - a.z, d = hypot(dx, dz), k = d > 0 ? (0.8 * HERO.radius) / d : 0;
+      if (![0, k, -k].some((n) => grid.ray(a.x, a.z, e.x - dz * n, e.z + dx * n, true, N) === 1)) return `${e.tag} из (${a.x.toFixed(1)}, ${a.z.toFixed(1)}) в (${e.x.toFixed(1)}, ${e.z.toFixed(1)}) сквозь стену`;
+    }
+    const me = s.hero.actor();
+    if (me.layer !== 'ground' || me.platform || (me.x === me.px && me.z === me.pz)) return '';
+    return grid.ray(me.px, me.pz, me.x, me.z, true, N) < 1 ? `герой прошёл сквозь стену из (${me.px.toFixed(1)}, ${me.pz.toFixed(1)}) в (${me.x.toFixed(1)}, ${me.z.toFixed(1)})` : '';
+  }
+
+  function gait(key: string, share: number, least: number): string {
+    const w = walked.get(key) ?? { n: 0, best: 0 };
+    walked.set(key, w);
+    w.n++; w.best = Math.max(w.best, share);
+    if (w.n < WALK) return '';
+    walked.delete(key);
+    return w.best < least ? `${key} за ${WALK / 60} с ходьбы не набрал и ${(w.best * 100).toFixed(0)}% своей скорости` : '';
+  }
+  /** Скорость по data и прибавкам: выше не бывает ни шага, а в полную силу идут хоть иногда. */
+  function speed(s: Sim): string {
+    const me = s.hero.actor();
+    for (const a of s.w.actors) {
+      const hero = a === me, own = hero ? HERO.run : a.team === 'foe' ? paceOf(a) : 0;
+      if (!own || a.drive || a.dead) continue;
+      const most = own * Math.max(0.1, 1 + Math.min(CAP.move, a.mods.move)), v = hypot(a.vx, a.vz);
+      // Замедлили на ходу: враг тормозит не сразу.
+      if (v > most * (hero ? 1 : HURRY) + 0.02 && (hero || a.mods.move >= 0) && v > own * (hero ? 0 : HURRY)) return `${a.def} идёт ${v.toFixed(2)} м/с, по данным не больше ${(most * (hero ? 1 : HURRY)).toFixed(2)}`;
+      if (a.move.mode === 'stay' || a.action || a.tempo < 1 || a.mods.move < 0 || (!hero && (a.ai.state !== 'chase' || a.move.speed < 1))) continue;
+      const bad = gait(a.def, v / most, hero ? 0.95 : 0.6);
+      if (bad && (!hero || hypot(a.move.x, a.move.z) > 0.95)) return bad;
+    }
+    // Место меняется не быстрее, чем скорость, толчок и ветер вместе; толпа и стена двигают ещё немного.
+    const d = me.drive, moved = hypot(me.x - me.px, me.z - me.pz);
+    if (d || me.platform || me.hp <= 0 || s.w.platforms.length) { path = limit = steps = 0; return ''; }
+    path += moved; limit += (HERO.run * (1 + CAP.move) + hypot(me.fx, me.fz) + hypot(me.kx, me.kz) * 1.15) * STEP;
+    if (++steps < 30) return '';
+    const far = path, most = limit;
+    path = limit = steps = 0;
+    return far > most * 1.05 + 0.5 ? `герой прошёл ${far.toFixed(1)} м за полсекунды, а мог ${most.toFixed(1)}` : '';
+  }
+
+  /** Замах врага не короче таблицы, и удар не раньше замаха. */
+  function telegraph(s: Sim, events: readonly GameEvent[]): string {
+    const now = s.w.time;
+    for (const e of events) {
+      if (e.type === 'windup') {
+        const row = data.attacks[e.id]?.windup ?? WINDUPS[e.id], a = s.actor(e.actor), dark = DIFFICULTY[s.w.run.difficulty];
+        if (row === undefined) continue;
+        const want = (a?.rank === 'boss' ? row : Math.min(row, Math.max(dark.minWindup, row * dark.windup))) * (1 + (a?.mods.windup ?? 0));
+        if (Math.abs(e.time - want) > 0.01) return `${e.id}: замах ${e.time.toFixed(2)} с, по данным ${want.toFixed(2)}`;
+        const was = windups.get(e.actor);
+        if (was && was.id === e.id && a && !big(a) && now - was.at < was.time + FOES.rest[0] / 2 && now - was.at > STEP / 2) return `${e.id}: новый замах через ${(now - was.at).toFixed(2)} с, передышки не было`;
+        windups.set(e.actor, { id: e.id, at: now, time: e.time });
+      }
+      if (e.type === 'interrupted') windups.delete(e.actor);
+      if (e.type === 'touch' && e.actor !== s.w.hero.id) {
+        const w = windups.get(e.actor);
+        if (w?.id === e.id && !s.w.mod.ai.echoes.length && now - w.at < w.time - 2 * STEP) return `${e.id} ударил через ${(now - w.at).toFixed(2)} с после начала замаха в ${w.time.toFixed(2)} с`;
+      }
+      if (e.type === 'shot') {
+        const shot = s.w.shots.find((o) => o.id === e.shot), a = s.actor(e.owner);
+        if (!shot || !a || a.team === 'none' || shot.total) continue;
+        const list = (data.foes[a.def] ?? data.guards[a.def])?.attacks.map((id) => data.attacks[id].numbers.speed ?? 0) ?? [], most = a.id === s.w.hero.id ? data.ranged[e.def]?.speed : Math.max(DRAFT_SHOT, ...list);
+        if (most && hypot(shot.vx, shot.vz) > most * 1.01) return `снаряд ${e.def} летит ${hypot(shot.vx, shot.vz).toFixed(1)} м/с, по данным ${most}`;
+      }
+    }
+    return '';
+  }
+
+  /** Темп ударов героя и длина переката. */
+  function tempo(s: Sim, events: readonly GameEvent[]): string {
+    const me = s.hero.actor(), now = s.w.time;
+    for (const e of events) {
+      if (e.type === 'swing' && e.actor === me.id) {
+        const f = data.melee[e.id], time = f.hits[e.step].time, fast = 1 + Math.min(CAP.attackSpeed, me.mods.attackSpeed), late = HERO.swapTouch;
+        if (e.total < time / fast - 0.005 || e.total > time / fast + late + 0.005) return `удар ${e.id} длится ${e.total.toFixed(2)} с, по данным ${(time / fast).toFixed(2)}`;
+        if (!swing.broken && now - swing.at < swing.total - 2 * STEP) return `новый удар ${e.id} через ${(now - swing.at).toFixed(2)} с, прежний длится ${swing.total.toFixed(2)}`;
+        swing = { at: now, windup: e.windup, total: e.total, open: true, broken: false };
+      }
+      if (e.type === 'touch' && e.actor === me.id && swing.open) {
+        swing.open = false;
+        if (now - swing.at < swing.windup - 2 * STEP) return `удар ${e.id} дошёл через ${(now - swing.at).toFixed(2)} с, замах ${swing.windup.toFixed(2)}`;
+      }
+      if (e.type === 'dodge' && e.actor === me.id) {
+        const d = me.drive;
+        if (d?.mode === 'dash' && (hypot(d.x - d.x0, d.z - d.z0) > ROLL.distance + 0.01 || Math.abs(d.time - ROLL.time) > EPS)) return `перекат на ${hypot(d.x - d.x0, d.z - d.z0).toFixed(1)} м за ${d.time.toFixed(2)} с, по данным ${ROLL.distance} м за ${ROLL.time}`;
+      }
+      // Перекат, вспышка, смена оружия, падение и гибель обрывают удар.
+      if (['dodge', 'flash', 'equipped', 'heroDown'].includes(e.type) || (e.type === 'hit' && e.target === me.id && e.heavy)) swing.broken = true;
+    }
+    return '';
+  }
+
+  /** Живой враг рядом с героем не стоит столбом: идёт, бьёт или ждёт очереди на ходу. Раз в 10 шагов: точнее не нужно. */
+  function frozen(s: Sim): string {
+    const { w } = s, me = s.hero.actor(), now = w.time;
+    if (w.tick % 10) return '';
+    if (w.run.over || me.hp <= 0 || me.hidden) { still.clear(); return ''; }
+    const alive = new Set<Id>();
+    for (const a of w.actors) {
+      const known = big(a) ? !!s.reg.bosses[a.def] : !!s.reg.mobs[a.def], far = hypot(a.x - me.x, a.z - me.z);
+      if (a.team !== 'foe' || !known || a.layer !== 'ground' || a.tempo === 0 || a.action || a.drive || a.wardUntil > now || a.data.peace || far > NEAR || now - a.bornAt < FROZEN || grid.ray(a.x, a.z, me.x, me.z, true, N) < 1) continue;
+      alive.add(a.id);
+      // Поворачиваться к герою, который кружит рядом, тоже дело: бьют только вперёд.
+      const was = still.get(a.id), aside = Math.abs(turn(a.face, atan2(me.z - a.z, me.x - a.x))) > 0.4;
+      if (!was || hypot(a.x - was.x, a.z - was.z) > 0.05 || (aside && a.face !== was.face)) { still.set(a.id, { x: a.x, z: a.z, face: a.face, since: now }); continue; }
+      was.face = a.face;
+      const time = now - was.since, most = FROZEN + (big(a) ? FOES.boss.rest[1] : 0);
+      if (time > most) return `${a.def} стоит ${time.toFixed(1)} с в ${far.toFixed(1)} м от героя, состояние ${a.ai.state}`;
+    }
+    for (const id of still.keys()) if (!alive.has(id)) still.delete(id);
+    return '';
+  }
+
+  return {
+    enter(s: Sim): void {
+      grid = makeGrid(s, s.map);
+      still.clear(); windups.clear(); path = limit = steps = 0; swing = { ...swing, open: false, broken: true };
+    },
+    /** Смена вещей обрывает удар. */
+    command(): void { swing.broken = true; },
+    walls,
+    speed,
+    beats: (s: Sim, events: readonly GameEvent[]): string => telegraph(s, events) || tempo(s, events),
+    frozen,
+  };
+}

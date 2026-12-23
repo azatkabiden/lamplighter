@@ -17,6 +17,8 @@ export const PURSE = { top: 4, dry: 2 };
 /** Секунд на врага. */
 export const KILL = { small: [0.5, 1], normal: [1.5, 3], heavy: [4, 7], elite: [8, 15] } as const;
 
+export const LEVELS = { pass: { dusk: [0.8, 0.9], night: [0.6, 0.7], dark: [0.4, 0.5] }, minutes: [8, 12] } as const;
+
 /** Свои мерки, их в BALANCE нет: находка по ним называется замечанием. */
 export const OWN = {
   /** Дальний бой по ходящей цели: доля меча. */

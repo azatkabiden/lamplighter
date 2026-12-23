@@ -1,9 +1,10 @@
 // Движения героя: ключи с точным касанием. Новое движение это новая запись в KEYS, см. docs/MODELS.md.
 import { skeleton } from '../anim/skeleton.ts';
 import { BONES } from './rig.ts';
-import { track, type Key, type State, type Track } from './track.ts';
+import { C, track, type Key, type State, type Track } from './track.ts';
 
-export type Move = { track: Track; /** Время перехода из прошлой позы, с. */ fade?: number; /** Рукам не до фонаря: он остаётся, где был, в ладони или на крюке. */ keep?: boolean };
+export type Move = { track: Track; /** Время перехода из прошлой позы, с. */ fade?: number; /** Рукам не до фонаря: он остаётся, где был, в ладони или на крюке. */ keep?: boolean; /** Движение ведёт только правую руку и корпус: левая остаётся в стойке семейства, фонарь где был. */ solo?: boolean; /** Левая рука занята: жест ждёт или уступает. */ busy?: boolean };
+type Spec = { fade?: number; keep?: boolean; solo?: boolean; keys: readonly Key[] };
 
 const LAMP = { at: [0.62, 0.97, 0.34], dir: [-0.97, 0, 0.26] } as const;
 /** Покой F2: молот на плече, фонарь в согнутых пальцах. */
@@ -15,7 +16,7 @@ export const CALM: Key = {
 };
 const WIDE = { L: [0.2, 0.2, 0.2], R: [-0.24, -0.22, -0.6] } as const, LOW = { L: [0.26, 0.16, 0.35], R: [-0.28, -0.14, -0.5] } as const;
 
-export const KEYS: Record<string, { fade?: number; keep?: boolean; keys: readonly Key[] }> = {
+export const KEYS: Record<string, Spec> = {
   'hammer.idle': { keys: [CALM] },
   // справа налево: корпус скручен вправо, потом вкладывается, фонарь уходит назад противовесом
   'hammer.0': { keys: [
@@ -61,47 +62,64 @@ export const KEYS: Record<string, { fade?: number; keep?: boolean; keys: readonl
     { at: 0.75, hips: [0, -0.16, 0], lean: [0.5, 0, 0], head: [0, 0, 0], roll: 5.9, free: 0.6, blink: 0, fling: 0.5, tuck: { L: [0.13, 0.2, 0.12, 0], R: [-0.13, 0.22, 0.1, 0] }, right: { at: [-0.27, 0.83, 0.49], dir: [-0.91, 0.39, -0.13], face: [0.99, 0.11, -0.03] }, left: { at: [0.7, 0.86, 0.43], dir: [-0.85, 0.2, 0.48] } },
     { ...CALM, at: 1, hips: [0, -0.1, 0.03], lean: [0.3, 0, 0], roll: Math.PI * 2, stand: WIDE },
   ] },
-  // вспышка: фонарь вверх, корпус раскрыт
-  flash: { fade: 0.1, keys: [
-    { at: -1 },
-    { at: -0.45, hips: [0, -0.08, 0], lean: [0.16, 0.12, 0], head: [0.05, -0.1, 0], left: { at: [0.54, 1.26, 0.51], dir: [-0.98, 0, 0.18] }, stand: WIDE, right: { at: [-0.31, 1.09, 0.33], dir: [-0.28, 0.7, -0.66], face: [-0.04, -0.72, -0.69] } },
-    { at: 0, hips: [0, 0.01, 0.02], hipTurn: [-0.04, -0.08, 0], lean: [-0.1, -0.16, -0.1], head: [-0.22, 0.2, 0], left: { at: [0.56, 1.28, 0.64], dir: [-0.95, 0, 0.32] }, right: { at: [-0.24, 1.14, 0.32], dir: [-0.26, 0.71, -0.66], face: [0, -0.72, -0.69] } },
-    { at: 0.45, lean: [-0.08, -0.14, -0.08], left: { at: [0.79, 1.32, 0.49], dir: [-0.99, 0, 0.12] }, right: { at: [-0.28, 1.14, 0.39], dir: [-0.42, 0.62, -0.67], face: [0, -0.72, -0.69] } },
+  // сбит с ног ударом спереди: летит на спину, ноги вверх, фонарь удержал
+  down: { fade: 0.16, keep: true, keys: [
+    { at: -1, hips: [0, -0.12, -0.06], hipTurn: [-0.35, 0, 0], lean: [-0.25, 0, 0], head: [0.3, 0, 0], blink: 1, right: { at: [-0.49, 0.94, 0.21], dir: [-0.66, 0.69, -0.3], face: [-0.01, 0.24, 0.97] }, left: { at: [0.7, 1.02, 0.25], dir: [-0.91, 0, 0.41] } },
+    { at: -0.4, hips: [0, -0.38, -0.28], hipTurn: [-0.92, 0, 0.06], lean: [0.05, 0, 0], head: [0.45, 0, 0], right: { at: [-0.54, 0.41, -0.21], dir: [-0.77, 0.29, -0.57], face: [-0.04, 0.24, 0.97] }, left: { at: [0.6, 0.86, -0.3], dir: [-0.9, 0, 0.42] }, tuck: { L: [0.17, 0.3, 0.42, -0.3], R: [-0.17, 0.24, 0.32, -0.3] }, free: 1 },
+    { at: 0.05, hipTurn: [-0.85, 0, 0.04], lean: [0.2, 0, 0], tuck: { L: [0.18, 0.22, 0.3, 0], R: [-0.17, 0.2, 0.42, 0] } },
+    { at: 0.6, hips: [0, -0.24, -0.05], hipTurn: [0.1, 0, 0], lean: [0.4, 0, 0], head: [-0.1, 0, 0], free: 0.1, blink: 0, stand: LOW, right: { at: [-0.14, 0.66, 0.45], dir: [-0.77, 0.54, 0.33], face: [0.03, 0.4, 0.92] }, left: { at: [0.81, 0.96, 0.54], dir: [-0.61, 0, 0.79] } },
     { ...CALM, at: 1 },
   ] },
-  // вздрагивание
-  hurt: { fade: 0.05, keep: true, keys: [
-    { at: -1, hips: [0, -0.05, -0.05], lean: [-0.2, 0.2, 0.06], head: [0.22, -0.1, 0.1], blink: 1, right: { at: [-0.35, 1.17, 0.22], dir: [-0.29, 0.65, -0.7], face: [0, -0.72, -0.69] }, left: { at: [0.72, 0.99, 0.44], dir: [-0.89, 0, 0.46] } },
-    { at: 0, hips: [0, -0.07, -0.05], lean: [-0.12, 0.14, 0.04], blink: 0.6 }, { ...CALM, at: 1 },
-  ] },
-  // сбит с ног и встаёт
-  down: { fade: 0.12, keep: true, keys: [
-    { at: -1, hips: [0, -0.15, -0.05], lean: [-0.2, 0, 0], blink: 1, right: { at: [-0.33, 0.82, 0.39], dir: [-0.77, 0.64, 0.03], face: [-0.01, 0.24, 0.97] }, left: { at: [0.79, 0.92, 0.43], dir: [-0.91, 0, 0.41] } },
-    { at: -0.2, hips: [0, -0.34, -0.3], hipTurn: [-0.7, 0, 0.05], lean: [0.12, 0, 0], head: [0.35, 0, 0], right: { at: [-0.19, 0.53, 0.17], dir: [-0.98, 0.1, 0.15], face: [-0.04, 0.24, 0.97] }, left: { at: [0.7, 0.89, -0.04], dir: [-0.87, 0, 0.49] }, tuck: { L: [0.2, 0.25, 0.62, 0], R: [-0.17, 0.2, 0.55, 0] }, free: 1 },
-    { at: 0.25 },
-    { at: 0.65, hips: [0, -0.24, -0.05], hipTurn: [0.1, 0, 0], lean: [0.4, 0, 0], head: [-0.1, 0, 0], free: 0.1, blink: 0, stand: LOW, right: { at: [-0.14, 0.66, 0.45], dir: [-0.77, 0.54, 0.33], face: [0.03, 0.4, 0.92] }, left: { at: [0.81, 0.96, 0.54], dir: [-0.61, 0, 0.79] } },
+  // сбит ударом в спину: падает вперёд на колени и руку
+  fall: { fade: 0.16, keep: true, keys: [
+    { at: -1, hips: [0, -0.1, 0.08], hipTurn: [0.35, 0, 0], lean: [0.1, 0, 0], head: [-0.4, 0, 0], blink: 1, right: { at: [-0.44, 0.81, 0.51], dir: [-0.59, 0.81, -0.04], face: [0, 0.3, 0.95] }, left: { at: [0.68, 1.02, 0.4], dir: [-0.91, 0, 0.41] } },
+    { at: -0.4, hips: [0, -0.29, 0.02], hipTurn: [0.68, 0, 0.05], lean: [0.2, 0, 0], head: [-0.35, 0, 0.1], right: { at: [-0.4, 0.29, 0.61], dir: [-0.94, 0.3, -0.14], face: [0, 0.3, 0.95] }, left: { at: [0.62, 0.84, 0.62], dir: [-0.9, 0, 0.42] }, tuck: { L: [0.15, 0.27, -0.15, 0.8], R: [-0.15, 0.24, -0.2, 0.8] }, free: 1 },
+    { at: 0.05, hipTurn: [0.68, 0, 0.03], lean: [0.24, 0, 0] },
+    { at: 0.6, hips: [0, -0.24, -0.02], hipTurn: [0.2, 0, 0], lean: [0.45, 0, 0], head: [-0.15, 0, 0], free: 0.1, blink: 0, stand: LOW, right: { at: [-0.14, 0.66, 0.45], dir: [-0.77, 0.54, 0.33], face: [0.03, 0.4, 0.92] }, left: { at: [0.81, 0.96, 0.54], dir: [-0.61, 0, 0.79] } },
     { ...CALM, at: 1 },
   ] },
   // гибель: оседает на колени, опираясь на молот, и ставит фонарь рядом
   death: { fade: 0.16, keep: true, keys: [
     { at: -1, hips: [0, -0.06, -0.03], lean: [-0.15, 0.1, 0.05], head: [0.15, 0, 0.1], right: { at: [0.03, 0.91, 0.39], dir: [-0.62, 0.7, 0.34], face: [0.02, 0.32, 0.95] }, left: { at: [0.64, 1.11, 0.33], dir: [-0.96, 0, 0.27] } },
     { at: -0.35, hips: [0, -0.26, -0.05], hipTurn: [0.05, 0, 0], lean: [0.3, 0, 0.05], head: [0.3, 0, 0.08], right: { at: [-0.01, 0.46, 0.42], dir: [-0.75, 0.07, 0.66], face: [0.02, 0.96, 0.29] }, left: { at: [0.59, 0.88, 0.35], dir: [-0.98, 0, 0.22] }, tuck: { L: [0.13, 0.2, -0.05, 0], R: [-0.13, 0.2, -0.05, 0] }, free: 0.9, blink: 0.4 },
-    { at: 0, hips: [0, -0.36, -0.08], hipTurn: [0.12, 0, 0], lean: [0.42, 0, 0.02], head: [0.42, 0, 0.05], free: 1, blink: 0.8, right: { at: [0.18, 0.5, 0.27], dir: [-0.54, 0.05, 0.84], face: [0.07, 0.92, 0.38] }, left: { at: [0.57, 0.92, 0.38], dir: [-0.97, 0, 0.26] }, tuck: { L: [0.13, 0.36, -0.06, 0], R: [-0.13, 0.36, -0.06, 0] } },
-    { at: 0.6, hips: [0, -0.37, -0.1], hipTurn: [0.16, 0, 0], lean: [0.56, 0, 0.04], head: [0.52, 0, 0.1], right: { at: [0.16, 0.45, 0.32], dir: [-0.62, -0.04, 0.78], face: [0.06, 0.95, 0.3] }, left: { at: [0.51, 0.91, 0.5], dir: [-0.97, 0, 0.25] }, blink: 1 },
+    { at: 0, hips: [0, -0.36, -0.08], hipTurn: [0.12, 0, 0], lean: [0.42, 0, 0.02], head: [0.42, 0, 0.05], free: 1, blink: 0.8, right: { at: [0.08, 0.5, 0.27], dir: [-0.54, 0.05, 0.84], face: [0.07, 0.92, 0.38] }, left: { at: [0.57, 0.92, 0.38], dir: [-0.97, 0, 0.26] }, tuck: { L: [0.13, 0.36, -0.06, 0], R: [-0.13, 0.36, -0.06, 0] } },
+    { at: 0.6, hips: [0, -0.37, -0.1], hipTurn: [0.16, 0, 0], lean: [0.56, 0, 0.04], head: [0.52, 0, 0.1], right: { at: [0.06, 0.45, 0.32], dir: [-0.62, -0.04, 0.78], face: [0.06, 0.95, 0.3] }, left: { at: [0.51, 0.91, 0.5], dir: [-0.97, 0, 0.25] }, blink: 1 },
     { at: 1 },
   ] },
+  // вставание с попытки: с колен, опираясь на оружие, голова поднимается первой
+  rise: { fade: 0.02, keep: true, keys: [
+    { at: -1, hips: [0, -0.37, -0.1], hipTurn: [0.16, 0, 0], lean: [0.56, 0, 0.04], head: [0.52, 0, 0.1], right: { at: [0.06, 0.45, 0.32], dir: [-0.62, -0.04, 0.78], face: [0.06, 0.95, 0.3] }, left: { at: [0.51, 0.91, 0.5], dir: [-0.97, 0, 0.25] }, tuck: { L: [0.13, 0.36, -0.06, 0], R: [-0.13, 0.36, -0.06, 0] }, free: 1, blink: 1 },
+    { at: -0.35, lean: [0.45, 0, 0], head: [-0.2, 0.1, 0], blink: 0 },
+    { at: 0.1, hips: [0, -0.24, 0], hipTurn: [0.1, 0, 0], lean: [0.4, 0, 0], head: [-0.25, 0.1, 0], free: 0.1, stand: LOW, right: { at: [-0.1, 0.62, 0.45], dir: [-0.72, 0.4, 0.55], face: [0.03, 0.6, 0.8] }, left: { at: [0.72, 0.96, 0.5], dir: [-0.8, 0, 0.6] } },
+    { at: 0.55, hips: [0, -0.02, 0.01], hipTurn: [0, 0, 0], lean: [-0.04, 0.05, 0], head: [-0.12, 0.1, 0] },
+    { ...CALM, at: 1 },
+  ] },
+  // отдых у костра: на одном колене лицом к огню, оружие у плеча; держится, пока игрок не тронется
+  rest: { fade: 0.3, keep: true, keys: [
+    { ...CALM, at: -1 },
+    { at: 0, hips: [0, -0.27, -0.02], hipTurn: [0.08, 0.05, 0], lean: [0.14, 0, 0.02], head: [0.02, 0.06, 0.06], tuck: { L: [0.16, 0.4, 0.3, 0], R: [-0.14, 0.4, -0.22, 0.9] }, free: 1, left: { at: [0.62, 0.86, 0.4], dir: [-0.97, 0, 0.26] }, right: { at: [-0.3, 0.84, 0.31], dir: [-0.29, 0.67, -0.7], face: [0, -0.7, -0.67] } },
+    { at: 1 },
+  ] },
+  // выстрел: заготовка для дальнего оружия без своих движений. Снаряд уже вылетел, рука выброшена вперёд и возвращается
+  shoot: { fade: 0.04, solo: true, keys: [
+    { at: -1, lean: [0.06, 0.2, 0], head: [-0.08, -0.1, 0], right: { at: [-0.42, 1.01, 0.62], dir: [0.19, 0.91, 0.36], face: [1, 0, 0] } },
+    { at: 0, hips: [0, -0.03, -0.02], lean: [-0.02, 0.3, 0], head: [-0.02, -0.2, 0], right: { at: [-0.34, 1.11, 0.66], dir: [0.15, 0.99, 0.09], face: [1, 0, 0] } },
+    { at: 0.35, hips: [0, -0.02, 0], lean: [0.04, 0.16, 0], right: { at: [-0.42, 0.96, 0.52], dir: [0.1, 0.94, 0.3], face: [1, 0, 0] } },
+    { ...CALM, at: 1 },
+  ] },
 };
-type Source = { base: Key; fade?: number; keep?: boolean; keys: readonly Key[] };
+type Source = Spec & { base: Key };
 const RIG = skeleton(BONES), built = new Map<string, Move>(), added = new Map<string, Source>();
 /** Все движения вместе с добавленными: '<семейство>.<номер>' и общие без точки. */
 export const movesOf = (family: string): string[] => [...Object.keys(KEYS), ...added.keys()].filter((id) => !id.includes('.') || (id.startsWith(family + '.') && /\.\d+$/.test(id)));
 /** Ключи движения и стойка, от которой они наследуют: для подгонки. */
 export const sourceOf = (id: string): Source | undefined => added.get(id) ?? (KEYS[id] && { base: CALM, ...KEYS[id] });
+function made(base: Key, m: Spec, second = 0.3): Move { const t = track(RIG, base, m.keys, second); return { track: t, fade: m.fade, keep: m.keep, solo: m.solo, busy: !!m.keep || t.states.some((s) => s[C.second] > 0.5 || s[C.hook] > 0.5) }; }
 /** Готовое движение; собирается один раз. У семейства может быть своё исполнение общего: 'sword.dodge' вместо 'dodge'. */
 export function moveOf(id: string, family = ''): Move {
   if (family && added.has(`${family}.${id}`)) id = `${family}.${id}`;
   let m = built.get(id);
-  if (!m) { const k = KEYS[id]; if (!k) throw new Error(`нет движения «${id}»`); built.set(id, (m = { track: track(RIG, CALM, k.keys), fade: k.fade, keep: k.keep })); }
+  if (!m) { const k = KEYS[id]; if (!k) throw new Error(`нет движения «${id}»`); built.set(id, (m = made(CALM, k))); }
   return m;
 }
 /** Общее движение без своего исполнения у семейства: его левая рука рассчитана на фонарь в ладони. */
@@ -109,4 +127,4 @@ export const common = (id: string, family: string): boolean => !id.includes('.')
 /** Руки свободно перед собой: через эту позу идут далёкие переходы. */
 export const OPEN: State = track(RIG, CALM, [{ ...CALM, at: 0, right: { at: [-0.5, 0.86, 0.36], dir: [-0.1, 0.8, 0.6], face: [1, 0, 0] }, left: { at: [0.62, 0.97, 0.36], dir: [-0.97, 0, 0.26] } }]).states[0];
 /** Добавить движения семейства: base это его стойка, от неё наследуют все ключи. */
-export function addMoves(base: Key, moves: Record<string, { fade?: number; keep?: boolean; keys: readonly Key[] }>, second = 0.3): void { for (const [id, m] of Object.entries(moves)) { added.set(id, { base, ...m }); built.set(id, { track: track(RIG, base, m.keys, second), fade: m.fade, keep: m.keep }); } }
+export function addMoves(base: Key, moves: Record<string, Spec>, second = 0.3): void { for (const [id, m] of Object.entries(moves)) { added.set(id, { base, ...m }); built.set(id, made(base, m, second)); } }

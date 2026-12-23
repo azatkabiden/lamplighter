@@ -15,9 +15,9 @@ function perFrame(frame: (i: number) => void, warm: number, N: number): number {
   for (let k = 0; k < 8; k++) { globalThis.gc!(); const a = getHeapStatistics().used_heap_size; for (let i = 0; i < N; i++) frame(i); const d = getHeapStatistics().used_heap_size - a; if (d < best) best = d; }
   return Math.max(0, best / N);
 }
-export const ACTS = ['hammer.0', 'hammer.1', 'hammer.2', 'flash', 'dodge', 'hurt'] as const;
+export const ACTS = ['hammer.0', 'hammer.1', 'hammer.2', 'flash', 'dodge', 'hurt', 'potion', 'throw', 'place', 'boost', 'take', 'down', 'shoot'] as const;
 function hero(): number {
-  const h = createHero(fakeView(), { head: get('hero/head'), body: get('hero/body'), lantern: get('hero/lantern'), hook: get('hero/hook'), weapon: get('melee/hammer') });
+  const h = createHero(fakeView(), { head: get('hero/head'), body: get('hero/body'), lantern: get('hero/lantern'), hook: get('hero/hook'), weapon: get('melee/hammer'), item: get('hero/flask') });
   const acts = ACTS.map((id) => ({ id, t: 0, ...heroTiming(id) })), input = { x: 0, z: 0, face: 0, vx: 0, vz: 5.2, act: null as (typeof acts)[number] | null };
   let t = 0, k = 0;
   return perFrame(() => {

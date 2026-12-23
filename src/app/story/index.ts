@@ -28,8 +28,8 @@ export interface StoryOptions {
 /** Имена жителей в src/audio/music. */
 export const VOICE = { zahar: 'zakhar', galka: 'galka', myata: 'myata', iskra: 'iskra', tihon: 'tikhon', ignat: 'ignat' } as const;
 
-/** Строка «открылось» держится сверху: реплика ждёт, пока её прочтут. */
-const HERALD = 3.4;
+/** Столько ждём, пока экран боя вынесет «открылось» наверх. Дальше смотрим на него самого. */
+const SETTLE = 0.3;
 const LOUD_TTL = 4, NOTE_TTL = 180;
 
 /**
@@ -39,6 +39,8 @@ const LOUD_TTL = 4, NOTE_TTL = 180;
  *   listeners: [(e) => { hud.event(e); story.event(e); }] при создании мира, hud.world(s) и story.world(s) после него и на каждом новом месте,
  *   каждый кадр после камеры и hud.update(dt): story.update(dt, screens.top?.id).
  * Настройка «Подсказки»: gear.hints = story.hints. Смена раскладки: хватает hud.relabel(). Загрузка: menu.line = story.line.
+ * T42, T55: 1) вспышку у кустов в 1-1 обещает полной docs/STORY.md, мир её не наполняет, и подсказка ждёт заряда;
+ *   2) «Место свободно?» Игната никто не зовёт: в 5-3 нет спасения. Нужно событие say { who: 'ignat', id: 'rescue' } после финала.
  * Лавка и кузница: items.open(id, { talk: story.remark(who) }). Житель под рукой: событие say { who, id: 'talk' } или story.talk(who).
  */
 export function makeStory(view: TalkView, o: StoryOptions) {
@@ -51,6 +53,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
 
   const queue = makeQueue((t) => {
     if (!part) return;
+    part.owed = part.owed.filter((k) => k !== t.id);
     // Свой список: слова о неудаче не вытесняют обычные.
     if (t.key) { part.sad = false; part.last.fail = [...(part.last.fail ?? []), t.key].slice(-6); } else add(t.kind === 'note' ? part.read : part.said, t.kind === 'note' ? t.id.slice(5) : t.id);
   });
@@ -71,6 +74,13 @@ export function makeStory(view: TalkView, o: StoryOptions) {
     if (n && n.at === 0 && isWho(n.talk.who)) o.voice?.(n.talk.who);
   }
 
+  /** Слово спасённого: ждёт, сколько нужно, и переживает выход. */
+  function owe(key: string): void {
+    const who = key.split('.').at(-1)!;
+    if (!isWho(who) || !textOf(key)) { part!.owed = part!.owed.filter((k) => k !== key); return; }
+    add(part!.owed, key);
+    say(key, who, textOf(key), 80, Infinity);
+  }
   /** У костра: новости жителей, потом слово о неудаче. */
   function arrive(): void {
     const p = s!.w.profile, m = part!;
@@ -105,6 +115,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
       queue.clear();
       tick = -1;
       view.close();
+      [...part.owed].forEach(owe);
       if (s.w.run.kind === 'camp') arrive();
       paint();
     },
@@ -115,14 +126,19 @@ export function makeStory(view: TalkView, o: StoryOptions) {
         // Кто-то заговорил сам: 'rescue', 'snuffer.end'. 'talk' просит разговор.
         case 'say': {
           if (e.id === 'talk') { if (isWho(e.who)) this.talk(e.who); break; }
-          const loud = !isWho(e.who);
-          say(`say.${e.id}.${e.who}`, e.who, textOf(`say.${e.id}.${e.who}`), loud ? 100 : 80, loud ? LOUD_TTL : 60, { loud });
+          const key = `say.${e.id}.${e.who}`;
+          if (isWho(e.who)) owe(key); else say(key, e.who, textOf(key), 100, LOUD_TTL, { loud: true });
           break;
         }
         case 'bossStart': if (!e.again) say(`boss.${e.def}`, e.def, textOf(`boss.${e.def}`), 100, LOUD_TTL, { loud: true }); break;
         case 'pickup': if (e.kind === 'note') queue.add({ id: `note.${e.ref}`, who: 'note', kind: 'note', lines: [textOf(`note.${e.ref}`)].filter(Boolean), weight: 70, ttl: NOTE_TTL }); break;
-        case 'unlock': case 'levelUp': case 'achievement': case 'beacon': case 'secret': case 'rest': queue.hold(HERALD); break;
-        case 'runOver': part.sad = e.result !== 'win'; break;
+        case 'unlock': case 'levelUp': case 'achievement': case 'beacon': case 'secret': case 'rest': queue.hold(SETTLE); break;
+        case 'runOver': {
+          part.sad = e.result !== 'win';
+          // Маяк не зажжён: спасать придётся снова, и слово прозвучит тогда.
+          if (part.sad) { const { owed } = part; queue.drop((t) => owed.includes(t.id)); part.owed = []; }
+          break;
+        }
       }
     },
     /** Каждый кадр, dt настоящий, с. Мир стоит: всё ждёт. top: id верхнего экрана, screens.top?.id. */
@@ -140,7 +156,8 @@ export function makeStory(view: TalkView, o: StoryOptions) {
           if (queue.now && !h.useProp && h.buffered.use > lineAt + 0.2 && h.buffered.use >= w.time - 0.05) { lineAt = w.time; queue.skip(); }
           // Подсказка только что появилась или хвалит: реплика даёт ей договорить.
           if (on && hints!.busy) queue.hold(dt * 2);
-          queue.step(dt, fight);
+          // Большое сообщение сверху читают первым, реплика вернётся после него.
+          queue.step(dt, fight || view.big());
         }
         // Вне боя уже ждёт реплика: новая подсказка мигнула бы перед ней.
         if (!top || down) hints!.step(dt, !on || down || !!queue.now || (!fight && queue.size > 0 && !hints!.now));

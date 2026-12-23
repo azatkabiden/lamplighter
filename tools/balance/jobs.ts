@@ -1,5 +1,6 @@
 import { parse } from './build.ts';
 import type { WorldOptions } from './build.ts';
+import { champ } from './duels.ts';
 import { purse, trade } from './economy.ts';
 import { fight } from './fight.ts';
 import { mirror, shield } from './foes.ts';
@@ -16,7 +17,7 @@ export type Place = keyof typeof PLACES;
 export interface Job { stand: string; build: string; seed: number; place: Place }
 
 type Run = (b: Build, o: WorldOptions) => Out;
-export interface Stand { about: string; run?: Run; /** Стенду сборка не нужна, строка значит своё. */ raw?: (text: string, seed: number) => Out }
+export interface Stand { about: string; run?: Run; /** Стенду сборка не нужна, строка значит своё. */ raw?: (text: string, o: WorldOptions) => Out }
 const { MARKS } = S;
 export const stands: Record<string, Stand> = {
   one: { about: 'одна цель вплотную', run: (b, o) => S.one(b, o) },
@@ -41,11 +42,13 @@ export const stands: Record<string, Stand> = {
   bench: { about: 'толпа и осада для поиска', run: S.bench },
   shield: { about: 'элитный Щитник в лоб, рядом Свечкодув', run: (b, o) => shield(b, o) },
   mirror: { about: 'выстрелы в элитного с «Зеркалом»', run: (b, o) => mirror(b, o) },
-  purse: { about: 'кампания: сколько угольков лежит без дела', raw: purse },
+  purse: { about: 'кампания: сколько угольков лежит без дела', raw: (who, o) => purse(who, o.seed) },
   trade: { about: 'купить или улучшить и разобрать', raw: trade },
+  champ: { about: 'бот против одного элитного', raw: champ },
 };
 export const runJob = (j: Job): Out => {
   const stand = stands[j.stand];
   if (!stand) throw new Error(`Нет стенда ${j.stand}`);
-  return stand.raw ? stand.raw(j.build, j.seed) : stand.run!(parse(j.build), { ...PLACES[j.place], seed: j.seed });
+  const o: WorldOptions = { ...PLACES[j.place], seed: j.seed };
+  return stand.raw ? stand.raw(j.build, o) : stand.run!(parse(j.build), o);
 };

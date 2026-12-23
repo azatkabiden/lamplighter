@@ -8,9 +8,8 @@ import { DIFFICULTY } from '../../src/data/rules.ts';
 import { homeRun } from '../../src/sim/campaign/index.ts';
 import { starter } from '../../src/sim/loot/index.ts';
 import { makePlan } from '../../src/sim/loot/plan.ts';
-import { remember } from '../../src/sim/loot/roll.ts';
+import { named } from '../../src/sim/loot/roll.ts';
 import { restock } from '../../src/sim/loot/shop.ts';
-import { parts } from '../../src/sim/loot/state.ts';
 import { createSim, newProfile } from '../../src/sim/sim.ts';
 import { errand } from '../bot/menu.ts';
 import { skills } from '../bot/skill.ts';
@@ -37,7 +36,7 @@ export function purse(who: string, seed: number): Out {
     p.embers += Math.floor(income * (INCOME.foes * RICH[difficulty] + INCOME.chests + INCOME.beacon));
     p.beacons[difficulty] = level.number + 1;
     const s = createSim(homeRun(p, { difficulty, power }, seed + stock.length), p);
-    for (const it of [...plan.chests, ...plan.elites.flat(), ...plan.final]) { remember({ recent: parts(p).recent, seen: p.seenItems }, it); s.loot.give(it); }
+    for (const it of [...plan.chests, ...plan.elites.flat(), ...plan.final]) s.loot.give(named(p, it));
     for (const id of [...plan.boxes, plan.artifact]) if (id && !p.artifacts.includes(id)) s.artifacts.own(id);
     restock(s, power);
     const done = new Set<string>(), worn = (): Item[] => SLOTS.map((slot) => s.loot.find(p.worn[slot])!);

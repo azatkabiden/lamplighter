@@ -32,3 +32,20 @@ export function costRatio(a: readonly Fought[], b: readonly Fought[]): Est {
   const m = mean(without), sd = Math.sqrt(((blocks - 1) / blocks) * without.reduce((q, x) => q + (x - m) ** 2, 0));
   return { v, err: n < 4 ? Infinity : tail(blocks) * sd, n, cv: (sd * Math.sqrt(n)) / v };
 }
+/** Погрешность любой меры по нескольким парным рядам: складной нож по зёрнам. */
+export function together(rows: readonly (readonly number[])[], of: (rows: number[][]) => number): Est {
+  const n = Math.min(...rows.map((r) => r.length)), all = rows.map((r) => r.slice(0, n)), v = of(all), blocks = Math.min(20, n);
+  const without = Array.from({ length: blocks }, (_, k) => of(all.map((r) => r.filter((_x, i) => i % blocks !== k)))), m = mean(without);
+  const sd = n < 2 ? Infinity : Math.sqrt(((blocks - 1) / blocks) * without.reduce((q, x) => q + (x - m) ** 2, 0));
+  return { v, err: n < 2 ? Infinity : tail(blocks) * sd, n, cv: (sd * Math.sqrt(n)) / v };
+}
+/** 95% интервал доли по Уилсону: k удач из n. */
+export function share(k: number, n: number): { lo: number; hi: number; v: number } {
+  const z = Z * Z, p = k / n, mid = (p + z / (2 * n)) / (1 + z / n), half = (Z * Math.sqrt((p * (1 - p)) / n + z / (4 * n * n))) / (1 + z / n);
+  return { v: p, lo: mid - half, hi: mid + half };
+}
+/** Согласие двух порядков, от −1 до 1. */
+export function agree(a: readonly number[], b: readonly number[]): number {
+  const rank = (l: readonly number[]): number[] => l.map((x) => l.filter((y) => y < x).length), x = rank(a), y = rank(b), mx = mean(x), my = mean(y);
+  return mean(x.map((v, i) => (v - mx) * (y[i] - my))) / Math.sqrt(mean(x.map((v) => (v - mx) ** 2)) * mean(y.map((v) => (v - my) ** 2)));
+}

@@ -30,6 +30,8 @@ const camp: Partial<State> = { spec: { kind: 'camp', level: 'camp' }, dusk: 1, u
 const event = (x: Stage, e: GameEvent): void => { const { type, ...rest } = e; x.s.emit(type, rest as never); };
 const line = (id: string, name: string, e: GameEvent, more?: (x: Stage) => void): State => ({ id, name, set(x) { event(x, e); more?.(x); x.run(0.8); } });
 const chat = (who: Who, dusk: number, name: string): State => ({ id: `chat-${who}`, name, spec: { kind: 'camp', level: 'camp' }, dusk, set(x) { x.story.talk(who); } });
+/** Босс на поле, полоса здоровья вверху. */
+const boss = (x: Stage): void => { const me = x.s.hero.actor(), a = x.s.boss.start('stump', me.x + 3.4, me.z - 2.6); a.ai.homeX = a.x; a.ai.homeZ = a.z; };
 
 export const states: State[] = [
   hint('walk', 'ходьба', (x) => x.run(2)),
@@ -55,7 +57,10 @@ export const states: State[] = [
   hint('chilled', 'зелье, над полосой состояния', (x) => { const me = x.s.hero.actor(); me.hp = me.maxHp * 0.3; for (const id of ['fire', 'cold', 'poison'] as const) me.statuses.push({ id, stacks: 1, until: 99, power: 0.1, source: 0, nextTick: 1e9, scripted: false }); x.run(0.8); }, { hint: 'potion' }),
   line('say-rescue', 'Реплика: спасение Захара', { type: 'say', who: 'zahar', id: 'rescue' }),
   line('say-long', 'Реплика: самая длинная', { type: 'say', who: 'myata', id: 'rescue' }, (x) => { data.text['say.rescue.myata'] = `${'Вода поднялась, и я подумала. '.repeat(4)}`.slice(0, 109) + '…'; void x; }),
-  line('say-boss', 'Слово босса', { type: 'bossStart', actor: 0, def: 'stump', again: false }),
+  hint('boss', 'перекат под полосой босса', (x) => { boss(x); x.run(4); const { id } = x.s.w.mod.boss, a = x.s.actor(id)!; x.run(0.1); event(x, { type: 'windup', actor: id, def: 'stump', id: 'shoroh.bite', time: 1, x: a.x, z: a.z }); x.run(0.3); }, { hint: 'dodge' }),
+  hint('far', 'кузнец за краем экрана', (x) => { const me = x.s.hero.actor(); me.x = me.px = -15; me.z = me.pz = 9; x.run(1.4); }, { ...camp, hint: 'forge' }),
+  { id: 'say-boss', name: 'Слово босса под его полосой', set(x) { boss(x); x.run(0.8); } },
+  line('say-chest', 'Реплика у сундука: E занята', { type: 'say', who: 'galka', id: 'rescue' }, (x) => { const me = x.s.hero.actor(); x.s.level.prop('chest', me.x + 1.1, me.z); }),
   line('say-notice', 'Реплика рядом с сообщением', { type: 'say', who: 'zahar', id: 'rescue' }, (x) => x.notices.show({ id: 'save', kind: 'error', title: 'Запись не удалась', text: 'Игра идёт дальше, повтор каждые 10 с. Освободи место на диске.', time: 0 })),
   line('note', 'Записка', { type: 'pickup', kind: 'note', amount: 0, ref: '5-3.1', item: null }),
   { id: 'camp-news', name: 'Лагерь: что открылось', ...camp, set(x) { x.run(0.8); } },
@@ -63,11 +68,13 @@ export const states: State[] = [
   chat('zahar', 1, 'Разговор: новости'), chat('galka', 6, 'Разговор: Галка'), chat('ignat', 15, 'Разговор: Игнат'),
 ];
 
-/** ?state=hint-walk&bg=light&scale=1.4&big&calm. Настоящие мир, экран боя и story: состояние получено игрой, потом время стоит. */
+/** ?state=hint-walk&bg=light|snow&scale=1.4&big&calm. Настоящие мир, экран боя и story: состояние получено игрой, потом время стоит. */
 export function start(): void {
   Object.assign(data.pieces, byId((['forest', 'swamp', 'mines', 'pass', 'city'] as const).flatMap((w) => sampleOf(w))));
   const q = new URLSearchParams(location.search), state = states.find((x) => x.id === q.get('state')) ?? states[0];
   if (q.get('bg') === 'light') document.body.style.backgroundImage = 'url(/shots/T02/look-1.jpg)';
+  // Снег: самый светлый мир, хуже для тёмной подложки не бывает.
+  if (q.get('bg') === 'snow') document.body.style.background = 'linear-gradient(#f6f9ff,#d3e0f0)';
   const ui = mount([hudCss, talkCss]), log: string[] = [], sound = (n: string): void => { log.push(n); };
   ui.look({ scale: Number(q.get('scale') ?? 1), bigText: q.has('big'), calm: q.has('calm') });
   const screens = makeScreens(ui.root, { sound }), notices = makeNotices(ui.root);
@@ -79,13 +86,14 @@ export function start(): void {
     out.x = innerWidth / 2 + dx * k; out.y = innerHeight * 0.61 - up * k; out.seen = depth > 0.1;
   };
   const host: HudHost = { label, key: (c) => NAMES[c] ?? c, project, send: (c) => sim.command(c), sound, settings() {}, quit: () => Promise.resolve() };
-  const hud = makeHud(ui.root, { host, screens, notices }), story = makeStory(makeTalk(ui.root, { host, screens }), { label, random: () => 0, deed: (w) => log.push(`deed:${w}`) });
+  const hud = makeHud(ui.root, { host, screens, notices }), talk = makeTalk(ui.root, { host, screens }), story = makeStory(talk, { label, random: () => 0, deed: (w) => log.push(`deed:${w}`) });
 
   const p = starter(newProfile()), spec: RunSpec = { kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [], ...state.spec };
   p.beacons.dusk = state.dusk ?? 0;
   p.unlocked = state.unlocked ?? data.unlocks.filter((u) => u.difficulty === 'dusk' && data.levels[u.level].number < p.beacons.dusk).flatMap((u) => u.gives);
-  p.parts.story = { done: HINTS.map((h) => h.id).filter((id) => id !== state.hint), shown: {}, said: [], read: [], last: {}, sad: false };
-  sim = createSim(spec, p, { listeners: [(e) => { hud.event(e); story.event(e); }] });
+  p.parts.story = { done: HINTS.map((h) => h.id).filter((id) => id !== state.hint), shown: {}, said: [], owed: [], read: [], last: {}, sad: false };
+  // Повадки босса здесь не нужны: полоса и слово.
+  sim = createSim(spec, p, { extra: [{ bosses: { stump: { phases: data.bosses.stump.phases, think() {} } } }], listeners: [(e) => { hud.event(e); story.event(e); }] });
   // Открытия дописывает сам мир.
   if (state.hint) p.parts.story.said = p.unlocked.map((id) => `open.${id}`);
   const s = sim, me = s.hero.actor();
@@ -100,7 +108,8 @@ export function start(): void {
       story.update(1 / 60, screens.top?.id);
     }
   };
-  state.set({ s, p, story, notices, run, near: (def, dx, dz) => { s.ai.spawn(def, me.x + dx, me.z + dz); const a = s.w.actors.at(-1)!; a.x = a.ai.homeX = me.x + dx; a.z = a.ai.homeZ = me.z + dz; } });
+  const near = (def: string, dx: number, dz: number): void => { s.ai.spawn(def, me.x + dx, me.z + dz); const a = s.w.actors.at(-1)!; a.x = a.ai.homeX = me.x + dx; a.z = a.ai.homeZ = me.z + dz; };
+  state.set({ s, p, story, notices, run, near });
   // Врагов рисует не этот слой: метка на месте, чтобы было видно, к кому относится подсказка.
   const at: Point = { x: 0, y: 0, seen: true }, marks = document.createElement('div');
   const dots = (): void => {
@@ -121,7 +130,7 @@ export function start(): void {
   });
   const frame = (): void => { hud.update(0); story.update(0, screens.top?.id); dots(); };
   ui.root.addEventListener(LOOK, frame);
-  Object.assign(window, { __ui: { log, screens, story, s, run, hud, notices, bodies, keys(on: boolean) { long = on; hud.relabel(); }, look(scale: number, bigText: boolean) { ui.look({ scale, bigText }); }, frame } });
+  Object.assign(window, { __ui: { log, screens, story, talk, set: ui.look, s, run, hud, notices, bodies, near, keys(on: boolean) { long = on; hud.relabel(); }, look(scale: number, bigText: boolean) { ui.look({ scale, bigText }); }, frame } });
   frame();
   void ui.ready.then(() => requestAnimationFrame(() => { frame(); window.__ready = true; }));
 }

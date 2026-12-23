@@ -38,10 +38,10 @@ function press(s: Sim, i: Input, way: Way, x: number, z: number): Input {
 const unit = (o: WorldOptions): number => SWORD * growth(o.power) * RARITY[o.rarity];
 
 /**
- * Урон в секунду по бессмертным мишеням, долей от меча. Начало замера случайное: иначе короткое окно считало бы
+ * Урон в секунду по бессмертным мишеням, долей от меча. all: весь; far: всё, кроме ударов, вместе с огнём от выстрелов. Начало замера случайное: иначе короткое окно считало бы
  * то лишний сильный удар серии, то недостающий.
  */
-function dps(b: Build, o: WorldOptions, spots: readonly Vec[], way: Way, seconds: number, move?: (s: Sim, a: Actor, n: number) => Vec): Out {
+function dps(b: Build, o: WorldOptions, spots: readonly Vec[], way: Way, seconds: number, move?: (s: Sim, a: Actor, n: number) => Vec, at: Vec = spots[0]): Out {
   // С запасом мерка BALANCE: две минуты с полного запаса.
   const s = world(b, o), me = s.hero.actor(), from = way === 'mix' ? 0 : Math.floor(range(makeRng(o.seed, 'window'), 60, 260)), to = from + seconds * 60;
   const list = spots.map((p) => doll(s, p.x, p.z)), i = still();
@@ -52,10 +52,10 @@ function dps(b: Build, o: WorldOptions, spots: readonly Vec[], way: Way, seconds
   for (let n = 0; n < to; n++) {
     s.place(me, 0, 0);
     if (!move) list.forEach((a, k) => { if (a.x !== spots[k].x || a.z !== spots[k].z) s.place(a, spots[k].x, spots[k].z); });
-    const aim = move ? move(s, list[0], n) : list[0];
+    const aim = move ? move(s, list[0], n) : at;
     s.step(press(s, i, way, aim.x, aim.z));
     if (n < from) continue;
-    for (const e of s.events) if (e.type === 'hit' && e.target !== me.id) { all += e.amount; if (e.kind === 'ranged') far += e.amount; }
+    for (const e of s.events) if (e.type === 'hit' && e.target !== me.id) { all += e.amount; if (e.kind !== 'melee') far += e.amount; }
   }
   const k = 1 / (seconds * unit(o));
   return { all: all * k, far: far * k };
@@ -101,11 +101,12 @@ export function crowd(b: Build, o: WorldOptions, way: Way = 'melee', seconds = w
   return dps(b, o, spots, way, seconds);
 }
 
-/** Пятеро кучкой вдали: рикошет, пробой, взрыв. Запас не в счёт. */
+/** Пятеро кучкой вдали: рикошет, пробой, взрыв. Запас не в счёт. Целится игрок туда, где на линии больше врагов. */
 export function flock(b: Build, o: WorldOptions): Out {
   const rng = makeRng(o.seed, 'flock'), x = data.ranged[b.ranged.family].mode === 'beam' ? 4.5 : 6.5;
   const spots = scatter(rng, 5, () => [range(rng, 0, TAU), 3 * Math.sqrt(range(rng, 0, 1))], 0.8).map((p) => ({ x: p.x + x, z: p.z })).sort((p, q) => hypot(p.x, p.z) - hypot(q.x, q.z));
-  return dps(b, o, spots, 'ranged', 10);
+  const online = (p: Vec): number => { const d = hypot(p.x, p.z); return spots.filter((q) => Math.abs(q.x * p.z - q.z * p.x) / d < 0.45).length; }, best = spots.reduce((a, c) => (online(c) > online(a) ? c : a));
+  return dps(b, o, spots, 'ranged', 10, undefined, best);
 }
 
 export interface Mark { hp: number; rank: Rank; weight: Weight }
@@ -201,8 +202,5 @@ export function pack(b: Build, o: WorldOptions): Out {
 }
 /** Для пар: всё, что бьёт. */
 export const duo = (b: Build, o: WorldOptions): Out => ({ ...hunt(b, o), ...pack(b, o) });
-/** Для поиска: толпа и сколько здоровья в минуту теряет герой. Босс ищется отдельно. */
-export function bench(b: Build, o: WorldOptions): Out {
-  const { net, top } = siege(b, o, 40);
-  return { ...pack(b, o), net, top };
-}
+/** Для поиска: толпа и сколько здоровья в минуту теряет герой, зелье не в счёт. Босс ищется отдельно. */
+export const bench = (b: Build, o: WorldOptions): Out => ({ ...pack(b, o), loss: siege(b, o).loss });

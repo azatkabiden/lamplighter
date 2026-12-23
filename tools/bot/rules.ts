@@ -1,202 +1,152 @@
 import type { Sim } from '../../src/core/api.ts';
-import type { EventMap, GameEvent } from '../../src/core/events.ts';
-import type { PerkBehaviour } from '../../src/core/hooks.ts';
-import { hypot } from '../../src/core/math.ts';
-import type { Actor, Id } from '../../src/core/types.ts';
+import type { GameEvent } from '../../src/core/events.ts';
 import { data } from '../../src/data/index.ts';
-import { foeDamage, foeHealth, growth, RARITY } from '../../src/data/formulas.ts';
+import { CHARGE, foeHealth } from '../../src/data/formulas.ts';
 import { AMMO, COMBAT, FLASH, FOES, HERO } from '../../src/data/rules.ts';
-import { makeGrid } from '../../src/sim/nav/grid.ts';
-import type { Grid } from '../../src/sim/nav/grid.ts';
+import { makeBlows } from './blows.ts';
+import { makeHeals } from './heals.ts';
 import type { Fault } from './ledger.ts';
+import { makeMotion } from './motion.ts';
 
-/** Правила боя по данным. Всё ниже сверяется после каждого шага и мир не трогает. */
-
-const CAP = COMBAT.caps, ROLL = HERO.dodge, EPS = 1e-6;
-/** Выстрелов подряд без траты запаса; ударов подряд, из которых ни один не сошёлся с формулой: по врагам и по герою. */
-const FREE_SHOTS = 25, WRONG = { hero: 40, foe: 25 };
-/** Сколько враг может стоять рядом с героем не двигаясь, страж и босс дольше, с. */
-const FROZEN = { foe: 10, boss: 20 }, NEAR = 5;
-/** Больше стольких зон, снарядов, таймеров и находок сразу не бывает: врагов на поле не больше 40. */
-const CROWD = 600;
-/** Спад по толпе: шестому и дальше меньше. */
-const SPREAD = [1, 2, 3, 4, 5, 6].map((n) => Math.max(COMBAT.area.min, 1 - COMBAT.area.falloff * (n - 1)));
-const N = { x: 0, z: 0 };
-
-type Hit = EventMap['hit'];
-const wears = (a: Actor, id: string): boolean => a.perks.some((p) => p.id === id);
+/** Правила боя по данным. Всё сверяется после каждого шага и мир не трогает. Здесь ресурсы, сроки и счёт живого, удары, лечение и движение рядом. */
+const CAP = COMBAT.caps, ROLL = HERO.dodge, EPS = 1e-6, STEP = 1 / 60;
+/** Зон, снарядов и таймеров на каждое живое тело и сверх того: по замерам чистых прогонов с запасом вдвое. */
+const CROWD = { each: 2, more: 16 };
+/** Огненный след одного элитного: огонь живёт 4 с, на бегу их копится чуть больше двадцати. След переживает хозяина, поэтому общий предел на двоих. */
+const TRAIL = 50;
+/** Зона дольше стольких секунд бывает только та, что стоит на карте. */
+const LONG = 30;
+/** Черты на время: сколько держатся. */
+const A = data.artifacts, BUFFS: Record<string, number> = {
+  'artifact.owl-feather': A['owl-feather'].numbers.time, 'artifact.mirror': A.mirror.numbers.time, 'artifact.drum': A.drum.numbers.time,
+  'potion.mint-ice': data.potions['mint-ice'].numbers.immune, 'potion.boiler': data.potions.boiler.numbers.speedTime,
+};
 
 export function makeRules() {
-  let world: Sim | null = null, grid: Grid;
-  let hp = 0, maxHp = 0, tries = 0, tick = 0, down = 0, flash = 0;
-  let dodge = { charges: 0, refillAt: 0, wait: 0 }, ammo = { left: 0, shots: 0, wait: 0 };
+  const blows = makeBlows(), heals = makeHeals(), motion = makeMotion();
+  let world: Sim | null = null, tries = 0, tick = 0, down = 0, flash = 0, sand = 0;
+  let dodge = { charges: 0, refillAt: 0, wait: 0 }, ammo = { left: 0, max: 0, flying: 0, refillAt: 0, owed: 0, wait: 0 };
   /** До какого времени заняты зелье, вспышка и артефакты. */
   const ready = new Map<string, number>();
-  const heals: { tick: number; hit: number; all: number }[] = [];
-  /** Сила и прибавки врагов: удар мог дойти уже после гибели. */
-  const foes = new Map<Id, { power: number; damage: number }>();
-  const still = new Map<Id, { x: number; z: number; face: number; hp: number; since: number; heroX: number; heroZ: number }>();
-  const wrong = { hero: 0, foe: 0 };
 
-  function enter(s: Sim): void {
-    world = s;
-    grid = makeGrid(s, s.map);
-    const me = s.hero.actor(), h = s.w.hero;
-    hp = me.hp; maxHp = me.maxHp; tries = s.w.run.tries; tick = s.w.tick; down = 0; flash = h.flash;
+  /** Летящие диски вернутся: они тоже запас. */
+  const flying = (s: Sim): number => s.w.shots.reduce((v, o) => v + (!o.dead && o.owner === s.w.hero.id && o.data.part ? o.data.part * s.w.hero.ammoMax : 0), 0);
+
+  function enter(s: Sim, same = false): void {
+    const h = s.w.hero;
+    world = s; tries = s.w.run.tries; tick = s.w.tick; down = 0; flash = h.flash; sand = 0;
     dodge = { charges: h.dodge.charges, refillAt: h.dodge.refillAt, wait: 0 };
-    ammo = { left: h.ammo, shots: 0, wait: 0 };
-    ready.clear(); foes.clear(); still.clear(); heals.length = 0;
+    ammo = { left: h.ammo, max: h.ammoMax, flying: flying(s), refillAt: h.ammoRefillAt, owed: 0, wait: 0 };
+    ready.clear();
     for (const [key, c] of Object.entries(s.w.cooldowns)) ready.set(key, c.ready);
+    blows.enter(s); heals.enter(s, same); motion.enter(s);
   }
 
-  /** Перезарядки: срок по данным, раньше срока не сработало. */
+  /** Команда между шагами: вещи сменились, а запас, заряд и доля здоровья прибавиться не могли. */
+  function command(s: Sim): Fault {
+    if (s !== world) return null;
+    const h = s.w.hero, was = ammo, more = h.ammo > was.left + EPS && was.max > 0 && h.ammo / Math.max(1, h.ammoMax) > was.left / was.max + EPS, what = heals.command(s);
+    ammo = { ...was, left: h.ammo, max: h.ammoMax, flying: flying(s), refillAt: h.ammoRefillAt, owed: 0 };
+    motion.command();
+    if (more) return { kind: 'ammo', what: `команда прибавила запас: было ${was.left.toFixed(1)} из ${was.max}, стало ${h.ammo.toFixed(1)} из ${h.ammoMax}` };
+    if (h.flash > flash + EPS) return { kind: 'cooldown', what: `команда зарядила вспышку: ${flash.toFixed(1)} и ${h.flash.toFixed(1)}` };
+    flash = h.flash;
+    for (const id of s.w.profile.artifactSlots) { const c = s.w.cooldowns[`artifact:${id}`]; if (c) ready.set(`artifact:${id}`, Math.max(c.ready, ready.get(`artifact:${id}`) ?? 0)); }
+    return what ? { kind: 'heal', what } : null;
+  }
+
+  /** Перезарядки: ровно по данным и прибавкам, раньше срока не сработало и само не ускорилось. */
   function cooldowns(s: Sim, events: readonly GameEvent[]): string {
-    const { w } = s, now = w.time, least = 1 - CAP.cooldown;
-    const span = (key: string, base: number, used: boolean, low = least): string => {
+    const { w } = s, now = w.time, m = s.hero.actor().mods, rest = events.some((e) => e.type === 'rest');
+    const span = (key: string, base: number, used: boolean, hook: 'artifact' | 'potion' | null): string => {
       const c = w.cooldowns[key], prev = ready.get(key) ?? 0, len = c ? c.ready - c.from : 0;
-      if (used && prev > now + EPS) return `${key} сработало за ${(prev - now).toFixed(1)} с до готовности`;
-      if (used && len < base * low - EPS) return `${key} перезаряжается ${len.toFixed(1)} с, по данным ${base}`;
-      if (len > base + EPS) return `${key} перезаряжается ${len.toFixed(1)} с, по данным ${base}`;
       if (c) ready.set(key, c.ready);
+      if (used && prev > now + EPS) return `${key} сработало за ${(prev - now).toFixed(1)} с до готовности`;
+      // Черта может ускорить ещё, но не дальше общего потолка.
+      const bent = hook && s.hero.actor().perks.some((p) => s.reg.perks[p.id]?.[hook]), low = bent ? Math.min(base, (data.artifacts[key.slice(9)]?.cooldown ?? base) * (1 - CAP.cooldown)) : base;
+      if (used && (len < low - 1e-4 || len > base + 1e-4)) return `${key} перезаряжается ${len.toFixed(2)} с, по данным ${base.toFixed(2)}`;
+      if (!used && c && prev > now + EPS && c.ready < prev - EPS) return `${key} ускорилось само на ${(prev - c.ready).toFixed(1)} с`;
       return '';
     };
     const drank = events.find((e) => e.type === 'potion'), lit = events.some((e) => e.type === 'flash');
+    let bad = '';
     // Привал возвращает зелье сразу: шаг, где пили и отдыхали вместе, не судим.
-    if (events.some((e) => e.type === 'rest')) { ready.delete('potion'); return ''; }
-    const potion = data.potions[drank?.type === 'potion' ? drank.id : w.profile.potion];
-    let bad = span('potion', drank ? potion.numbers.cooldown : Math.max(...Object.values(data.potions).map((p) => p.numbers.cooldown)), !!drank) || span('flash', FLASH.every, lit, 1);
-    if (lit && flash < FLASH.cost - EPS) bad ||= `вспышка сработала с зарядом ${flash.toFixed(1)}`;
-    for (const e of events) if (e.type === 'artifact') bad ||= span(`artifact:${e.id}`, data.artifacts[e.id].cooldown, true);
-    for (const id of w.profile.artifactSlots) if (id) bad ||= span(`artifact:${id}`, data.artifacts[id].cooldown, false);
-    flash = w.hero.flash;
-    const top = FLASH.cost * (1 + s.hero.actor().mods.flashFlat);
-    if (!(flash >= 0) || flash > top + EPS) bad ||= `заряд вспышки ${flash}, предел ${top}`;
-    return bad;
+    if (rest) ready.delete('potion'); else bad = span('potion', data.potions[drank?.type === 'potion' ? drank.id : w.profile.potion].numbers.cooldown - m.potionFlat, !!drank, 'potion');
+    bad ||= span('flash', FLASH.every, lit, null);
+    const used = new Set(events.flatMap((e) => (e.type === 'artifact' ? [e.id] : [])));
+    for (const id of new Set([...used, ...w.profile.artifactSlots])) if (id) bad ||= span(`artifact:${id}`, data.artifacts[id].cooldown * Math.max(1 - CAP.cooldown, 1 - m.artifactRate), used.has(id), 'artifact');
+    return bad || charge(s, events, lit);
   }
 
-  /** Перекаты: тратятся по одному и возвращаются в срок. */
+  /** Заряд вспышки: за убитых и за раненых стражей и боссов, вспышка его тратит. */
+  function charge(s: Sim, events: readonly GameEvent[], lit: boolean): string {
+    const h = s.w.hero, m = s.hero.actor().mods, top = FLASH.cost * (1 + m.flashFlat), was = flash;
+    let gain = 0, big = false;
+    for (const e of events) {
+      if (e.type === 'kill' && (e.rank === 'plain' || e.rank === 'elite')) gain += (e.rank === 'elite' ? CHARGE.elite : CHARGE[e.weight]) * e.charge;
+      if (e.type !== 'hit' || e.target === h.id) continue;
+      const a = s.actor(e.target), body = (a?.body && s.actor(a.body)) || a;
+      if (!body || body.rank === 'guard' || body.rank === 'boss') { big = true; gain += body ? (FLASH.bigCharge * (e.amount + e.absorbed)) / body.maxHp / FLASH.bigShare : top; }
+    }
+    gain *= 1 + m.flashGain;
+    flash = h.flash;
+    if (!(flash >= 0) || flash > top + EPS) return `заряд вспышки ${flash}, предел ${top}`;
+    if (lit && was < FLASH.cost - EPS) return `вспышка сработала с зарядом ${was.toFixed(1)}`;
+    const want = Math.min(top, was + gain) - (lit ? FLASH.cost : 0);
+    if (flash > Math.max(0, was - (lit ? FLASH.cost : 0)) + gain + 1e-4) return `заряд вспышки ${flash.toFixed(1)}, а положено ${want.toFixed(1)}`;
+    // Уход с арены отнимает набранное в бою с боссом.
+    if (!big && !s.boss.active() && flash < want - 1e-4) return `заряд вспышки ${flash.toFixed(1)}, а положено ${want.toFixed(1)}`;
+    return '';
+  }
+
+  /** Перекаты: тратятся по одному и возвращаются по одному ровно в срок. */
   function rolls(s: Sim, events: readonly GameEvent[]): string {
-    const { charges, refillAt } = s.w.hero.dodge, me = s.hero.actor(), now = s.w.time, most = ROLL.charges + me.mods.dodgeFlat, was = dodge;
-    const rolled = events.some((e) => e.type === 'dodge' && e.actor === me.id), back = was.refillAt > 0 && now >= was.refillAt - EPS ? 1 : 0;
+    const { charges, refillAt } = s.w.hero.dodge, me = s.hero.actor(), now = s.w.time, most = ROLL.charges + me.mods.dodgeFlat, was = dodge, time = ROLL.refill / (1 + me.mods.dodgeRate);
+    const rolled = events.some((e) => e.type === 'dodge' && e.actor === me.id), back = was.refillAt > 0 && now >= was.refillAt - EPS ? 1 : 0, free = me.perks.some((p) => p.id === 'artifact.owl-feather') || events.some((e) => e.type === 'artifact' && e.id === 'owl-feather');
     dodge = { charges, refillAt, wait: charges < most && !refillAt ? was.wait + 1 : 0 };
     if (charges < 0 || charges > most + EPS) return `перекатов ${charges}, предел ${most}`;
-    if (rolled && !wears(me, 'artifact.owl-feather') && charges > was.charges - 1 + back) return `перекат не потратился: было ${was.charges}, стало ${charges}`;
+    if (!free && charges > was.charges - (rolled ? 1 : 0) + back) return `перекатов было ${was.charges}, стало ${charges}, вернулось ${back}, потрачено ${rolled ? 1 : 0}`;
     if (refillAt > 0 && refillAt < now - 0.05) return `перекат не вернулся в срок: ждали в ${refillAt.toFixed(1)}, сейчас ${now.toFixed(1)}`;
-    if (refillAt - now > ROLL.refill + EPS) return `перекат вернётся через ${(refillAt - now).toFixed(1)} с, по данным ${ROLL.refill}`;
+    if (refillAt > 0 && refillAt !== was.refillAt && Math.abs(refillAt - now - time) > 1e-4) return `перекат вернётся через ${(refillAt - now).toFixed(2)} с, по данным ${time.toFixed(2)}`;
     if (dodge.wait > 3) return `перекатов ${charges} из ${most}, а возврат не идёт`;
     return '';
   }
 
-  /** Запас: выстрелы его тратят, время возвращает. */
+  /** Запас: каждый выстрел его тратит, удары вблизи, пойманный диск и время возвращают ровно по таблице. */
   function supply(s: Sim, events: readonly GameEvent[]): string {
-    const h = s.w.hero, family = s.hero.weapon('ranged')?.family ?? '', now = s.w.time, gun = data.ranged[family];
+    const h = s.w.hero, me = s.hero.actor(), family = s.hero.weapon('ranged')?.family ?? '', now = s.w.time, gun = data.ranged[family], was = ammo, air = flying(s);
+    ammo = { ...was, left: h.ammo, max: h.ammoMax, flying: air, refillAt: h.ammoRefillAt };
     if (!(h.ammo >= 0) || h.ammo > h.ammoMax + EPS) return `в запасе ${h.ammo} из ${h.ammoMax}`;
-    if (h.ammo < ammo.left - EPS || events.some((e) => e.type === 'equipped')) ammo.shots = 0;
-    else for (const e of events) if (e.type === 'shot' && e.owner === h.id && e.def === family) ammo.shots++;
-    ammo.left = h.ammo;
-    // Летящие диски занимают место в запасе: у них возврат стоит, пока диск не вернулся.
-    ammo.wait = gun && gun.mode !== 'disc' && h.ammo < h.ammoMax - EPS && !h.ammoRefillAt ? ammo.wait + 1 : 0;
-    if (ammo.shots > FREE_SHOTS) return `${ammo.shots} выстрелов подряд, запас всё ${h.ammo.toFixed(1)} из ${h.ammoMax}`;
+    if (!gun || events.some((e) => e.type === 'equipped') || me.perks.some((p) => s.reg.perks[p.id]?.ammoGain || s.reg.perks[p.id]?.ammoSpend)) { ammo.owed = 0; return ''; }
+    const due = was.refillAt > 0 && now >= was.refillAt - 2 * EPS ? 1 : 0, swings = events.filter((e) => e.type === 'touch' && e.actor === h.id && e.targets > 0).length, back = Math.max(0, was.flying - air), gain = due + swings * gun.ammoPerSwing + (gun.mode === 'disc' ? 0 : back);
+    const tale = `в запасе было ${was.left.toFixed(2)}, стало ${h.ammo.toFixed(2)}, положено за время и удары ${gain.toFixed(2)}`;
+    // Диск не тратится, а улетает: запас вместе с летящими не растёт.
+    if (h.ammo + (gun.mode === 'disc' ? air - was.flying : 0) > was.left + gain + 1e-4 && h.ammo > was.left + EPS) return tale;
+    if (gun.mode === 'disc' && h.ammo + air > was.left + was.flying + gain + 1e-4) return `диск улетел даром: ${tale}`;
+    if (gun.mode !== 'disc') {
+      const shot = events.some((e) => { const o = e.type === 'shot' && e.owner === h.id && e.def === family ? s.w.shots.find((it) => it.id === e.shot) : null; return o === undefined || (!!o && !o.blow.secondary && !o.chain && o.data.second !== 1); });
+      const cost = shot ? (gun.mode === 'beam' ? gun.time : 1 / gun.burst) : 0;
+      // Очередь платит вся сразу за первый болт.
+      ammo.owed = Math.max(-1, was.owed + cost - (Math.min(h.ammoMax, was.left + gain) - h.ammo));
+      if (ammo.owed > (gun.mode === 'beam' ? 3 * gun.time : 1.2)) return `выстрелы даром: не заплачено ${ammo.owed.toFixed(1)}, ${tale}`;
+      ammo.wait = h.ammo < h.ammoMax - EPS && !h.ammoRefillAt ? was.wait + 1 : 0;
+    } else ammo.wait = 0;
     if (h.ammoRefillAt > 0 && h.ammoRefillAt < now - 0.05) return `заряд не вернулся в срок: ждали в ${h.ammoRefillAt.toFixed(1)}, сейчас ${now.toFixed(1)}`;
-    if (h.ammoRefillAt - now > AMMO.refill + EPS) return `заряд вернётся через ${(h.ammoRefillAt - now).toFixed(1)} с, по данным ${AMMO.refill}`;
+    if (h.ammoRefillAt > 0 && h.ammoRefillAt !== was.refillAt && Math.abs(h.ammoRefillAt - now - AMMO.refill) > 2 * STEP) return `заряд вернётся через ${(h.ammoRefillAt - now).toFixed(1)} с, по данным ${AMMO.refill}`;
     if (ammo.wait > 3) return `в запасе ${h.ammo.toFixed(1)} из ${h.ammoMax}, а возврат не идёт`;
     return '';
   }
 
-  /** Здоровье героя меняют только удары и лечение, которые объявлены, и лечение не выше пределов. */
-  function health(s: Sim, events: readonly GameEvent[]): string {
-    const me = s.hero.actor(), was = hp, top = maxHp;
-    for (const a of s.w.actors) if (a.hp > a.maxHp * (1 + EPS)) return `у ${a.def} здоровья ${a.hp.toFixed(1)} из ${a.maxHp.toFixed(1)}`;
-    hp = me.hp; maxHp = me.maxHp;
-    let gain = 0, hurt = 0, hitHeal = 0, all = 0;
+  /** Здоровье врагов растёт с Силой ровно по формуле. */
+  function born(s: Sim, events: readonly GameEvent[]): string {
     for (const e of events) {
-      if (e.type === 'hit' && e.target === me.id) hurt += e.amount;
-      if (e.type === 'heal' && e.target === me.id) { gain += e.amount; if (e.why === 'hit') hitHeal += e.amount; if (e.why !== 'potion' && e.why !== 'rest') all += e.amount; }
-    }
-    if (all > 0) heals.push({ tick: s.w.tick, hit: hitHeal / me.maxHp, all: all / me.maxHp });
-    while (heals.length && heals[0].tick <= s.w.tick - 60) heals.shift();
-    const sum = heals.reduce((v, h) => ({ hit: v.hit + h.hit, all: v.all + h.all }), { hit: 0, all: 0 });
-    if (sum.all > CAP.heal * 1.001) return `за секунду вылечено ${(sum.all * 100).toFixed(1)}% здоровья, предел ${CAP.heal * 100}%`;
-    if (sum.hit > CAP.hitHeal * 1.001) return `ударами за секунду вылечено ${(sum.hit * 100).toFixed(1)}%, предел ${CAP.hitHeal * 100}%`;
-    if (top !== maxHp || events.some((e) => e.type === 'revive' || e.type === 'heroDown' || e.type === 'equipped' || (e.type === 'kill' && e.target === me.id))) return '';
-    return Math.abs(hp - (was + gain - hurt)) > maxHp * 1e-5 ? `было ${was.toFixed(2)}, вылечено ${gain.toFixed(2)}, ранено ${hurt.toFixed(2)}, стало ${hp.toFixed(2)}` : '';
-  }
-
-  /** Прибавки «по условию»: семейство и чары. Сработать могла любая часть, поэтому здесь все суммы. */
-  function bonuses(me: Actor, kind: Hit['kind']): number[] {
-    let sums = [0];
-    for (const p of me.perks) {
-      const [group, id] = p.id.split('.'), charm = group === 'charm' ? data.charms[id] : null;
-      const plus = charm ? (charm.slot === kind ? charm.levels.damage?.[p.level - 1] : 0) : group === 'family' && kind === 'melee' ? data.melee[id]?.numbers.bonus : 0;
-      if (plus) sums = [...new Set([...sums, ...sums.map((v) => v + plus)])];
-    }
-    return sums;
-  }
-
-  /** Урон удара по формуле: база × рост × прибавки, во всех допустимых видах. null — такой удар здесь не посчитать. */
-  function wanted(s: Sim, e: Hit, target: Actor): number[] | null {
-    const armor = 1 - Math.max(-1, Math.min(CAP.taken, target.mods.taken));
-    // Свет мог повесить сам удар или он погас сразу после: годится и с ним, и без него.
-    const lit = [1, 1 + data.statuses.light.power], wide = (list: number[], kind: Hit['kind']): number[] => [...new Set(list)].filter((v) => v > 0).flatMap((v) => bonuses(s.hero.actor(), kind).flatMap((b) => lit.map((k) => v * armor * (1 + b) * k)));
-    if (e.target === s.w.hero.id) {
-      const row = data.attacks[e.tag], from = foes.get(e.source);
-      return row?.damage && from && (e.kind === 'melee' || e.kind === 'ranged') ? [row.damage * foeDamage(from.power) * (1 + from.damage) * armor] : null;
-    }
-    const me = s.hero.actor(), melee = s.hero.weapon('melee'), ranged = s.hero.weapon('ranged');
-    if (e.kind === 'melee' && melee && e.tag === melee.family) {
-      const { hits, numbers } = data.melee[melee.family], k = growth(melee.power) * RARITY[melee.rarity] * (numbers.now ?? 1) * (1 + Math.min(CAP.damage, me.mods.damage + me.mods.meleeDamage + me.mods.areaDamage));
-      return wide(hits.filter((_, i) => (i === hits.length - 1) === e.last).map((h) => h.damage * k), 'melee');
-    }
-    if (e.kind === 'ranged' && ranged && e.tag === ranged.family) {
-      const f = data.ranged[ranged.family], k = growth(ranged.power) * RARITY[ranged.rarity] * (1 + Math.min(CAP.damage, me.mods.damage + me.mods.rangedDamage));
-      return wide([f.damage * k, f.drawnDamage * k], 'ranged');
-    }
-    return null;
-  }
-
-  /** Удар вблизи, где все прибавки известны: он обязан сойтись с формулой сразу. */
-  function simple(s: Sim, e: Hit, target: Actor): boolean {
-    const from = s.actor(e.source), bends = (a: Actor, hooks: readonly (keyof PerkBehaviour)[]): boolean => a.perks.some((p) => !/^(charm|family)\./.test(p.id) && hooks.some((h) => s.reg.perks[p.id]?.[h]));
-    return !!from && e.kind === 'melee' && !bends(from, ['dealing', 'swingStart', 'swingTouch']) && !bends(target, ['taking']);
-  }
-
-  /** Один удар могут менять чары и свойства, но за много ударов подряд часть обязана сойтись с формулой точно. */
-  function damage(s: Sim, events: readonly GameEvent[]): string {
-    for (const a of s.w.actors) if (a.team === 'foe') foes.set(a.id, { power: a.power, damage: a.mods.damage });
-    for (const e of events) {
-      if (e.type === 'spawn') {
-        const a = s.actor(e.actor), row = data.foes[e.def];
-        if (a && row && a.rank === 'plain' && !a.master && a.maxHp > row.hp * foeHealth(a.power) * (1 + EPS)) return `у ${a.def} силы ${a.power} здоровья ${a.maxHp.toFixed(1)}, по формуле ${(row.hp * foeHealth(a.power)).toFixed(1)}`;
-        if (a && row && a.rank === 'elite' && !a.master && a.maxHp > FOES.elite.health[a.weight] * foeHealth(a.power) * (1 + EPS)) return `у элитного ${a.def} здоровья ${a.maxHp.toFixed(1)}, по формуле ${(FOES.elite.health[a.weight] * foeHealth(a.power)).toFixed(1)}`;
-      }
-      if (e.type !== 'hit' || e.secondary) continue;
-      const target = s.actor(e.target), side = e.target === s.w.hero.id ? 'hero' : 'foe';
-      // Добитый и остановленный порогом фазы теряет меньше, чем весил удар; щит спереди держит свою долю, у боссов своя броня.
-      if (!target || target.rank === 'boss' || target.rank === 'guard' || events.some((b) => b.type === 'blocked' && b.target === e.target) || target.dead || target.hp <= Math.max(0, target.hpFloor) + EPS) continue;
-      const want = wanted(s, e, target);
-      if (!want) continue;
-      const got = (e.amount + e.absorbed) / (e.crit ? Math.min(CAP.critMul, COMBAT.critMul + (side === 'foe' ? s.hero.actor().mods.critMul : 0)) : 1);
-      if (want.some((v) => Math.abs(got / v - 1) < 0.005)) { wrong[side] = 0; continue; }
-      const say = `${e.tag} по ${target.def} ${got.toFixed(2)}, по формуле ${want.map((v) => v.toFixed(2)).join(' или ')}`;
-      if (simple(s, e, target) && !want.some((v) => SPREAD.some((k) => Math.abs(got / v / k - 1) < 0.005))) return say;
-      if (++wrong[side] > WRONG[side]) return `${wrong[side]} ударов подряд не сходятся: ${say}`;
+      const a = e.type === 'spawn' ? s.actor(e.actor) : null, row = a && data.foes[a.def];
+      if (!a || !row || a.master || a.team !== 'foe' || (a.rank !== 'plain' && a.rank !== 'elite')) continue;
+      const want = (a.rank === 'plain' ? row.hp : FOES.elite.health[a.weight]) * foeHealth(a.power);
+      // Двойник рождается с долей здоровья, условия Бездны делают мелких слабее.
+      if (a.maxHp > want * (1 + EPS) || (a.maxHp < want * 0.99 && a.rank === 'plain' && !s.w.run.conditions.length)) return `у ${a.def} силы ${a.power} здоровья ${a.maxHp.toFixed(1)}, по формуле ${want.toFixed(1)}`;
     }
     return '';
-  }
-
-  /** Удар врага сквозь стену: ни середины, ни боков героя из середины удара не видно. */
-  function walls(s: Sim, events: readonly GameEvent[]): string {
-    for (const e of events) {
-      const row = e.type === 'hit' && e.target === s.w.hero.id && !e.secondary ? s.reg.attacks[e.tag] : null;
-      if (e.type !== 'hit' || !row?.blow || !row.warn || row.touch || row.ground || row.atTarget) continue;
-      const a = s.actor(e.source);
-      if (!a || a.drive) continue;
-      const dx = e.x - a.x, dz = e.z - a.z, d = hypot(dx, dz), k = d > 0 ? (0.8 * HERO.radius) / d : 0;
-      if (![0, k, -k].some((n) => grid.ray(a.x, a.z, e.x - dz * n, e.z + dx * n, true, N) === 1)) return `${e.tag} из (${a.x.toFixed(1)}, ${a.z.toFixed(1)}) в (${e.x.toFixed(1)}, ${e.z.toFixed(1)}) сквозь стену`;
-    }
-    const me = s.hero.actor();
-    if (me.layer !== 'ground' || me.platform || (me.x === me.px && me.z === me.pz)) return '';
-    return grid.ray(me.px, me.pz, me.x, me.z, true, N) < 1 ? `герой прошёл сквозь стену из (${me.px.toFixed(1)}, ${me.pz.toFixed(1)}) в (${me.x.toFixed(1)}, ${me.z.toFixed(1)})` : '';
   }
 
   /** Попытки тратятся по одной, и герой возвращается. */
@@ -209,47 +159,35 @@ export function makeRules() {
     return down > (HERO.reviveDelay + 1) * 60 ? `герой лежит ${HERO.reviveDelay + 1} с и не встаёт` : '';
   }
 
-  /** Погасшее уходит в конце шага, отжившее не остаётся. */
+  /** Погасшее уходит в конце шага, отжившее не остаётся, и всего не больше обычного. */
   function leaks(s: Sim): string {
-    const { w } = s;
+    const { w } = s, now = w.time;
     for (const [name, list] of [['врагов', w.actors], ['снарядов', w.shots], ['зон', w.zones], ['предметов', w.props], ['стен', w.walls], ['находок', w.drops], ['таймеров', w.timers]] as const) {
       const dead = (list as readonly { dead: boolean }[]).filter((o) => o.dead).length;
       if (dead) return `погасших ${name} осталось ${dead}`;
     }
-    const old = w.timers.find((t) => t.at < w.time - 1) ?? w.zones.find((z) => z.until < w.time - 1);
+    const old = w.timers.find((t) => t.at < now - 1) ?? w.zones.find((z) => z.until < now - 1);
     if (old) return `${old.def} отжил и не убран`;
-    const n = w.zones.length + w.shots.length + w.timers.length + w.drops.length;
-    return n > CROWD ? `зон ${w.zones.length}, снарядов ${w.shots.length}, таймеров ${w.timers.length}, находок ${w.drops.length}` : '';
-  }
-
-  /** Живой враг рядом с героем не стоит столбом. Раз в 10 шагов: точнее не нужно. */
-  function frozen(s: Sim): string {
-    const { w } = s, me = s.hero.actor(), now = w.time;
-    if (w.tick % 10) return '';
-    if (w.run.over || me.hp <= 0 || me.hidden) { still.clear(); return ''; }
-    const alive = new Set<Id>();
-    for (const a of w.actors) {
-      const big = a.rank === 'guard' || a.rank === 'boss', known = big ? !!s.reg.bosses[a.def] : !!s.reg.mobs[a.def];
-      if (a.team !== 'foe' || !known || a.layer !== 'ground' || a.tempo === 0 || a.action || a.drive || a.wardUntil > now || a.data.peace || hypot(a.x - me.x, a.z - me.z) > (big ? NEAR * 2 : NEAR) || grid.ray(a.x, a.z, me.x, me.z, true, N) < 1) continue;
-      alive.add(a.id);
-      const was = still.get(a.id);
-      // Страж поворачивается, даже когда думать перестал.
-      if (!was || hypot(a.x - was.x, a.z - was.z) > 0.05 || (!big && Math.abs(a.face - was.face) > 0.02)) { still.set(a.id, { x: a.x, z: a.z, face: a.face, hp: a.hp, since: now, heroX: me.x, heroZ: me.z }); continue; }
-      if (now - was.since > (big ? FROZEN.boss : FROZEN.foe)) return `${a.def} стоит ${(now - was.since).toFixed(0)} с в ${hypot(a.x - me.x, a.z - me.z).toFixed(1)} м от героя, состояние ${a.ai.state}`;
-    }
-    for (const id of still.keys()) if (!alive.has(id)) still.delete(id);
-    return '';
+    const long = w.zones.filter((z) => z.until > now + LONG), own = s.map.spots.filter((p) => p.kind === 'zone').length;
+    if (long.length > own) return `зон без срока ${long.length}, на карте их ${own}: ${long.at(-1)!.def}`;
+    const fire = w.zones.filter((z) => z.def === 'elite.fire').length, n = w.zones.length - long.length - fire + w.shots.length + w.timers.length, most = CROWD.more + CROWD.each * w.actors.length;
+    if (fire > TRAIL) return `огненный след из ${fire} огней: обычно не больше ${TRAIL}`;
+    if (n > most) return `зон ${w.zones.length}, снарядов ${w.shots.length}, таймеров ${w.timers.length} на ${w.actors.length} живых: обычно не больше ${most}`;
+    for (const p of s.hero.actor().perks) if (BUFFS[p.id] && p.data.until > now + BUFFS[p.id] + STEP) return `${p.id} ещё ${(p.data.until - now).toFixed(1)} с, по данным ${BUFFS[p.id]}`;
+    sand = w.env.foeTempo < 1 ? sand + 1 : 0;
+    return sand > (A.hourglass.numbers.time + 0.1) * 60 ? `песочные часы идут ${(sand / 60).toFixed(1)} с, по данным ${A.hourglass.numbers.time}` : '';
   }
 
   return {
     /** Мир сменился или вернулся из файла: прежние числа не в счёт. */
     enter,
+    command,
     after(s: Sim, events: readonly GameEvent[]): Fault {
       if (s !== world || s.w.tick !== tick + 1) { enter(s); return null; }
       tick = s.w.tick;
       const checks: [NonNullable<Fault>['kind'], string][] = [
-        ['cooldown', cooldowns(s, events) || rolls(s, events)], ['ammo', supply(s, events)], ['heal', health(s, events)], ['damage', damage(s, events)],
-        ['outside', walls(s, events)], ['tries', lives(s, events)], ['leak', leaks(s)], ['idle', frozen(s)],
+        ['cooldown', cooldowns(s, events) || rolls(s, events)], ['ammo', supply(s, events)], ['heal', heals.check(s, events)], ['damage', blows.check(s, events) || born(s, events)],
+        ['outside', motion.walls(s, events)], ['speed', motion.speed(s) || motion.beats(s, events)], ['tries', lives(s, events)], ['leak', leaks(s)], ['idle', motion.frozen(s)],
       ];
       const bad = checks.find(([, what]) => what);
       return bad ? { kind: bad[0], what: bad[1] } : null;

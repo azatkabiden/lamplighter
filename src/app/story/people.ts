@@ -1,7 +1,7 @@
 import type { Profile } from '../../core/types.ts';
 import { add } from './part.ts';
 import type { StoryPart } from './part.ts';
-import { isWho, keysOf, PEOPLE, textOf } from './texts.ts';
+import { isWho, keysOf, PEOPLE, textOf, WHEN } from './texts.ts';
 import type { Who } from './texts.ts';
 
 /** Раньше чем через столько разговоров реплика не повторяется. */
@@ -11,12 +11,14 @@ const TRUST = 5;
 
 export const known = (p: Profile): Who[] => (Object.keys(PEOPLE) as Who[]).filter((w) => p.unlocked.includes(`person:${w}`));
 
-/** Что житель может сказать сейчас: дело, случай, сюжет до пройденного маяка, секрет близкому. fail: только слова о неудаче. */
+/** Что житель может сказать сейчас: дело, случай, сюжет до пройденного маяка, секрет близкому, и только о том, что уже стоит. fail: только слова о неудаче. */
 export function pool(p: Profile, part: StoryPart, who: Who, fail = false): string[] {
   const start = `talk.${who}.`, said = part.last[who]?.length ?? 0;
   return keysOf(start).filter((k) => {
     const [topic, n] = k.slice(start.length).split('.');
     if (topic === 'fail' || fail) return topic === 'fail' && fail;
+    const [from, to] = WHEN[k] ?? [0, 15];
+    if (p.beacons.dusk < from || p.beacons.dusk > to) return false;
     return topic === 'plot' ? Number(n) <= p.beacons.dusk + p.beacons.night : topic !== 'secret' || said >= TRUST;
   });
 }

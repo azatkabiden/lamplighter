@@ -13,6 +13,8 @@ const KEYS: Record<string, string> = { lever: 'open', crack: 'open', deadlamp: '
 /** Ход уровня: ворота, двери тайников, страж, маяк, волны. */
 export function makeRooms() {
   let shut = 0, wait = 0, paid = 0;
+  /** Кто вышел на бой в каждом куске: места плана по волнам и сколько врагов уже встало. */
+  const out = new Map<number, number>();
   /** Двери, которые уже должны стоять открытыми. */
   const opened = new Map<Id, string>();
 
@@ -27,6 +29,13 @@ export function makeRooms() {
       if (e.type !== 'prop' || !KEYS[e.def] || KEYS[e.def] !== e.state) continue;
       const room = s.prop(e.prop)?.data.room;
       for (const id of rooms[room ?? -1]?.doors ?? []) opened.set(id, e.def);
+    }
+    // Волна вышла вся: враги на местах или ещё ждут очереди.
+    for (const e of events) { const a = e.type === 'spawn' ? s.actor(e.actor) : null; if (a && !a.master && a.ai.group >= 10) out.set(a.ai.group - 10, (out.get(a.ai.group - 10) ?? 0) + 1); }
+    for (const e of events) {
+      if (e.type !== 'wave' || e.state !== 'clear') continue;
+      const room = Number(e.room), planned = s.map.spots.filter((p) => p.kind === 'foe' && p.tags.includes(`room=${room}`) && Number(p.tags.find((t) => t.startsWith('wave='))?.slice(5) ?? 1) <= e.wave).length;
+      if (planned > (out.get(room) ?? 0)) return `бой ${e.wave} в куске ${room} кончен, а из ${planned} врагов вышло ${out.get(room) ?? 0}`;
     }
     for (const w of walls) if (!w.dead && opened.has(w.id)) return `${opened.get(w.id)} сработал, а дверь ${w.def} закрыта`;
 
@@ -45,7 +54,8 @@ export function makeRooms() {
   }
 
   return {
-    enter(): void { shut = wait = paid = 0; opened.clear(); },
+    /** same: тот же уровень вернулся из файла, вышедшие уже посчитаны. */
+    enter(same: boolean): void { shut = wait = paid = 0; opened.clear(); if (!same) out.clear(); },
     after(s: Sim, events: readonly GameEvent[]): Fault {
       const what = check(s, events);
       return what ? { kind: 'room', what } : null;

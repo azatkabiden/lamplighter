@@ -23,6 +23,8 @@ export interface Result {
   deaths: Record<string, number>;
   kills: number;
   found: Found | null;
+  /** Бои с одним врагом дольше двух минут: сведение для баланса. */
+  long: { def: string; seconds: number }[];
   /** Средний шаг самого sim, мс. Зависит от машины, поэтому это не находка, а предупреждение. */
   ms: number;
   /** Что встретилось за прогон. */
@@ -31,7 +33,7 @@ export interface Result {
   record: string;
 }
 
-const blank = (plan: Plan): Result => ({ plan, win: false, seconds: 0, steps: 0, runs: [], deaths: {}, kills: 0, found: null, ms: 0, met: {}, record: '' });
+const blank = (plan: Plan): Result => ({ plan, win: false, seconds: 0, steps: 0, runs: [], deaths: {}, kills: 0, found: null, long: [], ms: 0, met: {}, record: '' });
 
 /** Шаг step так и не кончился. */
 export const hung = (plan: Plan, step: number, seconds: number): Result => ({ ...blank(plan), steps: step, seconds: step / 60, found: { kind: 'hang', step, what: `шаг ${step} не кончился за ${seconds} с`, stack: '' } });
@@ -107,6 +109,7 @@ export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, change
       result.seconds = g.steps / 60;
       result.ms = g.ms / Math.max(1, g.steps);
       result.met = cover.met;
+      result.long = [...guard.long];
       return !end;
     },
     record: (code = '-'): string => tape.text(plan, code),

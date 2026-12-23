@@ -27,6 +27,8 @@ export interface Probe {
 const FRESH = 50_000;
 /** Во сколько раз раздвинуть 95% интервал, чтобы вышло 99%. */
 const WIDE = 1.31;
+/** Настолько числа расходятся от шага в 1/60 с и округления. */
+const ROUND = 0.003;
 /** Ближе этой доли к границе запаса нет. */
 const CLOSE = 0.015;
 
@@ -41,7 +43,7 @@ export function makeDesk(m: Meter) {
     return b ? (p.flip ? ratio(b, a) : ratio(a, b)) : est(a);
   }
   const { lo: LO, hi: HI } = { lo: -Infinity, hi: Infinity };
-  const side = (p: Probe, e: Est): -1 | 0 | 1 => (e.v + e.err * WIDE < (p.lo ?? LO) ? -1 : e.v - e.err * WIDE > (p.hi ?? HI) ? 1 : 0);
+  const side = (p: Probe, e: Est): -1 | 0 | 1 => (e.v + e.err * WIDE < (p.lo ?? LO) * (1 - ROUND) ? -1 : e.v - e.err * WIDE > (p.hi ?? HI) * (1 + ROUND) ? 1 : 0);
   /** Интервал накрыл границу: одного замера мало. */
   const vague = (p: Probe, e: Est): boolean => [p.lo, p.hi].some((x) => x !== undefined && Math.abs(e.v - x) < e.err * WIDE && Math.abs(e.v - x) > CLOSE * x);
 
@@ -63,7 +65,7 @@ export function makeDesk(m: Meter) {
       if (out && e.cv > 0) { const again = await measure(p, n, FRESH); if (side(p, again) !== out) out = 0; else e = { ...again, v: (e.v + again.v) / 2, err: again.err / Math.SQRT2, n: n * 2 }; }
       rows.push({ id: p.id, what: p.what, ...e, lo: p.lo ?? LO, hi: p.hi ?? HI });
       if (out) add(p, e, out);
-      else if (p.law && [p.lo, p.hi].some((x) => x !== undefined && Math.abs(e.v / x - 1) <= CLOSE)) add(p, e, 0);
+      else if (p.law && e.err < e.v * 0.05 && [p.lo, p.hi].some((x) => x !== undefined && Math.abs(e.v / x - 1) <= CLOSE)) add(p, e, 0);
       return e;
     },
     FRESH,

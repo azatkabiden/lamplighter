@@ -43,7 +43,7 @@ const word = (g: Gear): string => [g.legend || g.family, ...Object.entries(g.cha
 /** Одна и та же сборка всегда даёт одну строку: по ней помнятся замеры. */
 export const format = (b: Build): string => [...SLOTS.map((s) => word(b[s])), ...[...b.art].sort(), ...(b.lens === 'plain' ? [] : [b.lens]), ...(b.potion === 'resin' ? [] : [b.potion])].join(' ');
 
-const NAMES = (): Record<string, { name: string }>[] => [data.legends, data.melee, data.ranged, data.armor, data.artifacts, data.lenses, data.potions, data.charms];
+const NAMES = (): Record<string, { name: string }>[] => [data.legends, data.melee, data.ranged, data.armor, data.artifacts, data.lenses, data.potions, data.charms, data.foes];
 export const nameOf = (id: string): string => NAMES().find((t) => t[id])?.[id].name ?? id;
 export const nameBuild = (text: string): string => text.split(' ').map((w) => { const [id, ...c] = w.split('+'); return nameOf(id) + (c.length ? ` (${c.map((x) => nameOf(x.slice(0, -1))).join(', ')})` : ''); }).join(' · ');
 

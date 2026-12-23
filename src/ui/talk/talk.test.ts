@@ -10,7 +10,7 @@ const seen = (q: string): Promise<boolean> => run((_ui, sel) => { const n = docu
 
 test('разговор с клавиатуры: дело сразу, дальше, выход', async () => {
   await go('chat-zahar');
-  assert.equal(await focus(), 'К наковальне');
+  assert.equal(await focus(), 'Усилить вещь');
   const first = await said(), told = (): Promise<string[]> => run((ui) => ui.s.w.profile.parts.story.said);
   assert.deepEqual((await told()).length, 1, 'помнит только увиденное');
   await page.keyboard.press('ArrowRight');
@@ -19,7 +19,7 @@ test('разговор с клавиатуры: дело сразу, дальш�
   assert.deepEqual((await told()).length, 2);
   await page.keyboard.press('Enter');
   // Реплики кончились: выбор ушёл на дело, а не потерялся.
-  assert.equal(await focus(), 'К наковальне');
+  assert.equal(await focus(), 'Усилить вещь');
   await page.keyboard.press('Enter');
   assert.equal(await top(), '');
   assert.deepEqual(await run((ui) => ui.log.filter((x: string) => x.startsWith('deed'))), ['deed:zahar']);

@@ -17,7 +17,8 @@ interface Eyes {
   walked: number;
   /** Когда рядом в последний раз замахнулись. */
   danger: number;
-  known(id: string): boolean;
+  /** Этой уже научили, её показали или срок вышел: следующую она не держит. */
+  past(id: string): boolean;
 }
 interface Hint {
   id: string;
@@ -53,12 +54,12 @@ export const artKey = (s: Sim): 'art1' | 'art2' | 'art3' => (['art1', 'art2', 'a
 /** По важности: верхняя вытесняет нижнюю. */
 export const HINTS: readonly Hint[] = [
   { id: 'potion', wait: 0.5, at: (s, { me }) => (me.hp < me.maxHp * 0.5 && s.ready('potion') ? { on: 'slot', slot: 'potion' } : null), did: (_s, e) => e.type === 'potion' },
-  { id: 'dodge', wait: 0.1, at: (s, e) => (e.known('melee') && e.foes.length && s.w.time - e.danger < 2 && s.w.hero.dodge.charges > 0 ? hero : null), did: (s, e) => e.type === 'dodge' && mine(s, e.actor) },
+  { id: 'dodge', wait: 0.1, at: (s, e) => (e.past('melee') && e.foes.length && s.w.time - e.danger < 2 && s.w.hero.dodge.charges > 0 ? hero : null), did: (s, e) => e.type === 'dodge' && mine(s, e.actor) },
   { id: 'flash', wait: 0.4, at: (s, { foes }) => (s.w.hero.flash >= FLASH.cost && foes.some(({ d }) => d < FLASH.radius) ? { on: 'slot', slot: 'flash' } : null), did: (_s, e) => e.type === 'flash' },
   { id: 'melee', wait: 0.8, at: (_s, { foes }) => (foes[0]?.d < 4.5 ? { on: 'actor', id: foes[0].a.id } : null), did: (s, e) => e.type === 'hit' && e.kind === 'melee' && mine(s, e.source) },
   {
     id: 'ranged', wait: 0.4, did: (s, e) => e.type === 'shot' && mine(s, e.owner),
-    at: (s, { foes, known }) => (known('melee') && s.w.hero.ammo >= 1 && s.hero.weapon('ranged') && foes[0]?.d > 5 && foes[0].d < 13 ? { on: 'actor', id: foes[0].a.id } : null),
+    at: (s, { foes, past }) => (past('melee') && s.w.hero.ammo >= 1 && s.hero.weapon('ranged') && foes[0]?.d > 5 && foes[0].d < 13 ? { on: 'actor', id: foes[0].a.id } : null),
   },
   { id: 'artifact', wait: 1.5, at: (s, { foes }) => (foes.length && slotOf(s) >= 0 ? { on: 'slot', slot: artKey(s) } : null), did: (_s, e) => e.type === 'artifact' },
   { id: 'walk', wait: 1.5, at: (_s, { calm, camp }) => (calm && !camp ? hero : null), learned: (_s, e) => e.walked > 1.5 },
@@ -69,7 +70,7 @@ export const HINTS: readonly Hint[] = [
   },
   {
     // Вплотную клавишу уже показывает экран боя.
-    id: 'use', wait: 0.4, at: (s, e) => { const p = e.known('walk') && e.calm && !e.camp && !s.w.hero.useProp ? prop(s, e) : null; return p && { on: 'prop', id: p.id }; },
+    id: 'use', wait: 0.4, at: (s, e) => { const p = e.past('walk') && e.calm && !e.camp && !s.w.hero.useProp ? prop(s, e) : null; return p && { on: 'prop', id: p.id }; },
     did: (s, e) => (e.type === 'prop' || e.type === 'rest') && e.prop === s.w.hero.useProp,
   },
   {
@@ -91,7 +92,7 @@ export const HINTS: readonly Hint[] = [
   },
   {
     id: 'road', wait: 4, did: (s, e) => e.type === 'travel' && s.w.run.kind === 'camp',
-    at(s, { camp, known }) { const p = camp && known('forge') ? s.w.props.find((it) => it.def === 'camp.board') : null; return p ? { on: 'prop', id: p.id } : null; },
+    at(s, { camp, past }) { const p = camp && past('forge') ? s.w.props.find((it) => it.def === 'camp.board') : null; return p ? { on: 'prop', id: p.id } : null; },
   },
 ];
 /** Этому учит первая тропа. */
@@ -100,14 +101,14 @@ export const BASICS = HINTS.map((h) => h.id);
 /** Показали и не сделал: гаснет, напоминает всё реже и отстаёт. */
 export const PATIENCE = { show: 9, again: [20, 45, 90], perPlace: 3, total: 6 };
 /** Мелькать нельзя: столько держится самая короткая. LOST: повод пропал на миг. */
-const LEAST = 1.2, LOST = 0.7, PRAISE = 0.7, LOOK = 0.1;
+const LEAST = 1.2, /** Столько ждём подсказку, без которой следующая рано. */ TURN = 60, LOST = 0.7, PRAISE = 0.7, LOOK = 0.1;
 
 export interface HintNow { id: string; spot: Spot; /** Сделано: миг похвалы, и гаснет. */ done: boolean }
 
 /** Одна подсказка за раз. Всё, что игрок сделал сам, запоминается и при выключенных подсказках. */
 export function makeHints(s: Sim, part: StoryPart) {
   const open = HINTS.filter((h) => !part.done.includes(h.id)), since = new Map<string, number>(), rest = new Map<string, number>(), times = new Map<string, number>();
-  const eyes: Eyes = { me: s.hero.actor(), foes: [], calm: true, camp: s.w.run.kind === 'camp', walked: 0, danger: -99, known: (id) => part.done.includes(id) };
+  const eyes: Eyes = { me: s.hero.actor(), foes: [], calm: true, camp: s.w.run.kind === 'camp', walked: 0, danger: -99, past: (id) => part.done.includes(id) || (part.shown[id] ?? 0) > 0 || clock > TURN };
   let now: { hint: Hint; spot: Spot; t: number; lost: number; praise: number } | null = null, clock = 0, look = 0, x = eyes.me.x, z = eyes.me.z, screen = '';
 
   function done(h: Hint): void {

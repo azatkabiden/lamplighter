@@ -15,12 +15,12 @@ import { cape as sheets } from '../../models/hero/body.model.ts';
 
 type P3 = readonly number[] | Float64Array;
 /** Одно задание: какие движения подряд и как герой при этом идёт. until: с какой секунды начинается следующее, раньше конца это перебивка. */
-export type Step = { act: string | null; touch: number; total: number; until?: number; vx?: number; vz?: number; turn?: number; dash?: number };
+export type Step = { act: string | null; touch: number; total: number; until?: number; vx?: number; vz?: number; turn?: number; dash?: number; /** Жест поверх движения и с какой секунды шага он начат; hurt: удар по герою в начале шага, [x, z, сила]. */ over?: string; at?: number; hurt?: readonly [number, number, number] };
 export type Scene = { name: string; steps: Step[]; /** Кадров в секунду. */ fps?: number };
 export type Problem = { scene: string; act: string; time: number; what: string; size: number };
 export type Report = { frames: number; problems: Problem[]; /** Худшие числа по всем кадрам и где. */ worst: Record<string, number>; where: Record<string, string> };
 /** weapon пуст у лука: он целиком в левой руке, offhand. */
-export type Things = { weapon: Model | null; offhand?: Model | null; lantern: Model; body: Model; head: Model };
+export type Things = { weapon: Model | null; offhand?: Model | null; lantern: Model; body: Model; head: Model; /** Вещь жеста: склянка. */ item?: Model | null };
 
 /** Допуски, м. Капсулы тоньше одежды, поэтому касание складок не считается входом. */
 export const ALLOW = {
@@ -70,7 +70,7 @@ function capeHem(x: number, z: number): number {
   return low[at(x, z)];
 }
 const kept = new WeakMap<Things, ReturnType<typeof prepare>>();
-function prepare(t: Things): { weapon: Float32Array; lantern: Float32Array; hang: [Cloud, string][]; cape: Cloud; top: Cloud; over: Int32Array; tail: Cloud; legs: Cloud; arms: Cloud; sheet: Cloud; sleeve: Cloud; onSleeve: Int32Array; hem: Cloud; solid: Cloud[]; fingers: Record<string, Cloud>; guards: [Guard | null, Guard]; offhand: Float32Array | null; offGuard: Guard | null } {
+function prepare(t: Things): { weapon: Float32Array; lantern: Float32Array; hang: [Cloud, string][]; cape: Cloud; top: Cloud; over: Int32Array; tail: Cloud; legs: Cloud; arms: Cloud; sheet: Cloud; sleeve: Cloud; onSleeve: Int32Array; hem: Cloud; solid: Cloud[]; fingers: Record<string, Cloud>; guards: [Guard | null, Guard]; offhand: Float32Array | null; offGuard: Guard | null; item: Float32Array | null; itemGuard: Guard | null } {
   const out = (v: { x: number; z: number; nx: number; nz: number }): boolean => v.x * v.nx + (v.z + 0.01) * v.nz > 0;
   const isLayer = (v: { x: number; y: number; z: number; mat: number }, n: 'cape' | 'cloak'): boolean => v.mat === MAT.cloth && layerOf(v.x, v.y, v.z) === n, isCape = (v: { x: number; y: number; z: number; mat: number }): boolean => isLayer(v, 'cape');
   const cape = cloud(t.body, (v) => isCape(v) && out(v)), top = cloud(t.body, (v) => v.y > 0.8 && isLayer(v, 'cloak') && out(v));
@@ -83,7 +83,7 @@ function prepare(t: Things): { weapon: Float32Array; lantern: Float32Array; hang
   const fingers: Record<string, Cloud> = {};
   for (const n of ['L', 'R']) for (const f of ['fingers', 'tips', 'thumb', 'hand']) fingers[`${f}.${n}`] = cloud(t.body, (v) => (v.w >= 0.5 ? v.a : v.b) === `${f}.${n}`);
   return {
-    weapon: t.weapon ? points(t.weapon, 5) : new Float32Array(0), lantern: points(t.lantern, 5), guards: [t.weapon && guard(t.weapon), guard(t.lantern)], offhand: t.offhand ? points(t.offhand, 5) : null, offGuard: t.offhand ? guard(t.offhand) : null, cape, top, legs, arms, sheet, over: near(top, cape, 4, 0.12), sleeve, onSleeve: near(sleeve, cape, 4, 0.12), fingers,
+    weapon: t.weapon ? points(t.weapon, 5) : new Float32Array(0), lantern: points(t.lantern, 5), guards: [t.weapon && guard(t.weapon), guard(t.lantern)], offhand: t.offhand ? points(t.offhand, 5) : null, offGuard: t.offhand ? guard(t.offhand) : null, item: t.item ? points(t.item, 2) : null, itemGuard: t.item ? guard(t.item) : null, cape, top, legs, arms, sheet, over: near(top, cape, 4, 0.12), sleeve, onSleeve: near(sleeve, cape, 4, 0.12), fingers,
     hang: [[cloud(t.body, (v) => isCape(v) && !capeEdge(v.x, v.y, v.z), 3), 'накидка'], [cloud(t.body, (v) => isLayer(v, 'cloak') && v.y <= 0.8, 3), ''], [cloud(t.head, (v) => /^scarf/.test(v.w > 0.5 ? v.a : v.b), 3), 'шарф']],
     tail: cloud(t.head, (v) => /^scarf/.test(v.a) || /^scarf/.test(v.b)), hem: cloud(t.body, (v) => isCape(v) && v.z > 0.1 && Math.abs(v.x) < 0.36),
     solid: [cloud(t.body, (v) => v.mat !== MAT.cloth, 9), cloud(t.head, () => true, 9)],
@@ -91,19 +91,26 @@ function prepare(t: Things): { weapon: Float32Array; lantern: Float32Array; hang
 }
 export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: Hero) => void = () => {}, /** Без ткани втрое быстрее: для подбора, не для сдачи. */ cloth = true): Report {
   if (!kept.has(things)) kept.set(things, prepare(things));
-  const { weapon, lantern, hang, cape, top, over, sleeve, onSleeve, legs, arms, sheet, tail, hem: capeHem, solid, fingers, guards, offhand, offGuard } = kept.get(things)!, problems: Problem[] = [], worst: Record<string, number> = {}, where: Record<string, string> = {};
+  const { weapon, lantern, hang, cape, top, over: above, sleeve, onSleeve, legs, arms, sheet, tail, hem: capeHem, solid, fingers, guards, offhand, offGuard, item, itemGuard } = kept.get(things)!, problems: Problem[] = [], worst: Record<string, number> = {}, where: Record<string, string> = {};
   let frames = 0;
   for (const sc of scenes) {
     const h = new Hero(), input: HeroInput = { x: 0, z: 0, face: 0, vx: 0, vz: 0, act: null }, dt = 1 / (sc.fps ?? 60), A = new Float64Array(3);
-    [h.weaponGuard, h.lanternGuard] = guards; h.offhandGuard = offGuard;
+    [h.weaponGuard, h.lanternGuard] = guards; h.offhandGuard = offGuard; h.itemGuard = itemGuard;
     setup(h);
     for (let i = 0; i < 40; i++) h.update(input, 1 / 60);
     let was = h.hung, spun = 0, met = 0, calm = 0, tilts = 0, hangs = 0; const last = { L: [0, 0, 0], R: [0, 0, 0], on: { L: false, R: false } }, trail: Record<string, number[][]> = {};
+    let over: { id: string; from: number; touch: number; total: number } | null = null, clock = 0;
     for (const st of sc.steps) for (let t = dt; t <= (st.until ?? st.total) + 1e-6; t += dt) {
+      clock += dt;
+      // жест живёт своими часами: движение под ним может кончиться и смениться
+      if (st.over && t >= (st.at ?? 0) && t < (st.at ?? 0) + dt - 1e-9) over = { id: st.over, from: clock - dt, ...heroTiming(st.over) };
+      if (over && clock - over.from > over.total) over = null;
+      input.over = over && { id: over.id, t: clock - over.from, touch: over.touch, total: over.total };
+      if (st.hurt && t === dt) h.hurt(...st.hurt);
       input.vx = st.vx ?? 0; input.vz = st.vz ?? 0; input.face += (st.turn ?? 0) * dt; input.x += input.vx * dt; input.z += input.vz * dt; input.dash = st.dash;
       input.act = st.act ? { id: st.act, t, touch: st.touch, total: st.total } : null;
       h.update(input, dt); frames++;
-      const s = h.state, act = st.act ?? 'покой', at = (): string => `${sc.name}: ${act} ${t.toFixed(3)}`, say = (what: string, size: number): void => { problems.push({ scene: sc.name, act, time: +t.toFixed(3), what, size }); }, note = (k: string, v: number): void => { if (!(v <= (worst[k] ?? -Infinity))) { worst[k] = v; where[k] = at(); } };
+      const s = h.state, act = over ? `${st.act ?? 'покой'} + ${over.id}` : st.act ?? 'покой', at = (): string => `${sc.name}: ${act} ${t.toFixed(3)}`, say = (what: string, size: number): void => { problems.push({ scene: sc.name, act, time: +t.toFixed(3), what, size }); }, note = (k: string, v: number): void => { if (!(v <= (worst[k] ?? -Infinity))) { worst[k] = v; where[k] = at(); } };
       const hit = s[C.hit] > 0.02, second = h.arms.both(), hung = h.hung, free = s[C.free], cap = h.body, [rx, ry, rz, sin, cos] = h.root;
       const local = (p: P3): number[] => { const x = p[0] - rx, z = p[2] - rz; return [x * cos - z * sin, p[1] - ry, x * sin + z * cos]; }, way = (p: P3): number[] => [p[0] * cos - p[2] * sin, p[1], p[0] * sin + p[2] * cos];
       if (!h.world.every(Number.isFinite)) { say('поза не число', 1); continue; }
@@ -127,11 +134,13 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
       };
       if (things.weapon) palm(right, 'правая', W, dirW, h.rightShape.thin, 'рукояти');
       if (offhand && h.armed) palm(left, 'левая', local(h.offhand.at), way(axisY(h.offhand.turn)), h.leftShape.thin, 'своём оружии');
+      if (item && h.holding) palm(left, 'левая', local(h.offhand.at), way(axisY(h.offhand.turn)), 0, 'вещи жеста');
+      if (h.holding && (h.armed || !hung)) say('в левой руке две вещи сразу', 1);
       // ───── фонарь: в ладони или на крюке, в каждом кадре без исключений
       const hips = RIG.index.hips * 12, hookAt = [0, 4, 8].map((c) => [0, 1, 2].reduce((a, k) => a + h.world[hips + c + k] * (HOOK[k] - RIG.rest[RIG.index.hips * 3 + k]), h.world[hips + c + 3])), fist = along(left.palm, left.z, -SHAPES.bail.thin), apart = Math.hypot(...sub(L, hung ? hookAt : fist));
       note('фонарь от ладони или крюка, мм', apart * 1000); if (apart > ALLOW.hold) say(`фонарь сам по себе: ${hung ? 'от крюка' : 'от ладони'} ${(apart * 1000).toFixed(0)} мм`, apart);
       // на крюке он висит: качнулся и затих, а не упёрся наискось. В кувырке и лёжа отвеса нет
-      calm = !st.act && !st.turn && Math.hypot(input.vx, input.vz) === 0 ? calm + dt : 0;
+      calm = !st.act && !over && !st.hurt && !st.turn && Math.hypot(input.vx, input.vz) === 0 ? calm + dt : 0;
       if (hung && !rolling) { const tilt = Math.acos(Math.min(1, axisY(h.lantern.turn)[1])) * DEG; tilts += tilt; hangs++; note('наклон фонаря на крюке, °', tilt); if (calm > 1) { note('наклон фонаря на крюке в покое, °', tilt); if (tilt > ALLOW.still) say(`фонарь на крюке наискось: в покое ${tilt.toFixed(0)}°`, tilt); } }
       if (Math.hypot(...sub(local(h.rack.at), hookAt)) > ALLOW.hold) say('крюк не на поясе', 1);
       // хозяин меняется между кадрами, и ладонь уже идёт дальше: место сверяется по кадру до этого
@@ -160,7 +169,7 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
           if (mm < ALLOW.gap[0] || mm > ALLOW.gap[1]) say(`${f}.${n} от рукояти ${mm.toFixed(1)} мм`, Math.abs(mm) / 1000);
         }
       };
-      if (things.weapon) touch('R', right, h.rightShape.thin); if (offhand && h.armed) touch('L', left, h.leftShape.thin); if (onShaft) touch('L', left, 0); if (onBail) touch('L', left, SHAPES.bail.thin);
+      if (things.weapon) touch('R', right, h.rightShape.thin); if (offhand && h.armed) touch('L', left, h.leftShape.thin); if (item && h.holding) touch('L', left, 0); if (onShaft) touch('L', left, 0); if (onBail) touch('L', left, SHAPES.bail.thin);
       // ───── голова: стоя смотрит вперёд, а не в небо
       { const b = RIG.index.head * 12, w = h.world, up = Math.asin(Math.max(-1, Math.min(1, w[b + 6]))) * DEG; if (free < 0.02) { note('взгляд вверх, °', up); note('взгляд вниз, °', -up); if (up > ALLOW.look[0] || -up > ALLOW.look[1]) say(`взгляд ${up.toFixed(0)}° от горизонта`, 1); } }
       // ───── вещи
@@ -179,6 +188,7 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
       };
       thing('оружие', weapon, h.weapon.at, h.weapon.turn, 'R');
       if (offhand && h.armed) thing('вещь в левой руке', offhand, h.offhand.at, h.offhand.turn, 'L');
+      if (item && h.holding) thing('вещь жеста', item, h.offhand.at, h.offhand.turn, 'L');
       thing('фонарь', lantern, h.lantern.at, h.lantern.turn, !hung || h.arms.lamp.n[0] > 0.5 ? 'L' : '');
       { const d = axisY(h.lantern.turn), a = along(h.lantern.at, d, -LAMP_BODY[0]), b = along(h.lantern.at, d, -LAMP_BODY[1]), [x, y, z, w] = h.weapon.turn, O = h.weapon.at; let deep = 0;
         for (let i = 0; i < weapon.length; i += 3) { const X = weapon[i], Y = weapon[i + 1], Z = weapon[i + 2], e = 2 * (y * Z - z * Y), f = 2 * (z * X - x * Z), g = 2 * (x * Y - y * X), q = LAMP_BODY[2] - segment(O[0] + X + w * e + y * g - z * f, O[1] + Y + w * f + z * e - x * g, O[2] + Z + w * g + x * f - y * e, a, b); if (q > deep) deep = q; }
@@ -207,7 +217,7 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
       if (-low > ALLOW.floor) say(`${sunk} в земле на ${(-low * 1000).toFixed(0)} мм`, -low);
       if (-hemY > ALLOW.floor) say(`${lowHem} в земле на ${(-hemY * 1000).toFixed(0)} мм`, -hemY);
       // плащ под накидкой: точка плаща снаружи всех ближних точек накидки это дыра в накидке
-      for (const [c, on, what] of [[top, over, 'плащ'], [sleeve, onSleeve, 'рукав']] as const) {
+      for (const [c, on, what] of [[top, above, 'плащ'], [sleeve, onSleeve, 'рукав']] as const) {
         let poke = 0, spots = 0;
         for (let i = 0; i < c.count; i++) { let d = 9; for (let e = 0; e < 4; e++) { const j = on[i * 4 + e]; if (j < 0) break; const q = (c.at[i * 3] - cape.at[j * 3]) * cape.n[j * 3] + (c.at[i * 3 + 1] - cape.at[j * 3 + 1]) * cape.n[j * 3 + 1] + (c.at[i * 3 + 2] - cape.at[j * 3 + 2]) * cape.n[j * 3 + 2]; if (q < d) d = q; } if (d < 9 && d > ALLOW.layer) spots++; if (d < 9 && d > poke) poke = d; }
         note(`${what} сквозь накидку, мм`, poke * 1000); if (poke > ALLOW.layer) say(`${what} сквозь накидку на ${(poke * 1000).toFixed(0)} мм, точек ${spots}`, poke);

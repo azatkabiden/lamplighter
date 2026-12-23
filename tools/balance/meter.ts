@@ -24,6 +24,7 @@ export function makeMeter(threads: number, setup: Setup, seed = 1) {
   }
   return {
     get done(): number { return done; },
+    get left(): number { return queue.length + busy.size; },
     /** n прогонов подряд. from: сдвиг зёрен, перепроверка берёт свежие. */
     runs(stand: string, build: string, n: number, place: Place = 'low', from = 0): Promise<Out[]> {
       const list = Array.from({ length: n }, (_, i) => {

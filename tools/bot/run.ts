@@ -72,6 +72,16 @@ export function report(results: Result[]): string {
   return rows.join('\n');
 }
 
+/** Бои с одним врагом дольше двух минут: для баланса, не ошибка. */
+export function longFights(results: Result[]): string {
+  const by = new Map<string, { n: number; most: number; r: Result }>();
+  for (const r of results) for (const l of r.long) {
+    const k = `${l.def} ${r.plan.diff} ${r.plan.bot}`, was = by.get(k);
+    by.set(k, { n: (was?.n ?? 0) + 1, most: Math.max(was?.most ?? 0, l.seconds), r: was && was.most >= l.seconds ? was.r : r });
+  }
+  return `долгие бои: ${[...by].sort((a, b) => b[1].most - a[1].most).map(([k, v]) => `${k} ×${v.n}, до ${v.most} с (scene=${v.r.plan.scene} seed=${v.r.plan.seed})`).join('; ') || 'нет'}`;
+}
+
 /** Одинаковые ошибки одной строкой: числа в тексте не в счёт. */
 export function faultsOf(results: Result[]): string {
   const groups = new Map<string, Result[]>();
@@ -97,6 +107,6 @@ if (isMainThread && import.meta.main) {
   const wall = (performance.now() - from) / 1000, game = results.reduce((v, r) => v + r.seconds, 0);
   const slow = results.filter((r) => r.ms > SLOW);
   if (slow.length) console.log(`предупреждение: шаг sim дольше ${SLOW} мс в ${slow.length} прогонах, самый долгий в среднем ${Math.max(...slow.map((r) => r.ms)).toFixed(2)} мс`);
-  console.log(`${report(results)}\n${covered(results)}\n${faultsOf(results) || 'ошибок нет'}\n${results.length} прогонов, ${(game / 3600).toFixed(1)} ч игры за ${wall.toFixed(0)} с: 10 минут игры за ${((600 * wall * Math.min(threads, plans.length)) / game).toFixed(1)} с потока, шаг sim ${mid(results.map((r) => r.ms * 1000)).toFixed(0)} мкс`);
+  console.log(`${report(results)}\n${covered(results)}\n${longFights(results)}\n${faultsOf(results) || 'ошибок нет'}\n${results.length} прогонов, ${(game / 3600).toFixed(1)} ч игры за ${wall.toFixed(0)} с: 10 минут игры за ${((600 * wall * Math.min(threads, plans.length)) / game).toFixed(1)} с потока, шаг sim ${mid(results.map((r) => r.ms * 1000)).toFixed(0)} мкс`);
   process.exitCode = results.some((r) => r.found) ? 1 : 0;
 }

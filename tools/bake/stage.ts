@@ -5,7 +5,7 @@ import { UNIT, type Group, type Model } from '../../src/view/render/model.ts';
 import { FOREST } from '../../src/view/render/mood.ts';
 import { loadModel } from '../../src/view/anim/load.ts';
 import { Mob } from '../../src/view/anim/clips.ts';
-import { createHero, familyOf, HOLDS, movesOf } from '../../src/view/hero/index.ts';
+import { createHero, familyOf, GESTURES, HOLDS, movesOf } from '../../src/view/hero/index.ts';
 import { MOBS } from './mobs.ts';
 import { scenes } from './scenes.ts';
 import { heroTiming } from './timing.ts';
@@ -52,15 +52,15 @@ export async function createStage(canvas: HTMLCanvasElement, quality: 'low' | 'm
 
   async function makeHero(who: string): Promise<Subject & { hide: (v: boolean) => void }> {
     const worn = who.split(':').slice(1), held = worn.find((n) => /^(melee|ranged)\//.test(n)) ?? 'melee/hammer', family = familyOf(held), hold = HOLDS[family];
-    const [head, body, lantern, hook, weapon] = await Promise.all(['hero/head', worn.find((n) => n !== held) ?? 'hero/body', 'hero/lantern', 'hero/hook', held].map(get));
-    const h = createHero(view, { head, body, lantern, hook, weapon: null });
+    const [head, body, lantern, hook, item, weapon] = await Promise.all(['hero/head', worn.find((n) => n !== held) ?? 'hero/body', 'hero/lantern', 'hero/hook', 'hero/flask', held].map(get));
+    const h = createHero(view, { head, body, lantern, hook, weapon: null, item });
     h.arm(family, hold?.right === 'string' ? null : weapon, hold?.offhand ? weapon : null);
     // '@имя сцены' из scenes.ts без запятых и частоты: те же движения подряд, что и в проверке хвата
     const plain = (n: string): string => n.replaceAll(',', ''), sceneOf = (act: string) => { const s = scenes(movesOf(family).filter((m) => m.includes('.')), true).find((x) => x.fps === 60 && plain(x.name) === `${act.slice(1)} 60 к/с`); if (!s) throw new Error(`нет сцены «${act.slice(1)}»`); return s; };
     let scene = '', steps = sceneOf('@покой и поворот').steps;
     const at = new THREE.Vector3(), input = { x: 0, z: 0, face: 0, vx: 0, vz: 0, act: null as null | { id: string; t: number; touch: number; total: number } };
     return {
-      acts: ['idle', ...Object.keys(GAITS), ...movesOf(family), 'run+flash', 'back+flash', 'side+flash', 'away+flash'], timing: (a) => (a[0] === '@' ? { touch: 0, total: sceneOf(a).steps.reduce((n, s) => n + (s.until ?? s.total), 0) } : heroTiming(a.slice(a.indexOf('+') + 1))), at, height: 1.8, fire: h.fire,
+      acts: ['idle', ...Object.keys(GAITS), ...movesOf(family), 'hurt', ...Object.keys(GESTURES), ...['flash', 'potion', 'throw', 'boost', 'dig'].map((g) => 'run+' + g), 'back+flash', 'side+flash', 'away+flash', 'side+potion'], timing: (a) => (a[0] === '@' ? { touch: 0, total: sceneOf(a).steps.reduce((n, s) => n + (s.until ?? s.total), 0) } : heroTiming(a.slice(a.indexOf('+') + 1))), at, height: 1.8, fire: h.fire,
       restart() { input.x = input.z = input.face = 0; input.vx = input.vz = 0; input.act = null; h.hero.teleport(); for (let i = 0; i < 45; i++) h.update(input, 1 / 60); },
       step(act, t, dt) {
         if (act[0] === '@') {

@@ -18,7 +18,7 @@ import { makeRecorder, readRecord } from './record.ts';
 import { runAll } from './run.ts';
 import { begin, options, readPlan, writePlan } from './scene.ts';
 import { skills } from './skill.ts';
-import { SPOILS } from './spoil.ts';
+import { SPOILS } from './spoils.ts';
 import { makeWalk } from './walk.ts';
 import { DIRS, makeInput } from './words.ts';
 import type { Turn } from './words.ts';
@@ -127,6 +127,11 @@ test('сводка называет то, что не встретилось', (
   assert.match(text, /артефакты: 1 из \d+, не было: /);
   assert.ok(!/артефакты:[^\n]*\bbell\b/.test(text));
   assert.match(text, /app: 1 из 4, не было: reload, hide, без доводки/);
+  // Чего в игре ещё нет, того боты и не могли встретить.
+  assert.match(text, /команды: 0 из 22, не было: equip,[^\n]*; в игре ещё нет: abyssStart, abyssChoice, trialStart, trialPick, decor/);
+  assert.match(text, /легенды: [^\n]*в игре ещё нет: /);
+  assert.ok(!text.includes('сторож не знает'));
+  assert.match(covered([{ met: { 'без таблицы': ['новый.удар'] } }]), /сторож не знает силы ударов: новый\.удар/);
 });
 
 test('порчи: каждая ещё находит своё место в sim, а поймать их все просит spoil.ts', () => {
@@ -134,7 +139,7 @@ test('порчи: каждая ещё находит своё место в sim,
     assert.equal(readFileSync(new URL(`../../src/sim/${file}`, import.meta.url), 'utf8').split(from).length - 1, 1, `${name}: место в ${file}`);
     assert.notEqual(from, to);
   }
-  assert.ok(new Set(SPOILS.map(([name]) => name)).size >= 48);
+  assert.ok(new Set(SPOILS.map(([name]) => name)).size > 100);
 });
 
 test('стена, выросшая во время замаха, держит удар, и сторож молчит', () => {
@@ -145,7 +150,7 @@ test('стена, выросшая во время замаха, держит у
 });
 
 test('зависший шаг становится находкой, остальные прогоны идут дальше', async () => {
-  const [a, b] = await runAll([plan('scene=test seed=1 min=1 fault=hang:100 bot=hooligan'), plan('scene=test seed=1 min=0.2 bot=hooligan')], 1, () => {}, 5);
+  const [a, b] = await runAll([plan('scene=test seed=1 min=1 fault=hang:100 bot=hooligan'), plan('scene=test seed=1 min=0.2 bot=hooligan')], 1, () => {}, 15);
   assert.deepEqual([a.found?.kind, a.found?.step, b.found], ['hang', 100, null]);
 });
 
@@ -179,12 +184,13 @@ test('хулиган: минута на каждом месте', () => {
 });
 
 test('сторож ловит каждую нарочную ошибку, и повтор приводит к ней же', () => {
-  for (const kind of Object.keys(faults)) {
+  for (const fault of Object.keys(faults)) {
     // Сверка с копией заметила бы любую порчу раньше, поэтому включена только там, где её проверяем.
-    if (kind === 'hang') continue;
-    const p = plan(`scene=1-1 seed=1 min=12 fault=${kind}:700 twin=${kind === 'save' ? 20 : 0}`), r = playAll(p);
-    assert.equal(r.found?.kind, kind, `${kind}: ${JSON.stringify(r.found)}`);
-    assert.ok(r.found!.step >= 700);
+    if (fault === 'hang') continue;
+    const [kind] = fault.split('.'), p = plan(`scene=1-1 seed=1 min=12 fault=${fault}:700 twin=${kind === 'save' ? 20 : 0}`), r = playAll(p);
+    assert.equal(r.found?.kind, kind, `${fault}: ${JSON.stringify(r.found)}`);
+    // Стоять можно минуту после последнего удара, биться без толку пять.
+    assert.ok(r.found!.step >= 700 && r.found!.step < 700 + 60 * (kind === 'stuck' ? 120 : kind === 'endless' ? 330 : 120), `${fault}: шаг ${r.found!.step}`);
     const again = follow(repeat(p, r.found!).split('replay.ts ')[1].split(' --stop')[0], r.found!.step);
     assert.deepEqual([again.steps, again.found?.kind], [r.found!.step, kind]);
     assert.equal(follow(r.record, r.found!.step).last, again.last);

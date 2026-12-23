@@ -16,7 +16,7 @@ import { DIFFICULTIES, makeInput, STAY } from './words.ts';
 import type { Op, Turn } from './words.ts';
 
 /** Сколько собирать остатки после маяка, с; пауза между нажатиями в меню, шагов. */
-const LOOT = 45, CLICK = 12;
+const LOOT = 45, CLICK = 30;
 /** С какого расстояния говорят с жителем, м. */
 const TALK = 2.2;
 /** К кому в лагере идут с этим делом. Остальное открывают где угодно. */
@@ -56,14 +56,16 @@ export function makeBot(kind: string, seed: number, goal: { diff: string; until:
   }
   const stay = (at: Vec): Act => ({ dir: STAY, aim: { x: at.x, z: at.z }, held: [], pressed: [] });
 
-  function menu(s: Sim): Op[] {
+  /** Одно нажатие в меню за раз. leave — на уровне делать больше нечего. */
+  function menu(s: Sim, leave: boolean): Op[] {
     if (--click > 0) return [];
     click = CLICK;
     const { run: r } = s.w, send = (c: Op & { op: 'command' }): Op[] => [c];
     if (r.over) {
       if (!counted) { counted = true; losses = r.over === 'win' ? 0 : losses + 1; }
-      return send({ op: 'command', c: { type: 'goHome' } });
+      leave = true;
     }
+    if (leave) return send({ op: 'command', c: { type: 'goHome' } });
     // Инвентарь открывают, когда в сумке прибавилось и врагов не видно.
     const p = s.w.profile, n = p.bag.length * 100 + p.level * 10000 + p.artifacts.length;
     if (n === bag || s.hero.inCombat() || eyes.live.length) return [];
@@ -121,11 +123,10 @@ export function makeBot(kind: string, seed: number, goal: { diff: string; until:
       count++;
       if (now.w.run.kind === 'camp') return visit(now);
       fight.hear(events);
-      const me = now.hero.actor(), ops = menu(now), r = now.w.run;
-      if (r.done && !r.over) {
-        doneAt ||= now.w.time;
-        if (now.w.time - doneAt > LOOT || (now.w.time - doneAt > 3 && !walk.goal())) return { ops: [...ops, { op: 'command', c: { type: 'goHome' } }], input: show(stay(me)) };
-      }
+      const me = now.hero.actor(), r = now.w.run;
+      if (r.done) doneAt ||= now.w.time;
+      const leave = r.done && !r.over && (now.w.time - doneAt > LOOT || (now.w.time - doneAt > 3 && !walk.goal())), ops = menu(now, leave);
+      if (leave) return { ops, input: show(stay(me)) };
       if (r.over || me.hp <= 0) return { ops, input: show(stay(me)) };
       if (--wait > 0) return { ops, input: { ...last, held: { ...last.held }, pressed: [] } };
       wait = skill.think;

@@ -6,6 +6,8 @@ export interface StoryPart {
   done: string[]; shown: Record<string, number>;
   /** Реплики, которые говорят один раз. */
   said: string[];
+  /** Важные реплики, которые прозвучали в мире, но ещё не договорены: ключи текстов. */
+  owed: string[];
   /** Прочитанные записки. */
   read: string[];
   /** Последние реплики каждого жителя, новые в конце. */
@@ -27,7 +29,7 @@ export function partOf(p: Profile, basics: readonly string[]): StoryPart {
   return (p.parts.story = {
     done: veteran ? [...basics] : strings(old?.done), shown: record(old?.shown, (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)),
     said: veteran ? p.unlocked.map((id) => `open.${id}`) : strings(old?.said), read: veteran ? [...p.notes] : strings(old?.read),
-    last: record(old?.last, (v) => strings(v)), sad: old?.sad === true,
+    owed: strings(old?.owed), last: record(old?.last, (v) => strings(v)), sad: old?.sad === true,
   });
 }
 export const add = (list: string[], id: string): void => { if (!list.includes(id)) list.push(id); };

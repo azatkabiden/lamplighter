@@ -98,6 +98,8 @@ export function begin(plan: Plan, o: SimOptions): Sim {
   if (scene === 'camp') {
     const p = equipped(power, 7, diff, seed);
     p.embers = 20000;
+    // Середина кампании: очки чар уже есть.
+    p.level = Math.max(p.level, 8);
     // Легендарная и вещь посильнее того же рода: без них не проверить переплавку.
     const legend = pick(makeRng(seed, 'legend'), Object.values(data.legends)), add = (list: Item[], up: number, rarity: Item['rarity'], id: string): void => { list.push(makeItem(p, legend.slot, legend.family, Math.max(1, Math.floor(power)) + up, rarity, id)); };
     add(p.bag, 0, 'legendary', legend.id);

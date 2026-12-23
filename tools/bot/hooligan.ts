@@ -6,7 +6,7 @@ import { BUTTONS } from '../../src/core/types.ts';
 import type { Button } from '../../src/core/types.ts';
 import { data } from '../../src/data/index.ts';
 import { makeBot } from './bot.ts';
-import { DIFFICULTIES, makeInput, STAY, still } from './words.ts';
+import { DIFFICULTIES, makeInput, STAY } from './words.ts';
 import type { Op, Turn } from './words.ts';
 
 /** Раз в сколько шагов в среднем: команда невпопад, выход с возвратом, уход с уровня. */
@@ -74,7 +74,7 @@ export function makeHooligan(seed: number, goal: { diff: string; until: number }
       // Выход первым: команды потом идут уже в загруженный мир.
       if (chance(rng, 1 / QUIT)) ops.unshift({ op: 'reload' });
       const input = (i: Input): Input => ({ ...i, assist });
-      if (away) { held = []; return { ops: ops.filter(early), input: input(still(me.x, me.z)) }; }
+      if (away) { held = []; return { ops: ops.filter(early), input: input(makeInput(STAY, me.x, me.z)) }; }
       if (mood === 'sane') { const t = sane.turn(s, events); return { ops: [...ops, ...t.ops.filter(early)], input: input(t.input) }; }
       const pressed: Button[] = BUTTONS.filter(() => chance(rng, 0.06));
       if (chance(rng, 0.1)) held = BUTTONS.filter(() => chance(rng, 0.3));

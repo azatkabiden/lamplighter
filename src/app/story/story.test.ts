@@ -22,9 +22,9 @@ import { makeQueue, readTime } from './queue.ts';
 import type { Talk } from './queue.ts';
 import { fill, isWho, keysOf, PEOPLE, TEXT, textOf } from './texts.ts';
 import type { Who } from './texts.ts';
+import { camp, DT, field, lineOf, profile, stage } from './scene.test.ts';
 import { quietView } from './view.ts';
 
-const DT = 1 / 60;
 const label = (k: KeyLabel): string => (typeof k === 'string' ? k : k());
 const caps = (h: HintCard): string[] => h.parts.map((p) => (typeof p === 'string' ? p : label(p.key)));
 const talk = (id: string, weight = 10, o: Partial<Talk> = {}): Talk => ({ id, who: 'zahar', kind: 'say', lines: [id], weight, ttl: 30, ...o });
@@ -99,8 +99,6 @@ test('очередь: в бою молчит, недочитанное возв�
 
 // ───────────── Прогресс
 
-const profile = (dusk = 0): Profile => { const p = starter(newProfile()); p.beacons.dusk = dusk; return p; };
-const camp = (p: Profile, o = {}): Sim => createSim(homeRun(p, { difficulty: 'dusk', power: 1 }, 1), p, o);
 
 test('старое сохранение без раздела и с чужим разделом открывается', () => {
   const old = profile(4);
@@ -111,23 +109,14 @@ test('старое сохранение без раздела и с чужим �
   assert.deepEqual(news(old, m), []);
   const odd = profile();
   odd.parts.story = { done: 'всё', shown: { a: 'x', b: 2 }, said: [1, 'да'], last: { zahar: null } } as never;
-  assert.deepEqual(partOf(odd, []), { done: [], shown: { b: 2 }, said: ['да'], read: [], last: { zahar: [] }, sad: false });
+  assert.deepEqual(partOf(odd, []), { done: [], shown: { b: 2 }, said: ['да'], owed: [], read: [], last: { zahar: [] }, sad: false });
   assert.deepEqual(partOf(profile(), ['walk']).done, []);
 });
-
-function stage(p: Profile, make: (o: object) => Sim, label: (k: Key) => string = (k) => k) {
-  const view = quietView(), story = makeStory(view, { label, random: () => 0 }), o = { listeners: [(e: GameEvent) => story.event(e)] }, s = make(o);
-  story.world(s);
-  const wait = (seconds: number, top = ''): string[] => { const out: string[] = []; for (let t = 0; t < seconds; t += DT) { s.step(emptyInput()); story.update(DT, top); const l = view.seen.line?.text; if (l && l !== out.at(-1)) out.push(l); } return out; };
-  return { view, story, s, o, wait };
-}
-const lineOf = (v: ReturnType<typeof quietView>): string => v.seen.line?.text ?? '';
-const field = (p: Profile) => (o: object): Sim => createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [] }, p, o);
 
 test('память переживает выход, гибель и новое место: сказанное не повторяют', () => {
   const p = profile(1), t = stage(p, (o) => camp(p, o));
   // Прогресс новый, а маяк уже горит: только что из 1-1.
-  p.parts.story = { done: ['walk'], shown: {}, said: [], read: [], last: {}, sad: true };
+  p.parts.story = { done: ['walk'], shown: {}, said: [], owed: [], read: [], last: {}, sad: true };
   t.story.world(t.s);
   const first = t.wait(25);
   assert.ok(first.includes(TEXT['talk.zahar.fail.1']) && first.includes(TEXT['open.person:zahar.zahar']), first.join('|'));
@@ -153,16 +142,29 @@ test('записка: на бумаге после боя, прочитанна�
   assert.equal(data.text['note.1-1.1'], TEXT['note.1-1.1']);
 });
 
-test('реплику листает E без предмета, два события сразу не спорят, «открылось» пропускают вперёд', () => {
+test('реплику листает E без предмета, два события сразу не спорят, «открылось» дочитывают первым', () => {
   const p = profile(), t = stage(p, field(p));
   t.s.emit('unlock', { id: 'person:zahar' });
   t.s.emit('say', { who: 'zahar', id: 'rescue' });
   t.s.emit('pickup', { kind: 'note', amount: 0, ref: '1-1.2', item: null });
-  assert.deepEqual(t.wait(3), []);
+  // Экран боя вынесет сообщение кадром позже.
+  assert.deepEqual(t.wait(0.2), []);
+  t.view.herald = true;
+  assert.deepEqual(t.wait(20), []);
+  t.view.herald = false;
   assert.deepEqual(t.wait(1.2), [TEXT['say.rescue.zahar']]);
   t.s.step({ ...emptyInput(), pressed: ['use'] });
   t.story.update(DT);
   assert.equal(t.view.seen.line, null);
+  assert.deepEqual(t.wait(1.5), [TEXT['note.1-1.2']]);
+  // Новый уровень посреди записки: записка уступает и возвращается, слово босса не ждёт.
+  t.view.herald = true;
+  t.wait(0.1);
+  assert.equal(t.view.seen.line, null);
+  t.s.emit('bossStart', { actor: 1, def: 'stump', again: false });
+  assert.deepEqual(t.wait(1), [TEXT['boss.stump']]);
+  t.wait(4);
+  t.view.herald = false;
   assert.deepEqual(t.wait(1.5), [TEXT['note.1-1.2']]);
 });
 
@@ -209,7 +211,7 @@ test('настройка: выключены молчат, но учат; вкл
   assert.equal(t.view.seen.hint!.id, 'walk');
   // До входа в место: применится к первому же.
   const q = profile(), view = quietView(), story = makeStory(view, { label: (k) => k });
-  q.parts.story = { done: ['walk'], shown: {}, said: [], read: [], last: {}, sad: false };
+  q.parts.story = { done: ['walk'], shown: {}, said: [], owed: [], read: [], last: {}, sad: false };
   story.hints(false);
   story.hints(true);
   story.world(field(q)({}));
@@ -220,7 +222,7 @@ test('настройка: выключены молчат, но учат; вкл
 
 test('разговор: новости один раз, повтор не раньше чем через 6, секрет не сразу', () => {
   for (const who of Object.keys(PEOPLE) as Who[]) {
-    const p = profile(15), m = { done: [], shown: {}, said: [], read: [], last: {}, sad: false };
+    const p = profile(15), m = { done: [], shown: {}, said: [], owed: [], read: [], last: {}, sad: false };
     p.unlocked = data.unlocks.flatMap((u) => u.gives);
     const talks = Array.from({ length: 60 }, (_, i) => { const c = chat(p, m, who, () => ((i * 7) % 10) / 10); c.lines.forEach((_l, n) => c.seen(n)); return c.lines; });
     assert.ok(talks[0].length > 1 && talks.every((t) => t.length && t.length <= 3), who);
@@ -233,7 +235,7 @@ test('разговор: новости один раз, повтор не ран
 });
 test('разговор: только со спасённым, дело кнопкой, его новость из очереди ушла', () => {
   const p = profile(1), view = quietView(), done: string[] = [], story = makeStory(view, { label: (k) => k, random: () => 0, deed: (w) => done.push(w) });
-  p.parts.story = { done: [], shown: {}, said: [], read: [], last: {}, sad: false };
+  p.parts.story = { done: [], shown: {}, said: [], owed: [], read: [], last: {}, sad: false };
   const s = camp(p);
   story.world(s);
   story.talk('galka');
@@ -267,7 +269,8 @@ test('все реплики доступны; между делом и на за
     p.beacons.night = 1;
     let seed = 7;
     const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 400; i++) { const c = chat(p, m, who, rnd); c.seen(c.lines.length - 1); heard.add(c.lines.at(-1)!); }
+    // Сроки у реплик разные: проходит всю дорогу от своего прихода.
+    for (let dusk = 1; dusk <= 15; dusk++) { p.beacons.dusk = dusk; for (let i = 0; i < 90; i++) { const c = chat(p, m, who, rnd); c.seen(c.lines.length - 1); heard.add(c.lines.at(-1)!); } }
     const own = keysOf(`talk.${who}.`).filter((k) => !k.includes('.fail.')).map(textOf);
     assert.deepEqual(own.filter((t) => !heard.has(t)), [], who);
   }
@@ -280,9 +283,9 @@ test('все реплики доступны; между делом и на за
 test('сюжет и секрет не раньше срока', () => {
   const p = profile(1), m = partOf(p, []);
   m.last = {};
-  assert.ok(!pool(p, m, 'zahar').some((k) => k.endsWith('plot.6') || k.includes('secret')));
-  p.beacons.dusk = 6;
-  assert.ok(pool(p, m, 'zahar').some((k) => k.endsWith('plot.6')));
+  assert.ok(!pool(p, m, 'zahar').some((k) => k.endsWith('plot.4') || k.includes('secret')));
+  p.beacons.dusk = 4;
+  assert.ok(pool(p, m, 'zahar').some((k) => k.endsWith('plot.4')));
   m.last.zahar = ['a', 'b', 'c', 'd'];
   assert.ok(!pool(p, m, 'zahar').some((k) => k.includes('secret')));
   m.last.zahar.push('e');

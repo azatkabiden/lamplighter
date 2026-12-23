@@ -32,11 +32,11 @@ const text = (p: Problem[]): string => kinds({ frames: 0, problems: p, worst: {}
 /** Известный остаток ткани в твёрдой выборке: [вид, кадров, глубина, м]. Поднимать нельзя, только снижать. Снаружи игровой камерой его не видно: docs/evidence/T03.md. */
 const CLOTH: readonly (readonly [RegExp, number, number])[] = [
   // край накидки лежит на предплечье и плече, которые из-под него выходят
-  [/^ткань в fore\.R \(накидка\)/, 1680, 0.095], [/^ткань в (arm\.[LR]|fore\.L) \(накидка\)/, 530, 0.104], [/^arm\.[LR] сквозь накидку/, 650, 0.05], [/^(chest|spine) сквозь накидку/, 852, 0.047],
+  [/^ткань в fore\.R \(накидка\)/, 1345, 0.095], [/^ткань в (arm\.[LR]|fore\.L) \(накидка\)/, 530, 0.104], [/^arm\.[LR] сквозь накидку/, 650, 0.05], [/^(chest|spine) сквозь накидку/, 835, 0.047],
   // перекат, падение: ткань сложена между телом и землёй, углы подола у самой земли
-  [/^ткань в (spine|chest|thigh\.[LR]) \(накидка\)/, 200, 0.174], [/^cloak[34] в земле/, 193, 0.271], [/^ткань в \S+ \(cloak[234]\)/, 10, 0.136],
+  [/^ткань в (spine|chest|thigh\.[LR]) \(накидка\)/, 200, 0.174], [/^cloak[34] в земле/, 158, 0.271], [/^ткань в \S+ \(cloak[234]\)/, 10, 0.136],
   // шарф и кайма: третий удар, рука на поясе и перекат
-  [/^кайма накидки сквозь шарф/, 76, 0.046], [/^ткань в fore\.L \(шарф\)/, 130, 0.095], [/^ткань в \S+ \(шарф\)/, 54, 0.098],
+  [/^кайма накидки сквозь шарф/, 76, 0.046], [/^ткань в fore\.L \(шарф\)/, 125, 0.095], [/^ткань в \S+ \(шарф\)/, 54, 0.098],
 ];
 test('молот: кисть, рукоять, фонарь, голова и стопы годны в каждом кадре, ткань не хуже известного', async () => {
   // твёрдая выборка четырьмя частями рядом; полный набор: node tools/bake/grip.ts full
@@ -50,6 +50,23 @@ test('молот: кисть, рукоять, фонарь, голова и ст
     assert.ok(own.length <= count && own.every((p) => p.size <= deep), `${what}: кадров ${own.length} из ${count}\n${text(own)}`);
   }
   assert.equal(text([...left]), '');
+});
+/** Части набора рядом, в четыре процесса. */
+const parts = async (...sets: string[][]): Promise<Report> => {
+  const all: Report[] = []; for (let k = 0; k < sets.length; k += 4) all.push(...(await Promise.all(sets.slice(k, k + 4).map(async (a) => JSON.parse((await promisify(execFile)(process.execPath, ['tools/bake/grip.ts', ...a, 'json'], { cwd: ROOT, maxBuffer: 1 << 28 })).stdout) as Report))));
+  return { frames: all.reduce((a, r) => a + r.frames, 0), problems: all.flatMap((r) => r.problems), worst: Object.fromEntries(all.flatMap((r) => Object.entries(r.worst)).sort((x, y) => x[1] - y[1])), where: {} };
+};
+test('жесты, удары по герою, падения и отдых: руки, вещи, фонарь, голова и стопы годны в каждом кадре', async () => {
+  const r = await parts(...[0, 1, 2, 3].map((k) => ['new', 'hard', `${k}/4`]));
+  assert.ok(r.frames > 25000, `кадров ${r.frames}`); assert.equal(text(r.problems), ''); assert.ok(r.worst['скольжение стопы, мм/кадр'] < 4, `${r.worst['скольжение стопы, мм/кадр']}`);
+});
+test('из любого движения в любое: ни рывка, ни прохода', async () => {
+  // каждая двенадцатая сцена всех пар; остальное: node tools/bake/grip.ts pairs hard 0/4 и дальше
+  const r = await parts(...[0, 1, 2, 3].map((k) => ['pairs', 'hard', `${k * 3}/48`])); assert.ok(r.frames > 20000, `кадров ${r.frames}`); assert.equal(text(r.problems), '');
+});
+test('жесты и падения: ткань не глубже, чем у ударов молота, новых видов нет', async () => {
+  const r = await parts(...[0, 1, 2, 3].map((k) => ['new', `${k * 3 + 1}/12`])), left = r.problems.filter((p) => !CLOTH.some(([what, , deep]) => what.test(p.what) && p.size <= deep));
+  assert.ok(r.frames > 7000, `кадров ${r.frames}`); assert.equal(text(left), '');
 });
 test('проверка ловит порчу: вещь в теле и земле, пальцы, большой палец', () => {
   const t = things(), hammer = t.weapon!, scene = scenes(HITS).filter((s) => s.name.startsWith('hammer.0,'));

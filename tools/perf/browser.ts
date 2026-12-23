@@ -85,6 +85,13 @@ const service: Plugin & { done?: () => void } = {
 };
 export const onNext = (f: () => void): void => { service.done = f; };
 
+/** Без сцены страница пробы ждала бы её молча до предела времени. */
+export function needProbe(): void {
+  if ([0, 1].every((i) => existsSync(join(cache, `probe-${i}.json`)))) return;
+  console.error('Нет сцены пробы .cache/T02/probe-*.json. Соберите её, это около минуты: node tools/perf/prepare.ts');
+  process.exit(1);
+}
+
 export async function serve(): Promise<{ url: string; server: ViteDevServer }> {
   mkdirSync(cache, { recursive: true });
   const server = await createServer({ root, configFile: false, cacheDir: '.cache/T02/vite', logLevel: 'warn', plugins: [refHooks, spoiler, service], server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });

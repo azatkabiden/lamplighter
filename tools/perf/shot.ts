@@ -1,7 +1,7 @@
 // Снимок пробы. node tools/perf/shot.ts out=имя shot=0 q=high w=1280 h=720 crowd=0 n=4 [eval=код]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { launch, root, serve } from './browser.ts';
+import { launch, needProbe, root, serve } from './browser.ts';
 
 const p = new URLSearchParams(process.argv.slice(2).filter((a) => !a.startsWith('eval=')).join('&'));
 const code = process.argv.find((a) => a.startsWith('eval='))?.slice(5);
@@ -9,6 +9,7 @@ const w = +(p.get('w') ?? 1280), h = +(p.get('h') ?? 720), n = +(p.get('n') ?? 0
 p.set('still', '1');
 p.set('w', String(w));
 p.set('h', String(h));
+needProbe();
 const { url, server } = await serve(), { browser, page, problems } = await launch(w, h);
 type Probed = { __probe?: { probe: { frame(t: number, dt?: number): void; view: { sync(): void; stats(): object } } } };
 try {

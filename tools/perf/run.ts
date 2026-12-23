@@ -2,7 +2,7 @@
 // cost вместо new: процессорное время кадра, как и у ref. q=low|medium|high, frames=6, crowd=40, set={"msaa":2}.
 // prices=0|1|2: то же для трети выключателей, цена каждого против Высокого.
 // Числа годятся только для сравнения между собой: видеокарта здесь ненастоящая.
-import { cpuTime, launch, marks, onNext, serve } from './browser.ts';
+import { cpuTime, launch, marks, needProbe, onNext, serve } from './browser.ts';
 import type { BenchRow, OFF } from './bench.ts';
 import type { QUALITY, SIMPLIFY } from '../../src/view/render/quality.ts';
 import type { Probe } from './probe.ts';
@@ -10,6 +10,7 @@ import type { Probe } from './probe.ts';
 type Switches = { probe: Probe; QUALITY: typeof QUALITY; SIMPLIFY: typeof SIMPLIFY; OFF: typeof OFF };
 
 const p = new URLSearchParams(process.argv.slice(2).join('&')), w = +(p.get('w') ?? 1280), h = +(p.get('h') ?? 720);
+if (!p.has('ref')) needProbe();
 const { url, server } = await serve(), { browser, page, problems } = await launch(w, h);
 try {
   if (p.has('ref')) {

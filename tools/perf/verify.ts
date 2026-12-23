@@ -7,13 +7,14 @@ import { pathToFileURL } from 'node:url';
 import type * as Three from 'three';
 import type { buildProbe } from './probe.ts';
 import type { QUALITY, Quality, SIMPLIFY } from '../../src/view/render/quality.ts';
-import { launch, root, serve } from './browser.ts';
+import { launch, needProbe, root, serve } from './browser.ts';
 
 type Page = { probe: ReturnType<typeof buildProbe>; open: (shot: number) => Promise<void>; QUALITY: typeof QUALITY; SIMPLIFY: typeof SIMPLIFY; OFF: Record<string, Partial<Quality>>; THREE: typeof Three; LAYER_GLSL: string; DEPTH_GLSL: string };
 type Result = { bad: string[]; shots: Record<string, string> };
 const packed = process.argv.find((a) => a.startsWith('proba='))?.slice(6);
 const only = process.argv.find((a) => a.startsWith('part='))?.slice(5) ?? '';
 const w = 480, h = 270, query = `still=1&w=${w}&h=${h}`;
+if (!packed) needProbe();
 const { url, server } = await serve(), { browser, page, problems } = await launch(w, h);
 page.on('console', (m) => { if (m.type() === 'log') console.log(m.text()); });
 try {
@@ -100,6 +101,10 @@ try {
       v.setLamps([{ at: [lamp.x, 1.2, lamp.z], color: '#ffb060', power: 20, range: 4 }]);
       const lit = grab('lamp'), under = lamp.clone().setY(0);
       must(spot(lit, under) - spot(dark, under) > 25 && Math.abs(spot(lit, away) - spot(dark, away)) < 3, `лампа: под ней ${spot(dark, under).toFixed(0)} → ${spot(lit, under).toFixed(0)}, в стороне ${spot(dark, away).toFixed(0)} → ${spot(lit, away).toFixed(0)}`);
+      // тот же полутораметровый путь до той же земли: сверху свет падает прямо, сбоку скользит
+      const gain = (x: number, y: number): number => { v.setLamps([{ at: [lamp.x + x, y, lamp.z], color: '#ffffff', power: 12, range: 4 }]); return spot(grab(), under) - spot(dark, under); };
+      const straight = gain(0, 1.5), aslant = gain(1.49, 0.15);
+      must(straight > 15 && aslant > 0 && aslant < straight / 2, `лампа и наклон: прямо сверху +${straight.toFixed(0)}, вскользь +${aslant.toFixed(0)}`);
       const row = Array.from({ length: 14 }, (_, i) => ({ at: [focus.x + 2 + ((i * 5) % 14) * 2, 1, focus.z] as [number, number, number], color: '#ffffff', power: 1, range: 3 }));
       v.setLamps(row);
       P.probe.frame(1);
@@ -200,7 +205,15 @@ try {
         must(spot(foggy, lawn) > spot(seen, lawn) + 15 && Math.abs(spot(foggy, tower) - spot(seen, tower)) < 8, `слой с глубиной: поляна ${spot(seen, lawn).toFixed(0)} → ${spot(foggy, lawn).toFixed(0)}, башня перед ним ${spot(seen, tower).toFixed(0)} → ${spot(foggy, tower).toFixed(0)}`);
         offMist();
         must(differ(seen, grab()) < 0.02, 'снятый слой с глубиной не оставил следа');
-
+        // луч тает у поверхности: лист у самой земли почти не виден, такой же высоко над ней светит в полную силу
+        const beam = (y: number): number => {
+          const [x, z] = [lawn.x, lawn.z], colors = new Float32Array(16).fill(0.25), sheet = v.addFx({ positions: new Float32Array([x - 6, y, z - 6, x + 6, y, z - 6, x + 6, y, z + 6, x - 6, y, z + 6]), colors, index: new Uint32Array([0, 1, 2, 0, 2, 3]) });
+          const got = spot(grab(), lawn) - spot(seen, lawn);
+          sheet.remove();
+          return got;
+        };
+        const close = beam(0.15), high = beam(2.5);
+        must(high > 10 && close < high / 3, `луч у земли тает: в 15 см над ней +${close.toFixed(0)}, в 2,5 м +${high.toFixed(0)}`);
       }
       if (wants('предметы')) {
         // ветер клонит траву, туман густеет, оба возвращаются

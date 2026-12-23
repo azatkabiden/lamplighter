@@ -3,8 +3,9 @@ import { build, type Rollup } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { cache, root } from './browser.ts';
+import { cache, needProbe, root } from './browser.ts';
 
+needProbe();
 const out = resolve(process.argv.find((a) => a.startsWith('out='))?.slice(4) ?? join(root, 'shots/T02/proba.html'));
 const result = (await build({
   root, configFile: false, logLevel: 'warn', publicDir: false,

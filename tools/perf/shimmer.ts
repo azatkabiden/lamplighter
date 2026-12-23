@@ -5,9 +5,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { buildProbe } from './probe.ts';
 import type { QUALITY, Level } from '../../src/view/render/quality.ts';
-import { launch, root, serve } from './browser.ts';
+import { launch, needProbe, root, serve } from './browser.ts';
 
 const p = new URLSearchParams(process.argv.slice(2).join('&')), w = +(p.get('w') ?? 2560), h = +(p.get('h') ?? 1440);
+needProbe();
 const { url, server } = await serve(), { browser, page } = await launch(w, h);
 page.on('console', (m) => { if (m.type() === 'log') console.log(m.text()); });
 type Page = { probe: ReturnType<typeof buildProbe>; QUALITY: typeof QUALITY };

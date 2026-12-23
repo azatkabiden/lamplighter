@@ -9,7 +9,7 @@ import { makeItem, starter } from '../../sim/loot/index.ts';
 import { createSim, newProfile } from '../../sim/sim.ts';
 import { hudCss, makeHud } from '../../ui/hud/index.ts';
 import type { HudHost, Point } from '../../ui/hud/index.ts';
-import { makeNotices, makeScreens, mount } from '../../ui/kit/index.ts';
+import { LOOK, makeNotices, makeScreens, mount } from '../../ui/kit/index.ts';
 import type { Key } from '../../ui/talk/index.ts';
 import { makeTalk, talkCss } from '../../ui/talk/index.ts';
 import { DEFAULTS } from '../input/keys.ts';
@@ -48,6 +48,11 @@ export const states: State[] = [
   hint('forge', 'кузница', (x) => x.run(1.4), camp),
   hint('road', 'доска карты', (x) => x.run(4.6), camp),
   hint('done', 'сделано', (x) => { x.near('shoroh', 2.6, -1.4); x.run(1.3); const a = x.s.w.actors.at(-1)!; event(x, { type: 'hit', source: x.s.w.hero.id, target: a.id, targetDef: a.def, tag: '', kind: 'melee', element: 'none', amount: 5, absorbed: 0, crit: false, heavy: false, secondary: false, last: false, x: a.x, z: a.z, dirX: 0, dirZ: 0 }); x.run(0.1); }, { hint: 'melee' }),
+  hint('crowd', 'удар, враги со всех сторон', (x) => { for (const [dx, dz] of [[2, 1.2], [-1.8, 1.4], [0.3, -2.2], [-2.4, -0.8], [2.8, -1.5]]) x.near('shoroh', dx, dz); x.run(1.1); }, { hint: 'melee' }),
+  hint('corner', 'выстрел, враг под картой', (x) => { x.near('plevun', 7.5, -5.5); x.run(0.7); }, { hint: 'ranged' }),
+  hint('below', 'удар, враг ниже героя', (x) => { x.near('shoroh', 0.2, 1.7); x.run(1.1); }, { hint: 'melee' }),
+  hint('beneath', 'перекат, враг у ног', (x) => { x.near('shoroh', 0.2, 1.8); const a = x.s.w.actors.at(-1)!; x.run(0.1); event(x, { type: 'windup', actor: a.id, def: 'shoroh', id: 'shoroh.bite', time: 1, x: a.x, z: a.z }); x.run(0.3); }, { hint: 'dodge' }),
+  hint('chilled', 'зелье, над полосой состояния', (x) => { const me = x.s.hero.actor(); me.hp = me.maxHp * 0.3; for (const id of ['fire', 'cold', 'poison'] as const) me.statuses.push({ id, stacks: 1, until: 99, power: 0.1, source: 0, nextTick: 1e9, scripted: false }); x.run(0.8); }, { hint: 'potion' }),
   line('say-rescue', 'Реплика: спасение Захара', { type: 'say', who: 'zahar', id: 'rescue' }),
   line('say-long', 'Реплика: самая длинная', { type: 'say', who: 'myata', id: 'rescue' }, (x) => { data.text['say.rescue.myata'] = `${'Вода поднялась, и я подумала. '.repeat(4)}`.slice(0, 109) + '…'; void x; }),
   line('say-boss', 'Слово босса', { type: 'bossStart', actor: 0, def: 'stump', again: false }),
@@ -107,9 +112,16 @@ export function start(): void {
     }));
   };
   document.body.prepend(marks);
+  /** Герой и враги рядом, как их видно: проверка сверяет с ними плашки. */
+  const bodies = (): { name: string; left: number; right: number; top: number; bottom: number }[] => s.w.actors.filter((a) => !a.dead && Math.hypot(a.x - me.x, a.z - me.z) < 5).map((a) => {
+    project(a.x - 0.4, 0, a.z, at);
+    const left = at.x, bottom = at.y;
+    project(a.x + 0.4, 1.7, a.z, at);
+    return { name: a === me ? 'герой' : 'враг', left, right: at.x, top: at.y, bottom };
+  });
   const frame = (): void => { hud.update(0); story.update(0, screens.top?.id); dots(); };
-  addEventListener('resize', () => { hud.resize(); frame(); });
-  Object.assign(window, { __ui: { log, screens, story, s, run, large() { long = true; ui.look({ scale: 1.4, bigText: true }); hud.relabel(); story.relabel(); hud.resize(); frame(); } } });
+  ui.root.addEventListener(LOOK, frame);
+  Object.assign(window, { __ui: { log, screens, story, s, run, hud, notices, bodies, keys(on: boolean) { long = on; hud.relabel(); }, look(scale: number, bigText: boolean) { ui.look({ scale, bigText }); }, frame } });
   frame();
-  void ui.ready.then(() => requestAnimationFrame(() => { story.relabel(); frame(); window.__ready = true; }));
+  void ui.ready.then(() => requestAnimationFrame(() => { frame(); window.__ready = true; }));
 }

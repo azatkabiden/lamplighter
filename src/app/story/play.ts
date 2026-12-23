@@ -16,7 +16,7 @@ import { quietView } from './view.ts';
 
 Object.assign(data.pieces, byId((['forest', 'swamp', 'mines', 'pass', 'city'] as const).flatMap((w) => sampleOf(w))));
 
-export interface Card { id: string; from: number; to: number; done: boolean }
+export interface Card { id: string; from: number; to: number; done: boolean; /** Оборвали конец вылазки, гибель или новое место. */ cut?: boolean }
 export interface Played { s: Sim; story: Story; cards: Card[]; lines: string[]; worlds: number; bad: string[] }
 
 /** Игра без картинки с обучением, для проверок. change правит ход бота. until: когда хватит. */
@@ -26,7 +26,7 @@ export function play(bot: string, seed: number, minutes: number, change: (t: Tur
   const brain = readBot(`${bot}:${seed}`), out = { story, cards, lines, worlds: 0, bad } as unknown as Played;
   let s = createSim(firstRun(seed), starter(newProfile()), o), heard: GameEvent[] = [], clock = 0;
   out.s = s;
-  const enter = (next: Sim): void => { out.s = s = next; out.worlds++; story.world(s); };
+  const enter = (next: Sim): void => { const c = cards.at(-1); if (c && !c.to) { c.to = clock; c.cut = true; } out.s = s = next; out.worlds++; story.world(s); };
   story.world(s);
   for (let i = 0; i < minutes * 3600 && !until(out); i++) {
     const turn = change(brain.turn(s, heard), out);
@@ -39,7 +39,7 @@ export function play(bot: string, seed: number, minutes: number, change: (t: Tur
     clock += 1 / 60;
     story.update(1 / 60);
     const { hint, talk } = story.now, last = cards.at(-1);
-    if (last && !last.to && (hint?.id !== last.id || !hint)) last.to = clock;
+    if (last && !last.to && hint?.id !== last.id) { last.to = clock; last.cut = s.w.run.over !== '' || s.hero.actor().hp <= 0; }
     if (hint && last?.done && !last.to && !hint.done) { last.to = clock; }
     if (hint && (!last || last.to)) cards.push({ id: hint.id, from: clock, to: 0, done: hint.done });
     if (hint?.done) cards.at(-1)!.done = true;

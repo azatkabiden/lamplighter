@@ -65,7 +65,7 @@ export const HINTS: readonly Hint[] = [
   {
     // Полоску у предмета рисует экран боя, здесь только слово «держи».
     id: 'hold', wait: 0.8, at: (s) => { const h = s.w.hero; return h.useProp && h.useTime > 0 && (h.useLeft < 0 || h.useLeft === h.useTime) ? { on: 'prop', id: h.useProp, under: true } : null; },
-    learned: ({ w: { hero: h } }) => h.useTime > 0 && h.useLeft >= 0 && h.useLeft < h.useTime * 0.4,
+    did: (s, e) => (e.type === 'prop' || e.type === 'rest') && e.prop === s.w.hero.useProp && s.w.hero.useTime > 0,
   },
   {
     // Вплотную клавишу уже показывает экран боя.
@@ -73,7 +73,7 @@ export const HINTS: readonly Hint[] = [
     did: (s, e) => (e.type === 'prop' || e.type === 'rest') && e.prop === s.w.hero.useProp,
   },
   {
-    id: 'wear', wait: 0.8, screens: ['bag'], did: (_s, e) => e.type === 'equipped',
+    id: 'wear', wait: 0.8, did: (_s, e) => e.type === 'equipped',
     at: (s, { calm, camp }) => (calm && !camp && s.w.profile.bag.some((it) => it.fresh && s.w.profile.worn[it.slot] !== it.uid && it.power > (s.hero.weapon(it.slot)?.power ?? 0)) ? hero : null),
   },
   {
@@ -90,7 +90,7 @@ export const HINTS: readonly Hint[] = [
     at(s, { camp }) { const p = camp && s.campaign.unlocked('service:upgrade') ? s.map.spots.find((it) => it.kind === 'npc' && it.tags.includes('zahar')) : null; return p ? { on: 'point', x: p.x, z: p.z } : null; },
   },
   {
-    id: 'road', wait: 4, screens: ['world'], did: (s, e) => e.type === 'travel' && s.w.run.kind === 'camp',
+    id: 'road', wait: 4, did: (s, e) => e.type === 'travel' && s.w.run.kind === 'camp',
     at(s, { camp, known }) { const p = camp && known('forge') ? s.w.props.find((it) => it.def === 'camp.board') : null; return p ? { on: 'prop', id: p.id } : null; },
   },
 ];
@@ -142,6 +142,8 @@ export function makeHints(s: Sim, part: StoryPart) {
   }
 
   return {
+    /** Только что появилась или хвалит: не перебивать. */
+    get busy(): boolean { return !!now && (now.t < LEAST || now.praise > 0); },
     get now(): HintNow | null { return now && { id: now.hint.id, spot: now.spot, done: now.praise > 0 }; },
     event(e: GameEvent): void {
       if (e.type === 'windup' && hypot(e.x - eyes.me.x, e.z - eyes.me.z) < 6) eyes.danger = s.w.time;

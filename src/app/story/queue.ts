@@ -7,6 +7,8 @@ export interface Talk {
   ttl: number;
   /** Можно и в бою: слово босса, пока он сам стоит. */
   loud?: boolean;
+  /** Слово о неудаче: ключ текста, чтобы не повторить. */
+  key?: string;
 }
 export interface Shown { talk: Talk; at: number }
 interface Entry { talk: Talk; at: number; until: number; order: number }
@@ -48,6 +50,8 @@ export function makeQueue(onEnd: (t: Talk) => void) {
     skip(): void { if (now) next(); },
     /** Сказано иначе: ждать больше нечего. */
     drop(told: (t: Talk) => boolean): void { list = list.filter((e) => !told(e.talk)); if (now && told(now.talk)) now = null; },
+    /** Герой лежит: слово босса уже не к месту, остальное вернётся. */
+    hush(): void { list = list.filter((e) => !e.talk.loud); if (now?.talk.loud) now = null; if (now) hush(); },
     clear(): void { list = []; now = null; gap = 0; },
     step(dt: number, fight: boolean): void {
       clock += dt;

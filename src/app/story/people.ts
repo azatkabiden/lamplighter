@@ -42,9 +42,10 @@ export function news(p: Profile, part: StoryPart): News[] {
   }));
 }
 /** Разговор у жителя: до двух новостей и одна реплика. */
-export function chat(p: Profile, part: StoryPart, who: Who, rnd: () => number): string[] {
+export function chat(p: Profile, part: StoryPart, who: Who, rnd: () => number): { lines: string[]; /** Помнит только то, что увидели: закрыл раньше, скажут в другой раз. */ seen(line: number): void } {
   const fresh = news(p, part).filter((n) => n.who === who).slice(0, 2), key = pick(p, part, who, rnd);
-  for (const n of fresh) add(part.said, n.id);
-  if (key) remember(part, who, key);
-  return [...fresh.map((n) => n.text), ...(key ? [textOf(key)] : [])];
+  return {
+    lines: [...fresh.map((n) => n.text), ...(key ? [textOf(key)] : [])],
+    seen(i) { if (fresh[i]) add(part.said, fresh[i].id); else if (key) remember(part, who, key); },
+  };
 }

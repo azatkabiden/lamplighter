@@ -33,31 +33,41 @@ const HERALD = 3.4;
 const LOUD_TTL = 4, NOTE_TTL = 180;
 
 /**
- * Подсказки, реплики, записки. Порядок как у экрана боя:
- *   listeners: [(e) => story.event(e)] при создании мира, story.world(s) после него и на каждом новом месте,
- *   каждый кадр story.update(dt) после hud.update(dt).
+ * Подсказки, реплики, записки.
+ *   const ui = mount([hudCss, talkCss, …]);
+ *   const story = makeStory(makeTalk(ui.root, { host: hudHost, screens }), { label: hudHost.label, deed: (who) => …открыть дело, voice: (who) => music.speak(VOICE[who]) });
+ *   listeners: [(e) => { hud.event(e); story.event(e); }] при создании мира, hud.world(s) и story.world(s) после него и на каждом новом месте,
+ *   каждый кадр после камеры и hud.update(dt): story.update(dt, screens.top?.id).
+ * Настройка «Подсказки»: gear.hints = story.hints. Смена раскладки: хватает hud.relabel(). Загрузка: menu.line = story.line.
+ * Лавка и кузница: items.open(id, { talk: story.remark(who) }). Житель под рукой: событие say { who, id: 'talk' } или story.talk(who).
  */
 export function makeStory(view: TalkView, o: StoryOptions) {
   const rnd = o.random ?? Math.random;
   let s: Sim | null = null, part: StoryPart | null = null, hints: Hints | null = null, on = true, again = false, tick = -1, shownHint = '', shownLine = '', lineAt = 0;
+  /** Последнее сказанное между делом: дважды подряд не повторяем. В прогресс не идёт. */
+  const lately = new Map<Who, string>();
   // Книга берёт записки из data.text. Тексты T86 не трогаем.
   for (const k of keysOf('note.')) data.text[k] ??= textOf(k);
 
-  const queue = makeQueue((t) => { if (part) add(t.kind === 'note' ? part.read : part.said, t.kind === 'note' ? t.id.slice(5) : t.id); });
+  const queue = makeQueue((t) => {
+    if (!part) return;
+    // Свой список: слова о неудаче не вытесняют обычные.
+    if (t.key) { part.sad = false; part.last.fail = [...(part.last.fail ?? []), t.key].slice(-6); } else add(t.kind === 'note' ? part.read : part.said, t.kind === 'note' ? t.id.slice(5) : t.id);
+  });
   const say = (id: string, who: string, line: string, weight: number, ttl: number, more: Partial<Talk> = {}): void => { if (line) queue.add({ id, who, kind: 'say', lines: [line], weight, ttl, ...more }); };
 
   function paint(): void {
-    const h = on && !queue.now ? hints?.now ?? null : null, hintKey = h ? `${h.id}:${h.done}` : '';
+    const h = on && !queue.now ? hints?.now ?? null : null, art = h?.id === 'artifact' ? artKey(s!) : '', hintKey = h ? `${h.id}:${h.done}:${art}` : '';
     if (h) view.aim(h.spot);
     if (hintKey !== shownHint) {
       shownHint = hintKey;
-      view.hint(h && { id: h.id, done: h.done, parts: fill(textOf(`hint.${h.id}`).replace('{art}', `{${artKey(s!)}}`), o.label) });
+      view.hint(h && { id: h.id, done: h.done, parts: fill(textOf(`hint.${h.id}`).replace('{art}', `{${art}}`), o.label) });
     }
     const n = queue.now, line = n ? `${n.talk.id}:${n.at}` : '';
     if (line === shownLine) return;
     shownLine = line;
     lineAt = s!.w.time;
-    view.line(n && { who: n.talk.who, name: n.talk.kind === 'note' ? 'Записка' : nameOf(n.talk.who), note: n.talk.kind === 'note', text: n.talk.lines[n.at], at: n.at, of: n.talk.lines.length, skip: o.label('use') });
+    view.line(n && { who: n.talk.who, name: n.talk.kind === 'note' ? 'Записка' : nameOf(n.talk.who), note: n.talk.kind === 'note', text: n.talk.lines[n.at], skip: () => o.label('use') });
     if (n && n.at === 0 && isWho(n.talk.who)) o.voice?.(n.talk.who);
   }
 
@@ -66,12 +76,17 @@ export function makeStory(view: TalkView, o: StoryOptions) {
     const p = s!.w.profile, m = part!;
     news(p, m).forEach((n, i) => say(n.id, n.who, n.text, 50 - i, 90));
     if (!m.sad) return;
-    m.sad = false;
     const all = known(p), who = all[Math.floor(rnd() * all.length)], key = who && pick(p, m, who, rnd, true);
     if (!key) return;
-    // Свой список: слова о неудаче не вытесняют обычные.
-    m.last.fail = [...(m.last.fail ?? []), key].slice(-6);
-    say(`fail:${s!.w.run.seed}`, who, textOf(key), 60, 30);
+    say('fail', who, textOf(key), 60, 30, { key });
+  }
+  /** Реплика между делом. */
+  function aside(who: Who): string {
+    const p = s!.w.profile, last = lately.get(who);
+    let key = pick(p, part!, who, rnd);
+    if (key === last) key = pick(p, { ...part!, last: { ...part!.last, [who]: [...(part!.last[who] ?? []), key] } }, who, rnd);
+    lately.set(who, key);
+    return textOf(key);
   }
 
   function reset(): void {
@@ -107,7 +122,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
         case 'bossStart': if (!e.again) say(`boss.${e.def}`, e.def, textOf(`boss.${e.def}`), 100, LOUD_TTL, { loud: true }); break;
         case 'pickup': if (e.kind === 'note') queue.add({ id: `note.${e.ref}`, who: 'note', kind: 'note', lines: [textOf(`note.${e.ref}`)].filter(Boolean), weight: 70, ttl: NOTE_TTL }); break;
         case 'unlock': case 'levelUp': case 'achievement': case 'beacon': case 'secret': case 'rest': queue.hold(HERALD); break;
-        case 'runOver': if (e.result !== 'win') part.sad = true; break;
+        case 'runOver': part.sad = e.result !== 'win'; break;
       }
     },
     /** Каждый кадр, dt настоящий, с. Мир стоит: всё ждёт. top: id верхнего экрана, screens.top?.id. */
@@ -117,42 +132,47 @@ export function makeStory(view: TalkView, o: StoryOptions) {
       const { w } = s;
       if (w.tick !== tick) {
         tick = w.tick;
-        const h = w.hero, down = s.hero.actor().hp <= 0 || w.run.over !== '';
-        // E без предмета под рукой: дальше.
-        if (queue.now && !h.useProp && h.buffered.use > lineAt + 0.2 && h.buffered.use >= w.time - 0.05) { lineAt = w.time; queue.skip(); }
-        queue.step(dt, down || s.hero.inCombat());
-        hints!.step(dt, !on || down || !!queue.now);
+        const h = w.hero, down = s.hero.actor().hp <= 0 || w.run.over !== '', fight = s.hero.inCombat();
+        if (down) queue.hush();
+        // Открыт экран: реплика и подсказка под ним ждут.
+        else if (!top) {
+          // E без предмета под рукой: дальше.
+          if (queue.now && !h.useProp && h.buffered.use > lineAt + 0.2 && h.buffered.use >= w.time - 0.05) { lineAt = w.time; queue.skip(); }
+          // Подсказка только что появилась или хвалит: реплика даёт ей договорить.
+          if (on && hints!.busy) queue.hold(dt * 2);
+          queue.step(dt, fight);
+        }
+        // Вне боя уже ждёт реплика: новая подсказка мигнула бы перед ней.
+        if (!top || down) hints!.step(dt, !on || down || !!queue.now || (!fight && queue.size > 0 && !hints!.now));
       }
       paint();
-      view.frame(s, w.run.over !== '');
+      view.frame(s);
     },
     /** Разговор у жителя. Дело сразу кнопкой. */
     talk(who: Who): void {
       if (!s || !part || !s.w.profile.unlocked.includes(`person:${who}`)) return;
-      const { name, trade, deed, needs } = PEOPLE[who], lines = chat(s.w.profile, part, who, rnd), told = part.said;
-      queue.drop((t) => told.includes(t.id));
+      const { name, trade, deed, needs } = PEOPLE[who], { lines, seen } = chat(s.w.profile, part, who, rnd), told = part.said;
       o.voice?.(who);
-      view.talk({ who, name, trade, lines, deed: o.deed && s.campaign.unlocked(needs) ? { label: deed, run: () => o.deed!(who) } : null });
+      view.talk({ who, name, trade, lines, deed: o.deed && s.campaign.unlocked(needs) ? { label: deed, run: () => o.deed!(who) } : null, seen(i) { seen(i); queue.drop((t) => told.includes(t.id)); } });
     },
     /** Строка жителя для лавки и загрузки: items.open('shop', { talk: story.remark('galka') }). Памяти не трогает. */
     remark(who: Who): string {
-      const t = s && part ? textOf(pick(s.w.profile, part, who, rnd)) : '';
+      const t = s && part ? aside(who) : '';
       return t && `${PEOPLE[who].name}: «${t.replace(/\.$/, '')}».`;
     },
     /** menu.line: кто-нибудь из спасённых. */
     line(): { who: string; text: string } | null {
       if (!s || !part) return null;
-      const all = known(s.w.profile), who = all[Math.floor(rnd() * all.length)], text = who && textOf(pick(s.w.profile, part, who, rnd));
+      const all = known(s.w.profile), who = all[Math.floor(rnd() * all.length)], text = who && aside(who);
       return text ? { who, text } : null;
     },
-    /** Настройка «Подсказки». Включили после выключенных: показать всё снова. */
+    /** Настройка «Подсказки», это gear.hints меню. Зови и при запуске. Включили после выключенных: показать всё снова. */
     hints(value: boolean): void {
       if (value && !on) { if (s) reset(); else again = true; }
       on = value;
     },
     /** Показать все подсказки снова. */
     reset,
-    relabel(): void { shownHint = shownLine = '-'; if (s) paint(); },
     dispose(): void { view.dispose(); },
     /** Для проверок: что сейчас на экране. */
     get now() { return { hint: on && !queue.now ? hints?.now ?? null : null, talk: queue.now }; },

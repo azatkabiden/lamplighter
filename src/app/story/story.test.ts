@@ -5,7 +5,8 @@ import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 import type { Profile } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import type { Key } from '../../ui/talk/index.ts';
+import type { KeyLabel } from '../../ui/kit/index.ts';
+import type { HintCard, Key } from '../../ui/talk/index.ts';
 import { emptyInput } from '../../sim/examples/fight.ts';
 import { homeRun } from '../../sim/campaign/index.ts';
 import { starter } from '../../sim/loot/index.ts';
@@ -16,7 +17,7 @@ import type { Body } from '../save/world.ts';
 import { HINTS, PATIENCE } from './hints.ts';
 import { makeStory } from './index.ts';
 import { partOf } from './part.ts';
-import { AGAIN, chat, news } from './people.ts';
+import { AGAIN, chat, news, pool } from './people.ts';
 import { makeQueue, readTime } from './queue.ts';
 import type { Talk } from './queue.ts';
 import { fill, isWho, keysOf, PEOPLE, TEXT, textOf } from './texts.ts';
@@ -24,6 +25,8 @@ import type { Who } from './texts.ts';
 import { quietView } from './view.ts';
 
 const DT = 1 / 60;
+const label = (k: KeyLabel): string => (typeof k === 'string' ? k : k());
+const caps = (h: HintCard): string[] => h.parts.map((p) => (typeof p === 'string' ? p : label(p.key)));
 const talk = (id: string, weight = 10, o: Partial<Talk> = {}): Talk => ({ id, who: 'zahar', kind: 'say', lines: [id], weight, ttl: 30, ...o });
 
 // ───────────── Тексты
@@ -33,7 +36,7 @@ test('тексты: длина, клавиши, голос', () => {
   for (const [k, t] of Object.entries(TEXT)) {
     assert.ok(t.length <= 110, `${k}: ${t.length}`);
     const parts = fill(t, (key: Key) => { assert.ok(key === ('art' as Key) || key in DEFAULTS, `${k}: нет действия ${key}`); return 'Ж'; });
-    assert.ok(!/[{}]/.test(parts.map((p) => (typeof p === 'string' ? p : p.key)).join('')), k);
+    assert.ok(!/[{}]/.test(parts.map((p) => (typeof p === 'string' ? p : label(p.key))).join('')), k);
     assert.ok(!/—/.test(t) && !/\s\s/.test(t), `${k}: ${t}`);
     assert.ok(!/фонарщик,? (ты )?(пришёл|пришла)|ты (сам|сама|пришёл|пришла|дошёл|дошла|смог|смогла)\b/i.test(t), `${k}: пол героя`);
     if (k.startsWith('hint.')) { assert.ok(parts.some((p) => typeof p !== 'string'), `${k} без клавиши`); assert.ok(parts.filter((p) => typeof p === 'string').join(' ').length <= 24, k); }
@@ -118,6 +121,7 @@ function stage(p: Profile, make: (o: object) => Sim, label: (k: Key) => string =
   const wait = (seconds: number, top = ''): string[] => { const out: string[] = []; for (let t = 0; t < seconds; t += DT) { s.step(emptyInput()); story.update(DT, top); const l = view.seen.line?.text; if (l && l !== out.at(-1)) out.push(l); } return out; };
   return { view, story, s, o, wait };
 }
+const lineOf = (v: ReturnType<typeof quietView>): string => v.seen.line?.text ?? '';
 const field = (p: Profile) => (o: object): Sim => createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [] }, p, o);
 
 test('память переживает выход, гибель и новое место: сказанное не повторяют', () => {
@@ -180,10 +184,10 @@ test('подсказка: ждёт, показывает клавишу игро
   t.wait(1);
   assert.equal(t.view.seen.hint, null);
   t.wait(1);
-  assert.deepEqual(t.view.seen.hint!.parts, [{ key: 'Ц' }, { key: 'Ф' }, { key: 'Ы' }, { key: 'В' }, 'Иди']);
+  assert.deepEqual(caps(t.view.seen.hint!), ['Ц', 'Ф', 'Ы', 'В', 'Иди']);
+  // Подпись живая: раскладку сменили, а подсказка та же.
   keys.up = '↑';
-  t.story.relabel();
-  assert.deepEqual(t.view.seen.hint!.parts[0], { key: '↑' });
+  assert.equal(caps(t.view.seen.hint!)[0], '↑');
   t.wait(PATIENCE.show);
   assert.equal(t.view.seen.hint, null);
   t.wait(400);
@@ -212,19 +216,13 @@ test('настройка: выключены молчат, но учат; вкл
   assert.deepEqual(q.parts.story!.done, []);
 });
 
-test('открыл сумку сам: о ней больше не говорят', () => {
-  const p = profile(), t = stage(p, field(p));
-  t.story.update(DT, 'bag');
-  assert.ok(p.parts.story!.done.includes('wear'));
-});
-
 // ───────────── Разговоры
 
 test('разговор: новости один раз, повтор не раньше чем через 6, секрет не сразу', () => {
   for (const who of Object.keys(PEOPLE) as Who[]) {
     const p = profile(15), m = { done: [], shown: {}, said: [], read: [], last: {}, sad: false };
     p.unlocked = data.unlocks.flatMap((u) => u.gives);
-    const talks = Array.from({ length: 60 }, (_, i) => chat(p, m, who, () => ((i * 7) % 10) / 10));
+    const talks = Array.from({ length: 60 }, (_, i) => { const c = chat(p, m, who, () => ((i * 7) % 10) / 10); c.lines.forEach((_l, n) => c.seen(n)); return c.lines; });
     assert.ok(talks[0].length > 1 && talks.every((t) => t.length && t.length <= 3), who);
     const picks = talks.map((t) => t.at(-1)!), secret = TEXT[`talk.${who}.secret.1`];
     picks.forEach((t, i) => assert.ok(!picks.slice(Math.max(0, i - AGAIN), i).includes(t), `${who}: ${t}`));
@@ -242,6 +240,7 @@ test('разговор: только со спасённым, дело кноп�
   assert.equal(view.seen.chat, null);
   story.talk('zahar');
   assert.ok(view.seen.chat!.lines.length > 1);
+  view.seen.chat!.lines.forEach((_, i) => view.seen.chat!.seen(i));
   view.seen.chat!.deed!.run();
   assert.deepEqual(done, ['zahar']);
   s.step(emptyInput());
@@ -249,4 +248,87 @@ test('разговор: только со спасённым, дело кноп�
   assert.notEqual(view.seen.line?.text, TEXT['open.person:zahar.zahar']);
   assert.match(story.remark('zahar'), /^Захар: «.+[^.]».$/);
   assert.ok(isWho(story.line()!.who));
+});
+
+test('разговор закрыли на первой строке: остальное скажут в другой раз', () => {
+  const p = profile(3), m = partOf(p, []);
+  p.unlocked = ['person:zahar', 'service:scrap', 'camp:map'];
+  m.said = [];
+  const all = news(p, m).map((n) => n.id), c = chat(p, m, 'zahar', () => 0);
+  assert.deepEqual([all.length, c.lines.length, m.said], [3, 3, []]);
+  c.seen(0);
+  assert.deepEqual([m.said, m.last], [[all[0]], {}]);
+  assert.deepEqual(news(p, m).map((n) => n.id), all.slice(1));
+});
+
+test('все реплики доступны; между делом и на загрузке подряд не повторяют', () => {
+  for (const who of Object.keys(PEOPLE) as Who[]) {
+    const p = profile(15), m = partOf(p, []), heard = new Set<string>();
+    p.beacons.night = 1;
+    let seed = 7;
+    const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 400; i++) { const c = chat(p, m, who, rnd); c.seen(c.lines.length - 1); heard.add(c.lines.at(-1)!); }
+    const own = keysOf(`talk.${who}.`).filter((k) => !k.includes('.fail.')).map(textOf);
+    assert.deepEqual(own.filter((t) => !heard.has(t)), [], who);
+  }
+  const p = profile(1), t = stage(p, (o) => camp(p, o));
+  for (const say of [() => t.story.remark('zahar'), () => t.story.line()!.text]) for (let i = 0, was = ''; i < 12; i++) { const now = say(); assert.notEqual(now, was); was = now; }
+  // Прогресс от болтовни на загрузке не меняется.
+  assert.deepEqual(p.parts.story!.last, {});
+});
+
+test('сюжет и секрет не раньше срока', () => {
+  const p = profile(1), m = partOf(p, []);
+  m.last = {};
+  assert.ok(!pool(p, m, 'zahar').some((k) => k.endsWith('plot.6') || k.includes('secret')));
+  p.beacons.dusk = 6;
+  assert.ok(pool(p, m, 'zahar').some((k) => k.endsWith('plot.6')));
+  m.last.zahar = ['a', 'b', 'c', 'd'];
+  assert.ok(!pool(p, m, 'zahar').some((k) => k.includes('secret')));
+  m.last.zahar.push('e');
+  assert.ok(pool(p, m, 'zahar').some((k) => k.includes('secret')));
+  assert.ok(!pool(p, m, 'zahar').some((k) => k.includes('.fail.')) && pool(p, m, 'zahar', true).every((k) => k.includes('.fail.')));
+});
+
+test('открыт экран: реплика ждёт; гибель гасит её, слово босса не возвращается', () => {
+  const p = profile(), t = stage(p, field(p));
+  t.s.w.props.length = 0;
+  t.story.hints(false);
+  t.s.emit('say', { who: 'zahar', id: 'rescue' });
+  t.wait(0.3);
+  assert.ok(t.view.seen.line);
+  t.wait(30, 'bag');
+  assert.ok(t.view.seen.line, 'под экраном не ушла');
+  const me = t.s.hero.actor(), hp = me.hp, frame = (): void => { t.s.w.tick++; t.story.update(DT); };
+  me.hp = 0; frame();
+  assert.equal(t.view.seen.line, null);
+  me.hp = hp;
+  assert.deepEqual(t.wait(1), [TEXT['say.rescue.zahar']], 'недочитанное вернулось');
+  t.wait(8);
+  t.s.emit('bossStart', { actor: 1, def: 'stump', again: false });
+  t.wait(0.3);
+  assert.equal(lineOf(t.view), 'Кто топчется?');
+  me.hp = 0; frame();
+  assert.equal(t.view.seen.line, null);
+  me.hp = hp;
+  assert.deepEqual(t.wait(3), []);
+});
+
+test('новый мир убирает и реплику, и очередь; о неудаче помнят, пока не сказали', () => {
+  const p = profile(1), t = stage(p, field(p));
+  t.s.emit('pickup', { kind: 'note', amount: 0, ref: '1-1.1', item: null });
+  t.s.emit('pickup', { kind: 'note', amount: 0, ref: '1-1.2', item: null });
+  t.wait(0.3);
+  assert.ok(t.view.seen.line);
+  t.s.emit('runOver', { result: 'lost' });
+  t.wait(0.02);
+  const home = camp(p, t.o);
+  t.story.world(home);
+  assert.equal(t.view.seen.line, null);
+  assert.equal(p.parts.story!.sad, true);
+  home.step(emptyInput()); t.story.update(DT);
+  assert.match(lineOf(t.view), /Железо|остынет/);
+  for (let i = 0; i < 600; i++) { home.step(emptyInput()); t.story.update(DT); }
+  assert.equal(p.parts.story!.sad, false);
+  assert.equal(p.parts.story!.last.fail.length, 1);
 });

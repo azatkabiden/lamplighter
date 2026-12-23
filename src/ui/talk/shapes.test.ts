@@ -1,0 +1,57 @@
+// Общая проверка вёрстки: на месте, не мельче 14, героя, врагов и полку не закрывает. Зовут её layout-*.test.ts, каждый своим процессом.
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { go, page, problems, run, shape } from './stand.test.ts';
+
+const SHOTS = process.env.SHOTS;
+const SHAPES: [width: number, height: number, scale: number, large: boolean][] = [[1024, 600, 1, false], [1280, 720, 1, false], [1280, 720, 1.2, false], [1280, 720, 1.4, true], [1728, 1117, 1, false], [2560, 1440, 1, false], [1024, 600, 1.4, true]];
+
+/** Вылезло, обрезано, мелко, накрыло героя, врага рядом или часть экрана боя. */
+const broken = (): Promise<{ bad: string[]; seen: string }> => run((ui) => {
+  for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+  const bad: string[] = [], list = [...document.querySelectorAll<HTMLElement>('.talk-hint,.talk-line,.talk-chat')].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden');
+  const cross = (a: any, b: any): boolean => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  for (const box of list) {
+    const r = box.getBoundingClientRect(), chat = box.matches('.talk-chat');
+    if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push('за окном');
+    if (!chat) {
+      if (box.scrollWidth > box.clientWidth + 1) bad.push('шире себя');
+      for (const q of ['.weapons', '.life', '.arts', '.compass', '.purse', '.boss', '.herald', '.notice', '.find', '.prompt', '.status', '.dodges']) for (const o of document.querySelectorAll(q)) if (o.getClientRects().length && getComputedStyle(o).visibility !== 'hidden' && cross(r, o.getBoundingClientRect())) bad.push(`накрыло ${q}`);
+      for (const b of ui.bodies()) if (cross(r, b)) bad.push(`накрыло: ${b.name}`);
+    }
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), range = document.createRange();
+    while (walk.nextNode()) {
+      const n = walk.currentNode, t = n.textContent!.trim();
+      range.selectNodeContents(n);
+      const w = range.getBoundingClientRect();
+      if (!t || !w.width) continue;
+      if (w.left < r.left || w.right > r.right || w.top < r.top - 1 || w.bottom > r.bottom + 1) bad.push(`шире рамки: ${t}`);
+      if (parseFloat(getComputedStyle(n.parentElement!).fontSize) < 14) bad.push(`мелко: ${t}`);
+      if (/[{}]|undefined/.test(t)) bad.push(`не подставлено: ${t}`);
+    }
+  }
+  return { bad, seen: list.map((n) => n.className.split(' ').find((c) => c.startsWith('talk-'))).join() };
+});
+
+/** Прогоняет состояния, чьё имя подошло, по всем окнам. SHOTS=папка кладёт туда по кадру на состояние и окно. */
+export async function layout(which: RegExp): Promise<void> {
+  await go('hint-walk');
+  const ids = (await page.evaluate(() => (window as any).__states as string[])).filter((id) => which.test(id)), wrong: string[] = [];
+  if (SHOTS) mkdirSync(resolve(SHOTS), { recursive: true });
+  for (const id of ids) {
+    await go(id);
+    const want = id === 'unlock-wait' ? '' : id.startsWith('hint') ? 'talk-hint' : id.startsWith('chat') ? 'talk-chat' : 'talk-line';
+    for (const [width, height, scale, large] of SHAPES) {
+      const name = `${id}-${width}-${Math.round(scale * 100)}`;
+      await shape(width, height, scale, large);
+      const { bad, seen } = await broken();
+      wrong.push(...bad.map((b) => `${name}: ${b}`));
+      if (seen !== want) wrong.push(`${name}: на экране «${seen}» вместо «${want}»`);
+      if (SHOTS) await page.screenshot({ path: join(resolve(SHOTS), `${name}.jpg`), type: 'jpeg', quality: 85 });
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+  assert.deepEqual(wrong, []);
+  assert.deepEqual(problems, []);
+}

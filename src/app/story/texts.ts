@@ -186,7 +186,7 @@ export const textOf = (key: string): string => data.text[key] ?? TEXT[key] ?? ''
 /** Все ключи с этим началом, свои и из data.text. */
 export const keysOf = (start: string): string[] => [...new Set([...Object.keys(TEXT), ...Object.keys(data.text)])].filter((k) => k.startsWith(start));
 
-/** Делит строку на слова и клавиши: '{bag} Надень' → [{ key: 'Tab' }, 'Надень']. */
+/** Делит строку на слова и живые подписи клавиш: '{bag} Надень' → [{ key: () => 'Tab' }, 'Надень']. */
 export function fill(text: string, label: (key: Key) => string): Part[] {
-  return text.split(/(\{\w+\})/).map((t) => t.trim()).filter(Boolean).map((t) => (t[0] === '{' ? { key: label(t.slice(1, -1) as Key) } : t));
+  return text.split(/(\{\w+\})/).map((t) => t.trim()).filter(Boolean).map((t) => (t[0] === '{' ? { key: () => label(t.slice(1, -1) as Key) } : t));
 }

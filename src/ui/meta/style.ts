@@ -5,10 +5,13 @@ export const metaCss = `
 .meta h3 small{color:var(--straw)}
 .meta .paper h3{font-size:var(--t-l);line-height:1.15;color:var(--ink);overflow-wrap:anywhere}
 .meta .paper small,.meta .paper .glyph+small{color:var(--ink-soft)}
-.meta .facts{display:grid;gap:.5rem}
-.meta .fact{display:grid;grid-template-columns:2.4rem minmax(0,1fr) auto;align-items:center;gap:.8rem}
+.meta .facts{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}
+.meta .fact{display:flex;align-items:center;gap:.8rem}
+.meta .fact>span:not(.glyph){flex:1 1 0;min-width:min-content}
+.ui .meta .fact>b{flex:0 1 auto;min-width:0;white-space:normal}
 .meta .fact b{text-align:right}
-.meta .roll{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--brass) transparent}
+.panel.meta>.head{padding-top:0}
+.meta [aria-busy=true]{filter:saturate(.5) brightness(.8)}
 .meta .warning{display:flex;align-items:center;gap:1rem;padding:.6rem 1.2rem;margin-bottom:var(--s3);border-radius:.8rem;background:#130c1199}
 .meta .paper .warning{padding:0;margin:0;background:none}
 .meta .nothing{display:grid;justify-items:center;gap:var(--s4);padding:var(--s4) 0;text-align:center}
@@ -35,7 +38,6 @@ export const metaCss = `
 .book .score{margin-left:auto;font-weight:700;color:var(--straw);white-space:nowrap}
 .book .spread{display:grid;grid-template-columns:minmax(0,1fr) 36rem;gap:var(--s4);min-height:0}
 .book .shelf{padding:.4rem .8rem 1.2rem;min-height:0}
-.book .shelf.below{mask-image:linear-gradient(#000 calc(100% - 4rem),#0003)}
 .book .sheet{display:grid;gap:var(--s4)}
 .book .sheet h3{margin-bottom:.6rem}
 .book .grid{display:grid;grid-template-columns:repeat(auto-fill,6rem);gap:1rem}
@@ -44,8 +46,7 @@ export const metaCss = `
 .book [data-key]{scroll-margin:3.4rem 0 4.4rem}
 .meta .nest.unknown{background-image:var(--m-nest-empty)}
 .ui .meta button.tile.unknown{background-image:var(--m-nest-empty)}
-.meta .unknown>b{font-size:var(--t-l);color:var(--faint)}
-.meta .nest.big.unknown>b{font-size:var(--t-xxl)}
+.meta .unknown>.picture{opacity:.75;transform:scale(.8)}
 .ui .meta .row.entry{grid-template-columns:5rem minmax(0,1fr) auto;padding:.3rem 1.2rem .3rem .5rem;text-align:left}
 .meta .entry .nest{width:5rem;height:5rem}
 .meta .entry .nest .picture{width:3.4rem;height:3.4rem}
@@ -56,10 +57,12 @@ export const metaCss = `
 .meta .goal .star{grid-column:3}
 .meta .goal>.bar,.meta .goal>.done{grid-column:4;justify-self:stretch}
 .meta .goal>.done{justify-content:flex-end}
+.meta .bar .value{min-width:0}
 .meta .goal:not(.got)>.glyph{opacity:.6}
 .ui .meta .picked{background-color:#a8713f66}
 .meta .tile.picked{filter:brightness(1.25)}
 .meta .tile.picked::before{content:'';position:absolute;left:1rem;right:1rem;bottom:-.6rem;height:.4rem;border-radius:.2rem;background:var(--lamp)}
+.book .page{display:grid;grid-template-rows:minmax(0,1fr);min-height:0}
 .book .detail{display:flex;flex-direction:column;gap:var(--s3);min-height:0}
 .book .detail header{display:flex;gap:var(--s3);align-items:center}
 .book .detail .nest.big{width:9.6rem;height:9.6rem}
@@ -72,10 +75,18 @@ export const metaCss = `
 .book .with-star{display:grid;grid-template-columns:2.4rem 1fr;gap:.9rem;align-items:start}
 
 /* Испытания и сундук */
-.trials .days{display:grid;gap:var(--s3)}
+/* Карточка читается внутри себя, кнопка под ней видна всегда. */
+.panel.trials>.body,.panel.chest>.body,.trials .days{display:flex;flex-direction:column;min-height:0}
+.panel.trials>.body,.panel.chest>.body{overflow:hidden}
+.trials .days{gap:var(--s3)}
+.trials .three,.chest .three{min-height:0;grid-template-rows:minmax(0,1fr)}
 .trials .warning{margin:0}
-.trial{display:grid;grid-template-rows:auto auto auto auto 1fr auto auto;gap:var(--s2)}
-.trial header{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.trial,.chest .offer{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;gap:var(--s2)}
+.chest .offer .paper{display:grid;grid-template-rows:minmax(0,1fr);min-height:0}
+.trial .text{display:grid;grid-template-rows:auto auto auto auto 1fr auto;gap:var(--s2);align-content:start}
+.trial header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 1rem}
+.meta .trial h3{overflow-wrap:normal}
+.trial .fact small{display:inline-block;white-space:nowrap}
 .trial .place{font-weight:700}
 .trial .lent{display:flex;align-items:center;gap:1rem}
 .trial .lent .nest{width:5rem;height:5rem}
@@ -91,8 +102,6 @@ export const metaCss = `
 .meta .reward .label{flex:1}
 .meta .reward .label b{display:block;color:var(--brass-light)}
 .meta .reward>.glyph{width:3.2rem;height:3.2rem}
-.meta .offer .button,.meta .trial .button{scroll-margin:4rem}
-.chest .offer{display:grid;grid-template-rows:1fr auto;gap:var(--s3)}
 
 /* Бездна */
 .panel.abyss>.body{display:grid;gap:var(--s3);align-content:start}
@@ -102,6 +111,7 @@ export const metaCss = `
 .abyss .starts{display:grid;gap:.6rem;max-height:24.6rem;padding:.2rem}
 .ui .meta .row.start{grid-template-columns:2rem minmax(0,1fr) auto;text-align:left}
 .meta .start .label{font-weight:700;line-height:1.2}
+.meta .start,.meta .ware{scroll-margin:4rem}
 .meta .dot{width:1.8rem;height:1.8rem;border-radius:50%;border:.25rem solid var(--brass);background:var(--night)}
 .meta .start[aria-checked=true] .dot{background:radial-gradient(var(--lamp) 45%,var(--night) 50%)}
 .meta .need{text-align:right;line-height:1.1}
@@ -150,6 +160,30 @@ export const metaCss = `
 .meta .ware.poor .state{color:var(--bad)}
 
 .screen{container-type:size}
-/* Крупный масштаб в маленьком окне: панель плотнее, текст всё равно не мельче 14 точек. */
-@container (max-height:60rem){.panel.meta{zoom:.8;max-width:calc((100vw - 3rem)/.8);max-height:calc((100vh - 3rem)/.8)}.panel.book{height:calc((100vh - 3rem)/.8)}.panel.meta>.foot{padding-top:1rem}.panel.meta>.head{padding:0 0 .6rem}}
+/* Тесно: крупный масштаб или маленькое окно. Размер надписей не трогаем: колонок меньше, остальное прокручивается. */
+@container (max-width:110rem){
+.abyss .halls{grid-template-columns:minmax(0,4fr) minmax(0,5fr)}
+.abyss .halls>:last-child{grid-column:1/-1}
+.abyss .medals{grid-template-columns:repeat(4,minmax(0,1fr))}
+.conditions.wide{grid-template-columns:repeat(3,minmax(0,1fr))}
+.book .spread{grid-template-columns:minmax(0,1fr) 32rem}
+}
+@container (max-width:98rem){
+.abyss .medals,.conditions.wide,.decor .wares{grid-template-columns:repeat(2,minmax(0,1fr))}
+.book .rows{grid-template-columns:minmax(0,1fr)}
+.book .tab{padding-inline:1rem!important}
+.panel.rest>.foot{gap:var(--s2)}
+.panel.rest .button{padding-inline:.2rem}
+.rest .boss-ahead{grid-column:1/-1;justify-self:start}
+.chest .card header{gap:var(--s2)}
+.chest .card header>:last-child{min-width:0}
+.chest .nest.big{width:6.4rem;height:6.4rem}
+.chest .nest.big .picture{width:4.4rem;height:4.4rem}
+}
+@container (max-height:62rem){
+.panel.meta{max-width:calc(100vw - 2rem);max-height:calc(100vh - 2rem)}
+.panel.book{height:calc(100vh - 2rem)}
+.panel.meta>.head{padding-bottom:.4rem}
+.panel.meta>.foot{padding-top:.8rem;gap:var(--s2) var(--s4)}
+}
 `;

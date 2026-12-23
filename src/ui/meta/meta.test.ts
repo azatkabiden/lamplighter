@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Profile } from '../../core/types.ts';
+import type { Sim } from '../../core/api.ts';
+import type { Item, Profile } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { ware } from './decor.ts';
-import { CONDITION_ICON, decorIcons } from './icons.ts';
+import { blocked } from './host.ts';
+import { conditionIcons, decorIcons } from './icons.ts';
 import { dayName, GROUP_WORD, PEOPLE, soon, whereLevel } from './words.ts';
 
 test('у каждого украшения и условия свой рисунок, у каждого достижения раздел', () => {
   assert.deepEqual(Object.keys(data.decor).filter((id) => !decorIcons[id]), []);
-  assert.deepEqual(Object.keys(data.conditions).filter((id) => !CONDITION_ICON[id]), []);
+  assert.deepEqual(Object.keys(data.conditions).filter((id) => !conditionIcons[id]), []);
+  assert.equal(new Set(Object.values(conditionIcons)).size, Object.keys(data.conditions).length, 'двух одинаковых знаков нет');
   assert.deepEqual(Object.values(data.achievements).filter((a) => !GROUP_WORD[a.group]), []);
 });
 test('жители в книге те же, что приходят в лагерь, и там же, где их спасают', () => {
@@ -29,4 +32,10 @@ test('подсказка места называет только пройден
 test('время и дата', () => {
   assert.deepEqual([soon(20), soon(60), soon(3600), soon(12_000)], ['меньше чем через минуту', 'через 1\u00a0мин', 'через 1\u00a0ч', 'через 3\u00a0ч 20\u00a0мин']);
   assert.deepEqual([dayName('2027-03-08'), dayName('')], ['8\u00a0марта', '']);
+});
+test('дорога закрыта с двадцать первой вещи в повозке, разобранное не в счёт', () => {
+  const at = (n: number, scrap: string[] = []): string => blocked({ w: { profile: { wagon: Array.from({ length: n }, (_, i) => ({ uid: `i${i}` }) as Item), parts: { loot: { scrap: { uids: scrap } } } } } } as unknown as Sim);
+  assert.deepEqual([at(0), at(20), at(22, ['i0', 'i1'])], ['', '', '']);
+  assert.match(at(21), /Разбери ещё 1\u00a0вещь/);
+  assert.match(at(27, ['i3']), /ещё 6\u00a0вещей/);
 });

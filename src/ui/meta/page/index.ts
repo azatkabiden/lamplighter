@@ -25,17 +25,17 @@ export function start(t: Tools): void {
   const spec: RunSpec = { kind: 'camp', level: 'camp', difficulty: 'dusk', power: 20, seed: 5, conditions: [], ...state.spec };
   const p = t.starter(t.newProfile());
   p.beacons.dusk = 1;
-  const s = t.createSim(spec, p, { listeners: [] }), out = { refuse: q.has('refuse'), keys: { KeyQ: 'Й', KeyE: 'У', Escape: 'Esc' } as Record<string, string> };
+  const s = t.createSim(spec, p, { listeners: [] }), out = { refuse: q.has('refuse'), /** Своя игра теста вместо pretend. */ play: null as ((c: Command) => void) | null, keys: { KeyQ: 'Й', KeyE: 'У', Escape: 'Esc' } as Record<string, string> };
   Object.assign(p, { beacons: { dusk: 0, night: 0, dark: 0 }, unlocked: [], decor: [], artifacts: [], lenses: ['plain'], seenItems: [] });
   /** Коротко то, что сделают T84, T88 и T89. */
   const pretend = (c: Command): void => {
     const day = s.w.mod.trials as unknown as TrialsDay, run = (s.w.mod as { abyss?: { rest: boolean } }).abyss;
     if (c.type === 'decor') { const free = freeDecor(p); p.decor.push(c.id); if (free) Object.assign(p.parts, { meta: { free: free - 1 } }); else p.embers -= data.decor[c.id].price; }
-    if (c.type === 'trialPick') { p.bag.push(day.choice[c.index]); day.chest = 'taken'; day.choice = []; }
+    if (c.type === 'trialPick') { p.bag.push(day.choice[c.index]); day.chest = day.chestDay === day.day ? 'taken' : 'closed'; day.choice = []; }
     if (c.type === 'abyssChoice' && run) run.rest = false;
     if (c.type === 'trialStart' || c.type === 'abyssStart') screens.closeAll();
   };
-  const meta = makeMeta({ host: { key: (code) => out.keys[code] ?? code, send(c) { sent.push(c); if (!out.refuse) pretend(c); } }, screens, notices });
+  const meta = makeMeta({ host: { key: (code) => out.keys[code] ?? code, send(c) { sent.push(c); if (out.play) out.play(c); else if (!out.refuse) pretend(c); } }, screens, notices });
   meta.world(s);
   state.set({ t, s, p, meta });
 
@@ -46,6 +46,6 @@ export function start(t: Tools): void {
     pick.onchange = () => { q.set('state', pick.value); location.search = q.toString(); };
     document.body.append(pick);
   }
-  (window as unknown as { __ui: unknown }).__ui = { log, sent, relabel, screens, s, p, meta, out, large(on = true) { ui.look(on ? { scale: 1.4, bigText: true } : { scale: 1, bigText: false }); } };
+  (window as unknown as { __ui: unknown }).__ui = { log, sent, relabel, screens, s, p, meta, out, look: ui.look, bossLevel: (id: string) => data.levels[data.bosses[id].level].number, makeSim: (): typeof s => t.createSim(spec, p, { listeners: [] }) };
   void ui.ready.then(() => requestAnimationFrame(() => setTimeout(() => { (window as { __ready?: boolean }).__ready = true; }, 0)));
 }

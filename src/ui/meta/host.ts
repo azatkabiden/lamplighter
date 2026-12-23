@@ -1,7 +1,7 @@
 import type { Sim } from '../../core/api.ts';
 import type { Command } from '../../core/commands.ts';
 import { STORAGE } from '../../data/rules.ts';
-import { button, count, el, icons, svg, WORDS } from '../kit/index.ts';
+import { button, confirm, count, el, icons, roll, svg, WORDS } from '../kit/index.ts';
 import type { makeNotices, Screens } from '../kit/index.ts';
 
 /** То же, что у экрана боя: сюда можно отдать его kit целиком. */
@@ -10,6 +10,9 @@ export interface MetaKit {
   screens: Screens;
   notices: ReturnType<typeof makeNotices>;
 }
+
+/** То же и ответ, тот ли ещё мир: команда из старого экрана в новый не уходит. */
+export interface Kit extends MetaKit { here(s: Sim): boolean }
 
 export const closeButton = ({ host, screens }: MetaKit, id: string, label = 'Закрыть'): HTMLButtonElement =>
   button({ label, kind: 'quiet', key: () => host.key('Escape'), onPress: () => { screens.sound('ui.back'); screens.close(id); } });
@@ -21,30 +24,41 @@ export function blocked(s: Sim): string {
 }
 export const warning = (text: string): HTMLElement => el('p', 'warning', svg(icons.warn, 'glyph'), el('span', '', text));
 
-/** Уехать. Новое место закроет экран само; остались на месте, значит, отказ. */
-export function launch(s: Sim, { host, screens, notices }: MetaKit, go: HTMLButtonElement, c: Command): void {
+/** Прокручивается всё тело щита: сверху и снизу видно, что есть ещё. */
+export function rolling(root: HTMLElement): HTMLElement { roll(root.querySelector<HTMLElement>('.body')!); return root; }
+
+const waiting = new WeakSet<Screens>();
+/**
+ * Уехать. Новое место закроет экран само; остались на месте, значит, отказ.
+ * Пока ждём, кнопка не гаснет, а только молчит: с погасшей выбор ушёл бы на соседнюю, и второй Enter отправил бы не туда.
+ */
+export function launch(s: Sim, { host, screens, notices, here }: Kit, go: HTMLButtonElement, c: Command): void {
+  if (waiting.has(screens)) return;
+  waiting.add(screens);
   screens.sound('ui.accept');
-  go.disabled = true;
+  go.setAttribute('aria-busy', 'true');
   host.send(c);
   setTimeout(() => {
-    if (!go.isConnected || s.w.mod.campaign?.away) return;
-    go.disabled = false;
-    if (!document.activeElement || document.activeElement === document.body) go.focus();
+    waiting.delete(screens);
+    go.removeAttribute('aria-busy');
+    if (!here(s) || s.w.mod.campaign?.away) return;
     screens.sound('ui.error');
     notices.show({ id: 'launch', kind: 'error', title: 'Дорога не открылась', text: 'Ничего не потеряно. Попробуй ещё раз.' });
   }, 400);
 }
 
-/** На крупном масштабе кнопка под выбором бывает ниже края. */
-export const reveal = (): void => document.activeElement?.scrollIntoView({ block: 'nearest' });
+const ASK = 'meta-ask';
+/** Вопрос экранов «надолго». Смена места закрывает его первым, и это отказ. */
+export const ask = ({ screens }: Kit, o: Omit<Parameters<typeof confirm>[1], 'id'>): Promise<boolean> => confirm(screens, { ...o, id: ASK });
+/** Все экраны папки, верхние первыми. */
+export const IDS = [ASK, 'trials-chest', 'trials', 'abyss', 'abyss-rest', 'decor', 'book'];
 
-/** Длинный список: у края видно, что дальше есть ещё. */
-export function roll(node: HTMLElement): HTMLElement {
-  const look = (): void => { node.classList.toggle('below', node.scrollTop + node.clientHeight < node.scrollHeight - 4); node.classList.toggle('above', node.scrollTop > 4); };
-  node.classList.add('roll');
-  node.addEventListener('scroll', look, { passive: true });
-  const watch = new ResizeObserver(look);
-  watch.observe(node);
-  new MutationObserver(look).observe(node, { childList: true });
-  return node;
+const TURN: Record<string, number> = { ArrowUp: -0.6, KeyW: -0.6, PageUp: -0.8, ArrowDown: 0.6, KeyS: 0.6, PageDown: 0.8 };
+/** Карточка длиннее окна: кнопка под ней всегда видна, а стрелки сначала дочитывают карточку и лишь потом уходят. */
+export function readCard(e: KeyboardEvent): boolean {
+  const by = TURN[e.code], text = document.activeElement?.closest('.trial,.offer')?.querySelector('[data-roll]');
+  if (!by || !text || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (by < 0 ? text.scrollTop < 1 : text.scrollTop + text.clientHeight > text.scrollHeight - 1) return false;
+  text.scrollBy({ top: text.clientHeight * by });
+  return true;
 }

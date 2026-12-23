@@ -1,141 +1,10 @@
-// Настоящий Chromium: вёрстка всех состояний, клавиатура, мышь, память книги, скорость.
-// Снимки: SHOTS=1 node --test src/ui/meta/browser.test.ts кладёт их в shots/T36.
+// Поведение экранов настоящими клавишами и мышью: книга, испытания, Бездна, украшения, отказы игры, смена дня и места.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { after, before, test } from 'node:test';
-import { chromium } from 'playwright-core';
-import type { Browser, Page } from 'playwright-core';
-import { createServer } from 'vite';
-import type { ViteDevServer } from 'vite';
-import { states } from './page/states.ts';
-import type { State } from './page/states.ts';
+import { test } from 'node:test';
+import { focused, go, page, press, run, sent, stand, stopped, text, top, trial } from './stand.test.ts';
 
-/** Страница просмотра. Слой ui берёт из sim только типы, поэтому мир ей приносит тест. */
-const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><link rel="icon" href="data:,"><title>Интерфейс: надолго</title>
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#0c101c url(/references/img/F2-0.jpg) center/cover no-repeat}#pick{position:fixed;left:8px;top:8px;z-index:99}</style>
-<script type="module">
-import { makeItem, starter } from '/src/sim/loot/index.ts';
-import { createSim, newProfile } from '/src/sim/sim.ts';
-import { start } from '/src/ui/meta/page/index.ts';
-start({ createSim, newProfile, starter, makeItem });
-</script></html>`;
-
-const ROOT = resolve(import.meta.dirname, '../../..'), CACHE = `.cache/T36/${process.pid}`, SHOTS = process.env.SHOTS;
-const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).find(existsSync);
-const problems: string[] = [];
-/** Сеть машины сменилась посреди загрузки, и Chromium оборвал её: страницу грузим заново. Другие ошибки не прощаем. */
-const cut = new WeakSet<Page>(), CUT = 'net::ERR_NETWORK_CHANGED';
-let server: ViteDevServer, browser: Browser, page: Page, spare: Page, url = '';
-
-before(async () => {
-  server = await createServer({ root: ROOT, configFile: join(ROOT, 'vite.config.ts'), cacheDir: CACHE, logLevel: 'error', optimizeDeps: { noDiscovery: true, entries: [] }, server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
-  await server.listen();
-  url = server.resolvedUrls!.local[0].replace(/\/$/, '');
-  browser = await chromium.launch({ executablePath: bin });
-  const open = async (): Promise<Page> => {
-    const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-    p.setDefaultTimeout(8000);
-    p.on('pageerror', (e) => problems.push(e.message));
-    p.on('console', (m) => { if (m.text().includes(CUT)) cut.add(p); else if (m.type() === 'error' || m.type() === 'warning') problems.push(m.text()); });
-    await p.route('**/meta.html*', (r) => r.fulfill({ contentType: 'text/html', body: html }));
-    return p;
-  };
-  page = await open();
-  spare = await open();
-});
-after(async () => { await browser?.close(); await server?.close(); rmSync(join(ROOT, CACHE), { recursive: true, force: true }); });
-
-/** Все состояния на двух страницах сразу: больше машина не даёт. */
-const each = async (work: (s: State, page: Page) => Promise<void>): Promise<void> => {
-  const queue = [...states];
-  await Promise.all([page, spare].map(async (p) => { for (let s = queue.shift(); s; s = queue.shift()) await work(s, p); }));
-};
-const go = async (query: string, on = page): Promise<void> => {
-  for (let left = 5; ; left--) {
-    cut.delete(on);
-    const lost = await on.goto(`${url}/meta.html?bare&state=${query}`).then(() => null, (e: Error) => e);
-    if (lost && !lost.message.includes(CUT)) throw lost;
-    for (let i = 0; i < 400 && !cut.has(on) && !lost; i++) { if (await on.evaluate(() => (window as any).__ready === true)) return; await on.waitForTimeout(50); }
-    if (!left || (!lost && !cut.has(on))) throw new Error(`страница не готова: ${query} ${lost ?? ''} ${problems.join('; ')}`);
-  }
-};
-const focused = (): Promise<string> => page.evaluate(() => { const a = document.activeElement as HTMLElement | null; return a?.dataset.key ?? a?.textContent ?? ''; });
-const top = (): Promise<string> => page.evaluate(() => (window as any).__ui.screens.top?.id ?? '');
-const sent = (): Promise<unknown[]> => page.evaluate(() => (window as any).__ui.sent);
-const detail = (): Promise<string> => page.evaluate(() => document.querySelector('.detail')?.textContent ?? '');
-const press = async (...keys: string[]): Promise<void> => { for (const k of keys) await page.keyboard.press(k); };
-
-/** Надписи за окном, шире своей рамки, мельче 14, поверх соседей; кнопки низа не видны. */
-const broken = (on: Page): Promise<string[]> => on.evaluate(() => {
-  for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
-  const bad: string[] = [], shown = [...document.querySelectorAll('.screen')].at(-1)!, walk = document.createTreeWalker(shown, NodeFilter.SHOW_TEXT), range = document.createRange();
-  while (walk.nextNode()) {
-    const node = walk.currentNode, box = node.parentElement!, text = node.textContent!.trim();
-    if (!text || box.closest('[hidden]')) continue;
-    range.selectNodeContents(node);
-    const r = range.getBoundingClientRect();
-    if (!r.width) continue;
-    const rolls = box.closest('.body,.roll'), zoom = (box as any).currentCSSZoom ?? 1, size = parseFloat(getComputedStyle(box).fontSize) * zoom;
-    if (r.left < -1 || r.right > innerWidth + 1 || (!rolls && (r.top < -1 || r.bottom > innerHeight + 1))) bad.push(`за окном: ${text}`);
-    const frame = box.closest('button,.key,.paper,.way,.medal,.fact,.condition,.floor,.panel')?.getBoundingClientRect();
-    if (frame && (r.left < frame.left - 1 || r.right > frame.right + 1)) bad.push(`шире рамки: ${text}`);
-    if (size < 13.9) bad.push(`мелко ${size.toFixed(1)}: ${text}`);
-  }
-  for (const e of shown.querySelectorAll<HTMLElement>('.body,.roll,.row,.fact,.medal,.floor')) if (e.scrollWidth > e.clientWidth + 1) bad.push(`вбок: ${e.className} ${e.textContent!.slice(0, 40)}`);
-  for (const e of shown.querySelectorAll('.row,.fact,.floor,.medal,.ware .deal')) {
-    const kids = [...e.children].map((k) => k.getBoundingClientRect()).filter((k) => k.width);
-    kids.forEach((a, i) => kids.slice(i + 1).forEach((b) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) bad.push(`внахлёст: ${e.textContent!.slice(0, 50)}`); }));
-  }
-  for (const b of shown.querySelectorAll('.foot button')) { const r = b.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) bad.push(`низ не виден: ${b.textContent}`); }
-  // Выбор на виду: не под краем своей прокрутки.
-  const now = document.activeElement as HTMLElement, roll = now.closest('.roll') ?? now.closest('.body');
-  if (!shown.contains(now)) bad.push('выбора нет');
-  else if (roll) { const a = now.getBoundingClientRect(), b = roll.getBoundingClientRect(); if (a.top < b.top - 2 || a.bottom > b.bottom + 2) bad.push(`выбор под краем: ${now.textContent}`); }
-  return bad;
-});
-
-test('все состояния: ничего не вылезло, не обрезано и не мельче 14', { timeout: 600_000 }, async () => {
-  const wrong: string[] = [], shapes: [number, number, boolean][] = [[1280, 720, false], [1728, 1117, false], [2560, 1440, false], [1280, 720, true]];
-  if (SHOTS) mkdirSync(join(ROOT, 'shots/T36'), { recursive: true });
-  await each(async (s, page) => {
-    await go(s.id, page);
-    for (const [width, height, large] of shapes) {
-      await page.setViewportSize({ width, height });
-      await page.evaluate((on) => { (window as any).__ui.large(on); document.activeElement?.scrollIntoView({ block: 'nearest' }); }, large);
-      wrong.push(...(await broken(page)).map((b) => `${s.id} ${width}${large ? ' крупно' : ''}: ${b}`));
-      if (SHOTS) { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: join(ROOT, `shots/T36/${s.id}-${width}${large ? '-large' : ''}.jpg`), quality: 82, type: 'jpeg' }); }
-    }
-    await page.setViewportSize({ width: 1280, height: 720 });
-  });
-  assert.deepEqual(wrong, []);
-  assert.deepEqual(problems, []);
-});
-
-test('каждое состояние: до каждой кнопки доходит Tab, выбор виден, Esc закрывает', { timeout: 300_000 }, async () => {
-  await each(async (s, page) => {
-    await go(s.id, page);
-    // Привал выскакивает сам и первые 400 мс не слышит клавиш.
-    if (s.id.startsWith('rest')) await page.waitForTimeout(450);
-    const all = await page.evaluate(() => [...[...document.querySelectorAll('.screen')].at(-1)!.querySelectorAll('button:not(:disabled,[tabindex="-1"])')].length);
-    const seen = await page.evaluate((n) => {
-      const got = new Set<Element>(), blind: string[] = [];
-      for (let i = 0; i < n; i++) {
-        document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab', bubbles: true, cancelable: true }));
-        const a = document.activeElement!, r = a.getBoundingClientRect();
-        got.add(a);
-        if (r.top < 0 || r.bottom > innerHeight || getComputedStyle(a, '::after').content === 'none') blind.push(a.textContent ?? '');
-      }
-      return { n: got.size, blind };
-    }, all);
-    assert.equal(seen.n, all, s.id);
-    assert.deepEqual(seen.blind, [], s.id);
-    const before = await page.evaluate(() => document.querySelectorAll('.screen:not(.leaving)').length);
-    await page.keyboard.press('Escape');
-    assert.equal(await page.evaluate(() => document.querySelectorAll('.screen:not(.leaving)').length), before - 1, s.id);
-  });
-});
+stand();
+const detail = (): Promise<string> => text('.detail');
 
 test('книга с клавиатуры: вкладки, возврат на прежнее место, память после закрытия', async () => {
   await go('book-items-all');
@@ -183,16 +52,24 @@ test('неоткрытое не выдаёт имён, но говорит, гд
 test('украшение: вопрос, отказ, покупка; бедному отказ без вопроса', async () => {
   await go('decor-some');
   await press('Enter');
-  assert.match(await top(), /^confirm/);
+  assert.equal(await top(), 'meta-ask');
   await press('Enter');
   assert.deepEqual([await top(), await sent()], ['decor', []], 'выбор стоял на отказе');
-  const card = await focused();
   await press('Enter', 'ArrowRight', 'Enter');
-  assert.equal((await sent()).length, 1);
-  assert.equal(await page.evaluate(() => document.activeElement!.className), 'row ware owned', card);
+  assert.deepEqual(await sent(), [{ type: 'decor', id: 'birdhouse' }]);
+  assert.equal(await page.evaluate(() => document.activeElement!.className), 'row ware owned');
   await page.locator('.ware.poor').first().click({ force: true });
   assert.equal(await top(), 'decor');
-  assert.equal(await page.evaluate(() => (window as any).__ui.log.at(-1)), 'ui.error');
+  assert.equal(await run((ui) => ui.log.at(-1)), 'ui.error');
+});
+
+test('украшение: игра отказала, экран не врёт', async () => {
+  await go('decor-some&refuse');
+  await press('Enter', 'ArrowRight', 'Enter');
+  assert.equal((await sent()).length, 1);
+  assert.match(await text('.notice'), /Поставить не вышло/);
+  assert.match(await focused(), /Птичий домик.*Поставить/, 'выбор там же, и украшение не стоит');
+  assert.match(await text('.head p'), /Стоит 3 из 12/);
 });
 
 test('подарок за достижение тратится раньше угольков', async () => {
@@ -213,35 +90,233 @@ test('Бездна: этаж выбирает нажатие, наведение
   assert.deepEqual(await sent(), [{ type: 'abyssStart', floor: 21 }]);
 });
 
-test('привал: риск спрашивает, забрать сразу; нажатие с порога не считается', async () => {
-  await go('rest-first&refuse');
-  await page.evaluate(() => { const u = (window as any).__ui; u.screens.close(); u.meta.abyssRest(); document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true, cancelable: true })); });
-  assert.deepEqual(await sent(), []);
-  await page.waitForTimeout(450);
-  await press('ArrowRight');
-  assert.match(await focused(), /Рискнуть/);
-  await press('Enter');
-  assert.match(await page.evaluate(() => [...document.querySelectorAll('.screen')].at(-1)!.textContent!), /пропадёт 3\u00a0157/);
-  await press('Escape');
-  await press('ArrowLeft', 'Enter');
-  assert.deepEqual(await sent(), [{ type: 'abyssChoice', risk: false }]);
-  assert.equal(await top(), 'abyss-rest', 'отказ: экран остался');
-  assert.match(await page.evaluate(() => document.querySelector('.notice')!.textContent!), /Выбор не принят/);
+test('Бездна: закрытый спуск, доля потери, ближайший босс', async () => {
+  await go('abyss-locked');
+  assert.match(await text('.panel'), /Спуск закрыт/);
+  assert.doesNotMatch(await text('.panel'), /Спуститься|Откуда начать/);
+  await go('abyss-some');
+  assert.match(await text('.law'), /пропадёт 75% угольков и вещей/);
+  for (const [nth, boss] of [[0, 10], [1, 20], [3, 40]]) {
+    await page.locator('.start').nth(nth).click();
+    assert.match(await text('.about-start'), new RegExp(`Ближайший босс${boss}-й этаж`));
+  }
 });
 
-test('испытания: выход, отказ, сундук', async () => {
-  await go('trials-new&refuse');
-  await press('Enter');
-  assert.deepEqual(await sent(), [{ type: 'trialStart', index: 0, date: '2027-03-08' }]);
-  await page.waitForFunction(() => /Дорога не открылась/.test(document.querySelector('.notice')?.textContent ?? ''));
-  assert.match(await focused(), /Выйти/, 'выбор вернулся на кнопку');
+test('Бездна: повозка полна, спуск погашен и команда не уходит', async () => {
+  await go('abyss-worst');
+  assert.match(await text('.panel'), /В повозке Галки слишком много вещей/);
+  const down = page.locator('.foot .button', { hasText: 'Спуститься' });
+  assert.equal(await down.isDisabled(), true);
+  await down.click({ force: true });
+  assert.deepEqual(await sent(), []);
+});
+
+test('привал: риск спрашивает, забрать сразу', async () => {
+  await stopped('rest-first&refuse', async (pass) => {
+    await pass(500);
+    await press('ArrowRight');
+    assert.match(await focused(), /Рискнуть/);
+    await press('Enter');
+    assert.match(await text('.panel.small'), /пропадёт 3 157/);
+    await press('Escape', 'ArrowLeft', 'Enter');
+    assert.deepEqual(await sent(), [{ type: 'abyssChoice', risk: false }]);
+    assert.equal(await top(), 'abyss-rest', 'отказ: экран остался');
+    assert.match(await text('.notice'), /Выбор не принят/);
+    assert.match(await focused(), /Забрать/);
+  });
+});
+
+test('привал выскочил посреди боя: первые 400 мс Enter не считается', async () => {
+  await stopped('rest-first', async (pass) => {
+    await run((ui) => { ui.screens.close(); ui.meta.abyssRest(); });
+    await press('Enter');
+    await pass(380);
+    await press('Enter');
+    assert.deepEqual([await sent(), await top()], [[], 'abyss-rest']);
+    await pass(40);
+    await press('Enter');
+    assert.deepEqual(await sent(), [{ type: 'abyssChoice', risk: false }]);
+  });
+});
+
+test('привал: прибавка сейчас и после риска, повозка без лишних слов', async () => {
+  const gain = (): Promise<string> => text('.way.dark .fact');
+  await go('rest-first');
+  assert.match(await gain(), /Прибавка к добыче\+25%/);
+  await run((ui) => { ui.screens.close(); Object.assign(ui.s.w.mod.abyss, { bonus: 0.25, nextBonus: 0.5 }); ui.p.wagon.push(ui.p.bag[0]); ui.meta.abyssRest(); });
+  assert.match(await gain(), /Прибавка к добыче\+25% → \+50%/);
+  assert.match(await text('.warning'), /В повозке Галки ждёт разбора: 1 вещь/);
+  assert.doesNotMatch(await text('.warning'), /полны/);
+  await run((ui) => { ui.screens.close(); const it = ui.p.bag[0]; while (ui.p.bag.length < 60) ui.p.bag.push(it); while (ui.p.chest.length < 120) ui.p.chest.push(it); ui.meta.abyssRest(); });
+  assert.match(await text('.warning'), /Сумка и сундук полны/);
+  await go('rest-worst');
+  assert.match(await gain(), /Прибавка уже самая большая\+100%/);
+});
+
+test('испытания: пройденное, счёт и часы', async () => {
+  await go('trials-part');
+  const cards = (await text('.trial')).split(' | ');
+  assert.deepEqual(cards.map((c) => [/Пройдено/.test(c), /без награды/.test(c), /Награда получена/.test(c)]), [[true, true, true], [false, false, false], [false, false, false]]);
+  assert.match(cards[0], /Нужна Сила твоя 31/);
+  assert.match(await text('.reward'), /Пройдено 1 из 3/);
+  assert.match(await text('.head p'), /наступил слишком быстро.*через 3 ч/);
+  await go('trials-done');
+  assert.match(await text('.head p'), /Часы ушли назад/);
+  await go('trials-new');
+  assert.match(await text('.head p'), /8 марта · Новые испытания через 5 ч 20 мин/);
+});
+
+test('отказ в дороге: выбор на той же кнопке, и второй Enter отправляет туда же', async () => {
+  const first = { type: 'trialStart', index: 0, date: '2027-03-08' };
+  await stopped('trials-new&refuse', async (pass) => {
+    await press('Enter', 'Enter');
+    assert.deepEqual([await sent(), await trial()], [[first], '0'], 'пока ждём, второй Enter молчит');
+    await pass(390);
+    assert.equal(await text('.notice'), '');
+    await pass(20);
+    assert.match(await text('.notice'), /Дорога не открылась/);
+    assert.equal(await trial(), '0');
+    await press('Enter');
+    assert.deepEqual(await sent(), [first, first]);
+  });
+  await stopped('abyss-some&refuse', async (pass) => {
+    await press('Enter');
+    await pass(410);
+    assert.match(await text('.notice'), /Дорога не открылась/);
+    assert.match(await focused(), /Спуститься/);
+    await press('Enter');
+    assert.deepEqual(await sent(), [{ type: 'abyssStart', floor: 11 }, { type: 'abyssStart', floor: 11 }]);
+  });
+});
+
+test('дорога открылась: об отказе ни слова', async () => {
+  await stopped('trials-new&refuse', async (pass) => {
+    await run((ui) => { ui.out.play = () => { ui.s.w.mod.campaign.away = true; }; });
+    await press('Enter');
+    await pass(1000);
+    assert.equal(await text('.notice'), '', 'away: уезжаем');
+  });
+  await stopped('trials-new&refuse', async (pass) => {
+    await press('Enter');
+    await run((ui) => ui.meta.world(ui.makeSim()));
+    await pass(1000);
+    assert.equal(await text('.notice'), '', 'уже новое место');
+  });
+});
+
+/** Взять вторую вещь: сундук открыт с клавиатуры, на вопрос ответ «Взять». */
+const take = async (): Promise<void> => { await press('Enter'); assert.equal(await top(), 'trials-chest'); await press('ArrowRight', 'Enter', 'ArrowRight', 'Enter'); };
+
+test('сундук: вещь взята', async () => {
+  await go('trials-key');
+  await take();
+  assert.deepEqual([await sent(), await top()], [[{ type: 'trialPick', index: 1 }], 'trials']);
+  assert.match(await text('.notice'), /Вещь твоя.*уже в сумке/);
+  assert.match(await text('.reward'), /уже у тебя/);
+});
+
+test('сундук: отказ, выбор на той же вещи', async () => {
+  await go('trials-key&refuse');
+  await take();
+  assert.equal(await top(), 'trials-chest');
+  assert.match(await text('.notice'), /Сундук не поддался/);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.offer .button')].indexOf(document.activeElement!)), 1);
+});
+
+test('сундук закрылся сам: «Вещь твоя» только о настоящей вещи', async () => {
+  for (const chest of ['closed', 'taken']) {
+    await go('trials-key&refuse');
+    await run((ui, chest) => { ui.out.play = () => { Object.assign(ui.s.w.mod.trials, { day: '2027-03-09', chestDay: '2027-03-09', chest, choice: [] }); }; }, chest);
+    await take();
+    assert.equal(await top(), 'trials');
+    assert.match(await text('.notice'), /Сундук уже закрыт.*взять не удалось/, chest);
+    assert.doesNotMatch(await text('.notice'), /твоя|в сумке/);
+  }
+});
+
+test('сундук взят в тот же день: успех, даже если вещь положили под другим номером', async () => {
+  await go('trials-key&refuse');
+  await run((ui) => { ui.out.play = () => { Object.assign(ui.s.w.mod.trials, { chest: 'taken', choice: [] }); }; });
+  await take();
+  assert.match(await text('.notice'), /Вещь твоя/);
+  assert.doesNotMatch(await text('.notice'), /в сумке/);
+});
+
+test('сундук сменился под вопросом: чужую вещь не берём', async () => {
+  await go('trials-key');
+  await press('Enter', 'Enter');
+  assert.equal(await top(), 'meta-ask');
+  await run((ui) => { ui.s.w.mod.trials.choice.reverse(); });
+  await press('ArrowRight', 'Enter');
+  assert.deepEqual([await sent(), await top()], [[], 'trials']);
+  assert.match(await text('.notice'), /взять не удалось/);
+});
+
+test('вчерашний сундук ждёт: назван на экране, вещь отдаёт и на следующий день', async () => {
+  await go('trials-old');
+  assert.match(await text('.reward'), /Сундук за 7 марта дождался.*спешить некуда/);
+  await take();
+  assert.match(await text('.notice'), /Вещь твоя.*уже в сумке/);
+  assert.match(await text('.reward'), /Ключ дают за все три испытания дня. Пройдено 0 из 3/, 'дальше счёт нового дня');
+});
+
+test('смена дня под сундуком: вернулись на свежую доску', async () => {
   await go('trials-key');
   await press('Enter');
-  assert.equal(await top(), 'trials-chest');
-  await press('ArrowRight', 'Enter', 'ArrowRight', 'Enter');
-  assert.deepEqual(await sent(), [{ type: 'trialPick', index: 1 }]);
-  assert.equal(await top(), 'trials');
-  assert.match(await page.evaluate(() => document.querySelector('.reward')!.textContent!), /уже у тебя/);
+  await run((ui) => { const d = ui.s.w.mod.trials; Object.assign(d, { day: '2027-03-09', nextIn: 86_000, list: d.list.map((t: any) => ({ ...t, done: false })) }); ui.meta.refresh(); });
+  assert.equal(await top(), 'trials-chest', 'сундук не отнят');
+  await press('Escape');
+  assert.match(await text('.head p'), /9 марта/);
+  assert.doesNotMatch(await text('.trial'), /Пройдено/);
+  assert.match(await focused(), /Открыть/, 'выбор вернулся к сундуку');
+});
+
+test('смена места закрывает всё, вопрос считается отказом', async () => {
+  for (const id of ['book-foes', 'trials-new', 'trials-chest', 'abyss-some', 'rest-first', 'decor-some', 'decor-ask']) {
+    await go(id);
+    assert.notEqual(await top(), '');
+    await run((ui) => ui.meta.world(ui.makeSim()));
+    assert.deepEqual([await top(), await sent()], ['', []], id);
+  }
+  await stopped('rest-first', async (pass) => {
+    await pass(500);
+    await press('ArrowRight', 'Enter');
+    assert.equal(await top(), 'meta-ask');
+    await run((ui) => ui.meta.world(ui.makeSim()));
+    await press('Enter');
+    assert.deepEqual([await top(), await sent()], ['', []]);
+  });
+});
+
+test('крупный масштаб: карточки открыты с начала, стрелка дочитывает и только потом уходит', async () => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const [id, card] of [['trials-new', '.trial'], ['trials-key', '.offer']]) {
+    await go(`${id}&scale=1.4&big`);
+    if (id === 'trials-key') await press('Enter');
+    else await press('ArrowRight', 'ArrowRight');
+    const at = (): Promise<{ top: number; key: string; title: boolean; more: boolean }> => page.evaluate((q) => { const c = document.activeElement!.closest(q)!, t = c.querySelector('[data-roll]')!, h = c.querySelector('h3')!.getBoundingClientRect(), b = t.getBoundingClientRect(); return { top: t.scrollTop, key: document.activeElement!.textContent!, title: h.top >= b.top - 1 && h.bottom <= b.bottom + 1, more: t.classList.contains('more-below') }; }, card);
+    const was = await at();
+    assert.deepEqual([was.top, was.title, was.more], [0, true, true], id);
+    await press('ArrowDown');
+    const now = await at();
+    assert.ok(now.top > 0 && now.key === was.key, `${id}: читаем, выбор на месте`);
+    await press('PageUp', 'PageUp', 'PageUp');
+    assert.equal((await at()).top, 0);
+    for (let i = 0; i < 12 && await page.evaluate((q) => !!document.activeElement!.closest(q), card); i++) await press('ArrowDown');
+    assert.equal(await page.evaluate(() => !!document.activeElement!.closest('.foot')), true, 'дочитали: выбор ушёл вниз');
+  }
+});
+
+test('книга: прогресс не больше цели, повадки Ночи и Тьмы после своей победы', async () => {
+  await go('book-foes');
+  await run((ui) => { ui.screens.close(); ui.p.counters.kills = 5000; ui.meta.book('goals'); });
+  assert.match(await text('[data-key=thousand]'), /1 000 из 1 000/);
+  const look = async (night: number, dark: number): Promise<string> => { await run((ui, b) => { ui.screens.close(); Object.assign(ui.p.beacons, b); ui.meta.book('foes'); document.querySelector<HTMLElement>('.screen:not(.leaving) [data-key=stump]')!.focus(); }, { night, dark }); return detail(); };
+  const n = await run((ui) => ui.bossLevel('stump'));
+  assert.doesNotMatch(await look(n, n), /На Ночи|На Тьме/);
+  assert.match(await look(n + 1, n), /На Ночи/);
+  assert.doesNotMatch(await detail(), /На Тьме/);
+  assert.match(await look(n + 1, n + 1), /На Ночи.*На Тьме/);
 });
 
 test('раскладка сменилась: подписи открытой книги тоже', async () => {
@@ -255,7 +330,7 @@ test('часы: новое время ложится без потери выб�
   await press('ArrowRight');
   const text = await page.evaluate(() => { const u = (window as any).__ui; u.s.w.mod.trials.nextIn = 90; u.meta.refresh(); return document.querySelector('.head p')!.textContent!; });
   assert.match(text, /2\u00a0мин/);
-  assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.trial), '1');
+  assert.equal(await trial(), '1');
 });
 
 test('книга открывается быстрее 100 мс, ход по списку без рывков', async () => {

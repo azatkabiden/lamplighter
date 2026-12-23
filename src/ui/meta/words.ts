@@ -3,9 +3,7 @@ import { data } from '../../data/index.ts';
 import { num } from '../kit/index.ts';
 import type { Forms } from '../kit/index.ts';
 
-export const FORMS = {
-  condition: ['условие', 'условия', 'условий'], floor: ['этаж', 'этажа', 'этажей'], gift: ['подарок', 'подарка', 'подарков'],
-} satisfies Record<string, Forms>;
+export const GIFT: Forms = ['подарок', 'подарка', 'подарков'];
 
 /** Название уровня, до которого герой дошёл, иначе только мир: дорогу вперёд книга не выдаёт. */
 export function whereLevel(p: Profile, id: string): string {

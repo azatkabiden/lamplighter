@@ -1,20 +1,19 @@
 import type { Sim } from '../../core/api.ts';
 import { abyssConditions, abyssPower, abyssRules } from '../../data/formulas.ts';
 import { data } from '../../data/index.ts';
-import { ABYSS, DIFFICULTY } from '../../data/rules.ts';
-import { button, confirm, count, el, icons, num, panel, percent, picture, svg, WORDS } from '../kit/index.ts';
-import { blocked, closeButton, launch, reveal, roll, warning } from './host.ts';
-import type { MetaKit } from './host.ts';
-import { CONDITION_ICON } from './icons.ts';
+import { ABYSS, DIFFICULTY, STORAGE } from '../../data/rules.ts';
+import { button, count, el, icons, num, panel, percent, picture, roll, svg, WORDS } from '../kit/index.ts';
+import { ask, blocked, closeButton, launch, rolling, warning } from './host.ts';
+import type { Kit } from './host.ts';
+import { conditionIcons } from './icons.ts';
 import { abyssPart, abyssRun } from './needs.ts';
 import { conditionLine } from './trials.ts';
-import { FORMS } from './words.ts';
 
 const ID = 'abyss', REST = 'abyss-rest';
 const fact = (icon: string, name: string, value: string): HTMLElement => el('div', 'fact', svg(icons[icon], 'glyph'), el('span', '', name), el('b', '', value));
 
 /** Вход у Игната: откуда начать, рекорды, условия. */
-export function openAbyss(s: Sim, kit: MetaKit): void {
+export function openAbyss(s: Sim, kit: Kit): void {
   const { screens } = kit, p = s.w.profile;
   if (!p.unlocked.includes('service:abyss')) {
     const root = panel({ title: 'Бездна', cls: 'meta bare', body: [el('div', 'nothing', svg(icons.lock, 'picture p96'), el('p', '', 'Спуск закрыт. Он откроется, когда загорится последний маяк Сумерек.'))], foot: [closeButton(kit, ID)] });
@@ -25,7 +24,7 @@ export function openAbyss(s: Sim, kit: MetaKit): void {
   // Самый глубокий из тех, что по силам.
   let from = starts.filter((f) => abyssPower(f) <= mine).at(-1) ?? starts[0];
   const about = el('div', 'about-start paper'), rows = starts.map((f) => {
-    const n = abyssConditions(f), ok = abyssPower(f) <= mine, b = el('button', 'row start', el('i', 'dot'), el('span', 'label', `С ${num(f)}-го этажа`, el('small', '', n ? count(n, FORMS.condition) : 'без условий')), el('span', `need ${ok ? 'ok' : 'hard'}`, el('small', '', 'Сила'), el('b', '', num(abyssPower(f)))));
+    const n = abyssConditions(f), ok = abyssPower(f) <= mine, b = el('button', 'row start', el('i', 'dot'), el('span', 'label', `С ${num(f)}-го этажа`, el('small', '', n ? count(n, WORDS.condition) : 'без условий')), el('span', `need ${ok ? 'ok' : 'hard'}`, el('small', '', 'Сила'), el('b', '', num(abyssPower(f)))));
     b.type = 'button';
     b.setAttribute('role', 'radio');
     // Выбирает нажатие, а не ход: мышь по дороге к кнопке этаж не сменит.
@@ -38,7 +37,7 @@ export function openAbyss(s: Sim, kit: MetaKit): void {
     const need = abyssPower(from), n = abyssConditions(from), boss = Math.ceil(from / ABYSS.bossEvery) * ABYSS.bossEvery;
     about.replaceChildren(
       el('h3', '', `С ${num(from)}-го этажа`),
-      el('div', 'facts', fact('level', 'Нужна Сила', num(need)), fact('person', 'Твоя Сила', num(mine)), fact('skull', 'Правила', DIFFICULTY[abyssRules(from)].name), fact('warn', 'Условий сразу', num(n)), fact('beacon', 'Ближайший босс', `${num(boss)}-й этаж`), fact('rest', 'Привал', `каждые ${count(ABYSS.restEvery, FORMS.floor)}`)),
+      el('div', 'facts', fact('level', 'Нужна Сила', num(need)), fact('person', 'Твоя Сила', num(mine)), fact('skull', 'Правила', DIFFICULTY[abyssRules(from)].name), fact('warn', 'Условий сразу', num(n)), fact('beacon', 'Ближайший босс', `${num(boss)}-й этаж`), fact('rest', 'Привал', `каждые ${count(ABYSS.restEvery, WORDS.floor)}`)),
       el('p', `verdict ${need <= mine ? 'ok' : 'hard'}`, svg(icons[need <= mine ? 'check' : 'warn'], 'glyph'), need <= mine ? 'По силам.' : `Силы меньше нужной на ${num(need - mine)}. Будет тяжело.`),
     );
   }
@@ -53,16 +52,16 @@ export function openAbyss(s: Sim, kit: MetaKit): void {
       stop && warning(stop),
       el('div', 'halls', el('section', '', el('h3', '', 'Откуда начать'), list), about, el('section', '', el('h3', '', 'Рекорды оружия'), el('div', 'medals', ...medals))),
       el('p', 'law', svg(icons.warn, 'glyph'), el('span', '', `На привале можно забрать всё или рискнуть. Погибнешь или уйдёшь между привалами: пропадёт ${percent(ABYSS.loss)} угольков и вещей спуска. Опыт останется.`)),
-      el('section', '', el('h3', '', 'Условия ', el('small', '', `с ${ABYSS.conditionFrom}-го этажа по одному каждые ${count(ABYSS.conditionEvery, FORMS.floor)}, вместе не больше ${num(ABYSS.conditionMax)}`)), el('ul', 'conditions wide', ...Object.keys(data.conditions).map(conditionLine))),
+      el('section', '', el('h3', '', 'Условия ', el('small', '', `с ${ABYSS.conditionFrom}-го этажа по одному каждые ${count(ABYSS.conditionEvery, WORDS.floor)}, вместе не больше ${num(ABYSS.conditionMax)}`)), el('ul', 'conditions wide', ...Object.keys(data.conditions).map(conditionLine))),
     ],
     foot: [closeButton(kit, ID), go],
   });
-  screens.show({ id: ID, root, first: () => (stop ? rows[starts.indexOf(from)] : go) });
+  screens.show({ id: ID, root: rolling(root), first: () => (stop ? rows[starts.indexOf(from)] : go) });
   rows[starts.indexOf(from)]?.scrollIntoView({ block: 'nearest' });
 }
 
 /** Привал: забрать или рискнуть. Esc оставляет у костра, выбор подождёт. */
-export function openAbyssRest(s: Sim, kit: MetaKit): void {
+export function openAbyssRest(s: Sim, kit: Kit): void {
   const { screens, notices, host } = kit, a = abyssRun(s);
   if (!a) return;
   const { profile: p } = s.w, floor = s.abyss.depth(), seen = [...new Set(a.ahead.flatMap((f) => f.conditions))], grows = a.nextBonus > a.bonus, empty = !a.stake.embers && !a.stake.items;
@@ -75,22 +74,22 @@ export function openAbyssRest(s: Sim, kit: MetaKit): void {
   };
   const take = button({ label: 'Забрать', kind: 'main', icon: 'chest', note: empty ? 'спуск окончится' : 'спуск окончится, всё твоё', onPress: () => decide(false) });
   const risk = button({
-    label: 'Рискнуть', icon: 'lamp', note: `ещё ${count(a.ahead.length, FORMS.floor)} без привала`,
-    onPress: () => void confirm(screens, { title: 'Рискнуть?', text: empty ? 'Терять пока нечего, но следующий привал не скоро.' : `Погибнешь или уйдёшь раньше привала: пропадёт ${loot(a.lose)}.`, yes: 'Рискнуть', no: 'Не надо' }).then((yes) => { if (yes) decide(true); }),
+    label: 'Рискнуть', icon: 'lamp', note: `ещё ${count(a.ahead.length, WORDS.floor)} без привала`,
+    onPress: () => void ask(kit, { title: 'Рискнуть?', text: empty ? 'Терять пока нечего, но следующий привал не скоро.' : `Погибнешь или уйдёшь раньше привала: пропадёт ${loot(a.lose)}.`, yes: 'Рискнуть', no: 'Не надо' }).then((yes) => { if (yes) decide(true); }),
   });
+  const full = p.bag.length >= STORAGE.bag && p.chest.length >= STORAGE.chest, carts = count(p.wagon.length, WORDS.item);
   const root = panel({
     title: 'Привал', note: `Позади ${num(floor)}-й этаж. Здоровье полное, внизу темно.`, cls: 'meta rest',
     body: [el('div', 'two',
       el('section', 'way paper', el('h3', '', 'Вернуться с добычей'),
         el('div', 'facts', fact('ember', 'Угольки', num(a.stake.embers)), fact('bag', 'Вещи', num(a.stake.items))),
         el('p', '', empty ? 'В этот раз добычи нет. Опыт уже твой.' : 'Всё это уже не пропадёт. Опыт тоже твой.'),
-        p.wagon.length > 0 && warning(`Сумка и сундук полны. Лишнее в повозке Галки: ${count(p.wagon.length, WORDS.item)}.`)),
+        p.wagon.length > 0 && warning(full ? `Сумка и сундук полны. Лишнее в повозке Галки: ${carts}.` : `В повозке Галки ждёт разбора: ${carts}.`)),
       el('section', 'way dark', el('h3', '', 'Идти глубже'),
         el('div', 'facts', fact('star', grows ? 'Прибавка к добыче' : 'Прибавка уже самая большая', grows ? a.bonus ? `+${percent(a.bonus)} → +${percent(a.nextBonus)}` : `+${percent(a.nextBonus)}` : `+${percent(a.bonus)}`), !empty && fact('warn', 'Можно потерять', loot(a.lose))),
-        el('div', 'ahead', ...a.ahead.map((f) => el('div', 'floor', el('b', '', `${num(f.floor)}-й этаж`), el('span', '', el('small', '', 'Сила '), num(f.power)), el('span', 'marks-of', ...f.conditions.map((id) => { const i = svg(icons[CONDITION_ICON[id] ?? 'warn'], 'glyph'); i.title = data.conditions[id]?.name ?? ''; return i; })), !!f.boss && el('span', 'boss-ahead', svg(icons.skull, 'glyph'), f.floor === ABYSS.shadowFloor ? 'Тень Игната' : data.bosses[f.boss]?.name ?? 'Босс')))),
+        el('div', 'ahead', ...a.ahead.map((f) => el('div', 'floor', el('b', '', `${num(f.floor)}-й этаж`), el('span', '', el('small', '', 'Сила '), num(f.power)), el('span', 'marks-of', ...f.conditions.map((id) => { const i = svg(conditionIcons[id] ?? icons.warn, 'glyph'); i.title = data.conditions[id]?.name ?? ''; return i; })), !!f.boss && el('span', 'boss-ahead', svg(icons.skull, 'glyph'), f.floor === ABYSS.shadowFloor ? 'Тень Игната' : data.bosses[f.boss]?.name ?? 'Босс')))),
         seen.length > 0 && el('ul', 'conditions', ...seen.map(conditionLine))))],
     foot: [take, risk, closeButton(kit, REST, 'Ещё посидеть')],
   });
-  screens.show({ id: REST, root, guard: 400, first: () => take, });
-  reveal();
+  screens.show({ id: REST, root: rolling(root), guard: 400, first: () => take });
 }

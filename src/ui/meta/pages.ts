@@ -18,7 +18,7 @@ export const known = (page: BookPage): number => page.groups.reduce((n, g) => n 
 export const total = (page: BookPage): number => page.groups.reduce((n, g) => n + g.entries.length, 0);
 
 type Pic = [kind: PictureKind, id: string, fallback?: string];
-const nest = (pic: Pic | null, size: 48 | 96, rarity: Rarity = 'common'): HTMLElement => el('span', `nest ${rarity}${size === 96 ? ' big' : ''}${pic ? '' : ' unknown'}`, pic ? picture(pic[0], pic[1], size, pic[2]) : el('b', '', '?'));
+const nest = (pic: Pic | null, size: 48 | 96, rarity: Rarity = 'common'): HTMLElement => el('span', `nest ${rarity}${size === 96 ? ' big' : ''}${pic ? '' : ' unknown'}`, pic ? picture(pic[0], pic[1], size, pic[2]) : svg(icons.unknown, 'picture'));
 const press = (cls: string, label: string, ...kids: Child[]): HTMLButtonElement => { const b = el('button', cls, ...kids); b.type = 'button'; if (label) b.setAttribute('aria-label', label); return b; };
 const row = (pic: Pic | null, name: string, note: string, tail: Child = null): HTMLButtonElement => press(`row entry${pic ? '' : ' closed'}`, '', nest(pic, 48), el('span', 'label', name, el('small', '', note)), tail);
 const head = (pic: Pic | null, name: string, kind: string, rarity: Rarity = 'common'): HTMLElement => el('header', '', nest(pic, 96, rarity), el('div', '', el('h3', '', name), el('p', 'kind', kind)));
@@ -57,7 +57,7 @@ function items(p: Profile): BookPage {
   const seen = new Set(p.seenItems);
   const entry = (o: { key: string; has: boolean; pic: Pic; name: string; kind: string; unknown: string; hint: string; rarity?: Rarity; text(): Child[] }): Entry => ({
     key: o.key, known: o.has,
-    node: () => { const pic = o.has ? picture(o.pic[0], o.pic[1], 48, o.pic[2]) : el('b', '', '?'); return press(`tile nest ${o.rarity ?? 'common'}${o.has ? '' : ' unknown'}`, o.has ? `${o.name}, ${o.kind.toLowerCase()}` : `${o.unknown}, не найдено`, pic); },
+    node: () => { const pic = o.has ? picture(o.pic[0], o.pic[1], 48, o.pic[2]) : svg(icons.unknown, 'picture'); return press(`tile nest ${o.rarity ?? 'common'}${o.has ? '' : ' unknown'}`, o.has ? `${o.name}, ${o.kind.toLowerCase()}` : `${o.unknown}, не найдено`, pic); },
     detail: () => (o.has ? [head(o.pic, o.name, o.kind, o.rarity), ...o.text()] : [head(null, o.unknown, 'Ещё не найдено', o.rarity), say('Где искать', o.hint)]),
   });
   const slot = (id: Item['slot'], table: Record<string, { id: string; name: string; about: string }>): Group => {
@@ -124,7 +124,7 @@ function goals(p: Profile, power: number): BookPage {
         el('header', '', el('span', `nest big${got ? ' legendary' : ''}`, svg(icons[got ? 'star' : 'lock'], 'picture p96')), el('div', '', el('h3', '', a.name), el('p', 'kind', GROUP_WORD[a.group] ?? ''))),
         el('p', 'about legend', a.about), got ? el('p', 'done', svg(icons.check, 'glyph'), 'Получено') : progress(),
         !got && say('Награда', count(achievementReward(power), WORDS.ember)),
-        a.star && el('p', 'with-star', svg(icons.level, 'glyph'), el('span', '', got ? 'Со звездой: принесло украшение для лагеря.' : `И любое украшение лагеря бесплатно. Все уже стоят: ${count(TRIALS.decorInstead, WORDS.ember)}.`)),
+        a.star && el('p', 'with-star', svg(icons.level, 'glyph'), el('span', '', got ? `Со звездой: принесло подарок, любое украшение лагеря, а если стояли уже все, ${count(TRIALS.decorInstead, WORDS.ember)}.` : `И любое украшение лагеря бесплатно. Все уже стоят: ${count(TRIALS.decorInstead, WORDS.ember)}.`)),
       ],
     };
   };

@@ -47,7 +47,7 @@ const trial = (level: string, power: number, conditions: string[], slot: 'melee'
 function day(x: Stage, o: Partial<TrialsDay> = {}, done = [false, false, false]): void {
   progress(x, 10); wear(x, 31);
   const list = [trial('2-3', 26, ['hotheads'], 'melee', 'scythe', 430, done[0]), trial('1-2', 31, ['fog', 'nomads'], 'ranged', 'disc', 500, done[1]), trial('3-2', 36, ['long-night', 'iron', 'hunger'], 'melee', 'gloves', 580, done[2])];
-  Object.assign(x.s.w.mod.trials, { date: '2027-03-08', day: '2027-03-08', now: 0, list, nextIn: 5 * 3600 + 20 * 60, clock: 'ok', chest: 'closed', choice: [] } satisfies Partial<TrialsDay> & { date: string; now: number }, o);
+  Object.assign(x.s.w.mod.trials, { date: '2027-03-08', day: '2027-03-08', now: 0, list, nextIn: 5 * 3600 + 20 * 60, clock: 'ok', chest: 'closed', chestDay: '2027-03-08', choice: [] } satisfies Partial<TrialsDay> & { date: string; now: number }, o);
 }
 const choice = (x: Stage): Item[] => {
   const all = [x.t.makeItem(x.p, 'melee', 'spear', 34, 'rare'), x.t.makeItem(x.p, 'ranged', 'sling', 29, 'rare'), x.t.makeItem(x.p, 'armor', 'herbalist', 33, 'legendary', 'mint-wind')];
@@ -78,6 +78,7 @@ export const states: State[] = [
   { id: 'trials-part', name: 'Испытания: одно пройдено, часы спешат', set(x) { day(x, { clock: 'early', nextIn: 3 * 3600 }, [true, false, false]); x.meta.trials(); } },
   { id: 'trials-key', name: 'Испытания: ключ получен', set(x) { day(x, { chest: 'open', choice: choice(x) }, [true, true, true]); x.meta.trials(); } },
   { id: 'trials-chest', name: 'Испытания: сундук Тихона', set(x) { day(x, { chest: 'open', choice: choice(x) }, [true, true, true]); x.meta.trials(); document.querySelector<HTMLButtonElement>('.reward button')!.click(); } },
+  { id: 'trials-old', name: 'Испытания: вчерашний сундук ждёт', set(x) { day(x, { chest: 'open', chestDay: '2027-03-07', choice: choice(x) }); x.meta.trials(); } },
   { id: 'trials-done', name: 'Испытания: всё взято, часы назад', set(x) { day(x, { chest: 'taken', clock: 'back', nextIn: 40 }, [true, true, true]); x.meta.trials(); } },
   { id: 'trials-worst', name: 'Испытания: повозка полна, самое длинное', set(x) {
     day(x); progress(x, 15); wear(x, 120); crowd(x, 27);

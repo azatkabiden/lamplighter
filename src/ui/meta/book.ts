@@ -1,6 +1,6 @@
 import type { Sim } from '../../core/api.ts';
-import { el, keycap, num, panel, tabs } from '../kit/index.ts';
-import { closeButton, roll } from './host.ts';
+import { el, keycap, num, panel, roll, tabs } from '../kit/index.ts';
+import { closeButton } from './host.ts';
 import type { MetaKit } from './host.ts';
 import { known, pages, total } from './pages.ts';
 import type { BookPage, Entry, PageId } from './pages.ts';
@@ -13,7 +13,7 @@ const TABS: { id: PageId; label: string }[] = [{ id: 'foes', label: 'Враги'
 
 export function openBook(s: Sim, kit: MetaKit, memory: BookMemory): void {
   const { host, screens } = kit, make = pages(s), built = new Map<PageId, { page: BookPage; sheet: HTMLElement; nodes: Map<string, HTMLButtonElement>; entries: Map<string, Entry> }>();
-  const shelf = roll(el('div', 'shelf')), detail = roll(el('div', 'detail paper')), score = el('p', 'score');
+  const shelf = roll(el('div', 'shelf')), detail = roll(el('div', 'detail')), score = el('p', 'score');
   detail.setAttribute('role', 'region');
   detail.setAttribute('aria-label', 'Подробнее');
   let shown = '';
@@ -67,7 +67,7 @@ export function openBook(s: Sim, kit: MetaKit, memory: BookMemory): void {
   const side = (code: string): HTMLElement => { const k = keycap(() => host.key(code)).root; k.setAttribute('aria-hidden', 'true'); return k; };
   const root = panel({
     title: 'Книга фонарщика', cls: 'meta book',
-    body: [el('div', 'strip', side('KeyQ'), strip, side('KeyE'), score), el('div', 'spread', shelf, detail)],
+    body: [el('div', 'strip', side('KeyQ'), strip, side('KeyE'), score), el('div', 'spread', shelf, el('div', 'page paper', detail))],
     foot: [closeButton(kit, 'book')],
   });
   turn(memory.page);

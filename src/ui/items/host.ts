@@ -8,10 +8,12 @@ export interface HeroStand { refresh?(): void; dispose(): void }
 export interface ItemsHost {
   /** Подпись клавиши по её месту: input.label. */
   key(code: string): string;
-  /** s.command. */
+  /** s.command: выполнить сразу, экран смотрит на мир сразу после вызова. */
   send(c: Command): void;
   /** Поставить героя в place (блок занимает всё место, размер свой). Нет функции: рисунок. */
   hero?(place: HTMLElement, s: Sim): HeroStand;
   sound?(name: UiSound): void;
 }
 export interface ItemsKit { host: ItemsHost; screens: Screens; notices: ReturnType<typeof makeNotices> }
+/** То же и ответ, тот ли ещё мир: команда из старого экрана в новый не уходит. */
+export interface Kit extends ItemsKit { here(s: Sim): boolean }

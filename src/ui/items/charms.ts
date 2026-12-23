@@ -1,7 +1,7 @@
 import type { Item } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { charmCost } from '../../data/formulas.ts';
-import { charmText, count, el, icons, itemName, itemPicture, num, percent, RARITY_WORD, svg, WORDS } from '../kit/index.ts';
+import { charmText, count, el, icons, itemName, itemPicture, num, percent, RARITY_WORD, roll, svg, WORDS } from '../kit/index.ts';
 import type { Ctx } from './common.ts';
 import { wornOf } from './common.ts';
 import { waits, whyLevel, whyPick, worn } from './why.ts';
@@ -27,7 +27,7 @@ export function charmBoard(ctx: Ctx, item: () => Item | null) {
       if (!on && stuck) b.classList.add('off');
       return b;
     });
-    const steps = !id ? [el('p', 'hint', 'Выбери одну из двух. Передумать можно, пока нет очков.')] : [1, 2, 3].map((n) => {
+    const steps = !id ? [el('p', 'clue', 'Выбери одну из двух. Передумать можно, пока нет очков.')] : [1, 2, 3].map((n) => {
       const full = c.level >= n, to = (full ? n - 1 : n) as Level, why = whyLevel(s, it, at, to), price = charmCost(n) - charmCost(full ? n - 1 : c.level);
       const b = el('button', `step${full ? ' full' : ''}${why ? ' off' : ''}`, el('i', 'gem'), el('b', '', gain(id, n)), el('small', '', full ? (n === c.level ? 'вернуть' : 'есть') : why || count(price, WORDS.point)));
       b.type = 'button';
@@ -37,7 +37,7 @@ export function charmBoard(ctx: Ctx, item: () => Item | null) {
       b.addEventListener('click', () => ctx.send({ type: 'charmLevel', uid: it.uid, place: at, level: to }, why, () => it.charms[at].level === to));
       return b;
     });
-    return el('section', 'place paper', el('h3', '', it.charms.length > 1 ? `Чара ${num(at + 1)}` : 'Чара'), el('div', 'options', ...options), el('div', 'steps', ...steps));
+    return el('section', 'place paper', el('h3', '', it.charms.length > 1 ? `Чара ${num(at + 1)}` : 'Чара'), el('div', 'pair', ...options), el('div', 'steps', ...steps));
   }
 
   return {
@@ -50,7 +50,7 @@ export function charmBoard(ctx: Ctx, item: () => Item | null) {
       const line = waits(p, it.uid) ? 'Вещь ждёт разбора: чары не тронуть.' : s.hero.inCombat() ? 'Идёт бой. Чару выбрать можно, очки вложишь после.' : weaker ? `Слабее надетой на ${num(Math.round(other.power) - Math.round(it.power))}. Чары действуют только на надетой.` : idle ? 'Чары действуют только на надетой.' : 'Надета, чары действуют.';
       root.replaceChildren(
         el('header', 'charm-head', el('span', `nest ${it.rarity}`, itemPicture(it, 48)), el('div', '', el('h3', '', itemName(it)), el('p', '', `${RARITY_WORD[it.rarity]} · Сила ${num(it.power)}`)), el('p', `state${idle || waits(p, it.uid) || s.hero.inCombat() ? '' : ' works'}`, line)),
-        it.charms.length ? el('div', 'places', ...it.charms.map((_, i) => place(it, i))) : el('p', 'empty', 'Чар на этой вещи нет.'));
+        it.charms.length ? roll(el('div', 'places', ...it.charms.map((_, i) => place(it, i)))) : el('p', 'empty', 'Чар на этой вещи нет.'));
       if (held) root.querySelector<HTMLElement>(`[data-spot="${held}"]`)?.focus();
     },
   };

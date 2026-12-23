@@ -1,11 +1,14 @@
 import type { Item } from '../../core/types.ts';
-import { charmText, count, el, icons, itemCard, itemName, itemPicture, num, svg, WORDS } from '../kit/index.ts';
+import { charmText, count, el, icons, itemCard, itemName, itemPicture, num, roll, svg, WORDS } from '../kit/index.ts';
 import { remark } from './bag.ts';
 import { charmName } from './charms.ts';
-import { action, emptyWords, filters, itemGrid, openShell, purse, repick, shelf, sift, wornOf, sideSheet } from './common.ts';
+import { action, emptyWords, filters, itemGrid, openShell, purse, repick, shelf, sift, wornOf } from './common.ts';
 import type { Ctx } from './common.ts';
 import { ware } from './shop.ts';
 import { everything, priceRecut, whyRecut, worn } from './why.ts';
+
+/** Столько мс новый выбор не берётся. */
+const LOOK = 400;
 
 /** Огранщица: выбрать вещь и чару, заплатить, взять одну из двух новых или оставить старую. Незаконченный выбор ждёт здесь. */
 export function openGems(ctx: Ctx): void {
@@ -13,21 +16,24 @@ export function openGems(ctx: Ctx): void {
   const find = (uid: string): Item | null => s.loot.find(uid), offer = () => { const r = p.parts.enchants?.recut; return r && find(r.uid) ? r : null; };
   let picked = p.worn.melee, place = 0, option: 0 | 1 | 2 = 0, shown = '';
 
-  const go = (a: typeof cut): void => { if (a.root.disabled) a.press(); else a.root.focus(); };
+  const go = (a: typeof cut): void => { if (a.off()) a.press(); else a.root.focus(); };
   const cut = action(ctx, { label: 'Перековать', code: 'KeyE', kind: 'main', icon: 'xp', run: () => {
     const it = find(picked);
-    if (it && ctx.send({ type: 'recut', uid: it.uid, place }, whyRecut(s, it), () => offer()?.uid === it.uid)) { option = 0; ctx.update(); three.querySelector<HTMLElement>('.ware')?.focus(); }
+    if (it && ctx.send({ type: 'recut', uid: it.uid, place }, whyRecut(s, it), () => offer()?.uid === it.uid)) { option = 0; asked = performance.now(); ctx.update(); three.querySelector<HTMLElement>('.ware')?.focus(); }
   } });
+  let asked = -Infinity;
   const grid = itemGrid(ctx, { label: 'Вещи', empty: '', picked: () => picked, pick: (it) => { if (picked !== it.uid) { picked = it.uid; place = 0; ctx.update(); } }, use: () => { const n = rows.querySelector<HTMLElement>('.ware'); if (n) n.focus(); else cut.press(); } });
-  const card = el('div', 'gem-item'), rows = el('div', 'shelf'), side = sideSheet(card), choose = el('div', 'things gems-page', el('div', 'store', filters(ctx), grid.root), el('div', 'gem-side', side, rows));
+  const card = el('div', 'gem-item'), rows = el('div', 'shelf'), side = el('div', 'side paper', card), choose = el('div', 'things gems-page', filters(ctx), grid.root, roll(el('div', 'gem-side', side, rows)));
 
   const take = action(ctx, { label: 'Взять', code: 'KeyE', kind: 'main', icon: 'check', run: () => {
+    // Второе нажатие по «Перековать» попало бы сюда: выбор навсегда, даём его увидеть.
+    if (performance.now() - asked < LOOK) return;
     if (ctx.send({ type: 'recutPick', option }, '', () => !offer())) grid.focus();
   } });
-  const three = el('div', 'three'), what = el('p', 'what-line'), final = el('div', 'final', what, three), paintRows = shelf(rows), paintThree = shelf(three);
+  const three = el('div', 'three'), what = el('p', 'what-line'), final = roll(el('div', 'final', what, three)), paintRows = shelf(rows), paintThree = shelf(three);
 
   openShell(ctx, {
-    id: 'gems', title: 'Огранщица Искра', note: ctx.talk.gems, body: [box], foot: [el('div', 'have', money.root), foot], actions: () => (offer() ? [take] : [cut]),
+    id: 'gems', title: 'Огранщица Искра', note: ctx.talk.gems, body: [box], have: [money.root], foot: [foot], actions: () => (offer() ? [take] : [cut]),
     first: () => (offer() ? three.querySelectorAll<HTMLElement>('.ware')[option] : grid.focus() || box.querySelector<HTMLElement>('button')),
     update() {
       money.update();
@@ -47,7 +53,7 @@ export function openGems(ctx: Ctx): void {
       grid.set(items);
       grid.root.querySelector('.empty')?.replaceChildren(emptyWords(ctx, all, 'Нечего менять: вещей с чарами нет.'));
       const it = find(picked);
-      card.replaceChildren(...(it ? [itemCard({ ...it, charms: [] } as Item, { worn: wornOf(s, it), on: worn(p, it) }), remark(ctx, it) ?? ''] : [el('p', 'empty', 'Нечего менять.')]));
+      card.replaceChildren(...(it ? [itemCard({ ...it, charms: [] } as Item, { worn: wornOf(s, it), on: worn(p, it) }), remark(ctx, it) ?? ''] : [el('p', 'empty', 'Здесь будет вещь и её чары.')]));
       paintRows(`${picked}|${JSON.stringify(it?.charms)}`, place, () => (it?.charms ?? []).map((c, i) => {
         const id = c.pick >= 0 ? c.options[c.pick as 0 | 1] : '';
         return ware('charm-row', () => { if (place !== i) { place = i; ctx.update(); } }, () => go(cut), el('span', 'what', el('b', '', id ? charmName(id) : 'Чара не выбрана'), el('small', '', id ? charmText(id, c.level) : c.options.map(charmName).join(' или '))), el('span', 'pips', ...[1, 2, 3].map((n) => el('i', n <= c.level ? 'full' : ''))));

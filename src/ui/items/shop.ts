@@ -1,7 +1,7 @@
 import type { Item } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { SHOP } from '../../data/rules.ts';
-import { count, el, icons, itemName, itemPicture, num, picture, RARITY_WORD, SLOT_WORD, svg, versus, WORDS } from '../kit/index.ts';
+import { count, el, icons, itemName, itemPicture, num, picture, RARITY_WORD, roll, SLOT_WORD, svg, versus, WORDS } from '../kit/index.ts';
 import { sheet } from './bag.ts';
 import { action, openShell, purse, shelf as makeShelf, wornOf, sideSheet } from './common.ts';
 import type { Ctx } from './common.ts';
@@ -17,7 +17,7 @@ export function ware(cls: string, pick: () => void, use: () => void, ...kids: (N
 }
 
 export function openShop(ctx: Ctx): void {
-  const { s } = ctx, { profile: p } = s.w, stock = () => p.parts.loot?.shop ?? null, shelf = el('div', 'shelf'), side = sideSheet(), money = purse(ctx), size = el('p', 'size'), paint = makeShelf(shelf);
+  const { s } = ctx, { profile: p } = s.w, stock = () => p.parts.loot?.shop ?? null, shelf = roll(el('div', 'shelf')), side = sideSheet(), money = purse(ctx), size = el('p', 'size'), paint = makeShelf(shelf);
   let at = 0;
   const pick = (i: number) => (): void => { if (at !== i) { at = i; ctx.update(); } };
   const buy = action(ctx, { label: 'Купить', code: 'KeyE', kind: 'main', icon: 'ember', run: () => {
@@ -32,12 +32,12 @@ export function openShop(ctx: Ctx): void {
     ctx.send({ type: 'refreshShop' }, whyRefresh(s), () => stock()?.items !== was);
   } });
   const cost = (v: number): HTMLElement => el('span', `cost${v > p.embers ? ' dear' : ''}`, svg(icons.ember, 'glyph'), el('b', '', num(v)), v > p.embers && el('small', '', `не хватает ${num(v - p.embers)}`));
-  const toBuy = (): void => { if (buy.root.disabled) buy.press(); else buy.root.focus(); };
+  const toBuy = (): void => { if (buy.off()) buy.press(); else buy.root.focus(); };
   const good = (it: Item, price: number, i: number): HTMLElement => ware(it.rarity, pick(i), toBuy, el('span', `nest ${it.rarity}`, itemPicture(it, 48)), el('span', 'what', el('b', '', itemName(it)), el('small', '', `${RARITY_WORD[it.rarity]} · ${SLOT_WORD[it.slot]} · Сила ${num(it.power)}`), versus(it, wornOf(s, it))), cost(price));
   const gap = (i: number, title: string, text: string): HTMLElement => ware('sold', pick(i), () => buy.press(), el('span', 'nest empty'), el('span', 'what', el('b', '', title), el('small', '', text)));
 
   openShell(ctx, {
-    id: 'shop', title: 'Лавка Галки', note: ctx.talk.shop, body: [el('div', 'counter-top', shelf, side)], foot: [el('div', 'have', money.root, size), el('div', 'deeds', buy.root, renew.root)], actions: () => [buy, renew],
+    id: 'shop', title: 'Лавка Галки', note: ctx.talk.shop, body: [el('div', 'counter-top', shelf, side)], have: [money.root, size], foot: [el('div', 'deeds', buy.root, renew.root)], actions: () => [buy, renew],
     first: () => shelf.querySelectorAll<HTMLElement>('.ware')[at],
     update() {
       const shop = stock();

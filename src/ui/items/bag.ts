@@ -31,7 +31,7 @@ export function openBag(ctx: Ctx, start: BagTab = 'things'): void {
   let tab = start, items: Item[] = [], picked = (start === 'things' && p.bag.find((it) => it.fresh)?.uid) || p.worn.melee, looked = '';
   const item = (): Item | null => s.loot.find(picked);
   /** Метка «новое» уходит, когда от вещи отвернулись: до этого её видно. */
-  const leave = (): void => { const it = looked && looked !== picked ? s.loot.find(looked) : null; if (it?.fresh) kit.host.send({ type: 'seen', uid: it.uid }); looked = picked; };
+  const leave = (): void => { const it = looked && looked !== picked ? s.loot.find(looked) : null; if (it?.fresh) ctx.tell({ type: 'seen', uid: it.uid }); looked = picked; };
   const pick = (uid: string): void => { if (uid === picked) return; picked = uid; ctx.update(); };
 
   // ─── Герой: место для модели, по бокам надетое и артефакты
@@ -63,7 +63,7 @@ export function openBag(ctx: Ctx, start: BagTab = 'things'): void {
 
   // ─── Вещи
   const grid = itemGrid(ctx, { label: 'Сумка', empty: '', picked: () => picked, pick: (it) => pick(it.uid), use: () => wear.press() });
-  const side = sideSheet(), size = el('p', 'size'), things = el('div', 'things', el('div', 'store', filters(ctx), grid.root), side);
+  const side = sideSheet(), size = el('p', 'size'), things = el('div', 'things', filters(ctx), grid.root, side);
   const wear = action(ctx, { label: 'Надеть', code: 'KeyE', kind: 'main', run: () => {
     const it = item();
     if (!it) return;
@@ -81,8 +81,9 @@ export function openBag(ctx: Ctx, start: BagTab = 'things'): void {
   const reset = action(ctx, { label: 'Вернуть очки', code: 'KeyR', run: () => { const it = item(); if (it) ctx.send({ type: 'charmsReset', uid: it.uid }, whyReset(s, it), () => spent(it) === 0); } });
   const gather = action(ctx, { label: 'Собрать со снятых', code: 'KeyG', run: () => {
     const all = idle();
-    for (const it of all.slice(1)) kit.host.send({ type: 'charmsReset', uid: it.uid });
+    for (const it of all.slice(1)) ctx.tell({ type: 'charmsReset', uid: it.uid });
     if (all[0]) ctx.send({ type: 'charmsReset', uid: all[0].uid }, whyReset(s, all[0]), () => idle().length === 0);
+    charms.first()?.focus();
   } });
   const back = action(ctx, { label: 'К вещам', code: 'KeyC', kind: 'quiet', run: () => { tab = 'things'; bar.go(tab); ctx.update(); if (!grid.focus()) bar.focus(); } });
 
@@ -108,7 +109,7 @@ export function openBag(ctx: Ctx, start: BagTab = 'things'): void {
   let shown: BagTab | '' = '';
 
   openShell(ctx, {
-    id: 'bag', key: 'bag', title: 'Инвентарь', body: [hero, el('div', 'work', bar.root, page)], foot: [el('div', 'have', money.root, size), foot],
+    id: 'bag', key: 'bag', title: 'Инвентарь', body: [hero, el('div', 'work', bar.root, page)], have: [money.root, size], foot: [foot],
     actions: () => deeds[tab],
     first: () => (tab === 'things' && grid.focus() ? true : (tab === 'charms' ? charms.first() : relics.first()) ?? spotOf('melee') ?? hero.querySelector<HTMLElement>('button')),
     update() {
@@ -125,7 +126,7 @@ export function openBag(ctx: Ctx, start: BagTab = 'things'): void {
         const none = emptyWords(ctx, p.bag, 'Сумка пуста. Находки лягут сюда.');
         grid.set(items);
         grid.root.querySelector('.empty')?.replaceChildren(none);
-        side.replaceChildren(...sheet(ctx, it, none));
+        side.replaceChildren(...sheet(ctx, it, 'Здесь будет описание вещи.'));
         size.textContent = `Сумка ${num(p.bag.filter((o) => !o.temporary).length)} из ${num(STORAGE.bag)}`;
         size.classList.toggle('full', p.bag.filter((o) => !o.temporary).length >= STORAGE.bag);
         wear.set({ hide: !it, why: it ? whyEquip(s, it) : '' });

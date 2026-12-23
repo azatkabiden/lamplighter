@@ -1,8 +1,8 @@
 import type { Item } from '../../core/types.ts';
 import { MAX_UPGRADES, scrapValue, transferCost } from '../../data/formulas.ts';
-import { confirm, count, el, icons, itemCard, itemName, num, picture, svg, tabs, WORDS } from '../kit/index.ts';
+import { count, el, icons, itemCard, itemName, num, picture, svg, tabs, WORDS } from '../kit/index.ts';
 import { remark } from './bag.ts';
-import { action, emptyWords, filters, itemGrid, openShell, purse, repick, sift, total, wornOf, sideSheet } from './common.ts';
+import { action, ask, emptyWords, filters, itemGrid, openShell, purse, repick, sift, total, wornOf, sideSheet } from './common.ts';
 import type { Ctx } from './common.ts';
 import { everything, priceUpgrade, waits, whyScrap, whyTransfer, whyUpgrade, worn } from './why.ts';
 
@@ -23,9 +23,9 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
     const it = find(picked), was = it?.power ?? 0;
     if (it) ctx.send({ type: 'upgrade', uid: it.uid }, whyUpgrade(s, it), () => it.power > was);
   } });
-  const upGrid = itemGrid(ctx, { label: 'Вещи', empty: none, picked: () => picked, pick: (it) => { if (picked !== it.uid) { picked = it.uid; ctx.update(); } }, use: () => { if (upgrade.root.disabled) upgrade.press(); else upgrade.root.focus(); } });
+  const upGrid = itemGrid(ctx, { label: 'Вещи', empty: none, picked: () => picked, pick: (it) => { if (picked !== it.uid) { picked = it.uid; ctx.update(); } }, use: () => { if (upgrade.off()) upgrade.press(); else upgrade.root.focus(); } });
   const upSide = sideSheet();
-  const upPage = el('div', 'things', el('div', 'store', filters(ctx), upGrid.root), upSide);
+  const upPage = el('div', 'things', filters(ctx), upGrid.root, upSide);
 
   // ─── Переплавить
   const melt = action(ctx, { label: 'Переплавить', code: 'KeyE', kind: 'main', icon: 'ember', run: () => void fuse() });
@@ -35,12 +35,14 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
     const why = whyTransfer(s, to, from), cost = transferCost(to.power, from.power);
     if (why) { ctx.refuse(why); return; }
     const lost = to.upgrades ? ` Прежние улучшения «${itemName(to)}» пропадут.` : '';
-    if (!(await confirm(kit.screens, { title: 'Переплавить?', text: `«${itemName(to)}» получит Силу ${num(from.power)}. «${itemName(from)}» исчезнет навсегда.${lost} Цена: ${count(cost, WORDS.ember)}.`, yes: 'Переплавить' }))) return;
+    if (!(await ask(ctx, { title: 'Переплавить?', text: `«${itemName(to)}» получит Силу ${num(from.power)}. «${itemName(from)}» исчезнет навсегда.${lost} Цена: ${count(cost, WORDS.ember)}.`, yes: 'Переплавить' }))) return;
+    // Под вопросом мир мог смениться: по другой цене молча не платим.
+    if (find(to.uid) !== to || find(from.uid) !== from || transferCost(to.power, from.power) !== cost) { ctx.refuse('Пока решали, всё изменилось. Посмотри ещё раз'); ctx.update(); return; }
     const power = from.power;
     if (ctx.send({ type: 'transfer', legend: to.uid, from: from.uid }, whyTransfer(s, to, from), () => !find(from.uid) && to.power === power)) legends.focus();
   }
   const legends = itemGrid(ctx, { label: 'Легендарные', empty: 'Легендарных вещей пока нет.', picked: () => legend, pick: (it) => { if (legend !== it.uid) { legend = it.uid; ctx.update(); } }, use: () => { if (!donors.focus()) ctx.refuse('Нужна вещь сильнее'); } });
-  const donors = itemGrid(ctx, { label: 'Что отдать', empty: 'Для этого места нет вещи сильнее.', picked: () => given, pick: (it) => { if (given !== it.uid) { given = it.uid; ctx.update(); } }, use: () => { if (melt.root.disabled) melt.press(); else melt.root.focus(); } });
+  const donors = itemGrid(ctx, { label: 'Что отдать', empty: 'Для этого места нет вещи сильнее.', picked: () => given, pick: (it) => { if (given !== it.uid) { given = it.uid; ctx.update(); } }, use: () => { if (melt.off()) melt.press(); else melt.root.focus(); } });
   const deal = sideSheet(), fusePage = el('div', 'stores', el('div', 'store', el('h3', '', 'Легендарная вещь'), legends.root), el('div', 'store', el('h3', '', 'Чья Сила перейдёт'), donors.root), deal);
 
   // ─── Разобрать
@@ -54,14 +56,14 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
     label: 'Что разобрать', empty: none, tap: true, picked: () => near, marked: (it) => marks.has(it.uid), pick: (it) => { if (near !== it.uid) { near = it.uid; ctx.update(); } },
     use: (it) => { const why = whyScrap(s, it); if (waits(p, it.uid)) { ctx.scrap.undo(); return; } if (why) { ctx.refuse(why); return; } if (!marks.delete(it.uid)) marks.add(it.uid); kit.screens.sound('ui.accept'); ctx.update(); },
   });
-  const ledger = sideSheet(), scrapPage = el('div', 'things', el('div', 'store', filters(ctx), scrapGrid.root), ledger);
+  const ledger = sideSheet(), scrapPage = el('div', 'things', filters(ctx), scrapGrid.root, ledger);
 
   const pages = { upgrade: upPage, transfer: fusePage, scrap: scrapPage }, deeds = { upgrade: [upgrade], transfer: [melt], scrap: [scrap, junk, clear] };
   const bar = tabs<ForgeTab>({ label: 'Дела кузницы', value: tab, items: [{ id: 'upgrade', label: 'Улучшить' }, { id: 'transfer', label: 'Переплавить' }, { id: 'scrap', label: 'Разобрать' }], onChange: (id) => { tab = id; ctx.update(); } });
   let shown = '';
 
   openShell(ctx, {
-    id: 'forge', title: 'Кузница Захара', note: ctx.talk.forge, body: [bar, box], foot: [el('div', 'have', money.root), foot], actions: () => deeds[tab],
+    id: 'forge', title: 'Кузница Захара', note: ctx.talk.forge, body: [bar, box], have: [money.root], foot: [foot], actions: () => deeds[tab],
     first: () => (tab === 'upgrade' ? upGrid.focus() : tab === 'transfer' ? legends.focus() : scrapGrid.focus()) || bar.querySelector<HTMLElement>('[aria-selected=true]'),
     update() {
       const all = everything(p);
@@ -107,7 +109,7 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
           list.length ? el('div', 'ledger', ...list.map((o) => el('div', 'line-item', el('span', '', itemName(o), el('small', '', ` ${num(o.power)}`)), el('b', '', `+${num(scrapValue(o))}`)))) : el('p', 'about', 'Отметь лишнее. Вложенные угольки вернутся частью, очки чар целиком.'));
         scrap.set({ why: list.length ? '' : 'Отметь, что не нужно', label: list.length ? `Разобрать ${count(list.length, WORDS.item)}` : 'Разобрать', note: list.length ? `+${count(sum, WORDS.ember)}` : '' });
         junk.set({ why: plain.length ? '' : 'Обычных больше нет', note: plain.length ? `${count(plain.length, WORDS.item)}, +${count(total(plain), WORDS.ember)}` : '' });
-        clear.set({ hide: !list.length });
+        clear.set({ why: list.length ? '' : 'Нечего снимать' });
       }
     },
   });

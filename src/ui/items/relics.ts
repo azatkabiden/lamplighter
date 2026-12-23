@@ -1,7 +1,7 @@
 import type { Sim } from '../../core/api.ts';
 import { data } from '../../data/index.ts';
 import { HERO } from '../../data/rules.ts';
-import { count, el, emptyTile, icons, num, picture, svg, WORDS } from '../kit/index.ts';
+import { count, el, emptyTile, icons, num, picture, roll, svg, WORDS } from '../kit/index.ts';
 import { action, sideSheet } from './common.ts';
 import type { Action, Ctx } from './common.ts';
 import { whyLens, whySlot } from './why.ts';
@@ -23,7 +23,7 @@ export function relicBoard(ctx: Ctx) {
   let kind: 'artifact' | 'lens' = 'artifact', id = p.artifactSlots.find((a) => a) || p.artifacts[0] || '', drawn = '';
   if (!id) { kind = 'lens'; id = p.lens; }
   const relics = el('div', 'list grid'), lenses = el('div', 'list grid'), known = el('small'), side = sideSheet();
-  const root = el('div', 'things relics', el('div', 'store', el('h3', '', 'Артефакты ', known), relics, el('h3', '', 'Линзы фонаря'), lenses, el('p', 'hint', 'Клавиши 1, 2, 3 ставят артефакт на место.')), side);
+  const root = el('div', 'things relics', roll(el('div', 'store', el('h3', '', 'Артефакты ', known), relics, el('h3', '', 'Линзы фонаря'), lenses, el('p', 'clue', 'Клавиши 1, 2, 3 ставят артефакт на место.'))), side);
   const look = (k: 'artifact' | 'lens', v: string): void => { if (k === kind && v === id) return; kind = k; id = v; ctx.update(); };
 
   const put = (slot: Slot3): void => {
@@ -76,7 +76,7 @@ export function relicBoard(ctx: Ctx) {
         art && at < 0 ? el('p', 'beside', `Поставишь, и он ${count(def && 'cooldown' in def ? def.cooldown : 0, WORDS.second)} набирает силу.`) : art && left > 0 ? el('p', 'beside', `Будет готов через ${num(left)} с.`) : null),
       ] : [el('p', 'empty', 'Артефактов пока нет. Первый прячет страж.')]));
       places.forEach((a, i) => { const slot = i as Slot3, here = p.artifactSlots[slot]; a.set({ hide: !art || !id, why: whySlot(s, { slot, id }), note: here ? `вместо: ${data.artifacts[here]?.name ?? '?'}` : 'пусто' }); });
-      drop.set({ hide: !art || at < 0, why: at >= 0 ? whySlot(s, { slot: at as Slot3, id: '' }) : '' });
+      drop.set({ hide: !art || !id, why: at >= 0 ? whySlot(s, { slot: at as Slot3, id: '' }) : 'И так не стоит' });
       insert.set({ hide: art, why: art ? '' : whyLens(s, id) });
     },
   };

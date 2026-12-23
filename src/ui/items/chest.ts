@@ -29,15 +29,15 @@ export function openChest(ctx: Ctx): void {
   /** Повозка появляется вкладкой, только когда в ней что-то ждёт. */
   function paintBar(): void {
     if (far === 'wagon' && !p.wagon.length) far = 'chest';
-    const chest = `Сундук ${num(used('chest'))} из ${num(STORAGE.chest)}`, key = `${chest}|${p.wagon.length}|${far}`;
+    const full = `${num(used('chest'))} из ${num(STORAGE.chest)}`, chest = `Сундук ${p.wagon.length ? full.replace(' из ', '/') : full}`, key = `${chest}|${p.wagon.length}|${far}`;
     if (key === drawn) return;
     const held = bar.contains(document.activeElement);
     drawn = key;
-    bar.replaceChildren(p.wagon.length ? tabs<'chest' | 'wagon'>({ label: 'Откуда', value: far, items: [{ id: 'chest', label: chest }, { id: 'wagon', label: 'Повозка Галки', badge: p.wagon.length }], onChange: (id) => { far = id; ctx.update(); } }) : el('h3', '', chest));
+    bar.replaceChildren(p.wagon.length ? tabs<'chest' | 'wagon'>({ label: 'Откуда', value: far, items: [{ id: 'chest', label: chest }, { id: 'wagon', label: 'Повозка', badge: p.wagon.length }], onChange: (id) => { far = id; ctx.update(); } }) : el('h3', '', chest));
     if (held) bar.querySelector<HTMLElement>('[aria-selected=true]')?.focus();
   }
   openShell(ctx, {
-    id: 'chest', title: 'Сундук вещей', body: [filters(ctx), el('div', 'stores', el('div', 'store', head, grids.bag.root), el('div', 'store', bar, grids.far.root), sheetBox)], foot: [el('div', 'have', money.root, alarm), el('div', 'deeds', move.root, melt.root, lock.root)],
+    id: 'chest', title: 'Сундук вещей', body: [filters(ctx), el('div', 'stores', el('div', 'store', head, grids.bag.root), el('div', 'store', bar, grids.far.root), sheetBox)], have: [money.root], foot: [alarm, el('div', 'deeds', move.root, melt.root, lock.root)],
     actions: () => [move, melt, lock],
     first: () => grids[side].focus() || grids[side === 'bag' ? 'far' : 'bag'].focus() || bar.querySelector<HTMLElement>('button'),
     update() {

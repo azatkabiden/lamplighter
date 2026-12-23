@@ -4,13 +4,13 @@ import { count, WORDS } from '../kit/index.ts';
 import { openBag } from './bag.ts';
 import type { BagTab } from './bag.ts';
 import { openChest } from './chest.ts';
-import { makeCtx } from './common.ts';
+import { IDS, makeCtx } from './common.ts';
 import type { Ctx, Filter, ScreenId } from './common.ts';
 import { openForge } from './forge.ts';
 import type { ForgeTab } from './forge.ts';
 import { openGems } from './gems.ts';
 import { openHerbs } from './herbs.ts';
-import type { ItemsKit } from './host.ts';
+import type { ItemsKit, Kit } from './host.ts';
 import { openShop } from './shop.ts';
 import { TALK } from './words.ts';
 
@@ -18,23 +18,27 @@ export type { HeroStand, ItemsHost, ItemsKit } from './host.ts';
 export type { ScreenId } from './common.ts';
 export { itemsCss } from './style.ts';
 
-const IDS: readonly ScreenId[] = ['bag', 'chest', 'forge', 'shop', 'herbs', 'gems'];
 /** После этих событий открытый экран перерисовывается: мир мог идти под ним. */
 const NEWS = new Set<GameEvent['type']>(['pickup', 'embers', 'levelUp', 'equipped', 'unlock']);
 
 /**
- * Экраны вещей. listeners: [(e) => items.event(e)] при создании мира, items.world(s) после него и на каждом новом месте.
- *   items.open('forge', { tab: 'scrap', talk: 'Захар: «Тише»' })
+ * Экраны вещей. Стили: mount([hudCss, itemsCss]). kit тот же, что у экрана боя, и необязательный host.hero.
+ *   const items = makeItems({ host, screens, notices }); … createSim(spec, profile, { listeners: [(e) => items.event(e)] });
+ *   items.world(s) на каждом новом месте; items.refresh() после команды clock.
+ * Tab: onMenu('bag') → screens.menu('bag') || (!screens.open && (items.open('bag'), true)).
+ * Лагерь: сундук 'chest', Захар 'forge', Галка 'shop', Мята 'herbs', Искра 'gems'; своя вкладка и строка жителя: open('forge', { tab: 'scrap', talk: 'Захар: «Тише»' }).
+ * Экран открыт: сборка ставит паузу по screens onChange. Команда выполняется сразу: ответ виден на следующей строке.
  */
-export function makeItems(kit: ItemsKit) {
+export function makeItems(parts: ItemsKit) {
   const filter: Filter = { slot: '', rarity: '', sort: 'power' };
   let s: Sim | null = null, ctx: Ctx | null = null, lost = 0, due = false;
+  const kit: Kit = { host: parts.host, screens: parts.screens, notices: parts.notices, here: (w) => w === s };
   const close = (): void => { for (const id of IDS) kit.screens.close(id); };
   return {
-    world(next: Sim): void { close(); s = next; ctx = null; lost = 0; },
+    world(next: Sim): void { s = next; close(); ctx = null; lost = 0; kit.notices.drop('items'); kit.notices.drop('wagon'); },
     event(e: GameEvent): void {
       if (e.type === 'pickup' && e.wagon) { lost++; kit.notices.show({ id: 'wagon', icon: 'bag', title: 'Сумка полна', text: `${count(lost, WORDS.item)} ${lost === 1 ? 'ждёт' : 'ждут'} в повозке Галки.`, time: 5 }); }
-      if (!due && ctx && NEWS.has(e.type) && IDS.some((id) => kit.screens.top?.id === id)) { due = true; queueMicrotask(() => { due = false; ctx?.update(); }); }
+      if (!due && ctx && NEWS.has(e.type)) { due = true; queueMicrotask(() => { due = false; ctx?.update(); ctx?.scrap.sync(); }); }
     },
     /** talk: строка жителя вместо обычной. */
     open(id: ScreenId, o: { tab?: BagTab | ForgeTab; talk?: string } = {}): void {
@@ -45,6 +49,8 @@ export function makeItems(kit: ItemsKit) {
       else if (id === 'forge') openForge(ctx, o.tab as ForgeTab);
       else ({ shop: openShop, herbs: openHerbs, gems: openGems })[id](ctx);
     },
+    /** Новый день или товар: открытый экран перечитывает мир, под вопросом тоже. */
+    refresh(): void { ctx?.update(); },
     close,
     dispose: close,
   };

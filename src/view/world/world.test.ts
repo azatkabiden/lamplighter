@@ -4,6 +4,9 @@ import { blankZone } from '../../core/make.ts';
 import * as THREE from 'three';
 import { FOREVER, type Ground } from '../../core/types.ts';
 import { attachWorld, flashAt, type Sky, type WorldState } from './index.ts';
+import { drowned } from '../../data/worlds/raster.ts';
+import { FADE, makeSlots } from './bright.ts';
+import * as SRC from './glsl.ts';
 import { DETAIL, makeTiles, ORDER, scatter } from './layers.ts';
 import { PLACES, type Place } from './moods.ts';
 import { levelY, makeShores } from './shores.ts';
@@ -107,14 +110,14 @@ test('качества: ниже качество, меньше частиц и 
 });
 
 /** Рендер понарошку: запоминает, что ему велели. */
-function fake(o: { place: Place; calm?: boolean; quality?: 'low' | 'high'; grounds?: Ground[] }) {
-  const log = { layers: new Map<THREE.Object3D, number>(), options: [] as unknown[], fog: [] as number[], wind: [] as number[][], warm: [] as number[] };
+function fake(o: { place: Place; calm?: boolean; quality?: 'low' | 'high'; grounds?: Ground[]; beacon?: boolean }) {
+  const log = { layers: new Map<THREE.Object3D, number>(), options: [] as unknown[], fog: [] as number[], wind: [] as number[][], warm: [] as number[], lamps: [] as { at: readonly number[]; power: number }[] };
   const view = {
-    shared: {}, look: { exposure: 1 }, setLamps() {}, setWarm: (w: number) => void log.warm.push(w), setFog: (k: number) => void log.fog.push(k), setWind: (...w: number[]) => void log.wind.push(w),
+    shared: {}, look: { exposure: 1 }, setLamps: (l: typeof log.lamps) => void (log.lamps = l), setWarm: (w: number) => void log.warm.push(w), setFog: (k: number) => void log.fog.push(k), setWind: (...w: number[]) => void log.wind.push(w),
     addLayer(m: THREE.Object3D, order: number, ...rest: unknown[]) { log.layers.set(m, order); log.options.push(...rest); return () => void log.layers.delete(m); },
   } as unknown as Sky;
   const grounds = o.grounds ?? [ground('deep', 0, 0, 8, 5, { level: FOREVER })];
-  const world = attachWorld(view, { map: { world: 'forest', grounds, spots: [] }, place: o.place, quality: o.quality ?? 'high', calm: o.calm });
+  const world = attachWorld(view, { map: { world: 'forest', grounds, spots: o.beacon ? [{ id: 'b', kind: 'beacon', x: 0, z: 0, face: 0, tags: [] }] : [] }, place: o.place, quality: o.quality ?? 'high', calm: o.calm });
   const state = { time: 10, env: { water: 0, sight: FOREVER, dark: false, warm: 0, weather: '' }, zones: [], props: [], actors: [], hero: { id: 1 } } as unknown as WorldState & { time: number; zones: unknown[]; env: { weather: string; warm: number } };
   return { world, log, state, run(n: number, dt = 1 / 60) { for (let i = 0; i < n; i++) { state.time += dt; world.update(state, { x: 0, z: 0 }, dt); } } };
 }
@@ -214,4 +217,219 @@ test('капли: рисуется нужная доля пула, осталь�
   const f = fake({ place: 'city' }), fall = (w: string): number => { f.state.env.weather = w; f.run(1); return (f.world.meshes().find((m) => m.name === 'fall')!.geometry as THREE.InstancedBufferGeometry).instanceCount; };
   assert.ok(fall('морось') < fall('ливень') * 0.4);
   assert.ok(f.world.cost().triangles < 20000);
+});
+
+// ───────────── Шейдеры как текст: то, что видеокарта вправе посчитать как угодно
+
+const SHADERS = Object.entries(SRC).filter((e): e is [string, string] => typeof e[1] === 'string').map(([name, code]) => [name, code.slice(code.indexOf('uniform float uT,uSpan') + 1).replace(/\/\/.*/g, '')] as const);
+/** Доводы вызова name(…) по порядку, со вложенными скобками. */
+function calls(code: string, name: string): string[][] {
+  const out: string[][] = [];
+  for (const m of code.matchAll(new RegExp(`(?<![\\w])${name}\\(`, 'g'))) {
+    const args = ['']; let deep = 1;
+    for (let i = m.index + m[0].length; deep; i++) { const c = code[i]; if (c === '(') deep++; if (c === ')') deep--; if (!deep) break; if (c === ',' && deep === 1) args.push(''); else args[args.length - 1] += c; }
+    out.push(args);
+  }
+  return out;
+}
+
+test('шейдеры: нет ступеней наоборот, степени от отрицательного и деления на ноль', () => {
+  assert.ok(SHADERS.length >= 18, String(SHADERS.length));
+  for (const [name, code] of SHADERS) {
+    for (const f of ['smoothstep', 'ebb']) for (const [a, b] of calls(code, f)) if (Number.isFinite(+a) && Number.isFinite(+b)) assert.ok(+a < +b, `${name}: ${f}(${a},${b})`);
+    assert.ok(!/smoothstep\(uLan\.w,/.test(code), name);
+    // основание степени: заведомо не меньше нуля
+    for (const [base] of calls(code, 'pow')) assert.ok(/^max\(.*,0\.\)$|^rest$/.test(base), `${name}: pow(${base})`);
+    assert.equal(calls(code, 'sqrt').length + calls(code, 'log').length, 0, name);
+    for (const m of code.matchAll(/atan\(/g)) assert.match(code.slice(m.index - 8, m.index), />\.01\?$/, `${name}: atan без защиты от нуля`);
+  }
+});
+
+test('шейдеры: texture() только до ветвления по пикселю', () => {
+  for (const [name, code] of SHADERS.filter(([n]) => n.endsWith('_FS'))) {
+    const main = code.slice(code.indexOf('void main(')), first = main.search(/return;|if\((?!u[A-Z]\w*(\.\w)?>0\.\))|continue;/);
+    const after = first < 0 ? '' : main.slice(first), bad = calls(after, 'texture').filter(([t]) => t === 'tNoise');
+    assert.equal(bad.length, 0, `${name}: texture(${String(bad[0])})`);
+  }
+  // общие функции зовут из любого места, поэтому в них только готовые производные
+  for (const [name, code] of SHADERS) assert.equal(calls(code.slice(0, code.indexOf('void main(')), 'texture').length, 0, name);
+});
+
+test('порыв тянет туман, не трогая масштаб и поворот накопленного сноса', () => {
+  const main = SRC.MIST_FS.slice(SRC.MIST_FS.indexOf('void main')), q = /q=(.*?),w=/.exec(main)![1];
+  assert.ok(!/uWay|uMist|uCenter|uHero/.test(q), q);
+  assert.equal((main.match(/\bq\s*[*+\-/]?=/g) ?? []).length, 1, 'координаты узора меняют второй раз');
+  for (const k of [0.034, 0.085]) { assert.ok(main.includes(`q*${String(k).slice(1)}`)); assert.ok(Math.abs(k * SRC.MIST_PERIOD - Math.round(k * SRC.MIST_PERIOD)) < 1e-9, `узор ${k} не повторяется через период`); }
+});
+
+// ───────────── Час игры
+
+test('снос за час: числа малы, шаг за кадр ровный, на сворачивании ничего не прыгает', () => {
+  const f = fake({ place: 'pass', grounds: [ground('deep', 0, 0, 8, 5)] }), V = f.world.values;
+  f.state.env.weather = 'метель';
+  // сколько видно: место частицы в своей коробке и место узора в своём периоде
+  const [a, b, c] = [SRC.BOX.fall, SRC.BOX.leaf, SRC.BOX.mote], round = (v: number): number => v - Math.round(v);
+  const seen = (): number[] => { const D = V.uDrift.value, B = V.uBreeze.value, M = V.uDust.value, S = V.uSlide.value, C = V.uCloud.value, g = Math.fround; return [
+    ...[19, 32, 45].flatMap((k) => [(g(D.x) * k) / 32 / a[0], (g(D.y) * k) / 32 / a[1], (g(D.z) * k) / 32 / a[2]]), ...[22, 41].flatMap((k) => [(g(B.x) * k) / 32 / b[0], (g(B.y) * k) / 32 / b[1]]), ...[16, 48].map((k) => (g(M.x) * k) / 32 / c[0]),
+    g(S.x) * 0.034, g(S.z) * 0.085, g(S.w) * 0.034, C.x, C.y, C.z, g(V.uFlow.value.w) * 0.13, g(V.uFlow.value.w) * 0.19, g(V.uFlow.value.w) * 0.085]; };
+  const pace = (): number[] => { let was = seen(); const top = was.map(() => 0); for (let i = 0; i < 600; i++) { f.run(1); const now = seen(); now.forEach((v, k) => { top[k] = Math.max(top[k], Math.abs(round(v - was[k]))); }); was = now; } return top; };
+  f.run(120);
+  const early = pace();
+  for (let i = 0; i < 3600; i++) f.run(1, 1);
+  const late = pace();
+  late.forEach((v, k) => assert.ok(v < early[k] * 1.1 + 2e-5, `${k}: за кадр ${early[k]} в начале, ${v} через час`));
+  for (const v of [...V.uDrift.value, ...V.uBreeze.value, ...V.uDust.value, ...V.uSlide.value.toArray(), ...V.uCloud.value.toArray(), V.uFlow.value.w]) assert.ok(v >= 0 && v < 1400, `${v}`);
+  // скорости частиц обязаны быть кратны 1/PACE, иначе сворачивание видно
+  for (const vs of [SRC.FALL_VS, SRC.LEAF_VS, SRC.MOTE_VS]) assert.match(vs, /spread\(iRnd\.xyz,box,u\w+\*(pace\(|v\))/);
+  assert.match(SRC.FALL_VS, /,v=pace\(/);
+});
+
+test('осадки падают вниз, порыв в ясную погоду не рождает дождь', () => {
+  const f = fake({ place: 'city' });
+  f.state.env.weather = 'ливень';
+  f.run(60);
+  const was = f.world.values.uDrift.value.y;
+  f.run(1);
+  const d = f.world.values.uDrift.value.y - was;
+  assert.ok(f.world.values.uWind.value.y < 0 && (d < 0 || d > SRC.BOX.fall[1]), `${d}`);
+  const calm = fake({ place: 'forest' });
+  calm.state.env.weather = 'ясно';
+  calm.state.zones = [Object.assign(blankZone(), { from: 0, until: 99, windX: 2, shape: { ...blankZone().shape, r: 50 } })];
+  calm.run(60);
+  assert.ok(!calm.world.meshes().find((m) => m.name === 'fall')!.visible);
+});
+
+// ───────────── Огни
+
+test('места для огней: ближние, меняются только через затухание, на границе не дрожат', () => {
+  const s = makeSlots(3), at = [0, 2, 4, 6, 8, 10];
+  let x = 0;
+  const near = (i: number): number => Math.abs(at[i] - x), power = (): number[] => at.map((_, i) => { const k = s.id.indexOf(i); return k < 0 ? 0 : s.k[k]; });
+  s.step(6, near, 0, true);
+  assert.deepEqual(power(), [1, 1, 1, 0, 0, 0]);
+  let was = power(), jump = 0;
+  for (; x < 10; x += 0.06) { s.step(6, near, 1 / 60, false); const now = power(); now.forEach((v, i) => { jump = Math.max(jump, Math.abs(v - was[i])); }); was = now; }
+  assert.ok(jump <= 1 / 60 / FADE + 1e-6, `${jump}`);
+  for (let i = 0; i < 120; i++) s.step(6, near, 1 / 60, false);
+  assert.deepEqual(power(), [0, 0, 0, 1, 1, 1]);
+  // стоим ровно посередине и переминаемся: выбор держится
+  x = 5;
+  for (let i = 0; i < 120; i++) s.step(6, near, 1 / 60, false);
+  const held = [...s.id].sort().join();
+  for (let i = 0; i < 120; i++) { x = 5 + (i % 2 ? 0.2 : -0.2); s.step(6, near, 1 / 60, false); assert.equal([...s.id].sort().join(), held); assert.ok(Math.min(...s.k) === 1, `шаг ${i}`); }
+  const paused = power();
+  s.step(6, near, 0, false);
+  assert.deepEqual(power(), paused);
+  assert.doesNotThrow(() => makeSlots(0).step(6, near, 0.1, false));
+});
+
+const crystal = (x: number, z: number) => ({ at: [x, 1, z] as [number, number, number], color: '#fff', power: 5, range: 5, cold: 1, warm: 0.7, prism: true });
+test('штольни: темноту открывают одни и те же огни на любом качестве, лампы рендера не щёлкают', () => {
+  const list = Array.from({ length: 12 }, (_, i) => crystal((i % 4) * 7 - 10, -Math.floor(i / 4) * 7));
+  const run = (quality: 'low' | 'high'): { bright: number; lamps: number; jump: number } => {
+    const f = fake({ place: 'mines', quality });
+    f.world.setLamps(list);
+    let jump = 0, lamps = 0;
+    const powers = (): Map<string, number> => new Map(f.log.lamps.map((l) => [String(l.at), l.power / 5])), prev = { now: new Map<string, number>() };
+    for (let i = 0; i < 400; i++) {
+      f.state.time += 1 / 60;
+      f.world.update(f.state, { x: i * 0.05 - 10, z: 0 }, 1 / 60);
+      const now = powers();
+      lamps = Math.max(lamps, now.size);
+      if (i) for (const k of new Set([...now.keys(), ...prev.now.keys()])) jump = Math.max(jump, Math.abs((now.get(k) ?? 0) - (prev.now.get(k) ?? 0)));
+      prev.now = now;
+    }
+    const V = f.world.values;
+    return { bright: V.uBright.value.slice(0, V.uBrights.value).filter((b) => b.w === 1).length, lamps, jump };
+  };
+  const low = run('low'), high = run('high');
+  assert.equal(low.bright, 12);
+  assert.equal(high.bright, 12);
+  assert.ok(low.lamps === 4 && high.lamps === 8, `${low.lamps} ${high.lamps}`);
+  assert.ok(low.jump < 0.05 && high.jump < 0.05, `${low.jump} ${high.jump}`);
+  // погашенная лампа темноту не открывает
+  const f = fake({ place: 'mines' });
+  f.world.setLamps([{ ...crystal(0, 0), cold: 0 }]);
+  f.run(2);
+  assert.equal(f.world.values.uBrights.value, 0);
+});
+
+test('волна тепла: лампы зажигаются от маяка наружу, общий свет не прыгает', () => {
+  const f = fake({ place: 'forest', beacon: true }), lit: number[] = [], spots = [2, 12, 24].map((x) => ({ ...crystal(x, 0), cold: 0, warm: 1 })), S = f.state.env;
+  f.world.setLamps(spots);
+  let out = 1, inner = 1, base = 0;
+  for (let w = 0; w <= 1.0001; w += 1 / 300) {
+    S.warm = Math.min(1, w);
+    f.run(1);
+    spots.forEach((p, i) => { if (lit[i] === undefined && f.log.lamps.some((l) => l.at[0] === p.at[0] && l.power > 2.5)) lit[i] = w; });
+    const V = f.world.values, warm = f.log.warm.at(-1)!;
+    assert.ok(Math.abs(warm - base) < 0.03, `общий свет ${base} → ${warm} при ${w}`);
+    base = warm;
+    if (V.uTint.value.w) { assert.ok(Math.abs(V.uOuter.value.x - out) < 0.05 && Math.abs(V.uInner.value.x - inner) < 0.2 || w < 0.01, `слой волны при ${w}`); out = V.uOuter.value.x; inner = V.uInner.value.x; }
+  }
+  assert.ok(lit[0] < lit[1] && lit[1] < lit[2] && lit[2] <= 1, `зажглись при ${lit.map((v) => v?.toFixed(2)).join(', ')}`);
+  assert.equal(base, 1);
+});
+
+// ───────────── Вода и sim
+
+test('глубина как на картинке: за берег не идёт ни при каком подъёме, и расходится с sim не дальше ломаного края', () => {
+  const grounds = [ground('deep', 0, 0, 7, 5, { face: 0.3 }), ground('shallow', 8, 2, 4, 3), ground('floor', -14, 0, 4, 4), ground('floor', 1, 1, 1.6, 1.4, { level: FOREVER })], s = makeShores({ grounds });
+  const box = { x0: -25, z0: -15, w: 100, d: 60 };
+  for (const water of [0, 1.2, 2.5]) {
+    const deep = drowned(box, grounds, water), any = drowned(box, grounds.map((g) => (g.kind === 'shallow' ? { ...g, kind: 'deep' as const } : g)), water + 1);
+    let wet = 0;
+    for (let j = 2; j < box.d - 2; j++) for (let i = 2; i < box.w - 2; i++) {
+      const at = (m: Uint8Array): number => { let n = 0; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) n += m[(j + a) * box.w + i + b]; return n; };
+      const x = box.x0 + (i + 0.5) / 2, z = box.z0 + (j + 0.5) / 2, d = s.depth(x, z, water);
+      if (at(any) === 0) assert.equal(d, 0, `суша sim ${x},${z} при ${water}: ${d}`);
+      if (at(deep) === 25) { wet++; assert.ok(d > 0.1, `глубина sim ${x},${z} при ${water}: ${d}`); }
+    }
+    assert.ok(wet > 50);
+  }
+});
+
+test('берег: прямая ломается шумом, угол скруглён', () => {
+  const s = makeShores({ grounds: [ground('deep', 0, 0, 12, 8)] });
+  const reach = (dx: number, dz: number, x = 0, z = 0): number => { let lo = 0, hi = 30; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (s.depth(x + dx * m, z + dz * m, 0) > 0.01) lo = m; else hi = m; } return lo; };
+  const side = Array.from({ length: 33 }, (_, i) => reach(0, 1, i / 2 - 8));
+  assert.ok(Math.max(...side) - Math.min(...side) > 0.25 && Math.max(...side) < 8.6 && Math.min(...side) > 7.5, `${Math.min(...side)}…${Math.max(...side)}`);
+  for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { const cut = Math.hypot(4, 4) - reach(a * Math.SQRT1_2, b * Math.SQRT1_2, a * 8, b * 4); assert.ok(cut > 0.4 && cut < 1.1, `угол срезан на ${cut}`); }
+});
+
+test('круги: на воде появляются на её поверхности, на суше нет; мокрый след высыхает', () => {
+  const f = fake({ place: 'swamp', grounds: [ground('shallow', 0, 0, 5, 5), ground('floor', 20, 0, 5, 5)] }), rings = (): number => { const g = f.world.meshes().find((m) => m.name === 'rings')!.geometry.getAttribute('iAt').array; let n = 0; for (let i = 3; i < g.length; i += 4) if (g[i] > -90) n++; return n; };
+  f.run(1);
+  f.world.ripple(6.5, 0, 1); f.world.ripple(20, 0, 1);
+  assert.equal(rings(), 0);
+  f.world.ripple(0, 0, 1);
+  assert.equal(rings(), 1);
+  const mesh = f.world.meshes().find((m) => m.name === 'rings')!, sent = (mesh.geometry.getAttribute('iAt') as THREE.BufferAttribute).version;
+  f.run(1);
+  assert.ok(mesh.visible && (mesh.geometry.getAttribute('iAt') as THREE.BufferAttribute).version > sent, 'круг не дошёл до видеокарты');
+  assert.ok(Math.abs(f.world.meshes().find((m) => m.name === 'rings')!.geometry.getAttribute('iAt').array[1] - levelY(0)) < 1e-6);
+  (f.state.env as { water: number }).water = 2;
+  f.run(1);
+  for (const x of [6.2, 7, -6.5, 14, 26.5]) f.world.ripple(x, 0, 1);
+  assert.equal(rings(), 1);
+  f.world.ripple(20, 0, 1);
+  assert.equal(rings(), 2);
+  const wet = (): number => f.world.values.uSoaked.value;
+  assert.equal(wet(), levelY(2));
+  (f.state.env as { water: number }).water = 0;
+  f.run(1);
+  assert.ok(wet() > levelY(1.9));
+  f.run(40, 1);
+  assert.equal(wet(), levelY(0));
+});
+
+test('места не забыли своё: тина топи, сияние перевала, радуга и газ', () => {
+  assert.ok(PLACES.swamp.water.weed > 0.5 && PLACES.pass.air.aurora[1] > 0.3 && PLACES.mines.air.rainbow[1] > 0.3);
+  const f = fake({ place: 'swamp' });
+  (f.state as unknown as { props: unknown[] }).props = [{ id: 5, def: 'gas', x: 3, z: 3 }, { id: 6, def: 'barrel', x: 0, z: 0 }];
+  f.run(1);
+  const gas = f.world.meshes().find((m) => m.name === 'gas')!;
+  assert.ok(gas.visible);
+  assert.equal((gas.geometry as THREE.InstancedBufferGeometry).instanceCount, 1);
+  assert.ok(f.world.values.uWeed.value > 0.5);
 });

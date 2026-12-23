@@ -51,7 +51,7 @@ function riverOf(d: ProbeData): Shores {
   for (let i = 0; i < n; i++) { const [x, y, z] = [0, 1, 2].map((k) => m.position[i * 4 + k] * UNIT * g.scale), deep = m.paint[i * 4 + 1] * UNIT; place.set([x, z, y - deep, y], i * 4); kind[i * 2 + 1] = deep; nodes.push([x, z, deep, y]); }
   const near = (x: number, z: number): number[] => { let b = nodes[0], e = 1e9; for (const v of nodes) { const q = (v[0] - x) ** 2 + (v[1] - z) ** 2; if (q < e) { e = q; b = v; } } return e < 1 ? b : [0, 0, 0, 0]; };
   const bed = (x: number, z: number): number => { const v = near(x, z); return v[2] > 0 ? v[3] - v[2] : 0; };
-  return { sheet: { place, kind, index: Uint32Array.from(m.index) }, bed, stand: bed, depth: (x, z) => Math.max(0, near(x, z)[2]), flow: [1, 0] };
+  return { sheet: { place, kind, index: Uint32Array.from(m.index) }, bed, stand: bed, depth: (x, z) => Math.max(0, near(x, z)[2]), surface: (x, z) => near(x, z)[3], flow: [1, 0] };
 }
 
 const TREES = /pine|far|horizon/, GREEN = /grass|tuft|fern|clover|dock|bells|reed|lily|flower|leaf|twig|ivy/;

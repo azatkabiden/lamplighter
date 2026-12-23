@@ -1,6 +1,6 @@
-// Проверка погоды и воды в браузере. node dev/world-verify.ts часть [часть …]; части: карты, качество, контекст, пауза, повтор, удобство, цена, читаемость, топь, покой
+// Проверка погоды и воды в браузере. node dev/world-verify.ts часть [часть …]; части: карты, качество, контекст, пауза, повтор, удобство, цена, читаемость, топь, покой; по слоям: туман, вода, темнота, волна, осадки, цвета
 // ONLY='place=city&warm=0' оставляет одно место в цене, читаемости и покое.
-// порча='файл|что|чем' правит код src/view/world на лету, файл не меняя: видно, что проверка ловит поломку.
+// порча='файл|что|чем' правит код src/view/world (и только его) на лету, файл не меняя: видно, что проверка ловит поломку.
 import type { Plugin } from 'vite';
 import { createServer } from 'vite';
 import { rmSync } from 'node:fs';
@@ -11,11 +11,12 @@ import { byId } from '../src/data/units.ts';
 import { sampleOf } from '../src/data/worlds/sample/index.ts';
 import { build } from '../src/sim/level/build.ts';
 import { makeShores } from '../src/view/world/shores.ts';
+import { layerChecks } from './world-raw.ts';
 import type { Scene } from './world-scene.ts';
 
 const args = process.argv.slice(2), parts = args.filter((a) => !a.startsWith('порча=')), spoil = args.find((a) => a.startsWith('порча='))?.slice(6).split('|');
 let spoiled = false;
-const spoiler: Plugin = { name: 'spoil', enforce: 'pre', transform(code, id) { if (!spoil || !id.split('?')[0].endsWith(spoil[0])) return; if (!code.includes(spoil[1])) throw new Error(`нечего портить: ${spoil[1]}`); spoiled = true; return code.replace(spoil[1], () => spoil[2]); } };
+const spoiler: Plugin = { name: 'spoil', enforce: 'pre', transform(code, id) { if (!spoil || !id.split('?')[0].endsWith(`/src/view/world/${spoil[0]}`)) return; if (!code.includes(spoil[1])) throw new Error(`нечего портить: ${spoil[1]}`); spoiled = true; return code.replace(spoil[1], () => spoil[2]); } };
 const cache = `.cache/vite-${process.pid}`;
 const server = await createServer({ root: ROOT, configFile: join(ROOT, 'vite.config.ts'), cacheDir: cache, logLevel: 'warn', plugins: [spoiler], server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
 await server.listen();
@@ -48,11 +49,25 @@ const must = (ok: boolean, text: string): void => { console.log(`${ok ? '✓' : 
 const n = (v: unknown): number => Number(v);
 
 const CHECKS: Record<string, () => Promise<void>> = {
+  ...layerChecks(run, must),
   async карты() {
     // Вода по настоящим картам генератора: поверхность у земли, глубокое глубоко, сетка невелика.
     const bank = { ...data, pieces: byId((['forest', 'swamp', 'mines', 'pass', 'city'] as const).flatMap(sampleOf)) };
     for (const level of Object.keys(data.levels)) {
       const map = build({ kind: 'campaign', level, difficulty: 'dusk', power: 1, seed: 7, conditions: [] }, bank), t = performance.now(), s = makeShores(map), ms = performance.now() - t, deep = map.grounds.filter((g) => g.kind === 'deep');
+      // sim считает водой точные прямоугольники: картинка не расходится с ним дальше, чем на ширину ломаного берега
+      if (s.sheet) for (const water of [0, 2]) {
+        const wetAt = (x: number, z: number): boolean => { let on = false; for (const g of map.grounds) { const c = Math.cos(g.face), k = Math.sin(g.face), dx = x - g.x, dz = z - g.z; if (Math.abs(dx * c + dz * k) <= g.hw && Math.abs(dz * c - dx * k) <= g.hd) on = g.kind === 'shallow' || g.kind === 'deep' || (g.kind !== 'ice' && g.level < water); } return on; };
+        const ring = (x: number, z: number, r: number): boolean[] => Array.from({ length: 12 }, (_, i) => wetAt(x + Math.cos(i * 0.524) * r, z + Math.sin(i * 0.524) * r));
+        let bad = 0, all = 0, where = '';
+        for (const g of map.grounds) if (g.kind !== 'pit' && g.kind !== 'lava' && g.level < 1e9 || g.kind === 'deep' || g.kind === 'shallow') for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+          const x = g.x + (i / 4) * (g.hw + 1.5), z = g.z + (j / 4) * (g.hd + 1.5), wet = wetAt(x, z), near = [...ring(x, z, 0.45), ...ring(x, z, 0.9)];
+          if (near.some((v) => v !== wet)) continue;
+          all++;
+          if (s.depth(x, z, water) > 0.05 !== wet) { bad++; where ||= `${x.toFixed(1)},${z.toFixed(1)}`; }
+        }
+        must(bad <= all * 0.01, `${level}: уровень ${water}, вода картинки и sim расходятся в ${bad} из ${all} мест${where && ` (первое ${where})`}`);
+      }
       if (!s.sheet) { must(!deep.length, `${level}: воды нет`); continue; }
       const top = s.sheet.place.filter((v, i) => i % 4 === 3 && v !== -50), high = Math.max(...top.map(Math.abs));
       must(high < 5 && deep.every((g) => s.depth(g.x, g.z, 0) > 0.3 || map.grounds.at(-1) !== g) && ms < 500, `${level} ${map.world}: поверхность до ${high.toFixed(2)} м, треугольников ${s.sheet.index.length / 3}, расчёт ${ms.toFixed(0)} мс`);

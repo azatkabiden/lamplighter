@@ -4,8 +4,7 @@ import * as SRC from './glsl.ts';
 import type { Level } from '../render/quality.ts';
 import type { Sheet } from './shores.ts';
 
-/** Полуширина места, где живёт погода: весь видимый кадр камеры игры, м. */
-export const SPAN = 26;
+const SPAN = SRC.SPAN, MIST_CELLS = 22;
 export const RINGS = 48, CLOUDS = 24;
 export type Uniforms = Record<string, THREE.IUniform>;
 /** Место каждого слоя. Все они обычные, без depth: такие рендер рисует строго по номеру и не меняет цель.
@@ -22,14 +21,15 @@ export const DETAIL: Record<Level, Detail> = {
 
 const v3 = (): THREE.IUniform<THREE.Vector3> => ({ value: new THREE.Vector3() });
 const v4 = (): THREE.IUniform<THREE.Vector4> => ({ value: new THREE.Vector4() });
+const many4 = (n: number): THREE.IUniform<THREE.Vector4[]> => ({ value: Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)) });
 export const makeValues = () => ({
-  uT: { value: 0 }, uSpan: { value: SPAN }, uHero: v4(), uCenter: v3(), uDrift: v3(),
+  uT: { value: 0 }, uSpan: { value: SPAN }, uHero: v4(), uCenter: v3(), uDrift: v3(), uDust: v3(), uCloud: v4(), uSlide: v4(),
   uLevel: { value: 0 }, uSoaked: { value: 0 }, uDeep: v3(), uShallow: v3(), uFoam: v3(), uGlint: v3(), uFlow: v4(), uWeed: { value: 0 }, uMirror: { value: 1 }, uWet: v4(),
   uAmount: { value: new THREE.Vector2() }, uFall: v3(), uKind: v4(), uWind: v3(),
   uLeafA: v3(), uLeafB: v3(), uLeaf: { value: new THREE.Vector2(0, 1) }, uBreeze: v3(),
   uMoteA: v3(), uMoteB: v3(), uMotes: { value: 0 }, uWave: v4(), uCrest: { value: 0 }, uFlash: { value: 0 },
   uMistCol: v3(), uMist: v4(), uWay: { value: new THREE.Vector2(1, 0) },
-  uTint: v4(), uDarkness: v4(), uOuter: v3(), uInner: v3(), uDark: v3(), uPrism: { value: Array.from({ length: SRC.PRISMS }, () => new THREE.Vector3(0, 0, 0)) },
+  uTint: v4(), uDarkness: v4(), uOuter: v3(), uInner: v3(), uDark: v3(), uPrism: many4(SRC.PRISMS), uBright: many4(SRC.BRIGHTS), uBrights: { value: 0 },
 });
 export type Values = ReturnType<typeof makeValues>;
 
@@ -144,7 +144,7 @@ export function makeLayers(shared: Uniforms, values: Values, detail: Detail, o: 
   const motes = many(one, detail.motes, 4, SRC.MOTE_VS, SRC.MOTE_FS, ORDER.motes);
 
   const tint = layer(new THREE.BufferGeometry().setAttribute('position', attr(Float32Array.of(-1, -1, 3, -1, -1, 3), 2)), SRC.TINT_VS, SRC.TINT_FS, ORDER.tint, { depthTest: false, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
-  const mist = layer(plane(22, detail.mist > 1 ? [0.1, 0.38] : [0.22]), SRC.MIST_VS, SRC.MIST_FS, ORDER.mist, { defines: { MIST_TAPS: detail.mistTaps } });
+  const mist = layer(plane(MIST_CELLS, detail.mist > 1 ? [0.1, 0.38] : [0.22]), SRC.MIST_VS, SRC.MIST_FS, ORDER.mist, { defines: { MIST_TAPS: detail.mistTaps, MIST_CELLS: `${MIST_CELLS}.` } });
 
   const gasAt = new THREE.InstancedBufferAttribute(new Float32Array(CLOUDS * 4), 4).setUsage(THREE.DynamicDrawUsage);
   let gas: THREE.Mesh | null = null;

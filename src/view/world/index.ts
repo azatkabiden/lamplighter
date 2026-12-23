@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import type { GameMap, WorldView } from '../../core/types.ts';
 import { createView, type Lamp, type View } from '../render/index.ts';
 import type { Mood } from '../render/mood.ts';
-import type { Level, Quality } from '../render/quality.ts';
+import { QUALITY, type Level, type Quality } from '../render/quality.ts';
+import { makeSlots, type Slots } from './bright.ts';
+import { BOX, BRIGHTS, FLOW_PERIOD, MIST_PACE, MIST_PERIOD, PACE, PRISMS } from './glsl.ts';
 import { DETAIL, CLOUDS, makeLayers, makeValues, RINGS, share, type Layers } from './layers.ts';
 import { PLACES, type Place } from './moods.ts';
 import { levelY, makeShores, type Shores } from './shores.ts';
@@ -38,6 +40,8 @@ function brightness(m: Mood): THREE.Vector3 {
   const y = m.sun.from[1] / Math.hypot(...m.sun.from), sky = m.warm ? 1.25 : 0.4;
   return c(m.sun.color, (m.sun.power / Math.PI) * y * 0.62).add(c(m.sky, (m.hemi / Math.PI) * 0.9)).addScalar(m.env * sky * 0.55).multiplyScalar(m.exposure).multiply(new THREE.Vector3(...m.grade));
 }
+/** Снос копится без потери точности: сворачиваем на период узора, глаз этого не видит. */
+const turn = (v: number, period: number): number => v - Math.floor(v / period) * period;
 const other = new THREE.Vector3(), way = new THREE.Vector2(), at = new THREE.Vector3();
 
 /** Что погоде нужно от рендера. */
@@ -55,7 +59,7 @@ export function openWorld(canvas: HTMLCanvasElement, o: WorldSettings) {
     ...world, view,
     frame(s: WorldState, camera: THREE.PerspectiveCamera, focus: { x: number; y: number; z: number }, dt: number): void { world.update(s, focus, dt); view.render(camera, at.set(focus.x, focus.y, focus.z), dt); },
     /** Качество рендера и погоды вместе. own: свои числа вместо обычных, например без размытия. После view.auto() позвать с тем, что он выбрал. */
-    setQuality(q: Level, own?: Quality): void { view.setQuality(own ?? q); world.setDetail(q); },
+    setQuality(q: Level, own?: Quality): void { view.setQuality(own ?? q); world.setDetail(q, own?.lamps); },
     dispose(): void { world.dispose(); view.dispose(); },
   };
 }
@@ -74,7 +78,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
   const beacon = o.map.spots.find((s) => s.kind === 'beacon');
   const [coldLight, warmLight] = [brightness(look.mood.cold), brightness(look.mood.warm)], nowLight = new THREE.Vector3();
   let lamps: readonly WorldLamp[] = [];
-  const lit: Lamp[] = [], shine: Lamp[] = [];
+  const lit: Lamp[] = [], shine: Lamp[] = [], glow: number[] = [];
   let mixed = -1, exposure = 1, ring = 0, soaked = levelY(0), gust = 0, ringsDirty = false, lastRing = -99, waveOn = false, gasCount = 0, amount = 0;
   const steps = new Map<number, { x: number; z: number; seen: number }>();
   let tick = 0, started = false;
@@ -85,12 +89,12 @@ export function attachWorld(view: Sky, o: WorldSettings) {
   /** Круг на воде в этом месте. Шаг 0,3; падение предмета 0,6; падение врага 1. На суше ничего. */
   let level0 = 0;
   function ripple(x: number, z: number, power: number, water = -1e9): void {
-    const level = water > -1e8 ? water : level0, d = shores.depth(x, z, level);
-    if (d <= 0.01) return;
+    const level = water > -1e8 ? water : level0;
+    if (shores.depth(x, z, level) <= 0.01) return;
     const i = ring, at = layers.ringAt.array as Float32Array;
     ring = (ring + 1) % RINGS;
     at[i * 4] = x;
-    at[i * 4 + 1] = shores.bed(x, z) + d;
+    at[i * 4 + 1] = shores.surface(x, z, level);
     at[i * 4 + 2] = z;
     at[i * 4 + 3] = values.uT.value;
     layers.ringPower.array[i] = power;
@@ -113,32 +117,55 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     if (tick % 120 === 0) for (const [id, v] of steps) if (v.seen < tick - 60) steps.delete(id);
   }
 
-  function lampsNow(warm: number, reach: number, t: number): void {
-    shine.length = 0;
-    for (let i = 0; i < lamps.length; i++) {
+  // Рендер рисует 4 или 8 ближних ламп. Ему отдаются ровно столько, и меняются они через затухание, а не за кадр.
+  // Темноту и радугу открывают свои списки: они одинаковы на любом качестве.
+  let shown: Slots = makeSlots(QUALITY[o.quality].lamps), snap = true, eyeX = 0, eyeZ = 0;
+  const bright = makeSlots(BRIGHTS), prism = makeSlots(PRISMS);
+  const away = (i: number, x: number, z: number): number => Math.hypot(lamps[i].at[0] - x, lamps[i].at[2] - z) - lamps[i].range;
+  const near = (i: number): number => (glow[i] > 0.01 ? away(i, eyeX, eyeZ) : Infinity), ahead = (i: number): number => (glow[i] > 0.01 ? away(i, eyeX, eyeZ - 5) : Infinity), gem = (i: number): number => (lamps[i].prism ? away(i, eyeX, eyeZ - 5) : Infinity);
+
+  function lampsNow(warm: number, reach: number, t: number, x: number, z: number, dt: number): void {
+    snap ||= Math.hypot(x - eyeX, z - eyeZ) > 8;
+    eyeX = x; eyeZ = z;
+    const n = lamps.length;
+    for (let i = 0; i < n; i++) {
       const l = lamps[i], w = waveOn && beacon ? waveAt(warm, reach, Math.hypot(l.at[0] - beacon.x, l.at[2] - beacon.z)) : warm;
-      let k = (l.cold ?? 0) + ((l.warm ?? 1) - (l.cold ?? 0)) * w;
-      if (k <= 0.01) continue;
+      glow[i] = (l.cold ?? 0) + ((l.warm ?? 1) - (l.cold ?? 0)) * w;
+    }
+    shown.step(n, near, dt, snap);
+    shine.length = 0;
+    for (let s = 0; s < shown.id.length; s++) {
+      const i = shown.id[s], l = lamps[i];
+      if (i < 0) continue;
+      let k = glow[i] * shown.k[s];
+      if (k <= 0.001) continue;
       if (l.flicker && !calm) k *= 1 - l.flicker * (0.5 + 0.3 * Math.sin(t * 9.1 + i * 2.3) + 0.2 * Math.sin(t * 15.7 + i));
       lit[i].power = l.power * k;
       shine.push(lit[i]);
     }
+    bright.step(n, ahead, dt, snap);
+    let b = 0;
+    for (let s = 0; s < BRIGHTS; s++) {
+      const i = bright.id[s];
+      if (i >= 0) values.uBright.value[b++].set(lamps[i].at[0], lamps[i].at[2], lamps[i].range, bright.k[s] * Math.min(1, glow[i] * 4));
+    }
+    values.uBrights.value = b;
+    if (A.rainbow[1]) {
+      prism.step(n, gem, dt, snap);
+      for (let s = 0; s < PRISMS; s++) { const i = prism.id[s], p = values.uPrism.value[s]; if (i < 0) p.set(0, 0, 0, 0); else p.set(lamps[i].at[0], lamps[i].at[2], lamps[i].range * 0.85, prism.k[s]); }
+    }
+    snap = false;
   }
 
-  /** Ближние к кадру кристаллы. Переставляет только при смене места, без новых массивов. */
-  let prismX = 1e9, prismZ = 1e9;
-  function prisms(x: number, z: number): void {
-    if (Math.abs(x - prismX) + Math.abs(z - prismZ) < 1) return;
-    prismX = x; prismZ = z;
-    const P = values.uPrism.value;
-    for (const p of P) p.z = 0;
-    for (const l of lamps) {
-      if (!l.prism) continue;
-      const d = Math.hypot(l.at[0] - x, l.at[2] - z);
-      let worst = P[0], far = -1;
-      for (const p of P) { const q = p.z ? Math.hypot(p.x - x, p.y - z) : 1e9; if (q > far) { far = q; worst = p; } }
-      if (d < far) worst.set(l.at[0], l.at[2], l.range * 0.85);
-    }
+  /** Снос узоров и частиц ветром. Каждый свёрнут на свой период: через час игры всё движется так же ровно, как в первую минуту. */
+  const carry = (v: THREE.Vector3, box: readonly number[], x: number, y: number, z: number): void => { v.set(turn(v.x + x, box[0] * PACE), turn(v.y + y, box[1] * PACE), turn(v.z + z, box[2] * PACE)); };
+  function drift(w: THREE.Vector3, dt: number): void {
+    const x = w.x * dt, z = w.z * dt, C = values.uCloud.value, M = values.uSlide.value, [a, b] = MIST_PACE;
+    carry(values.uDrift.value, BOX.fall, x, w.y * dt, z);
+    carry(values.uBreeze.value, BOX.leaf, x * 0.8, -0.75 * dt, z * 0.8);
+    carry(values.uDust.value, BOX.mote, x * 0.06, 0, z * 0.06);
+    C.set(turn(C.x + x * 0.0035, 1), turn(C.y + z * 0.0035, 1), turn(C.z + x * 0.0006, 1), turn(C.w + z * 0.0006, 1));
+    M.set(turn(M.x + x * a, MIST_PERIOD), turn(M.y + z * a, MIST_PERIOD), turn(M.z + x * b, MIST_PERIOD), turn(M.w + z * b, MIST_PERIOD));
   }
 
   function update(s: WorldState, focus: { x: number; z: number }, dt: number): void {
@@ -169,9 +196,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
       V.uInner.value.copy(warmLight).divide(nowLight);
     }
     if (waveOn) { V.uWave.value.set(beacon!.x, beacon!.z, waveRadius(warm, reach), EDGE); V.uCrest.value = smooth(0, 0.08, warm) * smooth(1, 0.8, warm); } else V.uCrest.value = 0;
-    lampsNow(warm, reach, t);
-
-    if (A.rainbow[1]) prisms(focus.x, focus.z - 5);
+    lampsNow(warm, reach, t, focus.x, focus.z, dt);
 
     // погода
     weatherAt(look.plan, s.time, base, env.weather, air);
@@ -181,11 +206,10 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     const breeze = 0.35 + air.breeze * 1.6, snow = air.snow > air.rain, speed = snow ? 1.5 + air.breeze : 12.5, push = snow ? 2.6 : 1.5;
     const W3 = V.uWind.value, tx = breeze * 0.9 + wind.x * push, tz = breeze * 0.35 + wind.z * push;
     W3.set(W3.x + (tx - W3.x) * follow, -speed, W3.z + (tz - W3.z) * follow);
-    V.uDrift.value.addScaledVector(W3, dt);
-    V.uBreeze.value.x += W3.x * 0.8 * dt; V.uBreeze.value.z += W3.z * 0.8 * dt; V.uBreeze.value.y -= 0.75 * dt;
+    drift(W3, dt);
     const windy = Math.hypot(W3.x, W3.z) || 1, less = calm ? 0.55 : 1;
     if (windy > 1.2) V.uWay.value.lerp(way.set(W3.x / windy, W3.z / windy), follow).normalize();
-    amount = Math.max(air.rain, air.snow + gust * 0.5) * less;
+    amount = Math.max(air.rain, air.snow + gust * 0.5 * Math.min(1, air.snow * 5)) * less;
     V.uKind.value.set(Math.min(1, amount) * ((snow ? detail.snow : detail.rain) / Math.max(detail.snow, detail.rain)), snow ? 1 : 0, snow ? 0.42 : 0, snow ? 0.9 : 0.46);
     V.uFall.value.set(...A.fall);
     V.uAmount.value.set(air.rain * less, 0.75);
@@ -211,7 +235,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     V.uLevel.value = levelY(env.water);
     soaked = started ? Math.max(V.uLevel.value, soaked - dt * 0.035) : V.uLevel.value;
     V.uSoaked.value = soaked;
-    V.uFlow.value.set(shores.flow[0], shores.flow[1], W.flow, V.uFlow.value.w + W.flow * dt);
+    V.uFlow.value.set(shores.flow[0], shores.flow[1], W.flow, turn(V.uFlow.value.w + W.flow * dt, FLOW_PERIOD));
     V.uWeed.value = W.weed;
     V.uMirror.value = W.mirror;
     V.uWet.value.set(of(W.wet) * (0.75 + 0.25 * air.rain), air.rain, 0, 0);
@@ -223,7 +247,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
       for (const p of s.props) {
         if (p.def !== 'gas' || p.dead || gasCount >= CLOUDS) continue;
         const i = gasCount++ * 4;
-        at[i] = p.x; at[i + 1] = Math.max(0, shores.bed(p.x, p.z) + shores.depth(p.x, p.z, env.water)); at[i + 2] = p.z; at[i + 3] = p.id % 97;
+        at[i] = p.x; at[i + 1] = shores.depth(p.x, p.z, env.water) > 0.01 ? Math.max(0, shores.surface(p.x, p.z, env.water)) : 0; at[i + 2] = p.z; at[i + 3] = p.id % 97;
       }
       layers.gasAt.needsUpdate = gasCount > 0;
     }
@@ -253,12 +277,12 @@ export function attachWorld(view: Sky, o: WorldSettings) {
   return {
     shores, values,
     /** Лампы мира: рендер берёт ближние, волна зажигает их по очереди. */
-    setLamps(list: readonly WorldLamp[]): void { lamps = list; prismX = 1e9; lit.length = 0; for (const l of list) lit.push({ at: l.at, color: l.color, power: l.power, range: l.range, under: l.under }); },
+    setLamps(list: readonly WorldLamp[]): void { lamps = list; snap = true; shown.id.fill(-1); bright.id.fill(-1); prism.id.fill(-1); lit.length = glow.length = 0; for (const l of list) lit.push({ at: l.at, color: l.color, power: l.power, range: l.range, under: l.under }); },
     ripple,
     /** Все слои и лампы по миру sim. Время картинки идёт через dt: на паузе 0. */
     update,
     /** Подробность погоды. Новые слои собираются раньше, чем снимутся старые: шейдеры не пересобираются. */
-    setDetail(q: Level): void { const old = layers; detail = DETAIL[q]; layers = build(); lastRing = -99; ring = 0; old.dispose(); apply(); },
+    setDetail(q: Level, lampCount: number = QUALITY[q].lamps): void { const old = layers; if (lampCount !== shown.id.length) { shown = makeSlots(lampCount); snap = true; } detail = DETAIL[q]; layers = build(); lastRing = -99; ring = 0; old.dispose(); apply(); },
     /** Настройки удобства на ходу. */
     setComfort(c: { calm: boolean; lessFlashes: boolean }): void { calm = c.calm; soft = c.lessFlashes; },
     /** Свои вызовы этого кадра и треугольники. */

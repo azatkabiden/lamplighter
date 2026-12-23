@@ -4,6 +4,8 @@ import { FOREVER, type GameMap, type Ground } from '../../core/types.ts';
 /** Поверхность при env.water = 0 и подъём на единицу уровня, м. sim: до 1 мелко, дальше глубоко. */
 export const SURFACE = -0.14, STEP = 0.3;
 export const levelY = (level: number): number => SURFACE + level * STEP;
+/** Насколько вода при подъёме заходит за свой берег, м: дальше картинка и depth сухие. */
+export const BRINK = 0.35;
 const CELL = 0.5, MARGIN = 2.5, DRY = -50;
 /** Глубина дна под поверхностью, м. */
 const BED: Partial<Record<Ground['kind'], number>> = { shallow: 0.17, deep: 0.95, ice: 0.6 };
@@ -23,8 +25,10 @@ export type Shores = {
   bed: (x: number, z: number) => number;
   /** Куда ставить ноги: дно, а на льду его поверхность. */
   stand: (x: number, z: number) => number;
-  /** Глубина в этом месте при уровне env.water, на суше и на льду 0. */
+  /** Глубина в этом месте при уровне env.water, на суше и на льду 0. Как на картинке: у берега сходит на нет и за него не идёт. */
   depth: (x: number, z: number, water: number) => number;
+  /** Высота воды при уровне env.water: сюда ложатся круги. Смотреть только там, где depth больше 0. */
+  surface: (x: number, z: number, water: number) => number;
   /** Куда течёт: вдоль самого длинного русла, единичный. */
   flow: [number, number];
 };
@@ -37,12 +41,19 @@ const own = (g: Ground): number => (g.level >= FOREVER ? 0 : g.level);
 const isWet = (g: Ground): boolean => BED[g.kind] !== undefined || (g.kind === 'floor' && g.level < FOREVER);
 const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** Расстояние до края прямоугольника со скруглением: внутри меньше нуля. */
-function edge(g: Ground, x: number, z: number): number {
-  const c = Math.cos(g.face), s = Math.sin(g.face), dx = x - g.x, dz = z - g.z, r = Math.min(1.8, g.hw * 0.75, g.hd * 0.75);
+/** Скругление углов, м, и насколько весь берег отодвинут наружу: так срез угла не прячет глубину, которую sim считает водой. */
+const ROUND = 2.6, OUT = 0.2;
+/** Расстояние до края прямоугольника со скруглением: внутри меньше нуля. wave ломает прямую, на углах она слабее, иначе заостряет их обратно. */
+function edge(g: Ground, x: number, z: number, wave = 0): number {
+  const c = Math.cos(g.face), s = Math.sin(g.face), dx = x - g.x, dz = z - g.z, r = Math.min(ROUND, g.hw * 0.85, g.hd * 0.85);
   const a = Math.abs(dx * c + dz * s) - g.hw + r, b = Math.abs(dz * c - dx * s) - g.hd + r;
-  return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r;
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r - (isWet(g) ? OUT : 0) - wave * (1 - 0.8 * smooth(-1.2, 0.6, Math.min(a, b)));
 }
+
+/** Радиус размытия берега, м. */
+const SOFT = 1.3;
+/** Доля прямоугольника вокруг точки, 0…1: на берегу половина. Из долей складывается берег пруда, набранного полосами: щелей на стыках нет. */
+const share = (g: Ground, inside: number): number => Math.min(1, Math.max(0, inside / (2 * Math.min(SOFT, g.hw, g.hd)) + 0.5));
 
 export function makeShores(map: Pick<GameMap, 'grounds'>): Shores {
   // Кто позже в списке, лежит сверху: суша поверх воды это остров или насыпь.
@@ -52,30 +63,38 @@ export function makeShores(map: Pick<GameMap, 'grounds'>): Shores {
   const hit = { bed: 0, base: DRY, ice: 0, shore: -9 };
   function probe(x: number, z: number): typeof hit {
     const w = wobble(x, z);
-    // общий берег соседних вод скругляется: прямоугольники не должны читаться
-    let joint = -9, thin = 0;
+    // доли воды вокруг точки: любая, с поверхностью, глубокая; и сколько до берега, если считать прямоугольники по одному
+    let any = 0, face = 0, low = 0, cold = 0, inner = -9, thin = 0, deep = 0, ice = 0;
     hit.bed = 0; hit.base = DRY; hit.ice = 0; hit.shore = -9;
     for (let i = 0; i < all.length; i++) {
       const g = all[i];
       if (Math.abs(x - g.x) + Math.abs(z - g.z) > (g.hw + g.hd) * 1.42 + MARGIN) continue;
-      const inside = -edge(g, x, z) + w;
+      const inside = -edge(g, x, z, w);
       if (inside < -MARGIN) continue;
       if (!isWet(g)) {
         const t = smooth(-BANK * 0.6, BANK * 0.4, inside);
         hit.bed *= 1 - t;
-        hit.shore = Math.min(hit.shore, -inside);
-        joint = Math.min(joint, -inside);
+        const left = 1 - share(g, inside);
+        any *= left; face *= left; low *= left; cold *= left;
+        inner = Math.min(inner, -inside);
         continue;
       }
-      const h = bottom[i] * smooth(-0.25, BANK, inside);
-      // пол, который затопит позже, приподнят: иначе он намок бы раньше, чем в sim
-      hit.bed = h < 0 || hit.bed < 0 ? Math.min(hit.bed, h) : Math.max(hit.bed, h);
-      hit.shore = Math.max(hit.shore, inside);
-      if (top[i] > DRY) { const h = Math.max(0, 1.6 - Math.abs(joint - inside)) / 1.6; joint = Math.max(joint, inside) + h * h * 0.4; thin = Math.min(thin, levelY(own(g)) - 0.17); }
+      // пол, который затопит позже, приподнят: иначе он намок бы раньше, чем в sim. Дно прудов ниже, по общему берегу
+      if (top[i] === DRY) { const h = bottom[i] * smooth(-0.25, BANK, inside); hit.bed = h < 0 || hit.bed < 0 ? Math.min(hit.bed, h) : Math.max(hit.bed, h); }
+      inner = Math.max(inner, inside);
+      const k = share(g, inside);
+      any += (1 - any) * k;
+      if (top[i] > DRY) { face += (1 - face) * k; thin = Math.min(thin, levelY(own(g)) - 0.17); } else face *= 1 - k;
+      if (g.kind === 'deep') { low += (1 - low) * k; deep = Math.min(deep, bottom[i]); } else low *= 1 - k;
+      if (g.kind === 'ice') { cold += (1 - cold) * k; ice = Math.min(ice, bottom[i]); } else cold *= 1 - k;
       hit.base = Math.max(hit.base, top[i]);
       if (g.kind === 'ice') hit.ice = Math.max(hit.ice, smooth(-0.5, 0.2, inside));
     }
-    if (thin < 0) hit.bed = Math.min(hit.bed, thin * smooth(-0.25, BANK, joint));
+    const rim = (v: number): number => (v - 0.5) * 2 * SOFT;
+    if (thin < 0) hit.bed = Math.min(hit.bed, thin * smooth(-0.25, BANK, rim(face)));
+    if (deep < 0) hit.bed = Math.min(hit.bed, deep * smooth(-0.25, BANK, rim(low)));
+    if (ice < 0) hit.bed = Math.min(hit.bed, ice * smooth(-0.25, BANK, rim(cold)));
+    hit.shore = rim(any) + Math.max(0, inner - SOFT);
     return hit;
   }
 
@@ -86,7 +105,8 @@ export function makeShores(map: Pick<GameMap, 'grounds'>): Shores {
     sheet: wet.length ? grid(wet, probe) : null,
     bed: (x, z) => probe(x, z).bed,
     stand(x, z) { const h = probe(x, z); return h.ice > 0.5 ? h.base : h.bed; },
-    depth(x, z, water) { const h = probe(x, z); return h.ice > 0.5 ? 0 : Math.max(0, Math.max(h.base, levelY(water)) - h.bed) * (h.shore > -MARGIN ? 1 : 0); },
+    depth(x, z, water) { const h = probe(x, z); return h.ice > 0.5 ? 0 : Math.max(0, Math.min(Math.max(h.base, levelY(water)) - h.bed, (h.shore + BRINK) * 0.5)); },
+    surface: (x, z, water) => Math.max(probe(x, z).base, levelY(water)),
     flow: [Math.cos(turn), Math.sin(turn)],
   };
 }

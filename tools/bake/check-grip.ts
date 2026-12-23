@@ -31,11 +31,12 @@ export const ALLOW = {
   /** Рывок локтя и кисти: насколько место отличается от продолжения прошлого движения, м за 1/60 с. В кувырке и при падении руки встречают землю, там предел свой. */ jerk: 0.13, tumble: 0.5,
   /** Середина дужки от ладони или от крюка: третьего места у фонаря нет. */ hold: 0.003,
   /** Рывок в осях мира, без пройденного пути: таз, грудь и голова, вещи. */ shake: 0.08, swing: 0.16,
+  /** Наклон висящего на крюке фонаря от отвеса, градусы: спустя секунду покоя (качание затихло) и в среднем за сцену. */ still: 4, sway: 12,
 } as const;
 const NAMES = CAPSULES.map((c) => RIG.bones[c.a].name), DEG = 180 / Math.PI;
 const FIST_R = 0.1;
 const sub = (a: P3, b: P3): number[] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: P3, b: P3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a: P3): number[] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, along = (a: P3, b: P3, k: number): number[] => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const segment = (x: number, y: number, z: number, a: P3, b: P3): number => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], q = ((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz || 1), t = q < 0 ? 0 : q > 1 ? 1 : q, ex = x - a[0] - dx * t, ey = y - a[1] - dy * t, ez = z - a[2] - dz * t; return Math.sqrt(ex * ex + ey * ey + ez * ez); };
+export const segment = (x: number, y: number, z: number, a: P3, b: P3): number => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], q = ((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz || 1), t = q < 0 ? 0 : q > 1 ? 1 : q, ex = x - a[0] - dx * t, ey = y - a[1] - dy * t, ez = z - a[2] - dz * t; return Math.sqrt(ex * ex + ey * ey + ez * ez); };
 const points = (m: Model, every: number): Float32Array => { const p: number[] = []; for (const g of Object.values(m.lods[0])) for (let i = 0; i < g.position.length; i += 4 * every) p.push(g.position[i] * UNIT, g.position[i + 1] * UNIT, g.position[i + 2] * UNIT); return Float32Array.from(p); };
 const mirror = (p: P3, s: number): number[] => [p[0] * s, p[1], p[2]];
 
@@ -97,7 +98,7 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
     [h.weaponGuard, h.lanternGuard] = guards; h.offhandGuard = offGuard;
     setup(h);
     for (let i = 0; i < 40; i++) h.update(input, 1 / 60);
-    let was = h.hung, spun = 0, met = 0; const last = { L: [0, 0, 0], R: [0, 0, 0], on: { L: false, R: false } }, trail: Record<string, number[][]> = {};
+    let was = h.hung, spun = 0, met = 0, calm = 0, tilts = 0, hangs = 0; const last = { L: [0, 0, 0], R: [0, 0, 0], on: { L: false, R: false } }, trail: Record<string, number[][]> = {};
     for (const st of sc.steps) for (let t = dt; t <= (st.until ?? st.total) + 1e-6; t += dt) {
       input.vx = st.vx ?? 0; input.vz = st.vz ?? 0; input.face += (st.turn ?? 0) * dt; input.x += input.vx * dt; input.z += input.vz * dt; input.dash = st.dash;
       input.act = st.act ? { id: st.act, t, touch: st.touch, total: st.total } : null;
@@ -129,6 +130,9 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
       // ───── фонарь: в ладони или на крюке, в каждом кадре без исключений
       const hips = RIG.index.hips * 12, hookAt = [0, 4, 8].map((c) => [0, 1, 2].reduce((a, k) => a + h.world[hips + c + k] * (HOOK[k] - RIG.rest[RIG.index.hips * 3 + k]), h.world[hips + c + 3])), fist = along(left.palm, left.z, -SHAPES.bail.thin), apart = Math.hypot(...sub(L, hung ? hookAt : fist));
       note('фонарь от ладони или крюка, мм', apart * 1000); if (apart > ALLOW.hold) say(`фонарь сам по себе: ${hung ? 'от крюка' : 'от ладони'} ${(apart * 1000).toFixed(0)} мм`, apart);
+      // на крюке он висит: качнулся и затих, а не упёрся наискось. В кувырке и лёжа отвеса нет
+      calm = !st.act && !st.turn && Math.hypot(input.vx, input.vz) === 0 ? calm + dt : 0;
+      if (hung && !rolling) { const tilt = Math.acos(Math.min(1, axisY(h.lantern.turn)[1])) * DEG; tilts += tilt; hangs++; note('наклон фонаря на крюке, °', tilt); if (calm > 1) { note('наклон фонаря на крюке в покое, °', tilt); if (tilt > ALLOW.still) say(`фонарь на крюке наискось: в покое ${tilt.toFixed(0)}°`, tilt); } }
       if (Math.hypot(...sub(local(h.rack.at), hookAt)) > ALLOW.hold) say('крюк не на поясе', 1);
       // хозяин меняется между кадрами, и ладонь уже идёт дальше: место сверяется по кадру до этого
       const d0 = met; met = Math.hypot(...sub(fist, hookAt));
@@ -226,6 +230,7 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
       for (let i = 0; i < capeHem.count; i++) { const x = capeHem.at[i * 3], y = capeHem.at[i * 3 + 1], z = capeHem.at[i * 3 + 2]; let best = 0.03 ** 2, d = 0; for (let j = 0; j < tail.count; j++) { if (tail.n[j * 3 + 2] < 0.4) continue; const a = x - tail.at[j * 3], b = y - tail.at[j * 3 + 1], c = z - tail.at[j * 3 + 2], l = a * a + b * b; if (l < best && Math.abs(c) < 0.05) { best = l; d = l < 0.015 ** 2 ? a * tail.n[j * 3] + b * tail.n[j * 3 + 1] + c * tail.n[j * 3 + 2] : 0; } } if (d > edge) edge = d; }
       note('кайма сквозь шарф, мм', edge * 1000); if (edge > ALLOW.layer) say(`кайма накидки сквозь шарф на ${(edge * 1000).toFixed(0)} мм`, edge);
     }
+    if (hangs > 8) { const mean = tilts / hangs; if (!(mean <= (worst['средний наклон фонаря на крюке, °'] ?? 0))) { worst['средний наклон фонаря на крюке, °'] = mean; where['средний наклон фонаря на крюке, °'] = sc.name; } if (mean > ALLOW.sway) problems.push({ scene: sc.name, act: 'вся сцена', time: 0, what: `фонарь на крюке наискось: в среднем ${mean.toFixed(0)}°`, size: mean }); }
   }
   return { frames, problems, worst, where };
 }

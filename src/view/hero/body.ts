@@ -9,7 +9,7 @@ import type { Guard } from './avoid.ts';
 import { HOOK, HOOK_DIR } from './lamp.ts';
 import { ankle, feet, renew, step, type Feet, type Foot } from './feet.ts';
 import { SHAPES, type Shape } from './hands.ts';
-import { moveOf, OPEN, type Move } from './moves.ts';
+import { common, moveOf, OPEN, type Move } from './moves.ts';
 import { ANKLE, B, BONES, HIP, KNEE, REST, TOE } from './rig.ts';
 import { apart, follow, blank, C, mixState, sample, state, torso, type State } from './track.ts';
 
@@ -68,6 +68,7 @@ export class Hero {
   readonly root = Float64Array.of(0, 0, 0, 0, 1);
   face = 0;
   readonly #from: State = state(); readonly #to: State = state(); /** Начало нового движения: насколько прошлая поза от него далека. */ readonly #start: State = state(); #near = 0; readonly #home = new Float32Array(6);
+  #again = false;
   #act = ''; #move: Move; #since = 9; #fade = 0.01; #time = 0; #still = 0; #fresh = true; #drop = 0; #blink = 2;
   /** Маятник фонаря: ладонь в мире, угол, скорость, прошлая скорость ладони. */
   readonly #sway = new Float64Array(5);
@@ -125,6 +126,7 @@ export class Hero {
     const id = i.act ? i.act.id : this.idle, begun = i.act ? i.act.t : 0;
     const turned = id !== this.#act || (i.act !== null && begun < this.#still - 1e-6);
     if (turned) {
+      this.#again = id === this.#act; // тот же удар заново: руки уже перед собой, крюк через открытую позу лишний
       this.#from.set(s); this.#from[C.roll] = wrap(s[C.roll]); this.#act = id; // полный оборот назад не раскручиваем
       this.#move = moveOf(id, this.idle.slice(0, this.idle.indexOf('.'))); this.#since = i.act ? Math.min(begun, dt) : 0;
       this.#fade = this.#fresh ? 0.001 : i.act ? Math.min(this.#move.fade ?? 0.14, Math.max(0.05, i.act.touch * 0.55)) : 0.26;
@@ -136,11 +138,11 @@ export class Hero {
     // из позы рядом с началом руки идут вместе с новым движением, иначе быстрый удар убегает от перехода и рука его догоняет рывком
     if (this.#near > 0) follow(this.#from, this.#to, this.#start, this.#near);
     const k = smooth(0, 1, this.#since / this.#fade), arms = this.#fade < 0.01 ? k : smooth(0, 1, this.#since / Math.max(this.#fade, ARMS_FADE));
-    if (arms < 1 && !this.#fresh) mixState(s, this.#from, this.#to, k, arms, OPEN); else s.set(this.#to);
+    if (arms < 1 && !this.#fresh) mixState(s, this.#from, this.#to, k, arms, this.#again ? null : OPEN); else s.set(this.#to);
     // ───── фонарь: у вида для двух рук он всегда на крюке, а в кувырке и при падении остаётся, где был
     const home = moveOf(this.idle).track.states[0][C.hook] > 0.5, lamp = x.lamp;
-    if (this.#fresh) lamp.reset(home); x.own = home;
-    x.step(this.#move.keep ? lamp.hung : home || this.#to[C.hook] > 0.5, !!this.#move.keep, this.#to[C.second], this.second, dt);
+    if (this.#fresh) lamp.reset(home); x.own = home; if (turned) x.foreign = home && common(id, this.idle.slice(0, this.idle.indexOf('.')));
+    x.step(this.#move.keep ? lamp.hung : home || this.#to[C.hook] > 0.5, !!this.#move.keep && this.#to[C.fling] > 0, this.#to[C.second], this.second, dt);
     // ───── место
     const dashing = s[C.roll] !== 0 && i.dash !== undefined ? smooth(0, 0.08, this.#since) : 0, face = i.face + (dashing ? wrap(i.dash! - i.face) * dashing : 0);
     this.face = face;
@@ -277,7 +279,7 @@ export class Hero {
     x.room.load(this.body, w, chest, RIG.rest, 0);
     // крюк ведёт таз, а руки решаются в осях груди
     rest(this.rack.at, RIG, w, HIPS_BONE, HOOK); this.#inChest(x.hookAt, this.rack.at, true);
-    direction(F, w, HIPS_BONE, HOOK_DIR); this.#inChest(x.hookDir, F, false); direction(F, w, HIPS_BONE, DOWN); this.#inChest(x.hipsDown, F, false);
+    direction(F, w, HIPS_BONE, HOOK_DIR); F[1] *= fling; norm(F); this.#inChest(x.hookDir, F, false); direction(F, w, HIPS_BONE, DOWN); this.#inChest(x.hipsDown, F, false);
     // висящий фонарь от рук не зависит: он встаёт первым, и руки с оружием обходят его уже на месте
     if (this.hung) this.#lamp(fling, dt);
     x.solve(to, this.weaponGuard, this.lanternGuard, this.armed ? this.offhandGuard : null, this.second, this.rightShape.thin, this.leftShape.thin, SWAY_R, SWAY_L, dt);
@@ -298,9 +300,9 @@ export class Hero {
     x.attach(); this.#lift(A, x.lampAt);
     direction(F, w, chest, x.axis); const sin = this.root[3], cos = this.root[4], fx = F[2] * cos - F[0] * sin, fz = -F[2] * sin - F[0] * cos;
     if (this.#fresh) { z[0] = A[0]; z[1] = A[2]; z[2] = z[3] = z[4] = 0; }
-    const n = Math.ceil(dt / 0.0125), h = dt / n, drive = ((A[0] - z[0]) * fx + (A[2] - z[1]) * fz) / dt, kick = ((drive - z[4]) / dt) * 0.9;
+    const n = Math.ceil(dt / 0.0125), h = dt / n, top = this.hung ? 0.3 : 0.42, drive = ((A[0] - z[0]) * fx + (A[2] - z[1]) * fz) / dt, kick = ((drive - z[4]) / dt) * 0.9;
     z[0] = A[0]; z[1] = A[2]; z[4] = drive;
-    for (let k = 0; k < n; k++) { z[3] = clamp(z[3] + (-z[2] * 34 - z[3] * 3.4 - kick) * h, -7, 7); z[2] = clamp(z[2] + z[3] * h, -0.42, 0.42); }
+    for (let k = 0; k < n; k++) { z[3] = clamp(z[3] + (-z[2] * 34 - z[3] * (this.hung ? 7 : 3.4) - kick * (this.hung ? 0.6 : 1)) * h, -7, 7); z[2] = clamp(z[2] + z[3] * h, -top, top); }
     x.setLamp(this.lanternGuard, fling, z[2], dt);
     this.#lift(this.lantern.at, x.lampAt); this.#spin(this.lantern.turn, x.lampTurn);
   }

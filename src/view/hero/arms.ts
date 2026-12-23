@@ -42,6 +42,8 @@ export class Arms {
   readonly lampAt = vec(); readonly lampTurn = quat();
   /** Левая рука занята своим: у этого вида оружия фонарь всегда на крюке. */
   own = false;
+  /** Движение общее, и левая рука в нём держит фонарь, а он на крюке: место занято, рука ждёт у груди. */
+  foreign = false;
   /** В ладони фонарь или на крюке. */
   readonly lamp = new Lamp();
   /** Крюк в осях груди: точка, ось ручки и куда смотрит низ таза. */
@@ -53,12 +55,12 @@ export class Arms {
 
   /** Прошлые поправки рук: поворот плечевой кости и четыре угла. Поиск начинается с них, и они сами затухают: вещь обходит тело с той же стороны, а не прыгает и не застревает. */
   readonly #fix = { R: new Fix(), L: new Fix() };
-  reset(): void { this.lean = 0; this.off[0] = 9; this.tie[0] = this.#tuck[0] = 0; this.#fix.R.clear(); this.#fix.L.clear(); }
+  reset(): void { this.lean = 0; this.off[0] = 9; this.tie[0] = this.#tuck[0] = 0; this.#tuck[1] = 1; this.#fix.R.clear(); this.#fix.L.clear(); }
   /** Фонарь шагает первым: по нему сгибаются пальцы и ставятся руки. */
   step(want: boolean, stay: boolean, second: number, at: number, dt: number): void {
     // за фонарём, отклонённым далеко, рука не спешит: даёт ему повиснуть; но он может и опираться о ногу, поэтому ждёт недолго
     const l = this.lamp, w = this.#wait, leans = !want && l.hung && l.n[0] === 0 && Math.abs(this.lean) > 0.45; w[0] = leans ? w[0] + dt : 0;
-    l.step(want || (leans && w[0] < WAIT), stay, this.off, dt);
+    l.step(want || (leans && w[0] < WAIT), stay, this.off, this.#path, dt);
     // за рукоятью, которая ещё за плечом, рука не тянется: ждёт, пока правая вынесет её вперёд
     if (second > 0 && this.tie[0] === 0) { const { right: r, left: a } = this; mad(T, r.palm, r.y, at); sub(N, T, a.shoulder); if (T[2] < 0.22 || len(N) > 0.68) second = 0; }
     // с рукояти рука уходит не рывком, даже если движение оборвано
@@ -78,9 +80,10 @@ export class Arms {
     move(r, swayR); move(l, swayL);
     if (hung && this.tie[0] > 0.01) this.#toGrip(second, smooth(0, 1, this.tie[0])); else this.#gripWarm = false;
     // пустая рука держится у груди, подальше от висящего фонаря; своё оружие прижимается к ней только в кувырке и лёжа
-    const low = this.own && fling < 0.05 && s[C.free] < 0.05 ? 0 : 1, q = this.#tuck; q[0] = low ? Math.min(1, q[0] + 16 * dt) : Math.max(0, q[0] - 6 * dt); if (!this.own) q[0] = 1;
-    const tuck = hung ? smooth(0, 1, q[0]) * (1 - both) : 0; if (tuck > 0) blend(l, TUCKED, tuck);
-    if (go > 0) this.#toHook(go); else this.#warm = false;
+    const low = this.own && !this.foreign && fling < 0.05 && s[C.free] < 0.05 ? 0 : 1, q = this.#tuck; q[0] = low ? Math.min(1, q[0] + (fling > 0 || s[C.free] > 0 ? 16 : 7) * dt) : Math.max(0, q[0] - 6 * dt); if (!this.own) q[0] = 1;
+    const tuck = hung ? smooth(0, 1, q[0]) * (1 - both) : 0; q[1] = clamp(q[1] + (both > 0.02 || this.own ? -14 : 6) * dt);
+    if (tuck > 0) { same(TUCK, CHEST); blend(TUCK, TUCKED, smooth(0, 1, q[1])); blend(l, TUCK, tuck); }
+    if (go > 0) this.#toHook(go); else { this.#warm = false; this.#path[0] = 0; }
     const fix = this.#fix, keep = Math.exp(-10 * dt); fix.R.start(r); fix.L.start(l);
     // вторая ладонь тянется к рукояти, чем ближе движение к двуручному, тем сильнее; у крюка фонарь держит отвес, а рука его слушается
     const tied = smooth(0.8, 1, both), lit = hung ? 0 : 1 - go, held = (1 - fling) * lit, inHand = lamp !== null && lit > 0.02;
@@ -117,6 +120,7 @@ export class Arms {
     // решение прошлого кадра уже почти верно; первый раз начинаем с готовой руки
     if (!this.#warm) { this.#warm = true; same(h, HOOKED); }
     pose(h); reach(h, this.hookAt, this.hookDir, 12);
+    sub(N, l.palm, h.palm); this.#path[0] = len(N);
     blend(l, h, go);
   }
   /** Рука на второй точке рукояти: от неё путь к крюку идёт напрямую, а не через покой. */
@@ -130,7 +134,9 @@ export class Arms {
   /** Сколько рука ждёт наклонённый фонарь, с. */
   readonly #wait = new Float64Array(1);
   /** Насколько рука прижата к груди. */
-  readonly #tuck = new Float64Array(1);
+  readonly #tuck = new Float64Array(2);
+  /** От свободной ладони до крюка, м. */
+  readonly #path = new Float64Array(1);
   readonly #hooked: Arm = arm(1); #warm = false; readonly #gripped: Arm = arm(1); #gripWarm = false;
   /** Подвести левую ладонь ко второй точке рукояти. together: уступает и оружие. */
   #join(second: number, tied: number, together: boolean): boolean {
@@ -192,7 +198,7 @@ export class Arms {
   setLamp(lamp: Guard | null, fling: number, swing: number, dt: number): void {
     const { lampAt, lampTurn, room, axis } = this, hung = this.lamp.hung;
     if (lamp) {
-      const mask = BIT.hard | BIT.right | (hung && (fling > 0 || this.lamp.n[0] < 0.3) ? BIT.left : 0), own = hung ? 0 : BIT.left; this.#capsules();
+      const mask = BIT.hard | BIT.right | (hung && (fling > 0 || this.lamp.n[0] < 0.3) ? BIT.left : 0), own = hung && this.lamp.n[0] < 0.3 ? 0 : BIT.left; this.#capsules();
       const into = (a: number): number => { this.hang(LQ, axis, a, fling); return dentOf(DENT, lamp, lampAt, LQ, room, mask, own, GAP) ? DENT.deep[0] : 0; };
       let a = this.#ease(dt), deep = into(swing + a);
       if (hung || this.lamp.n[0] > 0 || fling === 0) {
@@ -225,8 +231,8 @@ function blend(o: Arm, a: Arm, k: number): void {
   n = Math.sqrt(n); for (let c = 0; c < 4; c++) p[c] /= n;
   clampJoints(o); pose(o);
 }
-/** Свободная левая рука, пока фонарь на крюке. */
-const TUCKED = arm(1); plan(TUCKED, vec(-0.05, 0.88, 0.4), vec(-0.3, 0.95, 0.1), vec(0, 1.475, -0.04), null);
+/** Свободная левая рука, пока фонарь на крюке: с рукояти уходит к груди, оттуда вбок, мимо конца шарфа и края накидки. У видов, у которых он висит всегда, остаётся у груди: сбоку она толкала бы его. */
+const CHEST = arm(1), TUCKED = arm(1), TUCK = arm(1); plan(CHEST, vec(-0.05, 0.88, 0.4), vec(-0.3, 0.95, 0.1), vec(0, 1.475, -0.04), null); plan(TUCKED, vec(0.34, 0.78, 0.36), vec(-0.6, 0.6, 0.5), vec(0, 1.475, -0.04), null);
 /** Поставить ладонь в точку at осью вдоль dir. */
 function reach(o: Arm, at: Vec, dir: Vec, n: number): void {
   for (let k = 0; k < n; k++) {

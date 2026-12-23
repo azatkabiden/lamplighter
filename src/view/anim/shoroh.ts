@@ -1,6 +1,6 @@
 // Движения Шороха: образец для любого врага. Имена костей из models/mobs/common/shoroh.model.ts.
 import type { Bone } from '../render/model.ts';
-import { mobKind, type ClipDef, type MobKind } from './clips.ts';
+import { mobKind, type ClipDef, type MobKind, type Paw } from './clips.ts';
 import { skeleton } from './skeleton.ts';
 
 const both = (name: string, b: readonly number[]): Record<string, readonly [number, number, number, number?, number?, number?, number?]> => ({ [`${name}.L`]: b as never, [`${name}.R`]: [b[0], -b[1], -b[2], -(b[3] ?? 0), b[4] ?? 0, b[5] ?? 0, b[6] ?? 1] });
@@ -16,8 +16,8 @@ export const SHOROH: Readonly<Record<string, ClipDef>> = {
   // скачет: толчок задними, полёт, приземление на передние
   run: { loop: true, keys: [
     { at: 0, body: [0.28, 0, 0, 0, -0.05, 0, 0.86], jaw: [0.1, 0, 0], tuft: [0.35, 0, 0], ...both('arm', [0.25, 0, 0.15]), ...both('fore', [0.25, 0, 0]), ...both('leg', [-0.55, 0, 0.05]), ...both('foot', [0.35, 0, 0]), ...both('ear', [0.1, 0, 0.2]) },
-    { at: 0.22, body: [-0.22, 0, 0, 0, 0.06, 0, 1.12], tuft: [-0.35, 0, 0], ...both('arm', [-0.75, 0, 0.2]), ...both('fore', [-0.5, 0, 0]), ...both('leg', [0.75, 0, 0]), ...both('foot', [0.5, 0, 0]), ...both('ear', [0.35, 0, -0.35]) },
-    { at: 0.5, body: [-0.04, 0, 0, 0, 0.17, 0, 1.05], jaw: [0.35, 0, 0], ...both('arm', [-1, 0, 0.25]), ...both('fore', [-0.35, 0, 0]), ...both('leg', [0.35, 0, 0]), ...both('foot', [0.2, 0, 0]), ...both('ear', [0.2, 0, -0.1]) },
+    { at: 0.22, body: [-0.22, 0, 0, 0, 0.06, 0, 1.12], tuft: [-0.35, 0, 0], ...both('arm', [-0.75, 0, 0.2]), ...both('fore', [-0.5, 0, 0]), ...both('leg', [0.6, 0, 0]), ...both('foot', [-0.2, 0, 0]), ...both('ear', [0.35, 0, -0.35]) },
+    { at: 0.5, body: [-0.04, 0, 0, 0, 0.25, 0, 1.05], jaw: [0.35, 0, 0], ...both('arm', [-1, 0, 0.25]), ...both('fore', [-0.35, 0, 0]), ...both('leg', [0.5, 0, 0]), ...both('foot', [0.45, 0, 0]), ...both('ear', [0.2, 0, -0.1]) },
     { at: 0.8, body: [0.3, 0, 0, 0, 0.02, 0, 0.95], jaw: [0.12, 0, 0], tuft: [0.2, 0, 0], ...both('arm', [-0.25, 0, 0.1]), ...both('fore', [0, 0, 0]), ...both('leg', [-0.4, 0, 0]), ...both('foot', [0.1, 0, 0]), ...both('ear', [0, 0, 0.35]) },
   ] },
   // приседает, распахивает пасть, прыгает и щёлкает зубами ровно в касание
@@ -34,10 +34,14 @@ export const SHOROH: Readonly<Record<string, ClipDef>> = {
   death: { fade: 0.05, keys: [
     { at: -1, body: [-0.3, 0, 0, 0, 0.05, -0.05, 1.05], jaw: [0.5, 0, 0], ...both('arm', [-1.2, 0, 0.8]), ...both('leg', [-0.4, 0, 0.3]) },
     { at: -0.4, body: [-0.75, 0.2, 0.15, 0, 0.16, -0.22, 1.12], jaw: [0.7, 0, 0], tuft: [-0.5, 0, 0], ...both('arm', [-1.9, 0, 0.9]), ...both('fore', [-0.5, 0, 0]), ...both('leg', [-0.9, 0, 0.35]), ...both('foot', [-0.3, 0, 0]), ...both('ear', [0.4, 0, 0.5]) },
-    { at: 0, body: [-1.35, 0.25, 0.25, 0, -0.06, -0.42, 0.82], jaw: [0.45, 0, 0], ...both('arm', [-1.5, 0, 1.2]), ...both('leg', [-0.6, 0, 0.45]) },
-    { at: 0.35, body: [-1.45, 0.25, 0.22, 0, -0.05, -0.44, 0.95], jaw: [0.3, 0, 0] },
-    { at: 1, body: [-1.5, 0.25, 0.22, 0, -0.09, -0.44, 0.7], jaw: [0.2, 0, 0], ...both('arm', [-1.3, 0, 1.35]), ...both('fore', [-0.2, 0, 0]), ...both('leg', [-0.35, 0, 0.5]) },
+    { at: 0, body: [-1.35, 0.25, 0.25, 0, 0.12, -0.42, 0.82], jaw: [0.45, 0, 0], ...both('arm', [-1.5, 0, 1.2]), ...both('leg', [-0.6, 0, 0.45]) },
+    { at: 0.35, body: [-1.45, 0.25, 0.22, 0, 0.13, -0.44, 0.95], jaw: [0.3, 0, 0] },
+    { at: 1, body: [-1.5, 0.25, 0.22, 0, 0.08, -0.44, 0.7], jaw: [0.2, 0, 0], ...both('arm', [-1.3, 0, 1.35]), ...both('fore', [-0.2, 0, 0]), ...both('leg', [-0.35, 0, 0.5]) },
   ] },
 };
+/** Подошвы: в беге задние стоят в начале круга, передние в конце, в остальное время все просто не ниже земли. */
+const SOLE = [[0.19, 0, 0.05], [0.25, 0.01, 0.22], [0.16, 0.01, -0.07], [0.3, 0.01, 0.17], [0.09, 0.01, 0]], PALM = [[0.46, 0.22, 0.33], [0.45, 0.19, 0.42], [0.57, 0.19, 0.39], [0.44, 0.2, 0.25], [0.52, 0.26, 0.22], [0.42, 0.34, 0.1]];
+const side = (at: readonly number[][], s: number): Paw['at'] => at.map((p) => [p[0] * s, p[1], p[2]]);
+export const PAWS: readonly Paw[] = [['L', 1], ['R', -1]].flatMap(([n, s]) => [{ bone: `foot.${n}`, at: side(SOLE, +s), on: [-0.06, 0.18] as const }, { bone: `fore.${n}`, at: side(PALM, +s), on: [0.74, 0.94] as const }]);
 /** bones берутся из готовой модели. */
-export const shorohKind = (bones: readonly Bone[]): MobKind => mobKind(skeleton(bones), SHOROH, { stride: 1.15, breath: 1.7 });
+export const shorohKind = (bones: readonly Bone[]): MobKind => mobKind(skeleton(bones), SHOROH, { stride: 1.15, breath: 1.7, paws: PAWS });

@@ -35,3 +35,6 @@ export function define(s: Spec): Defined {
     },
   };
 }
+
+/** Простая ступень из тех же деталей: на каждую доля share треугольников, мелочь из списка skip убрана. Дальняя толпа и тени берут её. */
+export const simpler = (parts: readonly Part[], share: number, skip: readonly string[] = []): Part[] => parts.filter((p) => !p.name || !skip.includes(p.name)).map((p) => ({ ...p, h: p.h && p.h * 1.15, tris: p.tris && Math.max(16, Math.round(p.tris * share)), facets: p.facets && Math.max(12, Math.round(p.facets * share)) }));

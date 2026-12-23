@@ -5,8 +5,12 @@ import { Body, Chain, rest } from './chain.ts';
 import { clip, Mob, play } from './clips.ts';
 import { shorohKind } from './shoroh.ts';
 import { pose, skeleton, solve, STEP, world } from './skeleton.ts';
+import { vec } from './vec.ts';
 
-const BONES = ['body', 'jaw', 'tuft', ...['L', 'R'].flatMap((s) => ['arm', 'fore', 'leg', 'foot', 'ear'].map((b) => `${b}.${s}`))].map((name, i) => ({ name, parent: i ? (/^fore|^foot/.test(name) ? i - 1 : 0) : -1, at: [i ? 0.2 : 0, 0.4, 0] as [number, number, number] }));
+// скелет Шороха как в готовой модели: лапы ставятся на землю по местам костей, поэтому выдуманный здесь не годится
+const two = (n: string, parent: number, at: [number, number, number], s: number) => ({ name: `${n}.${s > 0 ? 'L' : 'R'}`, parent, at: [at[0] * s, at[1], at[2]] as [number, number, number] });
+const half = (s: number, o: number) => [two('arm', 0, [0.27, 0.5, 0.04], s), two('fore', o, [0.43, 0.4, 0.12], s), two('leg', 0, [0.16, 0.32, 0], s), two('foot', o + 2, [0.19, 0.1, 0], s), two('ear', 0, [0.29, 0.64, -0.02], s)];
+const BONES = [{ name: 'body', parent: -1, at: [0, 0.42, 0] as [number, number, number] }, { name: 'jaw', parent: 0, at: [0, 0.4, 0.06] as [number, number, number] }, { name: 'tuft', parent: 0, at: [0, 0.83, 0.04] as [number, number, number] }, ...half(1, 3), ...half(-1, 8)];
 const kind = shorohKind(BONES), bite = kind.clips['shoroh.bite'], sink = { set(): void {} };
 
 test('ключ в нуле приходится на касание при любой длительности', () => {
@@ -47,9 +51,9 @@ test('40 врагов: дёшево и без мусора в памяти', () 
 });
 test('ткань: длина звена постоянна, капсула не пропускает, пол держит', () => {
   const s = skeleton([{ name: 'a', parent: -1, at: [0, 1, 0] }, { name: 'b', parent: 0, at: [0, 0.7, 0] }]), p = pose(s), w = world(s), body = new Body([{ a: 0, from: [0, 0.7, -0.05], b: 0, to: [0, 0.4, -0.05], r: 0.1 }]), c = new Chain(s, { bones: ['a', 'b'], tip: [0, 0.4, 0], against: [0], r: 0.02 });
-  for (let k = 0; k < 120; k++) { p.fill(0); for (let o = 3; o < p.length; o += STEP) p[o] = p[o + 4] = 1; solve(s, p, w); body.update(s, w); c.step(p, w, body, [0, 0, k * 0.05, 0, 1], [0, 0, -9], 1 / 60); }
+  for (let k = 0; k < 120; k++) { p.fill(0); for (let o = 3; o < p.length; o += STEP) p[o] = p[o + 4] = 1; solve(s, p, w); body.update(s, w); c.step(p, w, body, Float64Array.of(0, 0, k * 0.05, 0, 1), vec(0, 0, -9), 1 / 60); }
   solve(s, p, w);
-  const end = rest([0, 0, 0], s, w, 1, [0, 0.4, 0]), mid = rest([0, 0, 0], s, w, 1, [0, 0.7, 0]);
+  const end = rest(vec(), s, w, 1, [0, 0.4, 0]), mid = rest(vec(), s, w, 1, [0, 0.7, 0]);
   assert.ok(Math.abs(Math.hypot(end[0] - mid[0], end[1] - mid[1], end[2] - mid[2]) - 0.3) < 1e-3);
-  assert.ok(Math.hypot(end[0], end[2] + 0.05) > 0.115, `конец в капсуле: ${end.map((v) => v.toFixed(3))}`);
+  assert.ok(Math.hypot(end[0], end[2] + 0.05) > 0.115, `конец в капсуле: ${end.join(' ')}`);
 });

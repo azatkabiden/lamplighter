@@ -22,15 +22,14 @@ export const leg = (x: number, y: number, z: number): Skin => {
   if (k < 0.06) return ['thigh.L', 'shin.L', 1 - ss(-0.05, 0.05, k)];
   return ['shin.L', 'foot.L', ss(0.1, 0.2, y - Math.max(0, z - 0.08) * 0.9)];
 };
-/** Накидка на плечах: бока поднимаются вместе с руками. v от ворота 0 до низа 1. */
-export const cape = (x: number, y: number, z: number): Skin => {
-  const s = Math.abs(x), a = V.dot(V.sub([s, y, z], REST.shoulder), REST.u);
-  return ['chest', x > 0 ? 'arm.L' : 'arm.R', 1 - 0.86 * ss(-0.12, 0.16, a) * ss(0.1, 0.27, s)];
-};
-/** Плащ: цепочка сверху вниз. */
-export const cloak = (_x: number, y: number, _z: number): Skin => {
-  const at = [1.12, 0.98, 0.74, 0.51, 0.3], names = ['chest', 'cloak1', 'cloak2', 'cloak3', 'cloak4'];
-  if (y >= at[0]) return ['chest', 'cloak1', 1];
-  for (let i = 1; i < 5; i++) if (y > at[i]) return [names[i - 1], names[i], clamp((y - at[i]) / (at[i - 1] - at[i]))];
+/** Насколько накидка идёт за рукой: середину держит грудь, плечо и бок поднимает рука, перед у шарфа отстаёт. */
+const lift = (x: number, y: number, z: number): number => { const s = Math.abs(x); return 0.95 * ss(-0.12, 0.07, V.dot(V.sub([s, y, z], REST.shoulder), REST.u)) * ss(0.09, 0.22, s - 0.09 * ss(0.08, 0.18, z) - 0.08 * ss(0.1, 0.24, -z)); };
+/** Накидка на плечах. */
+export const cape = (x: number, y: number, z: number): Skin => ['chest', x > 0 ? 'arm.L' : 'arm.R', 1 - lift(x, y, z)];
+/** Плащ. Под накидкой он идёт вместе с ней и не поднимает её; гнётся только ниже её края. */
+export const cloak = (x: number, y: number, z: number): Skin => {
+  const at = [0.8, 0.62, 0.46, 0.28], names = ['chest', 'cloak2', 'cloak3', 'cloak4'];
+  if (y >= at[0]) return ['chest', x > 0 ? 'arm.L' : 'arm.R', 1 - lift(x, y, z) * ss(at[0], 0.88, y)];
+  for (let i = 1; i < 4; i++) if (y > at[i]) return [names[i - 1], names[i], clamp((y - at[i]) / (at[i - 1] - at[i]))];
   return ['cloak4', 'cloak4', 1];
 };

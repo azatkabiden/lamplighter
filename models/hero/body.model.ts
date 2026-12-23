@@ -20,7 +20,7 @@ export function tunic(): Part[] {
   const band = (o: number, a: V3, b: V3): Sdf => node((x, y, z) => smax(Math.abs(F(x, y, z) - o * 0.5) - o * 0.5, Math.abs(y * a[1] + x * a[0] + z * a[2] - b[0]) - b[1], 0.007), [0, 0.9, 0], 0.46);
   const sash = V.norm([0.73, 1, 0]), buckle = front(0, 0.742, 0.03)[2];
   const placket = node((x, y, z) => smax(smax(Math.abs(F(x, y, z) - 0.004) - 0.006, Math.abs(x) - 0.026, 0.005), Math.abs(y - 0.93) - 0.15, 0.005), [0, 0.93, 0.15], 0.18);
-  const bag = M.euler([0.285, 0.6, 0.05], [0.02, 1.2, 0.07]), bagWalls = [[1, 0.05, 0, 0.108], [-1, 0.05, 0, 0.108], [0, 1, 0, 0.09], [0, -1, 0, 0.105], [0, 0.16, 1, 0.055], [0, 0, -1, 0.045]];
+  const bag = M.euler([0.25, 0.6, 0.14], [0.02, 0.95, 0.07]), bagWalls = [[1, 0.05, 0, 0.108], [-1, 0.05, 0, 0.108], [0, 1, 0, 0.09], [0, -1, 0, 0.105], [0, 0.16, 1, 0.055], [0, 0, -1, 0.045]];
   const flap = isect(0.008, offset(wrap(bagWalls, 0.039, 0.18), 0.012), node((x, y, z) => smax(6.5 * x * x - y - 0.04, -z - 0.03, 0.01), [0, 0.05, 0.03], 0.2));
   const purse = M.euler([-0.235, 0.63, 0.125], [0.1, -0.9, 0.06]), on = (X: Frame, n: Sdf, o: Part): Part => ({ ...o, n: tm(n, X), X, asym: true });
   return [
@@ -83,16 +83,16 @@ export function gloves(): Part[] {
 export function cape(): Part[] {
   const pair = (n: Sdf): Sdf[] => [n, flip(n)], arms = [...pair(SLEEVE), ...pair(GAUNTLET)], body = U(0.06, TORSO, arms), all = U(0.07, TORSO, arms, pair(TROUSER), pair(BOOT)), NU = 68, NV = 9;
   const capeAt = (u: number, v: number): number[] => {
-    const a = mix(0.27, TAU - 0.27, u), w = pleat(a, 6), k = 0.021 * w * ss(0.1, 1, v), rx = mix(0.15, 0.45, ss(0, 0.75, v) * 0.8 + v * 0.2) + k, rz = mix(0.14, 0.335, v) + k;
-    return [Math.sin(a) * rx, 1.185 - 0.02 * ss(0, 0.35, v) - 0.27 * v * v - 0.05 * v + (0.011 * w + 0.05 * Math.exp(-((Math.min(a, TAU - a) / 0.42) ** 2))) * v * v, Math.cos(a) * rz - 0.01, 1 - 0.42 * clamp(0.3 - w * 0.7) * ss(0.2, 1, v)];
+    const a = mix(0.27, TAU - 0.27, u), w = pleat(a, 6), k = 0.021 * w * ss(0.1, 1, v), back = 0.022 * ss(1.4, 2, Math.min(a, TAU - a)) * ss(0.4, 1, v), rx = mix(0.15, 0.45, ss(0, 0.75, v) * 0.8 + v * 0.2) + k + back, rz = mix(0.14, 0.335, v) + k + back - 0.035 * v * ss(0.95, 0.45, Math.min(a, TAU - a));
+    return [Math.sin(a) * rx, 1.185 - 0.02 * ss(0, 0.35, v) - 0.27 * v * v - 0.05 * v + (0.011 * w + 0.05 * Math.exp(-((Math.min(a, TAU - a) / 0.42) ** 2)) + 0.16 * Math.exp(-(((Math.min(a, TAU - a) - 1.05) / 0.42) ** 2))) * v * v, Math.cos(a) * rz - 0.01, 1 - 0.42 * clamp(0.3 - w * 0.7) * ss(0.2, 1, v)];
   };
   const cloakAt = (u: number, v: number): number[] => {
-    const a0 = mix(2.3, 1.62, ss(0.2, 0.55, v)), a = mix(a0, TAU - a0, u), g = v ** 1.25, w = Math.sin(u * TAU * 4.5 + 0.8 * Math.sin(u * 9 + 1)) * 0.8 + 0.25 * Math.sin(u * TAU * 8 + 2), k = 0.05 * g * w, e = v * v;
+    const a0 = mix(2.3, 2.02, ss(0.2, 0.55, v)), a = mix(a0, TAU - a0, u), g = v ** 1.25, w = Math.sin(u * TAU * 4.5 + 0.8 * Math.sin(u * 9 + 1)) * 0.8 + 0.25 * Math.sin(u * TAU * 8 + 2), k = 0.05 * g * w, e = v * v;
     return [Math.sin(a) * (mix(0.27, 0.52, g) + k) + 0.04 * Math.sin(v * 5 + u * 7) * e, 1.12 - 0.92 * v + 0.012 * w * g, Math.cos(a) * (mix(0.17, 0.4, g) + k) - 0.03 - 0.04 * e, 1 - 0.5 * clamp(0.35 - w * 0.7) * ss(0.1, 0.8, v)];
   };
   return [
     { name: 'накидка', tag: 'накидка', mesh: sheet(drape(capeAt, body.f, 0.03, NU, NV, { rows: (v) => v ** 0.8, up: 0.55 }), NU, NV, { hem: 0.0105, hemN: 4, curv: 1.6 }), mat: 'cloth', col: K.cloak, asym: true, skin: capeSkin },
-    { name: 'плащ', mesh: sheet(drape(cloakAt, (x, y, z) => all.f(x, y, z) + 0.03 * ss(0.91, 1.03, y), 0.034, 40, 12), 40, 12, { hem: 0.0115, hemN: 4, curv: 1.8 }), mat: 'cloth', col: K.cloak, asym: true, skin: cloakSkin },
+    { name: 'плащ', mesh: sheet(drape(cloakAt, (x, y, z) => all.f(x, y, z) + 0.03 * ss(0.82, 0.95, y), 0.034, 40, 12), 40, 12, { hem: 0.0115, hemN: 4, curv: 1.8 }), mat: 'cloth', col: K.cloak, asym: true, skin: cloakSkin },
     { name: 'тень накидки', ghost: true, tag: 'накидка', n: cut(0.02, offset(body, 0.045), [[0, -1, 0, -0.93], [0, 1, 0, 1.06]]) },
   ];
 }

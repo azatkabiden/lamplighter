@@ -49,11 +49,35 @@ export function play(out: Pose, c: Clip, u: number): void {
   }
 }
 
+/** Лапа, которая не уходит под землю. on: доли круга бега, когда она стоит (второе число может быть больше 1). Пока стоит, на месте в мире, поэтому не скользит. */
+export type Paw = { bone: string; /** Точки подошвы в покое: носок, пятка, когти. На земле самая низкая, на месте в мире первая. */ at: readonly (readonly [number, number, number])[]; on?: readonly [number, number] };
+/** Поправить дорожку: подошвы на земле. Считается один раз при загрузке, лапа дотягивается сдвигом своей кости. */
+function plant(s: Skeleton, c: Clip, paws: readonly Paw[], stride: number): void {
+  const w = world(s), size = s.count * STEP, p = new Float32Array(size), R = s.rest;
+  for (let i = 0; i <= POINTS; i++) {
+    p.set(c.data.subarray(i * size, (i + 1) * size)); solve(s, p, w);
+    for (const paw of paws) {
+      const b = s.index[paw.bone], par = s.parent[b], t = b * 12, l = b * 3, [x, y, z] = [0, 1, 2].map((k) => paw.at[0][k] - R[l + k]), Z = w[t + 8] * x + w[t + 9] * y + w[t + 10] * z + w[t + 11];
+      const Y = Math.min(...paw.at.map((q) => w[t + 4] * (q[0] - R[l]) + w[t + 5] * (q[1] - R[l + 1]) + w[t + 6] * (q[2] - R[l + 2]) + w[t + 7]));
+      let dy = Math.max(0, -Y), dz = 0;
+      if (paw.on && stride > 0) {
+        const [a, e] = paw.on, mid = (a + e) / 2, half = (e - a) / 2, u = i / POINTS - mid, near = u - Math.round(u), k = 1 - smooth(half, half + 0.1, Math.abs(near)); // near: сколько круга до середины опоры
+        dy += (-Y - dy) * k; dz = (paw.at[0][2] - near * stride - Z) * k;
+      }
+      if (!dy && !dz) continue;
+      // сдвиг из мира в оси родителя: у него свой поворот и растяжение
+      const m = par * 12, A = w[m], B = w[m + 1], C = w[m + 2], D = w[m + 4], E = w[m + 5], F = w[m + 6], G = w[m + 8], H = w[m + 9], I = w[m + 10], det = A * (E * I - F * H) - B * (D * I - F * G) + C * (D * H - E * G), o = i * size + b * STEP;
+      c.data[o + 4] += ((C * H - B * I) * dy + (B * F - C * E) * dz) / det; c.data[o + 5] += ((A * I - C * G) * dy + (C * D - A * F) * dz) / det; c.data[o + 6] += ((B * G - A * H) * dy + (A * E - B * D) * dz) / det;
+    }
+  }
+}
 /** Вид врага: скелет и движения. Обязательны idle и run, остальные зовутся как атаки в данных (shoroh.bite), и ещё death. */
 export type MobKind = { readonly skeleton: Skeleton; readonly clips: Readonly<Record<string, Clip>>; /** Метров на круг бега, секунд на круг стойки. */ readonly stride: number; readonly breath: number; /** Кость, которая вздрагивает от удара. */ readonly flinch: number };
-export function mobKind(skeleton: Skeleton, defs: Readonly<Record<string, ClipDef>>, o: { stride: number; breath?: number; flinch?: string }): MobKind {
+export function mobKind(skeleton: Skeleton, defs: Readonly<Record<string, ClipDef>>, o: { stride: number; breath?: number; flinch?: string; paws?: readonly Paw[] }): MobKind {
   if (!defs.idle?.loop || !defs.run?.loop) throw new Error('врагу нужны круговые движения idle и run');
-  return { skeleton, clips: Object.fromEntries(Object.entries(defs).map(([k, d]) => [k, clip(skeleton, d)])), stride: o.stride, breath: o.breath ?? 1.8, flinch: skeleton.index[o.flinch ?? skeleton.bones[0].name] };
+  const clips = Object.fromEntries(Object.entries(defs).map(([k, d]) => [k, clip(skeleton, d)]));
+  if (o.paws) for (const [k, c] of Object.entries(clips)) plant(skeleton, c, o.paws, k === 'run' ? o.stride : 0);
+  return { skeleton, clips, stride: o.stride, breath: o.breath ?? 1.8, flinch: skeleton.index[o.flinch ?? skeleton.bones[0].name] };
 }
 /** Что враг делает: движение и время. touch когда касание, total всё движение, с. */
 export type MobAct = { id: string; t: number; touch: number; total: number };
@@ -70,10 +94,10 @@ export class Mob {
   /** Удар: отшатнуться. dx, dz направление толчка в мире, face куда смотрит, force 1 обычный. */
   flinch(dx: number, dz: number, face: number, force = 1): void { const s = Math.sin(face), c = Math.cos(face), l = Math.hypot(dx, dz) || 1; this.#hitX = (dx * c - dz * s) / l; this.#hitZ = (dx * s + dz * c) / l; this.#hit = Math.min(1.6, force); this.#last = 0; }
   /** Вернуть в покой для нового врага из запаса. */
-  clear(): void { reset(this.pose); this.#act = ''; this.#since = 9; this.#hit = 0; this.#px = NaN; this.walk = 0; }
+  clear(): void { reset(this.pose); reset(this.#from); this.#act = ''; this.#since = 9; this.#hit = this.#last = 0; this.#px = NaN; this.#pz = 0; this.walk = 0; solve(this.kind.skeleton, this.pose, this.world); }
 
   update(x: number, z: number, face: number, act: MobAct | null, dt: number): void {
-    const k = this.kind, p = this.pose, moved = Number.isNaN(this.#px) ? 0 : (x - this.#px) * Math.sin(face) + (z - this.#pz) * Math.cos(face), side = Number.isNaN(this.#px) ? 0 : Math.hypot(x - this.#px, z - this.#pz), speed = dt > 0 ? side / dt : 0;
+    const k = this.kind, p = this.pose, moved = !(Math.abs(x - this.#px) < Infinity) ? 0 : (x - this.#px) * Math.sin(face) + (z - this.#pz) * Math.cos(face), way = Math.sqrt((x - this.#px) ** 2 + (z - this.#pz) ** 2), side = way < Infinity ? way : 0, speed = dt > 0 ? side / dt : 0;
     this.#px = x; this.#pz = z; this.#time += dt; this.#since += dt; this.#last += dt;
     const id = act && k.clips[act.id] ? act.id : '';
     if (id !== this.#act) { this.#from.set(p); this.#act = id; this.#since = 0; }

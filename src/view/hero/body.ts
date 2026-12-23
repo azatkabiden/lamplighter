@@ -1,48 +1,56 @@
 // Живой герой: из места, скорости и движения получается поза скелета. Ни рендера, ни игры не знает, поэтому проверяется без браузера.
 import { Body, Chain, rest, type Capsule } from '../anim/chain.ts';
 import { aim, basis, joint, toLocal, type Basis } from '../anim/ik.ts';
-import { euler, fromMatrix, pose, reset, skeleton, solve, turn, world, type Pose, type World } from '../anim/skeleton.ts';
-import { clamp, copy, cross, direction, dot, ease, inverse, lerp, mad, mix, norm, perp, put, smooth, sub, vec, wrap, type Vec } from '../anim/vec.ts';
-import { arm, hold, type Arm } from './arm.ts';
-import { avoid, clear, type Guard } from './avoid.ts';
-import { ankle, feet, step, type Feet, type Foot } from './feet.ts';
+import { euler, fromMatrix, multiply, pose, reset, skeleton, solve, turn, world, type Pose, type World } from '../anim/skeleton.ts';
+import { clamp, cross, direction, dot, ease, from, lerp, matrix, mix, norm, perp, put, quat, smooth, span, sub, vec, wrap, type Vec } from '../anim/vec.ts';
+import type { Arm } from './arm.ts';
+import { Arms } from './arms.ts';
+import type { Guard } from './avoid.ts';
+import { ankle, feet, renew, step, type Feet, type Foot } from './feet.ts';
 import { SHAPES, type Shape } from './hands.ts';
-import { moveOf, type Move } from './moves.ts';
+import { moveOf, OPEN, type Move } from './moves.ts';
 import { ANKLE, B, BONES, HIP, KNEE, REST, TOE } from './rig.ts';
-import { C, gripOf, mixState, sample, state, torso, type State } from './track.ts';
+import { apart, follow, blank, C, mixState, sample, state, torso, type State } from './track.ts';
 
 export const RIG = skeleton(BONES);
 /** Что герой делает сейчас. t секунд с начала, touch когда касание, total всё движение. */
 export type Act = { id: string; t: number; touch: number; total: number };
-export type HeroInput = { x: number; y?: number; z: number; /** Куда смотрит: 0 по +Z, к +X растёт. */ face: number; vx: number; vz: number; act: Act | null; /** Куда катится, если не вперёд. */ dash?: number; wind?: readonly number[] };
+export type HeroInput = { x: number; y?: number; z: number; /** Куда смотрит: 0 по +Z, к +X растёт. */ face: number; vx: number; vz: number; act: Act | null; /** Куда катится, если не вперёд. */ dash?: number; wind?: ArrayLike<number> };
 /** Вещь в мире: место и поворот (кватернион). */
-export type Held = { readonly at: Vec; readonly turn: number[] };
+export type Held = { readonly at: Vec; readonly turn: Vec };
 
-const c3 = (a: readonly number[], b: readonly number[]): Vec => cross(vec(), [...a], [...b]), s3 = (a: readonly number[], b: readonly number[]): Vec => sub(vec(), [...a], [...b]), sideOf = (v: readonly number[], s: number): Vec => [v[0] * s, v[1], v[2]];
+const c3 = (a: ArrayLike<number>, b: ArrayLike<number>): Vec => cross(vec(), from(a), from(b)), s3 = (a: ArrayLike<number>, b: ArrayLike<number>): Vec => sub(vec(), from(a), from(b)), sideOf = (v: ArrayLike<number>, s: number): Vec => vec(v[0] * s, v[1], v[2]);
 const LEN = { thigh: Math.hypot(...s3(KNEE, HIP)), shin: Math.hypot(...s3(ANKLE, KNEE)) };
 type Limb = { up: Basis; low: Basis; palm: Vec[] };
 const armRest = (s: 1 | -1): Limb => { const u = sideOf(REST.u, s), f = sideOf(REST.f, s), n = c3(u, f); return { up: basis(u, n), low: basis(f, n), palm: [sideOf(REST.X, s), sideOf(REST.Y, s), sideOf(REST.Z, s)] }; };
 const legRest = (s: 1 | -1): Limb => { const u = s3(sideOf(KNEE, s), sideOf(HIP, s)), f = s3(sideOf(ANKLE, s), sideOf(KNEE, s)), n = c3(u, f); return { up: basis(u, n), low: basis(f, n), palm: [] }; };
 
-const bone = (n: string): number => B[n], cap = (a: string, from: readonly number[], b: string, to: readonly number[], r: number): Capsule => ({ a: bone(a), from: [...from], b: bone(b), to: [...to], r });
-const both = (f: (n: (b: string) => string, m: (p: readonly number[]) => number[]) => Capsule[]): Capsule[] => (['L', 'R'] as const).flatMap((s) => f((b) => `${b}.${s}`, (p) => sideOf(p, s === 'L' ? 1 : -1)));
+const bone = (n: string): number => B[n], cap = (a: string, at: ArrayLike<number>, b: string, to: ArrayLike<number>, r: number): Capsule => ({ a: bone(a), from: from(at), b: bone(b), to: from(to), r });
+const both = (f: (n: (b: string) => string, m: (p: readonly number[]) => Vec) => Capsule[]): Capsule[] => (['L', 'R'] as const).flatMap((s) => f((b) => `${b}.${s}`, (p) => sideOf(p, s === 'L' ? 1 : -1)));
 /** Тело для ткани и для проверки вещей. Порядок важен: ткань ссылается на номера. */
 export const CAPSULES: readonly Capsule[] = [
   cap('chest', [-0.1, 1.03, 0], 'chest', [0.1, 1.03, 0], 0.165), cap('spine', [0, 0.95, 0], 'hips', [0, 0.74, 0], 0.185), cap('hips', [-0.05, 0.6, 0], 'hips', [0.05, 0.6, 0], 0.235), cap('head', [0, 1.45, -0.02], 'head', [0, 1.5, -0.06], 0.29),
   ...both((n, m) => [cap(n('thigh'), m(HIP), n('thigh'), m(KNEE), 0.105), cap(n('shin'), m(KNEE), n('shin'), m(ANKLE), 0.1), cap(n('foot'), m(ANKLE), n('foot'), m([ANKLE[0] + 0.03, 0.08, 0.14]), 0.09), cap(n('arm'), m(REST.shoulder), n('arm'), m(REST.elbow), 0.105), cap(n('fore'), m(REST.elbow), n('fore'), m(REST.wrist), 0.095)]),
 ];
-const LEGS = [4, 5, 6, 9, 10, 11], TRUNK = [0, 1, 2, 3], HARD = [...TRUNK, ...LEGS];
+/** Плащу мешает ещё и сумка на поясе. */
+const UNDER: readonly Capsule[] = [...CAPSULES, cap('bag', [0.27, 0.6, 0.06], 'bag', [0.23, 0.6, 0.18], 0.09)];
+const LEGS = [4, 5, 6, 9, 10, 11], TRUNK = [0, 1, 2, 3], HOOD_TAIL = vec(0.02, 1.63, -0.36);
+const SIDES = ['L', 'R'] as const, HIPS = { L: sideOf(HIP, 1), R: sideOf(HIP, -1) };
+const FLESH = { L: { leg: [bone('thigh.L'), bone('shin.L'), bone('foot.L')], fist: [bone('fingers.L'), bone('tips.L'), bone('thumb.L')], arm: [bone('clav.L'), bone('arm.L'), bone('fore.L'), bone('twist.L'), bone('hand.L')] }, R: { leg: [bone('thigh.R'), bone('shin.R'), bone('foot.R')], fist: [bone('fingers.R'), bone('tips.R'), bone('thumb.R')], arm: [bone('clav.R'), bone('arm.R'), bone('fore.R'), bone('twist.R'), bone('hand.R')] } } as const;
 
+const CALM_WIND = vec(0.5, 0, -0.3);
+/** Руки переходят между движениями не быстрее, с. */
+const ARMS_FADE = 0.24;
 export class Hero {
-  readonly pose: Pose = pose(RIG); readonly world: World = world(RIG); readonly body = new Body(CAPSULES);
+  readonly pose: Pose = pose(RIG); readonly world: World = world(RIG); readonly body = new Body(CAPSULES); readonly #under = new Body(UNDER);
   readonly state: State = state();
   readonly feet: Feet = feet();
-  readonly left: Arm = arm(1); readonly right: Arm = arm(-1);
+  readonly arms = new Arms(); readonly left: Arm = this.arms.left; readonly right: Arm = this.arms.right;
   /** Оружие в правой руке, фонарь, крюк виден. */
-  readonly weapon: Held = { at: vec(), turn: [0, 0, 0, 1] }; readonly lantern: Held = { at: vec(), turn: [0, 0, 0, 1] };
+  readonly weapon: Held = { at: vec(), turn: quat() }; readonly lantern: Held = { at: vec(), turn: quat() };
   /** Вещь в левой руке, когда фонарь на крюке: второй кинжал, лук. Y вдоль рукояти, X к пальцам. */
-  readonly offhand: Held = { at: vec(), turn: [0, 0, 0, 1] };
-  readonly rack: Held = { at: vec(), turn: [0, 0, 0, 1] };
+  readonly offhand: Held = { at: vec(), turn: quat() };
+  readonly rack: Held = { at: vec(), turn: quat() };
   hook = 0;
   /** Вторая точка хвата на рукояти, м от первой. */
   second = 0.3;
@@ -52,10 +60,15 @@ export class Hero {
   /** Стойка между ударами. */
   idle: string;
   /** Место и поворот модели: [x, y, z, sin, cos]. */
-  readonly root = [0, 0, 0, 0, 1];
+  readonly root = Float64Array.of(0, 0, 0, 0, 1);
   face = 0;
-  readonly #from: State = state(); readonly #to: State = state(); readonly #home = new Float32Array(6);
-  #act = ''; #move: Move; #since = 9; #fade = 0.01; #time = 0; #still = 0; #px = 0; #pz = 0; #fresh = true; #drop = 0; #sway = [0, 0, 0, 0]; #blink = 2;
+  readonly #from: State = state(); readonly #to: State = state(); /** Начало нового движения: насколько прошлая поза от него далека. */ readonly #start: State = state(); #near = 0; readonly #home = new Float32Array(6);
+  #act = ''; #move: Move; #since = 9; #fade = 0.01; #time = 0; #still = 0; #fresh = true; #drop = 0; #blink = 2;
+  /** Маятник фонаря: ладонь в мире, угол, скорость, прошлая скорость ладони. */
+  readonly #sway = new Float64Array(5);
+  /** Вход прошлого кадра: им заменяются испорченные числа. */
+  readonly #seen: HeroInput = { x: 0, y: 0, z: 0, face: 0, vx: 0, vz: 0, act: null, dash: undefined, wind: CALM_WIND };
+  readonly #wind = vec();
   readonly #rest = { L: { arm: armRest(1), leg: legRest(1) }, R: { arm: armRest(-1), leg: legRest(-1) } };
   readonly #soft: readonly Chain[];
 
@@ -64,23 +77,49 @@ export class Hero {
     this.#move = moveOf(idle);
     const trunk = [0, 1, 2];
     this.#soft = [
-      new Chain(RIG, { bones: ['hood1', 'hood2'], tip: [0.05, 1.415, -0.465], stiff: 150, damp: 7, weight: 5, sail: 0.7, r: 0.05, against: [0], limit: 0.7 }),
-      new Chain(RIG, { bones: ['scarf1', 'scarf2'], tip: [0.2, 0.765, 0.32], stiff: 90, damp: 5, weight: 9, sail: 1.1, r: 0.03, against: [...trunk, 4, 9, 7, 12], limit: 0.8, follow: 0.5 }),
-      new Chain(RIG, { bones: ['scarfB'], tip: [0.076, 0.86, 0.295], stiff: 90, damp: 6, weight: 9, sail: 0.9, r: 0.03, against: trunk, limit: 0.7, follow: 0.5 }),
+      new Chain(RIG, { bones: ['hood1', 'hood2'], tip: [0.05, 1.415, -0.465], stiff: 150, damp: 7, weight: 5, sail: 0.7, r: 0.05, against: [0, 3], limit: 0.7 }),
+      new Chain(RIG, { bones: ['scarf1', 'scarf2'], tip: [0.2, 0.765, 0.35], stiff: 90, damp: 5, weight: 9, sail: 1.1, r: 0.14, flat: true, against: [...trunk, 4, 9], limit: 0.8, follow: 0.5 }),
+      new Chain(RIG, { bones: ['scarfB'], tip: [0.076, 0.86, 0.33], stiff: 90, damp: 6, weight: 9, sail: 0.9, r: 0.14, flat: true, against: trunk, limit: 0.7, follow: 0.5 }),
       new Chain(RIG, { bones: ['bag'], tip: [0.29, 0.5, 0.05], stiff: 170, damp: 8, weight: 4, sail: 0, r: 0.05, against: [4], limit: 0.4 }),
-      new Chain(RIG, { bones: ['cloak1', 'cloak2', 'cloak3', 'cloak4'], tip: [0, 0.2, -0.45], stiff: 70, damp: 7.5, weight: 11, sail: 0.9, r: 0.06, against: [...trunk, ...LEGS, 7, 12], limit: 0.55, follow: 0.6, wide: true, hem: [[-0.56, 0.18, -0.14], [0.56, 0.18, -0.12], [-0.22, 0.18, -0.46], [0.22, 0.18, -0.46]] }),
+      new Chain(RIG, { bones: ['cloak2', 'cloak3', 'cloak4'], tip: [0, 0.2, -0.45], stiff: 70, damp: 7.5, weight: 11, sail: 0.9, r: 0.06, against: [...trunk, ...LEGS, 14, 7, 12], fat: [0, 0, 0, ...LEGS.map((_, i) => (i % 3 ? 0.09 : 0.14)), 0.09], limit: 1.0, follow: 0.6, wide: true, hem: [[-0.56, 0.18, -0.14], [0.56, 0.18, -0.12], [-0.22, 0.18, -0.46], [0.22, 0.18, -0.46]] }),
     ];
   }
-  /** Перенос на новое место: ткань и стопы встают заново. */
-  teleport(): void { this.#fresh = true; }
+  /** Перенос на новое место: всё, что помнится между кадрами, начинается заново. Лечит любое состояние. */
+  teleport(): void {
+    this.#fresh = true; this.#act = ''; this.#since = 9; this.#still = 0; this.#drop = 0; this.#blink = 2;
+    if (!Number.isFinite(this.#time)) this.#time = 0;
+    this.#sway.fill(0); this.arms.reset(); blank(this.state);
+    renew(this.feet);
+    for (let k = 0; k < this.#soft.length; k++) this.#soft[k].reset();
+  }
+  /** Запомнить вход, пропуская испорченные числа. */
+  #read(i: HeroInput): HeroInput {
+    const o = this.#seen, a = i.act;
+    if (Number.isFinite(i.x)) o.x = i.x; if (Number.isFinite(i.z)) o.z = i.z; if (Number.isFinite(i.face)) o.face = i.face;
+    o.y = Number.isFinite(i.y) ? i.y : 0; o.vx = Number.isFinite(i.vx) ? i.vx : 0; o.vz = Number.isFinite(i.vz) ? i.vz : 0;
+    o.dash = Number.isFinite(i.dash) ? i.dash : undefined;
+    o.act = a && Number.isFinite(a.t + a.touch + a.total) ? a : null;
+    const w = i.wind; o.wind = w && Number.isFinite(w[0] + w[1] + w[2]) ? w : CALM_WIND;
+    return o;
+  }
 
-  update(i: HeroInput, dt: number): void {
+  /** dt = 0 это пауза: поза не меняется. */
+  update(input: HeroInput, dt: number): void {
+    if (!(dt > 0 && dt < Infinity)) { if (!this.#fresh) return; dt = 1 / 60; }
+    if (this.#fresh) this.teleport();
+    dt = Math.min(dt, 0.1);
+    this.#frame(this.#read(input), dt);
+    // такого быть не должно, но одна порча не остаётся навсегда
+    let sum = 0; const w = this.world; for (let k = 0; k < w.length; k++) sum += w[k];
+    if (!Number.isFinite(sum + this.weapon.at[0] + this.lantern.turn[0])) { this.teleport(); this.#frame(this.#seen, dt); }
+  }
+  #frame(i: HeroInput, dt: number): void {
     const s = this.state, w = this.world, p = this.pose;
     this.#time += dt; this.#since += dt;
-    if (this.#fresh) { this.feet.fresh = true; this.#px = i.x; this.#pz = i.z; this.left.fresh = this.right.fresh = true; for (const c of this.#soft) c.reset(); }
     // ───── движение: от застывшей позы плавно к дорожке
-    const id = i.act?.id ?? this.idle, begun = i.act ? i.act.t : 0;
-    if (id !== this.#act || (i.act && begun < this.#still - 1e-6)) {
+    const id = i.act ? i.act.id : this.idle, begun = i.act ? i.act.t : 0;
+    const turned = id !== this.#act || (i.act !== null && begun < this.#still - 1e-6);
+    if (turned) {
       this.#from.set(s); this.#from[C.roll] = wrap(s[C.roll]); this.#act = id; // полный оборот назад не раскручиваем
       this.#move = moveOf(id, this.idle.slice(0, this.idle.indexOf('.'))); this.#since = i.act ? Math.min(begun, dt) : 0;
       this.#fade = this.#fresh ? 0.001 : i.act ? Math.min(this.#move.fade ?? 0.14, Math.max(0.05, i.act.touch * 0.55)) : 0.26;
@@ -88,8 +127,11 @@ export class Hero {
     this.#still = begun;
     const a = i.act, u = a ? (a.t < a.touch ? a.t / Math.max(1e-3, a.touch) - 1 : (a.t - a.touch) / Math.max(1e-3, a.total - a.touch)) : 0;
     sample(this.#to, this.#move.track, clamp(u, -1, 1));
-    const k = smooth(0, 1, this.#since / this.#fade);
-    if (k < 1 && !this.#fresh) mixState(s, this.#from, this.#to, k); else s.set(this.#to);
+    if (turned) { this.#start.set(this.#to); this.#near = this.#to[C.fling] > 0 ? 0 : 1 - smooth(0.15, 0.6, apart(this.#from, this.#to)); }
+    // из позы рядом с началом руки идут вместе с новым движением, иначе быстрый удар убегает от перехода и рука его догоняет рывком
+    if (this.#near > 0) follow(this.#from, this.#to, this.#start, this.#near);
+    const k = smooth(0, 1, this.#since / this.#fade), arms = this.#fade < 0.01 ? k : smooth(0, 1, this.#since / Math.max(this.#fade, ARMS_FADE + 0.1 * (1 - this.#to[C.fling]) * Math.max(0, this.#from[C.hook] - this.#to[C.hook])));
+    if (arms < 1 && !this.#fresh) mixState(s, this.#from, this.#to, k, arms, OPEN); else s.set(this.#to);
     // ───── место
     const dashing = s[C.roll] !== 0 && i.dash !== undefined ? smooth(0, 0.08, this.#since) : 0, face = i.face + (dashing ? wrap(i.dash! - i.face) * dashing : 0);
     this.face = face;
@@ -110,7 +152,7 @@ export class Hero {
     this.body.update(RIG, w);
     this.#cloth(i, dt);
     solve(RIG, p, w);
-    this.#px = i.x; this.#pz = i.z; this.#fresh = false;
+    this.#fresh = false;
   }
 
   /** Поверх дорожки: дыхание, шаг, наклон в бег. Ответ в #to. */
@@ -129,7 +171,8 @@ export class Hero {
     o[C.head] += -go * way * mix(0.02, 0.16, run) - calm * breath * 0.008;
     o[C.head + 1] += go * sway * 0.07 * way + calm * Math.sin(t * 0.53) * 0.05;
     // руки пружинят в такт шагу
-    o[C.right + 1] += go * Math.cos(beat - 1.3) * 0.05 * act; o[C.left + 1] += go * (0.1 + Math.abs(f.hipYaw) * 0.12 + Math.cos(beat - 1.6) * 0.06); o[C.left + 2] += go * sway * 0.07 * way;
+    put(SWAY_R, 0, go * Math.cos(beat - 1.3) * 0.02 * act, 0); const one = go * (1 - s[C.second]) * (1 - smooth(0, 0.3, s[C.hook])); // уходящая к рукояти рука качания уже не берёт: туда она не дотянется
+    { const turn = Math.abs(f.hipYaw); put(SWAY_L, one * turn * 0.04, one * (0.04 + turn * 0.07 + Math.cos(beat - 1.6) * 0.025), one * (turn * 0.17 + sway * 0.03 * way)); } // на боковом бегу фонарь впереди ног
   }
   /** Кувырок: всё тело вокруг середины. */
   #tumble(s: State): void {
@@ -145,54 +188,59 @@ export class Hero {
     if (s[C.free] < 0.02 && !s[C.roll]) return;
     this.body.update(RIG, this.world);
     let low = 0;
-    for (const k of TRUNK) low = Math.min(low, this.body.at[k][1] - CAPSULES[k].r, this.body.to[k][1] - CAPSULES[k].r);
-    rest(Q, RIG, this.world, RIG.index.head, put(Q, 0.02, 1.63, -0.36)); low = Math.min(low, Q[1] - 0.1); // хвост капюшона
+    for (let k = 0; k < TRUNK.length; k++) low = Math.min(low, Math.min(this.body.at[k][1], this.body.to[k][1]) - CAPSULES[k].r - (k === 3 ? 0.07 : 0));
+    rest(Q, RIG, this.world, RIG.index.head, HOOD_TAIL); low = Math.min(low, Q[1] - 0.1); // хвост капюшона; голова с капюшоном толще своей капсулы
     if (low < 0) { this.pose[RIG.index.hips * 8 + 5] -= low; solve(RIG, this.pose, this.world, 0, RIG.index.head + 1); }
   }
+  /** Куда идёт щиколотка, в осях героя. */
+  #goal(f: Foot, out: Vec, s: State): void {
+    const root = this.root, free = s[C.free], sin = root[3], cos = root[4];
+    ankle(A, f);
+    const x = A[0] - root[0], z = A[2] - root[2];
+    put(out, x * cos - z * sin, A[1] - root[1], x * sin + z * cos);
+    if (free > 0) { const o = C.tuck + (f.side > 0 ? 0 : 4); put(Q, s[o], s[o + 1], s[o + 2]); rest(Q, RIG, this.world, RIG.index.hips, Q); lerp(out, out, Q, free); out[1] = Math.max(out[1], 0.125); }
+  }
   #legs(s: State, dt: number): void {
-    const w = this.world, p = this.pose, free = s[C.free], hips = RIG.index.hips, [rx, ry, rz, sin, cos] = this.root;
-    const goal = (f: Foot, out: Vec): Vec => {
-      ankle(A, f);
-      const x = A[0] - rx, z = A[2] - rz;
-      put(out, x * cos - z * sin, A[1] - ry, x * sin + z * cos);
-      if (free > 0) { const o = C.tuck + (f.side > 0 ? 0 : 4); rest(Q, RIG, w, hips, put(Q, s[o], s[o + 1], s[o + 2])); lerp(out, out, Q, free); out[1] = Math.max(out[1], 0.125); }
-      return out;
-    };
+    const w = this.world, p = this.pose, free = s[C.free], hips = RIG.index.hips;
     // таз опускается, если нога иначе не достаёт до опоры
     let need = 0;
-    for (const f of [this.feet.L, this.feet.R]) {
-      goal(f, G);
-      rest(H, RIG, w, hips, sideOf(HIP, f.side));
-      const flat = Math.hypot(G[0] - H[0], G[2] - H[2]), reach = (LEN.thigh + LEN.shin) * 0.995;
-      if (!f.up) need = Math.max(need, H[1] - G[1] - Math.sqrt(Math.max(0, reach * reach - flat * flat)));
+    for (let e = 0; e < 2; e++) {
+      const n = SIDES[e], f = this.feet[n];
+      this.#goal(f, G, s);
+      rest(H, RIG, w, hips, HIPS[n]);
+      const dx = G[0] - H[0], dz = G[2] - H[2], reach = (LEN.thigh + LEN.shin) * 0.995;
+      if (!f.up) need = Math.max(need, H[1] - G[1] - Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz)));
     }
     need = clamp(need * (1 - free), 0, 0.22);
     this.#drop = need > this.#drop ? need : this.#drop + (need - this.#drop) * ease(14, dt);
     if (this.#drop > 1e-5) { p[hips * 8 + 5] -= this.#drop; solve(RIG, p, w, 0, RIG.index.head + 1); }
-    for (const f of [this.feet.L, this.feet.R]) {
-      const n = f.side > 0 ? 'L' : 'R', r = this.#rest[n].leg, th = bone(`thigh.${n}`), sh = bone(`shin.${n}`), ft = bone(`foot.${n}`), yaw = wrap(f.yaw - this.face), tuck = s[C.tuck + (f.side > 0 ? 3 : 7)];
-      goal(f, G);
-      rest(H, RIG, w, hips, sideOf(HIP, f.side));
+    for (let e = 0; e < 2; e++) {
+      const n = SIDES[e], f = this.feet[n], r = this.#rest[n].leg, id = FLESH[n].leg, th = id[0], sh = id[1], ft = id[2], yaw = wrap(f.yaw - this.face), tuck = s[C.tuck + (f.side > 0 ? 3 : 7)];
+      this.#goal(f, G, s);
+      rest(H, RIG, w, hips, HIPS[n]);
       // колено смотрит туда же, куда носок, и чуть наружу
       put(P, Math.sin(yaw) + f.side * 0.12, 0.12, Math.cos(yaw));
-      if (free > 0) { direction(Q, w, hips, put(Q, f.side * 0.18, 0.25, 1)); lerp(P, P, Q, free); }
+      if (free > 0) { put(Q, f.side * 0.18, 0.25, 1); direction(Q, w, hips, Q); lerp(P, P, Q, free); }
       norm(P);
       joint(K, H, G, LEN.thigh, LEN.shin, P);
-      for (let e = 0; e < 4 && K[1] < 0.115; e++) { P[1] += (0.115 - K[1]) * 9; norm(P); joint(K, H, G, LEN.thigh, LEN.shin, P); } // колено на земле, а не под ней
+      for (let k = 0; k < 4 && K[1] < 0.115; k++) { P[1] += (0.115 - K[1]) * 9; norm(P); joint(K, H, G, LEN.thigh, LEN.shin, P); } // колено на земле, а не под ней
       sub(U, K, H); sub(F, G, K); cross(N, U, F);
       if (dot(N, N) < 1e-8) cross(N, P, U);
       aim(M, r.up, U, N); toLocal(p, th * 8, M, w, hips); solve(RIG, p, w, th, th + 1);
       // нога короче цели: стопа остаётся на конце ноги
       aim(M, r.low, F, N); toLocal(p, sh * 8, M, w, th); solve(RIG, p, w, sh, sh + 1);
-      const flatYaw = yaw - f.side * TOE, cy = Math.cos(flatYaw), sy = Math.sin(flatYaw), pitch = f.pitch * (1 - free);
-      // наклон носка вокруг поперечной оси стопы
-      const ty = Math.cos(yaw), tx = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), ax = ty, az = -tx;
-      const R = [cp + ax * ax * (1 - cp), -az * sp, ax * az * (1 - cp), az * sp, cp, -ax * sp, ax * az * (1 - cp), ax * sp, cp + az * az * (1 - cp)];
-      const Y = [cy, 0, sy, 0, 1, 0, -sy, 0, cy];
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) M[i * 3 + j] = R[i * 3] * Y[j] + R[i * 3 + 1] * Y[3 + j] + R[i * 3 + 2] * Y[6 + j];
+      // стопа: разворот, потом наклон носка вокруг её поперечной оси
+      const flat = yaw - f.side * TOE, cy = Math.cos(flat), sy = Math.sin(flat);
+      M[0] = cy; M[1] = 0; M[2] = sy; M[3] = 0; M[4] = 1; M[5] = 0; M[6] = -sy; M[7] = 0; M[8] = cy;
+      put(Q, Math.cos(yaw), 0, -Math.sin(yaw)); spinAbout(M, Q, f.pitch * (1 - free));
       toLocal(p, ft * 8, M, w, sh);
       // у земли стопа ложится плашмя
-      if (free > 0) { const o = ft * 8, free = s[C.free] * smooth(0.22, 0.44, G[1]); euler(TMP, 0, tuck, 0, 0); let sg = 0; for (let c = 0; c < 4; c++) sg += p[o + c] * TMP[c]; let l = 0; for (let c = 0; c < 4; c++) { p[o + c] = p[o + c] * (1 - free) + TMP[c] * free * (sg < 0 ? -1 : 1); l += p[o + c] ** 2; } l = Math.sqrt(l); for (let c = 0; c < 4; c++) p[o + c] /= l; }
+      if (free > 0) {
+        const o = ft * 8, m = free * smooth(0.22, 0.44, G[1]); euler(TMP, 0, tuck, 0, 0);
+        const sg = p[o] * TMP[0] + p[o + 1] * TMP[1] + p[o + 2] * TMP[2] + p[o + 3] * TMP[3] < 0 ? -m : m;
+        let l = 0; for (let c = 0; c < 4; c++) { p[o + c] = p[o + c] * (1 - m) + TMP[c] * sg; l += p[o + c] * p[o + c]; }
+        l = Math.sqrt(l); for (let c = 0; c < 4; c++) p[o + c] /= l;
+      }
     }
   }
 
@@ -203,58 +251,45 @@ export class Hero {
     const shut = Math.max(s[C.blink], this.#blink < 0 ? Math.sin((-this.#blink / 0.14) * Math.PI) : 0);
     // открытое веко сжато и спрятано за глаз
     p[bone('lids') * 8 + 7] = mix(0.02, 1, shut); p[bone('lids') * 8 + 6] = -0.07 * (1 - smooth(0, 0.2, shut));
-    const curl = (n: 'L' | 'R', h: Shape): void => { const q = n === 'L' ? 1 : -1, y = this.#rest[n].arm.palm[1], set = (b: string, a: number): void => { const o = bone(`${b}.${n}`) * 8, k = Math.sin((-a * q) / 2); p[o] = y[0] * k; p[o + 1] = y[1] * k; p[o + 2] = y[2] * k; p[o + 3] = Math.cos(a / 2); }; set('fingers', h.fingers); set('tips', h.tips); set('thumb', -h.thumb); };
-    curl('L', s[C.second] > 0.5 ? SHAPES.grip : this.leftShape); curl('R', this.rightShape);
+    // между дужкой и рукоятью левая кисть раскрыта
+    const both = s[C.second], hook = s[C.hook], l = this.leftShape, g = SHAPES.grip, o = SHAPES.open, wide = 0.7 * smooth(0.05, 0.3, hook) * smooth(0.05, 0.3, both) * (1 - smooth(0.7, 0.95, both)) * (1 - s[C.free]);
+    this.#curl('L', mix(mix(l.fingers, g.fingers, both), o.fingers, wide), mix(mix(l.tips, g.tips, both), o.tips, wide), mix(mix(l.thumb, g.thumb, both), o.thumb, wide));
+    const q = this.rightShape; this.#curl('R', q.fingers, q.tips, q.thumb);
+  }
+  #curl(n: 'L' | 'R', fingers: number, tips: number, thumb: number): void {
+    const y = this.#rest[n].arm.palm[1], id = FLESH[n].fist, q = n === 'L' ? -0.5 : 0.5, p = this.pose;
+    for (let e = 0; e < 3; e++) { const a = e === 0 ? fingers : e === 1 ? tips : -thumb, o = id[e] * 8, k = Math.sin(a * q); p[o] = y[0] * k; p[o + 1] = y[1] * k; p[o + 2] = y[2] * k; p[o + 3] = Math.cos(a / 2); }
   }
 
   #arms(s: State, dt: number): void {
-    const w = this.world, chest = RIG.index.chest, hit = s[C.hit] > 0.02, q = C.rightQ, to = this.#to;
-    // оружие: в осях груди, обход препятствий в осях героя
-    gripOf(G, to, true);
-    if (this.weaponGuard) {
-      this.body.update(RIG, w);
-      toModel(A, w, chest, G); chestTurn(TMP, w, chest); const c = TMP.slice(); mulQ(TMP, TMP, to[q], to[q + 1], to[q + 2], to[q + 3]);
-      avoid(A, TMP, this.weaponGuard, this.body, HARD, 0.85, 0);
-      fromModel(G, w, chest, A); mulQ(TMP, [-c[0], -c[1], -c[2], c[3]], TMP[0], TMP[1], TMP[2], TMP[3]);
-      for (let e = 0; e < 4; e++) to[q + e] = TMP[e];
-    }
-    const x = to[q], y = to[q + 1], z = to[q + 2], k = to[q + 3];
-    put(D, 2 * (x * y - k * z), 1 - 2 * (x * x + z * z), 2 * (y * z + k * x));
-    this.right.thin = this.rightShape.thin;
-    this.#hand(this.right, 'R', G, D, hit, dt);
-    toModel(A, w, chest, G);
-    this.#lift(this.weapon.at, A);
-    chestTurn(TMP, w, chest); mulQ(TMP, TMP, x, y, z, k); this.#spin(this.weapon.turn, TMP);
-    // левая: фонарь или вторая точка рукояти
-    gripOf(H, to, false); put(P, to[C.leftD], to[C.leftD + 1], to[C.leftD + 2]);
-    const second = to[C.second], hook = to[C.hook], down = to[C.fling];
-    // ручка фонаря всегда лежит ровно по горизонту
-    direction(Q, w, chest, P); const flat = (1 - down) * (1 - hook); put(Q, Q[0], Q[1] * (1 - flat), Q[2]); norm(Q);
-    inverse(P, w, chest, Q);
-    if (this.lanternGuard && second < 0.5 && hook < 0.5) {
-      toModel(A, w, chest, H); this.#upright(TMP, Q, down, chest);
-      avoid(A, TMP, this.lanternGuard, this.body, HARD, 0, 0);
-      fromModel(H, w, chest, A);
-    }
-    if (second > 0) { mad(F, G, D, this.second); lerp(H, H, F, second); lerp(P, P, D, second); norm(P); }
-    this.left.thin = mix(this.leftShape.thin, 0, second);
-    // дужка свободна вокруг отвеса: рука сама выбирает удобный поворот
-    inverse(V, w, chest, put(V, 0, 1, 0));
-    this.#hand(this.left, 'L', H, P, hit && second > 0.5, dt, second < 0.02 && down < 0.02 && hook < 0.02 ? V : null);
-    copy(P, this.left.y);
-    toModel(A, w, chest, H);
-    direction(Q, w, chest, P);
-    this.#lift(this.offhand.at, A);
-    { const l = this.left; direction(U, w, chest, l.x); direction(E, w, chest, l.y); cross(F, U, E); fromMatrix(TMP, 0, [U[0], E[0], F[0], U[1], E[1], F[1], U[2], E[2], F[2]]); this.#spin(this.offhand.turn, TMP); }
-    this.#hang(A, Q, hook, second, down, dt);
+    const w = this.world, chest = RIG.index.chest, to = this.#to, z = this.#sway, x = this.arms, hook = to[C.hook], both = to[C.second], fling = to[C.fling];
+    this.hook = hook;
+    this.body.update(RIG, w);
+    x.room.load(this.body, w, chest, RIG.rest, 0);
+    x.solve(to, this.weaponGuard, this.lanternGuard, this.second, this.rightShape.thin, this.leftShape.thin, SWAY_R, SWAY_L, dt);
+    this.#hand(x.right, 'R'); this.#hand(x.left, 'L');
+    chestTurn(CQ, w, chest);
+    this.#lift(this.weapon.at, x.right.palm); this.#spin(this.weapon.turn, x.turn);
+    this.#lift(this.offhand.at, x.left.palm);
+    const l = x.left, X = l.x, Y = l.y; cross(F, X, Y);
+    M[0] = X[0]; M[1] = Y[0]; M[2] = F[0]; M[3] = X[1]; M[4] = Y[1]; M[5] = F[1]; M[6] = X[2]; M[7] = Y[2]; M[8] = F[2]; fromMatrix(TMP, 0, M); this.#spin(this.offhand.turn, TMP);
+    // ───── маятник: ускорение ладони в мире поперёк ручки наклоняет корпус
+    this.#lift(A, x.left.palm);
+    direction(F, w, chest, x.left.y); const sin = this.root[3], cos = this.root[4], fx = F[2] * cos - F[0] * sin, fz = -F[2] * sin - F[0] * cos;
+    if (this.#fresh) { z[0] = A[0]; z[1] = A[2]; z[2] = z[3] = z[4] = 0; }
+    const n = Math.ceil(dt / 0.0125), h = dt / n, drive = ((A[0] - z[0]) * fx + (A[2] - z[1]) * fz) / dt, kick = ((drive - z[4]) / dt) * 0.9;
+    z[0] = A[0]; z[1] = A[2]; z[4] = drive;
+    for (let k = 0; k < n; k++) { z[3] = clamp(z[3] + (-z[2] * 34 - z[3] * 3.4 - kick) * h, -7, 7); z[2] = clamp(z[2] + z[3] * h, -0.42, 0.42); }
+    x.setLamp(this.lanternGuard, hook, both, fling, HOOK, z[2]);
+    this.#lift(this.lantern.at, x.lampAt); this.#spin(this.lantern.turn, x.lampTurn);
+    this.#lift(this.rack.at, HOOK); this.#spin(this.rack.turn, ONE);
   }
   /** Кости руки по решению в осях груди. */
-  #hand(a: Arm, n: 'L' | 'R', grip: Vec, d: Vec, hit: boolean, dt: number, axis: Vec | null = null): void {
-    const p = this.pose, w = this.world, chest = RIG.index.chest, r = this.#rest[n].arm, cl = bone(`clav.${n}`), up = bone(`arm.${n}`), fo = bone(`fore.${n}`), tw = bone(`twist.${n}`), ha = bone(`hand.${n}`);
-    hold(a, grip, d, hit, dt, axis);
+  #hand(a: Arm, n: 'L' | 'R'): void {
+    const p = this.pose, w = this.world, chest = RIG.index.chest, r = this.#rest[n].arm, id = FLESH[n].arm, cl = id[0], up = id[1], fo = id[2], tw = id[3], ha = id[4];
     // ключица
     const o = cl * 3; put(U, RIG.rest[o], RIG.rest[o + 1], RIG.rest[o + 2]); sub(F, a.shoulder, U); put(Q, a.side * REST.shoulder[0] - U[0], REST.shoulder[1] - U[1], REST.shoulder[2] - U[2]);
-    norm(F); norm(Q); cross(N, Q, F); const wq = 1 + dot(Q, F), l = 1 / Math.hypot(N[0], N[1], N[2], wq), c = cl * 8; p[c] = N[0] * l; p[c + 1] = N[1] * l; p[c + 2] = N[2] * l; p[c + 3] = wq * l;
+    norm(F); norm(Q); cross(N, Q, F); const wq = 1 + dot(Q, F), l = 1 / Math.sqrt(dot(N, N) + wq * wq), c = cl * 8; p[c] = N[0] * l; p[c + 1] = N[1] * l; p[c + 2] = N[2] * l; p[c + 3] = wq * l;
     solve(RIG, p, w, cl, cl + 1);
     sub(U, a.elbow, a.shoulder); sub(F, a.wrist, a.elbow); cross(N, U, F);
     if (dot(N, N) < 1e-8) cross(N, a.y, F);
@@ -268,90 +303,34 @@ export class Hero {
     cross(K, T, E); const ang = Math.atan2(dot(K, F), dot(T, E));
     spinAbout(M, F, ang * 0.35); toLocal(p, fo * 8, M, w, up); solve(RIG, p, w, fo, fo + 1);
     spinAbout(M, F, ang * 0.65); toLocal(p, tw * 8, M, w, fo); solve(RIG, p, w, tw, tw + 1);
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) M[i * 3 + j] = X[i] * r.palm[0][j] + Y[i] * r.palm[1][j] + Z[i] * r.palm[2][j];
+    const m = r.palm; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) M[i * 3 + j] = X[i] * m[0][j] + Y[i] * m[1][j] + Z[i] * m[2][j];
     toLocal(p, ha * 8, M, w, tw); solve(RIG, p, w, ha, ha + 1);
   }
-  /** Поворот фонаря с качанием прошлого кадра: d ручка, down насколько корпус отнесён вбок. */
-  #upright(out: number[], d: Vec, down: number, chest: number): void {
-    put(D, 0, -1, 0);
-    if (down > 0) { direction(U, this.world, chest, put(U, 1, 0, 0)); lerp(D, D, U, down); norm(D); }
-    perp(F, d, D); cross(E, F, D);
-    const c = Math.cos(this.#sway[2]), n = Math.sin(this.#sway[2]);
-    put(D, D[0] * c + E[0] * n, D[1] * c + E[1] * n, D[2] * c + E[2] * n); cross(E, D, F); put(E, -E[0], -E[1], -E[2]);
-    fromMatrix(out, 0, [F[0], -D[0], -E[0], F[1], -D[1], -E[1], F[2], -D[2], -E[2]]);
-  }
-  /** Фонарь висит под ручкой и качается от движения руки вокруг неё; на крюке висит за спиной. */
-  #hang(hand: Vec, d: Vec, hook: number, second: number, fling: number, dt: number): void {
-    const w = this.world, chest = RIG.index.chest, z = this.#sway;
-    this.hook = hook;
-    copy(A, hand);
-    if (hook > 0) {
-      rest(Q, RIG, w, chest, HOOK);
-      lerp(A, hand, Q, hook);
-      // мимо левого бока, а не сквозь плечо
-      const arc = Math.sin(Math.PI * hook); direction(U, w, chest, put(U, 0.42 * arc, 0.05 * arc, -0.05 * arc)); mad(A, A, U, 1);
-      direction(U, w, chest, put(U, -1, 0, 0)); put(U, U[0], 0, U[2]); norm(U); lerp(F, d, U, second > 0.5 && hook > 0.98 ? 1 : hook); norm(F);
-    } else copy(F, d);
-    // маятник: ускорение ладони в мире наклоняет корпус
-    const [rx, , rz, sin, cos] = this.root, gx = A[0] * cos + A[2] * sin + rx, gz = -A[0] * sin + A[2] * cos + rz;
-    if (this.#fresh) { z[0] = gx; z[1] = gz; z[2] = 0; z[3] = 0; }
-    const n = Math.max(1, Math.ceil(dt / 0.0125)), h = dt / Math.max(n, 1);
-    const fx = F[2] * cos + -F[0] * sin, fz = -F[2] * sin - F[0] * cos; // поперёк ручки, в мире
-    const drive = dt > 0 ? ((gx - z[0]) * fx + (gz - z[1]) * fz) / dt : 0; z[0] = gx; z[1] = gz;
-    for (let q = 0; q < n; q++) { const acc = -z[2] * 34 - z[3] * 3.4 - (drive - this.#lastDrive) * (1 / Math.max(dt, 1e-3)) * 0.9; z[3] = clamp(z[3] + acc * h, -7, 7); z[2] = clamp(z[2] + z[3] * h, -0.42, 0.42); }
-    this.#lastDrive = drive;
-    // низ фонаря: отвес, повёрнутый вокруг ручки; в кувырке корпус относит вбок
-    put(D, 0, -1, 0);
-    if (fling > 0) { direction(U, w, chest, put(U, 1, 0, 0)); lerp(D, D, U, fling); norm(D); }
-    perp(F, F, D);
-    cross(E, F, D);
-    const swing = z[2] * (1 - hook * 0.7), out = E[2] < 0 ? 1 : -1;
-    const set = (a: number): void => {
-      const cs = Math.cos(a), sn = Math.sin(a);
-      put(U, D[0] * cs + E[0] * sn, D[1] * cs + E[1] * sn, D[2] * cs + E[2] * sn);
-      cross(V, U, F); // столбцы: X ручка, Y вверх, Z
-      fromMatrix(TMP, 0, [F[0], -U[0], V[0], F[1], -U[1], V[1], F[2], -U[2], V[2]]);
-    };
-    // за спиной фонарь лежит на теле: при наклоне отклоняется назад ровно настолько, чтобы не войти в него
-    if (this.lanternGuard && hook > 0.98) {
-      const free = (a: number): boolean => { set(swing + a * out); return clear(A, TMP, this.lanternGuard!, this.body, HARD, 0); };
-      let n = 0;
-      if (free(this.#lean)) while (this.#lean > 0 && n++ < 6 && free(Math.max(0, this.#lean - 0.03))) this.#lean = Math.max(0, this.#lean - 0.03);
-      else while (this.#lean < 1.9 && n++ < 40 && !free(this.#lean)) this.#lean += 0.04;
-      set(swing + this.#lean * out);
-    } else { this.#lean = 0; set(swing); }
-    this.#spin(this.lantern.turn, TMP);
-    this.#lift(this.lantern.at, A);
-    rest(Q, RIG, w, chest, HOOK); this.#lift(this.rack.at, Q);
-    chestTurn(TMP, w, chest); this.#spin(this.rack.turn, TMP);
-  }
-  #lastDrive = 0;
-  /** На сколько фонарь отклонён телом назад, рад. */
-  #lean = 0;
 
   #cloth(i: HeroInput, dt: number): void {
-    const v = Math.hypot(i.vx, i.vz), t = this.#time, gust = Math.sin(t * 1.3) * 0.6 + Math.sin(t * 2.9 + 1) * 0.4, wd = i.wind ?? [0.5, 0, -0.3], k = 1 + gust * 0.6;
+    const v = span(i.vx, i.vz), t = this.#time, gust = Math.sin(t * 1.3) * 0.6 + Math.sin(t * 2.9 + 1) * 0.4, wd = i.wind!, W = this.#wind, k = 1 + gust * 0.6;
     // встречный поток поднимает плащ, порыв шевелит
     put(W, wd[0] * k - i.vx * 2.3 + Math.sin(t * 9) * v * 0.35, wd[1] + v * 0.35 + Math.sin(t * 11) * v * 0.3, wd[2] * k - i.vz * 2.3 + Math.cos(t * 8) * v * 0.35);
     this.#soft[4].loose = 0.9 * this.state[C.free];
-    for (const c of this.#soft) c.step(this.pose, this.world, this.body, this.root, W, dt);
+    const n = this.#soft.length - 1;
+    for (let c = 0; c < n; c++) this.#soft[c].step(this.pose, this.world, this.body, this.root, W, dt, 0.03 + 0.09 * this.state[C.free]); // лёжа конец шарфа и хвост капюшона толще своей кости
+    this.#under.update(RIG, this.world);
+    this.#soft[n].step(this.pose, this.world, this.#under, this.root, W, dt, 0.03 + 0.14 * this.state[C.free]);
   }
-  /** Точка и поворот из осей героя в мир. */
-  #lift(out: Vec, p: Vec): void { const [x, y, z, s, c] = this.root; put(out, p[0] * c + p[2] * s + x, p[1] + y, -p[0] * s + p[2] * c + z); }
-  #spin(out: number[], q: ArrayLike<number>): void { const s = Math.sin(this.face / 2), c = Math.cos(this.face / 2), [x, y, z, w] = [q[0], q[1], q[2], q[3]]; out[0] = c * x + s * z; out[1] = c * y + s * w; out[2] = c * z - s * x; out[3] = c * w - s * y; }
+  /** Точка и поворот из осей груди в мир. */
+  #lift(out: Vec, p: ArrayLike<number>): void { const r = this.root, s = r[3], c = r[4]; rest(L, RIG, this.world, RIG.index.chest, p); put(out, L[0] * c + L[2] * s + r[0], L[1] + r[1], -L[0] * s + L[2] * c + r[2]); }
+  #spin(out: Vec, q: Vec): void { const s = Math.sin(this.face / 2), c = Math.cos(this.face / 2); multiply(SQ, 0, CQ, 0, q, 0); const x = SQ[0], y = SQ[1], z = SQ[2], w = SQ[3]; out[0] = c * x + s * z; out[1] = c * y + s * w; out[2] = c * z - s * x; out[3] = c * w - s * y; }
 }
 /** Где фонарь висит за спиной: точка покоя, ведёт грудь. */
-export const HOOK: readonly [number, number, number] = [0, 1.13, -0.6];
+export const HOOK = vec(0, 1.13, -0.6);
 
-const A = vec(), D = vec(), E = vec(), F = vec(), G = vec(), H = vec(), K = vec(), N = vec(), P = vec(), Q = vec(), T = vec(), U = vec(), V = vec(), W = vec(), X = vec(), Y = vec(), Z = vec(), M = new Array<number>(9).fill(0), TMP = [0, 0, 0, 1];
-const toModel = (o: Vec, w: World, chest: number, p: Vec): Vec => rest(o, RIG, w, chest, put(o, p[0], p[1], p[2]));
-const fromModel = (o: Vec, w: World, chest: number, p: Vec): Vec => { const t = chest * 12, r = chest * 3, a = p[0] - w[t + 3], b = p[1] - w[t + 7], c = p[2] - w[t + 11]; return put(o, w[t] * a + w[t + 4] * b + w[t + 8] * c + RIG.rest[r], w[t + 1] * a + w[t + 5] * b + w[t + 9] * c + RIG.rest[r + 1], w[t + 2] * a + w[t + 6] * b + w[t + 10] * c + RIG.rest[r + 2]); };
+const SWAY_R = vec(), SWAY_L = vec(), A = vec(), E = vec(), F = vec(), G = vec(), H = vec(), K = vec(), L = vec(), N = vec(), P = vec(), Q = vec(), T = vec(), U = vec(), X = vec(), Y = vec(), Z = vec(), M = matrix(), O = matrix(), TMP = quat(), CQ = quat(), SQ = quat(), ONE = quat();
 const dirOut = (v: Vec, w: World, i: number): Vec => direction(v, w, i, v);
-const turnTo = (o: Vec, m: number[], v: Vec): Vec => put(o, m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]);
-/** m = поворот вокруг оси k на угол a, умноженный на m. */
-function spinAbout(m: number[], k: Vec, a: number): void {
-  const s = Math.sin(a), c = Math.cos(a), t = 1 - c, [x, y, z] = k, R = [c + x * x * t, x * y * t - z * s, x * z * t + y * s, y * x * t + z * s, c + y * y * t, y * z * t - x * s, z * x * t - y * s, z * y * t + x * s, c + z * z * t], o = m.slice();
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) m[i * 3 + j] = R[i * 3] * o[j] + R[i * 3 + 1] * o[3 + j] + R[i * 3 + 2] * o[6 + j];
+const turnTo = (o: Vec, m: Vec, v: Vec): Vec => put(o, m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]);
+/** m = поворот вокруг оси k на угол a, умноженный на m: каждый столбец поворачивается вокруг k. */
+function spinAbout(m: Vec, k: Vec, a: number): void {
+  const s = Math.sin(a), c = Math.cos(a), t = 1 - c, x = k[0], y = k[1], z = k[2];
+  for (let j = 0; j < 9; j++) O[j] = m[j];
+  for (let j = 0; j < 3; j++) { const p = O[j], q = O[3 + j], r = O[6 + j], d = (p * x + q * y + r * z) * t; m[j] = p * c + (y * r - z * q) * s + x * d; m[3 + j] = q * c + (z * p - x * r) * s + y * d; m[6 + j] = r * c + (x * q - y * p) * s + z * d; }
 }
-function chestTurn(out: number[], w: World, i: number): void { const t = i * 12; fromMatrix(out, 0, [w[t], w[t + 1], w[t + 2], w[t + 4], w[t + 5], w[t + 6], w[t + 8], w[t + 9], w[t + 10]]); }
-function mulQ(out: number[], a: number[], x: number, y: number, z: number, w: number): void { const [p, q, r, s] = a; out[0] = s * x + p * w + q * z - r * y; out[1] = s * y - p * z + q * w + r * x; out[2] = s * z + p * y - q * x + r * w; out[3] = s * w - p * x - q * y - r * z; }
+function chestTurn(out: Vec, w: World, i: number): void { const t = i * 12; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) O[r * 3 + c] = w[t + r * 4 + c]; fromMatrix(out, 0, O); }

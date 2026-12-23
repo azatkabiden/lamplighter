@@ -1,5 +1,5 @@
 // Шорох F2: клубок шерсти с рогами, зубастым ртом и горящими глазами. Образец мелкого врага: 13 костей, вся лепка в позе покоя.
-import { at, bez, blade, claws, cone, cut, define, disp, ell, fell, hex, limb, M, mirror, mossPads, node, rng, smax, ss, sub, tm, tube, U, V, type Part, type Skin, type V3 } from '../../kit/index.ts';
+import { at, bez, blade, claws, cone, cut, define, disp, ell, fell, hex, limb, M, mirror, mossPads, node, rng, simpler, smax, ss, sub, tm, tube, U, V, type Part, type Skin, type V3 } from '../../kit/index.ts';
 
 const bone = (name: string, parent: number, at: [number, number, number]): { name: string; parent: number; at: [number, number, number] } => ({ name, parent, at });
 const SH = [0.27, 0.5, 0.04] as const, EL = [0.43, 0.4, 0.12] as const, HA = [0.47, 0.29, 0.27] as const, HIP = [0.16, 0.32, 0] as const, FOOT = [0.19, 0.1, 0] as const, JAW = [0, 0.4, 0.06] as const;
@@ -46,4 +46,4 @@ function parts(): Part[] {
     mossPads([[0.12, 0.83, -0.16, 0.1], [-0.05, 0.84, -0.2, 0.09], [0.02, 0.75, -0.3, 0.11], [-0.17, 0.75, -0.2, 0.08]], { asym: true, h: 0.0145, facets: undefined, tris: 260, wear: 0.02, bone: 'body' }),
   ];
 }
-export default define({ kind: 'small', size: [1.3, 1.26, 1.03], slack: 0.12, bones: BONES, reach: 0.5, points: { mouth: [0, 0.41, 0.34], chest: [0, 0.5, 0] }, options: { ground: 0, symmetric: true }, parts });
+export default define({ kind: 'small', size: [1.3, 1.26, 1.03], slack: 0.12, bones: BONES, reach: 0.5, points: { mouth: [0, 0.41, 0.34], chest: [0, 0.5, 0] }, options: { ground: 0, symmetric: true }, lods: 2, parts: (lod) => (lod ? simpler(parts().flat(), 0.36, ['язык', 'зубы верх', 'зубы низ', 'когти ног']).map((p) => (p.name === 'мох' ? { ...p, tris: 170 } : p)) : parts()) });

@@ -1,6 +1,13 @@
 // Векторы для позы. Результат пишется в out: в кадре ничего не выделяется.
-export type Vec = number[];
-export const vec = (x = 0, y = 0, z = 0): Vec => [x, y, z];
+/** Всегда Float64Array: у обычного массива вид меняется на ходу, и числа из него ложатся в кучу. */
+export type Vec = Float64Array;
+export const vec = (x = 0, y = 0, z = 0): Vec => { const o = new Float64Array(3); o[0] = x; o[1] = y; o[2] = z; return o; };
+/** Вектор из списка чисел: списки годятся только для описаний, в кадре их нет. */
+export const from = (a: ArrayLike<number>): Vec => vec(a[0], a[1], a[2]);
+/** Поворот без поворота. */
+export const quat = (): Vec => { const o = new Float64Array(4); o[3] = 1; return o; };
+/** Матрица 3×3 по строкам. */
+export const matrix = (): Vec => new Float64Array(9);
 export const put = (o: Vec, x: number, y: number, z: number): Vec => { o[0] = x; o[1] = y; o[2] = z; return o; };
 export const copy = (o: Vec, a: ArrayLike<number>): Vec => put(o, a[0], a[1], a[2]);
 /** o = a + b·s */
@@ -8,11 +15,16 @@ export const mad = (o: Vec, a: Vec, b: Vec, s: number): Vec => put(o, a[0] + b[0
 export const sub = (o: Vec, a: Vec, b: Vec): Vec => put(o, a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export const lerp = (o: Vec, a: Vec, b: Vec, t: number): Vec => put(o, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
 export const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** Math.hypot в кадре нельзя: он выделяет память. */
+export const span = (x: number, y: number, z = 0): number => Math.sqrt(x * x + y * y + z * z);
 export const len = (a: Vec): number => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-export const norm = (o: Vec, a: Vec = o): Vec => { const l = len(a) || 1; return put(o, a[0] / l, a[1] / l, a[2] / l); };
-export const cross = (o: Vec, a: Vec, b: Vec): Vec => put(o, a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]);
+export const norm = (o: Vec, a: Vec = o): Vec => { const x = a[0], y = a[1], z = a[2], l = Math.sqrt(x * x + y * y + z * z) || 1; o[0] = x / l; o[1] = y / l; o[2] = z / l; return o; };
+export const cross = (o: Vec, a: Vec, b: Vec): Vec => { const x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0]; o[0] = x; o[1] = y; o[2] = z; return o; };
 /** Часть v поперёк единичной n, единичной длины. */
-export const perp = (o: Vec, v: Vec, n: Vec): Vec => norm(mad(o, v, n, -dot(v, n)));
+export const perp = (o: Vec, v: Vec, n: Vec): Vec => {
+  const d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2], x = v[0] - n[0] * d, y = v[1] - n[1] * d, z = v[2] - n[2] * d, l = Math.sqrt(x * x + y * y + z * z) || 1;
+  o[0] = x / l; o[1] = y / l; o[2] = z / l; return o;
+};
 
 export const clamp = (x: number, a = 0, b = 1): number => (x < a ? a : x > b ? b : x);
 export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;

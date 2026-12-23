@@ -67,7 +67,8 @@ function hair(): Part[] {
   ];
 }
 
-const tail = (_x: number, y: number, z: number): Skin => (z > -0.32 ? ['head', 'hood1', ss(-0.35, -0.19, z)] : ['hood1', 'hood2', ss(-0.49, -0.37, z - (1.6 - y) * 0.3)]);
+/** Стенки капюшона держит голова, хвост гнётся сам. Граница по расстоянию от головы и только сзади: иначе хвост уносит заднюю стенку и открывает дыру, а передний край закрывает лицо. */
+const tail = (x: number, y: number, z: number): Skin => { const e = Math.hypot(x / 0.278, (y - 1.465) / 0.312, (z + 0.045) / 0.29); return e < 1.3 || z > -0.12 ? ['head', 'hood1', 1 - ss(1.04, 1.3, e) * ss(-0.12, -0.24, z)] : ['hood1', 'hood2', ss(-0.49, -0.37, z - (1.6 - y) * 0.3)]; };
 function hood(): Part[] {
   const brim = (y: number): number => 0.156 - 0.14 * y - 0.07 * ss(-0.03, -0.2, y);
   const fold: Sdf['f'] = (x, y, z) => { const a = Math.atan2(y + 0.02, Math.abs(x) + 1e-5), s = ss(0.1, -0.06, z) * ss(-0.5, -0.2, z); return s * (0.013 * Math.sin(a * 5.2 + z * 7 + 0.6) + 0.007 * Math.sin(a * 9 - z * 16 + x * 6)); };
@@ -92,8 +93,8 @@ function scarf(): Part[] {
     { name: 'узел', mesh: rope(curve([[0.05, 1.18, 0.235], [0.088, 1.165, 0.288], [0.135, 1.135, 0.288], [0.165, 1.09, 0.24]], 8), 12, (t, a) => { const w = 0.05 + 0.014 * Math.sin(t * Math.PI) + 0.005 * Math.sin(a * 3); return [Math.cos(a) * w * 0.86, Math.sin(a) * w * 0.6, 1]; }, { up: [0, 0.3, 1], curv: 1.5 }), mat: 'knit', col: K.scarf, bone: 'chest' },
   ];
   const ends: [V3[], number, number, (y: number) => Skin][] = [
-    [[[0.112, 1.13, 0.268], [0.148, 1.02, 0.288], [0.17, 0.9, 0.29], [0.2, 0.765, 0.32]], 0.062, 1, (y) => (y > 1.02 ? ['chest', 'scarf1', ss(1.05, 1.13, y)] : ['scarf1', 'scarf2', ss(0.87, 1.02, y)])],
-    [[[0.088, 1.13, 0.268], [0.08, 1.04, 0.285], [0.068, 0.96, 0.28], [0.076, 0.86, 0.295]], 0.054, 2, (y) => ['chest', 'scarfB', ss(1.02, 1.12, y)]],
+    [[[0.112, 1.13, 0.272], [0.148, 1.02, 0.318], [0.17, 0.9, 0.336], [0.2, 0.765, 0.35]], 0.062, 1, (y) => (y > 1.02 ? ['chest', 'scarf1', ss(1.05, 1.13, y)] : ['scarf1', 'scarf2', ss(0.87, 1.02, y)])],
+    [[[0.088, 1.13, 0.272], [0.08, 1.04, 0.31], [0.068, 0.96, 0.32], [0.076, 0.86, 0.33]], 0.054, 2, (y) => ['chest', 'scarfB', ss(1.02, 1.12, y)]],
   ];
   for (const [P, w, ph, skin] of ends) {
     const c = curve(P, 10), up = V.norm([0.25, 0, 1]), flat = (x: number): number => 0.016 * Math.cos((x / w) * 2.6 + ph);

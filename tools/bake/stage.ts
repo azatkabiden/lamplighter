@@ -6,7 +6,6 @@ import { FOREST } from '../../src/view/render/mood.ts';
 import { loadModel } from '../../src/view/anim/load.ts';
 import { Mob } from '../../src/view/anim/clips.ts';
 import { createHero, familyOf, HOLDS, movesOf } from '../../src/view/hero/index.ts';
-import { GAITS } from './scenes.ts';
 import { MOBS } from './mobs.ts';
 import { heroTiming } from './timing.ts';
 
@@ -14,6 +13,8 @@ import { heroTiming } from './timing.ts';
 export type Shot = { who: string; act: string; t: number; cam: string; warm: number; turn: number; zoom: number };
 export type Subject = { acts: readonly string[]; /** Длительность движения и момент касания, с. */ timing: (act: string) => { touch: number; total: number }; step: (act: string, t: number, dt: number) => void; restart: (act: string) => void; at: THREE.Vector3; height: number; fire?: number[] };
 
+/** Бег для просмотра, м/с. С ударом через плюс: back+flash это вспышка на бегу назад. */
+const GAITS: Record<string, [number, number]> = { walk: [0, 1.6], run: [0, 5.2], side: [5.2, 0], back: [0, -5.2], diagonal: [-3.7, 3.7], away: [3.7, -3.7] };
 /** Камеры относительно героя: место, цель, угол, доля резкости. Первые три повторяют кадры F2. */
 export const CAMS: Record<string, { p: number[]; t: number[]; f: number; blur: number }> = {
   game: { p: [0, 14, 16.4], t: [0, 0.9, 0], f: 36.5, blur: 0.55 }, hero: { p: [0.28, 2.95, 6.55], t: [-0.22, 1.21, 0.1], f: 31, blur: 1 }, face: { p: [2.35, 1.45, 1.6], t: [-0.19, 1.79, -0.32], f: 35, blur: 1 },
@@ -52,13 +53,13 @@ export async function createStage(canvas: HTMLCanvasElement, quality: 'low' | 'm
     h.arm(family, hold?.right === 'string' ? null : weapon, hold?.offhand ? weapon : null);
     const at = new THREE.Vector3(), input = { x: 0, z: 0, face: 0, vx: 0, vz: 0, act: null as null | { id: string; t: number; touch: number; total: number } };
     return {
-      acts: ['idle', ...Object.keys(GAITS), ...movesOf(family)], timing: heroTiming, at, height: 1.8, fire: h.fire,
+      acts: ['idle', ...Object.keys(GAITS), ...movesOf(family), 'run+flash', 'back+flash', 'side+flash', 'away+flash'], timing: (a) => heroTiming(a.slice(a.indexOf('+') + 1)), at, height: 1.8, fire: h.fire,
       restart() { input.x = input.z = 0; input.vx = input.vz = 0; input.act = null; h.hero.teleport(); for (let i = 0; i < 45; i++) h.update(input, 1 / 60); },
       step(act, t, dt) {
-        const g = GAITS[act], m = heroTiming(act);
+        const [way, move = GAITS[act] ? 'idle' : act] = act.split('+'), g = GAITS[way], m = heroTiming(move);
         input.vx = g ? g[0] : 0; input.vz = g ? g[1] : 0;
-        if (act === 'dodge' && t < m.total) input.vz = 4 / m.total;
-        input.act = g || act === 'idle' || (t > m.total && act !== 'death') ? null : { id: act, t: Math.min(t, m.total), ...m };
+        if (move === 'dodge' && t < m.total) input.vz = 4 / m.total;
+        input.act = move === 'idle' || (t > m.total && move !== 'death') ? null : { id: move, t: Math.min(t, m.total), ...m };
         input.x += input.vx * dt; input.z += input.vz * dt;
         h.update(input, dt); at.set(input.x, 0, input.z);
       },

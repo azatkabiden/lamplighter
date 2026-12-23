@@ -34,7 +34,7 @@ export const HOLDS: Readonly<Record<string, Hold>> = {
   wand: hold({ at: [-0.46, 0.88, 0.4], dir: [0.19, 0.84, 0.51], face: [1, 0, 0] }, {}, { body: [bar(-0.12, 0.45, 0.04)] }),
   disc: hold({ at: [-0.47, 0.84, 0.38], dir: [0.17, 0.89, 0.43], face: [1, 0, 0] }, {}, { right: 'pinch', body: [[[-0.05, 0, 0], [0.12, 0, 0], 0.03]] }),
 };
-for (const [id, h] of Object.entries(HOLDS)) if (id !== 'hammer') addMoves(h.base, { [`${id}.idle`]: { keys: [h.base] } });
+for (const [id, h] of Object.entries(HOLDS)) if (id !== 'hammer') addMoves(h.base, { [`${id}.idle`]: { keys: [h.base] } }, h.second);
 
 /** Семейство по имени модели: 'melee/hammer-frost' это hammer. */
 export const familyOf = (model: string): string => model.slice(model.lastIndexOf('/') + 1).split('-')[0];

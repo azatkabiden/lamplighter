@@ -1,5 +1,6 @@
 // Скелет и поза. В покое все повороты нулевые, поэтому поза это только отличие от покоя. Память выделяется один раз.
 import type { Bone } from '../render/model.ts';
+import { quat } from './vec.ts';
 
 /** Чисел на кость: кватернион, сдвиг, растяжение по высоте. */
 export const STEP = 8;
@@ -70,7 +71,7 @@ export function write(s: Skeleton, w: World, sink: BoneSink, row: number): void 
 }
 
 // ───────────── Углы
-type Q = Float32Array | number[];
+type Q = Float32Array | Float64Array;
 /** Поворот кости: углы XYZ, как в Three и в наборе моделей. */
 export function euler(p: Q, o: number, x: number, y: number, z: number): void {
   const a = Math.cos(x / 2), b = Math.cos(y / 2), c = Math.cos(z / 2), d = Math.sin(x / 2), e = Math.sin(y / 2), f = Math.sin(z / 2);
@@ -80,14 +81,14 @@ export function euler(p: Q, o: number, x: number, y: number, z: number): void {
 export function turn(p: Q, o: number, x: number, y: number, z: number): void {
   const q = T; euler(q, 0, x, y, z); multiply(p, o, q, 0, p, o);
 }
-const T = [0, 0, 0, 1];
+const T = quat();
 export function multiply(out: Q, o: number, a: Q, i: number, b: Q, j: number): void {
   const ax = a[i], ay = a[i + 1], az = a[i + 2], aw = a[i + 3], bx = b[j], by = b[j + 1], bz = b[j + 2], bw = b[j + 3];
   out[o] = aw * bx + ax * bw + ay * bz - az * by; out[o + 1] = aw * by - ax * bz + ay * bw + az * bx; out[o + 2] = aw * bz + ax * by - ay * bx + az * bw; out[o + 3] = aw * bw - ax * bx - ay * by - az * bz;
 }
 /** Кватернион из матрицы 3×3 по строкам. */
 export function fromMatrix(out: Q, o: number, m: ArrayLike<number>): void {
-  const [a, b, c, d, e, f, g, h, i] = m as number[], t = a + e + i;
+  const a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8], t = a + e + i;
   let x: number, y: number, z: number, w: number;
   if (t > 0) { const s = Math.sqrt(t + 1) * 2; w = s / 4; x = (h - f) / s; y = (c - g) / s; z = (d - b) / s; }
   else if (a > e && a > i) { const s = Math.sqrt(1 + a - e - i) * 2; w = (h - f) / s; x = s / 4; y = (b + d) / s; z = (c + g) / s; }

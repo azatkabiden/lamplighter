@@ -1,6 +1,6 @@
 // Рука и нога из двух костей: по началу, цели и направлению колена или локтя находится поворот обеих костей.
 import { fromMatrix } from './skeleton.ts';
-import { clamp, cross, dot, len, mad, norm, perp, put, sub, vec, type Vec } from './vec.ts';
+import { matrix, clamp, cross, dot, len, mad, norm, perp, put, sub, vec, type Vec } from './vec.ts';
 
 /** Положение сустава. pole: куда смотрит сустав. Слишком далёкая цель подтягивается, это видно по возвращённому растяжению > 1. */
 export function joint(out: Vec, from: Vec, to: Vec, a: number, b: number, pole: Vec): number {
@@ -18,9 +18,9 @@ const D = vec(), N = vec();
 export type Basis = readonly [Vec, Vec, Vec];
 export const basis = (axis: Vec, normal: Vec): Basis => { const a = norm(vec(), axis), n = perp(vec(), normal, a); return [a, n, cross(vec(), a, n)]; };
 
-const m = new Array<number>(9), a = vec(), n = vec(), c = vec();
+const m = matrix(), a = vec(), n = vec(), c = vec();
 /** Мировой поворот 3×3 (по строкам), который переводит опору покоя в оси axis, normal. */
-export function aim(out: number[], rest: Basis, axis: Vec, normal: Vec): number[] {
+export function aim(out: Vec, rest: Basis, axis: Vec, normal: Vec): Vec {
   norm(a, axis);
   perp(n, normal, a);
   cross(c, a, n);
@@ -28,7 +28,7 @@ export function aim(out: number[], rest: Basis, axis: Vec, normal: Vec): number[
   return out;
 }
 /** Мировой поворот rot в местный кватернион кости: снять поворот родителя (матрица 3×4 кости parent). */
-export function toLocal(out: Float32Array, o: number, rot: number[], world: ArrayLike<number>, parent: number): void {
+export function toLocal(out: Float32Array, o: number, rot: Vec, world: ArrayLike<number>, parent: number): void {
   const t = parent * 12;
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) m[i * 3 + j] = world[t + i] * rot[j] + world[t + 4 + i] * rot[3 + j] + world[t + 8 + i] * rot[6 + j];
   fromMatrix(out, o, m);

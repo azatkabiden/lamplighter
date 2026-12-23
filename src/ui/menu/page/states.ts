@@ -67,6 +67,6 @@ export const states: State[] = [
   { id: 'err-ended', name: 'Вылазка закончена: ушёл', run(x) { void openEnded(x.kit.screens, { why: 'generator', over: 'left', run: { kind: 'campaign', level: '2-2', done: false } }); } },
   { id: 'err-ended-win', name: 'Вылазка закончена: победа', run(x) { void openEnded(x.kit.screens, { why: 'version', over: 'win', run: { kind: 'campaign', level: '1-3', done: true } }); } },
   { id: 'err-ended-lost', name: 'Вылазка закончена: гибель', run(x) { void openEnded(x.kit.screens, { why: 'content', over: 'lost', run: { kind: 'abyss', level: 'floor-12', done: false } }); } },
-  { id: 'err-notices', name: 'Сообщения: место, картинка, копия', run(x) { makeSaveNotice(x.kit.notices, '~/Library/Application Support/Fonarshik')({ failed: 'nospace' }); pictureBack(x.kit.notices); copyTaken(x.kit.notices); } },
+  { id: 'err-notices', name: 'Сообщения: место, картинка, копия', run(x) { makeSaveNotice(x.kit.notices, '~/Library/Application Support/Fonarshik')({ failed: 'nospace' }); pictureBack(x.kit.notices); copyTaken(x.kit.notices, { savedAt: now - HOUR * 1000, lost: 125 }); } },
   { id: 'err-write', name: 'Сообщения: сбой записи над меню', slots: FULL, async run(x) { await openTitle(x.kit); makeSaveNotice(x.kit.notices)({ failed: 'io' }); } },
 ];

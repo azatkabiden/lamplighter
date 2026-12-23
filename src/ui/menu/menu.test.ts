@@ -72,7 +72,7 @@ test('настройки: описания целы, запись по разд�
     if (d.kind === 'choice') assert.ok(d.items.some((it) => it.id === d.value), d.id);
     if (d.kind === 'slider') assert.ok(d.value >= d.min && d.value <= d.max && (d.value - d.min) % d.step === 0 && (d.max - d.min) % d.step === 0, d.id);
   }
-  const box: Record<string, unknown> = {}, writes: string[] = [], calls: string[] = [];
+  const box: Record<string, unknown> = {}, writes: string[] = [], calls: string[] = [], logs: string[][] = [writes, calls];
   const gear: object = new Proxy({}, { get: (_, name: string) => (...a: unknown[]) => { calls.push(name); return name === 'fullscreen' ? Promise.resolve(a[0]) : undefined; } });
   const keys = { read: () => ({ keys: { up: 'KeyW' }, mode: 'hold', assist: true }), doubles: () => [], label: String, capture: async () => null, cancelCapture() {} };
   const o = makeOptions({ get: (s) => box[s], set: (s, v) => { box[s] = v; writes.push(s); } }, gear as never, keys as never);
@@ -86,6 +86,33 @@ test('настройки: описания целы, запись по разд�
   o.set('assist', false);
   assert.deepEqual(writes, ['sound', 'controls']);
   assert.equal((box.controls as { assist: boolean }).assist, false);
+  // Сброс клавиш это только клавиши.
+  o.set('mode', 'press');
+  o.bind('dodge', 'KeyF');
+  o.reset('keys');
+  assert.deepEqual(o.controls, { keys: { up: 'KeyW' }, mode: 'press', assist: false });
+  assert.deepEqual(box.controls, o.controls);
+  assert.equal(o.values.mode, 'press');
+  // Мир пересобран: названное отдают заново, остальное не трогают, на диск ничего не идёт.
+  for (const l of logs) l.length = 0;
+  o.renew('quality', 'shake');
+  assert.deepEqual(logs, [[], ['quality', 'shake']]);
+  logs[0].push('sound', 'controls');
   o.fullscreenIs(true); o.fullscreenIs(true);
   assert.deepEqual(writes, ['sound', 'controls', 'picture']);
+});
+
+test('выход дописывает настройки, но молчащий диск его не держит', async () => {
+  const keys = { read: () => ({ keys: { bag: 'KeyQ', map: 'KeyM', pause: 'Escape', flash: 'KeyE' }, mode: 'hold', assist: true }), doubles: () => [], label: String, capture: async () => null, cancelCapture() {} };
+  const make = (flush?: () => Promise<void>) => makeOptions({ get: () => undefined, set() {}, flush }, {} as never, keys as never);
+  let done = false;
+  await make(async () => { await new Promise((r) => setTimeout(r, 30)); done = true; }).flush();
+  assert.ok(done, 'дождались записи');
+  await make().flush();
+  await make(() => Promise.reject(new Error('io'))).flush();
+  const from = performance.now();
+  await make(() => new Promise(() => {})).flush();
+  assert.ok(performance.now() - from > 2000 && performance.now() - from < 6000);
+  // Боевые дела на открытом экране молчат, свои клавиши забирают только три.
+  assert.deepEqual(['KeyQ', 'KeyM', 'Escape', 'KeyE'].map((c) => make().spare(c)), [false, false, false, true]);
 });

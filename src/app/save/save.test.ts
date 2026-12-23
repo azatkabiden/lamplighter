@@ -580,3 +580,81 @@ test('настройки долго не читаются: видны прежн
   await s.flush();
   assert.deepEqual([s.get('sound'), s.get('keys'), log.length], [8, 1, 3]);
 });
+
+/** Файл с верной суммой, из которого мир не поднимается: прогресса внутри нет. */
+const hollow = (seq: number, seconds: number, body = `{"v":${SAVE_VERSION},"map":1,"w":{"tick":${seq}}}`): string => seal({ ...head(seq, { time: seq * 1000 }), card: { ...cardOf(quiet().w), seconds } }, body);
+const unsealed = (t: string): string => okFile(unseal(t)).body;
+const played = (seq: number, seconds: number): string => { const s = quiet(); return seal({ ...head(seq, { time: seq * 1000 }), card: { ...cardOf(s.w), seconds } }, capture(s)); };
+
+test('мир не поднялся: взята следующая копия, негодный файл отложен, потеря названа', async () => {
+  // Прогресс пуст, а вылазка на месте: новым прогрессом молча не подменяем.
+  const empty = hollow(5, 160, capture(quiet()).replace(/"profile":\{.*\}\}$/, '"profile":null}}'));
+  assert.ok(/"run":/.test(empty) && JSON.parse(unsealed(empty)).w.profile === null);
+  const gone = [empty, hollow(5, 160), hollow(4, 130), hollow(4, 130, 'не разбор'), hollow(5, 160, 'null')];
+  for (const [files, want, lost, kept] of [
+    [[played(3, 100), hollow(5, 160)], 3, 60, 1],
+    [[played(3, 100), hollow(4, 130), hollow(5, 160)], 3, 60, 2],
+    [[played(2, 90), hollow(4, 130, 'не разбор'), 'мусор'], 2, null, 1],
+    [[played(1, 10), played(3, 100), hollow(5, 160, 'null')], 3, 60, 1],
+    [[played(3, 100), empty], 3, 60, 1],
+  ] as [string[], number, number | null, number][]) {
+    const { host } = disk(), saves = makeSaves(host);
+    await put(host, ...files);
+    const got = await saves.open(1);
+    assert.ok(got.state === 'ok' && got.loaded.sim, `копия ${want}`);
+    assert.deepEqual([got.recovered, got.copy], [true, { savedAt: want * 1000, lost }]);
+    const unfit = files.filter((t) => gone.includes(t)).reverse();
+    assert.equal(unfit.length, kept);
+    assert.deepEqual((await Promise.all([0, 1, 2, 3].map((n) => host.load('slot1-bad', n)))).filter(Boolean), unfit, 'отложен дословно, свежий сверху');
+    // Новая запись свежее негодной: в следующий раз откроется она, и второй раз ничего не откладывают.
+    got.writer.use(got.loaded.sim);
+    assert.ok(await got.writer.flush());
+    const f = await find(host, 'slot1');
+    assert.ok(f.state === 'ok' && f.head.seq > 5 - (kept && lost === null ? 1 : 0));
+    await got.writer.close();
+    const again = await saves.open(1);
+    assert.ok(again.state === 'ok');
+    assert.deepEqual([again.recovered, again.copy], [false, null]);
+    await again.writer.close();
+    await saves.remove(1);
+    assert.equal(await host.load('slot1-bad'), null, 'удаление стирает и отложенный');
+    assert.equal(await host.load('slot1'), null);
+  }
+});
+
+test('мир не поднялся, отложить негодный не вышло: ничего не затёрто, можно повторить', async () => {
+  const { host, bad, log } = disk(), saves = makeSaves(host);
+  await put(host, played(3, 100), hollow(5, 160));
+  bad.save = true;
+  assert.equal((await saves.open(1)).state, 'error');
+  assert.equal(log.length, 2);
+  bad.save = false;
+  for (let i = 0; i < 3; i++) { const got = await saves.open(1); assert.ok(got.state === 'ok'); await got.writer.close(); }
+  assert.equal(await host.load('slot1-bad', 1), null, 'тот же файл второй раз не откладывают');
+});
+
+test('ни одна копия не поднимается: испорчено, диск не тронут; копия новой игры не подменяется', async () => {
+  const { host, log } = disk(), saves = makeSaves(host);
+  await put(host, hollow(3, 1), hollow(5, 2, '[]'));
+  assert.equal((await saves.open(1)).state, 'broken');
+  assert.equal(log.length, 2);
+  // Место не осталось занятым.
+  assert.deepEqual(await saves.remove(1), { state: 'ok' });
+  assert.equal((await saves.create(1)).state, 'ok');
+});
+
+test('список показывает копию, с которой пойдёт игра, даже когда карточку не сложить', async () => {
+  const { host } = disk(), blank = seal(head(5), `{"v":${SAVE_VERSION},"map":1,"w":{}}`);
+  await put(host, played(3, 100), blank);
+  const it = (await makeSaves(host).list())[0];
+  assert.ok(it.state === 'ok' && it.recovered && it.savedAt === 3000 && it.card.seconds === 100);
+});
+
+test('взяли копию вместо нечитаемого файла, а и она не поднялась: берётся следующая', async () => {
+  const { host, bad } = disk(), saves = makeSaves(host);
+  await put(host, played(3, 100), hollow(5, 160), played(7, 200));
+  bad.load = [0];
+  const got = await saves.open(1, {}, true);
+  assert.ok(got.state === 'ok' && got.loaded.sim);
+  assert.deepEqual(got.copy, { savedAt: 3000, lost: null }, 'сколько было в нечитаемом, неизвестно');
+});

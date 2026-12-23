@@ -53,9 +53,12 @@ export function openSettings({ screens, notices, options }: Pick<MenuKit, 'scree
     if (code && (code !== 'Escape' || a === 'pause')) { screens.sound('ui.accept'); options.bind(a, code); } else screens.sound('ui.back');
     paint(a);
   }
-  // Негодную клавишу ввод пропускает молча, до нас доходит только её отпускание. Годная к этому мигу ожидание уже закончила.
+  // Негодную клавишу ввод пропускает молча, до нас доходит только её отпускание. Годная закончила бы ожидание нажатием:
+  // отпустили её сейчас, значит, держали раньше. Негодную, которую держали раньше, помним сами.
+  const pressed = new Set<string>(), fits = (code: string): boolean => options.keys.read({ keys: { up: code } }).keys.up === code;
+  addEventListener('keydown', (e) => { if (!waiting) pressed.add(e.code); }, { signal: off.signal, capture: true });
   addEventListener('keyup', (e) => {
-    if (!waiting || /^(Enter|NumpadEnter|Space)$/.test(e.code)) return;
+    if (pressed.delete(e.code) || !waiting || fits(e.code)) return;
     unfit = true;
     screens.sound('ui.error');
     paint(waiting);
@@ -96,19 +99,22 @@ export function openSettings({ screens, notices, options }: Pick<MenuKit, 'scree
     body: [page], foot: [reset, button({ label: 'Готово', kind: 'main', key: () => options.keys.label('Escape'), onPress: () => { screens.sound('ui.back'); screens.close('settings'); } })],
   });
   const bar = tabs<Tab>({ label: 'Разделы настроек', items: TABS, value: tab, onChange: (id) => { screens.sound('ui.focus'); tab = id; paint(); root.querySelector('.body')!.scrollTop = 0; } });
-  const side = (code: string): HTMLElement => { const k = keycap(() => options.keys.label(code)).root; k.setAttribute('aria-hidden', 'true'); return k; };
+  const side = (code: string): HTMLElement => { const k = keycap(() => options.keys.label(code)).root; k.setAttribute('aria-hidden', 'true'); return k; }, sides = [side('KeyQ'), side('KeyE')] as const;
+  /** Клавишу забрал инвентарь, карта или пауза: разделы она не листает и не обещает. */
+  const promise = (): void => { sides[0].hidden = !options.spare('KeyQ'); sides[1].hidden = !options.spare('KeyE'); };
   /** Как в книге: Q и E листают разделы с любого места. */
   const flip = (by: number): void => {
     const all = [...bar.querySelectorAll<HTMLElement>('.tab')], onTab = bar.contains(document.activeElement), next = all[(TABS.findIndex((t) => t.id === tab) + by + all.length) % all.length];
     next.click();
     (onTab ? next : page.querySelector<HTMLElement>('button,input'))?.focus({ preventScroll: true });
   };
-  root.querySelector('.body')!.before(el('div', 'strip', side('KeyQ'), bar, side('KeyE')), say);
+  root.querySelector('.body')!.before(el('div', 'strip', sides[0], bar, sides[1]), say);
+  promise();
   // Своё нажатие строка уже показала. Чужое (зелёная кнопка окна, отказ) показываем здесь. Подписи клавиш перечитает relabel набора.
   const stop = options.onChange((id) => {
-    if (id === 'keys') { if (tab === 'keys' && !waiting) paint(); } else if (id === 'fullscreen' && tab === 'picture') paint();
+    if (id === 'keys') { promise(); if (tab === 'keys' && !waiting) paint(); } else if (id === 'fullscreen' && tab === 'picture') paint();
   });
   options.onRefused(() => notices.show({ id: 'fullscreen', kind: 'error', title: 'Полный экран не включился', text: 'Система не разрешила. Попробуй ещё раз.' }));
   paint();
-  screens.show({ id: 'settings', root, onKey(e) { if (e.metaKey || e.ctrlKey || e.altKey || (e.code !== 'KeyQ' && e.code !== 'KeyE')) return false; if (!e.repeat) flip(e.code === 'KeyQ' ? -1 : 1); return true; }, first: () => bar.querySelector<HTMLElement>('[aria-selected=true]'), onClose() { later?.(); off.abort(); stop(); options.keys.cancelCapture(); options.onRefused(() => {}); } });
+  screens.show({ id: 'settings', root, onKey(e) { if (e.metaKey || e.ctrlKey || e.altKey || (e.code !== 'KeyQ' && e.code !== 'KeyE') || !options.spare(e.code)) return false; if (!e.repeat) flip(e.code === 'KeyQ' ? -1 : 1); return true; }, first: () => bar.querySelector<HTMLElement>('[aria-selected=true]'), onClose() { later?.(); off.abort(); stop(); options.keys.cancelCapture(); options.onRefused(() => {}); } });
 }

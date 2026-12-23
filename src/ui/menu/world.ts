@@ -1,4 +1,5 @@
 import type { Sim } from '../../core/api.ts';
+import { round } from '../../core/math.ts';
 import type { Difficulty } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { ARTIFACT_GIFTS, LOOT, STORAGE } from '../../data/rules.ts';
@@ -17,6 +18,12 @@ export function wayOf(p: Sim['w']['profile'], number: number, d: Difficulty): Wa
 }
 /** Самая трудная из открытых: на ней и дорога дальше. */
 export const hardest = (p: Sim['w']['profile']): Difficulty => [...ORDER].reverse().find((d) => d === 'dusk' || p.unlocked.includes(`difficulty:${d}`))!;
+
+/** Какой Силы вещи лежат на уровне: те же границы и потолок, что у броска добычи, от худшей обычной до лучшей с элитных, стража и босса. */
+export function finds(p: Sim['w']['profile'], need: number): [low: number, high: number] {
+  const cap = LOOT.cap[p.beacons.night >= 15 ? 2 : p.beacons.dusk >= 15 ? 1 : 0], edges = Object.values(LOOT.power).flat(), at = (more: number): number => Math.max(1, Math.min(cap, round(need + more)));
+  return [at(Math.min(...edges)), at(Math.max(...edges))];
+}
 
 /** Доска карты в лагере: миры, маяки, сложность, награды. */
 export function openWorldMap(s: Sim, { host, screens, notices, options }: Pick<MenuKit, 'host' | 'screens' | 'notices' | 'options'>): void {
@@ -45,7 +52,7 @@ export function openWorldMap(s: Sim, { host, screens, notices, options }: Pick<M
   function pick(number: number): void { picked = number; nodes.forEach((n, i) => { n.classList.toggle('picked', i === picked); n.setAttribute('aria-pressed', String(i === picked)); }); sheet(); }
   function go(): void {
     const l = LEVELS[picked];
-    if (wayOf(p, picked, level) === 'closed' || wagon() > 0) { screens.sound('ui.error'); paper.querySelector('.why')?.animate?.([{ transform: 'translateX(-.4rem)' }, { transform: 'translateX(.4rem)' }, { transform: 'none' }], 160); return; }
+    if (wayOf(p, picked, level) === 'closed' || wagon() > 0) { screens.sound('ui.error'); if (!root.closest('.calm')) paper.querySelector('.why')?.animate?.([{ transform: 'translateX(-.4rem)' }, { transform: 'translateX(.4rem)' }, { transform: 'none' }], 160); return; }
     if (waiting) return;
     waiting = true;
     screens.sound('ui.accept');
@@ -63,8 +70,8 @@ export function openWorldMap(s: Sim, { host, screens, notices, options }: Pick<M
   }
 
   function sheet(): void {
-    const l = LEVELS[picked], way = wayOf(p, picked, level), need = l.power[level], boss = data.bosses[l.boss], foe = boss?.name ?? data.foes[l.guard]?.name, gap = power - Math.round(need), over = wagon();
-    const gift = level === 'dusk' ? ARTIFACT_GIFTS[l.id] : undefined, cap = LOOT.cap[p.beacons.night > 14 ? 2 : p.beacons.dusk > 14 ? 1 : 0], [low, high] = LOOT.power.plain;
+    const l = LEVELS[picked], way = wayOf(p, picked, level), need = l.power[level], boss = data.bosses[l.boss], foe = boss?.name ?? data.guards[l.guard]?.name, gap = power - Math.round(need), over = wagon();
+    const gift = level === 'dusk' ? ARTIFACT_GIFTS[l.id] : undefined, [low, high] = finds(p, need);
     const line = (icon: HTMLElement, title: string, text = ''): HTMLElement => el('li', 'gift', icon, el('span', '', el('b', '', title), text && el('small', '', text)));
     const gifts = way === 'done' ? [] : [
       ...data.unlocks.filter((u) => u.level === l.id && u.difficulty === level).flatMap((u) => u.gives).map(newsLine).filter((n) => !!n).map((n) => line(n.icon, n.title, n.text)),
@@ -81,7 +88,7 @@ export function openWorldMap(s: Sim, { host, screens, notices, options }: Pick<M
       el('div', `power ${gap >= 0 ? 'up' : 'down'}`, el('span', '', el('small', '', 'Нужна Сила'), el('b', '', num(Math.round(need)))), el('span', '', el('small', '', 'Твоя'), el('b', '', num(power))), el('div', 'word', svg(icons[gap >= 0 ? 'check' : 'down']), el('span', '', word2))),
       roll(el('div', 'rest',
         over > 0 ? el('p', 'why bad', svg(icons.warn, 'glyph'), el('span', '', `Повозка Галки переполнена. Разбери ещё ${count(over, WORDS.item)}, потом в путь.`)) : '',
-        el('p', '', `${l.special}.`), el('p', '', foe && `${boss ? 'Босс' : 'Страж'}: `, foe && el('b', '', foe), `${foe ? '. ' : ''}Находки Силы ${num(Math.max(1, Math.round(Math.min(cap, need + low))))}\u2060–\u2060${num(Math.round(Math.min(cap, need + high)))}.`),
+        el('p', '', `${l.special}.`), el('p', '', foe && `${boss ? 'Босс' : 'Страж'}: `, foe && el('b', '', foe), `${foe ? '. ' : ''}Находки Силы ${num(low)}\u2060–\u2060${num(high)}.`),
         gifts.length ? el('section', 'gifts', el('h4', '', 'За первый маяк'), el('ul', '', ...gifts)) : way === 'done' && el('p', 'kind', 'Опыт, угольки и вещи снова твои. Первые награды уже получены.'))));
     deeds.replaceChildren(close, start);
   }
@@ -100,7 +107,7 @@ export function openWorldMap(s: Sim, { host, screens, notices, options }: Pick<M
   const close = button({ label: 'Закрыть', kind: 'quiet', key: () => options.keys.label('Escape'), onPress: () => { screens.sound('ui.back'); screens.close('world'); } });
   const bar = tabs<Difficulty>({ label: 'Сложность', value: level, items: ORDER.map((d) => ({ id: d, label: difficultyName(d) })), onChange: (d) => { screens.sound('ui.focus'); level = d; const onPin = pins.contains(document.activeElement); paint(); if (onPin) nodes[picked].focus({ preventScroll: true }); } });
   ORDER.forEach((d, i) => { if (d !== 'dusk' && !p.unlocked.includes(`difficulty:${d}`)) { bar.children[i].prepend(svg(icons.lock, 'shut')); bar.children[i].setAttribute('aria-label', `${difficultyName(d)}, закрыто`); } });
-  const cap = (code: string): HTMLElement => { const k = keycap(() => options.keys.label(code)).root; k.setAttribute('aria-hidden', 'true'); return k; };
+  const cap = (code: string): HTMLElement => { const k = keycap(() => options.keys.label(code)).root; k.setAttribute('aria-hidden', 'true'); k.hidden = !options.spare(code); return k; };
   const flip = (by: number): void => { const all = [...bar.querySelectorAll<HTMLElement>('.tab')], onTab = bar.contains(document.activeElement), next = all[(ORDER.indexOf(level) + by + 3) % 3]; next.click(); (onTab ? next : nodes[picked]).focus({ preventScroll: true }); };
   const total = ORDER.reduce((n, d) => n + p.beacons[d], 0);
   const root = panel({
@@ -112,7 +119,7 @@ export function openWorldMap(s: Sim, { host, screens, notices, options }: Pick<M
     id: 'world', key: 'map', root, first: () => nodes[picked],
     onKey(e) {
       if (e.metaKey || e.ctrlKey || e.altKey) return false;
-      if (e.code === 'KeyQ' || e.code === 'KeyE') { if (!e.repeat) flip(e.code === 'KeyQ' ? -1 : 1); return true; }
+      if ((e.code === 'KeyQ' || e.code === 'KeyE') && options.spare(e.code)) { if (!e.repeat) flip(e.code === 'KeyQ' ? -1 : 1); return true; }
       if (e.code === 'PageDown' || e.code === 'PageUp') { const r = paper.querySelector('.rest')!; r.scrollBy({ top: r.clientHeight * (e.code === 'PageDown' ? 0.8 : -0.8) }); return true; }
       return false;
     },

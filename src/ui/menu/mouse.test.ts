@@ -1,7 +1,7 @@
 // Мышь: щелчки, двойные щелчки, удержание, ползунки, назначение кнопки мыши.
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { click, focused, log, page, press, problems, run, show, stand, text, top, topIs } from './stand.test.ts';
+import { click, focused, log, page, press, problems, run, show, stand, stopped, text, top, topIs } from './stand.test.ts';
 
 stand();
 beforeEach(() => { problems.length = 0; });
@@ -27,24 +27,36 @@ test('меню: наведение выбор не двигает, щелчок 
 });
 
 test('удаление держат мышью: отпустил или увёл раньше, ничего не стёрто', async () => {
-  await show('saves-full');
-  await click('Удалить');
-  const b = await at('.panel.small .button.main'), x = b.x + b.width / 2, y = b.y + b.height / 2;
-  await page.mouse.click(x, y);
-  assert.match(await top(), /confirm/);
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.waitForTimeout(500);
-  await page.mouse.move(x, y - 200);
-  await page.waitForTimeout(1300);
-  assert.match(await top(), /confirm/, 'увёл курсор: не удаляет');
-  await page.mouse.up();
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await topIs('saves');
-  await page.mouse.up();
-  await page.waitForFunction(() => document.querySelectorAll('.place.empty').length === 1);
-  assert.match(await text('.saves .say'), /Место 1 свободно/);
+  // Часы стоят: сколько держали, решает тест, а не загрузка машины.
+  await stopped('state=saves-full', async (pass) => {
+    await pass(1000);
+    await click('Удалить');
+    await pass(1000);
+    const b = await at('.panel.small .button.main'), x = b.x + b.width / 2, y = b.y + b.height / 2, places = (): Promise<number> => page.locator('.place.empty').count();
+    await page.mouse.click(x, y);
+    await pass(3000);
+    assert.match(await top(), /confirm/, 'щелчок не удаляет');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await pass(1400);
+    await page.mouse.move(x, y - 200);
+    await pass(3000);
+    assert.match(await top(), /confirm/, 'увёл курсор: не удаляет');
+    await page.mouse.up();
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await pass(1400);
+    await page.mouse.up();
+    await pass(3000);
+    assert.match(await top(), /confirm/, 'отпустил раньше: не удаляет');
+    assert.equal(await places(), 0);
+    await page.mouse.down();
+    await pass(1600);
+    await page.mouse.up();
+    await pass(1000);
+    assert.deepEqual([await top(), await places()], ['saves', 1]);
+    assert.match(await text('.saves .say'), /Место 1 свободно/);
+  });
 });
 
 test('карта мира: щелчок выбирает, двойной ведёт в путь, кнопка тоже', async () => {

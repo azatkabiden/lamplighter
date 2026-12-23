@@ -84,7 +84,9 @@ const idle = (): Input => ({ moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, held: buttons
 /** Мир не правим: героя на привал и новый бой с боссом ставят сами модули в своём resume. */
 export function resume(body: Body, o: SimOptions = {}): Loaded {
   if (body.v > SAVE_VERSION) throw new Error('future');
-  const w = migrate(body).w;
+  const w = migrate(body).w as World | undefined;
+  // Без прогресса мир не поднять: молча начать новый значило бы потерять старый. Возьмут прежнюю копию.
+  if (!w || typeof w.profile !== 'object' || !w.profile || !w.run) throw new Error('broken');
   w.profile = { ...newProfile(), ...w.profile };
   try {
     if (body.v !== SAVE_VERSION) throw new Error('version');

@@ -47,7 +47,7 @@ export async function openTitle(kit: MenuKit): Promise<void> {
     if (!(await enter(kit, free.slot, 'new', null))) update(await places(host));
   }
   async function quit(): Promise<void> {
-    try { await host.quit(); } catch { screens.sound('ui.error'); notices.show({ id: 'quit', kind: 'error', title: 'Выйти не удалось', text: 'Прогресс сохранён, окно можно закрыть.', time: 8 }); return; }
+    try { await kit.options.flush(); await host.quit(); } catch { screens.sound('ui.error'); notices.show({ id: 'quit', kind: 'error', title: 'Выйти не удалось', text: 'Последняя запись не прошла или игра не закрылась. Подожди немного и попробуй ещё раз: прежнее сохранение цело.', time: 10 }); return; }
     // Окно закрывает сама оболочка. В браузере страница остаётся: прощаемся.
     root.replaceChildren(el('div', 'farewell', svg(icons['lamp-off']), el('h2', '', 'До встречи'), el('p', '', 'Прогресс сохранён. Окно можно закрыть.')));
     root.classList.add('gone');

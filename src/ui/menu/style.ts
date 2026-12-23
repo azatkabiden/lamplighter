@@ -46,20 +46,21 @@ export const menuCss = `
 
 /* Сохранения */
 .panel.saves{width:112rem;max-height:calc(100vh - 3rem)}
-.saves .deeds .button{scroll-margin:1rem 0 5.4rem}
-.saves .slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4)}
-.saves .place{display:flex;flex-direction:column;gap:.7rem;min-height:46rem;padding:.6rem 1rem .8rem;border-radius:1.2rem;background:#130c1180}
+.panel.saves>.body{display:flex;flex-direction:column;overflow:hidden;padding-bottom:.8rem}
+.saves .slots{flex:0 1 49.5rem;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:var(--s4)}
+.saves .place{display:flex;flex-direction:column;gap:.7rem;min-height:0;padding:.6rem 1rem .8rem;border-radius:1.2rem;background:#130c1180}
 .saves .place>.number{color:var(--brass-light);text-align:center}
 .saves .place .view{flex:none;aspect-ratio:5/2}
-.saves .say{margin-bottom:var(--s2)}
+.panel.saves>.say{flex:none;margin:0 1rem var(--s2)}
+.saves .rest{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:.7rem}
 .saves .about{display:grid;gap:.3rem;align-content:start}
 .saves h3{font-size:var(--t-l);line-height:1.15;color:var(--cream)}
 .saves .kind,.saves .saved{color:var(--straw)}
 .saves .fact{display:flex;align-items:center;gap:.8rem}
 .saves .fact .glyph{width:2rem;height:2rem}
 .saves .mark{display:flex;gap:.8rem;align-items:center;padding:.5rem .9rem;border-radius:.8rem;background:#130c1199;line-height:1.2}
-.saves .deeds{display:grid;gap:.6rem;margin-top:auto}
-@container (max-height:64rem){.saves .place{min-height:0}.saves .place .view{aspect-ratio:3/1}}
+.saves .deeds{display:grid;flex:none;gap:.6rem}
+@container (max-height:70rem){.saves .place .view{display:none}}
 @container (max-width:98rem){.saves .slots{gap:.8rem}.saves .place{padding:.6rem .6rem .8rem}.ui .saves .deeds .button{padding:.1rem .2rem .2rem}}
 
 /* Настройки: высота одна на все вкладки, чтобы щит не прыгал */

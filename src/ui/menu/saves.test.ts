@@ -77,6 +77,7 @@ test('свежий файл не читается: копию берут тол�
   assert.equal(await page.locator(`${place(1)} [data-deed=wipe]`).count(), 0, 'удалить целую копию рядом не предлагаем');
   await deed(1, 'copy');
   await until(() => text('.screen h2'), (t) => t.includes('Взять копию?'), 'вопрос');
+  assert.match(await text('.screen p'), /Игра продолжится с копии: сегодня в \d+:\d\d\./, 'какая копия, сказано');
   await click('Подождать');
   await topIs('saves');
   assert.match(await focused(), /Взять копию/, 'выбор вернулся');
@@ -139,10 +140,12 @@ test('удаление: вопрос, удержание, отказ диска 
   await topIs('saves');
   assert.equal(await text(`${place(1)} h3`), 'Старая тропа');
   assert.match(await focused(), /Удалить/);
+  assert.equal(await text('.saves .say'), '', 'стёртым не назвали');
   await fail({ __stuck: false });
   await wipe(1);
   await until(() => text('.saves .say'), (t) => t === 'Место 1 свободно.', 'удалено');
   assert.deepEqual(await disk(1), []);
+  assert.equal(await page.evaluate(() => localStorage.getItem('slot1-bad')), null);
   await go('real&state=saves-empty');
   assert.equal(await text('.place h3'), 'Свободно | Свободно | Свободно');
   assert.deepEqual(problems, []);
@@ -204,6 +207,39 @@ test('испорчен свежий файл, испорчены все, зап�
   await topIs('');
   assert.ok((await disk(2)).length > 0);
   assert.deepEqual(await disk(3), future);
+  assert.deepEqual(problems, []);
+});
+
+test('файл цел, а мир из него не поднимается: игра идёт с копии, файл отложен, потеря названа', async () => {
+  await played();
+  const [fresh, copy] = await disk(1);
+  // Верная сумма, а прогресса внутри нет. Наиграно на две минуты больше, чем в копии.
+  const bad = await page.evaluate(async ([fresh]) => {
+    const { seal, unseal } = await import('/src/app/save/format.ts' as string), f = unseal(fresh), body = JSON.parse(f.body);
+    delete body.w.profile;
+    return seal({ ...f.head, card: { ...f.head.card, seconds: f.head.card.seconds + 130 } }, JSON.stringify(body)) as string;
+  }, [fresh]);
+  await go(TITLE);
+  await put(1, [bad, copy]);
+  await click('Продолжить');
+  await topIs('');
+  assert.equal(await embers(), 11);
+  await until(() => text('.notice'), (t) => /Взята прежняя копия.*с копии: сегодня в \d+:\d\d\. Пропало игры: 2 мин\./.test(t), 'сказано честно');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('slot1-bad')!) as string[]), [bad], 'файл отложен дословно');
+  await embers(55);
+  assert.equal(await flush(), true);
+  await go(TITLE);
+  await click('Продолжить');
+  await topIs('');
+  assert.equal(await embers(), 55);
+  assert.equal(await text('.notice'), '', 'второй раз говорить не о чем');
+  // Ни одной годной копии: испорчено, новая игра поверх не ложится.
+  await go(TITLE);
+  await put(1, [bad, 'мусор']);
+  await click('Продолжить');
+  await topIs('message');
+  assert.match(await text('.message'), /Сохранение испорчено.*Ни файл, ни его копии не открываются/);
+  assert.deepEqual(await disk(1), [bad, 'мусор']);
   assert.deepEqual(problems, []);
 });
 

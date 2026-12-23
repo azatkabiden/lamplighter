@@ -1,7 +1,7 @@
 import type { Run } from '../../core/types.ts';
 import { button, el, icons, panel, svg } from '../kit/index.ts';
 import type { makeNotices, Screens } from '../kit/index.ts';
-import { cardPlace } from './words.ts';
+import { cardPlace, spent, when } from './words.ts';
 
 type Notices = ReturnType<typeof makeNotices>;
 
@@ -62,8 +62,11 @@ export function makeSaveNotice(notices: Notices, folder = ''): (s: { failed: str
 
 /** HostInfo.recovered: оболочка подняла страницу после падения картинки. */
 export const pictureBack = (notices: Notices): void => notices.show({ id: 'picture', title: 'Картинка перезапущена', text: 'Видеокарта сбилась. Игра продолжается с последнего сохранения.', time: 8 });
-/** Opening.recovered: свежий файл испорчен, взята копия. */
-export const copyTaken = (notices: Notices): void => notices.show({ id: 'copy', title: 'Взята прежняя копия', text: 'Свежий файл не прочитался. Могли пропасть последние полминуты игры.', time: 8 });
+/** Opening.copy: свежий файл не открылся, игра идёт с копии. lost: сколько секунд игры в ней нет, null: неизвестно. */
+export const copyTaken = (notices: Notices, copy: { savedAt: number; lost: number | null }): void => notices.show({
+  id: 'copy', title: 'Взята прежняя копия', time: 12,
+  text: `Свежее сохранение не открылось. Игра идёт с копии: ${when(copy.savedAt)}. ${copy.lost === null ? 'Всё, что было после неё, пропало.' : copy.lost < 60 ? 'Пропало меньше минуты игры.' : `Пропало игры: ${spent(copy.lost)}.`}`,
+});
 
 const WHY = { generator: 'Новая версия игры строит эту дорогу иначе', version: 'Игра обновилась', content: 'В этой версии игры нет чего-то из той вылазки' };
 /** loaded.ended: вылазку нельзя продолжить. Зови после conclude, под этим окном уже лагерь. */

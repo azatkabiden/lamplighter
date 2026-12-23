@@ -1,7 +1,7 @@
 // Каждый экран с одной клавиатуры и переназначение клавиш.
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { focused, log, page, press, problems, run, show, stand, text, top, topIs } from './stand.test.ts';
+import { focused, log, page, press, problems, run, shape, SHAPES, show, stand, text, top, topIs } from './stand.test.ts';
 
 stand();
 beforeEach(() => { problems.length = 0; });
@@ -62,12 +62,15 @@ test('выход: прощание, отказ словами', async () => {
   await run((m) => { m.kit.host.quit = async () => { throw new Error('io'); }; });
   await press('ArrowUp', 'Enter');
   await page.waitForSelector('.notice');
-  assert.match(await text('.notice'), /Выйти не удалось.*Прогресс сохранён/);
+  assert.match(await text('.notice'), /Выйти не удалось.*прежнее сохранение цело/);
+  assert.doesNotMatch(await text('.notice'), /Прогресс сохранён|можно закрыть/, 'сбой записи удачей не назван');
   assert.equal(await focused(), 'Выход', 'отказ оставил выбор');
-  await run((m) => { m.kit.host.quit = async () => {}; });
+  // Настройки дописаны до того, как окно закроется.
+  await run((m) => { const w = window as any, was = w.__store.flush; w.__order = []; w.__store.flush = async () => { await new Promise((r) => setTimeout(r, 60)); w.__order.push('записано'); w.__store.flush = was; await was(); }; m.kit.host.quit = async () => { w.__order.push('закрыто'); }; });
   await press('Enter');
   await page.waitForSelector('.farewell');
   assert.match(await text('.farewell'), /До встречи/);
+  assert.deepEqual(await page.evaluate(() => (window as any).__order), ['записано', 'закрыто']);
 });
 
 test('сохранения: вопрос стоит на отказе, удаляет только удержание, короткое нажатие нет', async () => {
@@ -263,4 +266,117 @@ test('карта уровня закрывается своей клавишей
   await show('world-early');
   await press('KeyM');
   assert.equal(await top(), '', 'и карта мира');
+});
+
+test('все места заняты, тесное окно: пояснение, номера и выбор на виду, край прокрутки обозначен', async () => {
+  for (const at of ['1280-120', '1280-large', '1024', '1280']) {
+    await show('none');
+    await shape(page, SHAPES[at]);
+    await run(async (m) => { const { openSaves } = await (0, eval)('import("/src/ui/menu/index.ts")'), w = window as any, card = { kind: 'abyss', level: 'floor-37', difficulty: 'dark', heroLevel: 60, seconds: 4e6, createdAt: 0, beacons: { dusk: 15, night: 15, dark: 15 } }; m.kit.host.saves.list = async () => [1, 2, 3].map((slot) => ({ slot, state: 'ok', card, savedAt: w.Date.now(), recovered: true })); await openSaves(m.kit, { full: true }); });
+    await page.waitForTimeout(80);
+    const look = () => page.evaluate(() => {
+      const seen = (n: Element): boolean => { const r = n.getBoundingClientRect(), x = r.left + r.width / 2; return r.height > 8 && [r.top + 3, r.bottom - 3].every((y) => { const h = document.elementFromPoint(x, y); return !!h && (n.contains(h) || h.contains(n)) && y > 0 && y < innerHeight; }) && [...document.querySelectorAll('.saves .body,.saves .slots')].every((b) => { const q = b.getBoundingClientRect(); return !b.contains(n) || (r.top >= q.top - 1 && r.bottom <= q.bottom + 1); }); };
+      const rests = [...document.querySelectorAll('.saves .rest')];
+      return { say: document.querySelector('.saves .say')!.textContent, hidden: [...document.querySelectorAll('.saves .say,.saves .number,.saves .deeds button,.saves .foot button')].filter((n) => !seen(n)).map((n) => n.textContent), top: rests.map((r) => r.scrollTop), long: rests.map((r) => r.scrollHeight > r.clientHeight + 4), below: rests.map((r) => r.matches('.more-below')), above: rests.map((r) => r.matches('.more-above')), body: document.querySelector('.saves .body')!.scrollTop };
+    });
+    const first = await look();
+    assert.match(first.say!, /Все три места заняты/);
+    assert.deepEqual([first.hidden, first.top, first.body], [[], [0, 0, 0], 0], at);
+    assert.deepEqual(first.below, first.long, `${at}: край снизу обозначен`);
+    assert.equal(await focused(), 'Удалить');
+    if (at === '1280-large') assert.ok(first.long[0], 'случай и правда тесный');
+    if (!first.long[0]) continue;
+    for (let i = 0; i < 6; i++) await press('PageDown');
+    await page.waitForFunction(() => document.querySelector('.saves .rest')!.matches('.more-above:not(.more-below)'), null, { timeout: 4000 }).catch(() => {});
+    const last = await look();
+    assert.deepEqual([last.above[0], last.below[0], last.above[1]], [true, false, false], `${at}: долистали своё место, край теперь сверху`);
+    assert.deepEqual(last.hidden, []);
+    for (let i = 0; i < 6; i++) await press('PageUp');
+    assert.equal((await look()).top[0], 0);
+  }
+  await shape(page, SHAPES[1280]);
+});
+
+test('Q или E отданы инвентарю: ни подписи, ни листания, свободная работает', async () => {
+  await show('settings-keys');
+  const caps = (): Promise<boolean[]> => page.evaluate(() => [...document.querySelectorAll('.screen:not(.leaving) .strip>.key')].map((k) => k.getClientRects().length > 0));
+  assert.deepEqual(await caps(), [true, true], 'у боевых дел подпись остаётся');
+  await bind('bag', 'KeyQ');
+  assert.deepEqual(await caps(), [false, true], 'пропала сразу, на открытом экране');
+  await press('KeyQ');
+  assert.equal(await text('.settings [aria-selected=true]'), 'Клавиши');
+  await press('KeyE');
+  assert.equal(await text('.settings [aria-selected=true]'), 'Картинка');
+  await press('Escape');
+  await run(async (m) => { const { openWorldMap } = await (0, eval)('import("/src/ui/menu/index.ts")'); openWorldMap(m.stage.world({ kind: 'camp', level: 'camp' }, (p: any) => { p.beacons.dusk = 4; }), m.kit); });
+  assert.deepEqual(await caps(), [false, true]);
+  await press('KeyQ');
+  assert.match(await text('.world [aria-selected=true]'), /Сумерки/);
+  await press('KeyE');
+  assert.match(await text('.world [aria-selected=true]'), /Ночь/);
+});
+
+test('отпустили клавишу, которую держали до назначения: систему не виним', async () => {
+  // W держат ещё с боя: её нажатия экран настроек не видел.
+  await show('none');
+  await page.keyboard.down('KeyW');
+  await run(async (m) => { const { openSettings } = await (0, eval)('import("/src/ui/menu/index.ts")'); openSettings(m.kit, 'keys'); });
+  await page.evaluate(() => document.querySelector<HTMLElement>('[data-action=dodge]')!.focus());
+  await page.keyboard.down('KeyF');
+  await page.keyboard.down('F8');
+  await press('Enter');
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('KeyF');
+  await page.keyboard.up('F8');
+  await page.waitForTimeout(30);
+  assert.match(await text('.settings .say'), /«Перекат»: нажми клавишу/);
+  assert.deepEqual((await log('sound')).filter(([n]) => n === 'ui.error'), []);
+  await press('F8');
+  await page.waitForTimeout(30);
+  assert.match(await text('.settings .say'), /забирает система/, 'нажали сейчас: негодная');
+  await press('KeyF');
+  await page.waitForFunction(() => (window as any).__menu.options.controls.keys.dodge === 'KeyF');
+});
+
+test('«Меньше движения»: отказ на карте не дрожит, а звук и слова на месте', async () => {
+  for (const calm of [false, true]) {
+    await show('world-closed');
+    await run((m, calm) => { m.options.set('calm', calm); }, calm);
+    await log('sound');
+    await press('Enter');
+    assert.equal(await page.evaluate(() => document.querySelector('.world .why')!.getAnimations().length), calm ? 0 : 1);
+    assert.ok((await log('sound')).some(([n]) => n === 'ui.error'));
+    assert.match(await text('.world .state'), /Сначала зажги маяк/);
+  }
+});
+
+test('живой вид: этап лагеря по маякам последней игры, после отказа места перечитаны', async () => {
+  await show('none');
+  const title = (dusk: number): Promise<void> => run(async (m, dusk) => {
+    const { openTitle } = await (0, eval)('import("/src/ui/menu/index.ts")'), w = window as any, card = { kind: 'camp', level: 'camp', difficulty: 'dusk', heroLevel: 4, seconds: 60, createdAt: 0, beacons: { dusk, night: 0, dark: 0 } };
+    w.__list = [{ slot: 1, state: 'ok', card, savedAt: 5, recovered: false }, { slot: 2, state: 'empty' }, { slot: 3, state: 'empty' }];
+    m.kit.host.saves.list = async () => [...w.__list];
+    m.kit.host.enter = async () => 'broken';
+    m.kit.screens.closeAll();
+    // Прежнее меню ещё гаснет: ждём, чтобы не спутать.
+    while (document.querySelector('.screen')) await new Promise((r) => setTimeout(r, 20));
+    await openTitle(m.kit);
+  }, dusk);
+  // Те же ступени, что у лагеря: каждые три маяка.
+  for (const [dusk, stage] of [[1, 0], [2, 0], [3, 1], [5, 1], [6, 2], [9, 3], [14, 4], [15, 5]]) {
+    await title(dusk);
+    assert.deepEqual((await log('backdrop')).at(-1), [stage], `${dusk} маяков`);
+  }
+  for (const go of ['continue', 'new']) {
+    await title(4);
+    await page.evaluate((go) => document.querySelector<HTMLElement>(`[data-go=${go}]`)!.focus(), go);
+    await page.evaluate(() => { (window as any).__list[0] = { slot: 1, state: 'broken' }; });
+    await press('Enter');
+    await topIs('message');
+    await press('Enter');
+    await topIs('title');
+    await page.waitForFunction(() => /Место\s1\sиспорчено/.test(document.querySelector('.menu-title .trouble')!.textContent!));
+    assert.equal(await page.locator('[data-go=continue]').count(), 0, `${go}: «Продолжить» больше не обещаем`);
+    assert.deepEqual((await log('backdrop')).at(-1), [null]);
+  }
 });

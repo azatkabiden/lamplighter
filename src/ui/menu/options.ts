@@ -65,6 +65,9 @@ const EFFECTS: Record<Effect, (g: Gear, v: Values, c: Controls) => void | Promis
   pace: (g, v) => g.pace(v.pace / 100),
 };
 
+/** Дольше при выходе не ждём: диск молчит. */
+const PATIENCE = 2500;
+
 /** Чужое, старое или битое значение: обычное. */
 function valid(d: OptionDef, v: unknown): string | number | boolean {
   if (d.kind === 'toggle') return typeof v === 'boolean' ? v : d.value;
@@ -127,6 +130,10 @@ export function makeOptions(store: Store, gear: Gear, keys: KeysPort) {
       for (const e of new Set(changed.map((d) => d.effect))) run(e, true);
       if (changed[0]) tell(changed[0].id);
     },
+    /** Дописать на диск. Перед выходом зовёт само меню. */
+    flush: (): Promise<void> => { let timer: ReturnType<typeof setTimeout>; return Promise.race([store.flush?.().catch(() => {}), new Promise<void>((r) => { timer = setTimeout(r, PATIENCE); })]).finally(() => clearTimeout(timer)); },
+    /** Свободна ли клавиша на открытом экране: инвентарь, карта и пауза забирают свои и здесь. */
+    spare: (code: string): boolean => !(['bag', 'map', 'pause'] as const).some((a) => c.keys[a] === code),
     onChange(f: (id: OptionId | 'keys') => void): () => void { listeners.add(f); return () => listeners.delete(f); },
     /** Полный экран не включился. */
     onRefused(f: () => void): void { refused = f; },

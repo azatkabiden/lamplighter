@@ -1,4 +1,4 @@
-import { button, confirm, el, icons, num, panel, svg } from '../kit/index.ts';
+import { button, confirm, el, icons, num, panel, roll, svg } from '../kit/index.ts';
 import { tell } from './errors.ts';
 import type { Card, MenuHost, MenuKit, SlotInfo, SlotNumber } from './host.ts';
 import { cover, view } from './loading.ts';
@@ -71,21 +71,24 @@ export async function openSaves(kit: MenuKit, o: { full?: boolean; onChange?(lis
     const wipe = (label = 'Удалить'): HTMLElement => act({ label, kind: 'quiet', onPress: () => { screens.sound('ui.accept'); void remove(it); } }, 'wipe');
     const word = (title: string, text: string): HTMLElement => el('div', 'about', el('h3', '', title), el('p', '', text));
     const blank = (icon: string): HTMLElement => el('span', 'view blank', svg(icons[icon]));
-    let parts: (Node | false)[];
+    // Номер и кнопки всегда на виду, в тесном окне прокручиваются только слова между ними.
+    let picture: HTMLElement, words: (Node | false)[], deeds: (Node | false | null)[];
     if (it.state === 'ok') {
-      parts = [view(host, placeOf(it.card), it.card.kind === 'camp' && it.card.beacons.dusk > 0), about(it.card, it.savedAt), it.recovered && el('p', 'mark', svg(icons.warn, 'glyph'), el('span', '', 'Восстановлено из копии')),
-        el('div', 'deeds', act({ label: 'Продолжить', kind: 'main', icon: 'lamp', onPress: () => go(it.slot, 'continue', it.card) }, 'continue'), wipe())];
+      picture = view(host, placeOf(it.card), it.card.kind === 'camp' && it.card.beacons.dusk > 0);
+      words = [about(it.card, it.savedAt), it.recovered && el('p', 'mark', svg(icons.warn, 'glyph'), el('span', '', 'Восстановлено из копии'))];
+      deeds = [act({ label: 'Продолжить', kind: 'main', icon: 'lamp', onPress: () => go(it.slot, 'continue', it.card) }, 'continue'), wipe()];
     } else if (it.state === 'error') {
       const { copy } = it;
-      parts = [copy ? view(host, placeOf(copy.card), false) : blank('warn'), copy ? about(copy.card, copy.savedAt) : word('Файл не читается', 'Диск не отдаёт сохранение, целой копии рядом нет. Файл может быть цел.'),
-        !!copy && el('p', 'mark', svg(icons.warn, 'glyph'), el('span', '', 'Свежий файл не читается. Это целая копия, она старше.')),
-        el('div', 'deeds', act({ label: 'Прочитать ещё раз', kind: 'main', onPress: () => void reread(it.slot, document.activeElement as HTMLElement) }, 'again'), copy && act({ label: 'Взять копию', kind: 'quiet', onPress: () => void (async () => {
+      picture = copy ? view(host, placeOf(copy.card), false) : blank('warn');
+      words = [copy ? about(copy.card, copy.savedAt) : word('Файл не читается', 'Диск не отдаёт сохранение, целой копии рядом нет. Файл может быть цел.'),
+        !!copy && el('p', 'mark', svg(icons.warn, 'glyph'), el('span', '', 'Свежий файл не читается. Это целая копия, она старше.'))];
+      deeds = [act({ label: 'Прочитать ещё раз', kind: 'main', onPress: () => void reread(it.slot, document.activeElement as HTMLElement) }, 'again'), copy && act({ label: 'Взять копию', kind: 'quiet', onPress: () => void (async () => {
           if (await confirm(screens, { title: 'Взять копию?', text: `Игра продолжится с копии: ${when(copy.savedAt)}. Всё, что было после неё, пропадёт, даже если свежий файл потом прочитается.`, yes: 'Взять копию', no: 'Подождать' })) go(it.slot, 'copy', copy.card);
-        })() }, 'copy'), !copy && wipe())];
-    } else if (it.state === 'broken') parts = [blank('cross'), word('Сохранение испорчено', 'Ни файл, ни три его копии не читаются. Восстановить нечего.'), el('div', 'deeds', wipe('Освободить место'))];
-    else if (it.state === 'future') parts = [blank('clock'), word('Сохранение новее игры', 'Обнови игру, и оно откроется. Здесь файл никто не тронет.'), el('div', 'deeds', wipe())];
-    else parts = [blank('lamp-off'), word('Свободно', 'Здесь можно зажечь новый огонь.'), el('div', 'deeds', act({ label: 'Новая игра', kind: 'main', icon: 'lamp', onPress: () => go(it.slot, 'new', null) }, 'new'))];
-    const node = el('section', `place ${it.state}`, el('b', 'number', `Место ${it.slot}`), ...parts.filter((p): p is Node => !!p));
+        })() }, 'copy'), !copy && wipe()];
+    } else if (it.state === 'broken') { picture = blank('cross'); words = [word('Сохранение испорчено', 'Ни файл, ни его копии не открываются. Восстановить нечего.')]; deeds = [wipe('Освободить место')]; }
+    else if (it.state === 'future') { picture = blank('clock'); words = [word('Сохранение новее игры', 'Обнови игру, и оно откроется. Здесь файл никто не тронет.')]; deeds = [wipe()]; }
+    else { picture = blank('lamp-off'); words = [word('Свободно', 'Здесь можно зажечь новый огонь.')]; deeds = [act({ label: 'Новая игра', kind: 'main', icon: 'lamp', onPress: () => go(it.slot, 'new', null) }, 'new')]; }
+    const node = el('section', `place ${it.state}`, el('b', 'number', `Место ${it.slot}`), picture, roll(el('div', 'rest', ...words)), el('div', 'deeds', ...deeds));
     node.dataset.slot = String(it.slot);
     node.setAttribute('aria-label', `Место ${it.slot}`);
     return node;
@@ -98,8 +101,12 @@ export async function openSaves(kit: MenuKit, o: { full?: boolean; onChange?(lis
     row.replaceChildren(...list.map(slot));
   }
   paint();
-  const root = panel({ title: 'Сохранения', cls: 'menu saves', body: [note, row], foot: [button({ label: 'Назад', key: () => kit.options.keys.label('Escape'), kind: 'quiet', onPress: () => { screens.sound('ui.back'); screens.close('saves'); } })] });
-  screens.show({ id: 'saves', root, first: () => row.querySelector<HTMLElement>(o.full ? (unread() ? '[data-deed=again]' : '[data-deed=wipe]') : '.main') });
-  // Набор ставит выбор без прокрутки, а в тесном окне кнопки ниже края.
-  if (screens.top?.id === 'saves') document.activeElement?.scrollIntoView({ block: 'nearest' });
+  const root = panel({ title: 'Сохранения', cls: 'menu saves', body: [row], foot: [button({ label: 'Назад', key: () => kit.options.keys.label('Escape'), kind: 'quiet', onPress: () => { screens.sound('ui.back'); screens.close('saves'); } })] });
+  // Пояснение стоит над местами и с ними не прокручивается.
+  root.querySelector('.body')!.before(note);
+  screens.show({ id: 'saves', root, onKey(e) {
+    if (e.code !== 'PageDown' && e.code !== 'PageUp') return false;
+    document.activeElement?.closest('.place')?.querySelector('.rest')?.scrollBy({ top: e.code === 'PageDown' ? 120 : -120 });
+    return true;
+  }, first: () => row.querySelector<HTMLElement>(o.full ? (unread() ? '[data-deed=again]' : '[data-deed=wipe]') : '.main') });
 }

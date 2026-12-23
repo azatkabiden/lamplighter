@@ -52,6 +52,50 @@ test('показалась: держится не меньше 0,6 с, долг�
   assert.deepEqual(problems, []);
 });
 
+test('снимок места не загрузился: свой рисунок; строка жителя вместо совета', async () => {
+  await stopped('state=none', async (pass) => {
+    const cover = (host: string): Promise<void> => page.evaluate(async (host) => {
+      const w = window as any, { cover } = await import('/src/ui/menu/index.ts' as string);
+      void cover({ screens: w.__menu.kit.screens, host: (0, eval)(`(${host})`) }, { place: 'swamp', title: 'Топь' }, () => new Promise((ok) => { w.__end = ok; }));
+    }, host);
+    await cover(`{ picture: () => 'data:image/png,мусор', line: (p) => (p === 'swamp' ? { who: 'Галка', text: 'Держись кочек' } : null) }`);
+    await pass(520);
+    await page.waitForFunction(() => !!document.querySelector('.menu-load svg.view, .menu-load .view svg'));
+    assert.equal(await page.locator('.menu-load img').count(), 0, 'битой картинки нет');
+    assert.equal(await text('.menu-load .said'), 'Галка: «Держись кочек»');
+    await end();
+    await pass(1000);
+    await cover(`{ picture: () => null, line: () => null }`);
+    await pass(520);
+    assert.doesNotMatch(await text('.menu-load .said'), /«|^$/, 'жителя нет: совет о мире');
+    await end();
+    await pass(1000);
+  });
+  assert.deepEqual(problems, []);
+});
+
+test('сбой записи сам не гаснет, потери Бездны удачей не названы', async () => {
+  await stopped('state=none', async (pass) => {
+    await page.evaluate(async () => {
+      const w = window as any, { makeSaveNotice, openEnded } = await import('/src/ui/menu/index.ts' as string), run = { kind: 'abyss', level: 'floor-12', done: false };
+      w.__say = makeSaveNotice(w.__menu.kit.notices);
+      w.__fate = (over: string) => { w.__menu.kit.screens.closeAll(); void openEnded(w.__menu.kit.screens, { why: 'content', over, run }); };
+    });
+    for (const failed of ['io', 'nospace']) {
+      await page.evaluate((failed) => (window as any).__say({ failed }), failed);
+      await pass(600_000);
+      assert.match(await text('.notice'), failed === 'io' ? /Запись не удалась/ : /нет места/, 'через десять минут всё ещё висит');
+      await page.evaluate(() => (window as any).__say({ failed: null }));
+      await pass(6000);
+      assert.equal(await text('.notice'), '');
+    }
+    await page.evaluate(() => (window as any).__fate('lost'));
+    assert.match(await text('.message .also'), /Попытки к тому времени уже кончились. Потери спуска остались в силе\.$/);
+    await page.evaluate(() => (window as any).__fate('win'));
+    assert.match(await text('.message .also'), /^Спуск засчитан: всё найденное твоё\.$/);
+  });
+});
+
 test('полоса только растёт, сбой закрывает загрузку и доходит до зовущего', async () => {
   await stopped('state=none', async (pass) => {
     const share = (): Promise<number> => page.evaluate(() => Number(document.querySelector('.menu-load [aria-valuenow]')!.getAttribute('aria-valuenow')));

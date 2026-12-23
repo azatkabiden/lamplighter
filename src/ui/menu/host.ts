@@ -25,12 +25,12 @@ export interface KeysPort {
   cancelCapture(): void;
 }
 /** loadSettings(host). */
-export interface Store { get(section: string): unknown; set(section: string, value: unknown): void }
+export interface Store { get(section: string): unknown; set(section: string, value: unknown): void; /** Дописать на диск то, что ещё ждёт своей очереди. */ flush?(): Promise<void> }
 
 export type Bus = 'music' | 'combat' | 'ambient' | 'ui' | 'voices';
 /** Куда действует каждая настройка. Всё зовётся при запуске и при каждой перемене. */
 export interface Gear {
-  /** view.setQuality; auto: замер view.auto. blur: поле dof качества. */
+  /** world.setQuality(level, { dof }), без мира view.setQuality; auto: замер view.auto. blur: поле dof качества. */
   quality(level: 'auto' | 'low' | 'medium' | 'high', blur: boolean): void;
   /** Предел кадров, 0: без предела. */
   fps(limit: 0 | 60 | 120): void;
@@ -65,6 +65,7 @@ export interface MenuHost {
   enter(slot: SlotNumber, how: 'continue' | 'copy' | 'new', progress: Progress): Promise<Entered>;
   /** s.command. */
   send(c: Command): void;
+  /** Закрыть игру. Последняя запись не удалась (writer.flush() отдал false) или оболочка не закрылась: бросить ошибку, иначе меню скажет «Прогресс сохранён». Настройки меню дописало само. */
   quit(): Promise<void>;
   /** Живой вид или снимок за меню: лагерь этапа 0…5, null: до первого маяка, мёртвый костёр. Отдаёт функцию «убрать». */
   backdrop?(stage: number | null): () => void;

@@ -30,7 +30,7 @@ import { memoryHost } from '/src/app/host.ts';
 import { loadSettings, makeSaves } from '/src/app/save/index.ts';
 import { doubles, makeInput, makePace, readControls } from '/src/app/input/index.ts';
 import { relabel } from '/src/ui/kit/index.ts';
-import { makeSaveNotice } from '/src/ui/menu/index.ts';
+import { copyTaken, makeSaveNotice } from '/src/ui/menu/index.ts';
 import { start } from '/src/ui/menu/page/index.ts';
 Object.assign(data.pieces, byId(['forest', 'swamp', 'mines', 'pass', 'city'].flatMap(sampleOf)));
 const real = new URLSearchParams(location.search).has('real');
@@ -51,7 +51,7 @@ if (real) {
     const watch = (writer) => { writer.onState(makeSaveNotice(window.__menu.kit.notices, '~/Library')); window.__writer = writer; };
     if (how === 'new') { const got = await saves.create(slot); if (got.state !== 'ok') return got.state; watch(got.writer); window.__sim = createSim(firstRun(3), starter(newProfile()), { listeners: [got.writer.hear] }); got.writer.use(window.__sim); await got.writer.flush(); return 'ok'; }
     const got = await saves.open(slot, {}, how === 'copy');
-    if (got.state === 'ok') { watch(got.writer); window.__loaded = got.loaded; window.__sim = got.loaded.sim; got.writer.use(window.__sim); }
+    if (got.state === 'ok') { watch(got.writer); if (got.copy) copyTaken(window.__menu.kit.notices, got.copy); window.__loaded = got.loaded; window.__sim = got.loaded.sim; got.writer.use(window.__sim); }
     return got.state;
   } });
   if (new URLSearchParams(location.search).has('gear')) {
@@ -215,7 +215,7 @@ export const broken = (on: Page, whole = false): Promise<string[]> => on.evaluat
     // Рамка выбора вправе выступать за ряд кнопок, сами кнопки нет.
     for (const e of root.querySelectorAll<HTMLElement>('.foot,.deeds')) { const a = e.getBoundingClientRect(); for (const k of e.children) { const b = k.getBoundingClientRect(); if (b.width && (b.right > a.right + 1 || b.left < a.left - 1)) bad.push(`вбок: ${k.textContent} из ${e.className}`); } }
     // Обрезано молча: прячет лишнее, а долистать нельзя.
-    for (const e of root.querySelectorAll<HTMLElement>('.world>.body,.level-map>.body,.paper,.field,.place')) if (!e.matches('[data-roll]') && e.scrollHeight > e.clientHeight + 2) bad.push(`обрезано ${e.scrollHeight - e.clientHeight}: ${e.className}`);
+    for (const e of root.querySelectorAll<HTMLElement>('.world>.body,.saves>.body,.level-map>.body,.paper,.field,.place')) if (!e.matches('[data-roll]') && e.scrollHeight > e.clientHeight + 2) bad.push(`обрезано ${e.scrollHeight - e.clientHeight}: ${e.className}`);
     for (const b of root.querySelectorAll('.foot button,.world .deeds button')) { const r = b.getBoundingClientRect(); if (r.width && (r.bottom > innerHeight || r.top < 0)) bad.push(`кнопка не видна: ${b.textContent}`); }
   }
   // Всё, что легло на чужое. Своё внутри своего и сообщение над обычным экраном не в счёт.
@@ -236,7 +236,7 @@ export const broken = (on: Page, whole = false): Promise<string[]> => on.evaluat
     }
   }
   // В обычном окне долистывать нечего. Длинны по праву только настройки боя.
-  if (whole && shown) for (const n of shown.querySelectorAll<HTMLElement>('.saves>.body,.world .rest,.level-map .rest,.message>.body')) if (n.scrollHeight > n.clientHeight + 1) bad.push(`не влезло ${n.scrollHeight - n.clientHeight}: ${n.className}`);
+  if (whole && shown) for (const n of shown.querySelectorAll<HTMLElement>('.saves .rest,.world .rest,.level-map .rest,.message>.body')) if (n.scrollHeight > n.clientHeight + 1) bad.push(`не влезло ${n.scrollHeight - n.clientHeight}: ${n.className}`);
   return [...new Set(bad)];
 }, whole);
 

@@ -279,3 +279,15 @@ test('продолжение вылазки гасит и эхо, которое
   assert.equal(stopped, 2, 'сорваны оба замаха');
   assert.ok(!s.w.mod.ai.echoes.length && !s.w.zones.some((z) => z.owner === a.id && z.hitAt > 0 && !z.dead));
 });
+
+test('стрелок, зажатый героем в угол, уходит вбок, а не стоит столбом', () => {
+  for (const half of [0.5, 0.7, 0.9]) {
+    const p = field(), end = 4;
+    for (const side of [1, -1]) wall(p, end, 0, end - 12 * Math.cos(half), side * 12 * Math.sin(half));
+    const a = foe(p, 'svechkoduv', 2.2, 0.1);
+    a.hp = a.maxHp = 1e9;
+    let still = 0, most = 0, x = a.x, z = a.z;
+    run(p, 10, () => { still = hypot(a.x - x, a.z - z) < 0.002 ? still + 1 : 0; most = Math.max(most, still); x = a.x; z = a.z; });
+    assert.ok(most < 60, `угол ${half}: стоял ${most / 60} с`);
+  }
+});

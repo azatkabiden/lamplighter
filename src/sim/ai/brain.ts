@@ -142,7 +142,8 @@ function keepRange(s: Sim, me: Actor, m: Mind, target: Actor, near: number, far:
   if (!inView(s, me.x, me.z)) { return enter(s, me); }
   const k = 1.2 / (d || 1), x = me.x + (me.x - target.x) * k, z = me.z + (me.z - target.z) * k;
   if (d < near && s.nav.free(x, z, me.r) && inView(s, x, z)) return dir(me, me.x - target.x, me.z - target.z, clever(s) ? 1 : 0.7);
-  circle(s, me, m, target, Math.max(d, Math.min(near, far)), d < near ? 0.7 : 0.35);
+  // Зажат в углу: назад некуда, значит, только вбок. Тяга наружу держала бы его у стены столбом.
+  circle(s, me, m, target, d, d < near ? 0.7 : 0.35);
 }
 
 function fight(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, far: number, d: number, reached: boolean): void {

@@ -1,5 +1,5 @@
 // Вода по карте: дно, берег и сетка поверхности. Чистый расчёт, без Three.
-import type { GameMap, Ground } from '../../core/types.ts';
+import { FOREVER, type GameMap, type Ground } from '../../core/types.ts';
 
 /** Поверхность при env.water = 0 и подъём на единицу уровня, м. sim: до 1 мелко, дальше глубоко. */
 export const SURFACE = -0.14, STEP = 0.3;
@@ -19,8 +19,10 @@ export type Sheet = {
 };
 export type Shores = {
   sheet: Sheet | null;
-  /** Высота дна: по ней вырезают землю и ставят ноги. На суше 0, пол с level выше 0 приподнят. */
+  /** Высота дна: по ней вырезают землю. На суше 0, пол с level выше 0 приподнят. */
   bed: (x: number, z: number) => number;
+  /** Куда ставить ноги: дно, а на льду его поверхность. */
+  stand: (x: number, z: number) => number;
   /** Глубина в этом месте при уровне env.water, на суше и на льду 0. */
   depth: (x: number, z: number, water: number) => number;
   /** Куда течёт: вдоль самого длинного русла, единичный. */
@@ -30,7 +32,9 @@ export type Shores = {
 /** Плавный шум без таблиц: ломает прямые края прямоугольников. */
 const wobble = (x: number, z: number): number => (Math.sin(x * 1.13 + Math.sin(z * 0.71) * 1.7) + Math.sin(z * 1.27 + Math.sin(x * 0.83) * 1.9)) * 0.17 + Math.sin(x * 2.9 + z * 2.3) * 0.06;
 
-const isWet = (g: Ground): boolean => BED[g.kind] !== undefined || (g.kind === 'floor' && g.level !== 0);
+/** level: FOREVER значит «подъём воды это место не трогает»: пол сухой всегда, у воды обычная поверхность. */
+const own = (g: Ground): number => (g.level >= FOREVER ? 0 : g.level);
+const isWet = (g: Ground): boolean => BED[g.kind] !== undefined || (g.kind === 'floor' && g.level < FOREVER);
 const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Расстояние до края прямоугольника со скруглением: внутри меньше нуля. */
@@ -43,8 +47,8 @@ function edge(g: Ground, x: number, z: number): number {
 export function makeShores(map: Pick<GameMap, 'grounds'>): Shores {
   // Кто позже в списке, лежит сверху: суша поверх воды это остров или насыпь.
   const all = map.grounds, wet = all.filter(isWet);
-  const own = all.map((g) => (g.kind === 'floor' ? DRY : levelY(g.level)));
-  const bottom = all.map((g) => (g.kind === 'floor' ? levelY(g.level) + 0.02 : levelY(g.level) - (BED[g.kind] ?? 0)));
+  const top = all.map((g) => (g.kind === 'floor' ? DRY : levelY(own(g))));
+  const bottom = all.map((g) => (g.kind === 'floor' ? levelY(own(g)) + 0.02 : levelY(own(g)) - (BED[g.kind] ?? 0)));
   const hit = { bed: 0, base: DRY, ice: 0, shore: -9 };
   function probe(x: number, z: number): typeof hit {
     const w = wobble(x, z);
@@ -67,8 +71,8 @@ export function makeShores(map: Pick<GameMap, 'grounds'>): Shores {
       // пол, который затопит позже, приподнят: иначе он намок бы раньше, чем в sim
       hit.bed = h < 0 || hit.bed < 0 ? Math.min(hit.bed, h) : Math.max(hit.bed, h);
       hit.shore = Math.max(hit.shore, inside);
-      if (own[i] > DRY) { const h = Math.max(0, 1.6 - Math.abs(joint - inside)) / 1.6; joint = Math.max(joint, inside) + h * h * 0.4; thin = Math.min(thin, levelY(g.level) - 0.17); }
-      hit.base = Math.max(hit.base, own[i]);
+      if (top[i] > DRY) { const h = Math.max(0, 1.6 - Math.abs(joint - inside)) / 1.6; joint = Math.max(joint, inside) + h * h * 0.4; thin = Math.min(thin, levelY(own(g)) - 0.17); }
+      hit.base = Math.max(hit.base, top[i]);
       if (g.kind === 'ice') hit.ice = Math.max(hit.ice, smooth(-0.5, 0.2, inside));
     }
     if (thin < 0) hit.bed = Math.min(hit.bed, thin * smooth(-0.25, BANK, joint));
@@ -81,6 +85,7 @@ export function makeShores(map: Pick<GameMap, 'grounds'>): Shores {
   return {
     sheet: wet.length ? grid(wet, probe) : null,
     bed: (x, z) => probe(x, z).bed,
+    stand(x, z) { const h = probe(x, z); return h.ice > 0.5 ? h.base : h.bed; },
     depth(x, z, water) { const h = probe(x, z); return h.ice > 0.5 ? 0 : Math.max(0, Math.max(h.base, levelY(water)) - h.bed) * (h.shore > -MARGIN ? 1 : 0); },
     flow: [Math.cos(turn), Math.sin(turn)],
   };

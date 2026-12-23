@@ -17,7 +17,7 @@ let scene: Scene, place = (Q.get('place') ?? 'forest') as Place, quality = (Q.ge
 function open(p: Place, q: Level = quality, c = calm): void {
   scene?.world.dispose();
   place = p; quality = q; calm = c;
-  scene = openScene(canvas, data, place, quality, calm);
+  scene = openScene(canvas, data, place, quality, calm, +(Q.get('crowd') ?? 0));
   scene.world.view.look.focus = [21, 6.5, 0.336, 3.7];
   scene.state.env.warm = +(Q.get('warm') ?? 0);
   scene.state.env.weather = Q.get('weather') ?? '';
@@ -47,8 +47,8 @@ if (still) { panel.hidden = true; frame(0.016); } else {
   row('Мир', places.map(([t, p]) => [t, () => { open(p); target = 0; }]));
   row('Маяк', [['Зажечь', () => { target = 1; }], ['Погасить', () => { target = 0; scene.state.env.warm = 0; }]]);
   row('Погода', [['Порыв', () => { scene.state.zones = [gustZone(scene.state.time + 1.5)] as never; }], ['Следующая', () => { scene.state.time += 25; }], ['Вода выше', () => { scene.state.env.waterTarget += 1; }], ['Вода ниже', () => { scene.state.env.waterTarget -= 1; }]]);
-  row('Качество', (['high', 'medium', 'low'] as Level[]).map((q, i) => [['Высокое', 'Среднее', 'Низкое'][i], () => open(place, q)]));
-  row('Движение', [['Обычное', () => open(place, quality, false)], ['Меньше', () => open(place, quality, true)]]);
+  row('Качество', (['high', 'medium', 'low'] as Level[]).map((q, i) => [['Высокое', 'Среднее', 'Низкое'][i], () => { quality = q; scene.world.setQuality(q); }]));
+  row('Движение', [['Обычное', () => scene.world.setComfort({ calm: false, lessFlashes: false })], ['Меньше', () => scene.world.setComfort({ calm: true, lessFlashes: false })], ['Меньше вспышек', () => scene.world.setComfort({ calm: false, lessFlashes: true })]]);
   const out = document.createElement('pre'), keys = new Set<string>();
   panel.append(out);
   addEventListener('keydown', (e) => keys.add(e.code));

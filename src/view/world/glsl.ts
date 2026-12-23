@@ -1,7 +1,7 @@
 // Шейдеры воды и погоды. Цвет всегда уже умножен на прозрачность: слой может и закрывать, и светить.
-import { LIGHT } from './link.ts';
+import { LAYER_GLSL } from '../render/glsl.ts';
 
-const COMMON = LIGHT + `
+const COMMON = LAYER_GLSL + `
 uniform float uT,uSpan;uniform vec4 uHero;uniform vec3 uCenter,uDrift;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 `;
@@ -89,14 +89,14 @@ void main(){
 // ───────────── Круги на воде и всплески дождя
 
 export const RING_VS = VS + `
-in vec3 position;in vec4 iAt;in float iPower;out vec2 vQ;out float vK;out vec3 vLit;flat out float vP;
+in vec3 position;in vec4 iAt;in float iPower;out vec2 vQ;out float vK;out vec3 vLit;out float vP;
 void main(){
   float life=.9+iPower*.9,k=(uT-iAt.w)/life;vQ=position.xz*1.15;vK=k;vP=min(iPower,1.);
   if(k<0.||k>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 p=vec3(iAt.x,iAt.y+.018,iAt.z);p.xz+=position.xz*1.15*(.22+iPower*1.1);vLit=ambient(vec3(0.,1.,0.))+uSunCol*.6+glowAt(p)*.7;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}
 `;
 export const RING_FS = COMMON + `
-uniform vec3 uFoam;in vec2 vQ;in float vK;in vec3 vLit;flat in float vP;` + OUT + `
+uniform vec3 uFoam;in vec2 vQ;in float vK;in vec3 vLit;in float vP;` + OUT + `
 void main(){
   float r=length(vQ),e=1.-pow(1.-vK,1.8),w=mix(26.,13.,vK)*(1.4-vP*.4);
   float s=exp(-pow((r-e)*w,2.))+.55*exp(-pow((r-e*.62)*w*1.2,2.))+.3*exp(-pow((r-e*.3)*w*1.4,2.));
@@ -123,13 +123,13 @@ void main(){float s;
 // ───────────── Дождь и снег, листья, светлячки
 
 export const FALL_VS = VS + `
-in vec3 position;in vec4 iRnd;uniform vec4 uKind;uniform vec3 uFall,uWind;out vec2 vQ;out vec4 vC;
+in vec3 position;in vec4 iRnd;uniform vec4 uKind;uniform vec3 uFall,uWind;uniform float uDot;out vec2 vQ;out vec4 vC;
 // uKind: доля частиц, 1 снег, вытянутость, прозрачность
 void main(){
   float snow=uKind.y,v=mix(.88+.24*iRnd.w,.6+.8*iRnd.w,snow);vec3 box=vec3(uSpan*1.55,13.,uSpan*1.25),p=spread(iRnd.xyz,box,uDrift*v);
   float a=uT*(1.+iRnd.x*1.3)+iRnd.z*40.;p.xz+=snow*(1.-min(length(uWind.xz)*.12,.8))*.3*vec2(sin(a),cos(a*.8));
   vec3 vel=uWind*v,ax=normalize(vel),V=uEye-p;float dist=length(V);V/=dist;vec3 sd=normalize(cross(ax,V)),up=normalize(cross(V,sd));
-  float pix=dist*.00042,w=mix(.0085,.04+.05*iRnd.x*iRnd.x,snow),wide=max(w,pix),len=mix(.34+.22*iRnd.x,wide*(1.+length(vel)*uKind.z),snow);
+  float pix=dist*uDot,w=mix(.0085,.04+.05*iRnd.x*iRnd.x,snow),wide=max(w,pix),len=mix(.34+.22*iRnd.x,wide*(1.+length(vel)*uKind.z),snow);
   vQ=position.xy;p+=sd*position.x*wide+mix(ax,up*0.+ax,snow)*position.y*len;
   float id=float(gl_InstanceID)/uSpan*uSpan;float A=uKind.w*(w/wide)*rim(p,box);vec3 v3=(viewMatrix*vec4(p,1.)).xyz;A*=clearing(v3)*smoothstep(-.1,.4,p.y);
   vec3 lit=ambient(vec3(0.,1.,0.))*1.5+uSunCol*.9+glowAt(p)*mix(.5,.35,snow);vC=vec4(uFall*lit,1.)*A;vC.a*=mix(.55,.95,snow);
@@ -172,7 +172,7 @@ in vec3 position;uniform vec3 uMistCol;uniform vec4 uMist;out vec3 vWp,vC;out fl
 void main(){
   vWp=vec3(uCenter.x+position.x*uSpan,position.y,uCenter.z+position.z*uSpan*.86);vec2 e=abs(position.xz);
   float d=length(vWp.xz-uHero.xz),far=smoothstep(12.,34.,length(uEye-vWp));
-  vA=(1.-smoothstep(.8,1.,max(e.x,e.y)))*mix(.34,.8,far)*mix(.22,1.,smoothstep(1.5,uHero.w,d));
+  vA=(1.-smoothstep(.8,1.,max(e.x,e.y)))*mix(.3,.62,far)*mix(.15,1.,smoothstep(2.,uHero.w,d)); // стелется ниже колена: иначе плоскость режет врагов поперёк
   float l=length(uLan.xyz-vWp);vC=uMistCol*(1.+uMist.z)+(lamps(vWp,vec3(0.,1.,0.))+(l<uLan.w?uLanCol*falloff(max(l,1.4),uLan.w):vec3(0.))*.35)*(uMistCol+.1)*1.3;gl_Position=projectionMatrix*viewMatrix*vec4(vWp,1.);}
 `;
 // uMist: плотность, вытянутость порывом, засвет, слой
@@ -187,20 +187,20 @@ void main(){
   float a=smoothstep(.5-.2*uMist.x+.1*uMist.y,.76-.12*uMist.x-.07*uMist.y,n)*vA*uMist.x;o=vec4(vC,1.)*a;}
 `;
 export const GAS_VS = VS + `
-in vec3 position;in vec4 iAt;out vec2 vQ;flat out float vPart;out float vA;out vec3 vLit;
+in vec3 position;in vec4 iAt;out vec2 vQ;out float vPart;out float vA;out vec3 vLit;
 void main(){
-  float i=position.z,seed=iAt.w;vPart=i;vQ=position.xy;vA=1.;vec3 p=iAt.xyz;vLit=ambient(vec3(0.,1.,0.))*1.6+uSunCol*.6+min(glowAt(p+vec3(0.,.5,0.)),vec3(2.));
+  float i=position.z,seed=iAt.w;vPart=i;vQ=position.xy;vA=1.;vec3 p=iAt.xyz;vLit=ambient(vec3(0.,1.,0.))*1.6+uSunCol*.6+min(glowAt(p+vec3(0.,.5,0.)),vec3(2.));vLit=min(vLit,vec3(1.6));
   if(i<.5){p.xz+=position.xy*3.1;p.y+=.05;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);return;}
   float h=hash(vec2(seed,i)),g=hash(vec2(i,seed+3.));bool drop=i>5.5;
   float k=fract(uT*(drop?.45:.11)+h),a=g*6.283+uT*.12;p+=vec3(cos(a)*(drop?1.4:1.3)*g,drop?k*1.3:.25+k*1.1,sin(a)*(drop?1.4:1.3)*g);vA=sin(k*3.1416);
   vec4 v=viewMatrix*vec4(p,1.);v.xy+=position.xy*(drop?.06+.07*g:.85+k*.75);gl_Position=projectionMatrix*v;}
 `;
 export const GAS_FS = COMMON + `
-in vec2 vQ;flat in float vPart;in float vA;in vec3 vLit;` + OUT + `
+in vec2 vQ;in float vPart;in float vA;in vec3 vLit;` + OUT + `
 void main(){float r=length(vQ);vec3 c=vec3(.42,.62,.08);
   if(vPart<.5){float a=atan(vQ.y,vQ.x),n=texture(tNoise,vQ*.24+vec2(uT*.007,0.)).r,line=smoothstep(.02,.008,abs(r-.94))*(.55+.45*step(.42,fract(a*2.8648+uT*.06)));o=vec4(c*(vLit*.35+.25),.6)*smoothstep(1.,.5,r)*smoothstep(.35,.65,n)*.5+vec4(vec3(.62,.78,.12),.4)*line*.42;return;}
   if(vPart>5.5){o=vec4(c*vLit*1.3+.25,.6)*(smoothstep(.35,.1,abs(r-.7))*.7+smoothstep(.28,.1,length(vQ-vec2(-.3,.35)))) *vA*step(r,1.);return;}
-  float n=texture(tNoise,vQ*.16+vPart*.31+uT*.004).r;o=vec4(c*vLit*(.6+n*.7),.85)*smoothstep(1.,.1,r)*smoothstep(.3,.62,n)*vA*.42;}
+  float n=texture(tNoise,vQ*.16+vPart*.31+uT*.004).r;o=vec4(c*vLit*(.6+n*.7),.85)*smoothstep(1.,.1,r)*smoothstep(.3,.62,n)*vA*.17;} // враг внутри облака должен читаться: границу держат круг и пузырьки
 `;
 /** Сколько кристаллов бросают радугу одновременно. */
 export const PRISMS = 6;

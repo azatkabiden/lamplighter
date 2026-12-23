@@ -50,7 +50,8 @@ function riverOf(d: ProbeData): Shores {
   const g = d.ground.find((x) => x.water)!, m = unpackModel(bytes(g.lods[0].model)).lods[0].solid!, n = m.position.length / 4, place = new Float32Array(n * 4), kind = new Float32Array(n * 2), nodes: number[][] = [];
   for (let i = 0; i < n; i++) { const [x, y, z] = [0, 1, 2].map((k) => m.position[i * 4 + k] * UNIT * g.scale), deep = m.paint[i * 4 + 1] * UNIT; place.set([x, z, y - deep, y], i * 4); kind[i * 2 + 1] = deep; nodes.push([x, z, deep, y]); }
   const near = (x: number, z: number): number[] => { let b = nodes[0], e = 1e9; for (const v of nodes) { const q = (v[0] - x) ** 2 + (v[1] - z) ** 2; if (q < e) { e = q; b = v; } } return e < 1 ? b : [0, 0, 0, 0]; };
-  return { sheet: { place, kind, index: Uint32Array.from(m.index) }, bed: (x, z) => { const v = near(x, z); return v[2] > 0 ? v[3] - v[2] : 0; }, depth: (x, z) => Math.max(0, near(x, z)[2]), flow: [1, 0] };
+  const bed = (x: number, z: number): number => { const v = near(x, z); return v[2] > 0 ? v[3] - v[2] : 0; };
+  return { sheet: { place, kind, index: Uint32Array.from(m.index) }, bed, stand: bed, depth: (x, z) => Math.max(0, near(x, z)[2]), flow: [1, 0] };
 }
 
 const TREES = /pine|far|horizon/, GREEN = /grass|tuft|fern|clover|dock|bells|reed|lily|flower|leaf|twig|ivy/;
@@ -64,7 +65,7 @@ function recolor(g: Group, k: [number, number, number], snow = 0): Group {
   return { ...g, color: c };
 }
 
-export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Place, quality: Level, calm: boolean): Scene {
+export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Place, quality: Level, calm: boolean, crowd = 0): Scene {
   const forest = place === 'forest' || place === 'camp', grounds = LAND[place], shores = forest ? riverOf(data) : makeShores({ grounds });
   const beacon = { id: 'b', kind: 'beacon', x: -4.2, z: -7.6, face: 0, tags: [] };
   const world = openWorld(canvas, { map: { world: place === 'abyss' ? 'mines' : place, grounds, spots: [beacon] }, place, quality, calm, shores }), { view } = world;
@@ -90,7 +91,7 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
       if (!forest) { if (tree && ((i / ITEM) % 5 < 1 || (Math.abs(x) < 6 && z > -9))) continue; if (dry(x, z, tree ? 1 : 0.2) === lily) continue; row[1] = lily ? -0.12 : 0; }
       out.push(...row);
     }
-    const k: [number, number, number] = place === 'swamp' ? [0.72, 0.62, 0.62] : place === 'abyss' ? [0.9, 0.16, 0.95] : [1, 1, 1];
+    const k: [number, number, number] = place === 'swamp' ? [0.85, 0.8, 0.55] : place === 'abyss' ? [0.9, 0.16, 0.95] : [1, 1, 1];
     if (out.length) view.addScatter({ lods: s.lods.map(([n, until]) => ({ group: forest ? get(n).lods[0].leaf! : recolor(get(n).lods[0].leaf!, k, place === 'pass' ? 0.95 : 0), until })), items: Float32Array.from(out), shadow: s.shadow, grass: s.grass, height: s.height });
   }
   if (forest) for (const g of data.ground) { if (!g.water) view.addGround(g.lods.map((l) => ({ group: unpackModel(bytes(l.model)).lods[0].solid!, until: l.until })), g); }
@@ -128,7 +129,7 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
     for (const [x, z] of [[-3.3, 2.8], [5.6, 2.2], [6, -6.2], [-8, -3.6], [-1.6, -14]]) { add(P.lampPost, x, z); post(x, 2.65, z, '#ffab52', 15, 8, x < -3 && z > 0 ? 1 : 0); }
     const items: number[][] = [[], [], []], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (let j = 0; j < 110; j++) for (let i = 0; i < 95; i++) { const x = (i - 47) * 0.5 + (j % 2) * 0.25 + 4, z = 8 - j * 0.38, k = (i * 7 + j * 13) % 11; if (!dry(x, z, 0.4)) continue; q.setFromAxisAngle(up, (k - 5) * 0.06); const v = 0.8 + ((i * 5 + j * 3) % 7) * 0.065; items[k % 3].push(x + (k - 5) * 0.008, ((i * 3 + j * 7) % 5) * 0.007, z, 1, q.x, q.y, q.z, q.w, v, v, v * (0.96 + (k % 3) * 0.05)); }
-    items.forEach((l, i) => view.addScatter({ lods: [{ group: P.cobble(i * 1.7), until: 99 }], items: Float32Array.from(l), shadow: false, height: 0.4 }, 'solid'));
+    items.forEach((l, i) => view.addScatter({ lods: [{ group: P.cobble(i * 1.7), until: 14 }, { group: P.cobbleFar(i * 1.7), until: 99 }], items: Float32Array.from(l), shadow: false, height: 0.4 }, 'solid'));
   }
   if (place === 'abyss') { const rocks = [P.cliff(1, [0.15, 0.09, 0.19]), P.cliff(4, [0.12, 0.09, 0.18])], c = P.crystal([0.8, 0.12, 0.35], 3); for (const [i, [x, z, s]] of [[-13, -6, 1.3], [12, 0, 1.1], [14, -12, 1.7], [-4, -19, 1.5], [6, -20, 1.8], [-18, -14, 1.9]].entries()) add(rocks[i % 2], x, z, i, s); for (const [i, [x, z, s]] of [[-6, 3, 0.9], [6.6, 1.6, 0.8], [5, -9, 1.2], [-9, -9, 1.3]].entries()) { add(c, x, z, i, s); lamps.push({ at: [x, 0.9, z], color: '#ff5a70', power: 7, range: 5, cold: 1, warm: 0.8 }); } }
   view.addStatic(statics);
@@ -138,9 +139,18 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
   const crowds = new Map<string, ReturnType<typeof view.addCrowd>>(), actors: Actor[] = [], lift = forest ? null : 0;
   for (const a of data.actors) {
     let c = crowds.get(a.model);
-    if (!c) crowds.set(a.model, (c = view.addCrowd(get(a.model), a.kind, 24)));
+    if (!c) crowds.set(a.model, (c = view.addCrowd(get(a.model), a.kind, 64)));
     const o = c.add(), [x, y, z, s, ...q] = a.item;
     o.position.set(x, lift ?? y, z); o.turn.set(q[0], q[1], q[2], q[3]); o.scale = s;
+    actors.push(o);
+  }
+  // толпа вокруг героя: копии врагов эталона по кольцам
+  const foesOf = data.actors.filter((a) => a.kind !== 'hero');
+  for (let i = 0; actors.length - 1 < crowd; i++) {
+    const a = foesOf[i % foesOf.length], turn = i * 2.39996, r = 3 + Math.sqrt(i) * 1.45, o = crowds.get(a.model)!.add();
+    o.position.set(Math.cos(turn) * r, lift ?? 0, Math.sin(turn) * r - 2);
+    if (!forest) o.position.y = shores.stand(o.position.x, o.position.z);
+    o.turn.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-o.position.x, -2 - o.position.z)); o.scale = a.item[3];
     actors.push(o);
   }
   const hero = actors[data.actors.findIndex((a) => a.kind === 'hero')], start = hero.position.clone(), lan = new THREE.Vector3(...(data.lamp as [number, number, number])), lanNow = new THREE.Vector3();
@@ -152,7 +162,7 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
   const own = [[-0.5, 2], [0.9, 2.7]];
   const scene: Scene = {
     world, state: state as unknown as Scene['state'], focus, hero,
-    place(x, z) { const f = foes[state.hero.id - 1]; f.x = x; f.z = z; hero.position.set(x, lift ?? start.y, z); if (!forest) hero.position.y = shores.bed(x, z); focus.set(x, 0.9, z); },
+    place(x, z) { const f = foes[state.hero.id - 1]; f.x = x; f.z = z; hero.position.set(x, lift ?? start.y, z); if (!forest) hero.position.y = shores.stand(x, z); focus.set(x, 0.9, z); },
     frame(camera, dt) {
       state.time += dt;
       own.forEach(([x, z], i) => { lamps[i].at[0] = hero.position.x + x; lamps[i].at[2] = hero.position.z + z; });

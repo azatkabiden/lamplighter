@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blankZone } from '../../core/make.ts';
-import type { Ground } from '../../core/types.ts';
-import { DETAIL } from './layers.ts';
+import * as THREE from 'three';
+import { FOREVER, type Ground } from '../../core/types.ts';
+import { attachWorld, flashAt, type Sky, type WorldState } from './index.ts';
+import { DETAIL, makeTiles, ORDER, scatter } from './layers.ts';
 import { PLACES, type Place } from './moods.ts';
 import { levelY, makeShores } from './shores.ts';
 import { baseWarm, BLEND, CHANNELS, EDGE, makeAir, OMEN, waveAt, waveRadius, weatherAt, windAt } from './weather.ts';
@@ -68,7 +70,7 @@ test('волна тепла: у маяка раньше, вдали позже, 
 });
 
 test('вода: дно под водой, суша сухая, остров поверх воды сухой, лёд держит', () => {
-  const s = makeShores({ grounds: [ground('deep', 0, 0, 8, 5), ground('floor', 0, 0, 2, 2), ground('ice', 30, 0, 5, 5), ground('shallow', 0, 20, 5, 4)] });
+  const s = makeShores({ grounds: [ground('deep', 0, 0, 8, 5), ground('floor', 0, 0, 2, 2, { level: FOREVER }), ground('ice', 30, 0, 5, 5), ground('shallow', 0, 20, 5, 4)] });
   assert.ok(s.depth(6, 0, 0) > 0.8);
   assert.ok(s.depth(0, 20, 0) > 0.1 && s.depth(0, 20, 0) < 0.25);
   assert.equal(s.bed(15, 0), 0);
@@ -96,10 +98,120 @@ test('берег не дальше полуметра от прямоуголь�
   }
   assert.equal(place.length / 4, kind.length / 2);
   assert.ok(index.every((i) => i < place.length / 4) && place.every(Number.isFinite));
-  assert.equal(makeShores({ grounds: [ground('floor', 0, 0, 5, 5), ground('pit', 9, 9, 2, 2)] }).sheet, null);
+  assert.equal(makeShores({ grounds: [ground('floor', 0, 0, 5, 5, { level: FOREVER }), ground('pit', 9, 9, 2, 2)] }).sheet, null);
 });
 
 test('качества: ниже качество, меньше частиц и слоёв', () => {
   const keys = ['rain', 'snow', 'splash', 'leaves', 'motes', 'mist', 'mistTaps'] as const;
   for (const k of keys) assert.ok(DETAIL.high[k] >= DETAIL.medium[k] && DETAIL.medium[k] >= DETAIL.low[k], k);
+});
+
+/** Рендер понарошку: запоминает, что ему велели. */
+function fake(o: { place: Place; calm?: boolean; quality?: 'low' | 'high'; grounds?: Ground[] }) {
+  const log = { layers: new Map<THREE.Object3D, number>(), options: [] as unknown[], fog: [] as number[], wind: [] as number[][], warm: [] as number[] };
+  const view = {
+    shared: {}, look: { exposure: 1 }, setLamps() {}, setWarm: (w: number) => void log.warm.push(w), setFog: (k: number) => void log.fog.push(k), setWind: (...w: number[]) => void log.wind.push(w),
+    addLayer(m: THREE.Object3D, order: number, ...rest: unknown[]) { log.layers.set(m, order); log.options.push(...rest); return () => void log.layers.delete(m); },
+  } as unknown as Sky;
+  const grounds = o.grounds ?? [ground('deep', 0, 0, 8, 5, { level: FOREVER })];
+  const world = attachWorld(view, { map: { world: 'forest', grounds, spots: [] }, place: o.place, quality: o.quality ?? 'high', calm: o.calm });
+  const state = { time: 10, env: { water: 0, sight: FOREVER, dark: false, warm: 0, weather: '' }, zones: [], props: [], actors: [], hero: { id: 1 } } as unknown as WorldState & { time: number; zones: unknown[]; env: { weather: string; warm: number } };
+  return { world, log, state, run(n: number, dt = 1 / 60) { for (let i = 0; i < n; i++) { state.time += dt; world.update(state, { x: 0, z: 0 }, dt); } } };
+}
+
+test('слои: обычные, без глубины; темнота и туман под опасными зонами, осадки под числами урона', () => {
+  const { log, world } = fake({ place: 'swamp' });
+  assert.deepEqual(log.options, []);
+  const at = (n: string): number => log.layers.get(world.meshes().find((m) => m.name === n)!)!;
+  // 4 земля, 5,1 следы и зоны, 5,2 прозрачные преграды, 6 стекло, 8 искры, 9 числа
+  for (const n of ['water', 'rings', 'tint', 'mist', 'gas']) assert.ok(at(n) >= 5 && at(n) < 5.1, n);
+  assert.ok(at('water') < at('rings') && at('rings') < at('tint') && at('tint') < at('mist'));
+  for (const n of ['leaves', 'motes', 'fall']) assert.ok(at(n) > 8 && at(n) < 9, n);
+  assert.equal(new Set(Object.values(ORDER)).size, Object.keys(ORDER).length);
+});
+
+test('смена качества и закрытие: старых слоёв в рендере не остаётся', () => {
+  const { log, world, run } = fake({ place: 'city' }), before = log.layers.size;
+  run(2);
+  const old = world.meshes();
+  world.setDetail('low');
+  assert.equal(log.layers.size, before);
+  assert.ok(old.every((m) => !log.layers.has(m)) && world.meshes().every((m) => log.layers.has(m)));
+  assert.ok(world.meshes().some((m) => m.visible), 'погода видна сразу, без ожидания кадра');
+  world.dispose();
+  assert.equal(log.layers.size, 0);
+});
+
+test('туман и ветер рендера: в пределах, плавно, порыв гнёт сильно, при «меньше движения» слабее', () => {
+  const gust = (calm: boolean): { top: number; step: number } => {
+    const f = fake({ place: 'pass', calm });
+    f.state.env.weather = 'снег';
+    f.run(60);
+    f.state.zones = [Object.assign(blankZone(), { from: f.state.time + 1.5, until: f.state.time + 4.5, windX: 2, shape: { ...blankZone().shape, r: 50 } })];
+    f.run(300);
+    const s = f.log.wind.map((w) => w[2]);
+    assert.ok(s.every((v) => v > 0 && v <= 4) && f.log.fog.every((v) => v >= 0.82 && v <= 1.2));
+    assert.ok(f.log.wind.every(([x, z]) => Math.abs(Math.hypot(x, z) - 1) < 1e-6));
+    return { top: Math.max(...s), step: Math.max(...s.slice(1).map((v, i) => Math.abs(v - s[i]))) };
+  };
+  const full = gust(false), calm = gust(true);
+  assert.ok(full.top > 2.5 && full.step < 0.2, JSON.stringify(full));
+  assert.ok(calm.top < full.top * 0.6);
+});
+
+test('пауза: с dt 0 ничего не движется', () => {
+  const f = fake({ place: 'city' });
+  f.run(30);
+  // посреди порыва: ветер ещё догоняет свою силу
+  f.state.zones = [Object.assign(blankZone(), { from: f.state.time, until: f.state.time + 3, windX: 2, shape: { ...blankZone().shape, r: 50 } })];
+  f.run(25);
+  const shot = (): string => JSON.stringify([f.world.values.uT, f.world.values.uDrift, f.world.values.uWind, f.world.values.uKind, f.world.values.uFlow, f.world.values.uSoaked, f.log.wind.at(-1), f.log.fog.at(-1)], (_, v: unknown) => (typeof v === 'number' ? +v.toFixed(9) : v)), was = shot();
+  f.run(20, 0);
+  assert.equal(shot(), was);
+});
+
+test('зарница: обычная яркая, мягкая слабая и медленная, при «меньше движения» её нет', () => {
+  let top = 0, soft = 0, step = 0;
+  for (let t = 0; t < 28; t += 1 / 60) { top = Math.max(top, flashAt(t, false)); soft = Math.max(soft, flashAt(t, true)); step = Math.max(step, Math.abs(flashAt(t, true) - flashAt(t + 1 / 60, true))); }
+  assert.ok(top > 0.6 && soft <= 0.1 && step < 0.01, `${top} ${soft} ${step}`);
+  const f = fake({ place: 'city' });
+  f.state.env.weather = 'ливень';
+  const peak = (c: { calm: boolean; lessFlashes: boolean }): number => { f.world.setComfort(c); f.state.time = 9; f.run(1, 0); return f.world.values.uFlash.value; };
+  assert.ok(peak({ calm: false, lessFlashes: false }) > 0.6);
+  assert.ok(peak({ calm: false, lessFlashes: true }) <= 0.1);
+  assert.equal(peak({ calm: true, lessFlashes: false }), 0);
+});
+
+test('level FOREVER у воды это обычная поверхность, а не высота в миллиард', () => {
+  const s = makeShores({ grounds: [ground('deep', 0, 0, 8, 5, { level: FOREVER }), ground('shallow', 0, 9, 8, 4)] }), place = s.sheet!.place;
+  for (let i = 3; i < place.length; i += 4) assert.ok(place[i] === -50 || Math.abs(place[i]) < 1, `поверхность ${place[i]}`);
+  assert.ok(s.depth(0, 0, 0) > 0.8 && s.depth(0, 0, 0) < 1.1);
+});
+
+test('подъём воды: пол уровня 0 тонет, пол FOREVER сухой всегда, ноги на льду стоят сверху', () => {
+  const s = makeShores({ grounds: [ground('floor', 0, 0, 5, 5), ground('floor', 40, 0, 5, 5, { level: FOREVER }), ground('ice', 80, 0, 5, 5)] });
+  assert.ok(s.depth(0, 0, 0) < 0.01);
+  assert.ok(s.depth(0, 0, 0.6) > 0.1);
+  assert.equal(s.depth(40, 0, 3), 0);
+  assert.equal(s.bed(40, 0), 0);
+  assert.ok(s.stand(80, 0) > -0.2 && s.bed(80, 0) < -0.6);
+});
+
+test('сетка воды: рисуется только ближнее, целиком и без перезаливки на каждом шаге', () => {
+  const sheet = makeShores({ grounds: [ground('deep', 0, 0, 20, 200)] }).sheet!, t = makeTiles(sheet), n = t.pick(0, 0);
+  assert.ok(n > 0 && n < sheet.index.length * 0.3, `${n} из ${sheet.index.length}`);
+  assert.equal(t.pick(1, 1), -1);
+  const drawn = new Set<string>(), all = (list: Uint32Array, k: number): string => [list[k], list[k + 1], list[k + 2]].join();
+  for (let i = 0; i < n; i += 3) drawn.add(all(t.index, i));
+  // всё, что видит камера: 26 м в стороны, 38 вдаль, 10 к себе
+  for (let i = 0; i < sheet.index.length; i += 3) { const v = sheet.index[i] * 4, x = sheet.place[v], z = sheet.place[v + 1]; if (Math.abs(x) < 26 && z > -38 && z < 10) assert.ok(drawn.has(all(sheet.index, i)), `${x} ${z}`); }
+  assert.ok(t.pick(0, 150) > 0);
+});
+
+test('капли: рисуется нужная доля пула, остальные в вершины не идут', () => {
+  const a = scatter(500, 2).array;
+  for (let i = 1; i < 500; i++) assert.ok(a[i * 4 + 3] > a[i * 4 - 1]);
+  const f = fake({ place: 'city' }), fall = (w: string): number => { f.state.env.weather = w; f.run(1); return (f.world.meshes().find((m) => m.name === 'fall')!.geometry as THREE.InstancedBufferGeometry).instanceCount; };
+  assert.ok(fall('морось') < fall('ливень') * 0.4);
+  assert.ok(f.world.cost().triangles < 20000);
 });

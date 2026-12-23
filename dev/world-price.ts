@@ -8,10 +8,10 @@ for (const address of process.argv.slice(2)) {
   await page.waitForFunction(() => (window as { __ready?: boolean }).__ready);
   const r = await page.evaluate(() => {
     type M = { visible: boolean; name: string };
-    type W = { frame(dt: number): void; camera: object; scene: { focus: object; world: { meshes: M[]; view: { render(c: object, f: object, dt: number): void; sync(): void } } } };
+    type W = { frame(dt: number): void; camera: object; scene: { focus: object; world: { meshes(): M[]; view: { render(c: object, f: object, dt: number): void; sync(): void } } } };
     const W = (window as unknown as { __world: W }).__world, { world } = W.scene, { view } = world;
     for (let i = 0; i < 5; i++) W.frame(1 / 60);
-    const on = world.meshes.filter((m) => m.visible), time = (): number => { const t = performance.now(); view.render(W.camera, W.scene.focus, 0); view.sync(); return performance.now() - t; }, a: number[] = [], b: number[] = [];
+    const on = world.meshes().filter((m) => m.visible), time = (): number => { const t = performance.now(); view.render(W.camera, W.scene.focus, 0); view.sync(); return performance.now() - t; }, a: number[] = [], b: number[] = [];
     view.sync();
     for (let i = 0; i < 7; i++) { for (const m of on) m.visible = true; a.push(time()); for (const m of on) m.visible = false; b.push(time()); }
     const mid = (l: number[]): number => l.sort((x, y) => x - y)[l.length >> 1];

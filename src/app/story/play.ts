@@ -32,7 +32,7 @@ export function play(bot: string, seed: number, minutes: number, change: (t: Tur
     const turn = change(brain.turn(s, heard), out);
     events.length = 0;
     for (const it of turn.ops) {
-      if (it.op === 'reload') { const back = resume(JSON.parse(capture(s)) as Body, o); if (!back.sim) throw new Error('вылазка не продолжилась'); enter(back.sim); } else s.command(it.c);
+      if (it.op === 'reload') { const back = resume(JSON.parse(capture(s)) as Body, o); if (!back.sim) throw new Error('вылазка не продолжилась'); enter(back.sim); } else if (it.op === 'command') s.command(it.c);
     }
     s.step(turn.input);
     heard = [...events];

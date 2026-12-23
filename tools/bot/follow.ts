@@ -8,11 +8,11 @@ import { readPlan } from './scene.ts';
 const EVERY = 600;
 export interface Trail { marks: number[]; steps: number; last: number; found: Found | null }
 
-/** Прогон по словам плана или по записи ввода. Одинаковый в Node и в браузере. */
-export function open(what: string): ReturnType<typeof makePlay> {
+/** Прогон по словам плана или по записи ввода. Одинаковый в Node и в браузере. code — отпечаток нынешних исходников. */
+export function open(what: string, code = '-'): ReturnType<typeof makePlay> {
   if (!what.startsWith('fonar-bot')) return makePlay(readPlan(what.split(' ')));
-  const { plan, turns } = readRecord(what);
-  return makePlay(plan, turns);
+  const { plan, turns, changed } = readRecord(what, code);
+  return makePlay(plan, turns, changed);
 }
 /** Дойти до шага stop, не делая его. */
 export function goTo(play: ReturnType<typeof makePlay>, stop: number, seen: () => void = () => {}): void { while (play.game.steps < stop && play.step()) seen(); }

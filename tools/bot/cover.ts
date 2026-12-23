@@ -1,0 +1,73 @@
+import type { Sim } from '../../src/core/api.ts';
+import type { GameEvent } from '../../src/core/events.ts';
+import { data } from '../../src/data/index.ts';
+import { content } from '../../src/sim/content.ts';
+import { options } from './scene.ts';
+import type { Turn } from './words.ts';
+
+/** Что из игры встретилось боту: по разделам, id без повторов. Не встретившееся боты не проверили. */
+export type Met = Record<string, string[]>;
+
+const COMMANDS = ['equip', 'take', 'scrap', 'scrapUndo', 'scrapCommit', 'upgrade', 'transfer', 'buy', 'refreshShop', 'lock', 'seen', 'charmPick', 'charmLevel', 'charmsReset', 'recut', 'recutPick', 'potion', 'lens', 'artifactSlot', 'travel', 'goHome', 'abyssStart', 'abyssChoice', 'trialStart', 'trialPick', 'decor', 'clock'];
+
+export function makeCover() {
+  const met: Record<string, Set<string>> = {};
+  let bag = '';
+  const add = (group: string, id: string): void => { if (id) (met[group] ??= new Set()).add(id); };
+
+  return {
+    get met(): Met { return Object.fromEntries(Object.entries(met).map(([k, v]) => [k, [...v]])); },
+    add(s: Sim, events: readonly GameEvent[], turn: Turn): void {
+      const p = s.w.profile, denied = new Set(events.flatMap((e) => (e.type === 'denied' ? [e.what] : [])));
+      for (const o of turn.ops) if (o.op !== 'command') add('app', o.op); else if (!denied.has(o.c.type)) add('команды', o.c.type);
+      if (!turn.input.assist) add('app', 'без доводки');
+      for (const e of events) {
+        if (e.type === 'artifact') add('артефакты', e.id);
+        if (e.type === 'flash') add('линзы', e.lens);
+        if (e.type === 'potion') add('зелья', e.id);
+        if (e.type === 'kill') { add('враги', e.def); for (const id of e.elite) add('свойства', id.slice('elite.'.length)); }
+        if (e.type === 'windup') add('удары врагов', e.id);
+        if (e.type === 'status' && e.on) add('состояния', e.status);
+        if (e.type === 'embers' && e.amount < 0) add('угольки на', e.why);
+        if (e.type === 'secret') add('тайники', s.map.spots.find((it) => it.id === e.spot)?.tags.find((t) => !t.includes('=')) ?? '?');
+        if (e.type === 'prop' && ['crack', 'lever', 'deadlamp', 'thicket'].includes(e.def) && e.state !== 'idle') add('двери тайников', e.def);
+      }
+      const worn = Object.values(p.worn).join();
+      if (worn === bag && s.w.tick % 600) return;
+      bag = worn;
+      for (const slot of ['melee', 'ranged', 'armor'] as const) {
+        const it = s.hero.weapon(slot);
+        if (!it) continue;
+        add('вещи', it.family);
+        add('легенды', it.legend);
+        for (const c of it.charms) if (c.pick >= 0 && c.level > 0) add('чары', c.options[c.pick as 0 | 1]);
+      }
+    },
+  };
+}
+
+/** Всё, что в игре есть, и чего в ней пока нет: описано в data, а поведения ещё не написали. */
+function world(): { all: Record<string, string[]>; draft: Set<string> } {
+  const code = [...content, ...(options().extra ?? [])], has = (kind: 'mobs' | 'attacks' | 'bosses'): Set<string> => new Set(code.flatMap((c) => Object.keys(c?.[kind] ?? {})));
+  const mobs = has('mobs'), bosses = has('bosses'), attacks = has('attacks'), chiefs = [...Object.keys(data.guards), ...Object.keys(data.bosses)];
+  return {
+    all: {
+      'враги': [...Object.keys(data.foes), ...chiefs], 'удары врагов': Object.keys(data.attacks), 'свойства': Object.keys(data.elites), 'состояния': Object.keys(data.statuses),
+      'вещи': [data.melee, data.ranged, data.armor].flatMap((o) => Object.keys(o)), 'легенды': Object.keys(data.legends), 'чары': Object.keys(data.charms), 'артефакты': Object.keys(data.artifacts),
+      'линзы': Object.keys(data.lenses), 'зелья': Object.keys(data.potions), 'угольки на': ['upgrade', 'transfer', 'shop', 'refresh', 'recut'],
+      'тайники': ['tracks', 'sound', 'bush', 'crack', 'lever', 'lamp'], 'двери тайников': ['crack', 'lever', 'deadlamp', 'thicket'],
+      'команды': COMMANDS, 'app': ['reload', 'pause', 'hide', 'без доводки'],
+    },
+    draft: new Set([...Object.keys(data.foes).filter((id) => !mobs.has(id)), ...chiefs.filter((id) => !bosses.has(id)), ...Object.keys(data.attacks).filter((id) => !attacks.has(id))]),
+  };
+}
+
+/** Итог набора: сколько встретилось и чего не было. */
+export function covered(results: readonly { met: Met }[]): string {
+  const { all, draft } = world(), rows: string[] = [];
+  for (const [group, ids] of Object.entries(all)) {
+    const met = new Set(results.flatMap((r) => r.met[group] ?? [])), real = ids.filter((id) => !draft.has(id) || met.has(id)), none = real.filter((id) => !met.has(id)), wait = ids.length - real.length;
+    rows.push(`  ${group}: ${real.length - none.length} из ${real.length}${none.length ? `, не было: ${none.join(', ')}` : ''}${wait ? `; ещё без поведения ${wait}` : ''}`);
+  }
+  return `встретилось:\n${rows.join('\n')}`;
+}

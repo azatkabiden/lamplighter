@@ -5,10 +5,10 @@ import type { Button, Difficulty } from '../../src/core/types.ts';
 
 export const DIFFICULTIES: readonly Difficulty[] = ['dusk', 'night', 'dark'];
 
-/** Что делают между шагами: команда с открытого экрана или выход из игры с возвратом. */
-export type Op = { op: 'command'; c: Command } | { op: 'reload' };
-/** Один шаг игры: сначала ops, потом ввод. */
-export interface Turn { ops: Op[]; input: Input }
+/** Что делают между шагами: команда с открытого экрана, выход из игры с возвратом, пауза, свёрнутое окно. */
+export type Op = { op: 'command'; c: Command } | { op: 'reload' } | { op: 'pause' } | { op: 'hide' };
+/** Один шаг игры: сначала ops, потом ввод. mark — отпечаток мира перед ходом, он есть только в записи и не у каждого хода. */
+export interface Turn { ops: Op[]; input: Input; mark?: number }
 
 /** С клавиатуры ходят в восемь сторон. 4 — стоять, строки по 3: вверх, на месте, вниз. */
 const D = 0.7071067811865476;

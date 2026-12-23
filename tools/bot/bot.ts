@@ -2,8 +2,8 @@ import type { Sim } from '../../src/core/api.ts';
 import type { GameEvent } from '../../src/core/events.ts';
 import { hypot } from '../../src/core/math.ts';
 import { int, makeRng } from '../../src/core/rng.ts';
-import type { Input } from '../../src/core/commands.ts';
-import type { Vec } from '../../src/core/types.ts';
+import type { Command, Input } from '../../src/core/commands.ts';
+import type { Button, Vec } from '../../src/core/types.ts';
 import { makeEyes } from './eyes.ts';
 import type { Eyes } from './eyes.ts';
 import { makeFight } from './fight.ts';
@@ -17,13 +17,23 @@ import type { Op, Turn } from './words.ts';
 
 /** Сколько собирать остатки после маяка, с; пауза между нажатиями в меню, шагов. */
 const LOOT = 45, CLICK = 12;
+/** С какого расстояния говорят с жителем, м. */
+const TALK = 2.2;
+/** К кому в лагере идут с этим делом. Остальное открывают где угодно. */
+const HOST: Partial<Record<Command['type'], string>> = {
+  scrap: 'zahar', scrapCommit: 'zahar', upgrade: 'zahar', transfer: 'zahar', buy: 'galka', refreshShop: 'galka', potion: 'myata', recut: 'iskra', recutPick: 'iskra', travel: 'camp.board',
+};
+/** Чему хватить нажатий первым, если пальцы не успевают. */
+const URGENT: readonly Button[] = ['dodge', 'potion', 'flash', 'use', 'melee', 'ranged', 'art1', 'art2', 'art3'];
 
 /** Игрок: смотрит на экран, решает раз в несколько шагов, между решениями держит то же самое. */
 export function makeBot(kind: string, seed: number, goal: { diff: string; until: number }) {
   const skill = skills[kind], rng = makeRng(seed, 'bot'), diff = DIFFICULTIES.findIndex((d) => d === goal.diff);
   if (!skill) throw new Error(`Нет бота ${kind}, есть: ${Object.keys(skills).join(', ')}, hooligan`);
   let s: Sim | null = null, eyes: Eyes, fight: Fight, walk: Walk, run = '', memory = { skip: new Map<string, number>(), fails: new Map<string, number>(), ask: new Map<string, boolean>() };
-  let wait = 0, click = 0, last: Input = makeInput(STAY, 0, 0), done = new Set<string>(), bag = -1, doneAt = 0, idle = 0, losses = 0, counted = false, restUntil = 0, using = 0, useAfter = 0;
+  let wait = 0, click = 0, last: Input = makeInput(STAY, 0, 0), done = new Set<string>(), bag = -1, doneAt = 0, idle = 0, losses = 0, counted = false, restUntil = 0, using = 0, useAfter = 0, plan: Command | null = null, count = 0;
+  /** Когда жал за последнюю секунду, по ходам. */
+  const taps: number[] = [];
 
   function bind(next: Sim): void {
     const r = next.w.run, id = `${r.level} ${r.difficulty} ${r.seed}`, same = id === run;
@@ -32,9 +42,18 @@ export function makeBot(kind: string, seed: number, goal: { diff: string; until:
     eyes = makeEyes(next, skill, rng, same && s ? eyes : null);
     fight = makeFight(next, eyes, skill, rng);
     walk = makeWalk(next, eyes, skill, rng, memory);
-    s = next; bag = -1; wait = 0; idle = 0; using = 0; useAfter = 0;
+    s = next; bag = -1; wait = 0; idle = 0; using = 0; useAfter = 0; plan = null;
   }
-  const show = (a: Act): Input => (last = makeInput(a.dir, a.aim.x, a.aim.z, a.held, a.pressed));
+  /** Руки: начать удержание тоже нажатие, а больше clicks нажатий в секунду не выйдет. */
+  function show(a: Act): Input {
+    while (taps.length && taps[0] <= count - 60) taps.shift();
+    const pressed: Button[] = [];
+    for (const b of URGENT) {
+      if (!a.pressed.includes(b) && !(a.held.includes(b) && !last.held[b])) continue;
+      if (taps.length < skill.clicks) { taps.push(count); pressed.push(b); }
+    }
+    return (last = makeInput(a.dir, a.aim.x, a.aim.z, a.held.filter((b) => last.held[b] || pressed.includes(b)), pressed));
+  }
   const stay = (at: Vec): Act => ({ dir: STAY, aim: { x: at.x, z: at.z }, held: [], pressed: [] });
 
   function menu(s: Sim): Op[] {
@@ -45,7 +64,6 @@ export function makeBot(kind: string, seed: number, goal: { diff: string; until:
       if (!counted) { counted = true; losses = r.over === 'win' ? 0 : losses + 1; }
       return send({ op: 'command', c: { type: 'goHome' } });
     }
-    if (r.kind === 'camp') { const c = errand(s, skill, rng, done) ?? route(s, losses, goal.until, diff); return c ? send({ op: 'command', c }) : []; }
     // Инвентарь открывают, когда в сумке прибавилось и врагов не видно.
     const p = s.w.profile, n = p.bag.length * 100 + p.level * 10000 + p.artifacts.length;
     if (n === bag || s.hero.inCombat() || eyes.live.length) return [];
@@ -53,6 +71,17 @@ export function makeBot(kind: string, seed: number, goal: { diff: string; until:
     if (c) return send({ op: 'command', c });
     bag = n;
     return [];
+  }
+
+  /** Лагерь: придумал дело, дошёл до того, кто его делает, сделал. */
+  function visit(s: Sim): Turn {
+    const me = s.hero.actor();
+    if (!plan && --click <= 0) { click = CLICK; plan = errand(s, skill, rng, done) ?? route(s, losses, goal.until, diff); }
+    const host = plan && s.map.spots.find((p) => p.tags.includes(HOST[plan!.type] ?? '-')), far = host ? hypot(host.x - me.x, host.z - me.z) : 0;
+    if (plan && far <= TALK) { const c = plan; plan = null; click = CLICK; return { ops: [{ op: 'command', c }], input: show(stay(host ?? me)) }; }
+    if (!host) return { ops: [], input: show(stay(me)) };
+    if (--wait <= 0) { wait = skill.think; eyes.look(); show({ dir: fight.toward(host.x, host.z), aim: host, held: [], pressed: [] }); }
+    return { ops: [], input: { ...last, held: { ...last.held }, pressed: [] } };
   }
 
   function decide(s: Sim): Act {
@@ -89,13 +118,15 @@ export function makeBot(kind: string, seed: number, goal: { diff: string; until:
     get goal(): string { return s ? walk.goal() : ''; },
     turn(now: Sim, events: readonly GameEvent[]): Turn {
       if (now !== s) bind(now);
+      count++;
+      if (now.w.run.kind === 'camp') return visit(now);
       fight.hear(events);
       const me = now.hero.actor(), ops = menu(now), r = now.w.run;
       if (r.done && !r.over) {
         doneAt ||= now.w.time;
         if (now.w.time - doneAt > LOOT || (now.w.time - doneAt > 3 && !walk.goal())) return { ops: [...ops, { op: 'command', c: { type: 'goHome' } }], input: show(stay(me)) };
       }
-      if (r.kind === 'camp' || r.over || me.hp <= 0) return { ops, input: show(stay(me)) };
+      if (r.over || me.hp <= 0) return { ops, input: show(stay(me)) };
       if (--wait > 0) return { ops, input: { ...last, held: { ...last.held }, pressed: [] } };
       wait = skill.think;
       eyes.look();

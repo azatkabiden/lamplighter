@@ -137,7 +137,7 @@ export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
       const shoot = edge > reach + 0.5 && shot(a);
       if (shoot) chaseFrom = now;
       if (edge < reach * 0.92 && clear) held.push('melee');
-      else if (shoot) { held.push('ranged'); if (!me.action) pressed.push('ranged'); }
+      else if (shoot) held.push('ranged');
       if (step.roll) pressed.push('dodge');
       const t = shoot && gun.speed ? d / gun.speed : shoot && gun.mode === 'lob' ? gun.numbers.flight : 0.05, e = skill.aim * Math.min(1, d / 6);
       return { dir: step.dir, aim: { x: a.x + a.vx * t + (next(rng) - 0.5) * 2 * e, z: a.z + a.vz * t + (next(rng) - 0.5) * 2 * e }, held, pressed };

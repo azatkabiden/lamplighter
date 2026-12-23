@@ -1,10 +1,10 @@
 import type { Content, Sim } from '../../src/core/api.ts';
 import { DIFFICULTIES } from './words.ts';
-import type { Difficulty, Profile, RunSpec, Slot, World5 } from '../../src/core/types.ts';
+import type { Difficulty, Item, Profile, RunSpec, Slot, World5 } from '../../src/core/types.ts';
 import { makeRng, pick } from '../../src/core/rng.ts';
 import { data } from '../../src/data/index.ts';
 import { expectedLevel } from '../../src/data/formulas.ts';
-import { sample } from '../../src/data/worlds/sample/index.ts';
+import { sampleOf } from '../../src/data/worlds/sample/index.ts';
 import { firstRun, homeRun } from '../../src/sim/campaign/index.ts';
 import { content } from '../../src/sim/content.ts';
 import { snuffer } from '../../src/sim/examples/snuffer.ts';
@@ -32,7 +32,7 @@ export interface Plan {
   /** Раз во сколько секунд сверять мир с его загруженной копией, 0 — никогда. */
   twin: number;
 }
-const BASE: Plan = { scene: '1-1', diff: 'dusk', bot: 'medium', seed: 1, gear: 0, min: 0, until: 15, fault: '', twin: 60 };
+const BASE: Plan = { scene: '1-1', diff: 'dusk', bot: 'medium', seed: 1, gear: 0, min: 0, until: 15, fault: '', twin: 30 };
 
 /** Не одно место, а путь через лагерь. */
 export const tour = (p: Plan): boolean => p.scene === 'campaign' || p.scene === 'camp';
@@ -63,8 +63,7 @@ export const WAVES = 5;
 /** Пока у мира нет своих кусков, вместо них пробные. Готовые миры не трогает. */
 export function fillWorlds(): void {
   for (const world of Object.keys(data.worlds) as World5[]) {
-    if (Object.values(data.pieces).some((p) => p.world === world)) continue;
-    for (const p of sample) data.pieces[`${world}.${p.id}`] = { ...p, id: `${world}.${p.id}`, world };
+    if (!Object.values(data.pieces).some((p) => p.world === world)) for (const p of sampleOf(world)) data.pieces[p.id] = p;
   }
 }
 /** Наброски боссов и перевозок, пока нет настоящих. */
@@ -99,6 +98,11 @@ export function begin(plan: Plan, o: SimOptions): Sim {
   if (scene === 'camp') {
     const p = equipped(power, 7, diff, seed);
     p.embers = 20000;
+    // Легендарная и вещь посильнее того же рода: без них не проверить переплавку.
+    const legend = pick(makeRng(seed, 'legend'), Object.values(data.legends)), add = (list: Item[], up: number, rarity: Item['rarity'], id: string): void => { list.push(makeItem(p, legend.slot, legend.family, Math.max(1, Math.floor(power)) + up, rarity, id)); };
+    add(p.bag, 0, 'legendary', legend.id);
+    add(p.chest, 6, 'common', '');
+    add(p.bag, 5, 'common', '');
     const s = createSim(homeRun(p, { difficulty: diff, power }, seed), p, o);
     // Будто только что с победы: у Галки полный прилавок.
     s.loot.complete({ ...s.w.run, kind: 'campaign' });

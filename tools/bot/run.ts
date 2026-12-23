@@ -1,28 +1,50 @@
 // node tools/bot/run.ts scene=1-1,1-2 diff=dusk,night bot=medium,weak seed=1 --times 20 --threads 5
-// Прогоны ботов: каждое сочетание мест, сложностей и ботов times раз с зёрнами подряд.
+// Прогоны ботов: каждое сочетание мест, сложностей и ботов times раз с зёрнами подряд. Код 1: есть находка или прогон не дошёл за предел времени.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { covered } from './cover.ts';
 import { ownerOf, repeat } from './owner.ts';
-import { playAll } from './play.ts';
+import { hung, playAll } from './play.ts';
 import type { Result } from './play.ts';
 import { readPlan, tour } from './scene.ts';
 import type { Plan } from './scene.ts';
+import { codeMark } from './stamp.ts';
 
 const OUT = '.cache/bot';
+/** Один шаг длиннее стольких секунд: завис. Шаг дольше стольких мс в среднем: предупреждение. */
+const HANG = 60;
+export const SLOW = 1;
 
-/** Очередь прогонов на потоки. Итоги в порядке планов. */
-export async function runAll(plans: Plan[], threads: number, seen: (r: Result, n: number) => void = () => {}): Promise<Result[]> {
-  const out: Result[] = [];
+/** Очередь прогонов на потоки. Итоги в порядке планов. Поток, чей шаг завис, сменяется новым, а завис записан находкой. */
+export async function runAll(plans: Plan[], threads: number, seen: (r: Result, n: number) => void = () => {}, hang = HANG): Promise<Result[]> {
+  const out: Result[] = [], code = codeMark();
   let at = 0, done = 0;
-  await Promise.all(Array.from({ length: Math.min(threads, plans.length) }, () => new Promise<void>((ok, fail) => {
-    const w = new Worker(new URL(import.meta.url)), next = (): void => { if (at < plans.length) w.postMessage([at, plans[at++]]); else { ok(); void w.terminate(); } };
-    w.on('message', ([i, r]: [number, Result]) => { out[i] = r; seen(r, ++done); next(); });
-    w.on('error', fail);
+  const line = (): Promise<void> => new Promise((ok, fail) => {
+    // Поток пишет сюда номер шага: зависший сам о себе уже не скажет.
+    const step = new Int32Array(new SharedArrayBuffer(4));
+    const w = new Worker(new URL(import.meta.url), { workerData: { code, step } });
+    let mine = -1, last = -1, since = performance.now();
+    const finish = (r: Result): void => { out[mine] = r; seen(r, ++done); };
+    const next = (): void => { if (at < plans.length) { mine = at++; last = -1; since = performance.now(); Atomics.store(step, 0, 0); w.postMessage(plans[mine]); } else { clearInterval(watch); ok(); void w.terminate(); } };
+    const watch = setInterval(() => {
+      const now = Atomics.load(step, 0);
+      if (now !== last) { last = now; since = performance.now(); } else if (performance.now() - since > hang * 1000) {
+        clearInterval(watch);
+        finish(hung(plans[mine], now, hang));
+        void w.terminate().then(line).then(ok, fail);
+      }
+    }, 1000);
+    w.on('message', (r: Result) => { finish(r); next(); });
+    w.on('error', (e) => { clearInterval(watch); fail(e); });
     next();
-  })));
+  });
+  await Promise.all(Array.from({ length: Math.min(threads, plans.length) }, line));
   return out;
 }
-if (!isMainThread && parentPort) { const port = parentPort; port.on('message', ([i, plan]: [number, Plan]) => port.postMessage([i, playAll(plan)])); }
+if (!isMainThread && parentPort) {
+  const port = parentPort, { code, step } = workerData as { code: string; step: Int32Array };
+  port.on('message', (plan: Plan) => port.postMessage(playAll(plan, false, code, (n) => Atomics.store(step, 0, n))));
+}
 
 const mid = (list: number[]): number => (list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] : 0);
 const share = (n: number, all: number): string => `${Math.round((100 * n) / Math.max(1, all))}%`;
@@ -35,7 +57,7 @@ export function report(results: Result[]): string {
   for (const [name, list] of groups) {
     const runs = list.flatMap((r) => r.runs), wins = runs.filter((r) => r.over === 'win'), deaths: Record<string, number> = {};
     for (const r of list) for (const [k, v] of Object.entries(r.deaths)) deaths[k] = (deaths[k] ?? 0) + v;
-    rows.push(`${name}: дошли ${list.filter((r) => r.win).length} из ${list.length} (${share(list.filter((r) => r.win).length, list.length)}), застряли ${list.filter((r) => r.found?.kind === 'stuck').length}, находок ${list.filter((r) => r.found).length}`);
+    rows.push(`${name}: дошли ${list.filter((r) => r.win).length} из ${list.length} (${share(list.filter((r) => r.win).length, list.length)}), не дошли за предел ${list.filter((r) => r.found?.kind === 'late' || r.found?.kind === 'stuck').length}, находок ${list.filter((r) => r.found).length}`);
     if (runs.length) {
       rows.push(`  вылазки: победы ${share(wins.length, runs.length)} из ${runs.length}, без гибели ${share(wins.filter((r) => !r.deaths).length, runs.length)}, время победы ${(mid(wins.map((r) => r.seconds)) / 60).toFixed(1)} мин, гибелей на вылазку ${(runs.reduce((v, r) => v + r.deaths, 0) / runs.length).toFixed(1)}`);
       rows.push(`  Сила ${mid(runs.map((r) => r.power)).toFixed(1)} при нужной ${mid(runs.map((r) => r.need))}, угольки за вылазку ${mid(runs.map((r) => r.earned))}, на руках ${mid(runs.map((r) => r.embers))}`);
@@ -73,6 +95,8 @@ if (isMainThread && import.meta.main) {
     if (process.stderr.isTTY || n % 50 === 0) process.stderr.write(`${n} из ${plans.length}\n`);
   });
   const wall = (performance.now() - from) / 1000, game = results.reduce((v, r) => v + r.seconds, 0);
-  console.log(`${report(results)}\n${faultsOf(results) || 'ошибок нет'}\n${results.length} прогонов, ${(game / 3600).toFixed(1)} ч игры за ${wall.toFixed(0)} с: 10 минут игры за ${((600 * wall * Math.min(threads, plans.length)) / game).toFixed(1)} с потока`);
+  const slow = results.filter((r) => r.ms > SLOW);
+  if (slow.length) console.log(`предупреждение: шаг sim дольше ${SLOW} мс в ${slow.length} прогонах, самый долгий в среднем ${Math.max(...slow.map((r) => r.ms)).toFixed(2)} мс`);
+  console.log(`${report(results)}\n${covered(results)}\n${faultsOf(results) || 'ошибок нет'}\n${results.length} прогонов, ${(game / 3600).toFixed(1)} ч игры за ${wall.toFixed(0)} с: 10 минут игры за ${((600 * wall * Math.min(threads, plans.length)) / game).toFixed(1)} с потока, шаг sim ${mid(results.map((r) => r.ms * 1000)).toFixed(0)} мкс`);
   process.exitCode = results.some((r) => r.found) ? 1 : 0;
 }

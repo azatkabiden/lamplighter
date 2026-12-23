@@ -88,6 +88,8 @@ export function makeRoad(s: Sim, before: Uint8Array | null) {
     },
     at: (c: number): Vec => ({ x: g.cellX(c), z: g.cellZ(c) }),
     edge: (): readonly number[] => edge,
+    /** Есть ли рядом с точкой ещё не виденное. */
+    dim(x: number, z: number): boolean { const c = g.cellAt(x, z); return steps.some((d, k) => k < 4 && !known[c + d]); },
     /** Клетки, куда дошёл flood. */
     reached: (): readonly number[] => touched,
     far: (c: number): number => cost[c] * UNIT,

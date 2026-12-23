@@ -18,18 +18,39 @@ const SKIP = new Set(['descent']);
 /** Меньше стольких клеток вокруг — это карман, а не место. */
 const BOXED = 100;
 
+/** На сколько можно не дойти до самой цели. Предмету — его размер и рука. */
+const NEAR: Partial<Record<Goal['kind'], number>> = { foe: 2.5, edge: 0.4, look: 0.4, drop: 1.2 };
+
 /** Обход: находки, предметы, враги, край известного. Память общая на вылазку. */
 export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory: { skip: Map<string, number>; fails: Map<string, number>; ask: Map<string, boolean> }) {
   const { road, things, foes } = eyes, { skip, fails, ask } = memory;
-  let goal: Goal | null = null, way: Vec[] = [], until = 0, bestLeft = 1e9, bestAt = 0, roam = { dir: STAY, until: 0 };
+  let goal: Goal | null = null, way: Vec[] = [], until = 0, bestLeft = 1e9, bestAt = 0, farAt = 1e9, roam = { dir: STAY, until: 0 };
+
+  /** Путь к цели после flood. false — туда больше не дойти. */
+  function lay(g: Goal): boolean {
+    const c = road.cell(g.x, g.z, NEAR[g.kind] ?? g.r + 1.2);
+    way = c < 0 ? [] : road.path(c, s.hero.actor());
+    return c >= 0;
+  }
+  /** Далёкую цель держат, пока путь до неё сокращается: две дальние иначе перебивали бы друг друга без конца. Находку по дороге подберут. */
+  function keep(): boolean {
+    const g = goal!;
+    if (g.id || (g.kind === 'edge' && !road.dim(g.x, g.z)) || !road.flood(s.hero.actor())) return false;
+    const c = road.cell(g.x, g.z, NEAR[g.kind]!), left = c < 0 ? 1e9 : road.far(c), near = choose(true, g.kind === 'edge' ? left : 1e9);
+    if (near) { goal = near; return true; }
+    if (left > farAt - 0.5) return false;
+    farAt = left;
+    return lay(g);
+  }
 
   const wants = (key: string): boolean => { let v = ask.get(key); if (v === undefined) ask.set(key, v = chance(rng, skill.curious)); return v; };
   const banned = (key: string): boolean => (skip.get(key) ?? 0) > s.w.time;
 
-  function choose(): Goal | null {
+  /** close — только вещи и враги и только ближе limit: край известного уже выбран. */
+  function choose(close = false, limit = 1e9): Goal | null {
     const me = s.hero.actor();
     if (!road.flood(me)) return null;
-    let best: Goal | null = null, low = 1e9;
+    let best: Goal | null = null, low = limit;
     const offer = (g: Goal, near: number, pull: number): void => {
       if (banned(g.key)) return;
       const n = road.length(g.x, g.z, near);
@@ -44,7 +65,7 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
     if (s.w.run.done) return best;
     for (const m of foes.values()) offer({ key: `foe${m.id}`, id: m.id, kind: 'foe', x: m.x, z: m.z, r: m.r }, 2.5, 6);
     let n = 0;
-    for (const c of road.edge()) {
+    if (!close) for (const c of road.edge()) {
       // Край идёт от ближних к дальним, дальше смысла нет.
       if (road.far(c) >= low || n > 400) break;
       if (road.far(c) < 1.5) continue;
@@ -53,14 +74,14 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
       if (!banned(key)) { low = road.far(c); best = { key, id: 0, kind: 'edge', x: at.x, z: at.z, r: 0 }; break; }
     }
     // Всё известно, а конца нет: обойти места, куда не смотрел дольше всего. Враг мог отойти.
-    if (!best) {
+    if (!best && !close) {
       let old = 6;
       for (const c of road.reached()) {
         const at = road.at(c), tile = tileOf(at.x, at.z), age = s.w.time - (eyes.looked.get(tile) ?? -60) - road.far(c) * 0.5;
         if (age > old && !banned(`look${tile}`)) { old = age; best = { key: `look${tile}`, id: 0, kind: 'look', x: at.x, z: at.z, r: 0 }; }
       }
     }
-    if (best) { const g = best as Goal, c = road.cell(g.x, g.z, g.kind === 'foe' ? 2.5 : g.kind === 'edge' || g.kind === 'look' ? 0.4 : g.kind === 'drop' ? 1.2 : g.r + 1.2); way = c < 0 ? [] : road.path(c, me); bestLeft = 1e9; bestAt = s.w.time; }
+    if (best) { lay(best); const c = road.cell((best as Goal).x, (best as Goal).z, 0.4); farAt = c < 0 ? 1e9 : road.far(c); bestLeft = 1e9; bestAt = s.w.time; }
     return best;
   }
 
@@ -78,7 +99,7 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
       if (now < roam.until) { out.dir = roam.dir; return out; }
       if (goal && goal.id && goal.kind !== 'foe' && !things.has(goal.id)) goal = null;
       if (goal?.kind === 'foe' && !foes.has(goal.id)) goal = null;
-      if (!goal || (now > until && !out.held.length && !s.w.hero.useLeft)) { goal = choose(); until = now + (goal?.kind === 'edge' ? 1.5 : goal?.kind === 'look' ? 6 : 3); }
+      if (!goal || (now > until && !s.w.hero.useLeft)) { if (!goal || !keep()) goal = choose(); until = now + (goal?.kind === 'edge' ? 1.5 : goal?.kind === 'look' ? 6 : 3); }
       if (!goal) {
         // По сетке заперт в кармане, куда протиснулся: толкаться во все стороны.
         if (road.reached().length < BOXED) roam = { dir: int(rng, 0, 8), until: now + 1 };
@@ -93,7 +114,13 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
         return out;
       }
       if (goal.kind === 'hit' && d < 0.9) { out.held = ['melee']; if (now - bestAt > 8) quit(); return out; }
-      if (!goal.id && (d < 0.3 || (goal.kind === 'look' && eyes.visible(goal.x, goal.z) && d < 5))) { skip.set(goal.key, now + 5); goal = null; return out; }
+      if (!goal.id && (d < 0.3 || (goal.kind === 'look' && eyes.visible(goal.x, goal.z) && d < 5))) {
+        skip.set(goal.key, now + 5);
+        // Середины клетки может быть не видно ниоткуда: был здесь, значит осмотрел.
+        if (goal.kind === 'look') eyes.looked.set(tileOf(goal.x, goal.z), now);
+        goal = null;
+        return out;
+      }
       while (way.length > 1 && (hypot(way[0].x - me.x, way[0].z - me.z) < 0.3 || road.open(me.x, me.z, way[1].x, way[1].z))) way.shift();
       const to = way.length ? way[0] : goal;
       let left = hypot(to.x - me.x, to.z - me.z);

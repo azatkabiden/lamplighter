@@ -4,7 +4,10 @@ import { writePlan } from './scene.ts';
 import { tickets } from '../tickets.ts';
 
 /** Чей это, скорее всего, код, если стек не подсказал. */
-const USUAL: Record<Found['kind'], string> = { nan: 'T11', outside: 'T14', stuck: 'T17', endless: 'T15', items: 'T18', embers: 'T18', crash: 'T01', save: 'T20' };
+const USUAL: Record<Found['kind'], string> = {
+  nan: 'T11', outside: 'T14', stuck: 'T17', endless: 'T15', late: 'T17', items: 'T18', embers: 'T18', xp: 'T18', reward: 'T18', rules: 'T18', heal: 'T11', cooldown: 'T19', ammo: 'T13', damage: 'T11',
+  tries: 'T10', room: 'T17', idle: 'T15', leak: 'T01', resume: 'T20', save: 'T20', crash: 'T01', hang: 'T01', record: 'T37',
+};
 
 /** Тикет находки: по самому точному пути из стека, общие папки последними. */
 export function ownerOf(f: Found): string {

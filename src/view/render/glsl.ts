@@ -17,17 +17,22 @@ const LIGHT = `
 uniform vec3 uGaze,uSunDir,uSunCol,uAmb[4],uFill,uLanCol,uFogCol;
 uniform vec4 uLan,uLampPos[8],uLampCol[8];
 uniform float uFog,uShade;uniform int uLamps;
-uniform mat4 uSunMat;uniform highp sampler2DShadow tSun,tLive,tLan;uniform vec2 uTexel;uniform vec3 uLive;
+uniform mat4 uSunMat,uOldMat,uLiveMat;uniform highp sampler2DShadow tSun,tSunOld,tLive,tLan;uniform vec2 uTexel,uSunMix;
 const vec3 FILL=vec3(.6630,.2368,.7103);
 vec3 ambient(vec3 n){return max(uAmb[0]+uAmb[1]*n.x+uAmb[2]*n.y+uAmb[3]*n.z,vec3(0.))+uFill*max(dot(n,FILL),0.);}
 float falloff(float d,float range){float k=d/range;k*=k;k=clamp(1.-k*k,0.,1.);return pow(max(d,.05),-1.7)*k*k;}
+bool outside(vec2 p){vec2 e=abs(p-.5);return max(e.x,e.y)>.495;}
+float sheet(highp sampler2DShadow m,vec3 s,bool soft){
+  if(!soft)return texture(m,s);
+  float t=uTexel.x*1.1;return .25*(texture(m,s+vec3(-t,-.4*t,0.))+texture(m,s+vec3(.4*t,-t,0.))+texture(m,s+vec3(t,.4*t,0.))+texture(m,s+vec3(-.4*t,t,0.)));}
 float sunShade(vec3 p,vec3 n,bool soft){
-  vec3 s=(uSunMat*vec4(p+n*.045,1.)).xyz;vec2 e=abs(s.xy-.5);if(max(e.x,e.y)>.495)return 1.;
+  vec4 w=vec4(p+n*.045,1.);vec3 s=(uSunMat*w).xyz;if(outside(s.xy))return 1.;
   float k=1.;
-  if(uLive.z>0.){vec2 l=(s.xy-uLive.xy)*uLive.z+.5;e=abs(l-.5);if(max(e.x,e.y)<.495){if(soft){vec2 t=uTexel.xx*vec2(1.4,.6);k=.5*(texture(tLive,vec3(l-t,s.z))+texture(tLive,vec3(l+t,s.z)));}else k=texture(tLive,vec3(l,s.z));}}
+  if(uSunMix.y>0.){vec3 l=(uLiveMat*w).xyz;if(!outside(l.xy)){vec3 t=vec3(uTexel.xx*vec2(1.4,.6),0.);k=soft?.5*(texture(tLive,l-t)+texture(tLive,l+t)):texture(tLive,l);}}
   if(k<=0.)return 0.;
-  if(!soft)return min(k,texture(tSun,s));
-  float t=uTexel.x*1.1;return min(k,.25*(texture(tSun,s+vec3(-t,-.4*t,0.))+texture(tSun,s+vec3(.4*t,-t,0.))+texture(tSun,s+vec3(t,.4*t,0.))+texture(tSun,s+vec3(-.4*t,t,0.))));}
+  float a=sheet(tSun,s,soft);
+  if(uSunMix.x<1.){s=(uOldMat*w).xyz;a=mix(outside(s.xy)?1.:sheet(tSunOld,s,soft),a,uSunMix.x);}
+  return min(k,a);}
 // Свет фонаря: вдали как у лампы, а ближе метра упирается в предел, иначе лицо и рука у самого огня выгорают в белое.
 #ifdef CHAR
 const float NEAR=2.8; // кожа и ткань светлее земли, им предел ниже
@@ -47,7 +52,7 @@ float lanShade(vec3 d,float l,vec3 n,bool soft){
   if(uTexel.y<=0.)return 1.;
   d+=n*.03;float a=atan(d.x,d.z);vec3 s=vec3(a*.13730265+.5,d.y/l*.5+.5,(l-.03-l*.012)/uLan.w);float k=lanMap(s,soft,l);
   if(abs(a)>2.62){s.x-=sign(a)*.86269807;k*=lanMap(s,soft,l);}return k;}
-vec3 lamps(vec3 p,vec3 n){vec3 c=vec3(0.);for(int i=0;i<uLamps;i++){vec3 d=uLampPos[i].xyz-p;float l=length(d);if(l<uLampPos[i].w)c+=uLampCol[i].rgb*falloff(l,uLampPos[i].w)*max(dot(n,d/l)*.9+.1,0.)*smoothstep(uLampCol[i].w-.1,uLampCol[i].w+.1,1.-abs(d.y)/l);}return c;}
+vec3 lamps(vec3 p,vec3 n){vec3 c=vec3(0.);for(int i=0;i<uLamps;i++){vec3 d=uLampPos[i].xyz-p;float l=length(d);if(l<uLampPos[i].w)c+=uLampCol[i].rgb*falloff(l,uLampPos[i].w)*max(dot(n,d/l)*.9+.1,0.)*smoothstep(uLampCol[i].w-.1,uLampCol[i].w+.1,1.-max(d.y,-1.8*d.y)/l);}return c;}
 float fogOf(vec3 p){float z=dot(p-uEye,uGaze)*uFog;return 1.-exp(-z*z);}
 `;
 
@@ -86,7 +91,7 @@ void place(out vec3 p,out vec3 n){
   p=(modelMatrix*vec4(p,1.)).xyz;n=mat3(modelMatrix)*n;
   #endif
   #ifdef SWAY
-  float w=position.w*${UNIT_GLSL()};float a=uTime*1.7+iPos.x*.7+iPos.z*.9;p.xz+=w*(uSwing.z*vec2(sin(a)+.4*sin(a*2.3),.7*cos(a*.8))+uSwing.xy*max(uSwing.z-1.,0.)*(2.4+sin(uTime*3.1-dot(iPos.xz,uSwing.xy)*.7)));
+  float w=position.w*${UNIT_GLSL()};float a=uTime*1.7+iPos.x*.7+iPos.z*.9;p.xz+=w*(uSwing.z*vec2(sin(a)+.4*sin(a*2.3),.7*cos(a*.8))+uSwing.xy*(uSwing.z*.7+max(uSwing.z-1.,0.)*(1.7+sin(uTime*3.1-dot(iPos.xz,uSwing.xy)*.7))));
   vec2 d=p.xz-uPush.xz;float l=length(d);p.xz+=w*8.*d/(l+.01)*max(0.,1.-l/max(uPush.w,.01));
   #endif
   n=normalize(n);}
@@ -101,7 +106,7 @@ void main(){
   #ifdef INST
   vTint=iCol*vec4(2.,2.,2.,1.);
   #endif
-  vLamp=lamps(vWp,vNor);vBake.w=vBake.w+floor(aCol.a*255.+.5)*2.;
+  vLamp=lamps(vWp,vNor)*smoothstep(.15,.75,aBake.x);vBake.w=vBake.w+floor(aCol.a*255.+.5)*2.;
   gl_Position=projectionMatrix*viewMatrix*vec4(vWp,1.);
   #if FADE>0
   #ifdef INST
@@ -240,6 +245,9 @@ void main(){
 `;
 
 export const LEAF_VS = HEAD + LIGHT + PLACE + `
+#ifdef THIN
+uniform float uDot;
+#endif
 in vec4 aCol,aUvw;
 out vec3 vCol,vLight;out vec4 vUv;out float vMat;
 void main(){
@@ -248,6 +256,11 @@ void main(){
   vec3 dir=uSunCol*max(dot(n,uSunDir),0.)*sunShade(p,n,SOFT);
   vec3 ld=uLan.xyz-p;float ll=length(ld);if(ll<uLan.w){float k=dot(n,ld/ll);if(k>0.)dir+=uLanCol*lanFall(ll,uLan.w)*k*lanShade(-ld,ll,n,false);}
   vLight=ambient(n)+dir*vec3(1.03,1.015,1.01)+lamps(p,n);float f=fogOf(p);vLight=vLight*(1.-f);
+  #ifdef THIN
+  // травинка ребром к глазу или вдали тоньше точки экрана рассыпалась бы в пунктир
+  vec3 d=turn(iRot,vec3(aUvw.z,0.,aUvw.w)*(${UNIT_GLSL()}*iPos.w)),e=p-uEye,s=normalize(vec3(-e.z,0.,e.x));float v=dot(d,s),m=uDot*dot(e,uGaze);
+  if(abs(v)<m&&dot(d,d)>0.)p+=s*(v<0.?abs(v)-m:m-v);
+  #endif
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);vFog=f;
   #if FADE>0
   fade(iPos.xz);
@@ -302,6 +315,10 @@ export const DEPTH_GLSL = `uniform highp sampler2D tDepth;uniform vec2 uNear,uPi
 float sceneZ(){float d=texture(tDepth,gl_FragCoord.xy*uPixel).x;return uNear.x*uNear.y/(uNear.y-d*(uNear.y-uNear.x));}
 float layerZ(vec3 p){return dot(p-uEye,uGaze);}
 `;
+
+/** Лучи и туманные плоскости: у того, что они задевают, и у самой камеры гаснут, а не режут по прямой. */
+export const FX_VS = 'in vec3 position;in vec4 rgba;out vec3 c,p;uniform mat4 projectionMatrix,viewMatrix;void main(){c=rgba.rgb*rgba.a;p=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}';
+export const FX_FS = 'precision highp float;uniform vec3 uEye,uGaze;' + DEPTH_GLSL + 'in vec3 c,p;out vec4 o;void main(){float gap=sceneZ()-layerZ(p);\n#ifdef LIES\no=vec4(c*smoothstep(-.03,0.,gap),1.);\n#else\no=vec4(c*smoothstep(0.,1.6,gap),1.);\n#endif\n}';
 
 export const WATER_FS = HEAD + LIGHT + PAINT + `
 uniform float uEnv;uniform samplerCube tEnv;uniform vec3 uFlow;

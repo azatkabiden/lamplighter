@@ -20,9 +20,13 @@ export const LIVE_REACH = 16;
 /** На сколько кадров делится перерисовка неподвижного. */
 const SPREAD = 4;
 
+/** Солнце сдвинулось: насколько раньше тень не перестраиваем, радианы, и за сколько кадров старая тень переходит в новую. */
+export const SUN_STEP = 0.08;
+export const FADE = 30;
+
 /** Точка карты, привязанная к сетке текселей: без этого край тени дрожит при ходьбе. */
-export function snap(center: THREE.Vector3, camera: THREE.OrthographicCamera, size: number): THREE.Vector3 {
-  const texel = (REACH * 2) / size, q = camera.quaternion;
+export function snap(center: THREE.Vector3, camera: THREE.OrthographicCamera, size: number, reach = REACH): THREE.Vector3 {
+  const texel = (reach * 2) / size, q = camera.quaternion;
   const p = center.clone().applyQuaternion(q.clone().invert());
   p.x = Math.round(p.x / texel) * texel;
   p.y = Math.round(p.y / texel) * texel;
@@ -34,8 +38,11 @@ export class SunShadow {
   readonly texel = { value: new THREE.Vector2() };
   readonly map = { value: null as THREE.Texture | null };
   readonly liveMap = { value: null as THREE.Texture | null };
-  /** Середина карты живых внутри основной и во сколько раз она мельче; z = 0: живых нет. */
-  readonly live = { value: new THREE.Vector3() };
+  readonly liveMatrix = new THREE.Matrix4();
+  readonly oldMap = { value: null as THREE.Texture | null };
+  readonly oldMatrix = new THREE.Matrix4();
+  /** x: доля новой карты, пока солнце переходит с прежней; y: есть ли живые. */
+  readonly mix = { value: new THREE.Vector2(1, 0) };
   size = 0;
   rebuilds = 0;
   #front!: Sheet;
@@ -43,10 +50,10 @@ export class SunShadow {
   #live!: THREE.WebGLRenderTarget;
   #fresh = false;
   readonly #camera = new THREE.OrthographicCamera(-LIVE_REACH, LIVE_REACH, LIVE_REACH, -LIVE_REACH, 1, 90);
-  readonly #spot = new THREE.Vector3();
-  readonly #axis = new THREE.Vector3();
   #center = new THREE.Vector3(Infinity);
   #dir = new THREE.Vector3();
+  #lastDir = new THREE.Vector3();
+  #turned = false;
   #step = -1;
   #dirty = true;
 
@@ -58,7 +65,8 @@ export class SunShadow {
     this.#front = sheet();
     this.#back = sheet();
     this.#live = depthTarget(size / 2, size / 2);
-    this.map.value = this.#front.rt.depthTexture;
+    this.map.value = this.oldMap.value = this.#front.rt.depthTexture;
+    this.mix.value.x = 1;
     this.liveMap.value = this.#live.depthTexture;
     this.#fresh = true;
     this.texel.value.x = 1 / size;
@@ -68,24 +76,28 @@ export class SunShadow {
   /** Неподвижное изменилось: новый кусок, сломанный предмет, потеря контекста. */
   touch(): void { this.#dirty = true; this.#step = -1; }
 
-  #aim(s: Sheet, center: THREE.Vector3, dir: THREE.Vector3): void {
-    const c = s.camera;
+  #aim(c: THREE.OrthographicCamera, matrix: THREE.Matrix4, size: number, center: THREE.Vector3, dir: THREE.Vector3): void {
     c.position.copy(dir);
     c.lookAt(0, 0, 0);
-    c.position.copy(snap(center, c, this.size)).addScaledVector(dir, 45);
+    c.position.copy(snap(center, c, size, c.right)).addScaledVector(dir, 45);
     c.updateMatrixWorld();
-    s.matrix.makeScale(0.5, 0.5, 0.5).setPosition(0.5, 0.5, 0.5).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    matrix.makeScale(0.5, 0.5, 0.5).setPosition(0.5, 0.5, 0.5).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
   }
 
   /** still: неподвижные отбрасыватели, live: живые. */
   update(renderer: THREE.WebGLRenderer, focus: THREE.Vector3, dir: THREE.Vector3, still: THREE.Scene, live: THREE.Scene, prepare: (c: THREE.OrthographicCamera) => void): void {
-    const moved = this.#dirty || focus.distanceTo(this.#center) > MARGIN || dir.distanceTo(this.#dir) > 0.02;
-    if (this.#step < 0 && moved) {
+    const mix = this.mix.value;
+    mix.x = Math.min(1, mix.x + 1 / FADE);
+    // солнце идёт шагами, а когда остановилось, тень догоняет его точно
+    const turn = dir.distanceTo(this.#dir), moved = this.#dirty || focus.distanceTo(this.#center) > MARGIN || turn > SUN_STEP || (turn > 1e-3 && dir.equals(this.#lastDir));
+    this.#lastDir.copy(dir);
+    if (this.#step < 0 && mix.x === 1 && moved) {
+      this.#turned = turn > 1e-3;
       this.#step = 0;
       this.#dirty = false;
       this.#center.copy(focus);
       this.#dir.copy(dir);
-      this.#aim(this.#back, focus, dir);
+      this.#aim(this.#back.camera, this.#back.matrix, this.size, focus, dir);
       prepare(this.#back.camera);
       this.rebuilds++;
     }
@@ -99,6 +111,7 @@ export class SunShadow {
       renderer.render(still, this.#back.camera);
       if (++this.#step >= parts) {
         [this.#front, this.#back] = [this.#back, this.#front];
+        if (this.#back.ready && this.#turned) mix.x = 0; // после обмена это прежняя карта
         this.#front.ready = true;
         this.#step = -1;
       }
@@ -106,22 +119,18 @@ export class SunShadow {
     renderer.autoClear = true;
     if (this.#fresh) { this.#fresh = false; renderer.setRenderTarget(this.#live); renderer.clear(); } // пустую текстуру глубины видеокарта читать откажется
     this.map.value = this.#front.rt.depthTexture;
-    let any = false;
-    for (const o of live.children) any ||= o.visible && (o as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry.instanceCount > 0;
-    if (any) {
-      const from = this.#front.camera, c = this.#camera, texel = LIVE_REACH / REACH / this.#live.width, p = this.#spot.copy(focus).applyMatrix4(this.#front.matrix);
-      p.x = Math.round(p.x / texel) * texel;
-      p.y = Math.round(p.y / texel) * texel;
-      // сдвиг только в плоскости карты: глубина у обеих карт общая
-      c.quaternion.copy(from.quaternion);
-      c.position.copy(from.position).addScaledVector(this.#axis.set(1, 0, 0).applyQuaternion(c.quaternion), (p.x - 0.5) * 2 * REACH).addScaledVector(this.#axis.set(0, 1, 0).applyQuaternion(c.quaternion), (p.y - 0.5) * 2 * REACH);
-      c.updateMatrixWorld();
-      renderer.setRenderTarget(this.#live);
-      renderer.render(live, c);
-      this.live.value.set(p.x, p.y, REACH / LIVE_REACH);
-    } else this.live.value.z = 0;
-    renderer.autoClear = clear;
+    this.oldMap.value = (this.#back.ready ? this.#back : this.#front).rt.depthTexture;
     this.matrix.copy(this.#front.matrix);
+    this.oldMatrix.copy(this.#back.matrix);
+    mix.y = 0;
+    for (const o of live.children) if (o.visible && (o as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry.instanceCount > 0) mix.y = 1;
+    if (mix.y) {
+      // живые идут за солнцем каждый кадр, шаги им не нужны
+      this.#aim(this.#camera, this.liveMatrix, this.#live.width, focus, dir);
+      renderer.setRenderTarget(this.#live);
+      renderer.render(live, this.#camera);
+    }
+    renderer.autoClear = clear;
   }
 
   /** Черновой показ материалов: карта живых всё равно перерисуется в этом же кадре. */

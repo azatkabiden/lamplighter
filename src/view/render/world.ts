@@ -18,6 +18,21 @@ export function geometryOf(g: Group): THREE.BufferGeometry {
   return b;
 }
 
+/** Трава: в свободных числах росписи лежит, куда и насколько вершина отстоит от середины травинки. По ним шейдер не даёт ей стать уже точки экрана. */
+export function slim(g: Group): Group {
+  const n = g.position.length / 4, up = Int32Array.from({ length: n }, (_, i) => i), paint = g.paint.slice(), P = g.position;
+  const root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < g.index.length; i += 3) for (const k of [1, 2]) up[root(g.index[i + k])] = root(g.index[i]);
+  // поперёк травинки роспись стоит на одной высоте
+  const rows = new Map<string, number[]>();
+  for (let i = 0; i < n; i++) { const key = root(i) + ',' + g.paint[i * 4 + 1], l = rows.get(key); if (l) l.push(i); else rows.set(key, [i]); }
+  for (const l of rows.values()) for (const [to, from] of [[2, 0], [3, 2]]) {
+    const middle = l.reduce((s, i) => s + P[i * 4 + from], 0) / l.length;
+    for (const i of l) paint[i * 4 + to] = Math.round(P[i * 4 + from] - middle);
+  }
+  return { ...g, paint };
+}
+
 /** Границы в целых координатах вершин: масштаб UNIT применяет шейдер, поэтому сферу считаем сами. */
 export function bound(g: THREE.BufferGeometry): void {
   g.boundingBox = null;
@@ -99,12 +114,15 @@ export type Scatter = {
 };
 
 const CELL = 4;
+/** Доля пучков, которая остаётся через d метров после начала прореживания. */
+export const density = (d: number): number => Math.max(0.4, 1 - Math.max(0, d) / 25);
 /** Копии одной модели. Видимые строки собираются заново, только когда камера заметно сдвинулась. */
 export class ScatterField {
   readonly #cells: { box: THREE.Box3; from: number; to: number }[] = [];
   readonly #pos: Float32Array;
   readonly #rot: Int16Array;
   readonly #col: Uint8Array;
+  readonly #near: number[] = [];
   readonly count: number;
   readonly source: Scatter;
 
@@ -128,19 +146,26 @@ export class ScatterField {
     });
   }
 
-  /** Раскладывает видимое по пачкам: пачка i берёт строки с расстоянием до until[i]. */
-  fill(batches: Batch[], until: number[], seen: (b: THREE.Box3) => boolean, eye: THREE.Vector3): void {
+  /** Раскладывает видимое по пачкам: пачка i берёт строки с расстоянием до until[i]. Трава вдали редеет, а оставшиеся пучки крупнее. */
+  fill(batches: Batch[], until: number[], seen: (b: THREE.Box3) => boolean, eye: THREE.Vector3, from = Infinity): void {
     for (const b of batches) b.count = 0;
-    const P = this.#pos, far = until.at(-1)! ** 2, near = until.map((u) => u * u);
+    const P = this.#pos, near = this.#near, far = until[until.length - 1] ** 2, thin = !!this.source.grass;
+    for (let k = 0; k < until.length; k++) near[k] = until[k] * until[k];
     for (const c of this.#cells) {
       if (!seen(c.box)) continue;
       for (let i = c.from; i < c.to; i++) {
         const j = i * 4, d = (P[j] - eye.x) ** 2 + (P[j + 1] - eye.y) ** 2 + (P[j + 2] - eye.z) ** 2;
         if (d >= far) continue;
-        let k = 0;
+        let k = 0, size = P[j + 3];
+        if (thin && d > from * from) {
+          const keep = density(Math.sqrt(d) - from), left = keep - ((i * 0.618034) % 1);
+          if (left <= 0) continue;
+          size *= Math.min(1, left / 0.12) * (1.35 - 0.35 * keep); // пучок у порога усыхает, а не пропадает разом
+        }
         while (d >= near[k]) k++;
         const b = batches[k], o = b.count++ * 4;
         for (let q = 0; q < 4; q++) { b.pos.array[o + q] = P[j + q]; b.rot.array[o + q] = this.#rot[j + q]; b.col.array[o + q] = this.#col[j + q]; }
+        b.pos.array[o + 3] = size;
       }
     }
     for (const b of batches) b.flush();

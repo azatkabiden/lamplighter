@@ -65,7 +65,7 @@ export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
   const ao = fullscreen(AO, u.ao, { TAPS: 8 }), blur = fullscreen(AO_BLUR, u.map), down = fullscreen(DOWN, u.map), up = fullscreen(UP, u.map), final = fullscreen(FINAL, u.final);
   up.material.blending = THREE.AdditiveBlending;
   up.material.transparent = true;
-  let main: THREE.WebGLRenderTarget, late: THREE.WebGLRenderTarget | null = null, half: THREE.WebGLRenderTarget, aoA: THREE.WebGLRenderTarget, aoB: THREE.WebGLRenderTarget, chain: THREE.WebGLRenderTarget[] = [];
+  let main: THREE.WebGLRenderTarget, late: THREE.WebGLRenderTarget, half: THREE.WebGLRenderTarget, aoA: THREE.WebGLRenderTarget, aoB: THREE.WebGLRenderTarget, chain: THREE.WebGLRenderTarget[] = [];
   let quality: Quality;
   let all: THREE.WebGLRenderTarget[] = [];
 
@@ -91,23 +91,20 @@ export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
   return {
     get target() { return main; },
     /** Тот же цвет без глубины: сюда рисуют слои, которым глубину нужно читать. */
-    get late(): THREE.WebGLRenderTarget {
-      if (!late) {
-        late = target(main.width, main.height);
-        late.texture.dispose();
-        late.texture = main.texture;
-        renderer.initRenderTarget(late);
-      }
-      return late;
-    },
+    get late() { return late; },
     resize(width: number, height: number, q: Quality) {
       for (const t of all) t.dispose();
       all = [];
-      late = null;
       quality = q;
       const w = Math.round(width * q.scale), h = Math.round(height * q.scale), hw = w >> 1, hh = h >> 1;
       const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
       main = target(w, h, { depthBuffer: true, depthTexture, samples: q.msaa });
+      // заводится до первого рисования: при заведении Three выделяет общий цвет заново и стирает его
+      renderer.initRenderTarget(main);
+      late = target(w, h);
+      late.texture.dispose();
+      late.texture = main.texture;
+      renderer.initRenderTarget(late);
       half = target(hw, hh);
       aoA = target(hw, hh, { format: THREE.RGFormat, type: THREE.UnsignedByteType });
       aoB = target(hw, hh, { format: THREE.RGFormat, type: THREE.UnsignedByteType });

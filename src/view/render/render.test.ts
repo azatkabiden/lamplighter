@@ -7,8 +7,8 @@ import { BoneTexture, Crowd, FAR_ACTOR, MAX_ACTORS, MAX_BONES } from './crowd.ts
 import { MAT, packModel, triangles, UNIT, unpackModel, type Group, type Model } from './model.ts';
 import { FOREST, skyLight } from './mood.ts';
 import { chooseLevel, QUALITY, SIMPLIFY } from './quality.ts';
-import { REACH, snap } from './shadows.ts';
-import { Batch, CHUNK, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, type Scatter } from './world.ts';
+import { FADE, REACH, snap, SunShadow } from './shadows.ts';
+import { Batch, CHUNK, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Scatter } from './world.ts';
 
 /** Один треугольник со стороной 1 м у начала координат. */
 function piece(o: { skin?: boolean; wide?: boolean } = {}): Group {
@@ -96,6 +96,22 @@ test('кости: матрица ложится строками, место ж�
   assert.throws(() => t.take(), /живых больше/);
 });
 
+test('кости: из полосы изменённых строк заливаются все', () => {
+  const t = new BoneTexture(), sent: number[] = [], skip = (): void => {};
+  const gl = { pixelStorei: skip, texSubImage2D: (...a: unknown[]) => { for (let k = 0; k < (a[5] as number); k++) sent.push((a[3] as number) + k); } };
+  const renderer = { getContext: () => gl, properties: { get: () => ({ __webglTexture: {} }) }, state: { activeTexture: skip, bindTexture: skip } } as unknown as THREE.WebGLRenderer;
+  for (const row of [3, 4, 5, 9, MAX_ACTORS - 1]) t.set(row, 0, new THREE.Matrix4().elements);
+  t.upload(renderer);
+  assert.deepEqual(sent, [3, 4, 5, 9, MAX_ACTORS - 1]);
+  t.upload(renderer);
+  assert.equal(sent.length, 5); // второй раз лить нечего
+});
+
+test('толпа: убранные возвращают кости, сколько бы их ни сменилось', () => {
+  const bones = new BoneTexture(), c = new Crowd([[geometryOf(piece({ skin: true }))]], bones, 1, 2);
+  for (let i = 0; i < MAX_ACTORS * 2; i++) c.remove(c.add());
+});
+
 test('толпа: рисуются только видимые, убранный освобождает место', () => {
   const c = new Crowd([[geometryOf(piece({ skin: true }))]], new BoneTexture(), 1, 2), a = c.add(), b = c.add();
   assert.throws(() => c.add(), /полна/);
@@ -142,6 +158,71 @@ test('цвета воды, мха и грибов: без них лес, со с
   assert.equal(plain.length, 8);
   assert.deepEqual(own.slice(4, 6).map((v) => v.toArray()), [[1, 0, 0], [0, 1, 0]]);
   for (const i of [0, 1, 2, 3, 6, 7]) assert.deepEqual(own[i].toArray(), plain[i].toArray());
+});
+
+test('трава вдали редеет, оставшиеся пучки крупнее, другие предметы стоят как стояли', () => {
+  const at = Array.from({ length: 400 }, (_, i): [number, number] => [42 + (i % 20) * 0.01, i * 0.001]), b = new Batch(geometryOf(piece()), 400), eye = new THREE.Vector3();
+  new ScatterField({ ...scatter(at), grass: true }).fill([b], [99], () => true, eye, 21);
+  assert.ok(b.count > 120 && b.count < 200, String(b.count));
+  assert.ok(Array.from({ length: b.count }, (_, i) => b.pos.array[i * 4 + 3]).filter((s) => s > 1.1).length > b.count / 2);
+  new ScatterField(scatter(at)).fill([b], [99], () => true, eye, 21);
+  assert.equal(b.count, 400);
+  new ScatterField({ ...scatter(at.map(([x, z]) => [x - 22, z])), grass: true }).fill([b], [99], () => true, eye, 21);
+  assert.equal(b.count, 400);
+});
+
+test('травинка: у каждой вершины записан сдвиг от середины своей ширины', () => {
+  const g = piece(), P = g.position;
+  g.paint = Int16Array.from([1, 5, 3, 9, 1, 5, 3, 9, 1, 8, 3, 9]); // две вершины внизу на одной высоте росписи, третья макушка
+  const w = slim(g).paint;
+  assert.deepEqual([w[2], w[6], w[10]], [(P[0] - P[4]) / 2, (P[4] - P[0]) / 2, 0]);
+  assert.deepEqual([w[0], w[1]], [1, 5]);
+  assert.equal(g.paint[2], 3); // исходная модель цела
+});
+
+/** Тень солнца без видеокарты: считает перерисовки. */
+function sunny(): { s: SunShadow; step: (focus: THREE.Vector3, dir: THREE.Vector3) => void; at: (p: THREE.Vector3, m?: THREE.Matrix4) => THREE.Vector3 } {
+  const s = new SunShadow(), skip = (): void => {}, renderer = { autoClear: true, setRenderTarget: skip, render: skip, clear: skip } as unknown as THREE.WebGLRenderer, still = new THREE.Scene(), live = new THREE.Scene();
+  s.resize(1024);
+  return { s, step: (focus, dir) => s.update(renderer, focus, dir, still, live, skip), at: (p, m = s.matrix) => p.clone().applyMatrix4(m) };
+}
+const COLD = new THREE.Vector3(-0.49, 0.81, -0.32).normalize(), WARM = new THREE.Vector3(-0.74, 0.57, -0.35).normalize();
+
+test('тень солнца идёт за героем, а стоящему ничего не перестраивает', () => {
+  const { s, step, at } = sunny(), p = new THREE.Vector3();
+  for (let i = 0; i < 20; i++) step(p, COLD);
+  assert.equal(s.rebuilds, 1);
+  p.x = 30;
+  for (let i = 0; i < 5; i++) step(p, COLD);
+  assert.equal(s.rebuilds, 2);
+  const c = at(p);
+  assert.ok(Math.abs(c.x - 0.5) < 0.01 && Math.abs(c.y - 0.5) < 0.01);
+});
+
+test('солнце меняется: тень идёт редкими шагами с плавным переходом и в конце стоит точно', () => {
+  const { s, step, at } = sunny(), p = new THREE.Vector3(), dir = COLD.clone(), top = new THREE.Vector3(0, 3, 0);
+  for (let i = 0; i < 5; i++) step(p, dir);
+  let last = 1;
+  for (let i = 1; i <= 60 + FADE * 3; i++) {
+    dir.lerpVectors(COLD, WARM, Math.min(1, i / 60)).normalize();
+    const was = at(top), k = s.mix.value.x;
+    step(p, dir);
+    // карта подменилась: в этот кадр видна целиком прежняя
+    if (at(top).distanceTo(was) > 1e-6) { assert.equal(k, 1); assert.ok(s.mix.value.x < 0.1); assert.ok(at(top, s.oldMatrix).distanceTo(was) < 1e-6); }
+    assert.ok(s.mix.value.x - last <= 1.001 / FADE);
+    last = s.mix.value.x;
+  }
+  assert.ok(s.rebuilds >= 3 && s.rebuilds <= 5, 'перестроек ' + (s.rebuilds - 1));
+  const { step: other, at: exact } = sunny();
+  other(p, WARM);
+  assert.ok(at(top).distanceTo(exact(top)) < 1e-6);
+  assert.equal(s.mix.value.x, 1);
+});
+
+test('медленная смена теплоты перестраивает тень только на заметный угол', () => {
+  const { s, step } = sunny(), p = new THREE.Vector3(), dir = COLD.clone();
+  for (let i = 0; i <= 900; i++) step(p, dir.lerpVectors(COLD, WARM, Math.min(1, i / 800)).normalize());
+  assert.ok(s.rebuilds >= 4 && s.rebuilds <= 7, 'перестроек ' + (s.rebuilds - 1));
 });
 
 test('тень солнца ходит только целыми текселями', () => {

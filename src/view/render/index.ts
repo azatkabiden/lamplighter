@@ -6,12 +6,12 @@ import { makeEnvironment, makePaint, materialTable, type Paint } from './paint.t
 import { makePost } from './post.ts';
 import { chooseLevel, QUALITY, type Level, type Quality } from './quality.ts';
 import { LanternShadow, SunShadow } from './shadows.ts';
-import { Batch, bound, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, type Placement, type Scatter } from './world.ts';
+import { Batch, bound, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter } from './world.ts';
 import { BoneTexture, Crowd } from './crowd.ts';
 import { skyLight, type Mood } from './mood.ts';
 
 export type { Placement, Scatter, Mood };
-export type Lamp = { at: [number, number, number]; color: THREE.ColorRepresentation; power: number; range: number; /** не светит круто вниз и вверх: 0 везде, 0.25 узкий пояс, 0.75 только в стороны */ under?: number };
+export type Lamp = { at: [number, number, number]; color: THREE.ColorRepresentation; power: number; range: number; /** не светит круто вниз и вверх, вверх почти вдвое строже (над лампой крыша): 0 везде, 0.25 узкий пояс, 0.75 только в стороны */ under?: number };
 /** prop: подвижный предмет без костей. */
 export type Kind = 'hero' | 'mob' | 'prop';
 export type CrowdOptions = { /** до какого расстояния от камеры годится каждая ступень модели, метры */ until?: number[] };
@@ -19,7 +19,7 @@ export type CrowdOptions = { /** до какого расстояния от к�
 export type Placed = { remove: () => void };
 export type Sparks = THREE.InstancedBufferGeometry & Placed & { /** массивы at и color изменены: залить первые count искр */ refresh: (count?: number) => void };
 export type Stats = { calls: number; triangles: number; shadowCalls: number; shadowTriangles: number; cpu: number; fullscreen: number; passes: number; postTaps: number };
-export type FxMesh = { positions: Float32Array; colors: Float32Array; index: Uint32Array };
+export type FxMesh = { positions: Float32Array; colors: Float32Array; index: Uint32Array; /** пятно света на земле: край не тает у поверхности */ lies?: boolean };
 
 /** Кто умеет становиться прозрачным: кусок с предметами или поле копий. */
 type Host = { fade: (on: boolean) => void; add?: (row: number) => void };
@@ -48,12 +48,12 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   const U = {
     uTime: { value: 0 }, uWarm: { value: 0 }, uEye: v3(), uSunDir: v3(), uSunCol: v3(), uGaze: v3(), uFill: v3(), uShade: { value: 1 }, uAmb: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },
     uLan: { value: new THREE.Vector4(0, -99, 0, 16) }, uLanCol: v3(), uLampPos: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLampCol: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLamps: { value: 0 },
-    uFogCol: v3(), uFog: { value: 0 }, uSunMat: { value: sun.matrix }, tSun: sun.map, tLive: sun.liveMap, uLive: sun.live, tLan: lantern.map, uTexel: sun.texel, uLanSize: lantern.size,
+    uFogCol: v3(), uFog: { value: 0 }, uSunMat: { value: sun.matrix }, tSun: sun.map, tSunOld: sun.oldMap, uOldMat: { value: sun.oldMatrix }, tLive: sun.liveMap, uLiveMat: { value: sun.liveMatrix }, uSunMix: sun.mix, tLan: lantern.map, uTexel: sun.texel, uLanSize: lantern.size,
     tPaint: { value: null as THREE.Texture | null }, tBump: { value: null as THREE.Texture | null }, tNoise: { value: null as THREE.Texture | null }, tEnv: { value: null as THREE.Texture | null }, uEnv: { value: 0.3 },
     uMat: { value: materialTable() }, uDetail: { value: 20 }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uSoil: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uTone: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
     uFade: { value: Array.from({ length: SRC.MAX_FADES }, () => new THREE.Vector4()) }, uFades: { value: 0 },
     tDepth: { value: null as THREE.Texture | null }, uNear: { value: new THREE.Vector2(1, 100) }, uPixel: { value: new THREE.Vector2(1, 1) },
-    tBones: { value: bones.texture }, uPush: { value: new THREE.Vector4(0, -99, 0, 0) }, uSwing: { value: new THREE.Vector3(1, 0, 1) },
+    tBones: { value: bones.texture }, uPush: { value: new THREE.Vector4(0, -99, 0, 0) }, uSwing: { value: new THREE.Vector3(1, 0, 1) }, uDot: { value: 0 },
   };
   const soft = (): string => String(quality.sunTaps > 1); // строкой: false Three выбросил бы из define
   const material = (vertexShader: string, fragmentShader: string, defines: Record<string, unknown> = {}, o: THREE.ShaderMaterialParameters = {}, own: Record<string, THREE.IUniform> = {}): THREE.RawShaderMaterial =>
@@ -77,12 +77,14 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     hero: material(SRC.SOLID_VS, SRC.SOLID_FS, { INST: 1, SKIN: 1, CHAR: 1, HERO: 1 }, twoSided, rim.hero),
     mob: material(SRC.SOLID_VS, SRC.SOLID_FS, { INST: 1, SKIN: 1, CHAR: 1 }, {}, rim.mob),
     leaf: material(SRC.LEAF_VS, SRC.LEAF_FS, { INST: 1, SWAY: 1 }, twoSided),
+    grass: material(SRC.LEAF_VS, SRC.LEAF_FS, { INST: 1, SWAY: 1, THIN: 1 }, twoSided),
     ground: material(SRC.GROUND_VS, SRC.GROUND_FS),
     prop: material(SRC.SOLID_VS, SRC.SOLID_FS, { INST: 1, CHAR: 1 }, {}, rim.none),
     glass: material(SRC.SOLID_VS, SRC.GLASS_FS, { FADE: 3 }, glassy),
     glassProp: material(SRC.SOLID_VS, SRC.GLASS_FS, { INST: 1 }, glassy),
     glassLive: material(SRC.SOLID_VS, SRC.GLASS_FS, { INST: 1, SKIN: 1 }, glassy),
-    fx: new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'in vec3 position;in vec4 rgba;out vec3 c;uniform mat4 projectionMatrix,viewMatrix;void main(){c=rgba.rgb*rgba.a;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: 'precision highp float;in vec3 c;out vec4 o;void main(){o=vec4(c,1.);}' }),
+    fx: material(SRC.FX_VS, SRC.FX_FS, {}, { ...glassy, depthTest: false }),
+    pool: material(SRC.FX_VS, SRC.FX_FS, { LIES: 1 }, { ...glassy, depthTest: false }),
   };
   /** Река по умолчанию течёт вдоль x. */
   const water = (flow: [number, number] = [0.18, 0]): THREE.RawShaderMaterial => {
@@ -160,7 +162,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   function addScatter(s: Scatter, kind: 'leaf' | 'solid' = 'leaf'): Placed {
     const field = new ScatterField(s), undo = undoer();
     if (!field.count) return undo;
-    const bases = s.lods.map((l) => geometryOf(l.group));
+    const low = kind === 'leaf' && !s.ids && s.height < 2, bases = s.lods.map((l) => geometryOf(low ? slim(l.group) : l.group)); // низкое: трава, цветы, папоротник
     const own: Meshed[] = [], name = kind === 'leaf' ? 'leaf' : 'solidInst';
     const batch = (g: THREE.BufferGeometry, to: THREE.Scene, m: THREE.RawShaderMaterial, order = 0): Batch => {
       const b = new Batch(g, field.count);
@@ -169,7 +171,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       if (to === scene) own.push(o);
       return b;
     };
-    const f: Field = { field, limits: s.lods.map((l) => l.until), batches: bases.map((g) => batch(g, scene, M[name], s.grass ? 3 : 2)) };
+    const f: Field = { field, limits: s.lods.map((l) => l.until), batches: bases.map((g) => batch(g, scene, low ? M.grass : M[name], s.grass ? 3 : 2)) };
     if (s.ids) {
       const few = bases.map((g) => { const b = new Batch(g, SRC.MAX_FADES); undo.own(b.geometry); return { b, pair: ghosts(b.geometry, name, false).map((o) => undo.mesh(o)) }; });
       const host: Host = {
@@ -266,16 +268,17 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   function addFx(f: FxMesh): THREE.BufferGeometry & Placed {
     const undo = undoer(), g = undo.own(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(f.positions, 3)).setAttribute('rgba', new THREE.BufferAttribute(f.colors, 4)).setIndex(new THREE.BufferAttribute(f.index, 1));
-    undo.mesh(mesh(scene, g, M.fx, false, 7));
+    undo.mesh(mesh(late, g, f.lies ? M.pool : M.fx, false, 7));
     return Object.assign(g, { remove: undo.remove });
   }
 
   const layers = new Set<THREE.Object3D>();
   /** Свой слой в кадре мира. order: место среди своих, см. docs/RENDER.md. Возвращает снятие; ресурсы слоя освобождает хозяин. */
   function addLayer(o: THREE.Object3D, order: number, options: LayerOptions = {}): () => void {
+    o.traverse((x) => { if ((x as THREE.Sprite).isSprite) throw new Error('addLayer: Sprite не поддержан, возьмите Mesh, Points или Line'); });
     o.traverse((x) => {
       const m = x as THREE.Mesh;
-      if (!m.isMesh) return;
+      if (!m.geometry) return; // Mesh, Points и Line
       m.renderOrder = order + m.renderOrder / 1000; // порядок внутри группы сохраняется
       m.frustumCulled = false;
       m.geometry.boundingSphere ??= new THREE.Sphere(new THREE.Vector3(), Infinity);
@@ -290,7 +293,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   function freeLayers(): void {
     for (const l of layers) l.traverse((x) => {
       const m = x as THREE.Mesh;
-      if (!m.isMesh) return;
+      if (!m.geometry) return;
       m.geometry.dispose();
       for (const s of [m.material].flat() as THREE.ShaderMaterial[]) {
         for (const u of Object.values(s.uniforms ?? {})) { const t = u.value as THREE.Texture | null; if (t?.isTexture && !t.isRenderTargetTexture) t.dispose(); }
@@ -384,7 +387,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
         f.limits[i] = u < 90 ? u * quality.lod : u;
         if (s.grass && i < last) f.limits[i] = Math.min(f.limits[i], quality.grass);
       }
-      f.field.fill(f.batches, f.limits, inWide, camera.position);
+      f.field.fill(f.batches, f.limits, inWide, camera.position, quality.thin);
     }
   }
   const inWide = (b: THREE.Box3): boolean => wide.intersectsBox(b), inReach = (b: THREE.Box3): boolean => b.intersectsSphere(reach), inSun = (b: THREE.Box3): boolean => sunView.intersectsBox(b);
@@ -435,6 +438,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     U.uEye.value.copy(camera.position);
     camera.getWorldDirection(U.uGaze.value);
     U.uTime.value = time;
+    U.uDot.value = (0.62 * 2 * Math.tan((camera.fov * Math.PI) / 360)) / (height * quality.scale); // половина ширины в 1,24 точки
+    U.uNear.value.set(camera.near, camera.far);
     if (Math.abs(envWarm - warm) > 0.04 || (envWarm !== warm && (warm === 0 || warm === 1))) env.update((envWarm = warm));
     pickLamps(focus);
     refill(camera);
@@ -465,7 +470,6 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     renderer.setRenderTarget(post.target);
     renderer.render(scene, camera);
     if (late.children.length) {
-      U.uNear.value.set(camera.near, camera.far);
       renderer.autoClear = false;
       renderer.setRenderTarget(post.late);
       renderer.render(late, camera);
@@ -491,7 +495,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     folk.update(() => true, camera.position);
     const boned = folk.ranks[0].geometries[0], color = new THREE.Scene(), sunny = new THREE.Scene(), lit = new THREE.Scene();
     const put = (to: THREE.Scene, m: THREE.RawShaderMaterial): void => { const d = m.defines; mesh(to, d?.SKIN ? boned : d?.INST ? copies.geometry : plain, m, false); };
-    for (const m of [...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x)), ...waters]) if (m !== M.fx) put(color, m);
+    for (const m of [...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x)), ...waters]) if (m !== M.fx && m !== M.pool) put(color, m);
     for (const m of [sunStill, sunInst, sunSkin]) put(sunny, m);
     for (const m of [lanStill, lanInst, lanSkin]) put(lit, m);
     sun.rehearse(renderer, sunny);

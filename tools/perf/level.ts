@@ -69,7 +69,7 @@ function convert(name: string, parts: [string, Old][], mossy: boolean): Group {
 }
 
 /** Упрощение вдали: часть лап или травинок, оставшиеся лапы шире. */
-function thin(g: Old, keepIf: (i: number) => boolean): Old {
+function thin(g: Old, keepIf: (i: number) => boolean, wider = 0.3): Old {
   const n = g.pos.length / 3, piece = pieces(n, g.idx), order = [...new Set(piece)], keep = new Set(order.filter((_, i) => i === 0 || keepIf(i))), idx: number[] = [], pos = g.pos.slice();
   for (let i = 0; i < g.idx.length; i += 3) if (keep.has(piece[g.idx[i]])) idx.push(g.idx[i], g.idx[i + 1], g.idx[i + 2]);
   for (const id of order.slice(1)) {
@@ -79,7 +79,7 @@ function thin(g: Old, keepIf: (i: number) => boolean): Old {
     const c = [0, 2].map((k) => own.reduce((s, i) => s + g.pos[i * 3 + k], 0) / own.length), l = Math.hypot(c[0], c[1]);
     if (l < 0.15) continue;
     const s = [-c[1] / l, c[0] / l];
-    for (const i of own) { const d = g.pos[i * 3] * s[0] + g.pos[i * 3 + 2] * s[1]; pos[i * 3] += s[0] * d * 0.3; pos[i * 3 + 2] += s[1] * d * 0.3; }
+    for (const i of own) { const d = g.pos[i * 3] * s[0] + g.pos[i * 3 + 2] * s[1]; pos[i * 3] += s[0] * d * wider; pos[i * 3 + 2] += s[1] * d * wider; }
   }
   const map = new Int32Array(n).fill(-1), used: number[] = [], cut = (a: Float32Array, k: number): Float32Array => Float32Array.from(used.flatMap((i) => Array.from(a.subarray(i * k, i * k + k))));
   const index = idx.map((i) => { if (map[i] < 0) { map[i] = used.length; used.push(i); } return map[i]; });
@@ -129,7 +129,7 @@ function model(name: string, base: string): Model {
   // имя с «~» это та же модель, прореженная вдвое
   const half = name.endsWith('~');
   name = name.replace('~', '');
-  const src = Object.entries(raw[name]).map(([k, g]) => [k, half ? thin(g, (i) => i % 2 === 0) : /horizon/.test(name) ? thin(g, (i) => i % 2 > 0) : g] as [string, Old]);
+  const src = Object.entries(raw[name]).map(([k, g]) => [k, /horizon/.test(name) ? (half ? thin(g, (i) => i % 4 === 1, 0.8) : thin(g, (i) => i % 2 > 0)) : half ? thin(g, (i) => i % 2 === 0) : g] as [string, Old]);
   const lod: Lod = {}, solid = src.filter(([k]) => k !== 'glass'), glass = src.filter(([k]) => k === 'glass');
   if (base === 'leaf') lod.leaf = convert(name, src, false);
   else {
@@ -215,7 +215,13 @@ for (const shot of [0, 1]) {
       if (r.base === 'mob' || r.base === 'hero') out.actors.push({ model: use(r.n!, r.base), kind: r.base, item: item([...r.m!, 1, 1, 1]) });
       else out.statics.push({ model: use(r.n!, r.base), m: r.m! });
     } else if (r.base === 'leaf') {
-      const names = r.names!.filter(([, until]) => until > 0).flatMap(([n, until]): [string, number][] => (/mgrass|mfern|clover/.test(n) ? [[n, 21], [n + '~', Math.min(until, /clover/.test(n) ? 25 : 99)]] : [[n, until]]));
+      // ступени подобраны так, чтобы подмену не было видно; пределы пробы мерит verify.ts в семи местах
+      const steps = (n: string, until: number): [string, number][] => {
+        if (/mgrass|mfern|clover/.test(n)) return [[n, 19], [n + '~', Math.min(until, /clover/.test(n) ? 25 : /grass/.test(n) ? 28 : 99)]];
+        if (/horizon/.test(n)) return [[n, 34], [n + '~', until]];
+        return [[n, /pine/.test(n) ? 17 : /far/.test(n) ? 25 : until]];
+      };
+      const names = r.names!.filter(([, until]) => until > 0).flatMap(([n, until]) => steps(n, until));
       out.scatters.push({ lods: names.map(([n, until]) => [use(n, 'leaf'), until]), items: b64(Float32Array.from(r.list!.filter((m) => !/pine/.test(names[0][0]) || inFrame(d.cam, m)).flatMap(item))), shadow: !!r.shadow, grass: /grass/.test(names[0][0]), height: HEIGHT.find(([e]) => e.test(names[0][0]))![1] });
     } else for (const m of r.list!) out.statics.push({ model: use(r.names![0][0], r.base), m: m.slice(0, 16), far: /shroom|cone|pebble/.test(r.names![0][0]) ? 23 : undefined });
   }

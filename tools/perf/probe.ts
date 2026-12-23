@@ -32,7 +32,7 @@ export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: 
   data.scatters.forEach((s, k) => view.addScatter({ ids: /pine/.test(s.lods[0][0]) ? Array.from({ length: floats(s.items).length / ITEM }, (_, i) => (k + 1) * 1000 + i) : undefined, lods: s.lods.map(([n, until]) => ({ group: get(n).lods[0].leaf!, until })), items: floats(s.items), shadow: s.shadow, grass: s.grass, height: s.height }));
   const pines = data.scatters.flatMap((s, k) => { const p = floats(s.items); return /pine/.test(s.lods[0][0]) ? Array.from({ length: p.length / ITEM }, (_, i): [number, number, number] => [(k + 1) * 1000 + i, p[i * ITEM], p[i * ITEM + 2]]) : []; });
   for (const g of data.ground) view.addGround(g.lods.map((l) => ({ group: unpackModel(bytes(l.model)).lods[0].solid!, until: l.until })), g);
-  for (const f of data.fx) view.addFx({ positions: floats(f.positions), colors: floats(f.colors), index: new Uint32Array(bytes(f.index)) });
+  data.fx.forEach((f, i) => view.addFx({ lies: i === 0, positions: floats(f.positions), colors: floats(f.colors), index: new Uint32Array(bytes(f.index)) }));
   view.addSparks(floats(data.sparks.at), floats(data.sparks.color));
 
   const crowds = new Map<string, Crowd>(), crowd = (n: string, kind: 'hero' | 'mob'): Crowd => { let c = crowds.get(n); if (!c) crowds.set(n, (c = view.addCrowd(get(n), kind, kind === 'hero' ? 2 : 64, /brute/.test(n) ? { until: [32] } : {}))); return c; };
@@ -58,7 +58,7 @@ export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: 
     { at: [6.1, 0.8, 0.4], color: '#46d8e0', power: 5, range: 4 }, { at: [5, 0.7, 2.6], color: '#46d8e0', power: 3, range: 3 }, { at: [-0.55, 0.4, 1.55], color: '#ff9a45', power: 6, range: 4 }, { at: [0.9, 2.5, 2.3], color: '#ffb27a', power: 9, range: 7 },
   ];
   const lit: Lamp[] = [
-    { at: [-4.2, 5.6, -7.6], color: '#ffa54e', power: 85, range: 24, under: 0.36 }, { at: [-4.2, 5.2, -7.6], color: '#ffa54e', power: 14, range: 2.5 }, { at: [3.72, 1.25, -2.05], color: '#ffb03d', power: 2.2, range: 4 },
+    { at: [-4.2, 5.6, -7.6], color: '#ffa54e', power: 85, range: 24, under: 0.36 }, { at: [-4.2, 5.2, -7.6], color: '#ffa54e', power: 14, range: 2.5, under: 0.25 }, { at: [3.72, 1.25, -2.05], color: '#ffb03d', power: 2.2, range: 4 },
     ...data.posts.map((p): Lamp => ({ at: [p[0], p[1], p[2]], color: '#ffa348', power: 11, range: 7 })),
   ];
   const warm = (w: number): void => {

@@ -8,7 +8,7 @@ export const NAMES: Record<Level, string> = { high: 'Высокое', medium: '�
 
 export const median = (a: number[]): number => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 /** Чего нет в списке упрощений, но цену знать полезно. */
-export const OFF: Record<string, Partial<Quality>> = { 'сглаживание 2× вдобавок': { msaa: 2 }, 'без FXAA': { fxaa: false }, 'без свечения': { bloom: false }, 'без тени фонаря': { lanternSize: 0 }, 'без рельефа и бликов': { detail: 0 }, 'тень солнца одной выборкой': { sunTaps: 1 } };
+export const OFF: Record<string, Partial<Quality>> = { 'без сглаживания 2×': { msaa: 0 }, 'без FXAA': { fxaa: false }, 'без свечения': { bloom: false }, 'без тени фонаря': { lanternSize: 0 }, 'без рельефа и бликов': { detail: 0 }, 'тень солнца одной выборкой': { sunTaps: 1 } };
 /** Разброс серий, при котором число не засчитывается. */
 const BUSY = 0.25;
 const pause = (): Promise<void> => new Promise((ok) => setTimeout(ok, 30));

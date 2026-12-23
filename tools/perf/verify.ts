@@ -1,6 +1,6 @@
 // Проверка рендера на пробе: пределы кадра, каждый выключатель, теплота, смена сцены, «Авто», потеря контекста.
 // порча=файл|что|чем портит код рендера на лету, файл не меняя: так видно, что проверка ловит поломку.
-// node tools/perf/verify.ts [part=ночь|день|свет|преграды|живые|слои|предметы|кадр|жизнь] [proba=путь к собранному файлу]. Без part все части идут подряд, до трёх минут.
+// node tools/perf/verify.ts [part=ночь|день|свет|преграды|живые|слои|предметы|кадр|бой|жизнь] [proba=путь к собранному файлу]. Без part все части идут подряд, на свободной машине до трёх минут, поэтому лучше по одной на ядро.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,10 +37,22 @@ try {
       if (!wants(['ночь', 'день'][shot])) continue;
       await P.open(shot);
       P.probe.setCrowd(40);
-      grab();
-      const s = P.probe.view.stats();
-      must(s.calls <= 250, `кадр ${shot}, толпа 40: вызовов ${s.calls} из 250`);
-      must(s.triangles <= 1e6, `кадр ${shot}, толпа 40: треугольников ${Math.round(s.triangles / 1000)} тыс. из 1000, в тенях ещё ${Math.round(s.shadowTriangles / 1000)}`);
+      // пределы держатся не в одной точке: герой с камерой обходит поляну
+      const { camera, home, focus } = P.probe, was = focus.clone(), seen: { at: string; calls: number; triangles: number; shadow: number }[] = [];
+      for (const [x, z] of [[0, 0], [0, 6], [0, -6], [6, 0], [-6, 0], [5, -5], [-5, -5]]) {
+        camera.position.set(home.x + x, home.y, home.z + z);
+        focus.set(was.x + x, was.y, was.z + z);
+        for (let i = 0; i < 5; i++) P.probe.frame(1); // тень солнца достроилась
+        const s = P.probe.view.stats();
+        seen.push({ at: `${x},${z}`, calls: s.calls, triangles: Math.round(s.triangles / 1000), shadow: Math.round(s.shadowTriangles / 1000) });
+      }
+      camera.position.copy(home);
+      focus.copy(was);
+      for (let i = 0; i < 5; i++) P.probe.frame(1);
+      const list = (k: 'calls' | 'triangles' | 'shadow'): string => seen.map((s) => `${s.at}: ${s[k]}`).join('  ');
+      must(seen.every((s) => s.calls <= 250), `кадр ${shot}, толпа 40, вызовов до 250:  ${list('calls')}`);
+      must(seen.every((s) => s.triangles <= 1000), `кадр ${shot}, толпа 40, тысяч треугольников до 1000:  ${list('triangles')}`);
+      console.log(`  в тенях ещё, тысяч:  ${list('shadow')}`);
       P.probe.setCrowd(0);
       const full = grab(), high = P.QUALITY.high;
       const all: [string, Quality][] = [['Среднее', P.QUALITY.medium], ['Низкое', P.QUALITY.low], ...P.SIMPLIFY.map((x): [string, Quality] => [x.name, { ...high, ...x.set(high) }]), ...Object.entries(P.OFF).map(([k, v]): [string, Quality] => [k, { ...high, ...v }])];
@@ -68,7 +80,7 @@ try {
     v.setFade([]);
     must(differ(solid, grab()) < 0.05, 'преграды вернулись без следа');
     }
-    const extra = wants('слои') || wants('предметы') || wants('кадр');
+    const extra = wants('слои') || wants('предметы') || wants('кадр') || wants('бой');
     if (wants('живые') || extra) await P.open(1);
     const T = P.THREE;
     /** Средняя яркость квадратика вокруг точки мира. */
@@ -88,6 +100,11 @@ try {
       v.setLamps([{ at: [lamp.x, 1.2, lamp.z], color: '#ffb060', power: 20, range: 4 }]);
       const lit = grab('lamp'), under = lamp.clone().setY(0);
       must(spot(lit, under) - spot(dark, under) > 25 && Math.abs(spot(lit, away) - spot(dark, away)) < 3, `лампа: под ней ${spot(dark, under).toFixed(0)} → ${spot(lit, under).toFixed(0)}, в стороне ${spot(dark, away).toFixed(0)} → ${spot(lit, away).toFixed(0)}`);
+      const row = Array.from({ length: 14 }, (_, i) => ({ at: [focus.x + 2 + ((i * 5) % 14) * 2, 1, focus.z] as [number, number, number], color: '#ffffff', power: 1, range: 3 }));
+      v.setLamps(row);
+      P.probe.frame(1);
+      const taken = (v.shared.uLampPos.value as Three.Vector4[]).slice(0, v.shared.uLamps.value as number).map((l) => Math.round((l.x - focus.x) * 10) / 10);
+      must(taken.join() === '2,4,6,8,10,12,14,16', `из 14 ламп горят ближние: в ${taken.join(', ')} м`);
       P.probe.warm(1);
 
       // живой висит над поляной: сам он в одном месте кадра, тень в другом
@@ -119,6 +136,11 @@ try {
       const white = grab(), chest = foot.clone().setY(0.6);
       a.flash = 0; a.tint.setRGB(1, 1, 1);
       must(spot(white, chest) > spot(front, chest), 'вспышка с перебором светит, а не гаснет');
+      // у огня в руке живому положен свой предел: ткань светлее земли
+      v.setLantern(foot.clone().add(new T.Vector3(0.1, 0.75, 0.55)), '#ffa65c', 30, 16);
+      const held = spot(grab('held'), chest, 5);
+      must(held > 60 && held < 150, `фонарь у самой груди: яркость ${held.toFixed(0)}, не выжжено`);
+      v.setLantern(new T.Vector3(0, -99, 0), '#000000', 0, 16);
       c.remove(a);
       // огонь у самой земли светит тепло, а не выжигает
       v.setLantern(foot.clone().setY(0.35), '#ffa65c', 30, 16);
@@ -131,6 +153,8 @@ try {
     }
     if (extra) {
       const { view: v, focus, camera } = P.probe, seen = grab();
+      /** Солнце доезжает и тень перетекает за три десятка кадров: рисуем их крошечными. */
+      const settle = (): void => { const size = [canvas.width, canvas.height] as const; v.resize(48, 27); for (let i = 0; i < 40; i++) P.probe.frame(1); v.resize(...size); };
       if (wants('слои')) {
         const quad = (fragment: string, o: Three.ShaderMaterialParameters = {}): Three.Mesh => {
           const g = new T.PlaneGeometry(3, 3).rotateX(-Math.PI / 2);
@@ -144,6 +168,29 @@ try {
         must(px(red, 1) < px(seen, 1) * 0.8 && px(red, 0) > px(red, 1) * 1.5, `слой с обычным смешением красит землю: ${[0, 1, 2].map((k) => px(seen, k)).join(' ')} → ${[0, 1, 2].map((k) => px(red, k)).join(' ')}`);
         off();
         must(differ(seen, grab()) < 0.02, 'снятый слой не оставил следа');
+        // порядок решает номер, а не очередь добавления; точки и линии тоже его слушаются
+        const paint = (o: Three.Object3D, order: number): (() => void) => { o.position.copy(at); return v.addLayer(o, order); };
+        const flat = (rgb: string): Three.Mesh => quad(`o=vec4(${rgb},1.);`, { transparent: true });
+        for (const first of [0, 1]) {
+          const offs = [first, 1 - first].map((i) => paint(flat(i ? '0.,1.,0.' : '1.,0.,0.'), 5.1 + i / 10)), two = grab();
+          must(px(two, 1) > px(two, 0) + 50, `порядок слоёв, ${first ? 'верхний' : 'нижний'} добавлен первым: виден верхний, ${[0, 1, 2].map((k) => px(two, k)).join(' ')}`);
+          for (const f of offs) f();
+        }
+        const green = flat('0.,1.,0.').material as Three.RawShaderMaterial, dots = new T.Points(new T.PlaneGeometry(1.6, 1.6, 24, 24).rotateX(-Math.PI / 2), green), line = new T.Line(new T.PlaneGeometry(1.6, 1.6, 1, 60).rotateX(-Math.PI / 2), green), under = paint(flat('1.,0.,0.'), 5.4);
+        green.vertexShader = green.vertexShader.replace('gl_Position=', 'gl_PointSize=6.;gl_Position=');
+        const plain = grab();
+        for (const [name, o] of [['точки', dots], ['линия', line]] as const) {
+          const low = paint(o, 5.2), covered = differ(plain, grab());
+          low();
+          const high = paint(o, 5.6), shown = differ(plain, grab());
+          high();
+          must(covered < 0.03 && shown > 0.3, `${name} в слое: под соседом отличие ${covered.toFixed(3)}, над ним ${shown.toFixed(3)}`);
+        }
+        under();
+        let said = '';
+        try { v.addLayer(new T.Group().add(new T.Sprite()), 1); } catch (e) { said = String(e); }
+        must(said.includes('Sprite'), 'Sprite в слое: понятная ошибка');
+        must(differ(seen, grab()) < 0.02, 'снятые слои не оставили следа');
         // слой с глубиной: рисуется без проверки глубины и сам прячется за тем, что ближе
         const mist = quad('float gap=sceneZ()-layerZ(p);if(gap<0.)discard;o=vec4(0.,1.,1.,clamp(gap*.5+.2,0.,1.));', { depthTest: false });
         mist.scale.setScalar(20);
@@ -166,6 +213,35 @@ try {
         const kept = differ(seen, grab());
         v.setFog(1);
         must(windy > 0.5 && haze > 1 && Math.abs(kept - haze) < 0.01 && differ(seen, grab()) < 0.02, `ветер ${windy.toFixed(2)}, туман ${haze.toFixed(2)}, после возврата тот же кадр`);
+
+        // куда дует: смотрим сверху на одинокий пучок в пустом небе, он клонится по ветру уже с малой силы
+        const pose = [camera.position.clone(), camera.quaternion.clone()] as const, sky = new T.Vector3(focus.x, 400, focus.z);
+        camera.position.copy(sky).y += 4;
+        camera.up.set(0, 0, -1);
+        camera.lookAt(sky);
+        const empty = grab(), tuft = v.addScatter({ lods: [{ group: P.probe.model('nat_mgrass1:leaf').lods[0].leaf!, until: 999 }], items: new Float32Array([sky.x, sky.y, sky.z, 2, 0, 0, 0, 1, 2, 0.2, 2]), shadow: false, height: 1.9 });
+        const middle = (x: number, z: number, k: number): number[] => {
+          v.setWind(x, z, k);
+          const a = grab(), sum = [0, 0, 0];
+          for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - empty[i]) + Math.abs(a[i + 1] - empty[i + 1]) + Math.abs(a[i + 2] - empty[i + 2]) > 40) { sum[0] += (i / 4) % canvas.width; sum[1] += Math.floor(i / 4 / canvas.width); sum[2]++; }
+          return [sum[0] / sum[2], sum[1] / sum[2]];
+        };
+        for (const k of [0.5, 1, 4]) {
+          const [e, w, n, s] = [[1, 0], [-1, 0], [0, -1], [0, 1]].map(([x, z]) => middle(x, z, k)), east = e[0] - w[0], south = s[1] - n[1];
+          must(east > 0.4 * k && south > 0.4 * k, `ветер силой ${k}: пучок сдвинут по нему, точек ${east.toFixed(1)} и ${south.toFixed(1)}`);
+        }
+        v.setWind(1, 0, 1);
+        tuft.remove();
+        camera.up.set(0, 1, 0);
+        camera.position.copy(pose[0]);
+        camera.quaternion.copy(pose[1]);
+
+        // убранное с копиями уносит свою тень само: рядом нет ничего, что перестроило бы её заодно
+        const crate = v.addScatter({ lods: [{ group: P.probe.model('prop_chest:clean').lods[0].solid!, until: 999 }], items: new Float32Array([focus.x + 2, 0, focus.z + 1, 1.6, 0, 0, 0, 1, 1, 1, 1]), shadow: true, height: 1 }, 'solid');
+        for (let i = 0; i < 6; i++) P.probe.frame(1);
+        crate.remove();
+        for (let i = 0; i < 6; i++) P.probe.frame(1);
+        must(differ(seen, grab()) < 0.02, 'снятые копии унесли тень');
 
         // положили и убрали: ни сеток, ни пикселей
         const memory = { ...v.renderer.info.memory }, chest = P.probe.model('prop_chest:clean'), m = (x: number): Three.Matrix4 => new T.Matrix4().makeTranslation(focus.x + x, 0, focus.z + 0.5);
@@ -203,11 +279,30 @@ try {
         v.setQuality(P.QUALITY.high); // трава набрана по узкому окну
         P.probe.frame(1);
         camera.aspect = size[0] / size[1]; camera.updateProjectionMatrix(); v.resize(...size);
-        must(differ(seen, grab()) < 0.02, 'после смены размера кадр полон сразу');
+        const wide = differ(seen, grab('resized'));
+        must(wide < 0.02, `после смены размера кадр полон сразу: отличие ${wide.toFixed(3)}`);
 
+        // фонарь подошёл к ели: тень та же, что у построенной с нуля
+        const [, px, pz] = P.probe.pines.map((x) => [...x]).sort((a, b) => Math.hypot(a[1] - focus.x, a[2] - focus.z) - Math.hypot(b[1] - focus.x, b[2] - focus.z))[0];
+        const to = new T.Vector3(focus.x - px, 0, focus.z - pz).normalize().multiplyScalar(1.6);
+        P.probe.warm(0);
+        for (const k of [5, 1]) { v.setLantern(new T.Vector3(px + to.x * k, 1, pz + to.z * k), '#ffa65c', 40, 16); settle(); }
+        const came = grab('pine-lantern');
+        v.touchShadows();
+        for (let i = 0; i < 6; i++) P.probe.frame(1);
+        const fresh = differ(came, grab());
+        v.setQuality({ ...P.QUALITY.high, lanternSize: 0 });
+        const bare = differ(came, grab());
+        v.setQuality(P.QUALITY.high);
+        P.probe.warm(1);
+        must(fresh < 0.02 && bare > 0.3, `тень ели от подошедшего фонаря: от построенной заново отличие ${fresh.toFixed(3)}, от кадра без тени ${bare.toFixed(2)}`);
+
+      }
+      if (wants('бой')) {
         // ни один вызов в кадре не ждёт видеокарту: бой, ходьба, фонарь, перестройка тени
+        settle();
         P.probe.setCrowd(40);
-        for (let i = 0; i < 3; i++) P.probe.frame(i);
+        for (let i = 0; i < 3; i++) P.probe.frame(1);
         const gl = v.renderer.getContext() as unknown as Record<string, (...a: unknown[]) => unknown>, waits: Record<string, number> = {}, home = camera.position.clone(), was = focus.clone(), rebuilt = v.sunRebuilds;
         const slow = ['getParameter', 'getError', 'readPixels', 'finish', 'getProgramParameter', 'getShaderParameter', 'getSyncParameter', 'clientWaitSync', 'getBufferSubData', 'checkFramebufferStatus', 'getUniformLocation', 'getTexParameter', 'getFramebufferAttachmentParameter', 'getProgramInfoLog', 'isContextLost'];
         for (const k of slow) { const real = gl[k]; gl[k] = (...a) => { waits[k] = (waits[k] ?? 0) + 1; return real.apply(gl, a); }; }
@@ -236,7 +331,12 @@ try {
     view.resize(...full);
     for (let i = 0; i < 6; i++) P.probe.frame(1);
 
-    const seen = grab(), gl = view.renderer.getContext(), ext = gl.getExtension('WEBGL_lose_context')!;
+    // чужой слой со своей текстурой живёт через потерю контекста
+    const dye = new T.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1), sheet = new T.PlaneGeometry(3, 3).rotateX(-Math.PI / 2), ink = new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: { tDye: { value: dye } }, vertexShader: 'in vec3 position;uniform mat4 projectionMatrix,modelViewMatrix;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'precision highp float;uniform sampler2D tDye;out vec4 o;void main(){o=texture(tDye,vec2(.5));}' });
+    dye.needsUpdate = true;
+    const rug = new T.Mesh(sheet, ink), blank = grab();
+    rug.position.set(focus.x + 3.2, 0.2, focus.z);
+    const roll = view.addLayer(rug, 5.1), seen = grab(), gl = view.renderer.getContext(), ext = gl.getExtension('WEBGL_lose_context')!;
     const once = (name: string): Promise<void> => new Promise((ok) => { canvas.addEventListener(name, () => setTimeout(ok, 50), { once: true }); });
     for (let i = 0; i < 2; i++) {
       const lost = once('webglcontextlost');
@@ -249,9 +349,31 @@ try {
       const d = differ(seen, grab(i ? 'restored' : ''));
       must(d < 0.05, `потеря контекста ${i + 1}: отличие после возврата ${d.toFixed(3)}`);
     }
+    roll();
+    for (const x of [dye, sheet, ink]) x.dispose();
+    must(differ(blank, seen) > 0.3 && differ(blank, grab()) < 0.05, 'слой пережил потерю контекста и снялся начисто');
     view.resize(160, 90);
     const auto = await view.auto(() => P.probe.frame(1));
     must(view.quality === P.QUALITY[auto.level] && Object.keys(auto.ms).length > 0, `«Авто» выбрало и включило ${auto.level}: ${Object.entries(auto.ms).map(([k, t]) => `${k} ${t.toFixed(0)} мс`).join(', ')}`);
+    // закрытый вид отдаёт всё: считаем сами объекты видеокарты, счётчик Three ошибается на общей текстуре второго захода
+    P.probe.view.dispose();
+    const kinds = ['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'Program', 'VertexArray'], alive: Record<string, number> = {}, raw = gl as unknown as Record<string, (...a: unknown[]) => unknown>;
+    for (const k of kinds) {
+      alive[k] = 0;
+      const make = raw['create' + k], kill = raw['delete' + k];
+      raw['create' + k] = (...a) => { alive[k]++; return make.apply(gl, a); };
+      raw['delete' + k] = (...a) => { if (a[0]) alive[k]--; return kill.apply(gl, a); };
+    }
+    await P.open(0);
+    P.probe.frame(1);
+    alive.Texture -= 4; // пустышки и черновые цели самого Three, он их не удаляет
+    alive.Framebuffer -= 3;
+    const made = Object.values(alive).join(' ');
+    for (const k of kinds) alive[k] = 0;
+    P.probe.view.dispose();
+    const gone = kinds.map((k) => -alive[k]).join(' ');
+    must(made === gone, `закрытый вид отдал всё: создано ${made}, удалено ${gone}`);
+    for (const k of kinds) { delete raw['create' + k]; delete raw['delete' + k]; }
     await P.open(0);
     must(gl.getError() === 0, 'после возврата и смены сцены ошибок WebGL нет');
     return { bad, shots };

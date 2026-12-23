@@ -23,6 +23,7 @@ export const tickets: Record<string, string[]> = {
   T31: ['src/audio/sfx', 'src/audio/core', 'tools/audio'], T32: ['src/audio/music'],
   T33: ['src/ui/kit', 'src/ui/hud'], T34: ['src/ui/items'], T35: ['src/ui/menu'], T36: ['src/ui/meta'],
   T37: ['tools/bot'], T38: ['tools/balance'], T39: ['models/people'], T40: ['src/app/story', 'src/ui/talk'], T41: ['tools/icons'],
+  T42: ['src/app/game', 'src/app/main.ts', 'src/view/stage'],
   T43: ['src/sim/artifacts', 'models/artifacts'], T44: ['src/sim/campaign'],
   ...world(50, 'forest', 'stump'),
   T55: four('camp'),

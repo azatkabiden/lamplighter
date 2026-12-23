@@ -38,7 +38,7 @@ const built = await build({configFile:false,logLevel:'error',build:{write:false,
   lib:{entry:'tools/audio/scenes.ts',name:'scenes',formats:['iife']}}})
 const bundle = Array.isArray(built) ? built[0] : built
 if(!('output' in bundle)) throw Error('Сборка')
-const browser = await chromium.launch({executablePath:process.env.HOME+'/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome',
+const browser = await chromium.launch({executablePath:process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':process.env.HOME+'/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome',
   env:{...process.env,TMPDIR:dir,XDG_CACHE_HOME:dir,XDG_CONFIG_HOME:dir}})
 try {
   const page = await browser.newPage()

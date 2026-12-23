@@ -19,7 +19,7 @@ start({ createSim, newProfile, starter, makeItem });
 </script></html>`;
 
 export const ROOT = resolve(import.meta.dirname, '../../..');
-const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).find(existsSync);
+const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
 /** Ошибки и предупреждения всех страниц файла. */
 export const problems: string[] = [];
 /** Сеть машины сменилась посреди загрузки, и Chromium оборвал её: страницу грузим заново. Другие ошибки не прощаем. */

@@ -22,9 +22,9 @@ export async function serve(): Promise<{ url: string; close: () => Promise<void>
 /** problems собирает ошибки консоли, предупреждения и неотданные файлы. */
 export async function open(width = 1280, height = 720, scale = 1): Promise<{ browser: Browser; page: Page; problems: string[] }> {
   const dir = join(homedir(), '.cache/ms-playwright/chromium-1260');
-  const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(dir, p)).find(existsSync);
+  const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(dir, p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
   if (!bin) throw new Error(`Нет Chromium в ${dir}`);
-  const browser = await chromium.launch({ executablePath: bin, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--hide-scrollbars', '--mute-audio'] });
+  const browser = await chromium.launch({ executablePath: bin, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars', '--mute-audio'] });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const problems: string[] = [];
   page.on('console', (m) => {

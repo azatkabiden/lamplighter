@@ -102,9 +102,9 @@ export async function serve(): Promise<{ url: string; server: ViteDevServer }> {
 
 export async function launch(width: number, height: number): Promise<{ browser: Browser; page: Page; problems: string[] }> {
   const dir = join(homedir(), '.cache/ms-playwright');
-  const v = readdirSync(dir).filter((d) => d.startsWith('chromium_headless_shell-')).sort().at(-1)!;
-  const bin = ['chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-linux/headless_shell'].map((p) => join(dir, v, p)).find(existsSync);
-  const browser = await chromium.launch({ executablePath: bin, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--hide-scrollbars'] });
+  const v = (existsSync(dir) ? readdirSync(dir) : []).filter((d) => d.startsWith('chromium_headless_shell-')).sort().at(-1) ?? '';
+  const bin = ['chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-linux/headless_shell'].map((p) => join(dir, v, p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
+  const browser = await chromium.launch({ executablePath: bin, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars'] });
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultNavigationTimeout(200000); // занятая машина грузит страницу долго
   const problems: string[] = [];

@@ -13,7 +13,7 @@ const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><link rel="ic
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#0c101c url(/references/img/F2-0.jpg) center/cover no-repeat}</style>
 <script type="module">import { start, states } from '/src/app/story/page.ts'; window.__states = states.map((s) => s.id); start();</script></html>`;
 export const ROOT = resolve(import.meta.dirname, '../../..');
-const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).find(existsSync);
+const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
 /** Ошибки и предупреждения страниц за весь файл. */
 export const problems: string[] = [];
 export let page: Page;

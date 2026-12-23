@@ -15,7 +15,7 @@ import { resume } from './world.ts';
 import { find } from './slots.ts';
 
 const ROOT = resolve(import.meta.dirname, '../../..'), CRASHES = Number(process.env.CRASHES ?? 12), WORKERS = 4;
-const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).find(existsSync);
+const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
 let work = '';
 
 before(async () => {

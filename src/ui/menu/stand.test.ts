@@ -81,7 +81,7 @@ start(tools);
 </script></html>`;
 
 export const ROOT = resolve(import.meta.dirname, '../../..');
-const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).find(existsSync);
+const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
 /** Ошибки и предупреждения всех страниц файла. */
 export const problems: string[] = [];
 /** Сеть машины сменилась посреди загрузки, и Chromium оборвал её: страницу грузим заново. Другие ошибки не прощаем. */
@@ -104,7 +104,7 @@ export function stand(): void {
     await server.listen();
     url = server.resolvedUrls!.local[0].replace(/\/$/, '');
     if (process.env.OPEN) { console.log(`${url}/menu?state=title-first`); await new Promise(() => {}); }
-    browser = await chromium.launch({ executablePath: bin, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio', '--num-raster-threads=2'] });
+    browser = await chromium.launch({ executablePath: bin, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--mute-audio', '--num-raster-threads=2'] });
     page = await open();
   });
   after(async () => { await browser?.close(); await server?.close(); rmSync(join(ROOT, cache), { recursive: true, force: true }); });

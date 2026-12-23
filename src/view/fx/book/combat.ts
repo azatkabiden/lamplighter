@@ -22,7 +22,7 @@ const matter: Record<string, Effect> = {
 
 const hits: Record<string, Effect> = {
   hit: { puffs: [{ shape: 'star', ink: 'steel', n: 1, size: [0.5, 0.22], life: [0.1, 0.13], key: true }, sparks('teal', 3)] },
-  'hit.heavy': { puffs: [{ shape: 'star', ink: 'gold', n: 1, size: [0.8, 0.35], life: [0.13, 0.17], key: true }, dust(5, 0.4), sparks('gold', 4)], marks: [{ shape: 'ring', ink: 'dust', size: [0.35, 1.1], life: 0.35 }] },
+  'hit.heavy': { puffs: [{ shape: 'star', ink: 'gold', n: 1, size: [0.8, 0.35], life: [0.13, 0.17], key: true }, dust(5, 0.4), sparks('gold', 4)], marks: [{ shape: 'ring', ink: 'dust', size: [0.35, 1.1], life: 0.35, band: 0.12 }] },
   'hit.crit': { puffs: [{ shape: 'star', ink: 'gold', n: 1, size: [1.0, 0.5], life: [0.16, 0.2], spin: 0.35, key: true }, { shape: 'star', ink: 'light', n: 1, size: [0.55, 0.8], life: [0.12, 0.16], key: true }, sparks('gold', 9, { speed: [6, 12] })], lamp: { ink: 'gold', power: 5, range: 3.5, life: 0.18 } },
   'hit.small': { puffs: [{ shape: 'star', ink: 'steel', n: 1, size: [0.26, 0.12], life: [0.08, 0.12] }] },
   'hit.fire': { puffs: [{ shape: 'flame', ink: 'fire', n: 5, size: [0.26, 0.1], life: [0.25, 0.5], speed: [0.8, 2.4], lift: 0.7, fall: -2, upright: true, from: 0.2 }, sparks('ember', 4)] },
@@ -31,8 +31,8 @@ const hits: Record<string, Effect> = {
   'hit.light': { puffs: [rising('mote', 'light', 5, 0.14)] },
   'hit.shock': { puffs: [sparks('shock', 8, { dir: 'out', speed: [4, 9] }), { shape: 'star', ink: 'shock', n: 1, size: [0.7, 0.3], life: [0.1, 0.14] }] },
   // удар по герою: алые когти и красная кайма под ногами, лицо не закрыто
-  'hero.hit': { puffs: [bits('leaf', 'hood', 4, 0.1, { fall: 6 }), sparks('hurt', 5)], marks: [{ shape: 'ring', ink: 'hurt', size: [0.35, 0.95], life: 0.32, stay: true }, { shape: 'claw', ink: 'hurt', size: [0.7, 0.8], life: 0.35, turn: 'face' }] },
-  'hero.hit.heavy': { puffs: [bits('leaf', 'hood', 7, 0.12, { fall: 6 }), sparks('hurt', 9), dust(8, 0.5, { speed: [2, 4] })], marks: [{ shape: 'ring', ink: 'hurt', size: [0.5, 1.7], life: 0.42, stay: true }, { shape: 'crack', ink: 'soot', size: [0.9, 1], life: 1.6 }] },
+  'hero.hit': { puffs: [bits('leaf', 'hood', 4, 0.1, { fall: 6 }), sparks('hurt', 5)], marks: [{ shape: 'ring', ink: 'hurt', size: [0.35, 0.95], life: 0.32, stay: true, band: 0.09 }, { shape: 'claw', ink: 'hurt', size: [0.7, 0.8], life: 0.35, turn: 'face' }] },
+  'hero.hit.heavy': { puffs: [bits('leaf', 'hood', 7, 0.12, { fall: 6 }), sparks('hurt', 9), dust(8, 0.5, { speed: [2, 4] })], marks: [{ shape: 'ring', ink: 'hurt', size: [0.5, 1.7], life: 0.42, stay: true, band: 0.12 }, { shape: 'crack', ink: 'soot', size: [0.9, 1], life: 1.6 }] },
 
   'blocked.shield': { puffs: [{ shape: 'arc', ink: 'steel', n: 1, size: [0.55, 0.75], life: [0.16, 0.2], upright: true, key: true }, sparks('gold', 8, { dir: 'back', cone: 1.1 })] },
   'blocked.dodge': { puffs: [{ shape: 'arc', ink: 'mist', n: 2, size: [0.4, 0.7], life: [0.2, 0.3], speed: [0.5, 1] }] },
@@ -40,7 +40,7 @@ const hits: Record<string, Effect> = {
   'blocked.invulnerable': { puffs: [{ shape: 'arc', ink: 'stone', n: 2, size: [0.35, 0.5], life: [0.14, 0.2], speed: [0.5, 1] }] },
   'shield.up': { puffs: [{ shape: 'bubble', ink: 'ward', n: 1, size: [0.5, 1.15], life: [0.35, 0.4], to: 'stay', y: [0.8, 0.8], upright: true, key: true }, rising('mote', 'teal', 5, 0.11)] },
   'shield.up.hero': { puffs: [{ shape: 'bubble', ink: 'warm', n: 1, size: [0.5, 1.2], life: [0.35, 0.4], to: 'stay', y: [0.85, 0.85], upright: true, key: true }] },
-  'shield.break': { puffs: [{ shape: 'chip', ink: 'teal', n: 13, size: [0.17, 0.09], life: [0.35, 0.7], speed: [2.5, 5.5], lift: 0.4, drag: 2, fall: 9, spin: 1.4, y: [0.5, 1.1] }], marks: [{ shape: 'ring', ink: 'teal', size: [0.5, 1.4], life: 0.35 }] },
+  'shield.break': { puffs: [{ shape: 'chip', ink: 'teal', n: 13, size: [0.17, 0.09], life: [0.35, 0.7], speed: [2.5, 5.5], lift: 0.4, drag: 2, fall: 9, spin: 1.4, y: [0.5, 1.1] }], marks: [{ shape: 'ring', ink: 'teal', size: [0.5, 1.4], life: 0.35, band: 0.12 }] },
 };
 
 // ───────────── Следы ближнего оружия: имя touch.<семейство>.<номер удара>, нет номера: touch.<семейство>
@@ -63,10 +63,10 @@ const swings: Record<string, Effect> = {
   'swing.gloves.5': { slashes: [cut('fire', 0.06, 0.26, { kind: 'thrust', inner: 0.25, width: 1.0 })] },
 
   'touch.hammer': { puffs: [{ ...dust(4, 0.35, { dir: 'along', cone: 1, speed: [2, 4] }), from: 0.6 }] },
-  'touch.hammer.2': { marks: [{ shape: 'crack', ink: 'soot', size: [0.7, 0.72], life: 2.6, wide: true }, { shape: 'ring', ink: 'gold', size: [0.2, 1.08], life: 0.36, wide: true, flash: true }], puffs: [{ ...dust(18, 0.5, { speed: [2, 4.5] }), from: 0.7 }, bits('chip', 'stone', 14, 0.14, { dir: 'out', speed: [2, 6], from: 0.8, lift: 0.75 }), sparks('gold', 10, { dir: 'out', from: 0.4 })], lamp: { ink: 'gold', power: 8, range: 5, life: 0.25 } },
+  'touch.hammer.2': { marks: [{ shape: 'crack', ink: 'soot', size: [0.7, 0.72], life: 2.6, wide: true }, { shape: 'ring', ink: 'gold', size: [0.2, 1.08], life: 0.36, wide: true, flash: true, band: 0.18 }], puffs: [{ ...dust(18, 0.5, { speed: [2, 4.5] }), from: 0.7 }, bits('chip', 'stone', 14, 0.14, { dir: 'out', speed: [2, 6], from: 0.8, lift: 0.75 }), sparks('gold', 10, { dir: 'out', from: 0.4 })], lamp: { ink: 'gold', power: 8, range: 5, life: 0.25 } },
   'touch.axe.2': { puffs: [{ ...dust(6, 0.4, { dir: 'along', cone: 0.5, speed: [2, 5] }), from: 0.5 }, bits('chip', 'stone', 5, 0.11)] },
   'touch.censer.2': { puffs: [{ shape: 'puff', ink: 'smoke', n: 11, size: [0.4, 0.8], life: [0.6, 1.1], speed: [0.2, 0.5], from: 0.95, wide: true, y: [0.3, 0.7], drag: 2, fall: -0.4 }, { shape: 'mote', ink: 'ember', n: 14, size: [0.1, 0.03], life: [0.4, 0.9], speed: [0.3, 0.8], from: 0.95, wide: true, y: [0.4, 0.9], fall: -1 }] },
-  'touch.gloves.5': { puffs: [{ shape: 'burst', ink: 'fire', n: 1, size: [0.9, 0.55], life: [0.14, 0.18], speed: [6, 6], dir: 'along', cone: 0, drag: 5, y: [0.85, 0.85], key: true }, sparks('ember', 10)], marks: [{ shape: 'ring', ink: 'ember', size: [0.4, 1.3], life: 0.3 }], lamp: { ink: 'fire', power: 8, range: 4, life: 0.2 } },
+  'touch.gloves.5': { puffs: [{ shape: 'burst', ink: 'fire', n: 1, size: [0.9, 0.55], life: [0.14, 0.18], speed: [6, 6], dir: 'along', cone: 0, drag: 5, y: [0.85, 0.85], key: true }, sparks('ember', 10)], marks: [{ shape: 'ring', ink: 'ember', size: [0.4, 1.3], life: 0.3, band: 0.12 }], lamp: { ink: 'fire', power: 8, range: 4, life: 0.2 } },
 };
 
 // ───────────── Снаряды
@@ -85,10 +85,10 @@ const shots: Record<string, Effect> = {
   'end.sling.landed': {
     puffs: [
       { shape: 'puff', ink: 'smoke', n: 9, size: [0.45, 1.15], life: [0.5, 1], speed: [0.8, 2], lift: 0.45, from: 0.55, y: [0.2, 0.6], drag: 2.5, fall: -0.8, wide: true, delay: 0.05 },
-      { shape: 'flame', ink: 'fire', n: 15, size: [0.62, 0.22], life: [0.25, 0.5], speed: [0.6, 1.5], lift: 0.55, from: 0.6, drag: 4, fall: -2, upright: true, wide: true, key: true },
-      { shape: 'burst', ink: 'gold', n: 1, size: [0.9, 1.3], life: [0.12, 0.15], y: [0.6, 0.6], key: true }, bits('chip', 'soot', 9, 0.13, { dir: 'out', speed: [3, 7], lift: 0.7 }), sparks('ember', 12, { dir: 'out', speed: [5, 11] }),
+      { shape: 'flame', ink: 'fire', n: 11, size: [0.44, 0.16], life: [0.25, 0.5], speed: [0.6, 1.5], lift: 0.55, from: 0.6, drag: 4, fall: -2, upright: true, wide: true, key: true },
+      { shape: 'burst', ink: 'gold', n: 1, size: [0.6, 0.9], life: [0.1, 0.13], y: [0.6, 0.6], key: true }, bits('chip', 'soot', 9, 0.13, { dir: 'out', speed: [3, 7], lift: 0.7 }), sparks('ember', 12, { dir: 'out', speed: [5, 11] }),
     ],
-    marks: [{ shape: 'scorch', ink: 'soot', size: [0.85, 0.9], life: 3.5, wide: true }, { shape: 'ring', ink: 'fire', size: [0.3, 1.1], life: 0.3, wide: true, flash: true }], lamp: { ink: 'fire', power: 26, range: 7, life: 0.4 },
+    marks: [{ shape: 'scorch', ink: 'soot', size: [0.85, 0.9], life: 3.5, wide: true }, { shape: 'ring', ink: 'fire', size: [0.3, 1.1], life: 0.3, wide: true, flash: true, band: 0.18 }], lamp: { ink: 'fire', power: 15, range: 7, life: 0.4 },
   },
   'end.spit.hit': { puffs: [bits('drop', 'teal', 8, 0.13, { dir: 'out', spin: 0, stretch: 0.1, y: [0.7, 1] })], marks: [{ shape: 'splash', ink: 'teal', size: [0.4, 0.6], life: 0.8, alpha: 0.6 }] },
   'beam.end': { puffs: [sparks('shock', 1.2, { dir: 'out', speed: [2, 5], y: [0.8, 1] }), { shape: 'mote', ink: 'gold', n: 0.4, size: [0.12, 0.05], life: [0.2, 0.4], speed: [0.5, 1.5], lift: 0.6, y: [0.8, 1] }] },
@@ -99,9 +99,10 @@ shots['end.spit.wall'] = shots['end.spit.range'] = shots['end.spit.hit'];
 // ───────────── Вспышка и линзы: r места это радиус вспышки
 
 const wave = (ink: Puff['ink'], extra: Puff[], lamp: Puff['ink'] = ink, marks: Effect['marks'] = []): Effect => ({
-  marks: [{ shape: 'pool', ink, size: [0.35, 1.05], life: 0.32, wide: true, flash: true, alpha: 0.8 }, { shape: 'ring', ink, size: [0.15, 1.08], life: 0.42, wide: true }, ...marks],
-  puffs: [{ shape: 'burst', ink: 'light', n: 1, size: [0.7, 1.7], life: [0.16, 0.2], y: [0.9, 0.9], key: true }, ...extra],
-  lamp: { ink: lamp, power: 42, range: 11, life: 0.45, y: 1.4 },
+  // Герой остаётся тёмной фигурой в центре: свет идёт по земле кольцом и сверху, на нём самом вспышки нет.
+  marks: [{ shape: 'pool', ink, size: [0.4, 1], life: 0.26, wide: true, flash: true, alpha: 0.35 }, { shape: 'ring', ink, size: [0.2, 1.04], life: 0.4, wide: true, band: 0.24 }, ...marks],
+  puffs: extra,
+  lamp: { ink: lamp, power: 26, range: 11, life: 0.4, y: 3.4 },
 });
 /** Мазки разлетаются до края круга: скорость и сопротивление подобраны под радиус. */
 const fly = (shape: Puff['shape'], ink: Puff['ink'], n: number, size: number, o: Partial<Puff> = {}): Puff =>
@@ -109,10 +110,10 @@ const fly = (shape: Puff['shape'], ink: Puff['ink'], n: number, size: number, o:
 const flashes: Record<string, Effect> = {
   'flash.plain': wave('gold', [fly('streak', 'gold', 26, 0.13, { speed: [9, 13], stretch: 0.25, drag: 3 }), fly('mote', 'light', 14, 0.15, { fall: -1 })]),
   'flash.heat': wave('fire', [fly('flame', 'fire', 34, 0.42, { speed: [5, 11], upright: true, fall: -2.5, drag: 2.4, life: [0.45, 0.8] }), fly('mote', 'ember', 18, 0.1, { speed: [4, 10], fall: -2 })], 'fire', [{ shape: 'scorch', ink: 'soot', size: [0.8, 0.85], life: 2.5, wide: true, alpha: 0.5 }]),
-  'flash.tide': wave('ice', [fly('drop', 'ice', 26, 0.2, { speed: [6, 12], stretch: 0.12, fall: 5, lift: 0.4 }), fly('puff', 'mist', 16, 0.5, { speed: [6, 11], size: [0.4, 0.9] })], 'ice', [{ shape: 'ring', ink: 'ice', size: [0.1, 1], life: 0.55, wide: true, delay: 0.1 }, { shape: 'ring', ink: 'mist', size: [0.1, 0.9], life: 0.6, wide: true, delay: 0.2 }]),
+  'flash.tide': wave('ice', [fly('drop', 'ice', 26, 0.2, { speed: [6, 12], stretch: 0.12, fall: 5, lift: 0.4 }), fly('puff', 'mist', 16, 0.5, { speed: [6, 11], size: [0.4, 0.9] })], 'ice', [{ shape: 'ring', ink: 'ice', size: [0.1, 0.9], life: 0.5, wide: true, delay: 0.1, band: 0.18 }]),
   'flash.prism': wave('warm', [fly('chip', 'light', 12, 0.16, { spin: 1 }), fly('chip', 'ice', 8, 0.14, { spin: 1 }), fly('chip', 'petal', 8, 0.14, { spin: 1 })]),
-  'flash.rime': wave('ice', [fly('flake', 'ice', 24, 0.26, { speed: [5, 12], spin: 0.3 }), fly('puff', 'mist', 12, 0.5, { speed: [4, 9], size: [0.4, 1] })], 'ice', [{ shape: 'frost', ink: 'ice', size: [0.5, 1], life: 1.6, wide: true }]),
-  'flash.sunrise': wave('gold', [fly('mote', 'light', 26, 0.16, { speed: [2, 9], fall: -1.5, life: [0.7, 1.3] }), fly('leaf', 'gold', 10, 0.14, { speed: [3, 8], spin: 0.5 })], 'gold', [{ shape: 'medal', ink: 'gold', size: [0.4, 1], life: 0.7, wide: true }]),
+  'flash.rime': wave('ice', [fly('flake', 'ice', 24, 0.26, { speed: [5, 12], spin: 0.3 }), fly('puff', 'mist', 12, 0.5, { speed: [4, 9], size: [0.4, 1] })], 'ice', [{ shape: 'frost', ink: 'ice', size: [0.5, 1], life: 1.1, wide: true, alpha: 0.5 }]),
+  'flash.sunrise': wave('gold', [fly('mote', 'light', 26, 0.16, { speed: [2, 9], fall: -1.5, life: [0.7, 1.3] }), fly('leaf', 'gold', 10, 0.14, { speed: [3, 8], spin: 0.5 })], 'gold', [{ shape: 'medal', ink: 'gold', size: [0.4, 1], life: 0.7, wide: true, alpha: 0.42 }]),
 };
 
 // ───────────── Гибель: тело рассыпается корой и угольками, наверх уходят светлячки
@@ -128,9 +129,10 @@ const crumble = (k: number): Effect => ({
 });
 const kills: Record<string, Effect> = {
   'kill.small': crumble(0.8), 'kill.normal': crumble(1.4), 'kill.heavy': { ...crumble(2.6), lamp: { ink: 'ember', power: 8, range: 5, life: 0.4 } },
-  'kill.elite': { ...crumble(3), marks: [{ shape: 'ring', ink: 'teal', size: [0.4, 2.4], life: 0.6 }, { shape: 'pool', ink: 'ember', size: [1, 1.5], life: 1 }], lamp: { ink: 'gold', power: 14, range: 7, life: 0.6 } },
-  'kill.boss': { ...crumble(7), marks: [{ shape: 'ring', ink: 'teal', size: [1, 6], life: 0.9 }, { shape: 'ring', ink: 'gold', size: [0.6, 8], life: 1.4, delay: 0.25 }, { shape: 'pool', ink: 'ember', size: [1.4, 2.6], life: 1, alpha: 0.45 }], rays: [{ style: 'pillar', ink: 'gold', width: 2.4, up: 9, life: 1.6, delay: 0.15 }], lamp: { ink: 'gold', power: 34, range: 13, life: 1.4, y: 2 } },
-  phase: { marks: [{ shape: 'ring', ink: 'teal', size: [1, 7], life: 0.7 }, { shape: 'crack', ink: 'soot', size: [2.6, 2.8], life: 3 }], puffs: [{ ...dust(22, 0.7, { speed: [4, 9] }), from: 1 }, { shape: 'mote', ink: 'teal', n: 20, size: [0.18, 0.05], life: [0.5, 1.1], speed: [2, 5], lift: 0.6, from: 1, y: [0.3, 1.6] }], lamp: { ink: 'teal', power: 26, range: 10, life: 0.5 } },
+  'kill.elite': { ...crumble(3), marks: [{ shape: 'ring', ink: 'teal', size: [0.4, 2.4], life: 0.6, band: 0.18 }, { shape: 'pool', ink: 'ember', size: [1, 1.5], life: 1 }], lamp: { ink: 'gold', power: 14, range: 7, life: 0.6 } },
+  'kill.boss': { ...crumble(7), marks: [{ shape: 'ring', ink: 'gold', size: [0.6, 6.5], life: 0.8, delay: 0.15, band: 0.2 }, { shape: 'pool', ink: 'ember', size: [1.4, 2.6], life: 1, alpha: 0.45 }], rays: [{ style: 'pillar', ink: 'gold', width: 2.4, up: 9, life: 1.6, delay: 0.15 }], lamp: { ink: 'gold', power: 34, range: 13, life: 1.4, y: 2 } },
+  // Босс и стражи: слышно и видно, что начался другой бой
+  phase: { marks: [{ shape: 'ring', ink: 'gold', size: [1, 5.5], life: 0.55, band: 0.18 }, { shape: 'crack', ink: 'soot', size: [2.6, 2.8], life: 3 }], puffs: [{ ...dust(22, 0.7, { speed: [4, 9] }), from: 1 }, { shape: 'mote', ink: 'teal', n: 20, size: [0.18, 0.05], life: [0.5, 1.1], speed: [2, 5], lift: 0.6, from: 1, y: [0.3, 1.6] }], lamp: { ink: 'teal', power: 26, range: 10, life: 0.5 } },
 };
 
 // ───────────── Состояния: видны по форме, а не только по цвету
@@ -142,7 +144,7 @@ const auras: Record<string, AuraLook> = {
   poison: { every: [{ rate: 6, puff: { shape: 'bubble', ink: 'poison', n: 1, size: [0.09, 0.17], life: [0.5, 0.9], speed: [0.3, 0.7], lift: 1, fall: -0.8, from: 0.32, y: [0.3, 1] } }, { rate: 4, puff: { shape: 'drop', ink: 'poison', n: 1, size: [0.09, 0.07], life: [0.4, 0.6], fall: 5, from: 0.3, y: [0.6, 0.9], upright: true } }], mark: { shape: 'puddle', ink: 'poison', size: 0.5, alpha: 0.6 } },
   slow: { mark: { shape: 'swirl', ink: 'mist', size: 0.8, spin: -1.6 } },
   stun: { orbit: { shape: 'five', ink: 'gold', n: 3, size: 0.17, y: 1.45, r: 0.36, speed: 5, upright: true }, start: 'stun.start' },
-  light: { every: [{ rate: 4, puff: { shape: 'mote', ink: 'light', n: 1, size: [0.11, 0.05], life: [0.6, 1], speed: [0.3, 0.7], lift: 1, fall: -0.6, from: 0.4, y: [0.2, 0.9] } }], mark: { shape: 'medal', ink: 'light', size: 0.72, spin: 0.5, alpha: 0.75 } },
+  light: { every: [{ rate: 4, puff: { shape: 'mote', ink: 'light', n: 1, size: [0.11, 0.05], life: [0.6, 1], speed: [0.3, 0.7], lift: 1, fall: -0.6, from: 0.4, y: [0.2, 0.9] } }], mark: { shape: 'medal', ink: 'light', size: 0.72, spin: 0.5, alpha: 0.5 } },
   smolder: { every: [{ rate: 9, puff: { shape: 'puff', ink: 'smoke', n: 1, size: [0.18, 0.42], life: [0.6, 1.1], speed: [0.3, 0.7], lift: 1, fall: -0.6, from: 0.25, y: [0.6, 1.1] } }, { rate: 12, puff: { shape: 'mote', ink: 'ember', n: 1, size: [0.11, 0.04], life: [0.4, 0.8], speed: [0.2, 0.6], lift: 0.8, from: 0.3, y: [0.3, 0.9] } }] },
 };
 const starts: Record<string, Effect> = {
@@ -152,30 +154,52 @@ const starts: Record<string, Effect> = {
 
 const hero: Record<string, Effect> = {
   dodge: { puffs: [{ ...dust(7, 0.36, { dir: 'back', cone: 0.6, speed: [1, 3] }) }], slashes: [{ ink: 'mist', kind: 'thrust', r: 1.6, inner: 0.1, width: 0.8, y: 0.45, sweep: 0.14, life: 0.34 }] },
-  dodgedThrough: { marks: [{ shape: 'ring', ink: 'gold', size: [0.4, 1.4], life: 0.4, stay: true }], puffs: [{ shape: 'star', ink: 'light', n: 1, size: [0.6, 0.2], life: [0.18, 0.22], y: [1, 1], key: true }, rising('mote', 'gold', 6, 0.12)] },
-  heroDown: { puffs: [{ shape: 'puff', ink: 'smoke', n: 12, size: [0.4, 1], life: [0.7, 1.4], speed: [0.3, 1], from: 0.4, y: [0.2, 1], fall: -0.6 }, rising('mote', 'ember', 26, 0.13, { life: [1, 2.2], from: 0.5 })], marks: [{ shape: 'pool', ink: 'ember', size: [2.2, 0.5], life: 1.6, alpha: 0.5 }] },
-  revive: { puffs: [{ shape: 'flame', ink: 'fire', n: 16, size: [0.55, 0.2], life: [0.5, 0.9], speed: [0.6, 1.8], lift: 0.9, fall: -2, from: 0.6, upright: true }, { shape: 'mote', ink: 'gold', n: 26, size: [0.15, 0.05], life: [0.6, 1.1], speed: [1, 2], dir: 'in', from: 2.4, y: [0.2, 1.6], drag: 0.4 }], marks: [{ shape: 'medal', ink: 'gold', size: [0.6, 2], life: 1.3 }, { shape: 'ring', ink: 'gold', size: [0.4, 3.4], life: 0.7 }], lamp: { ink: 'fire', power: 26, range: 9, life: 1 } },
-  'potion.resin': { puffs: [rising('leaf', 'heal', 9, 0.15, { to: 'stay', spin: 0.4, from: 0.5 }), rising('mote', 'gold', 9, 0.12, { to: 'stay', from: 0.5 })], marks: [{ shape: 'medal', ink: 'heal', size: [0.4, 1.1], life: 0.9, stay: true }] },
+  dodgedThrough: { marks: [{ shape: 'ring', ink: 'gold', size: [0.4, 1.4], life: 0.4, stay: true, band: 0.12 }], puffs: [{ shape: 'star', ink: 'light', n: 1, size: [0.6, 0.2], life: [0.18, 0.22], y: [1, 1], key: true }, rising('mote', 'gold', 6, 0.12)] },
+  heroDown: { puffs: [{ shape: 'puff', ink: 'smoke', n: 12, size: [0.4, 1], life: [0.7, 1.4], speed: [0.3, 1], from: 0.4, y: [0.2, 1], fall: -0.6 }, rising('mote', 'ember', 26, 0.13, { life: [1, 2.2], from: 0.5 })], marks: [{ shape: 'pool', ink: 'ember', size: [1.3, 0.4], life: 1.6, alpha: 0.3 }] },
+  revive: { puffs: [{ shape: 'flame', ink: 'fire', n: 16, size: [0.55, 0.2], life: [0.5, 0.9], speed: [0.6, 1.8], lift: 0.9, fall: -2, from: 0.6, upright: true }, { shape: 'mote', ink: 'gold', n: 26, size: [0.15, 0.05], life: [0.6, 1.1], speed: [1, 2], dir: 'in', from: 2.4, y: [0.2, 1.6], drag: 0.4 }], marks: [{ shape: 'medal', ink: 'gold', size: [0.6, 2], life: 1.3, alpha: 0.42 }, { shape: 'ring', ink: 'gold', size: [0.4, 3.4], life: 0.7, band: 0.18 }], lamp: { ink: 'fire', power: 13, range: 9, life: 1 } },
+  'potion.resin': { puffs: [rising('leaf', 'heal', 9, 0.15, { to: 'stay', spin: 0.4, from: 0.5 }), rising('mote', 'gold', 9, 0.12, { to: 'stay', from: 0.5 })], marks: [{ shape: 'medal', ink: 'heal', size: [0.4, 1.1], life: 0.9, stay: true, alpha: 0.42 }] },
   'potion.mint-ice': { puffs: [rising('leaf', 'leaf', 8, 0.16, { to: 'stay', spin: 0.4, from: 0.5 }), rising('flake', 'ice', 9, 0.17, { to: 'stay', from: 0.55, spin: 0.2 })], marks: [{ shape: 'frost', ink: 'ice', size: [0.4, 1.1], life: 0.9, stay: true }] },
-  'potion.boiler': { puffs: [rising('puff', 'mist', 9, 0.3, { to: 'stay', size: [0.25, 0.6], from: 0.4 }), rising('flame', 'fire', 7, 0.26, { to: 'stay', upright: true, from: 0.45 })], marks: [{ shape: 'ring', ink: 'fire', size: [0.3, 1.3], life: 0.5, stay: true }] },
-  'potion.long-tea': { puffs: [rising('puff', 'warm', 8, 0.3, { to: 'stay', size: [0.2, 0.5], life: [1, 1.8] }), rising('leaf', 'heal', 6, 0.15, { to: 'stay', life: [1, 1.8] })], marks: [{ shape: 'medal', ink: 'warm', size: [0.5, 1], life: 1.6, stay: true }] },
+  'potion.boiler': { puffs: [rising('puff', 'mist', 9, 0.3, { to: 'stay', size: [0.25, 0.6], from: 0.4 }), rising('flame', 'fire', 7, 0.26, { to: 'stay', upright: true, from: 0.45 })], marks: [{ shape: 'ring', ink: 'fire', size: [0.3, 1.3], life: 0.5, stay: true, band: 0.12 }] },
+  'potion.long-tea': { puffs: [rising('puff', 'warm', 8, 0.3, { to: 'stay', size: [0.2, 0.5], life: [1, 1.8] }), rising('leaf', 'heal', 6, 0.15, { to: 'stay', life: [1, 1.8] })], marks: [{ shape: 'medal', ink: 'warm', size: [0.5, 1], life: 1.6, stay: true, alpha: 0.42 }] },
   'potion.broken': { puffs: [bits('chip', 'ice', 8, 0.11, { dir: 'out', y: [0.8, 1] }), bits('drop', 'warm', 7, 0.12, { dir: 'out', spin: 0, y: [0.8, 1] })], marks: [{ shape: 'splash', ink: 'warm', size: [0.4, 0.6], life: 0.9 }] },
   heal: { puffs: [rising('mote', 'heal', 3, 0.13, { to: 'stay' }), rising('leaf', 'heal', 1.5, 0.13, { to: 'stay', spin: 0.3 })] },
-  'fall.deep': { puffs: [bits('drop', 'ice', 22, 0.2, { dir: 'out', speed: [2, 5.5], lift: 0.8, spin: 0, stretch: 0.1 }), { shape: 'puff', ink: 'mist', n: 7, size: [0.4, 0.9], life: [0.4, 0.8], speed: [0.6, 1.6] }], marks: [{ shape: 'ring', ink: 'ice', size: [0.3, 1.8], life: 0.8 }, { shape: 'ring', ink: 'mist', size: [0.2, 1.4], life: 0.9, delay: 0.15 }] },
+  'fall.deep': { puffs: [bits('drop', 'ice', 22, 0.2, { dir: 'out', speed: [2, 5.5], lift: 0.8, spin: 0, stretch: 0.1 }), { shape: 'puff', ink: 'mist', n: 7, size: [0.4, 0.9], life: [0.4, 0.8], speed: [0.6, 1.6] }], marks: [{ shape: 'ring', ink: 'ice', size: [0.3, 1.8], life: 0.8, band: 0.12 }, { shape: 'ring', ink: 'mist', size: [0.2, 1.4], life: 0.9, delay: 0.15, band: 0.12 }] },
   fall: { puffs: [dust(10, 0.5, { speed: [1, 3] })] },
 };
 
+// ───────────── Враги: общая книга по виду атаки. Замах тянет к телу угольки, удар рассекает воздух
+
+const gather = (rate: number, o: Partial<Puff> = {}): AuraLook['every'] => [{ rate, puff: { shape: 'mote', ink: 'teal', n: 1, size: [0.06, 0.14], life: [0.22, 0.36], speed: [1.8, 2.8], dir: 'in', from: 0.75, y: [0.3, 1.2], ...o } }];
+const windups: Record<string, AuraLook> = {
+  'windup.near': { every: gather(16) },
+  'windup.line': { every: [...gather(10)!, { rate: 14, puff: dust(1, 0.26, { dir: 'back', cone: 0.5, speed: [1, 2.2], from: 0.3 }) }] },
+  'windup.target': { every: gather(16, { y: [1.2, 2], from: 0.6 }) },
+  'windup.shot': { every: gather(12), charge: { shape: 'dab', ink: 'teal', size: 0.26, y: 0.95, ahead: 0.5 } },
+  'windup.cast': { every: gather(16, { ink: 'gold', y: [0.6, 1.6] }), mark: { shape: 'swirl', ink: 'teal', size: 0.8, spin: 3, alpha: 0.55 } },
+};
+const foes: Record<string, Effect> = {
+  windup: { puffs: [{ shape: 'star', ink: 'teal', n: 1, size: [0.4, 0.14], life: [0.16, 0.2], y: [1.25, 1.25], key: true }] },
+  'strike.near': { slashes: [{ ink: 'teal', inner: 0.72, sweep: 0.08, life: 0.18, y: 0.7 }] },
+  'strike.line': { slashes: [{ ink: 'teal', kind: 'thrust', inner: 0.15, width: 0.45, sweep: 0.08, life: 0.2, y: 0.7 }] },
+  'touch.elite.throw': { puffs: [dust(9, 0.5, { speed: [1.5, 3.5], from: 0.4 }), bits('chip', 'stone', 12, 0.15, { dir: 'out', speed: [2, 5.5], lift: 0.75 })], marks: [{ shape: 'crack', ink: 'soot', size: [0.9, 0.95], life: 1.8 }] },
+  'layer.under': { puffs: [dust(9, 0.45), bits('chip', 'stone', 8, 0.12, { dir: 'out', lift: 0.7 })], marks: [{ shape: 'scorch', ink: 'soot', size: [0.9, 0.7], life: 1.4, alpha: 0.7 }] },
+  'layer.out': { puffs: [dust(12, 0.55, { speed: [1.5, 3.5] }), bits('chip', 'stone', 14, 0.15, { dir: 'out', speed: [2.5, 6], lift: 0.85 })], marks: [{ shape: 'crack', ink: 'soot', size: [1, 1.15], life: 2 }] },
+  'layer.air': { puffs: [dust(5, 0.35, { speed: [1, 2.4] })] },
+  'layer.land': { puffs: [dust(7, 0.42, { speed: [1.4, 3] })] },
+};
 const flame: Puff = { shape: 'flame', ink: 'fire', n: 1, size: [0.42, 0.14], life: [0.4, 0.75], speed: [0.2, 0.6], lift: 1, fall: -1.6, upright: true, y: [0.05, 0.15] };
 export const combat: Book = {
   effects: {
-    ...matter, ...hits, ...swings, ...shots, ...flashes, ...kills, ...starts, ...hero,
+    ...matter, ...hits, ...swings, ...shots, ...flashes, ...kills, ...starts, ...hero, ...foes,
+    'zone.out': { puffs: [{ shape: 'puff', ink: 'smoke', n: 4, size: [0.3, 0.7], life: [0.5, 0.9], speed: [0.2, 0.6], from: 0.7, wide: true, y: [0.05, 0.2], fall: -0.5 }] },
     'zone.strike': { puffs: [dust(1, 0.42, { speed: [0.8, 2.2] }), bits('chip', 'stone', 0.5, 0.1, { dir: 'out', speed: [1.5, 4], lift: 0.85 })] },
   },
-  auras,
+  auras: { ...auras, ...windups },
+  throws: { 'elite.throw': { ink: 'stone', head: 'chip', size: 0.34, spin: 6, arc: 1.8, every: [{ rate: 26, puff: dust(1, 0.2) }] } },
   zones: {
     warn: { kind: 'warn', edge: 'danger', strike: 'zone.strike' },
     wave: { kind: 'plain', edge: 'danger', every: [{ rate: 26, puff: dust(1, 0.35) }] },
-    fire: { kind: 'fire', edge: 'danger', every: [{ rate: 3.2, perArea: true, puff: flame }, { rate: 0.8, perArea: true, puff: rising('mote', 'ember', 1, 0.08) }] },
+    fire: { kind: 'fire', edge: 'danger', every: [{ rate: 3.2, perArea: true, puff: flame }, { rate: 0.8, perArea: true, puff: rising('mote', 'ember', 1, 0.08) }], lamp: { ink: 'fire', power: 5, range: 4, life: 1, y: 0.6 }, end: 'zone.out' },
     poison: { kind: 'poison', edge: 'danger', every: [{ rate: 1.1, perArea: true, puff: { shape: 'bubble', ink: 'poison', n: 1, size: [0.08, 0.24], life: [0.6, 1.1], speed: [0.1, 0.3], lift: 1, y: [0.05, 0.1] } }] },
     cold: { kind: 'cold', edge: 'danger', every: [{ rate: 1, perArea: true, puff: { shape: 'flake', ink: 'ice', n: 1, size: [0.13, 0.06], life: [0.7, 1.2], speed: [0.2, 0.5], lift: 0.6, y: [0.1, 0.7], spin: 0.2 } }] },
     light: { kind: 'light', edge: 'safe', every: [{ rate: 0.4, perArea: true, puff: rising('mote', 'light', 1, 0.11) }] },
@@ -188,9 +212,9 @@ export const combat: Book = {
   },
   shots: {
     bow: { ink: 'steel', head: 'streak', size: 0.12, tail: 1.5, width: 0.09 },
-    'bow.drawn': { ink: 'gold', head: 'star', size: 0.26, tail: 2.6, width: 0.17, every: [{ rate: 40, puff: { shape: 'mote', ink: 'gold', n: 1, size: [0.1, 0.03], life: [0.2, 0.4], speed: [0.1, 0.5], y: [0, 0.1] } }] },
+    'bow.drawn': { ink: 'gold', head: 'star', size: 0.26, tail: 2.6, width: 0.17, every: [{ rate: 40, puff: { shape: 'mote', ink: 'gold', n: 1, size: [0.1, 0.03], life: [0.2, 0.4], speed: [0.1, 0.5], y: [0, 0.1] } }], lamp: { ink: 'gold', power: 4, range: 3.5, life: 1 } },
     crossbow: { ink: 'ember', head: 'chip', size: 0.08, tail: 0.85, width: 0.07 },
-    sling: { ink: 'soot', head: 'dab', size: 0.21, arc: 2.6, y: 0.5, every: [{ rate: 45, puff: { shape: 'mote', ink: 'ember', n: 1, size: [0.13, 0.04], life: [0.2, 0.4], speed: [0.2, 0.8], lift: 0.5, y: [0.15, 0.2] } }, { rate: 16, puff: { shape: 'puff', ink: 'smoke', n: 1, size: [0.12, 0.3], life: [0.3, 0.5], y: [0.1, 0.2] } }] },
+    sling: { ink: 'soot', head: 'dab', size: 0.21, arc: 2.6, y: 0.5, lamp: { ink: 'ember', power: 3, range: 3, life: 1 }, every: [{ rate: 45, puff: { shape: 'mote', ink: 'ember', n: 1, size: [0.13, 0.04], life: [0.2, 0.4], speed: [0.2, 0.8], lift: 0.5, y: [0.15, 0.2] } }, { rate: 16, puff: { shape: 'puff', ink: 'smoke', n: 1, size: [0.12, 0.3], life: [0.3, 0.5], y: [0.1, 0.2] } }] },
     disc: { ink: 'gold', head: 'medal', size: 0.34, tail: 0.95, width: 0.3, spin: 14 },
     wand: { ink: 'shock' },
     ricochet: { ink: 'gold', head: 'star', size: 0.16, tail: 1, width: 0.08 },

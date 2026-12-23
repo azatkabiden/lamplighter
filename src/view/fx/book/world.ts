@@ -5,7 +5,7 @@ const up = (shape: Puff['shape'], ink: Puff['ink'], n: number, size: number, o: 
   ({ shape, ink, n, size: [size, size * 0.35], life: [0.7, 1.4], speed: [0.8, 2.2], lift: 0.9, fall: -1, drag: 0.8, from: 0.4, y: [0.1, 0.5], ...o });
 const pop = (shape: Puff['shape'], ink: Puff['ink'], n: number, size: number, o: Partial<Puff> = {}): Puff =>
   ({ shape, ink, n, size: [size, size * 0.5], life: [0.5, 0.95], speed: [2, 4.5], lift: 0.8, fall: 8, drag: 0.8, y: [0.4, 0.6], spin: 0.8, ...o });
-const ring = (ink: Puff['ink'], to: number, life: number, delay = 0): NonNullable<Effect['marks']>[number] => ({ shape: 'ring', ink, size: [0.2, to], life, delay });
+const ring = (ink: Puff['ink'], to: number, life: number, delay = 0): NonNullable<Effect['marks']>[number] => ({ shape: 'ring', ink, size: [0.2, to], life, delay, band: to > 2.2 ? 0.16 : 0.12 });
 
 export const world: Book = {
   effects: {
@@ -14,12 +14,12 @@ export const world: Book = {
     // Легендарная, обещанная стражем или боссом: небо открывается лучом, потом она падает в круг света
     'drop.legendary': {
       rays: [{ style: 'pillar', ink: 'gold', width: 1.5, up: 11, life: 1.2 }],
-      marks: [{ shape: 'medal', ink: 'gold', size: [0.4, 1.7], life: 1.8, spin: 0.4 }, ring('gold', 3.4, 0.7), ring('ember', 2.2, 0.6, 0.18)],
+      marks: [{ shape: 'medal', ink: 'gold', size: [0.4, 1.7], life: 1.8, spin: 0.4, alpha: 0.42 }, ring('gold', 3.4, 0.7), ring('ember', 2.2, 0.6, 0.18)],
       puffs: [{ shape: 'burst', ink: 'light', n: 1, size: [0.6, 1.8], life: [0.25, 0.3], y: [0.6, 0.6], key: true }, pop('five', 'gold', 14, 0.17), up('mote', 'gold', 26, 0.15, { from: 0.9, life: [1, 2.2], over: 0.6 }), pop('leaf', 'gold', 10, 0.13, { fall: 2.5, drag: 2 })],
       lamp: { ink: 'gold', power: 20, range: 9, life: 1.2, y: 1.5 },
     },
     // Обещанная: награда стража, босса, тайника. Второй луч до самого верха кадра и широкий круг
-    'drop.promised': { rays: [{ style: 'pillar', ink: 'gold', width: 3.4, up: 13, life: 2.2 }], marks: [{ shape: 'medal', ink: 'gold', size: [1, 3.2], life: 2.4, spin: -0.3 }, ring('gold', 6, 1.1, 0.1)], puffs: [{ shape: 'mote', ink: 'gold', n: 34, size: [0.09, 0.18], life: [0.6, 1.1], speed: [2.4, 3.6], dir: 'in', from: 3.4, y: [0.1, 2.4], drag: 0.3 }] },
+    'drop.promised': { rays: [{ style: 'pillar', ink: 'gold', width: 3.4, up: 13, life: 2.2 }], marks: [{ shape: 'medal', ink: 'gold', size: [1, 3.2], life: 2.4, spin: -0.3, alpha: 0.42 }, ring('gold', 6, 1.1, 0.1)], puffs: [{ shape: 'mote', ink: 'gold', n: 34, size: [0.09, 0.18], life: [0.6, 1.1], speed: [2.4, 3.6], dir: 'in', from: 3.4, y: [0.1, 2.4], drag: 0.3 }] },
     'drop.embers': { puffs: [pop('mote', 'ember', 6, 0.12)] },
     'drop.spark': { puffs: [pop('mote', 'heal', 5, 0.13)] },
     'pickup.embers': { puffs: [{ shape: 'mote', ink: 'ember', n: 9, size: [0.27, 0.13], life: [0.35, 0.65], speed: [1.5, 3.4], lift: 0.75, drag: 2.5, y: [0.15, 0.4], from: 0.3, to: 'hero', key: true }] },
@@ -34,7 +34,7 @@ export const world: Book = {
         { shape: 'mote', ink: 'ember', n: 70, size: [0.2, 0.08], life: [0.9, 1.6], speed: [2.4, 4.6], lift: 1, fall: -2.2, drag: 0.3, from: 1.7, y: [0, 0.6], over: 1.1, key: true },
         { shape: 'flame', ink: 'fire', n: 24, size: [0.5, 0.15], life: [0.5, 0.9], speed: [0.8, 2], lift: 1, fall: -2, from: 1.6, y: [0, 0.3], upright: true, over: 0.8 },
       ],
-      marks: [{ shape: 'medal', ink: 'gold', size: [1.2, 3.4], life: 3.2, spin: 0.25 }, { shape: 'ring', ink: 'gold', size: [1, 7], life: 1.1, delay: 0.95 }, { shape: 'ring', ink: 'gold', size: [1, 26], life: 3.2, delay: 1.05 }, { shape: 'ring', ink: 'warm', size: [1, 20], life: 3.4, delay: 1.35 }],
+      marks: [{ shape: 'medal', ink: 'gold', size: [1.2, 3.4], life: 3.2, spin: 0.25, alpha: 0.42 }, { shape: 'ring', ink: 'gold', size: [1, 7], life: 0.8, delay: 0.95, band: 0.2 }, { shape: 'ring', ink: 'gold', size: [1, 18], life: 1.5, delay: 1.05, band: 0.26 }],
     },
     // Вспыхивает стекло наверху, место: сам фонарь
     'beacon.lit': {
@@ -49,16 +49,19 @@ export const world: Book = {
     // Земля вокруг просыпается: зовётся волной по мере тепла
     'beacon.wake': { puffs: [up('leaf', 'leaf', 0.6, 0.13, { spin: 0.4, from: 0.6 }), up('mote', 'gold', 1.4, 0.13, { life: [1.4, 2.8], from: 0.8 }), up('leaf', 'petal', 0.8, 0.11, { spin: 0.4, from: 0.6 })] },
 
-    rest: { puffs: [{ shape: 'flame', ink: 'fire', n: 22, size: [0.6, 0.18], life: [0.5, 1], speed: [0.8, 2.2], lift: 1, fall: -2, from: 0.35, y: [0.1, 0.5], upright: true }, up('mote', 'gold', 26, 0.14, { from: 1.4, life: [1, 2.2], over: 0.7 })], marks: [{ shape: 'medal', ink: 'gold', size: [0.6, 2.4], life: 2 }, ring('gold', 4.5, 0.9), ring('warm', 3.4, 1, 0.2)], lamp: { ink: 'fire', power: 20, range: 9, life: 1.2, y: 1 } },
+    rest: { puffs: [{ shape: 'flame', ink: 'fire', n: 13, size: [0.46, 0.16], life: [0.5, 1], speed: [0.8, 2.2], lift: 1, fall: -2, from: 0.35, y: [0.1, 0.5], upright: true }, up('mote', 'gold', 26, 0.14, { from: 1.4, life: [1, 2.2], over: 0.7 })], marks: [{ shape: 'medal', ink: 'gold', size: [0.6, 2.4], life: 2, alpha: 0.42 }, ring('gold', 4.5, 0.9), ring('warm', 3.4, 1, 0.2)], lamp: { ink: 'fire', power: 11, range: 9, life: 1.2, y: 1 } },
     'rest.hero': { puffs: [up('leaf', 'heal', 10, 0.15, { to: 'stay', spin: 0.3, from: 0.5 }), up('mote', 'heal', 12, 0.12, { to: 'stay', from: 0.55, over: 0.6 })] },
     'prop.chest.open': { puffs: [{ shape: 'burst', ink: 'light', n: 1, size: [0.4, 1.3], life: [0.25, 0.3], y: [0.75, 0.75], key: true }, pop('mote', 'gold', 16, 0.13, { y: [0.6, 0.8], lift: 0.95 }), pop('five', 'gold', 6, 0.13, { y: [0.6, 0.8] }), up('mote', 'gold', 10, 0.12, { y: [0.5, 0.8], over: 0.8 })], rays: [{ style: 'pillar', ink: 'warm', width: 1.5, up: 3, life: 0.9 }], marks: [ring('gold', 1.6, 0.5)], lamp: { ink: 'gold', power: 18, range: 6, life: 0.9 } },
     'prop.note.open': { puffs: [pop('leaf', 'sand', 5, 0.12, { fall: 3, drag: 2 })] },
     'prop.crack.open': { puffs: [{ shape: 'puff', ink: 'dust', n: 14, size: [0.4, 1], life: [0.5, 1], speed: [1, 3], drag: 2.5, y: [0.2, 1.2] }, pop('chip', 'stone', 16, 0.2)] },
     'prop.thicket.open': { puffs: [pop('leaf', 'leaf', 22, 0.17, { fall: 3, drag: 2, from: 0.8 })] },
     'prop.lantern.lit': { puffs: [{ shape: 'star', ink: 'light', n: 1, size: [0.6, 0.25], life: [0.2, 0.25], y: [1.9, 1.9] }, up('mote', 'gold', 7, 0.11, { y: [1.6, 1.9] })], lamp: { ink: 'gold', power: 12, range: 6, life: 0.7, y: 1.9 } },
-    secret: { puffs: [up('mote', 'gold', 24, 0.15, { from: 1, life: [1, 2], over: 0.6 }), pop('five', 'gold', 7, 0.15), { shape: 'puff', ink: 'dust', n: 7, size: [0.3, 0.8], life: [0.4, 0.8], speed: [0.8, 2] }], marks: [{ shape: 'medal', ink: 'gold', size: [0.3, 1.5], life: 1.6 }, ring('gold', 2.4, 0.7)], rays: [{ style: 'pillar', ink: 'gold', width: 1.2, up: 4, life: 1.1 }], lamp: { ink: 'gold', power: 20, range: 7, life: 1 } },
-    'secret.hum': { marks: [{ shape: 'ring', ink: 'sand', size: [0.15, 0.9], life: 1, alpha: 0.7 }, { shape: 'ring', ink: 'sand', size: [0.15, 0.7], life: 1, delay: 0.25, alpha: 0.6 }], puffs: [up('mote', 'sand', 2, 0.08)] },
-    levelUp: { rays: [{ style: 'pillar', ink: 'gold', width: 1.9, up: 5.5, life: 1 }], marks: [{ shape: 'medal', ink: 'gold', size: [0.4, 2], life: 1.6, stay: true, spin: 0.5 }, ring('gold', 3.6, 0.8)], puffs: [up('leaf', 'gold', 12, 0.16, { to: 'stay', from: 0.9, spin: 0.5, over: 0.4 }), up('mote', 'light', 24, 0.14, { to: 'stay', from: 0.9, over: 0.7 })], lamp: { ink: 'gold', power: 28, range: 9, life: 1.1, y: 1.6 } },
+    secret: { puffs: [up('mote', 'gold', 24, 0.15, { from: 1, life: [1, 2], over: 0.6 }), pop('five', 'gold', 7, 0.15), { shape: 'puff', ink: 'dust', n: 7, size: [0.3, 0.8], life: [0.4, 0.8], speed: [0.8, 2] }], marks: [{ shape: 'medal', ink: 'gold', size: [0.3, 1.5], life: 1.6, alpha: 0.42 }, ring('gold', 2.4, 0.7)], rays: [{ style: 'pillar', ink: 'gold', width: 1.2, up: 4, life: 1.1 }], lamp: { ink: 'gold', power: 20, range: 7, life: 1 } },
+    'secret.hum': { marks: [{ shape: 'ring', ink: 'sand', size: [0.15, 0.9], life: 1, alpha: 0.7, band: 0.09 }, { shape: 'ring', ink: 'sand', size: [0.15, 0.7], life: 1, delay: 0.25, alpha: 0.6, band: 0.09 }], puffs: [up('mote', 'sand', 2, 0.08)] },
+    levelUp: { rays: [{ style: 'pillar', ink: 'gold', width: 1.9, up: 5.5, life: 1 }], marks: [{ shape: 'medal', ink: 'gold', size: [0.4, 2], life: 1.6, stay: true, spin: 0.5, alpha: 0.42 }, ring('gold', 3.6, 0.8)], puffs: [up('leaf', 'gold', 12, 0.16, { to: 'stay', from: 0.9, spin: 0.5, over: 0.4 }), up('mote', 'light', 24, 0.14, { to: 'stay', from: 0.9, over: 0.7 })], lamp: { ink: 'gold', power: 28, range: 9, life: 1.1, y: 1.6 } },
+    // Кузница: место знает только лагерь, он и зовёт fx.play
+    'loot.upgrade': { puffs: [{ shape: 'star', ink: 'light', n: 1, size: [0.7, 0.3], life: [0.16, 0.2], y: [1, 1], key: true }, { shape: 'streak', ink: 'ember', n: 22, size: [0.09, 0.03], life: [0.25, 0.55], speed: [3, 7], lift: 0.5, fall: 9, drag: 1.5, stretch: 0.35, y: [0.95, 1.05] }, up('flame', 'fire', 8, 0.3, { upright: true, y: [0.9, 1] })], marks: [ring('gold', 1.6, 0.5)], lamp: { ink: 'fire', power: 16, range: 6, life: 0.5, y: 1.2 } },
+    'loot.transfer': { puffs: [{ shape: 'mote', ink: 'gold', n: 22, size: [0.07, 0.15], life: [0.4, 0.7], speed: [1.6, 2.6], dir: 'in', from: 1.3, y: [0.8, 1.6], key: true }, { shape: 'star', ink: 'light', n: 1, size: [0.7, 0.3], life: [0.2, 0.24], y: [1, 1], delay: 0.55, key: true }], marks: [{ shape: 'medal', ink: 'gold', size: [0.4, 1.2], life: 1, spin: 0.5, alpha: 0.42 }], lamp: { ink: 'gold', power: 14, range: 5, life: 0.6, y: 1.2, delay: 0.5 } },
     'loot.gift': { puffs: [pop('five', 'gold', 14, 0.18), up('flame', 'fire', 12, 0.34, { upright: true })], marks: [ring('fire', 2.6, 0.7)], lamp: { ink: 'fire', power: 20, range: 7, life: 0.9 } },
     'wall.gate': { puffs: [{ shape: 'puff', ink: 'dust', n: 7, size: [0.4, 0.9], life: [0.5, 0.9], speed: [0.8, 2], drag: 2.5 }, pop('chip', 'stone', 5, 0.12)] },
     'raft.arrive': { marks: [ring('ice', 2.4, 0.9)], puffs: [pop('drop', 'ice', 10, 0.13, { spin: 0 })] },

@@ -1,7 +1,9 @@
 // Шейдеры слоёв. Общее смешение: цвет уже умножен на плотность, свечение не гасит то, что под ним. Без discard.
+import { GLYPHS } from './atlas.ts';
 import { INK_NAMES } from './inks.ts';
 
-export const ANCHORS = 32;
+/** Скольких тел могут держаться эффекты сразу: герой и 63 врага, больше живых на экране не бывает. */
+export const ANCHORS = 64;
 const HEAD = `precision highp float;precision highp int;
 uniform float uTime,uLit,uCalm;uniform vec3 uEye;uniform mat4 projectionMatrix,viewMatrix;
 uniform vec4 uHot[${INK_NAMES.length}],uCool[${INK_NAMES.length}],uAnchor[${ANCHORS}];
@@ -70,7 +72,8 @@ out vec2 vP,vW;flat out vec4 vB,vC,vD,vEdge,vDim;
 const float M=.16;
 void main(){
   ink(iD.x);int k=int(iD.y+.5);vEdge=uHot[k];vDim=uCool[k];vB=iB;vC=iC;vD=iD;vec2 q=position.xy;
-  if(iB.x>2.5)vP=vec2(mix(-M,iB.y+M,q.x),(q.y-.5)*(iB.w+2.*M));
+  if(iB.x>3.5)vP=vec2(mix(-M-iB.w*.5,iB.y+M+iB.w*.5,q.x),(q.y-.5)*(iB.w+2.*M));
+  else if(iB.x>2.5)vP=vec2(mix(-M,iB.y+M,q.x),(q.y-.5)*(iB.w+2.*M));
   else{float full=step(6.27,iB.w),r0=max(iB.z-M,0.),r1=iB.y+M,e=full>.5?0.:min(M/max(iB.y*.5,.3),.6),a=mix(-iB.w*.5-e,iB.w*.5+e,q.x),r=mix(r0,r1,q.y);vP=vec2(cos(a),sin(a))*r;
     if(full<.5&&iB.z<=0.)vP-=vec2(M,0.)*(1.-q.y);}
   float c=cos(iA.w),n=sin(iA.w);vW=iA.xz+vec2(vP.x*c-vP.y*n,vP.x*n+vP.y*c);
@@ -81,11 +84,15 @@ in vec2 vP,vW;flat in vec4 vB,vC,vD,vEdge,vDim;
 void over(inout vec4 b,vec3 c,float a,float add){a=clamp(a,0.,1.);b=b*(1.-a*(1.-add))+vec4(c*a,a*(1.-add));}
 void main(){
   float sd,t,along,r=vB.y,span;
-  if(vB.x>2.5){sd=min(vB.w*.5-abs(vP.y),min(vP.x,r-vP.x));t=vP.x/r;along=vP.x+vP.y;span=r;}
+  if(vB.x>3.5){sd=vB.w*.5-length(vec2(vP.x-clamp(vP.x,0.,r),vP.y));t=vP.x/r;along=vP.x+vP.y;span=r;}
+  else if(vB.x>2.5){sd=min(vB.w*.5-abs(vP.y),min(vP.x,r-vP.x));t=vP.x/r;along=vP.x+vP.y;span=r;}
   else{float p=length(vP),h=atan(vP.y,vP.x);sd=r-p;if(vB.z>0.)sd=min(sd,p-vB.z);if(vB.w<6.27)sd=min(sd,p*sin(clamp(vB.w*.5-abs(h),-1.57,1.57)));span=r-vB.z;t=(p-vB.z)/span;along=h*r;}
   vec4 g=texture(tGrain,vW*.22),g2=texture(tGrain,vW*.5+vec2(uTime*.03,-uTime*.05));
-  float w=sd+(g.r-.5)*.045,aa=max(fwidth(sd),.004),in1=smoothstep(-aa,aa,w),k=vC.z,p=vC.x,edge=exp(-max(w,0.)*3.2);
+  float w=sd+(g.r-.5)*.045-(vD.z>3.5?.075:0.),aa=max(fwidth(sd),.004),in1=smoothstep(-aa,aa,w),k=vC.z,p=vC.x,edge=exp(-max(w,0.)*3.2);
   vec4 b=vec4(0.);
+  if(vD.z>2.5&&vD.z<3.5){ // общий контур дорожки: ложится под все её тела сразу
+    over(b,vDim.rgb*.12,smoothstep(-.055-aa,-.055+aa,w)*.82,0.);over(b,vEdge.rgb*(.8+.35*g.r),in1,0.);o=b*vC.y;return;
+  }
   if(k<.5){ // предупреждение: штрих кистью в заполненной части, у границы гуще
     float f=smoothstep(p+aa/span,p-aa/span,t),s=abs(fract((vW.x-vW.y)*.95+g.a*.5)-.5)*2.,h=smoothstep(.42,.58,s+(g.b-.5)*.5);
     over(b,vDim.rgb,in1*(.13+.22*edge),0.);over(b,mix(vDim.rgb,vEdge.rgb,.35+.4*h),in1*f*(.3+.24*h+.25*edge),0.);
@@ -93,7 +100,7 @@ void main(){
     over(b,mix(vEdge.rgb,vec3(1.5,1.1,.75),.6)*mix(1.,.6,uCalm),in1*vC.w*(.3+.4*h)*mix(1.,.55,smoothstep(0.,.5,t)*(1.-edge)),.2);
   }else if(k<1.5){ // огонь: жар в трещинах, края языками
     float n=texture(tGrain,vW*.42+vec2(g.a*.25,-uTime*.11)).r*.6+g2.g*.55,h=smoothstep(.35,.95,n+.25-edge*.35);
-    over(b,vec3(.045,.012,.01),in1*.62,0.);over(b,mix(vCool.rgb*.7,vHot.rgb*.6,h*h*h),in1*smoothstep(.42,.72,n)*.8,.2);
+    over(b,vec3(.045,.012,.01),in1*(vD.z>3.5?1.:.62),0.);over(b,mix(vCool.rgb*.7,vHot.rgb*.6,h*h*h),in1*smoothstep(.42,.72,n)*.8,.2);
   }else if(k<2.5){ // яд: густая лужа, пузыри и светлая кайма
     float n=smoothstep(.16,.24,abs(g2.g-.42)),c=smoothstep(.62,.78,g.r+edge*.25);
     over(b,vCool.rgb*.5,in1*.74,0.);over(b,vHot.rgb*.33,in1*(1.-n)*.3+in1*c*.28,0.);
@@ -116,7 +123,7 @@ void main(){
   float L=vD.z>1.5?0.:.075,C=.055;
   if(L>0.){
     if(vD.z>.5){ // помощь: тонкая двойная линия с просветами
-      float l=smoothstep(aa,-aa,abs(w-.03)-.02),d=smoothstep(.12,.2,abs(fract(along*.62)-.5));over(b,vEdge.rgb*.85,(l*d+smoothstep(aa,-aa,abs(w-.13)-.01)*.6),.35);
+      float l=smoothstep(aa,-aa,abs(w-.03)-.02),d=smoothstep(.12,.2,abs(fract(along*.62)-.5));over(b,vDim.rgb*.12,smoothstep(.055+aa,.055-aa,abs(w-.03))*.42*d,0.);over(b,vEdge.rgb*.85,(l*d+smoothstep(aa,-aa,abs(w-.13)-.01)*.6),.35);
     }else{ // опасность: толстая линия в тёмном окладе, внутрь смотрят зубцы
       float z=abs(fract(along*1.35)-.5)*2.,tooth=L+.13*smoothstep(.62,.95,z)*step(k,.5),o1=smoothstep(-C-aa,-C+aa,w)*smoothstep(tooth+C+aa,tooth+C-aa,w),l=smoothstep(-aa,aa,w)*smoothstep(tooth+aa,tooth-aa,w);
       over(b,vDim.rgb*.12,o1*.82,0.);over(b,vEdge.rgb*(.8+.35*g.r)+vC.w*vec3(1.2,.9,.6)*(1.-uCalm*.7),l,0.);
@@ -135,12 +142,18 @@ void main(){
   float body=pow(sin(3.1416*clamp(q.x*.93+.03,0.,1.)),.8)*mix(.55,1.,q.x);vec2 d;float lift=0.;
   if(iD.y<.5){float a=iA.w+iC.w*iB.z*(u-.5),r=mix(iB.y-(iB.y-iB.x)*body,iB.y,q.y);d=vec2(cos(a),sin(a))*r;lift=iB.w*(u-.5)*iC.w;}
   else if(iD.y<1.5){float r=mix(iB.x,iB.y,u),thin=pow(q.x,.55)*(1.-pow(q.x,7.)),w=(q.y-.5)*iB.z*thin;d=vec2(r*cos(iA.w)-w*sin(iA.w),r*sin(iA.w)+w*cos(iA.w));lift=(q.y-.5)*.2*thin;}
+  else if(iD.y>2.5){float k=t/iC.z,a=iA.w+6.28319*q.x,r=max(mix(iB.x,iB.y,1.-(1.-k)*(1.-k))+(q.y-.5)*iB.z,0.);vQ=q;vK=vec4(k,iD.y,iC.y,floor(iB.y*4.4));p+=vec3(cos(a)*r,0.,sin(a)*r);gl_Position=near(p,.3);return;}
   else{float a=mix(2.3,-.25,u),r=mix(iB.y-(iB.y-iB.x)*body,iB.y,q.y);d=vec2(cos(iA.w),sin(iA.w))*cos(a)*r;lift=sin(a)*r;}
   p+=vec3(d.x,lift,d.y);p.y=max(p.y,.06);vQ=q;vK=vec4(tail,iD.y,iD.w,u);gl_Position=near(p,.65);
 }`;
 export const SLASH_FS = FS + `
 in vec2 vQ;flat in vec4 vK;
-void main(){float n=texture(tGrain,vec2(vQ.x*.35+vK.z,vQ.y*.55+vK.z*3.)).b,e=vK.x,lead=smoothstep(.0,.9,vQ.x),y=abs(vK.y-1.)<.5?1.-abs(vQ.y*2.-1.):vQ.y,
+void main(){
+  if(vK.y>2.5){ // узкая кайма: тонкая черта и ряд мазков, число мазков с ростом не меняется
+    float g=texture(tGrain,vec2(vQ.x*3.,vQ.y*.4+.3)).r,u=abs(fract(vQ.x*vK.w)-.5)*2.,l=smoothstep(.2,.1,abs(vQ.y-.24)),d=smoothstep(.62,.4,length(vec2(u,(vQ.y-.7)*3.4))),f=1.-vK.x;
+    put(mix(vCool.rgb,vHot.rgb,.3*d+.12),(l*.8+d)*smoothstep(vK.x*.8,vK.x*.8+.25,g+.15)*f*f*vK.z);return;
+  }
+  float n=texture(tGrain,vec2(vQ.x*.35+vK.z,vQ.y*.55+vK.z*3.)).b,e=vK.x,lead=smoothstep(.0,.9,vQ.x),y=abs(vK.y-1.)<.5?1.-abs(vQ.y*2.-1.):vQ.y,
   side=smoothstep(0.,.3,y)*smoothstep(1.,.95,y),a=side*smoothstep(0.,.12,vQ.x)*smoothstep(e*.95,e*.95+.3,n*.75+lead*.35+y*.12)*(1.-e*e);
   // светлая только кромка, дальше прозрачное тело штрихами: сквозь мазок видно, кого он задел
   float rim=smoothstep(.7,.93,y+(n-.5)*.16),h=clamp(rim*(.55+.45*lead)+smoothstep(.62,.9,n)*.35*lead-e*.4,0.,1.);
@@ -185,6 +198,6 @@ void main(){ink(aInfo.z);vQ=aInfo.xy;vK=vec4((1.-aInfo.w)*.9,0.,.37,0.);gl_Posit
 export const DIGIT_VS = VS + `
 in vec4 iA,iB,iC; // место, размер | сдвиг x, y, знак, краска | сила, наклон
 out vec2 vUv;flat out float vA;
-void main(){ink(iB.w);vec4 p=viewMatrix*vec4(iA.xyz,1.);vec2 q=position.xy*vec2(.5,.62);q.x+=q.y*iC.y;p.xy+=(q+iB.xy)*iA.w;vUv=vec2((iB.z+.5+position.x*.47)/12.,.5+position.y*.48);vA=iC.x;gl_Position=projectionMatrix*p;}`;
+void main(){ink(iB.w);vec4 p=viewMatrix*vec4(iA.xyz,1.);vec2 q=position.xy*vec2(.5,.62);q.x+=q.y*iC.y;p.xy+=(q+iB.xy)*iA.w;vUv=vec2((iB.z+.5+position.x*.47)/${GLYPHS.length}.,.5+position.y*.48);vA=iC.x;gl_Position=projectionMatrix*p;}`;
 export const DIGIT_FS = `precision highp float;uniform sampler2D tDigits;in vec2 vUv;flat in vec4 vHot,vCool;flat in float vA;out vec4 o;
 void main(){vec2 m=texture(tDigits,vUv).rg;float a=max(m.r,m.g)*vA;o=vec4(mix(vCool.rgb,vHot.rgb,m.r)*a,a);}`;

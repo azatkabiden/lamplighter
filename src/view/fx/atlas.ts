@@ -120,4 +120,6 @@ export function paintGrain(): Uint8Array {
   return data;
 }
 
-export const GLYPHS = '0123456789+!';
+/** Знаки чисел и доля места в строке. Буквы для «тыс.», «млн», «млрд» мельче цифр. */
+export const GLYPHS = '0123456789+!,.тысмлнрд';
+export const ADVANCE = [...GLYPHS].map((c) => ('0' <= c && c <= '9' ? 0.68 : c === '+' ? 0.7 : c === '!' ? 0.4 : c === ',' || c === '.' ? 0.32 : c === 'ы' || c === 'м' ? 0.6 : 0.48));

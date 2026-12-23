@@ -11,6 +11,7 @@ import { makeRig } from '../src/view/camera/index.ts';
 import { createFx, type Fx, type FxOptions } from '../src/view/fx/index.ts';
 import type { Actor as Body, Crowd } from '../src/view/render/crowd.ts';
 import { unpackModel } from '../src/view/render/model.ts';
+import { LAYER_GLSL } from '../src/view/render/glsl.ts';
 import type { Level } from '../src/view/render/quality.ts';
 import { buildProbe, type Probe, type ProbeData } from '../tools/perf/probe.ts';
 
@@ -24,7 +25,7 @@ export interface Play {
   each: ((t: number) => void) | null;
   arm(slot: 'melee' | 'ranged', family: string): void;
 }
-export interface Scene { shots: number[]; /** Середина окна, м. */ x?: number; z?: number; /** Окно в точках кадра 1920×1080. */ size?: [number, number]; warm?: number; weapon?: ['melee' | 'ranged', string]; quietHero?: boolean; make(p: Play): void }
+export interface Scene { shots: number[]; /** Середина окна, м. */ x?: number; z?: number; /** Окно в точках кадра 1920×1080. */ size?: [number, number]; warm?: number; weapon?: ['melee' | 'ranged', string]; quietHero?: boolean; /** Земля под снегом: самый светлый фон, какой будет в игре. */ snow?: boolean; make(p: Play): void }
 
 const FULL: [number, number] = [1920, 1080];
 const bytes = (s: string): ArrayBuffer => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
@@ -38,11 +39,26 @@ function calm(sparks: ProbeData['sparks']): ProbeData['sparks'] {
   return { ...sparks, at: btoa(text) };
 }
 
+/** Снежная земля под эффектами: освещена тем же светом, что и сцена. */
+function snowField(view: Probe['view']): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2).translate(0, 0.03, 0);
+  const m = new THREE.Mesh(g, new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3, uniforms: view.shared, transparent: true, depthWrite: false,
+    // Тот же рисунок на экране, но на двадцатую долю ближе к глазу: кочки и трава его не прячут.
+    vertexShader: 'precision highp float;in vec3 position;out vec3 p;uniform vec3 uEye;uniform mat4 projectionMatrix,viewMatrix;void main(){p=position;gl_Position=projectionMatrix*viewMatrix*vec4(mix(uEye,p,.95),1.);}',
+    fragmentShader: `${LAYER_GLSL}in vec3 p;out vec4 o;void main(){vec3 n=vec3(0.,1.,0.),d=uLan.xyz-p;float l=length(d),g=texture(tNoise,p.xz*.09).g;vec3 light=ambient(n)+uSunCol*uSunDir.y*sunShade(p,n,true)+lamps(p,n);if(l<uLan.w)light+=uLanCol*lanFall(l,uLan.w)*d.y/l;o=vec4(vec3(.6,.65,.72)*mix(.86,1.,g)*light,1.);}`,
+  }));
+  m.frustumCulled = false;
+  view.addLayer(m, 5.01);
+  return m;
+}
+
 export function openStage(canvas: HTMLCanvasElement, data: ProbeData, quality: Level, o: FxOptions = {}) {
   const probe: Probe = buildProbe(canvas, { ...data, actors: [], fx: [], sparks: calm(data.sparks) }, quality), { view, camera } = probe, rig = makeRig(), crowds = new Map<string, Crowd>();
   const crowd = (n: string): Crowd => { let c = crowds.get(n); if (!c) crowds.set(n, (c = view.addCrowd(unpackModel(bytes(data.models[n])), n.startsWith('hero') ? 'hero' : 'mob', n.startsWith('hero') ? 2 : 48))); return c; };
   const bodies = new Map<number, { b: Body; c: Crowd; seen: number }>(), up = new THREE.Vector3(0, 1, 0), focus = new THREE.Vector3();
   const base = data.warm ? [] : [{ at: [-0.55, 0.4, 1.55], color: '#ff9a45', power: 6, range: 4 }, { at: [0.9, 2.5, 2.3], color: '#ffb27a', power: 9, range: 7 }] as Parameters<typeof view.setLamps>[0];
+  const snow = snowField(view);
   view.look.focus = [21, 6.5, 0.336, 3.7];
   let fx = createFx(view, { quality, ...o }), play: Play, scene: Scene, t = 0, frameNo = 0, todo: { t: number; f: () => void }[] = [], heroShown = true;
 
@@ -63,7 +79,7 @@ export function openStage(canvas: HTMLCanvasElement, data: ProbeData, quality: L
       at: (when, f) => { todo.push({ t: when, f }); },
       arm: () => {},
     };
-    heroShown = !next.quietHero;
+    heroShown = !next.quietHero; snow.visible = !!next.snow;
     fx.frame(s.w, 1, 0, camera.position);
     next.make(play);
     return play;
@@ -77,7 +93,7 @@ export function openStage(canvas: HTMLCanvasElement, data: ProbeData, quality: L
       it.seen = frameNo;
       it.b.position.set(a.x, 0, a.z);
       it.b.turn.setFromAxisAngle(up, Math.PI / 2 - a.face);
-      it.b.scale = a.id === play.me.id ? 1.12 : Math.max(0.8, a.r / 0.42);
+      it.b.scale = a.id === play.me.id ? 1.12 : Math.max(0.8, a.r / (a.weight === 'heavy' || a.rank === 'boss' ? 0.7 : 0.42));
     }
     for (const [id, it] of bodies) if (it.seen !== frameNo) { it.c.remove(it.b); bodies.delete(id); }
   }
@@ -108,7 +124,7 @@ export function openStage(canvas: HTMLCanvasElement, data: ProbeData, quality: L
     focus.set(rig.focus.x, rig.focus.y, rig.focus.z);
     const warm = play.s.w.env.warm;
     view.setWarm(warm);
-    view.setLantern(new THREE.Vector3(play.me.x + 0.6, 0.75, play.me.z + 0.1), '#ffa65c', 30 - 24 * warm, 16);
+    view.setLantern(new THREE.Vector3(play.me.x + 0.6, 0.75, play.me.z + 0.1), '#ffa65c', (30 - 24 * warm) * (scene.snow ? 0.3 : 1), 16);
     view.setLamps([...base, ...fx.lamps]);
     view.render(camera, focus, 1 / 60);
   }

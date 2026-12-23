@@ -55,7 +55,6 @@ export class Ring {
   readonly fixed: number;
   readonly capacity: number;
   #head = 0;
-  #last = 0;
   #put = 0;
   #was = 0;
   /** Сколько мест рисовать. */
@@ -64,7 +63,8 @@ export class Ring {
   readonly dirty: { start: number; count: number }[] = [{ start: 0, count: 0 }, { start: 0, count: 0 }, { start: 0, count: 0 }];
   #wrote = 0;
   #from = 0;
-  #now = 0;
+  /** Сейчас и когда догорит последняя. Массивом: дробное в поле класса это мусор при каждой записи. */
+  readonly #clock = new Float64Array(2);
   readonly #kept: Uint8Array;
 
   constructor(capacity: number, fixed: number, stride: number) {
@@ -77,20 +77,20 @@ export class Ring {
     this.#kept = new Uint8Array(capacity);
   }
   begin(now: number): void {
-    this.#now = now;
+    this.#clock[0] = now;
     this.#was = Math.max(this.#was, this.#put);
     this.#put = 0;
     // Всё догорело: снова с начала, чтобы не гонять пустые места.
-    if (now >= this.#last && this.#head && !this.#wrote) { this.#head = this.#from = 0; this.count = this.fixed; }
+    if (now >= this.#clock[1] && this.#head && !this.#wrote) { this.#head = this.#from = 0; this.count = this.fixed; }
   }
   add(end: number, keep = false): number {
     let i = this.#head;
     // Пропущенные места уходят на видеокарту вместе с соседями: отрезок остаётся сплошным.
-    for (let n = 0; n < this.capacity && this.#kept[i] && this.ends[i] > this.#now; n++) { i = (i + 1) % this.capacity; this.#wrote++; }
+    for (let n = 0; n < this.capacity && this.#kept[i] && this.ends[i] > this.#clock[0]; n++) { i = (i + 1) % this.capacity; this.#wrote++; }
     this.#head = (i + 1) % this.capacity;
     this.ends[i] = end;
     this.#kept[i] = keep ? 1 : 0;
-    if (end > this.#last) this.#last = end;
+    if (end > this.#clock[1]) this.#clock[1] = end;
     this.count = Math.max(this.count, this.fixed + i + 1);
     this.#wrote++;
     return (this.fixed + i) * this.stride;
@@ -110,8 +110,8 @@ export class Ring {
   }
   /** Видеокарта получила отрезки. */
   sent(): void { this.#from = this.#head; this.#wrote = 0; this.#was = this.#put; }
-  idle(now: number): boolean { return now >= this.#last && !this.#put; }
+  idle(now: number): boolean { return now >= this.#clock[1] && !this.#put; }
   /** Пусто: видеокарта забудет всё разом. */
-  clear(): void { this.data.fill(0); this.ends.fill(0); this.#kept.fill(0); this.#head = this.#from = this.#last = this.#put = 0; this.#was = this.fixed; this.#wrote = this.capacity; this.count = this.fixed; }
+  clear(): void { this.data.fill(0); this.ends.fill(0); this.#kept.fill(0); this.#head = this.#from = this.#clock[1] = this.#put = 0; this.#was = this.fixed; this.#wrote = this.capacity; this.count = this.fixed; }
   alive(now: number): number { let n = this.#put; for (let i = 0; i < this.capacity; i++) if (this.ends[i] > now) n++; return n; }
 }

@@ -9,26 +9,38 @@ const TILE = 48, SCALE = 2;
 const PIT = -7;
 const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+type Patch = { kind: string; x: number; z: number; hw: number; hd: number; face: number };
+/** Сколько до края прямоугольника изнутри, снаружи меньше нуля. */
+const within = (g: Patch, x: number, z: number): number => {
+  const c = Math.cos(g.face), s = Math.sin(g.face), dx = x - g.x, dz = z - g.z;
+  return Math.min(g.hw - Math.abs(dx * c + dz * s), g.hd - Math.abs(dz * c - dx * s));
+};
+
 export type Land = {
-  /** Высота земли, по ней ставят вещи; walk: куда ступают ноги, на льду это лёд. */
+  /** Высота земли, по ней ставят вещи: у моста над пропастью это край, а не дно. walk: куда ступают ноги, на льду это лёд. */
   height: (x: number, z: number) => number; walk: (x: number, z: number) => number;
   tiles: { group: Group; at: [number, number, number]; scale: number }[];
 };
-export function makeLand(plan: Plan, shores: Shores, grounds: readonly { kind: string; x: number; z: number; hw: number; hd: number; face: number }[], look: PlaceLook['ground'] = {}): Land {
-  const { w, h, x0, z0 } = plan, bumps = look.bumps ?? 0.05, high = new Float32Array(w * h), ice = grounds.some((g) => g.kind === 'ice'), stand = ice ? new Float32Array(w * h) : high;
+export function makeLand(plan: Plan, shores: Shores, grounds: readonly Patch[], look: PlaceLook['ground'] = {}): Land {
+  const { w, h, x0, z0 } = plan, bumps = look.bumps ?? 0.05, high = new Float32Array(w * h), ice = grounds.some((g) => g.kind === 'ice');
   const wet = grounds.some((g) => g.kind !== 'pit' && g.kind !== 'lava' && g.kind !== 'rail'), pits = grounds.filter((g) => g.kind === 'pit' || g.kind === 'lava');
+  // настил и рельсы лежат поверх пропасти: сама земля под ними уходит вниз, а доски и ноги остаются на высоте краёв
+  const decks = pits.length ? grounds.filter((g) => g.kind === 'floor' || g.kind === 'rail') : [], top = decks.length ? new Float32Array(w * h) : high, stand = ice ? new Float32Array(w * h) : top;
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) {
     const x = x0 + i * STEP, z = z0 + j * STEP, out = plan.outside[k], bed = wet && plan.water[k] < 6 ? shores.bed(x, z) : 0;
     const flat = smooth(0.4, 2.2, plan.road[k]) * smooth(0, 1.6, plan.water[k]) * smooth(1, 3, plan.pad[k]);
     // за краем земля холмистая: иначе видно ровный стол
     let y = bed + (noise(x * 0.35, z * 0.35, 1) + 0.6 * noise(x * 0.9, z * 0.9, 2) - 0.8) * bumps * 1.6 * flat + smooth(1, 14, out) * (noise(x * 0.09, z * 0.09, 3) * 1.6 - 0.2);
+    const brim = y;
     for (const g of pits) {
-      const c = Math.cos(g.face), s = Math.sin(g.face), dx = x - g.x, dz = z - g.z, inside = Math.min(g.hw - Math.abs(dx * c + dz * s), g.hd - Math.abs(dz * c - dx * s));
+      const inside = within(g, x, z);
       // край обрывается там, где кончается ходьба: раньше ноги стоящих у края висели бы в воздухе
       if (inside > 0) y = Math.min(y, PIT * smooth(0, 0.9, inside + (hash(i, j, 4) - 0.6) * 0.25));
     }
     high[k] = y;
-    if (ice) stand[k] = Math.max(y, wet && plan.water[k] < 1 ? shores.stand(x, z) : y);
+    // запас в клетку: высота между точками сетки средняя, иначе край настила провисал бы
+    if (top !== high) top[k] = y < brim && decks.some((g) => within(g, x, z) > -STEP) ? brim : y;
+    if (ice) stand[k] = Math.max(top[k], wet && plan.water[k] < 1 ? shores.stand(x, z) : top[k]);
   }
   const wide = (look.road ?? 2) / 2, road = (k: number): number => (wide > 0 && plan.road[k] < FAR ? (plan.road[k] / wide) * 1.03 : 7.9);
   /** Край глины неровный, сама вода остаётся где была. */
@@ -52,5 +64,5 @@ export function makeLand(plan: Plan, shores: Shores, grounds: readonly { kind: s
     }
     if (seen) tiles.push({ group: g, at: [cx, 0, cz], scale: SCALE });
   }
-  return { height: (x, z) => plan.at(high, x, z), walk: (x, z) => plan.at(stand, x, z), tiles };
+  return { height: (x, z) => plan.at(top, x, z), walk: (x, z) => plan.at(stand, x, z), tiles };
 }

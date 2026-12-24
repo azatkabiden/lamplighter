@@ -1,0 +1,371 @@
+// Сборка игры: загрузка → меню → вылазка → итоги → лагерь → карта → следующий уровень.
+import * as THREE from 'three';
+import type { Sim } from '../../core/api.ts';
+import type { Command, Input } from '../../core/commands.ts';
+import type { GameEvent } from '../../core/events.ts';
+import { buttons } from '../../core/make.ts';
+import type { RunSpec } from '../../core/types.ts';
+import { data } from '../../data/index.ts';
+import { conclude, firstRun, homeRun } from '../../sim/campaign/index.ts';
+import { starter } from '../../sim/loot/index.ts';
+import { createSim, loadSim, newProfile, type SimOptions } from '../../sim/sim.ts';
+import { readBot } from '../../../tools/bot/index.ts';
+import { makeHud, hudCss, type HudHost, type Point } from '../../ui/hud/index.ts';
+import { makeItems, itemsCss, type ScreenId } from '../../ui/items/index.ts';
+import { confirm, makeNotices, makeScreens, mount } from '../../ui/kit/index.ts';
+import { copyTaken, cover, makeOptions, makeSaveNotice, menuCss, openEnded, openMap, openNoSaves, openSettings, openTitle, pictureBack, type Entered, type Gear, type MenuHost, type MenuKit, type Progress, type SlotNumber } from '../../ui/menu/index.ts';
+import { cardPlace, placeOf } from '../../ui/menu/words.ts';
+import { makeMeta, metaCss } from '../../ui/meta/index.ts';
+import { makeTalk, talkCss } from '../../ui/talk/index.ts';
+import { makeRig } from '../../view/camera/index.ts';
+import { createStand } from '../../view/hero/stand.ts';
+import type { Level } from '../../view/render/quality.ts';
+import { openStage, type Stage, type StageSettings } from '../../view/stage/index.ts';
+import { findHost } from '../host.ts';
+import { doubles, makeInput, makePace, readControls } from '../input/index.ts';
+import { makeLoop } from '../loop.ts';
+import { leave, loadSettings, makeSaves, type Writer } from '../save/index.ts';
+import { makeStory, VOICE, type Who } from '../story/index.ts';
+import { quickSim, readQuick } from './quick.ts';
+import { makeSound } from './sound.ts';
+import { drafts, fillWorlds } from './worlds.ts';
+
+/** Идёт игра: мир, его картинка и куда он пишется (у быстрого входа никуда). */
+interface Live { sim: Sim; stage: Stage; writer: Writer | null }
+
+/** Больше точек видеокарта не потянет за 6,5 мс: на экране Retina плотность чуть ниже родной. */
+const PIXELS = 3.7e6;
+/** Столько кадров после открытия места картинка уже спокойна: снимок можно делать. */
+const SETTLED = 30;
+/** Камера меню левее костра: слева на экране стоят кнопки. */
+const HALL = { x: -4.5, z: 0.5 };
+const SHOPS: Partial<Record<Who, ScreenId>> = { zahar: 'forge', galka: 'shop', myata: 'herbs', iskra: 'gems' };
+const WORDS = { 'camp.chest': 'Открыть сундук', 'camp.board': 'Посмотреть карту', 'camp.trials': 'Испытания дня', 'camp.abyss': 'К спуску', 'camp.book': 'Читать книгу', 'camp.decor': 'Украсить лагерь', 'forest.lift': 'Поднять телегу', 'forest.firepit': 'Разжечь костёр', watchfire: 'Зажечь огонь' };
+
+const newSeed = (): number => Math.floor(Math.random() * 4294967296);
+const idle = (s: Sim): Input => ({ moveX: 0, moveZ: 0, aimX: s.w.hero.aimX, aimZ: s.w.hero.aimZ, held: buttons(false), pressed: [], commands: [], assist: false });
+
+export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
+  const query = new URLSearchParams(location.search), dev = !!import.meta.env.DEV || query.has('dev');
+  fillWorlds();
+  for (const [def, text] of Object.entries(WORDS)) data.text[`use.${def}`] ??= text;
+  for (const who of Object.keys(VOICE)) data.text[`use.camp.talk.${who}`] ??= 'Поговорить';
+  const extra = drafts(), rig = makeRig(), at = new THREE.Vector3();
+
+  let live: Live | null = null, hall: { sim: Sim; stage: Stage } | null = null;
+  /** Идёт смена места: кадры не рисуются и мир стоит. */
+  let moving = false, pending: RunSpec | null = null, broken = false, shown = 0;
+  const picture: StageSettings = { quality: 'high', blur: true }, loop = makeLoop(step, draw);
+  let bot: ReturnType<typeof readBot> | null = null, hung: number | null = null;
+
+  // ───────────── Экраны, ввод, звук
+
+  const sound = makeSound(newSeed()), ui = mount([hudCss, itemsCss, metaCss, menuCss, talkCss]);
+  // В меню мира нет, и панелям боя показывать нечего.
+  const fight = (on: boolean): void => { for (const n of [hud.root, talkRoot]) if (n) n.style.display = on ? '' : 'none'; };
+  const screens = makeScreens(ui.root, { sound: (n) => sound.ui(n), onChange: () => settle() }), notices = makeNotices(ui.root);
+  const input = makeInput((x, y) => rig.ground(x, y), { onMenu, onLabels: () => hud.relabel() });
+  const settle = (): void => { input.enabled = !screens.open && !!live && !moving && !bot; loop.paused = !bot && screens.open; };
+
+  const send = (c: Command): void => { if (!live) return; live.sim.command(c); live.writer?.touch(); };
+  const host: HudHost = {
+    label: (a) => input.label(input.controls.keys[a]), key: (code) => input.label(code), send, sound: (n) => sound.ui(n),
+    project(x, y, z, out: Point): void {
+      const camera = live?.stage.camera;
+      if (!camera) { out.seen = false; return; }
+      at.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+      out.seen = at.z < -camera.near;
+      at.applyMatrix4(camera.projectionMatrix);
+      out.x = (at.x * 0.5 + 0.5) * innerWidth; out.y = (0.5 - at.y * 0.5) * innerHeight;
+    },
+    settings: () => openSettings(kit),
+    quit: saveAndQuit,
+  };
+  const parts = { host: { ...host, hero: (place: HTMLElement, s: Sim) => createStand(place, s, { quality: picture.quality }) }, screens, notices };
+  const hud = makeHud(ui.root, parts), items = makeItems(parts), meta = makeMeta(parts);
+  const story = makeStory(makeTalk(ui.root, { host, screens }), { label: (k) => input.label(input.controls.keys[k]), deed, voice: (who) => sound.speak(VOICE[who]) });
+  const talkRoot = ui.root.querySelector<HTMLElement>('.talk');
+  fight(false);
+
+  function deed(who: Who): void {
+    const shop = SHOPS[who];
+    if (shop) items.open(shop, { talk: story.remark(who) }); else if (who === 'tihon') meta.trials(); else meta.abyss();
+  }
+  function onMenu(a: 'bag' | 'map' | 'pause'): boolean {
+    if (screens.menu(a)) return true;
+    if (!live || moving || screens.open) return false;
+    if (a === 'bag') items.open('bag'); else if (a === 'map') openMap(live.sim, kit); else hud.pause();
+    return true;
+  }
+
+  // ───────────── Сохранения и настройки
+
+  const saved = await findHost().catch(() => { document.querySelector('body > p[role=alert]')?.remove(); return openNoSaves(screens, findHost); });
+  const info = await saved.info(), saves = makeSaves(saved), settings = await loadSettings(saved), botText = info.bot ?? query.get('bot');
+  if (botText) bot = readBot(botText);
+  let botRest = 0;
+
+  let fps = 0, pace = 1, auto = false, measured = settings.get('auto') as Level | undefined;
+  const repaint = (o: Partial<StageSettings>): void => { Object.assign(picture, o); live?.stage.set(o); hall?.stage.set(o); };
+  const gear: Gear = {
+    quality(level, blur) { auto = level === 'auto'; repaint({ quality: level === 'auto' ? measured ?? 'high' : level, blur }); if (auto && !measured && hall) void measure(); },
+    fps(limit) { fps = limit; },
+    fullscreen: (on) => saved.fullscreen(on),
+    look(o) { ui.look(o); repaint({ calm: o.calm, scheme: o.scheme }); },
+    volume: sound.volume, background: sound.background,
+    controls(c) { input.controls = c; hud.relabel(); },
+    shake(on) { rig.shaking = on; },
+    lessFlashes: (on) => repaint({ lessFlashes: on }), numbers: (on) => repaint({ numbers: on }), outline: (on) => repaint({ outline: on }),
+    hints: story.hints,
+    pace(v) { pace = v; },
+  };
+  const options = makeOptions(settings, gear, { read: readControls, doubles, label: input.label, capture: input.capture, cancelCapture: input.cancelCapture });
+
+  // ───────────── Места
+
+  /** Сцены открываются по одной: холст у них общий. */
+  let line: Promise<unknown> = Promise.resolve();
+  const turn = <T>(job: () => Promise<T>): Promise<T> => { const p = line.then(job, job); line = p.catch(() => {}); return p; };
+
+  function fit(stage: Stage): void { const w = innerWidth, h = innerHeight; stage.resize(w, h, Math.min(devicePixelRatio, Math.max(1, Math.sqrt(PIXELS / (w * h))))); }
+  async function show(sim: Sim, progress?: Progress): Promise<Stage> {
+    canvas.style.transition = ''; canvas.style.opacity = '0';
+    const stage = await openStage(canvas, sim, rig, picture, progress);
+    fit(stage); rig.cut();
+    canvas.style.transition = 'opacity .35s'; canvas.style.opacity = '1';
+    return stage;
+  }
+  function closeAll(): void { hall?.stage.dispose(); live?.stage.dispose(); hall = null; if (live) live = null; }
+
+  /** Слушатель мира. Пока мир не на экране, о нём знает только запись. */
+  function ears(writer: () => Writer | null): { hear: (e: GameEvent) => void; of(s: Sim): Sim } {
+    let mine: Sim | null = null;
+    return { hear(e) { writer()?.hear(e); if (mine && live?.sim === mine) event(e, mine); }, of(s) { return (mine = s); } };
+  }
+  const world = (make: (o: SimOptions) => Sim, writer: Writer | null): Sim => { const e = ears(() => writer); return e.of(make({ extra, listeners: [e.hear] })); };
+
+  /** Показать мир и отдать его всем экранам. */
+  const enter = (sim: Sim, writer: Writer | null, progress?: Progress): Promise<void> => turn(async () => {
+    moving = true; settle();
+    try {
+      closeAll();
+      live = { sim, writer, stage: await show(sim, progress) };
+      shown = 0; pending = null;
+      fight(true);
+      hud.world(sim); items.world(sim); meta.world(sim); story.world(sim); sound.world(sim);
+      clock();
+      writer?.use(sim);
+      if (dev) Object.assign(window, { __sim: sim, __stage: live.stage });
+    } finally { moving = false; settle(); }
+  });
+
+  async function travel(spec: RunSpec): Promise<void> {
+    const from = live!;
+    moving = true;
+    screens.closeAll();
+    settle();
+    try {
+      await cover(kit, { place: placeOf(spec), title: cardPlace(spec), warm: spec.kind === 'camp' }, async (progress) => {
+        const profile = leave(from.sim), sim = world((o) => createSim(spec, profile, o), from.writer);
+        await enter(sim, from.writer, progress);
+      });
+    } catch (e) { crash(e); }
+  }
+
+  async function enterSlot(slot: SlotNumber, how: 'continue' | 'copy' | 'new', progress: Progress): Promise<Entered> {
+    let writer: Writer | null = null;
+    const watch = (w: Writer): Writer => { w.onState(makeSaveNotice(notices, info.savesDir)); return (writer = w); };
+    try {
+      if (how === 'new') {
+        const got = await saves.create(slot);
+        if (got.state !== 'ok') return got.state;
+        watch(got.writer);
+        await enter(world((o) => createSim(firstRun(newSeed()), starter(newProfile()), o), writer), writer, progress);
+        return 'ok';
+      }
+      const e = ears(() => null), got = await saves.open(slot, { extra, listeners: [e.hear] }, how === 'copy');
+      if (got.state !== 'ok') return got.state;
+      watch(got.writer);
+      const { loaded } = got;
+      if (loaded.sim) await enter(e.of(loaded.sim), writer, progress);
+      else {
+        const { ended, profile } = loaded, sim = world((o) => createSim(homeRun(profile, ended?.run ?? { difficulty: 'dusk', power: 1 }, newSeed()), profile, o), writer);
+        if (ended) conclude(sim, ended);
+        await enter(sim, writer, progress);
+        // итоги прежней вылазки показывает само окно «закончилась без тебя»
+        if (ended) setTimeout(() => void openEnded(screens, ended), 0);
+      }
+      if (got.copy) copyTaken(notices, got.copy);
+      return 'ok';
+    } catch (e) {
+      console.error(e);
+      await (writer as Writer | null)?.close();
+      closeAll();
+      fight(false);
+      // меню осталось без живого вида
+      if (screens.open) backdrop(hung);
+      return 'error';
+    }
+  }
+
+  /** Живой лагерь за меню. stage null: маяков нет, костёр мёртв. */
+  function backdrop(stage: number | null): () => void {
+    let gone = false;
+    hung = stage;
+    void turn(async () => {
+      if (gone || live) return;
+      const p = starter(newProfile());
+      p.beacons.dusk = (stage ?? 0) * 3;
+      const sim = createSim({ kind: 'camp', level: 'camp', difficulty: 'dusk', power: 1, seed: 7, conditions: [] }, p, { extra });
+      if (stage === null) { sim.w.env.warm = sim.w.env.warmTarget = 0; for (const f of sim.w.props) if (f.def === 'camp.fire') { f.state = 'cold'; f.light = 0; } }
+      hall?.stage.dispose();
+      hall = null;
+      hall = { sim, stage: await show(sim) };
+      sound.world(null);
+      if (dev) Object.assign(window, { __stage: hall.stage });
+    }).then(() => { if (auto && !measured && hall && !gone) return measure(); }).catch(crash);
+    return () => { gone = true; };
+  }
+  /** «Авто»: замер на живой картинке меню, ответ помнят настройки. */
+  const measure = (): Promise<void> => turn(async () => {
+    if (!hall || measured) return;
+    const { stage } = hall, was = moving;
+    moving = true;
+    try {
+      const r = await stage.view.auto(() => stage.frame({ alpha: 1, dt: 1 / 60, still: false, mouse: null, look: hallLook() }));
+      measured = r.level;
+      settings.set('auto', measured);
+      if (auto) { picture.quality = measured; }
+      stage.setQuality(picture.quality);
+      fit(stage);
+    } finally { moving = was; }
+  });
+  const hallLook = (): { x: number; z: number } => { const me = hall!.sim.hero.actor(); return { x: me.x + HALL.x, z: me.z + HALL.z }; };
+
+  async function finish(): Promise<void> { await settings.flush(); if (live?.writer && !(await live.writer.flush())) throw new Error('Последняя запись не удалась'); }
+  /** «Сохранить и выйти» из паузы: приложение закрывается, в браузере возвращаемся в меню. */
+  async function saveAndQuit(): Promise<void> {
+    await finish();
+    if (info.kind === 'mac') { await saved.quit(); return; }
+    if (!live?.writer) { location.reload(); return; }
+    const { writer, stage } = live;
+    screens.closeAll();
+    live = null;
+    stage.dispose();
+    fight(false); settle();
+    sound.world(null);
+    await writer.close();
+    await openTitle(kit);
+  }
+  const menuHost: MenuHost = { saves, enter: enterSlot, send, quit: async () => { await finish(); await saved.quit(); }, backdrop, line: story.line };
+  const kit: MenuKit = { host: menuHost, screens, notices, options };
+
+  // ───────────── События мира
+
+  function event(e: GameEvent, sim: Sim): void {
+    const { stage } = live!;
+    stage.on(e); hud.event(e); items.event(e); story.event(e); sound.event(e);
+    const me = sim.w.hero.id;
+    if (e.type === 'travel') pending = e.spec;
+    else if (e.type === 'hit') { if (e.target === me) rig.shake(0.3 + Math.min(0.5, e.amount / 60)); else if (e.source === me && !e.secondary && (e.heavy || e.crit)) rig.shake(e.heavy ? 0.35 : 0.2); }
+    else if (e.type === 'bossEnd' || e.type === 'bossStart') rig.shake(1);
+    else if (e.type === 'cue' && !bot) {
+      if (e.id === 'camp.chest') items.open('chest');
+      else if (e.id === 'camp.board') openMap(sim, kit);
+      else if (e.id === 'camp.trials') meta.trials();
+      else if (e.id === 'camp.abyss') meta.abyss();
+      else if (e.id === 'camp.book') meta.book();
+      else if (e.id === 'camp.decor') meta.decor();
+    }
+  }
+  function clock(): void {
+    if (!live) return;
+    const now = new Date(), two = (n: number): string => String(n).padStart(2, '0');
+    live.sim.command({ type: 'clock', date: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`, now: now.getTime() });
+    items.refresh(); meta.refresh();
+  }
+  setInterval(clock, 60_000);
+
+  // ───────────── Кадр
+
+  const tempo = makePace(), quick = readQuick(query);
+  function step(): void {
+    if (!live) { hall?.sim.step(idle(hall.sim)); return; }
+    if (pending) return;
+    const { sim } = live;
+    if (!bot) { sim.step(input.read()); return; }
+    if (performance.now() < botRest) return;
+    const t = bot.turn(sim, sim.events);
+    for (const op of t.ops) {
+      if (op.op === 'command') send(op.c);
+      else if (op.op === 'pause') { hud.pause(); botRest = performance.now() + 400; setTimeout(() => screens.close('pause'), 350); }
+      else if (op.op === 'reload') { const text = sim.save(), { writer } = live; void enter(world((o) => loadSim(text, { ...o, resume: true }), writer), writer).catch(crash); return; }
+    }
+    if (!pending && live?.sim === sim) sim.step(t.input);
+  }
+  function draw(alpha: number, dt: number): void {
+    if (!live) { if (hall) { hall.stage.frame({ alpha, dt, still: false, mouse: null, look: hallLook() }); sound.frame(rig.focus, false); shown++; } return; }
+    const { sim, stage, writer } = live;
+    loop.speed = quick ? quick.speed : tempo(pace, sim.w.hero.combatUntil > sim.w.time, dt);
+    stage.frame({ alpha, dt, still: loop.paused, mouse: screens.open || bot ? null : input.mouse });
+    hud.update(dt);
+    story.update(dt, screens.top?.id);
+    sound.frame(rig.focus, loop.paused);
+    writer?.frame(performance.now());
+    shown++;
+    if (pending) void travel(pending);
+  }
+  /** Когда по пределу кадров пора рисовать следующий. */
+  let due = -Infinity;
+  function frame(now: number): void {
+    if (broken) return;
+    requestAnimationFrame(frame);
+    // Кадры приходят с дрожью в пару миллисекунд: без запаса предел 60 на экране в 60 Гц терял бы кадры.
+    if (fps && now < due - 4) return;
+    due = Math.max(due, now - 1000 / (fps || 1)) + 1000 / (fps || 1);
+    if (moving || !(live || hall)) { loop.idle(now); return; }
+    try { loop.frame(now); } catch (e) { crash(e); }
+    if (shown >= SETTLED) window.__ready = true;
+  }
+
+  /** Ошибка внутри игры. Мир мог остаться недосчитанным, поэтому его не пишем: на диске последняя целая запись. */
+  function crash(e: unknown): void {
+    if (broken) return;
+    broken = true;
+    console.error(e);
+    canvas.style.opacity = '1';
+    screens.closeAll();
+    input.enabled = false;
+    void confirm(screens, { title: 'Игра споткнулась', text: `Прогресс цел до последней записи. Перезапусти игру, и она продолжится оттуда. Что случилось: ${e instanceof Error ? e.message : String(e)}`, yes: 'Перезапустить', no: 'Закрыть' }).then((yes) => (yes ? location.reload() : undefined));
+  }
+
+  // ───────────── Окно
+
+  addEventListener('resize', () => { const s = live?.stage ?? hall?.stage; if (s && !moving) fit(s); });
+  // Рендер поднимает картинку сам. Не поднял за три секунды: пишем мир и открываем страницу заново.
+  canvas.addEventListener('webglcontextlost', () => setTimeout(() => { const s = live?.stage ?? hall?.stage; if (s?.view.lost) void finish().catch(() => {}).then(() => location.reload()); }, 3000));
+  saved.listen((e) => {
+    if (e.type === 'blur') { input.release(); sound.away(true); if (live && !bot && !moving && !screens.open && !live.sim.w.run.over) hud.pause(); }
+    else if (e.type === 'focus') sound.away(false);
+    else if (e.type === 'fullscreen') options.fullscreenIs(e.on);
+    else if (info.kind === 'mac') void finish().catch(() => {}).then(() => saved.quit());
+    else { live?.writer?.last(); void settings.flush(true); }
+  });
+
+  if (dev) Object.assign(window, { __game: { options, sound, loop, rig, picture, story, screens } });
+  options.start();
+  // качество из адреса на один раз, в настройки не пишется
+  const wanted = query.get('quality');
+  if (quick && (wanted === 'low' || wanted === 'medium' || wanted === 'high')) repaint({ quality: wanted });
+  if (info.recovered) pictureBack(notices);
+  requestAnimationFrame(frame);
+
+  if (quick) {
+    await enter(world((o) => quickSim(quick, o), null), null).catch(crash);
+    if (!quick.hud) ui.root.style.display = 'none';
+  } else if (bot) {
+    const places = await saves.list(), first = places[0], how = first.state === 'ok' ? 'continue' : 'new';
+    const got = await cover(kit, { place: 'forest', title: 'Старая тропа' }, (p) => enterSlot(1, how, p));
+    if (got !== 'ok') crash(new Error(`Бот не открыл место 1: ${got}`));
+  } else await openTitle(kit);
+}

@@ -2,6 +2,8 @@ import { Patch } from './synth.ts'
 
 export type Bus = 'music' | 'combat' | 'ambient' | 'ui' | 'voices'
 type Sound = { patch: Patch, peak: number, bus: Bus, priority: number }
+/** Звуки одной папки: имя вида 'kustar.windup' и заготовка из synth.ts. Обычно peak .22, bus 'combat', priority 1 (замах 3). */
+export type SoundContent = Readonly<Record<string, Pick<Sound,'patch'> & Partial<Sound>>>
 export const catalog = new Map<string, Sound>()
 function add(id: string, patch: Patch, peak = .22, bus: Bus = 'combat', priority = 1) {
   catalog.set(id, {patch, peak, bus, priority})

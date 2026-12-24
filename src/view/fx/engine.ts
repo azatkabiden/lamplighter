@@ -11,7 +11,7 @@ import type { Drip, Effect, Glow, Mark, Puff, Ray, RayStyle, Slash } from './loo
 export interface Place { x: number; y: number; z: number; face: number; r: number; arc: number; tx: number; ty: number; tz: number; /** Якорь хозяина, −1 нет. */ anchor: number; dir: number; scale: number; /** Пол под ногами: на нём кольца и гарь. */ floor: number; /** Через сколько секунд начать. */ wait: number }
 /** Чем рисуют на один кадр: сначала поля, потом sprite, decal, beam, zone или digit. Числа с точкой через поля, а не доводами: иначе каждое ложится в мусор. */
 export interface Pen { x: number; y: number; z: number; x2: number; y2: number; z2: number; size: number; turn: number; alpha: number; spin: number; width: number; grain: number; face: number; r: number; r0: number; /** Угол сектора и дуги, ширина полосы. */ w: number; fill: number; strike: number; pattern: number; priority: number; ox: number; oy: number; lean: number; k: number }
-export interface Tuning { density: number; calm: boolean; still: boolean; scheme: Scheme }
+export interface Tuning { density: number; calm: boolean; still: boolean; scheme: Scheme; bold: boolean }
 
 const RAY: Record<RayStyle, number> = { beam: 0, bolt: 1, thread: 2, pillar: 3, god: 4, rope: 5, tail: 6 };
 const SLASH = { arc: 0, thrust: 1, chop: 2 }, BAND = 3;
@@ -42,7 +42,7 @@ type Slot = { layer: Layer | Ring; buffer: THREE.InstancedInterleavedBuffer; mes
 export type Ribbon = { ink: number; life: number; on: boolean; n: number; readonly p: Float32Array; readonly t: Float64Array };
 
 export function createEngine(view: View) {
-  const tuning: Tuning = { density: 1, calm: false, still: false, scheme: 'plain' };
+  const tuning: Tuning = { density: 1, calm: false, still: false, scheme: 'plain', bold: false };
   const puffs = new Ring(MAX_PUFFS, LIVE, 20), marks = new Layer(192, 16), zones = new Layer(MAX_ZONES, Z), slashes = new Layer(80, 16), rays = new Layer(128, 12), digits = new Layer(256, 12);
   let now = 0, die = 0, tick = 0;
   /** Своя случайность: снимки повторяются, а игру она не трогает. Таблицей: в горячем месте число берут прямо из неё, без вызова и мусора. */
@@ -59,7 +59,7 @@ export function createEngine(view: View) {
   const atlas = texture(paintAtlas(), ATLAS, THREE.ClampToEdgeWrapping), grain = texture(paintGrain(), GRAIN, THREE.RepeatWrapping), numerals = drawDigits();
   const hot = new Float32Array(INK_NAMES.length * 4), cool = new Float32Array(INK_NAMES.length * 4), anchors = new Float32Array(SRC.ANCHORS * 4);
   const uniforms = {
-    uTime: { value: 0 }, uLit: { value: 1 }, uCalm: { value: 0 }, uEye: { value: new THREE.Vector3() },
+    uTime: { value: 0 }, uLit: { value: 1 }, uCalm: { value: 0 }, uBold: { value: 0 }, uEye: { value: new THREE.Vector3() },
     uHot: { value: hot }, uCool: { value: cool }, uAnchor: { value: anchors }, tAtlas: { value: atlas }, tGrain: { value: grain }, tDigits: { value: numerals },
   };
   fillInks(hot, cool, 'plain');
@@ -329,7 +329,7 @@ export function createEngine(view: View) {
 
     begin(dt: number, warm: number, eye: THREE.Vector3): void {
       now += dt; tick = dt; zoneCount = held = 0;
-      uniforms.uTime.value = now; uniforms.uLit.value = 0.6 + warm * 0.75; uniforms.uCalm.value = tuning.calm ? 1 : 0; uniforms.uEye.value.copy(eye);
+      uniforms.uTime.value = now; uniforms.uLit.value = 0.6 + warm * 0.75; uniforms.uCalm.value = tuning.calm ? 1 : 0; uniforms.uBold.value = tuning.bold ? 1 : 0; uniforms.uEye.value.copy(eye);
       puffs.begin(now);
       for (let i = 0; i < slots.length; i++) { const l = slots[i].layer; if (l instanceof Layer) l.begin(now); }
     },

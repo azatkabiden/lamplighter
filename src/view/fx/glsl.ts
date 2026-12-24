@@ -17,7 +17,7 @@ vec4 near(vec3 w,float b){vec4 p=viewMatrix*vec4(w,1.),c=projectionMatrix*p,q=pr
 vec4 cell(float i){int k=int(i+.5);if(k<16)return vec4(float(k%8)*.125,float(k/8)*.125,.125,.125);k-=16;return vec4(float(k%4)*.25,.25+float(k/4)*.25,.25,.25);}
 vec2 inCell(vec4 c,vec2 q){return c.xy+(.5+q*.485)*c.zw;}
 `;
-const FS = `precision highp float;precision highp int;uniform float uTime,uCalm;uniform sampler2D tAtlas,tGrain;
+const FS = `precision highp float;precision highp int;uniform float uTime,uCalm,uBold;uniform sampler2D tAtlas,tGrain;
 flat in vec4 vHot,vCool;out vec4 o;
 void put(vec3 c,float a){a=clamp(a,0.,1.)*vCool.w;o=vec4(c*a,a*(1.-vHot.w));}
 `;
@@ -120,7 +120,7 @@ void main(){
   }else if(k<8.5){ // ветер: длинные штрихи по направлению
     float s=texture(tGrain,vec2(vP.x*.09-uTime*.55,vP.y*.24)).b;over(b,vHot.rgb*.7,in1*smoothstep(.6,.85,s)*.4*(1.-edge),.2);
   }else over(b,vCool.rgb,in1*(.2+.2*edge),0.);
-  float L=vD.z>1.5?0.:.075,C=.055;
+  float L=vD.z>1.5?0.:.075,C=.055;if(vD.z<.5){L*=1.+uBold;C*=1.+uBold*.8;}
   if(L>0.){
     if(vD.z>.5){ // помощь: тонкая двойная линия с просветами
       float l=smoothstep(aa,-aa,abs(w-.03)-.02),d=smoothstep(.12,.2,abs(fract(along*.62)-.5));over(b,vDim.rgb*.12,smoothstep(.055+aa,.055-aa,abs(w-.03))*.42*d,0.);over(b,vEdge.rgb*.85,(l*d+smoothstep(aa,-aa,abs(w-.13)-.01)*.6),.35);

@@ -53,7 +53,9 @@ vec3 fires(vec3 p,vec3 R){vec3 c=streak(p,R,uLan.xyz,uLanCol*.4)*ebb(uLan.w*.4,u
   for(int i=0;i<uLamps;i++){vec3 d=uLampPos[i].xyz-p;float w=uLampPos[i].w*1.5;w*=w;float s=dot(d,d);if(s<w)c+=streak(p,R,uLampPos[i].xyz,uLampCol[i].rgb)*(1.-s/w);}return c*uMirror;}
 // лунные чешуйки: две бегущие ряби совпали гребнями; дорожка там, где зеркало смотрит на луну
 vec3 glints(vec2 p,vec3 R){vec2 q=vec2(p.x*.8,p.y*2.5),s=vec2(.8,2.5);float a=tap(q*.62+vec2(uT*.021,uT*.013),s*.62).r,b=tap(q*.53+vec2(-uT*.017,uT*.023)+.43,s*.53).r,c=tap(p*.05+uT*.002,vec2(.05)).r;
-  float road=pow(max(dot(R,normalize(vec3(uSunDir.x*.35,.62,-.78))),0.),14.),k=smoothstep(-.01,.05,min(a,b)-.585+road*.045+(c-.5)*.2);return uGlint*k*k*(.06+road*.42);}
+  float road=pow(max(dot(R,normalize(vec3(uSunDir.x*.35,.62,-.78))),0.),14.),k=ebb(.004,.02,abs(a-b))*smoothstep(.5,.58,a-road*.05+(c-.5)*.35);return uGlint*k*(.03+road*.2);}
+// сетка света на мелком дне: гребни двух рябей
+float caustic(vec2 p){float a=tap(p*.34+vec2(uT*.012,-uT*.009),vec2(.34)).r,b=tap(p*.41+vec2(-uT*.01,uT*.014)+.37,vec2(.41)).r;return ebb(.0,.045,abs(a-.5))*.6+ebb(.0,.04,abs(b-.5))*.6;}
 `;
 export const WATER_FS = COMMON + MIRROR + `
 in vec3 vWp,vLamp;in vec4 vW;` + OUT + `
@@ -67,7 +69,8 @@ void main(){
   vec3 V=normalize(uEye-vWp),N=normalize(vec3((b.r-.5)*.34,1.,(a.r-.5)*.42)),up=vec3(0.,1.,0.);
   vec3 c=mix(uShallow,uDeep,smoothstep(.03,.5,dp+(a.g-.5)*.12+(b.r-.5)*.2))*mix(.78,1.24,smoothstep(.3,.7,a.r));
   // мазки вдоль течения
-  st=smoothstep(.58,.66,st)*smoothstep(.1,.3,dp);c=mix(c,mix(uShallow,uFoam,.35),st*.42);
+  st=smoothstep(.58,.66,st)*smoothstep(.1,.3,dp);c=mix(c,mix(uShallow,uFoam,.2),st*.2);
+  c+=uShallow*caustic(p)*ebb(.05,.5,dp)*.9;
   // пена: кромка дышит, вторая тонкая линия поодаль рвётся
   float lap=sin(uT*.9+b.r*14.)*.012,fo=ebb(.035,.07,dp+lap+(b.r-.5)*.1)+ebb(.009,.024,abs(dp-.15+lap*2.+(b.r-.5)*.13))*.8*smoothstep(.4,.6,a.r);fo=clamp(fo,0.,1.)*smoothstep(-.01,.012,dp);
   float al2=mix(.8,.97,smoothstep(0.,.35,dp)),shine=1.;
@@ -80,7 +83,7 @@ void main(){
     float fr=ebb(.05,.9,vW.z+(g.r-.5)*1.1)+smoothstep(.55,.68,f.r+(g.b-.5)*.12)*.75;
     vec3 ice=mix(uDeep,uShallow,smoothstep(.35,.7,f.r+(g.g-.5)*.1));ice=mix(ice,uDeep*.5,lo*.45);ice=mix(ice,uFoam,clamp(cr*.75+fr*.85,0.,1.));
     c=mix(c,ice,vW.y);N=normalize(mix(N,vec3((g.r-.5)*.08,1.,(f.r-.5)*.08),vW.y));fo*=1.-vW.y;al2=mix(al2,.985,vW.y);shine*=1.-(.45+clamp(fr,0.,1.)*.5)*vW.y;}
-  c=mix(c,uFoam,fo*.72);
+  c=mix(c,uFoam,fo*.6);
   float sh=mix(1.,sunShade(vWp,up,false),uShade);vec3 dir=uSunCol*max(dot(N,uSunDir),0.)*sh,ld=uLan.xyz-vWp;float ll=length(ld);
   if(ll<uLan.w)dir+=uLanCol*falloff(ll,uLan.w)*max(dot(N,ld/max(ll,.01)),0.)*lanShade(-ld,ll,up,false);
   vec3 R=reflect(-V,N),col=c*(ambient(N)+dir+vLamp);

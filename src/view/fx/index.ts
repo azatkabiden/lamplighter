@@ -30,7 +30,7 @@ export const DENSITY: Record<Level, number> = { low: 0.45, medium: 0.75, high: 1
 export interface FxOptions {
   quality?: Level;
   /** «Меньше вспышек», «Меньше движения», схема цветов зон, числа урона. */
-  lessFlashes?: boolean; lessMotion?: boolean; scheme?: Scheme; numbers?: boolean;
+  lessFlashes?: boolean; lessMotion?: boolean; /** жирный край опасных зон */ bold?: boolean; scheme?: Scheme; numbers?: boolean;
   /** Высота земли и высота огня маяка над его основанием. */
   height?: (x: number, z: number) => number; lamp?: number;
 }
@@ -67,7 +67,7 @@ export function createFx(view: View, o: FxOptions = {}) {
 
   const set = (s: FxOptions): void => {
     if (s.quality) tuning.density = DENSITY[s.quality];
-    tuning.calm = s.lessFlashes ?? tuning.calm; tuning.still = s.lessMotion ?? tuning.still; numbers.on = s.numbers ?? numbers.on;
+    tuning.bold = s.bold ?? tuning.bold; tuning.calm = s.lessFlashes ?? tuning.calm; tuning.still = s.lessMotion ?? tuning.still; numbers.on = s.numbers ?? numbers.on;
     if (s.scheme && s.scheme !== tuning.scheme) { tuning.scheme = s.scheme; fx.recolor(); }
   };
   set({ quality: 'high', ...o });

@@ -1,9 +1,10 @@
 import { catalog, type Bus } from '../sfx/catalog.ts'
-import { pitches, rate } from '../sfx/synth.ts'
+import { pitches, rate, type Patch } from '../sfx/synth.ts'
 
-export function prepare(context: BaseAudioContext) {
+/** sounds: часть каталога, чтобы готовить его порциями и не держать кадр. */
+export function prepare(context: BaseAudioContext, sounds: Iterable<[string, { patch: Patch, peak: number }]> = catalog) {
   const buffers = new Map<string, AudioBuffer[]>()
-  for (const [id,s] of catalog) {
+  for (const [id,s] of sounds) {
     buffers.set(id,pitches.map((_,i)=>{
       const data = s.patch.render(i,s.peak)
       const buffer = context.createBuffer(1,data.length,rate)

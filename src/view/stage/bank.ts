@@ -1,0 +1,58 @@
+// Модели уровня и их копии. Копия без костей после ухода прячется и ждёт следующего, с костями отдаёт строку костей: их на всех 128.
+import { loadModel } from '../anim/load.ts';
+import type { View } from '../render/index.ts';
+import type { Crowd } from '../render/crowd.ts';
+import type { Model } from '../render/model.ts';
+import { warn } from './book.ts';
+import { isStub, stub } from './stub.ts';
+import type { Copy } from './types.ts';
+
+/** Сколько копий модели помещается в один вызов. Не хватило: рядом заводится ещё одна толпа. */
+const ROOM = { mob: 24, prop: 48 };
+type Kind = 'mob' | 'prop';
+export type Bank = ReturnType<typeof makeBank>;
+
+export function makeBank(view: View, root = './models/') {
+  const models = new Map<string, Model>(), crowds = new Map<string, { crowd: Crowd; free: Copy[]; boned: boolean }[]>(), asked = new Set<string>();
+  let late = 0;
+  const get = (name: string, fallback = '@thing'): Model => {
+    const m = models.get(name);
+    if (m) return m;
+    if (isStub(name)) return stub(name);
+    // списком уровня не предусмотрена: пока заготовка, к следующему разу загрузится
+    if (!asked.has(name)) { asked.add(name); warn(`модели ${name} нет в списке уровня`); void load([name]).then(() => { if (models.has(name)) late++; }); }
+    return stub(fallback);
+  };
+  async function load(names: Iterable<string>): Promise<void> {
+    await Promise.all([...new Set(names)].filter((n) => n && !isStub(n) && !models.has(n)).map(async (n) => {
+      try { models.set(n, await loadModel(n, root)); } catch (e) { asked.add(n); warn(`модель ${n} не загрузилась: ${e instanceof Error ? e.message : String(e)}`); }
+    }));
+  }
+  function copy(name: string, kind: Kind, fallback?: string): Copy {
+    const model = get(name, fallback), boned = kind === 'mob' && !!model.bones, key = `${models.has(name) || isStub(name) ? name : `${name}?`}|${boned}`;
+    let list = crowds.get(key);
+    if (!list) crowds.set(key, (list = []));
+    for (const c of list) {
+      const old = c.free.pop();
+      if (old) { const a = old.actor; a.visible = true; a.scale = 1; a.flash = 0; a.tint.setRGB(1, 1, 1); a.turn.set(0, 0, 0, 1); return old; }
+      if (c.crowd.actors.length < c.crowd.capacity) return make(c);
+    }
+    const c = { crowd: view.addCrowd(model, boned ? 'mob' : 'prop', ROOM[boned ? 'mob' : 'prop']), free: [], boned };
+    list.push(c);
+    return make(c);
+  }
+  function make(c: { crowd: Crowd; free: Copy[]; boned: boolean }): Copy {
+    const actor = c.crowd.add();
+    const it: Copy = { actor, bones: c.crowd.bones, free() { if (c.boned) { c.crowd.remove(actor); return; } if (!actor.visible && c.free.includes(it)) return; actor.visible = false; c.free.push(it); } };
+    return it;
+  }
+  return {
+    /** Растёт, когда доехала модель не из списка уровня: заготовки пора заменить. */
+    get late(): number { return late; },
+    get, load, copy, has: (n: string): boolean => models.has(n) || isStub(n),
+    /** Завести толпу заранее, под экраном загрузки. */
+    warm(name: string, kind: Kind): void { copy(name, kind).free(); },
+    stats: () => ({ models: models.size, crowds: [...crowds.values()].reduce((n, l) => n + l.length, 0) }),
+    dispose(): void { for (const l of crowds.values()) for (const c of l) view.removeCrowd(c.crowd); crowds.clear(); models.clear(); },
+  };
+}

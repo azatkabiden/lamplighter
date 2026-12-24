@@ -1,6 +1,6 @@
 /** Папки и файлы тикета от корня проекта. Проверка --ticket смотрит только их. */
 const world = (n: number, id: string, boss: string): Record<string, string[]> => ({
-  [`T${n}`]: [`models/${id}`],
+  [`T${n}`]: [`models/${id}`, ...(id === 'forest' ? ['models/common'] : [])],
   [`T${n + 1}`]: [`src/data/worlds/${id}`],
   [`T${n + 2}`]: [`src/sim/worlds/${id}`, `src/view/worlds/${id}`],
   [`T${n + 3}`]: [`src/sim/mobs/${id}`, `src/view/mobs/${id}`, `src/audio/mobs/${id}`, `models/mobs/${id}`],
@@ -17,13 +17,13 @@ export const tickets: Record<string, string[]> = {
   T05: ['tools/perf', 'src/view/render'],
   T10: ['src/sim/hero'], T11: ['src/sim/combat'], T12: ['src/sim/melee'], T13: ['src/sim/ranged'], T14: ['src/sim/nav'], T15: ['src/sim/ai'],
   T16: ['src/sim/elite', 'src/sim/boss/index.ts', 'src/sim/boss/core'], T17: ['src/sim/level', 'src/data/worlds', 'tools/level'], T18: ['src/sim/loot'], T19: ['src/sim/enchants'],
-  T20: ['src/app/save'], T21: ['shell'], T22: ['src/app/input.ts', 'src/app/input', 'src/view/camera'], T23: ['src/view/world'],
+  T20: ['src/app/save'], T21: ['shell'], T22: ['src/app/input', 'src/view/camera'], T23: ['src/view/world'],
   T24: ['src/view/hero'], T25: ['models/armor'], T26: ['models/melee', 'src/view/melee'], T27: ['models/ranged', 'src/view/ranged'],
   T28: ['models/mobs/common', 'src/view/mobs/common'], T29: ['src/view/fx'], T30: ['src/view/feel'],
   T31: ['src/audio/sfx', 'src/audio/core', 'tools/audio'], T32: ['src/audio/music'],
   T33: ['src/ui/kit', 'src/ui/hud'], T34: ['src/ui/items'], T35: ['src/ui/menu'], T36: ['src/ui/meta'],
   T37: ['tools/bot'], T38: ['tools/balance'], T39: ['models/people'], T40: ['src/app/story', 'src/ui/talk'], T41: ['tools/icons'],
-  T42: ['src/app/game', 'src/app/main.ts', 'src/view/stage'],
+  T42: ['src/view/stage', 'src/app/game', 'src/app/main.ts', 'src/app/loop.ts', 'src/audio/content.ts'],
   T43: ['src/sim/artifacts', 'models/artifacts'], T44: ['src/sim/campaign'],
   ...world(50, 'forest', 'stump'),
   T55: four('camp'),

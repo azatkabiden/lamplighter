@@ -1,0 +1,157 @@
+// Сцена: карта и мир sim на входе, кадр на выходе.
+//   const stage = await openStage(canvas, sim, { quality: 'high' }, (part) => полоса загрузки);
+//   listeners мира: (e) => stage.on(e)
+//   stage.frame({ alpha, dt, still: пауза, mouse });                   каждый кадр
+//   stage.dispose();                                                    перед следующим уровнем
+import * as THREE from 'three';
+import type { Sim } from '../../core/api.ts';
+import type { GameEvent } from '../../core/events.ts';
+import { data } from '../../data/index.ts';
+import type { MobKind } from '../anim/clips.ts';
+import { makeFader, sightTargets, type Blocker, type Rig, type Target } from '../camera/index.ts';
+import { createFx, type Scheme } from '../fx/index.ts';
+import type { Lamp } from '../render/index.ts';
+import { QUALITY, type Level } from '../render/quality.ts';
+import { levelY, openWorld, PLACES } from '../world/index.ts';
+import { makeBank } from './bank.ts';
+import { books, levelModels, placeOf, sounds } from './book.ts';
+import { fillMap, placeModels } from './fill.ts';
+import { makeMobs } from './mobs.ts';
+import { makeShots } from './shots.ts';
+import { makeThings } from './things.ts';
+import type { Frame, Kit, Place } from './types.ts';
+import { gearModels, makeWearer } from './wear.ts';
+
+export type { Place, ViewContent } from './types.ts';
+export { sounds };
+export interface StageSettings {
+  quality: Level;
+  /** «Меньше движения», «меньше вспышек», схема цветов опасности, числа урона. */
+  calm?: boolean; lessFlashes?: boolean; scheme?: Scheme; numbers?: boolean;
+  /** Размытие вдали. Контур врагов и опасных зон. */
+  blur?: boolean; outline?: boolean;
+}
+export interface FrameInput { /** доля между шагами */ alpha: number; /** секунды кадра */ dt: number; /** мир стоит: пауза или экран */ still: boolean; mouse: { x: number; y: number } | null; /** смотреть не на героя, а сюда: меню */ look?: { x: number; z: number } | null }
+export const placeOfRun = (s: Sim): Place => (s.w.run.kind === 'abyss' ? 'abyss' : s.map.world);
+
+/** Доски плота над водой, м. Клетка списка преград, м. */
+const DECK = 0.16, CELL = 8;
+/** Свет фонаря героя: сила и дальность. */
+const LANTERN = { color: '#ffa65c', power: 30, range: 16 }, OUTLINE = 2.4;
+const FAR = 16;
+
+export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, settings: StageSettings, progress: (part: number) => void = () => {}) {
+  const o = { ...settings }, place = placeOfRun(s), { map, w } = s, look = placeOf(place), def = data.levels[w.run.level];
+  const breathe = (): Promise<void> => new Promise((ok) => setTimeout(ok));
+  const world = openWorld(canvas, { map, place, quality: o.quality, calm: o.calm, lessFlashes: o.lessFlashes }), { view, shores } = world, bank = makeBank(view);
+  const camera = new THREE.PerspectiveCamera(36.5, 1, 1, 90);
+  try {
+    const names = [...placeModels(look), ...gearModels(s, place), ...levelModels(s, place)];
+    progress(0.05);
+    await bank.load(names);
+    progress(0.4); await breathe();
+    const { plan, land, blockers: fixed, lamps: glows } = fillMap(view, bank, map, look, shores, w.run.seed);
+    progress(0.75); await breathe();
+
+    /** На что ступают: земля, лёд, настил плота. */
+    const float = (x: number, z: number): number => (plan.at(plan.water, x, z) < 0 ? Math.max(land.height(x, z), levelY(w.env.water)) : land.height(x, z)) + 0.04;
+    const walk = (x: number, z: number, platform = 0): number => (platform ? float(x, z) + DECK : land.walk(x, z));
+    // эффекты лежат на воде, если она выше земли
+    const height = (x: number, z: number): number => (plan.at(plan.water, x, z) < 0 && shores.depth(x, z, w.env.water) > 0 ? shores.surface(x, z, w.env.water) : land.walk(x, z));
+    const fx = createFx(view, { quality: o.quality, height, lessFlashes: o.lessFlashes, lessMotion: o.calm, scheme: o.scheme, numbers: o.numbers });
+    for (const b of books) fx.add(b);
+    if (map.world !== 'camp') fx.world(map.world);
+    const kit: Kit = { view, fx, place, model: (n) => bank.get(n), copy: (n, k) => bank.copy(n, k), height: land.height }, kinds = new Map<string, MobKind>();
+    const things = makeThings(kit, bank, { spots: map.spots, float, kinds, rescue: def?.rescue ?? '' }), mobs = makeMobs(kit, bank, { kinds, walk }), shots = makeShots(kit, bank), wearer = makeWearer(kit, bank);
+    let owned = w.profile.decor.length;
+    things.settle(w.mod.campaign.stage, w.profile);
+
+    // ───── преграды рядом с героем
+    const grid = new Map<number, Blocker[]>(), close: Blocker[] = [], fader = makeFader(), targets: Target[] = [];
+    let cell = NaN;
+    const key = (i: number, j: number): number => i * 4096 + j;
+    for (const b of fixed) {
+      const x = (b.x + (b.x2 ?? b.x)) / 2, z = (b.z + (b.z2 ?? b.z)) / 2, k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = grid.get(k);
+      if (l) l.push(b); else grid.set(k, [b]);
+    }
+    function closeBy(x: number, z: number): void {
+      const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = key(i, j);
+      if (k === cell && !things.blockersChanged) return;
+      cell = k; close.length = 0;
+      // камера смотрит с юга: закрывает то, что южнее; враги рядом до 8 м
+      for (let a = -2; a <= 2; a++) for (let c = -1; c <= 2; c++) { const l = grid.get(key(i + a, j + c)); if (l) for (const b of l) close.push(b); }
+      for (const b of things.blockers) if (Math.abs(b.x - x) < 20 && Math.abs(b.z - z) < 24) close.push(b);
+    }
+
+    // ───── лампы: мир отбирает свои, к ним огни эффектов и вещи в руке
+    const lamps: Lamp[] = [], all = [] as (typeof things.lamps)[number][];
+    function relamp(): void {
+      if (!things.lampsChanged && !mobs.lampsChanged) return;
+      all.length = 0; all.push(...glows, ...things.lamps, ...mobs.lamps);
+      world.setLamps(all);
+    }
+    const f: Frame & { hero: { x: number; z: number } } = { time: 0, clock: 0, dt: 0, warm: 0, wind: 0, hero: { x: 0, z: 0 } }, mut = f as { -readonly [K in keyof Frame]: Frame[K] };
+    const fire = new THREE.Vector3(), eye = new THREE.Vector3(), at = new THREE.Vector3(), push = new THREE.Vector3();
+    let wide = 20;
+    const near = (x: number, z: number): boolean => Math.abs(x - rig.focus.x) < wide && z > rig.focus.z - 24 && z < rig.focus.z + 11;
+    const lantern = PLACES[place].lantern;
+    let draws = 0;
+
+    const stage = {
+      world, view, fx, camera, bank, plan, land, mobs, things, place, wearer,
+      /** Каждое событие мира, внутри шага. */
+      on(e: GameEvent): void { fx.on(e); mobs.on(e); wearer.hear(e, s); },
+      frame(i: FrameInput): void {
+        const me = s.hero.actor(), dt = i.still ? 0 : i.dt, k = i.alpha, jump = Math.abs(me.x - me.px) + Math.abs(me.z - me.pz) > 2.5, x = jump ? me.x : me.px + (me.x - me.px) * k, z = jump ? me.z : me.pz + (me.z - me.pz) * k;
+        rig.update({ x: i.look?.x ?? x, z: i.look?.z ?? z, mouse: i.mouse, arena: arenaOn(s) }, i.dt); rig.apply(camera);
+        eye.copy(camera.position); at.set(rig.focus.x, rig.focus.y, rig.focus.z);
+        mut.time = w.time - (1 - k) / 60; mut.clock += dt; mut.dt = dt; mut.warm = w.env.warm; mut.wind = world.wind.gust; f.hero.x = x; f.hero.z = z;
+        const y = walk(x, z, me.platform);
+        things.frame(w, f, k, near); mobs.frame(w, f, k, near); shots.frame(w, f, k); wearer.frame(s, x, z, y, dt);
+        // купили украшение: ставим сразу
+        if (w.profile.decor.length !== owned) { owned = w.profile.decor.length; things.settle(w.mod.campaign.stage, w.profile); }
+        relamp(); closeBy(x, z); things.seen(); mobs.seen();
+        world.update(w, rig.focus, dt);
+        fx.frame(w, k, dt, eye);
+        lamps.length = 0;
+        for (const l of world.shine) lamps.push(l);
+        for (const l of fx.lamps) lamps.push(l);
+        if (wearer.lamp.power > 0) lamps.push(wearer.lamp);
+        view.setLamps(lamps);
+        // в тёплом мире фонарь почти не нужен
+        view.setLantern(fire.fromArray(wearer.fire), LANTERN.color, (LANTERN.power - 22 * w.env.warm) * lantern, LANTERN.range);
+        view.setPush(push.set(x, y, z), 0.75);
+        view.setFade(fader.update(close, sightTargets(w.actors, w.hero.id, k, targets), eye, i.dt));
+        view.look.focus[0] = eye.distanceTo(at);
+        view.render(camera, at, dt);
+        draws++;
+      },
+      resize(width: number, high: number, scale: number): void { rig.resize(width, high); view.resize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(high * scale))); wide = Math.max(FAR, 11.5 * (width / high) + 2); },
+      setQuality(q: Level): void { o.quality = q; world.setQuality(q, o.blur === false ? { ...QUALITY[q], dof: false } : undefined); fx.set({ quality: q }); },
+      set(n: Partial<StageSettings>): void {
+        const was = { ...o };
+        Object.assign(o, n);
+        if (o.quality !== was.quality || (o.blur ?? true) !== (was.blur ?? true)) stage.setQuality(o.quality);
+        view.setOutline(o.outline ? OUTLINE : 1);
+        world.setComfort({ calm: !!o.calm, lessFlashes: !!o.lessFlashes });
+        fx.set({ lessFlashes: o.lessFlashes, lessMotion: o.calm, scheme: o.scheme, numbers: o.numbers, bold: !!o.outline });
+      },
+      get frames(): number { return draws; },
+      dispose(): void { shots.dispose(); mobs.dispose(); things.dispose(); wearer.dispose(); fx.dispose(); bank.dispose(); world.dispose(); },
+    };
+    stage.set({});
+    if (o.blur === false) stage.setQuality(o.quality);
+    rig.cut();
+    // первый показ собирает материалы и сетки: под экраном загрузки
+    stage.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720, 1);
+    rig.update({ x: s.hero.actor().x, z: s.hero.actor().z, mouse: null, arena: false }, 0); rig.apply(camera);
+    view.prepare(camera);
+    progress(0.95); await breathe();
+    stage.frame({ alpha: 1, dt: 0, still: true, mouse: null });
+    view.sync();
+    progress(1);
+    return stage;
+  } catch (e) { world.dispose(); throw e; }
+}
+export type Stage = Awaited<ReturnType<typeof openStage>>;
+const arenaOn = (s: Sim): boolean => { for (const a of s.w.actors) if ((a.rank === 'boss' || a.rank === 'guard') && !a.dead && a.ai.state !== 'sleep' && a.ai.state !== 'idle') return true; return false; };

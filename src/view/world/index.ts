@@ -276,6 +276,8 @@ export function attachWorld(view: Sky, o: WorldSettings) {
 
   return {
     shores, values,
+    /** Лампы мира, какие горят в этом кадре: чтобы добавить к ним свои и отдать рендеру вместе. */
+    shine: shine as readonly Lamp[],
     /** Лампы мира: рендер берёт ближние, волна зажигает их по очереди. */
     setLamps(list: readonly WorldLamp[]): void { lamps = list; snap = true; shown.id.fill(-1); bright.id.fill(-1); prism.id.fill(-1); lit.length = glow.length = 0; for (const l of list) lit.push({ at: l.at, color: l.color, power: l.power, range: l.range, under: l.under }); },
     ripple,

@@ -243,14 +243,14 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
 
   /** Живые и подвижное: один вызов на ступень модели. Ступени берутся из model.lods, в тень идёт вторая. */
   function addCrowd(model: Model, kind: Kind, capacity: number, o: CrowdOptions = {}): Crowd {
-    const undo = undoer(), names = ['solid', 'glass'] as const, boned = kind !== 'prop';
+    const undo = undoer(), boned = kind !== 'prop', names = boned ? (['solid', 'glass'] as const) : (['solid', 'leaf', 'glass'] as const);
     const lods = model.lods.map((lod) => names.filter((n) => lod[n]).map((n) => ({ n, g: geometryOf(lod[n]!) })));
-    const shade = lods[Math.min(1, lods.length - 1)].filter((x) => x.n === 'solid').map((x) => x.g);
+    const shade = lods[Math.min(1, lods.length - 1)].filter((x) => x.n !== 'glass').map((x) => x.g);
     const crowd = new Crowd(lods.map((l) => l.map((x) => x.g)), bones, model.radius, capacity, { shade, until: o.until ?? (kind === 'hero' ? [Infinity] : undefined), boned });
     crowd.ranks.forEach((rank, i) => rank.geometries.forEach((g, k) => {
       undo.own(g);
       const part = lods[i]?.[k].n;
-      if (part) undo.mesh(mesh(scene, g, part === 'solid' ? M[kind] : boned ? M.glassLive : M.glassProp, false, part === 'solid' ? 0 : 6));
+      if (part) undo.mesh(mesh(scene, g, part === 'solid' ? M[kind] : part === 'leaf' ? M.leaf : boned ? M.glassLive : M.glassProp, false, part === 'glass' ? 6 : 0));
       else { undo.mesh(mesh(live, g, boned ? sunSkin : sunInst, false)); undo.mesh(mesh(around, g, boned ? lanSkin : lanInst, false)); }
     }));
     crowds.push({ crowd, undo });
@@ -309,6 +309,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   const mixV = (out: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 => out.lerpVectors(a, b, warm);
   const mixAll = (out: THREE.Vector3[], a: THREE.Vector3[], b: THREE.Vector3[]): void => { for (let i = 0; i < out.length; i++) mixV(out[i], a[i], b[i]); };
   const L = [start.cold, start.warm].map(skyLight);
+  let contour = 1;
   function setWarm(w: number): void {
     warm = Math.min(1, Math.max(0, w));
     const [a, b] = L, mix = (k: 'fog' | 'exposure' | 'env' | 'shade'): number => a[k] + (b[k] - a[k]) * warm;
@@ -328,7 +329,10 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     mixAll(U.uTone.value, a.tone, b.tone);
     rim.hero.uRim.value.lerpVectors(a.rim.hero, b.rim.hero, warm);
     rim.mob.uRim.value.lerpVectors(a.rim.mob, b.rim.mob, warm);
+    rim.mob.uRim.value.w *= contour;
   }
+  /** Контур врагов: во сколько раз ярче обычного. */
+  function setOutline(k: number): void { contour = k; setWarm(warm); }
   /** Туман гуще или реже, чем в Mood: 1 как есть. Держится и при смене теплоты. */
   function setFog(k: number): void { thick = k; U.uFog.value = (L[0].fog + (L[1].fog - L[0].fog) * warm) * k; }
   /** Куда дует и как сильно качает траву и ели: 0 штиль, 1 обычный ветерок, 4 буря. Длина (x, z) не важна. */
@@ -569,7 +573,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   return {
     /** Общие величины: свет, время, туман, глубина. Кладите в uniforms своего слоя как есть: { ...view.shared, свои }. */
     shared: U as Record<string, THREE.IUniform>,
-    renderer, canvas, look, addLayer, addStatic, addScatter, addGround, addCrowd, removeCrowd, addFx, addSparks, setWarm, setFog, setWind, setLantern, resize, setQuality,
+    renderer, canvas, look, addLayer, addStatic, addScatter, addGround, addCrowd, removeCrowd, addFx, addSparks, setWarm, setOutline, setFog, setWind, setLantern, resize, setQuality,
     setLamps(l: Lamp[]): void { allLamps = l; },
     /** Прозрачные сейчас преграды: fader.list камеры. Список читается каждый кадр, копию не держим. */
     setFade(list: readonly Fade[]): void { fades = list; },

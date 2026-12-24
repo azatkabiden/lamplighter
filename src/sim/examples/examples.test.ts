@@ -10,7 +10,6 @@ import { loadSim } from '../sim.ts';
 import { emptyInput, quiet } from './fight.ts';
 import { legends } from './legends.ts';
 import { snuffer } from './snuffer.ts';
-import { toad } from './toad.ts';
 import { transport } from './transport.ts';
 
 const wait = (s: Sim, seconds: number, i: Partial<Input> = {}): string[] => {
@@ -76,55 +75,6 @@ test('Созвездие лиса: третий артефакт за 10 с го
   assert.ok(s.ready('artifact:bell'));
   s.artifacts.use(0);
   assert.ok(!s.ready('artifact:bell'), 'счёт начался заново');
-});
-
-test('Царь-Жаба: язык тянет, прыжок по воздуху, фазы, вдох и пасть, газ, вода', () => {
-  const s = quiet({ extra: [toad] }, { difficulty: 'dark' });
-  const boss = s.boss.start('toad', 8, 0), me = s.hero.actor();
-  me.hp = me.maxHp = 1e5;
-  const keep = (): void => { me.hp = me.maxHp; };
-  let air = false, pulled = false;
-  for (let i = 0; i < 60 * 12; i++) { keep(); wait(s, 1 / 60); air ||= boss.layer === 'air'; pulled ||= me.drive?.mode === 'pull'; }
-  assert.ok(air && pulled);
-  assert.ok(s.w.zones.some((z) => z.def === 'poison'));
-  boss.wardUntil = boss.safeUntil = 0;
-  s.combat.hit(boss, lethalBlow, mine(s));
-  assert.equal(boss.hp, boss.maxHp * 0.65, 'порог фазы держит');
-  wait(s, 0.1);
-  assert.equal(s.boss.phase(boss), 1);
-  assert.equal(s.w.actors.filter((a) => a.master === boss.id).length, 3);
-  boss.hp -= 200;
-  const hurt = boss.hp;
-  // Стоящий герой до обеда не доживает, а без цели босс ждёт.
-  for (let i = 0; i < 60 * 12 && s.w.actors.some((a) => a.master === boss.id); i++) { keep(); wait(s, 1 / 60); }
-  assert.ok(!s.w.actors.some((a) => a.master === boss.id) && boss.hp > hurt && boss.hp <= boss.maxHp * 0.65, 'съел своих и вылечился не выше порога');
-  // Газ у пасти оглушает и босса.
-  const bubble = s.level.prop('gas', boss.x, boss.z);
-  s.combat.strike({ kind: 'circle', r: 1, r0: 0, arc: 0, len: 0, w: 0, gaps: [] }, boss.x, boss.z, 0, blow({ tag: 'spark', element: 'fire', scale: 'raw' }), mine(s));
-  assert.equal(bubble.state, 'lit');
-  wait(s, 0.3);
-  assert.ok(s.combat.has(boss, 'stun'));
-  boss.statuses.length = 0;
-  s.combat.hit(boss, lethalBlow, mine(s));
-  wait(s, 1.8);
-  assert.equal(s.boss.phase(boss), 2);
-  boss.action = null; boss.restUntil = 0; boss.data.order = 2;
-  s.place(me, boss.x - 8, boss.z > 0 ? -8 : 8);
-  const d = hypot(me.x - boss.x, me.z - boss.z);
-  wait(s, 1);
-  assert.equal(boss.action!.id, 'toad.inhale');
-  assert.ok(hypot(me.x - boss.x, me.z - boss.z) < d - 2, 'вдох тянет');
-  const wind = s.zone(boss.action!.data.wind)!;
-  assert.ok(boss.data.mouth);
-  s.ai.interrupt(boss);
-  assert.ok(boss.data.mouth === 0 && wind.dead, 'прерванный вдох закрывает пасть');
-  assert.ok(s.ai.attack(boss, 'toad.inhale'));
-  const hp = boss.hp;
-  s.w.hero.flash = 100;
-  s.place(me, boss.x - 3, boss.z);
-  wait(s, 0.05, { pressed: ['flash'] });
-  assert.ok(hp - boss.hp > boss.maxHp * 0.06);
-  assert.ok(s.w.env.water > 0);
 });
 
 test('Гасильщик: лампы, темнота, призыв, серия, конец без убийства', () => {

@@ -12,15 +12,18 @@ export const emptyInput = (): Input => ({ moveX: 0, moveZ: 0, aimX: 1, aimZ: 0, 
 export const quiet = (o: SimOptions = {}, spec: Partial<RunSpec> = {}): Sim =>
   createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [], ...spec }, starter(newProfile()), o);
 
-/** Долгий бой: герой с сильной бронёй бьётся с волнами по простому правилу, без случайности. */
-export function longFight(seed: number, o: SimOptions = {}): Sim {
+/**
+ * Долгий бой: герой с сильной бронёй бьётся по простому правилу, без случайности. Уровень 'test' это арена с волнами:
+ * дорогу по настоящей карте это правило не находит.
+ */
+export function longFight(seed: number, o: SimOptions = {}, level = 'test'): Sim {
   const profile = starter(newProfile());
   const armor = makeItem(profile, 'armor', 'cloak', 90);
   profile.bag.push(armor);
   profile.worn.armor = armor.uid;
   profile.artifacts.push('bell');
   profile.artifactSlots[0] = 'bell';
-  return createSim({ kind: 'campaign', level: '1-1', difficulty: 'dusk', power: 1, seed, conditions: [] }, profile, o);
+  return createSim({ kind: 'campaign', level, difficulty: 'dusk', power: 1, seed, conditions: [] }, profile, o);
 }
 
 export function fightInput(s: Sim, i: Input): Input {

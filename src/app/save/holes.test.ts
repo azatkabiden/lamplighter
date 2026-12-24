@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Sim } from '../../core/api.ts';
 import { emptyInput, fightInput } from '../../sim/examples/fight.ts';
-import { toad } from '../../sim/examples/toad.ts';
 import { starter } from '../../sim/loot/index.ts';
 import { createSim, newProfile } from '../../sim/sim.ts';
 import type { SimOptions } from '../../sim/sim.ts';
@@ -26,7 +25,7 @@ function wealth(s: Sim) {
 }
 
 test('80 выходов в случайный миг: ничего не прибавилось и не пропало', async () => {
-  const o: SimOptions = { extra: [toad] }, saves = makeSaves(memoryHost());
+  const o: SimOptions = {}, saves = makeSaves(memoryHost());
   const seen = { бой: 0, босс: 0, лежал: 0, добыча: 0 };
   let dice = 7;
   const roll = (n: number): number => { dice = (Math.imul(dice, 1103515245) + 12345) >>> 0; return (dice >>> 8) % n; };
@@ -72,7 +71,7 @@ test('80 выходов в случайный миг: ничего не приб
 });
 
 for (const [who, rank] of [['босс', 'boss'], ['страж', 'guard']] as const) test(`${who}: вспышку не набить выходами`, async () => {
-  const o: SimOptions = { extra: [toad] }, saves = makeSaves(memoryHost()), made = await saves.create(1);
+  const o: SimOptions = {}, saves = makeSaves(memoryHost()), made = await saves.create(1);
   assert.ok(made.state === 'ok');
   let { writer } = made, s = createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 3, seed: 9, conditions: [] }, starter(newProfile()), o);
   const back = async (): Promise<void> => {

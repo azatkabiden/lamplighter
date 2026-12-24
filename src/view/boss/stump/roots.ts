@@ -1,6 +1,6 @@
 // Корни в зонах: полосы из-под земли и бегущее кольцо. Копии берутся один раз на зону, дальше только двигаются.
 import type { Kit, Own, Thing, ThingLook } from '../../stage/types.ts';
-import { stick } from './body.ts';
+import { stick } from '../common/index.ts';
 
 const ROOT = 'boss/stump/root', TAU = Math.PI * 2;
 /** Сколько торчат после удара: столько же зона живёт в sim. */

@@ -6,7 +6,6 @@ import type { Sim } from '../../core/api.ts';
 import type { Module } from '../../core/api.ts';
 import type { RunSpec } from '../../core/types.ts';
 import { emptyInput, fightInput, longFight, quiet } from '../../sim/examples/fight.ts';
-import { toad } from '../../sim/examples/toad.ts';
 import { starter } from '../../sim/loot/index.ts';
 import { modules } from '../../sim/modules.ts';
 import { createSim, loadSim, newProfile, SAVE_VERSION } from '../../sim/sim.ts';
@@ -269,7 +268,7 @@ test('генератор изменился: вылазка кончается �
 });
 
 test('генератор сменился после победы над боссом: добыча на земле и время вылазки не пропадают', () => {
-  const s = quiet({ extra: [toad] }, { kind: 'campaign', level: '1-3' });
+  const s = quiet({}, { kind: 'campaign', level: '1-3' });
   const boss = s.boss.start('toad', 12, 9);
   for (let n = 0; n < 60; n++) s.step(emptyInput());
   const item = s.loot.rollItem(5, 'boss');

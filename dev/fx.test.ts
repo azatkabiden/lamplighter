@@ -446,14 +446,18 @@ test('у каждой атаки врага виден замах, ком Мет
   const { fx, s, run } = stage();
   // Черта замаха идёт всё его время: частицы рождаются и после первого всплеска, либо знак живёт ровно кадр.
   const signs = (after: number): number => { const { marks, puffs } = fx.engine.layers; let n = 0; for (let i = 0; i < marks.count; i++) if (marks.data[i * 16 + 7] === -1) n++; for (let i = 0; i < puffs.data.length / 20; i++) if (puffs.data[i * 20 + 7] > 0 && puffs.data[i * 20 + 3] > after) n++; return n; };
+  // Атак много: к концу списка героя уже забили бы, и бить стало бы некого.
+  const prey = s.hero.actor();
+  prey.safeUntil = 1e9;
   for (const id of Object.keys(s.reg.attacks)) {
     // Нить тянется только к раненому соседу.
-    const a = s.ai.spawn(id.split('.')[0] in data.foes ? id.split('.')[0] : 'shoroh', 3, 0), pal = s.ai.spawn('dummy', 5, 1); a.hp = a.maxHp = 1e9; pal.maxHp = 1000; pal.hp = 500;
+    const a = s.ai.spawn(id.split('.')[0] in data.foes ? id.split('.')[0] : 'shoroh', 3, 0), pal = s.ai.spawn('dummy', 5, 1); a.hp = a.maxHp = 1e9; pal.maxHp = 1000; pal.hp = 500; a.restUntil = 1e9;
     run(2);
     const from = fx.engine.now;
     a.action = null; a.restUntil = 0;
     assert.ok(s.ai.attack(a, id), id);
-    run(0.12);
+    // За 0,2 с редкая струйка из шестнадцати частиц в секунду хоть раз да капнет.
+    run(0.2);
     assert.ok(signs(from - 1e-6) > 0, id);
     while (a.action?.phase === 'windup' && fx.engine.now < from + 0.6) run(1 / 60);
     assert.ok(signs(from + 0.13) > 0, `${id}: черта замаха`);
@@ -544,8 +548,8 @@ test('все сигналы общих частей sim есть в книгах
     for (const m of text.matchAll(/emit\('cue', \{ id: '([^']+)'/g)) ids.add(m[1]);
     if (f.startsWith('artifacts')) { for (const m of text.matchAll(/\bcue\(s, '([^']+)'/g)) ids.add(`artifact.${m[1]}`); for (const m of text.matchAll(/\bbuff\(s, me, '([^']+)'/g)) ids.add(`artifact.${m[1]}.end`); }
   }
-  // Карта и стенд nav ничего на земле не показывают.
-  for (const id of ['map.open', 'dead']) ids.delete(id);
+  // Карта и стенд nav ничего на земле не показывают, abyss.rest открывает экран привала: сам привал рисуется по событию rest.
+  for (const id of ['map.open', 'dead', 'abyss.rest']) ids.delete(id);
   assert.ok(ids.size > 18, [...ids].join());
   assert.deepEqual([...ids].filter((id) => !book[id] && !book[`${id}.in`]), []);
 });

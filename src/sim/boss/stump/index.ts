@@ -1,12 +1,11 @@
 // Пень-Дед. Числа атак лежат в data/bosses.ts, здесь порядок боя.
 import type { Content, Sim } from '../../../core/api.ts';
-import { blow, shape, status } from '../../../core/make.ts';
+import { blow, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU } from '../../../core/math.ts';
 import type { Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import { deg } from '../../../data/units.ts';
-import { combo, ring, things } from '../core/arena.ts';
-import { TIME } from '../core/fight.ts';
+import { change, combo, ram, rammed, restock, settle, things, wake } from '../core/arena.ts';
 
 const row = data.bosses.stump, roots = data.attacks['stump.roots'], fist = data.attacks['stump.fist'], cones = data.attacks['stump.cones'], roll = data.attacks['stump.roll'], circle = data.attacks['stump.ring'];
 const hurt = blow({ tag: roots.id, base: roots.damage }), slam = blow({ tag: fist.id, base: fist.damage, heavy: true, area: true });
@@ -35,21 +34,11 @@ const PLANS = [
   [['stump.ring'], ['stump.fist'], ['stump.roll'], ['stump.cones', 'stump.roots']],
 ];
 
-/** Вылезает из земли: виду нужно знать, долго или коротко. */
-function wake(s: Sim, me: Actor, again: boolean): void {
-  trunks(s, me);
-  me.data.wakeAt = s.w.time;
-  me.data.wake = again ? TIME.again : TIME.boss;
-  for (const p of things(s, 'stump.asleep')) p.dead = true;
-  s.emit('cue', { id: 'stump.wake', actor: me.id, x: me.x, z: me.z, value: me.data.wake });
-}
-
-/** Стволы карты целы и на местах, обломков прошлого боя нет. На пробной арене мест нет: ставим кольцом. */
-function trunks(s: Sim, me: Actor): void {
+function begin(s: Sim, me: Actor, again: boolean): void {
+  // Стволы целы и на местах, обломков прошлого боя нет.
   for (const p of things(s, 'stump.log')) p.dead = true;
-  const spots = s.map.spots.filter((p) => p.kind === 'prop' && p.tags.includes('trunk') && hypot(p.x - me.ai.homeX, p.z - me.ai.homeZ) < row.arena / 2 + 1), whole = things(s, 'trunk');
-  for (const p of spots) if (!whole.some((o) => hypot(o.x - p.x, o.z - p.z) < 1)) s.level.prop('trunk', p.x, p.z, { face: p.face, solid: true, r: 0.9 });
-  if (!spots.length) { for (const p of whole) p.dead = true; ring(s, me, 'trunk', row.numbers.trunks, T.trunkAt, { solid: true, r: 0.9 }); }
+  restock(s, me, 'trunk', { tag: 'trunk', arena: row.arena, count: row.numbers.trunks, at: T.trunkAt, prop: { solid: true, r: 0.9 } });
+  wake(s, me, again);
 }
 
 const tricky = (s: Sim): boolean => s.difficulty.rules() !== 'dusk';
@@ -89,12 +78,11 @@ export const content: Content = {
   bosses: {
     stump: {
       phases: row.phases,
-      start: wake,
-      resume: (s, me) => wake(s, me, true),
+      start: begin,
+      resume: (s, me) => begin(s, me, true),
       phase(s, me, n) {
         me.data.plan = me.data.bound = me.data.rings = 0;
-        me.data.changeAt = s.w.time;
-        me.wardUntil = me.restUntil = s.w.time + T.change;
+        change(s, me, T.change);
         for (const a of s.w.actors) if (a.def === 'stump.sprout' && !a.dead) a.data.until = 0;
         if (n === 1) { me.restUntil += T.brood; s.boss.summon(me, 'shoroh', row.numbers.summon); me.data.callAt = s.w.time + T.recall; }
         if (tricky(s)) hide(s, me);
@@ -154,15 +142,8 @@ export const content: Content = {
       windup: roll.windup, tail: roll.numbers.dash + roll.tail, seat: 'free', warn: roll.warn!,
       touch(s, me, act) { const len = roll.warn!.len!; s.nav.dash(me, me.x + cos(act.face) * len, me.z + sin(act.face) * len, roll.numbers.dash); },
       tailStep(s, me, act) {
-        if (!me.drive) return;
-        // Ширина ровно та, что нарисована. Вперёд дальше тела: иначе дед толкал бы героя перед собой, не раня.
-        s.combat.strike(shape({ kind: 'line', len: me.r + 0.4, w: roll.warn!.w! }), me.x, me.z, act.face, crush, { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, hits: me.drive.passed });
-        // Зажал героя между собой и стволом: стоит на месте, хотя стены не коснулся.
-        const pinned = act.data.ran === 1 && hypot(me.x - act.data.fromX, me.z - act.data.fromZ) < 0.02;
-        Object.assign(act.data, { ran: 1, fromX: me.x, fromZ: me.z });
-        if (!(me.drive.hitWall || pinned) || act.data.stopped) return;
-        act.data.stopped = 1;
-        const p = things(s, 'trunk').find((it) => hypot(it.x - me.x, it.z - me.z) < it.r + me.r + (pinned ? 1.3 : 0.3));
+        const how = ram(s, me, act, roll.warn!.w!, crush), p = how && rammed(s, me, 'trunk', how);
+        if (!how) return;
         s.emit('cue', { id: p ? 'stump.crash' : 'stump.bump', actor: me.id, x: p?.x ?? me.x, z: p?.z ?? me.z, value: 0 });
         if (!p) return;
         p.dead = true;
@@ -200,7 +181,7 @@ export const content: Content = {
   },
   mobs: {
     // Обида ушла: на том же месте спит добрый пень.
-    stump: { died(s, me) { s.level.prop('stump.asleep', me.x, me.z, { face: me.face, solid: true, r: T.asleep }); } },
+    stump: { died(s, me) { settle(s, me, T.asleep); } },
     'stump.twin': { spawn(_s, me) { Object.assign(me, { weight: 'heavy', r: row.r, hp: 1, maxHp: 1 }); } },
     'stump.sprout': {
       spawn(s, me) {

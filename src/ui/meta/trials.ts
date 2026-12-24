@@ -15,7 +15,9 @@ export const conditionLine = (id: string): HTMLElement => {
   const c = data.conditions[id];
   return el('li', 'condition', svg(conditionIcons[id] ?? icons.warn, 'glyph'), el('span', '', el('b', '', c?.name ?? 'Неизвестное условие'), el('small', '', c?.about ?? 'Оно из другой версии игры.')));
 };
-const fact = (icon: string, name: string, value: string, note: string): HTMLElement => el('div', 'fact', svg(icons[icon], 'glyph'), el('span', '', name, ' ', el('small', '', note)), el('b', '', value));
+const fact = (icon: string, name: string, value: string): HTMLElement => el('div', 'fact', svg(icons[icon], 'glyph'), el('span', '', name), el('b', '', value));
+/** Слова те же, что на карте мира. */
+const verdict = (need: number, mine: number): HTMLElement => el('p', `verdict ${need <= mine ? 'ok' : 'hard'}`, svg(icons[need <= mine ? 'check' : 'warn'], 'glyph'), `${need <= mine ? 'По силам' : need - mine >= 8 ? 'Очень тяжело' : 'Будет труднее'}: у тебя ${num(mine)}`);
 
 const CLOCK: Record<TrialsDay['clock'], (d: TrialsDay) => string> = {
   ok: (d) => `Новые испытания ${soon(d.nextIn)}. Пропустишь день, ничего не пропадёт.`,
@@ -41,8 +43,8 @@ export function openTrials(s: Sim, kit: Kit, onClose: () => void): { refresh(): 
     return el('article', `trial paper${t.done ? ' passed' : ''}`, roll(el('div', 'text',
       el('header', '', el('h3', '', TRIAL_WORD[i]), t.done && el('span', 'done', svg(icons.check, 'glyph'), 'Пройдено')),
       el('p', 'place', data.levels[t.level]?.name ?? 'Неизвестное место', el('small', '', ` ${DIFFICULTY[t.difficulty].name}`)),
-      el('div', 'facts', fact('level', 'Нужна Сила', num(t.power), `твоя ${num(mine)}`)),
-      el('div', 'lent', el('span', 'nest', picture('item', t.family, 48)), el('span', '', el('small', '', 'Оружие на время'), el('b', '', gear?.name ?? 'Неизвестная вещь'))),
+      el('div', 'facts', fact('level', 'Нужна Сила', num(t.power)), verdict(t.power, mine)),
+      el('div', 'lent', el('span', 'nest', picture('item', t.family, 48)), el('span', '', el('small', '', 'Оружие', el('span', '', ' на время')), el('b', '', gear?.name ?? 'Неизвестная вещь'))),
       el('ul', 'conditions', ...t.conditions.map(conditionLine)),
       el('div', 'prize', el('small', '', t.done ? 'Награда получена' : 'Награда'), el('b', '', `${count(t.embers, WORDS.ember)} и редкая вещь`)))), go);
   }

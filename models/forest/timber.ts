@@ -42,6 +42,18 @@ export const snag = define({ kind: 'prop', size: [2.5, 2.2, 1.5], slack: 0.8, tr
   const one = (x: number, z: number, H: number, r: number, seed: number): Part => { const R = rng(seed), t: Sdf[] = Array.from({ length: 5 }, (_, i) => { const a = i * 1.256 + R.r(-0.2, 0.2); return cone([x + Math.cos(a) * r * 0.55, H - 0.1, z + Math.sin(a) * r * 0.55], [x + Math.cos(a) * r * 0.75, H + R.r(0.15, 0.55), z + Math.sin(a) * r * 0.75], r * 0.42, 0.028); }); return { name: 'обломок', n: U(0.03, barked(limb([x, -0.2, z], [x, H, z], r * 1.25, r, 9, 0.02), 0.014, 7), t), mat: 'wood', col: (_x, y) => (y > H - 0.02 ? CUTWOOD : BARK), h: 0.03, tris: 700, wear: 0.035, loose: true }; };
   return [one(-0.7, 0, 1.6, 0.26, 3), one(0.6, 0.3, 0.75, 0.3, 4), { ...logPart(0.8, 0.2, 0.17, { tris: 760, h: 0.026 }), loose: true, n: at(logPart(0.8, 0.2, 0.17).n!, [0.2, 0, -0.5], [0, 0.5, 0]) }, moss([[0.6, 0.72, 0.3, 0.16], [-0.72, 0.1, 0.28, 0.18]], 160)];
 } });
+/** Сосна, сломанная бурей: высокий обломок со щепой, верхушка повисла на лыке и упёрлась в землю. */
+export const broken = (k: number): Defined => define({ kind: 'tree', size: [[4.4, 4.3, 1.8], [3.9, 3.1, 1.8]][k] as V3, slack: 1.2, tris: 3000, lods: 3, options: { ground: 0, ao: 1.2 }, parts(lod) {
+  const R = rng(67 + k), H = [3.1, 2.1][k], x0 = -1.2, r = [0.3, 0.36][k], tilt = [0.16, -0.08][k], top: V3 = [x0 + tilt * H, H, 0], end: V3 = [[2, 2.3][k], 0.12, 0.35], h = [0.028, 0.045, 0.06][lod], tris = [900, 330, 150][lod];
+  const chips = Array.from({ length: lod ? 3 : 7 }, (_, i) => { const a = (i / (lod ? 3 : 7)) * Math.PI * 2 + R.r(-0.2, 0.2), c = Math.cos(a) * r * 0.55, s = Math.sin(a) * r * 0.55; return cone([top[0] + c, H - 0.12, s], [top[0] + c * 1.35, H + R.r(0.35, 1.1), s * 1.35], r * 0.42, lod ? 0.06 : 0.036); });
+  const at0 = (q: number): V3 => [top[0] + 0.12 + (end[0] - top[0]) * q, H + 0.05 + (end[1] - H) * q, end[2] * q];
+  const twigs: Part[] = lod ? [] : Array.from({ length: 11 }, (_, i) => { const q = 0.22 + i * 0.068, a = at0(q), s = i % 2 ? 1 : -1, l = R.r(0.45, 0.85) * (1.1 - 0.5 * q); return batten(a, [a[0] + l * 0.55, a[1] + R.r(-0.1, 0.45), a[2] + s * l], 0.045, 0.045, { name: 'сук', col: BARK, taper: 0.4, loose: true }); });
+  return [
+    { name: 'обломок', n: U(0.03, barked(limb([x0, -0.2, 0], top, r * 1.25, r, 9, 0.02), 0.016, 7), chips), mat: 'wood', col: (_x, y) => (y > H - 0.04 ? CUTWOOD : BARK), h, tris, wear: 0.035, loose: true },
+    { name: 'верхушка', n: limb(at0(0), at0(1), r * 0.78, 0.1, 9, 0.02), mat: 'wood', col: (x) => (x < top[0] + 0.22 ? CUTWOOD : BARK), h: h * 0.9, tris: tris * 1.3, wear: 0.03, loose: true },
+    ...twigs, ...(lod ? [] : [moss([[x0 + 0.1, 0.15, 0.3, 0.22], [x0 - 0.25, 0.5, 0.15, 0.13]], 160)]),
+  ];
+} });
 export const fence = (seed: number, broken = false): Defined => define({ kind: 'prop', size: [2.35, 1.05, 0.5], slack: 0.35, tris: 1700, options: { ground: 0 }, parts() {
   const p: Part[] = [], R = rng(seed), xs = [-0.86, 0.86], tip = 0.7071;
   xs.forEach((x, i) => p.push(wood(cut(0.012, at(hewn(0.078, 0.6, 0.078, R), [0, -0.05, 0]), [[tip, tip, 0, 0.36], [-tip, tip, 0, 0.36]]), M.euler([x, 0.42, 0], [R.r(-0.05, 0.05), R.r(-0.2, 0.2), broken && i ? -0.3 : R.r(-0.07, 0.07)]), { name: 'кол', tris: 150, col: WOOD.old, loose: true })));

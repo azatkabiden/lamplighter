@@ -6,18 +6,18 @@
 import * as THREE from 'three';
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
-import type { Actor, WorldView } from '../../core/types.ts';
+import type { Actor, WorldView, Zone } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import type { MobKind } from '../anim/clips.ts';
 import { keepModels } from '../anim/load.ts';
-import { makeFader, sightTargets, type Blocker, type Rig, type Target } from '../camera/index.ts';
+import { dangerTargets, makeFader, sightTargets, type Blocker, type Rig, type Target } from '../camera/index.ts';
 import { book as feelBook, makeFeel } from '../feel/index.ts';
 import { createFx, type Scheme } from '../fx/index.ts';
 import type { Lamp } from '../render/index.ts';
 import { QUALITY, type Level } from '../render/quality.ts';
-import { levelY, openWorld, PLACES } from '../world/index.ts';
+import { levelY, lookOf, openWorld } from '../world/index.ts';
 import { makeBank } from './bank.ts';
-import { books, levelModels, placeOf, sounds } from './book.ts';
+import { aim, books, levelModels, placeOf, sounds } from './book.ts';
 import { fillMap, placeModels } from './fill.ts';
 import { makeMobs } from './mobs.ts';
 import { makeShots } from './shots.ts';
@@ -36,17 +36,22 @@ export interface StageSettings {
 }
 export interface FrameInput { /** доля между шагами */ alpha: number; /** секунды кадра */ dt: number; /** мир стоит: пауза или экран */ still: boolean; mouse: { x: number; y: number } | null; /** смотреть не на героя, а сюда: меню */ look?: { x: number; z: number } | null }
 export const placeOfRun = (s: Sim): Place => (s.w.run.kind === 'abyss' ? 'abyss' : s.map.world);
+/** Ключ облика внутри места: уровень, а в Бездне мир, из которого взят этаж. */
+export const keyOfRun = (s: Sim): string => (s.w.run.kind === 'abyss' ? s.map.world : s.w.run.level);
 
 /** Доски плота над водой, м. Клетка списка преград, м. */
 const DECK = 0.16, CELL = 8;
 /** Свет фонаря героя: сила и дальность. */
-const LANTERN = { color: '#ffa65c', power: 30, range: 16 }, OUTLINE = 2.4;
+const LANTERN = { color: '#ffa65c', power: 30, range: 16 };
+/** Контур врагов: ярче ночи, темнее снега, под схему цветов опасности. */
+const OUTLINE: Record<Scheme, readonly [number, number, number]> = { plain: [1, 0.1, 0.05], 'red-green': [1, 0.42, 0.01], 'blue-yellow': [1, 0.04, 0.28] };
 const FAR = 16, SPARKS = 0.35;
 
 export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, settings: StageSettings, progress: (part: number) => void = () => {}) {
-  const o = { ...settings }, place = placeOfRun(s), { map, w } = s, look = placeOf(place), def = data.levels[w.run.level];
+  const o = { ...settings }, place = placeOfRun(s), own = keyOfRun(s), { map, w } = s, look = placeOf(place, own), def = data.levels[w.run.level];
+  aim(own);
   const breathe = (): Promise<void> => new Promise((ok) => setTimeout(ok));
-  const world = openWorld(canvas, { map, place, quality: o.quality, calm: o.calm, lessFlashes: o.lessFlashes }), { view, shores } = world, bank = makeBank(view);
+  const world = openWorld(canvas, { map, place, key: own, quality: o.quality, calm: o.calm, lessFlashes: o.lessFlashes }), { view, shores } = world, bank = makeBank(view);
   const camera = new THREE.PerspectiveCamera(36.5, 1, 1, 90);
   try {
     const names = [...placeModels(look), ...gearModels(s, place), ...levelModels(s, place)];
@@ -67,7 +72,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     fx.add(feelBook);
     if (map.world !== 'camp') fx.world(map.world);
     const kit: Kit = { view, fx, place, model: (n) => bank.get(n), copy: (n, k) => bank.copy(n, k), height: land.height }, kinds = new Map<string, MobKind>();
-    const things = makeThings(kit, bank, { spots: map.spots, float, kinds, rescue: def?.rescue ?? '' }), mobs = makeMobs(kit, bank, { kinds, walk, comfort: () => ({ calm: !!o.calm, lessFlashes: !!o.lessFlashes }) }), shots = makeShots(kit, bank), wearer = makeWearer(kit, bank, () => !!o.lessFlashes);
+    const things = makeThings(kit, bank, { spots: map.spots, float, kinds, rescue: def?.rescue ?? '', arena: def?.boss ?? '' }), mobs = makeMobs(kit, bank, { kinds, walk, comfort: () => ({ calm: !!o.calm, lessFlashes: !!o.lessFlashes }) }), shots = makeShots(kit, bank), wearer = makeWearer(kit, bank, () => !!o.lessFlashes);
     /** Картинка смотрит на мир через feel.world: при ударе он ненадолго отстаёт от sim. */
     const feel = makeFeel(w, { shake: rig.shake, moves: () => rig.shaking && !o.calm, play: (e) => { if (e.type === 'beacon' && !o.calm) { const b = map.spots.find((p) => p.kind === 'beacon'); if (b) rig.show(b.x, b.z); } fx.on(e); mobs.on(e); things.on(e); wearer.hear(e, past); } }), shown = feel.world;
     const heroNow = (): Actor => { for (const a of shown.actors) if (a.id === shown.hero.id) return a as Actor; return s.hero.actor(); };
@@ -103,7 +108,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     const fire = new THREE.Vector3(), eye = new THREE.Vector3(), at = new THREE.Vector3(), push = new THREE.Vector3();
     let wide = 20;
     const near = (x: number, z: number): boolean => Math.abs(x - rig.focus.x) < wide && z > rig.focus.z - 24 && z < rig.focus.z + 11;
-    const lantern = PLACES[place].lantern;
+    const lantern = lookOf(place, own).lantern;
     let draws = 0;
 
     const stage = {
@@ -136,7 +141,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
         view.setLantern(fire.fromArray(wearer.fire), LANTERN.color, (LANTERN.power - 22 * shown.env.warm) * lantern, LANTERN.range);
         view.setPush(push.set(x, y, z), 0.75);
         // на маяк смотрят целиком, даже если он закрыл героя
-        const pale = fader.update(rig.away ? [] : close, sightTargets(shown.actors as Actor[], shown.hero.id, k, targets), eye, i.dt);
+        const pale = fader.update(rig.away ? [] : close, dangerTargets(shown.zones as Zone[], f.hero, sightTargets(shown.actors as Actor[], shown.hero.id, k, targets)), eye, i.dt);
         view.setFade(pale); things.fade(pale);
         view.look.focus[0] = eye.distanceTo(at);
         view.render(camera, at, dt);
@@ -148,7 +153,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
         const was = { ...o };
         Object.assign(o, n);
         if (o.quality !== was.quality || (o.blur ?? true) !== (was.blur ?? true)) stage.setQuality(o.quality);
-        view.setOutline(o.outline ? OUTLINE : 1);
+        view.setOutline(o.outline ? OUTLINE[o.scheme ?? 'plain'] : null);
         world.setComfort({ calm: !!o.calm, lessFlashes: !!o.lessFlashes });
         fx.set({ lessFlashes: o.lessFlashes, lessMotion: o.calm, scheme: o.scheme, numbers: o.numbers, bold: !!o.outline });
       },

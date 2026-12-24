@@ -1,5 +1,5 @@
 import { piece } from '../format.ts';
-import { roof } from './roofs.ts';
+import { roof, under } from './roofs.ts';
 
 /** Боевые куски города. Порядок решает, на каких уровнях кусок встретится: docs/PIECES.md. */
 export const fights = [
@@ -186,7 +186,7 @@ export const fights = [
       ['foe 21,5 11,27', 'foe 3,12 far', 'chest 22,29', 'note 8,5'],
     ],
   }),
-  // Крыши: четыре кровли над пропастью двора, между ними мостки. Перекат к краю опасен и врагам, и тебе.
+  // Крыши: четыре кровли над чужим двором, между ними мостки. На одной горит стеклянный фонарь мастерской. Перекат к краю опасен и врагам, и тебе.
   piece('city', {
     id: 'city.roofs', role: 'fight', size: [40, 32], exits: 'w1 e4 n5 s2',
     map: [
@@ -209,11 +209,11 @@ export const fights = [
     ],
     grounds: ['floor 15,4 10,4', 'floor 15,24 10,4', 'floor 5,11 4,10', 'floor 31,11 4,10'],
     spots: [
-      roof(0, 0, 0, 16, 12), roof(1, 24, 0, 40, 12), roof(2, 0, 20, 16, 32), roof(1, 24, 20, 40, 32),
-      'foe 11,3 12,9 28,3 28,9 36,9.5 4,24 11,23 28,28', 'foe 27,23 far',
-      'block 5.2,6.5 city.chimney w=1.5 d=1.5', 'block 34,4.5 city.chimney w=1.5 d=1.5', 'block 12,27.5 city.chimney w=1.5 d=1.5', 'block 34.5,24.5 city.chimney w=1.5 d=1.5',
-      'prop 8,0.7@90 37,31.3@270 city.window r=0.5',
-      'decor 14,2 38,11 city.cat.sleep', 'decor 36,22 city.cat.sit', 'decor 8,30@90 city.laundry', 'decor 30,1.5@90 city.laundry.1',
+      roof(0, 0, 0, 16, 12), roof(1, 24, 0, 40, 12), roof(2, 0, 20, 16, 32), roof(1, 24, 20, 40, 32), ...under('20,4', '20,11', '20,18', '20,28', '12,16', '4.5,16@90', '28,16@90', '35.5,16'),
+      'foe 4.5,5 12,9 28,3 28,9 36,9.5 4,24 11,23 28,28', 'foe 27,23 far',
+      'block 9.5,2.8@90 city.skylight w=4 d=3', 'block 34,4.5 city.chimney w=1.5 d=1.5', 'block 12,27.5 city.chimney w=1.5 d=1.5', 'block 34.5,24.5 city.chimney w=1.5 d=1.5',
+      'prop 4.5,0.7@90 37,31.3@270 city.window r=0.5',
+      'decor 38,11 city.cat.sleep', 'decor 3,2 city.pigeons', 'decor 30,1.5@90 city.laundry.1',
     ],
     layouts: [
       ['foe 8,9 33,28', 'chest 2.8,29.2', 'note 38,3'],
@@ -250,7 +250,7 @@ export const fights = [
     ],
     grounds: ['floor 14,11 4,10'],
     spots: [
-      roof(2, 0, 0, 32, 12), roof(0, 0, 12, 8, 20), roof(0, 24, 12, 32, 20), roof(2, 0, 20, 32, 32),
+      roof(2, 0, 0, 32, 12), roof(0, 0, 12, 8, 20), roof(0, 24, 12, 32, 20), roof(2, 0, 20, 32, 32), ...under('12,16', '20,16@90'),
       'foe 8,4 16,8 26,8 4,16.5 28,14 6,26 16,25 23,28.5', 'foe 28.5,3 far',
       'block 11,8 city.chimney w=1.5 d=1.5', 'block 21.5,24.2 city.chimney w=1.5 d=1.5', 'block 27,26.5 city.chimney w=1.5 d=1.5',
       'prop 11,0.7@90 24,31.3@270 0.7,24@0 city.window r=0.5',

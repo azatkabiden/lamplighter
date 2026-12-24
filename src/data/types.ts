@@ -50,7 +50,7 @@ export interface BossDef {
 }
 export interface EliteDef { id: string; name: string; from: Difficulty; bossAllowed: boolean; forbids: string[]; about: string; numbers: Record<string, number> }
 export interface ConditionDef { id: string; name: string; forbids: string[]; about: string; numbers: Record<string, number> }
-export interface LevelDef { id: string; /** Порядок в кампании с 0. */ number: number; name: string; world: World5; power: Record<Difficulty, number>; pieces: string[]; special: string; guard: string; boss: string; rescue: string; numbers: Record<string, number> }
+export interface LevelDef { id: string; /** Порядок в кампании с 0. */ number: number; name: string; world: World5; power: Record<Difficulty, number>; pieces: string[]; special: string; guard: string; boss: string; rescue: string; numbers: Record<string, number>; /** Проход, с которого всегда начинается уровень; прочие спокойные места его не берут. */ entry?: string }
 export interface WorldDef { id: World5; name: string; boss: string; foes: string[]; about: string; numbers: Record<string, number> }
 export interface UnlockDef { level: string; difficulty: Difficulty; gives: string[] }
 export interface AchievementDef { id: string; name: string; group: string; about: string; goal: number; counter: string; star: boolean }

@@ -1,6 +1,6 @@
 import type { Item } from '../../core/types.ts';
 import { MAX_UPGRADES, scrapValue, transferCost } from '../../data/formulas.ts';
-import { count, el, icons, itemCard, itemName, itemPicture, num, pair, svg, tabs, WORDS, worth } from '../kit/index.ts';
+import { count, el, icons, itemCard, itemName, itemPicture, num, pair, plural, svg, tabs, WORDS, worth } from '../kit/index.ts';
 import { remark } from './bag.ts';
 import { action, ask, CHANGED, emptyWords, filters, itemGrid, openShell, purse, repick, sift, swap, total, wornOf, sideSheet } from './common.ts';
 import type { Ctx } from './common.ts';
@@ -10,7 +10,7 @@ export type ForgeTab = 'upgrade' | 'transfer' | 'scrap';
 
 /** Было и станет: крупно, стрелкой. */
 export const change = (name: string, was: string, now: string, rise = true): HTMLElement => el('p', 'change', el('span', '', name), el('b', 'was', was), el('i', 'to'), el('b', `now${rise ? '' : ' less'}`, now));
-const price = (ctx: Ctx, cost: number, free = ''): HTMLElement => el('p', `price${cost > ctx.s.w.profile.embers ? ' dear' : ''}`, svg(icons.ember, 'glyph'), el('b', '', num(cost)), el('span', '', cost ? 'угольков' : free));
+const price = (ctx: Ctx, cost: number, free = ''): HTMLElement => el('p', `price${cost > ctx.s.w.profile.embers ? ' dear' : ''}`, svg(icons.ember, 'glyph'), el('b', '', num(cost)), el('span', '', cost ? plural(cost, WORDS.ember) : free));
 
 export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
   const { s, kit } = ctx, { profile: p } = s.w, box = el('div', 'page'), foot = el('div', 'deeds'), money = purse(ctx), marks = new Set<string>();
@@ -69,8 +69,7 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
       if (tab === 'upgrade') {
         const items = sift(all, ctx.filter);
         picked = repick(items, picked, at.up);
-        upGrid.set(items);
-        upGrid.root.querySelector('.empty')?.replaceChildren(emptyWords(ctx, all, none));
+        upGrid.set(items, emptyWords(ctx, all, none));
         const it = find(picked), cost = it ? priceUpgrade(s, it) : 0, top = !!it && it.upgrades >= MAX_UPGRADES;
         upSide.replaceChildren(...(it ? [
           itemCard({ ...it, charms: [] } as Item, { worn: wornOf(s, it), on: worn(p, it) }),
@@ -87,8 +86,7 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
         if (!fit.some((it) => it.uid === given)) given = fit.find((it) => to && !whyTransfer(s, to, it))?.uid ?? '';
         given = repick(fit, given, at.given);
         legends.set(mine);
-        donors.set(fit);
-        donors.root.querySelector('.empty')?.replaceChildren(to ? 'Для этого места нет вещи сильнее.' : 'Сначала нужна легендарная.');
+        donors.set(fit, to ? 'Для этого места нет вещи сильнее.' : 'Сначала нужна легендарная.');
         const from = find(given), cost = to && from ? transferCost(to.power, from.power) : 0;
         deal.replaceChildren(...(to && from ? [el('h3', '', itemName(to)), change('Сила', num(to.power), num(from.power)), change(worth(to).name, ...pair(worth(to).value, worth(to, from.power).value)), change('Улучшено', num(to.upgrades), num(from.upgrades), from.upgrades > to.upgrades), el('p', 'about', 'Имя, свойство и чары останутся.'),
           el('p', 'remark', svg(icons.warn, 'glyph'), `«${itemName(from)}» исчезнет навсегда. Очки чар вернутся.`), price(ctx, cost)]
@@ -98,8 +96,7 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
         const items = sift(all, ctx.filter);
         for (const uid of marks) { const it = find(uid); if (!it || whyScrap(s, it)) marks.delete(uid); }
         near = repick(items, near, at.scrap);
-        scrapGrid.set(items);
-        scrapGrid.root.querySelector('.empty')?.replaceChildren(emptyWords(ctx, all, none));
+        scrapGrid.set(items, emptyWords(ctx, all, none));
         const list = all.filter((it) => marks.has(it.uid)).sort((a, b) => scrapValue(b) - scrapValue(a)), it = find(near), sum = total(list), plain = s.loot.junk().filter((o) => !marks.has(o.uid)), why = it ? whyScrap(s, it) : '';
         ledger.replaceChildren(...(it ? [el('div', 'line-item now', itemPicture(it, 48), el('span', '', el('b', '', itemName(it)), el('small', '', `Сила ${num(it.power)}`)), el('b', why ? 'no' : '', why || `+${num(scrapValue(it))}`))] : []),
           el('h3', 'sum', el('span', '', list.length ? `Отмечено: ${count(list.length, WORDS.item)}` : 'Ничего не отмечено'), list.length > 0 && el('b', '', `+${num(sum)}`)),

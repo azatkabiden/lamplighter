@@ -1,5 +1,6 @@
 import type { Sim } from '../../src/core/api.ts';
 import type { GameEvent } from '../../src/core/events.ts';
+import { FOREVER } from '../../src/core/types.ts';
 import type { Id } from '../../src/core/types.ts';
 import { data } from '../../src/data/index.ts';
 import { CHARGE, foeHealth } from '../../src/data/formulas.ts';
@@ -8,6 +9,7 @@ import { makeBlows } from './blows.ts';
 import { makeHeals } from './heals.ts';
 import type { Fault } from './ledger.ts';
 import { makeMotion } from './motion.ts';
+import { BEAM } from '../../src/sim/worlds/pass/mirrors.ts';
 
 /** Правила боя по данным. Всё сверяется после каждого шага и мир не трогает. Здесь ресурсы, сроки и счёт живого, удары, лечение и движение рядом. */
 const CAP = COMBAT.caps, ROLL = HERO.dodge, EPS = 1e-6, STEP = 1 / 60;
@@ -65,6 +67,8 @@ export function makeRules() {
       if (used && prev > now + EPS) return `${key} сработало за ${(prev - now).toFixed(1)} с до готовности`;
       // Черта может ускорить ещё, но не дальше общего потолка.
       const bent = hook && s.hero.actor().perks.some((p) => s.reg.perks[p.id]?.[hook]), low = bent ? Math.min(base, (data.artifacts[key.slice(9)]?.cooldown ?? base) * (1 - CAP.cooldown)) : base;
+      // «Голод»: второго зелья до привала нет. «Созвездие лиса»: третий артефакт готов сразу.
+      if (used && ((hook === 'potion' && w.run.conditions.includes('hunger') && c?.ready === FOREVER) || (hook === 'artifact' && len === 0 && events.some((e) => e.type === 'cue' && e.id === 'legend.fox-stars')))) return '';
       if (used && (len < low - 1e-4 || len > base + 1e-4)) return `${key} перезаряжается ${len.toFixed(2)} с, по данным ${base.toFixed(2)}`;
       if (!used && c && prev > now + EPS && c.ready < prev - EPS) return `${key} ускорилось само на ${(prev - c.ready).toFixed(1)} с`;
       return '';
@@ -123,7 +127,7 @@ export function makeRules() {
     ammo = { ...was, left: h.ammo, max: h.ammoMax, flying: air, refillAt: h.ammoRefillAt };
     if (!(h.ammo >= 0) || h.ammo > h.ammoMax + EPS) return `в запасе ${h.ammo} из ${h.ammoMax}`;
     if (!gun || events.some((e) => e.type === 'equipped') || me.perks.some((p) => s.reg.perks[p.id]?.ammoGain || s.reg.perks[p.id]?.ammoSpend)) { ammo.owed = 0; return ''; }
-    const due = was.refillAt > 0 && now >= was.refillAt - 2 * EPS ? 1 : 0, swings = events.filter((e) => e.type === 'touch' && e.actor === h.id && e.targets > 0).length, back = Math.max(0, was.flying - air), gain = due + swings * gun.ammoPerSwing + (gun.mode === 'disc' ? 0 : back);
+    const due = was.refillAt > 0 && now >= was.refillAt - 2 * EPS ? 1 : 0, swings = events.filter((e) => e.type === 'touch' && e.actor === h.id && e.targets > 0).length, back = Math.max(0, was.flying - air), hunt = events.filter((e) => e.type === 'cue' && e.id === 'legend.good-hunt').length * data.legends['good-hunt'].numbers.ammo, gain = due + hunt + swings * gun.ammoPerSwing + (gun.mode === 'disc' ? 0 : back);
     const tale = `в запасе было ${was.left.toFixed(2)}, стало ${h.ammo.toFixed(2)}, положено за время и удары ${gain.toFixed(2)}`;
     // Диск не тратится, а улетает: запас вместе с летящими не растёт.
     if (h.ammo + (gun.mode === 'disc' ? air - was.flying : 0) > was.left + gain + 1e-4 && h.ammo > was.left + EPS) return tale;
@@ -177,12 +181,16 @@ export function makeRules() {
     const held = (id: Id): boolean => id !== w.hero.id && (s.actor(id)?.dead === false || events.some((e) => e.type === 'kill' && e.target === id));
     // «Каменное слово» держится до первого шага, «Волчья тень» до выстрела: срока у них нет по правилу.
     const long = w.zones.filter((z) => z.until > now + LONG && !held(z.follow) && !['legend.stone-word', 'legend.wolf-shadow'].includes(z.def)), own = s.map.spots.filter((p) => p.kind === 'zone').length;
+    // Луч 4-3 лежит, пока стоит дверь куска: по отрезку от телескопа и от каждого зеркала. Лишний отрезок уже утечка.
+    const beams = w.zones.filter((z) => z.def === BEAM).length, optics = w.props.filter((p) => !p.dead && (p.def === 'pass.mirror' || p.def === 'pass.telescope')).length;
+    if (beams > optics) return `лучей ${beams}, а зеркал и телескопов ${optics}`;
     if (long.length > own) return `зон без срока ${long.length}, на карте их ${own}: ${long.at(-1)!.def}`;
-    const fire = w.zones.filter((z) => z.def === 'elite.fire').length, n = w.zones.length - long.length - fire + w.shots.length + w.timers.length, most = CROWD.more + CROWD.each * w.actors.length + (w.actors.some((a) => a.rank === 'boss') ? CROWD.boss : 0);
+    const fire = w.zones.filter((z) => z.def === 'elite.fire').length, n = w.zones.length - long.length - fire - beams + w.shots.length + w.timers.length, most = CROWD.more + CROWD.each * w.actors.length + (w.actors.some((a) => a.rank === 'boss') ? CROWD.boss : 0);
     if (fire > TRAIL) return `огненный след из ${fire} огней: обычно не больше ${TRAIL}`;
     if (n > most) return `зон ${w.zones.length}, снарядов ${w.shots.length}, таймеров ${w.timers.length} на ${w.actors.length} живых: обычно не больше ${most}`;
     for (const p of s.hero.actor().perks) if (BUFFS[p.id] && p.data.until > now + BUFFS[p.id] + STEP) return `${p.id} ещё ${(p.data.until - now).toFixed(1)} с, по данным ${BUFFS[p.id]}`;
-    sand = w.env.foeTempo < 1 ? sand + 1 : 0;
+    // Перевернули снова, пока шли («Созвездие лиса»): срок с начала.
+    sand = w.env.foeTempo < 1 ? (events.some((e) => e.type === 'artifact' && e.id === 'hourglass') ? 1 : sand + 1) : 0;
     return sand > (A.hourglass.numbers.time + 0.1) * 60 ? `песочные часы идут ${(sand / 60).toFixed(1)} с, по данным ${A.hourglass.numbers.time}` : '';
   }
 
@@ -195,7 +203,7 @@ export function makeRules() {
       tick = s.w.tick;
       const checks: [NonNullable<Fault>['kind'], string][] = [
         ['cooldown', cooldowns(s, events) || rolls(s, events)], ['ammo', supply(s, events)], ['heal', heals.check(s, events)], ['damage', blows.check(s, events) || born(s, events)],
-        ['outside', motion.walls(s, events)], ['speed', motion.speed(s) || motion.beats(s, events)], ['tries', lives(s, events)], ['leak', leaks(s, events)], ['idle', motion.frozen(s)],
+        ['outside', motion.walls(s, events)], ['speed', motion.speed(s, events) || motion.beats(s, events)], ['tries', lives(s, events)], ['leak', leaks(s, events)], ['idle', motion.frozen(s)],
       ];
       const bad = checks.find(([, what]) => what);
       return bad ? { kind: bad[0], what: bad[1] } : null;

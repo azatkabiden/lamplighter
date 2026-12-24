@@ -13,6 +13,11 @@ test('подпись к каждой картинке короче 110 знак�
   for (const l of [...text.intro, text.credits.end]) assert.ok(l.length <= 110, l);
   for (const n of [...snow.MODELS, ...camp.MODELS]) assert.ok(existsSync(new URL(`../../../public/models/${n}.bin`, import.meta.url)), n);
 });
+test('Игнат спрашивает на подходе, благодарит, когда сел, и замолкает до последней фразы', () => {
+  assert.deepEqual(camp.SAID.map((x) => x.line), [...text.seat]);
+  const [ask, thanks] = camp.SAID;
+  assert.ok(ask.from < ask.to && ask.to < thanks.from && thanks.to < camp.TIME, JSON.stringify(camp.SAID));
+});
 test('в титрах все боссы из данных', () => {
   const lines = text.credits.list.flatMap((c) => c.lines);
   for (const b of Object.values(bosses)) assert.ok(lines.includes(b.name), b.name);

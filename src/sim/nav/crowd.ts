@@ -45,8 +45,8 @@ export type Crowd = ReturnType<typeof makeCrowd>;
 /** Дошёл до своего места и встал так далеко от цели, что перед ним ещё поместятся: он не сдвинется, ждать за ним нечего. */
 export const aloof = (c: Crowd, i: number, j: number, left: number): boolean => c.settled[j] === HERE && left > c.r[j] + 2 * c.r[i] + 0.6;
 
-/** ahead: сколько кому идти. Впереди стоит тот, кто ближе к той же цели и уже никуда не идёт: место занято, пора ждать. */
-export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j: number) => number, slack: number): boolean {
+/** ahead: сколько кому идти, near: ближе скольких метров к цели стоящий без дела занимает место. Впереди стоит тот, кто ближе к той же цели и уже никуда не идёт: место занято, пора ждать. */
+export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j: number) => number, slack: number, near: (j: number) => number): boolean {
   const goalLeft = ahead(i) + slack;
   for (let j = 0; j < c.n; j++) {
     if (j === i || c.layer[j] !== c.layer[i]) continue;
@@ -61,7 +61,7 @@ export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j
     } else {
       // Стоящий без цели (бьёт, ждёт) занимает место сам по себе, только если он у цели.
       const tx = c.gx[i] - c.x[j], tz = c.gz[i] - c.z[j], d = Math.sqrt(tx * tx + tz * tz);
-      if (d < goalLeft && d < 3) return true;
+      if (d < goalLeft && d < near(j)) return true;
     }
   }
   return false;

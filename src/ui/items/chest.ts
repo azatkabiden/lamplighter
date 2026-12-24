@@ -47,10 +47,8 @@ export function openChest(ctx: Ctx): void {
       if (!picked[side]) side = side === 'bag' ? 'far' : 'bag';
       head.textContent = `Сумка ${num(used('bag'))} из ${num(STORAGE.bag)}`;
       head.classList.toggle('full', used('bag') >= STORAGE.bag);
-      grids.bag.set(near);
-      grids.far.set(away);
-      grids.bag.root.querySelector('.empty')?.replaceChildren(emptyWords(ctx, p.bag, 'Сумка пуста.'));
-      grids.far.root.querySelector('.empty')?.replaceChildren(emptyWords(ctx, p[far], 'Сундук пуст. Сложи сюда всё, что жалко.'));
+      grids.bag.set(near, emptyWords(ctx, p.bag, 'Сумка пуста.'));
+      grids.far.set(away, emptyWords(ctx, p[far], 'Сундук пуст. Сложи сюда всё, что жалко.'));
       const it = item(), to = from() === 'bag' ? 'chest' : 'bag', over = p.wagon.filter((o) => !waits(p, o.uid)).length - STORAGE.wagon;
       sheetBox.replaceChildren(...sheet(ctx, it, 'Здесь будет вещь, на которую смотришь.'));
       money.update();

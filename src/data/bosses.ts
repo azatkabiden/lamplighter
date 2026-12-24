@@ -40,7 +40,7 @@ export const bossAttacks: AttackDef[] = [
 ];
 
 type Row = Omit<BossDef, 'hp' | 'light' | 'heavy' | 'attacks'>;
-const boss = (o: Row): BossDef => ({ hp: 3400, light: LIGHT, heavy: HEAVY, attacks: bossAttacks.filter((a) => a.id.startsWith(`${o.id}.`)).map((a) => a.id), ...o });
+const boss = (o: Row): BossDef => ({ hp: 3800, light: LIGHT, heavy: HEAVY, attacks: bossAttacks.filter((a) => a.id.startsWith(`${o.id}.`)).map((a) => a.id), ...o });
 
 /** arena: поперечник арены, м. */
 export const bosses = byId<BossDef>([
@@ -60,3 +60,6 @@ export const bosses = byId<BossDef>([
     intro: 'Гасит маяки. А фонарь держит бережно.', about: 'Бейся у зажжённых ламп. В конце поднеси ему фонарь.',
     night: 'Гасит сразу две лампы.', dark: 'Тень Игната бьёт с задержкой.', numbers: { lamps: 8, lampTime: 15, hold: 1, light: 5, snuffEvery: 12, darkGuard: 0.4, summon: 2, offer: 0.05 } }),
 ]);
+
+/** Гасильщик 50-го этажа Бездны: бой его, а имя и вступление свои. */
+export const shadow = { name: 'Тень Игната', intro: 'Память о том, кто ходил один.' };

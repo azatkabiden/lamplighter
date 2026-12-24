@@ -160,14 +160,15 @@ export function tip(target: HTMLElement, content: () => Child): void {
 
 export interface ListOptions<T> { key(item: T): string; row(item: T): HTMLElement; /** Меняется вид строки, хотя ключ прежний. */ stamp?(item: T): string; empty: string; label: string; grid?: boolean }
 /** Список: перерисовывает только новые и изменившиеся строки, прокрутка и выбор остаются. */
-export function list<T>(o: ListOptions<T>): { root: HTMLElement; set(items: readonly T[]): void } {
+export function list<T>(o: ListOptions<T>): { root: HTMLElement; set(items: readonly T[], /** Слова, если вещей нет. */ none?: string): void } {
   const root = el('div', o.grid ? 'list grid' : 'list'), none = el('p', 'empty', o.empty);
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', o.label);
   const rows = new Map<string, { node: HTMLElement; stamp: string }>();
   return {
     root,
-    set(items) {
+    set(items, words) {
+      if (words !== undefined) none.textContent = words;
       // Выбор может стоять и на самой строке, и на кнопке внутри неё.
       const now = document.activeElement, held = root.contains(now) ? [...root.children].findIndex((n) => n.contains(now)) : -1, inner = held < 0 || root.children[held] === now ? -1 : focusables(root.children[held]).indexOf(now as HTMLElement);
       const same = [...rows].find(([, v]) => v.node === root.children[held])?.[0], keep = new Set(items.map(o.key));

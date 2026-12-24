@@ -13,9 +13,11 @@ interface Goal { key: string; id: Id; kind: 'use' | 'hit' | 'drop' | 'foe' | 'ed
 /** Общие предметы уровня: насколько к ним тянет, м пути. Остальное с подсказкой E — по дороге. */
 const PULL: Record<string, number> = { rest: 25, rescue: 12, 'forest.lift': 12, watchfire: 14, chest: 12, 'swamp.rescue': 12, 'mines.rescue': 12, 'swamp.bell': 8, 'mines.switch': 14, 'swamp.raft': 12, 'mines.cage': 12, 'pass.rescue': 12, 'pass.gondola': 12, 'pass.mirror': 14, 'pass.brazier': 8, 'city.portal.forest': 16, 'city.portal.swamp': 16, 'city.portal.mines': 16, 'city.portal.pass': 16, 'city.tram-light': 14, 'city.tram': 12, 'city.window': 6 };
 /** Без них дальше не пройти или житель не спасён: берут всегда, остальное по любопытству. */
-const MUST = new Set(['rest', 'rescue', 'forest.lift', 'swamp.rescue', 'mines.rescue', 'pass.rescue', 'watchfire']);
+const MUST = new Set(['rest', 'rescue', 'forest.lift', 'swamp.rescue', 'mines.rescue', 'pass.rescue', 'watchfire', 'city.tram-light']);
 /** Спуск Бездны: сначала находки поблизости, потом дальше вниз. */
 const DOWN = -15;
+/** Отвоёванный плот: только когда на этом берегу больше некуда. Проехал: столько секунд обходится без него. */
+const AGAIN = { pull: -1000, rest: 120 };
 
 const SINGER = 'mines.singer.';
 
@@ -72,11 +74,13 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
     };
     for (const t of things.values()) {
       const key = `${t.kind}${t.id}`;
+      // Пока где-то идёт бой, спуск закрыт: сначала найти недобитых.
+      if (t.def === 'descent' && s.w.mod.level.rooms.some((r) => r.state === 'fight')) continue;
       if (t.kind === 'use' && t.def !== 'descent' && !MUST.has(t.def) && !t.def.startsWith(SINGER) && !wants(key)) continue;
       if (t.kind === 'hit' && t.r <= 0) continue;
       // Поющие кристаллы: следующая нота показанной мелодии.
       if (t.def.startsWith(SINGER) && !tuned(t.id, t.def)) continue;
-      offer({ key, id: t.id, kind: t.kind, x: t.x, z: t.z, r: t.r }, t.kind === 'drop' ? 1.2 : t.kind === 'ride' ? 0.6 : t.r + 1.2, t.kind === 'drop' ? 14 : t.def === 'descent' ? DOWN : (PULL[t.def] ?? 4));
+      offer({ key, id: t.id, kind: t.kind, x: t.x, z: t.z, r: t.r }, t.kind === 'drop' ? 1.2 : t.kind === 'ride' ? 0.6 : t.r + 1.2, t.kind === 'drop' ? 14 : t.def === 'descent' ? DOWN : t.kind === 'ride' && s.platform(t.id)?.data.done ? AGAIN.pull : (PULL[t.def] ?? 4));
     }
     if (s.w.run.done) return best;
     for (const m of foes.values()) offer({ key: `foe${m.id}`, id: m.id, kind: 'foe', x: m.x, z: m.z, r: m.r }, 2.5, 6);
@@ -103,7 +107,8 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
   }
 
   function quit(): void {
-    if (goal) { const n = (fails.get(goal.key) ?? 0) + 1; fails.set(goal.key, n); skip.set(goal.key, s.w.time + (n > 2 ? 600 : 10 * n)); }
+    // Другой дороги нет: к спуску, клети и плоту возвращаются, сколько бы раз ни сорвались.
+    if (goal) { const n = (fails.get(goal.key) ?? 0) + 1, only = goal.kind === 'ride' || things.get(goal.id)?.def === 'descent'; fails.set(goal.key, n); skip.set(goal.key, s.w.time + (only ? 5 : n > 2 ? 600 : 10 * n)); }
     goal = null;
     roam = { dir: int(rng, 0, 8), until: s.w.time + 0.5 };
   }
@@ -113,6 +118,8 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
     /** null — идти больше некуда. */
     act(): Act | null {
       const me = s.hero.actor(), now = s.w.time, out: Act = { dir: STAY, aim: { x: me.x, z: me.z }, held: [], pressed: [] };
+      const deck = me.platform ? s.platform(me.platform) : null;
+      if (deck?.moving && deck.data.done) skip.set(`ride${deck.id}`, now + AGAIN.rest);
       if (now < roam.until) { out.dir = roam.dir; return out; }
       if (goal && (used() || (goal.id && goal.kind !== 'foe' && !things.has(goal.id)))) goal = null;
       if (goal?.kind === 'foe' && !foes.has(goal.id)) goal = null;

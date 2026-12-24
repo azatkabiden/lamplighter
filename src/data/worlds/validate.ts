@@ -15,7 +15,7 @@ export const SECRETS = ['crack', 'bush', 'lever', 'lamp', 'tracks', 'sound'] as 
 /** Сколько выходов нужно роли: лишние генератор закрывает. */
 const EXITS = { fight: 2, passage: 2, fork: 3, special: 3, arena: 1 };
 /** У каждого мира: сколько кусков какой роли. */
-export const SET = { fight: 9, passage: 3, fork: 2, special: 3, arena: 2 };
+export const SET = { fight: 9, passage: 5, fork: 2, special: 3, arena: 2 };
 const FOE_ROOM = 0.9;
 const GROUNDS: GroundKind[] = ['floor', 'shallow', 'deep', 'pit', 'lava', 'ice', 'rail'];
 /** Места, которые бывают только в своей роли: в чужой генератор их молча пропустит. */

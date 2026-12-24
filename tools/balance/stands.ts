@@ -139,7 +139,7 @@ export function kill(b: Build, o: WorldOptions, marks: readonly Mark[], way: Way
 /** Самый сильный удар и сумма прибавок «по условию» в нём, пока идёт бой с этой сборкой. */
 export function peak(b: Build, o: WorldOptions): Out {
   let cond = 0, add = 0, hits = 0, sum = 0;
-  const s = world(b, { ...o, extra: { perks: { 'balance.peak': { dealing(_s, _me, _p, hit) { if (hit.blow.kind === 'melee' || hit.blow.kind === 'ranged') { cond = Math.max(cond, hit.cond); add = Math.max(add, hit.add); hits++; sum += hit.cond; } } } } } });
+  const s = world(b, { ...o, extra: { perks: { 'balance.peak': { dealt(_s, _me, _p, hit) { if (hit.blow.kind === 'melee' || hit.blow.kind === 'ranged') { cond = Math.max(cond, hit.cond); add = Math.max(add, hit.add); hits++; sum += hit.cond; } } } } } });
   const me = s.hero.actor(), i = still();
   s.addPerk(me, 'balance.peak');
   me.wardUntil = 1e9;

@@ -1,7 +1,7 @@
 import type { Sim } from '../../core/api.ts';
 import type { EventMap } from '../../core/events.ts';
 import { inside, shape } from '../../core/make.ts';
-import { hypot } from '../../core/math.ts';
+import { clamp, hypot } from '../../core/math.ts';
 import type { Actor, Prop, Shot } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 
@@ -12,6 +12,7 @@ type Why = EventMap['shotEnd']['why'];
  * back: долетев, возвращается к хозяину; wait: столько секунд висит перед возвратом; speed: скорость возврата (ставит fire);
  * part: доля полного запаса, которую вернёт ловля, paid: сколько это зарядов, осколкам их не передавать; full: полный урон выстрела в долях base, если это не 1 (диск туда и обратно: 2);
  * area: радиус взрыва при падении; radius: на сколько отскакивает к соседу;
+ * seek: на сколько метров свернёт на обратном пути к последнему раненому, prey: кто он;
  * share: доля урона после отскока, такой отскок вторичный; clean: сколько первых отскоков идут без потери.
  */
 const RADIUS = data.ranged.disc.numbers.radius;
@@ -133,7 +134,9 @@ function hitActor(s: Sim, shot: Shot, a: Actor): void {
   s.reg.shots[shot.def]?.hit?.(s, shot, a);
   const owner = s.actor(shot.owner);
   if (owner) s.fire(owner, 'shotHit', shot, a);
+  if (shot.returning && shot.data.prey === a.id) shot.data.prey = 0;
   if (shot.dead || shot.returning || shot.team !== team) return;
+  if (shot.data.seek) shot.data.prey = a.id;
   if (shot.pierce > 0) { shot.pierce--; return; }
   // Тот, кто вернётся, летит сквозь цель до конца и ранит её ещё раз на обратном пути.
   if ((shot.bounce > 0 && toNeighbour(s, shot)) || shot.data.back) return;
@@ -252,6 +255,16 @@ function land(s: Sim, shot: Shot): void {
   end(s, shot, 'landed');
 }
 
+/** Раненый, к которому диск ещё свернёт по дороге назад: стоит не дальше seek от прямой к хозяину. */
+function prey(s: Sim, shot: Shot, o: Actor): Actor | null {
+  const { prey: id, seek } = shot.data, a = id ? s.actor(id) : null;
+  if (!a || !seek) return null;
+  const dx = o.x - shot.x, dz = o.z - shot.z, len = hypot(dx, dz) || 1, t = clamp(((a.x - shot.x) * dx + (a.z - shot.z) * dz) / (len * len), 0, 1);
+  if (s.combat.canHit(shot.team, a, shot.blow) && hypot(shot.x + dx * t - a.x, shot.z + dz * t - a.z) <= seek + a.r) return a;
+  shot.data.prey = 0;
+  return null;
+}
+
 /** Прямой путь одного шага. Всё встреченное разбирается по порядку, поэтому скорость не важна. */
 function advance(s: Sim, shot: Shot, dt: number): void {
   const { x, z, dist, returning } = shot;
@@ -259,9 +272,9 @@ function advance(s: Sim, shot: Shot, dt: number): void {
   if (returning) {
     const o = s.actor(shot.owner);
     if (!o) { end(s, shot, 'range'); return; }
-    const dx = o.x - x, dz = o.z - z, d = hypot(dx, dz), v = shot.data.speed || hypot(shot.vx, shot.vz);
+    const to = prey(s, shot, o) ?? o, dx = to.x - x, dz = to.z - z, d = hypot(dx, dz), v = shot.data.speed || hypot(shot.vx, shot.vz);
     if (d > 0) { shot.vx = (dx / d) * v; shot.vz = (dz / d) * v; }
-    if (d - o.r <= v * dt) { why = 'caught'; part = v > 0 && dt > 0 ? Math.max(0, d - o.r) / (v * dt) : 1; }
+    if (to === o && d - o.r <= v * dt) { why = 'caught'; part = v > 0 && dt > 0 ? Math.max(0, d - o.r) / (v * dt) : 1; }
   }
   const { vx, vz } = shot, step = hypot(vx, vz) * dt;
   if (!returning && dist + step >= shot.maxDist - EPS) { why = 'range'; part = step > 0 ? Math.max(0, shot.maxDist - dist) / step : 1; }

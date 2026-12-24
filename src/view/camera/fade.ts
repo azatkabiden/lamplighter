@@ -1,4 +1,4 @@
-import type { Actor, Id } from '../../core/types.ts';
+import type { Actor, Id, Zone } from '../../core/types.ts';
 
 /** Предмет карты, который может закрыть обзор. На земле круг r или отрезок толщиной r, вверх от y0 до y1. */
 export interface Blocker {
@@ -35,6 +35,33 @@ export function sightTargets(actors: readonly Actor[], hero: Id, alpha: number, 
     t.y = (a.rank === 'boss' ? 1.8 : TALL[a.weight]) + (a.layer === 'air' ? 1.5 : 0);
   }
   out.length = n;
+  return out;
+}
+
+/** Красная зона: столько точек на ней должно быть видно, и не дальше стольких метров от героя. Точки лежат у земли. */
+const MARKS = 40, AROUND = 13, GAP = 1.8, LOW = 0.15, SPOT = 0.35;
+const marks: Target[] = [];
+
+/** Добавить к out точки чужих зон, которые ещё ударят: за камнем или кроной их не увидеть. */
+export function dangerTargets(zones: readonly Zone[], me: { x: number; z: number }, out: Target[]): Target[] {
+  let n = 0;
+  const put = (x: number, z: number): void => {
+    if (n >= MARKS || Math.hypot(x - me.x, z - me.z) > AROUND) return;
+    const t = (marks[n++] ??= { x: 0, y: LOW, z: 0, r: SPOT });
+    t.x = x; t.z = z; out.push(t);
+  };
+  for (const o of zones) {
+    if (o.dead || o.team === 'hero' || (o.hitAt <= 0 && o.data.run !== 1)) continue;
+    const { kind, r, r0, len, arc } = o.shape;
+    if (kind === 'line') {
+      const c = Math.cos(o.face), s = Math.sin(o.face), near = (me.x - o.x) * c + (me.z - o.z) * s, from = Math.max(0, near - AROUND);
+      for (let d = from + GAP / 2; d < Math.min(len, near + AROUND); d += GAP) put(o.x + c * d, o.z + s * d);
+      continue;
+    }
+    if (kind === 'circle') put(o.x, o.z);
+    const wide = kind === 'sector' ? arc : Math.PI * 2, far = kind === 'ring' ? (r + r0) / 2 : r * 0.75, count = Math.max(3, Math.min(12, Math.round((wide * far) / (GAP * 1.3))));
+    for (let i = 0; i < count; i++) { const a = o.face + ((i + 0.5) / count - 0.5) * wide; put(o.x + Math.cos(a) * far, o.z + Math.sin(a) * far); }
+  }
   return out;
 }
 

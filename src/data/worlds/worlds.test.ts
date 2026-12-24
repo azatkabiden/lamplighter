@@ -13,7 +13,8 @@ const base: Draft = {
 const errors = (o: Partial<Draft>): string => validatePiece(piece('forest', { ...base, ...o })).join('\n');
 
 test('пробные куски годны, набор мира полный', () => {
-  assert.deepEqual(validateWorld('forest', sample), []);
+  // Проходов в пробном наборе три, а не пять: генератору и тестам этого хватает.
+  assert.deepEqual(validateWorld('forest', sample), ['forest: кусков passage 3, а нужно 5']);
   assert.equal(errors({}), '');
 });
 

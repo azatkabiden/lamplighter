@@ -39,11 +39,14 @@ test('тексты: длина, клавиши, голос', () => {
     assert.ok(!/[{}]/.test(parts.map((p) => (typeof p === 'string' ? p : label(p.key))).join('')), k);
     assert.ok(!/—/.test(t) && !/\s\s/.test(t), `${k}: ${t}`);
     assert.ok(!/фонарщик,? (ты )?(пришёл|пришла)|ты (сам|сама|пришёл|пришла|дошёл|дошла|смог|смогла)\b/i.test(t), `${k}: пол героя`);
-    if (k.startsWith('hint.')) { assert.ok(parts.some((p) => typeof p !== 'string'), `${k} без клавиши`); assert.ok(parts.filter((p) => typeof p === 'string').join(' ').length <= 24, k); }
+    if (/^(hint|to)\./.test(k)) { assert.ok(parts.some((p) => typeof p !== 'string'), `${k} без клавиши`); assert.ok(parts.filter((p) => typeof p === 'string').join(' ').length <= 28, k); }
     if (/^(note|say\.rescue|boss)\./.test(k)) assert.ok(doc.includes(t.replace(/^«|»$/g, '').replace(/\.$/, '')), `${k} расходится со STORY`);
   }
   for (const h of HINTS) assert.ok(TEXT[`hint.${h.id}`], h.id);
   assert.equal(keysOf('hint.').length, HINTS.length);
+  // Подсказка «подойди» называет предмет: каждый, которым пользуются на тропе.
+  const used = Object.entries(createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [] }, starter(newProfile())).reg.props).filter(([id, b]) => b.use && !/^(camp|owl|snuffer)\.|^(offer|city\.lamp)$/.test(id)).map(([id]) => id);
+  assert.deepEqual(used.filter((id) => !textOf(`to.${id}`)), []);
 });
 
 test('тексты полные: записки, спасения, боссы, открытия, жители', () => {

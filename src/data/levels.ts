@@ -4,10 +4,10 @@ import { byId } from './units.ts';
 
 const DUSK = [1, 4, 7, 10, 14, 17, 20, 23, 26, 29, 32, 36, 39, 42, 45];
 /** number: порядок уровня с 0. */
-const level = (number: number, world: World5, name: string, special: string, guard: string, boss: string, rescue = '', numbers: Record<string, number> = {}): LevelDef => ({
+const level = (number: number, world: World5, name: string, special: string, guard: string, boss: string, rescue = '', numbers: Record<string, number> = {}, pieces: string[] = []): LevelDef => ({
   id: `${Math.floor(number / 3) + 1}-${(number % 3) + 1}`, number, name, world, special, guard, boss, rescue, numbers,
   power: { dusk: DUSK[number], night: 45 + 2.5 * number, dark: 80 + 2.5 * number },
-  pieces: [],
+  pieces,
 });
 
 /** pieces заполняют тикеты миров. repeat: во сколько раз короче плот, клеть и лавина на повторе уровня. */
@@ -25,8 +25,10 @@ export const levels = byId<LevelDef>([
   level(10, 'pass', 'Белый скат', '40 с беги от лавины', 'lavinschik', '', '', { time: 40, repeat: 0.5 }),
   level(11, 'pass', 'Обсерватория', 'Поверни 3 зеркала на ледяную дверь', '', 'owl', '', { mirrors: 3 }),
   level(12, 'city', 'Нижние улицы', 'Трамвай едет, когда включён его свет', 'dvornik', ''),
-  level(13, 'city', 'Часовая площадь', 'Стрелка часов метёт площадь', 'bliznetsy', ''),
-  level(14, 'city', 'Башня', 'Этажи прежних миров, по бою на каждом', '', 'snuffer'),
+  level(13, 'city', 'Часовая площадь', 'Стрелка часов метёт площадь', 'bliznetsy', '', '', { ten: 3, close: 0.8 }),
+  { ...level(14, 'city', 'Башня', 'Этажи прежних миров, по бою на каждом', '', 'snuffer', '', {},
+    // Башня: ни воды, ни рельсов, каждый кусок годится под парапет и вид вниз. Мансард нет: они уже есть в 5-2, а соседям положено делить не больше половины боёв.
+    ['gatehouse', 'landing', 'dovecote', 'backyard', 'arcade', 'alleys', 'yard', 'market', 'roofs', 'terraces'].map((id) => `city.${id}`)), entry: 'city.gatehouse' },
 ]);
 
 export const worlds = byId<WorldDef>([
@@ -38,7 +40,7 @@ export const worlds = byId<WorldDef>([
   { id: 'pass', name: 'Снежный перевал', boss: 'owl', foes: ['snezhnik', 'ledorub', 'vyuga'], about: 'Порывы толкают и копят холод, жаровни греют и поджигают оружие.',
     numbers: { gustFrom: 20, gustTo: 30, gustTime: 3, wind: 2, brazierFire: 8 } },
   { id: 'city', name: 'Город погасших окон', boss: 'snuffer', foes: ['ten', 'maneken', 'fonarnik'], about: 'Живая тень повторяет твой удар. В свете окна её нет.',
-    numbers: { shadowDelay: 1.5, shadowDamage: 8, shadowEvery: 2, windowWeaken: 0.15, windowTime: 20, hold: 1 } },
+    numbers: { shadowDelay: 1.5, shadowDamage: 10, shadowEvery: 2, windowWeaken: 0.15, windowTime: 20, hold: 1 } },
 ]);
 /** Враги, которые встречаются везде. */
 export const COMMON_FOES = ['shoroh', 'plevun', 'schitnik', 'svechkoduv'];

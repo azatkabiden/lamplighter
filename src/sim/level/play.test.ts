@@ -127,6 +127,19 @@ test('самая первая 1-1: врагов разом меньше, в пе
   assert.ok(Math.abs(hurt(starter(newProfile())) / hurt(played()) - FIRST_RUN.damage) < 0.06);
 });
 
+test('1-2 и 1-3 до своего маяка: Рогач и Щитник бьют слабее, на повторе и на Ночи как обычно', () => {
+  const soft = (id: string, beacons: number, difficulty: 'dusk' | 'night' = 'dusk'): string[] => {
+    const p = played();
+    p.beacons.dusk = beacons;
+    const s = createSim({ kind: 'campaign', level: id, difficulty, power: 7, seed: 1, conditions: [] }, p);
+    const foes = ['rogach', 'schitnik', 'shoroh'].map((def) => s.ai.spawn(def, 0, 0));
+    s.step(emptyInput());
+    return foes.filter((a) => a.perks.some((it) => it.id === 'level.early')).map((a) => a.def);
+  };
+  assert.deepEqual([soft('1-2', 1), soft('1-3', 2)], [['rogach', 'schitnik'], ['rogach', 'schitnik']]);
+  assert.deepEqual([soft('1-2', 2), soft('1-3', 3), soft('2-1', 3), soft('1-2', 1, 'night')], [[], [], [], []]);
+});
+
 test('дверь-ловушка закрывается, когда герой прошёл вглубь, и открывается после боя', () => {
   const { s, room } = trapped();
   atDoor(s, room, 2.5);

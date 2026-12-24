@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { QUEUED } from './paths.ts';
 import { test } from 'node:test';
 import type { Sim } from '../../core/api.ts';
 import { blankZone, shape } from '../../core/make.ts';
@@ -385,4 +386,17 @@ test('великан дошёл и отдыхает поодаль: мелкий
     run(s, limit * 60);
     assert.ok(small.x > 1.5, `проход ${half}: стоит в (${small.x}; ${small.z})`);
   }
+});
+
+test('замерший без дела поодаль от цели очереди не держит: за ним не ждут, а обходят', () => {
+  const s = start(mapOf(30, 20, []));
+  s.place(s.hero.actor(), 0, 0);
+  const still = put(s, -2.6, 0, { r: 0.94, weight: 'heavy' }), foe = put(s, -4.1, 0.1, { r: 0.45 });
+  still.move.mode = 'stay';
+  Object.assign(foe.move, { mode: 'to', x: 0, z: 0, stop: 1.8 });
+  run(s, 1);
+  // Упёрся в него и встал в очередь.
+  Object.assign(s.w.mod.nav.agents[foe.id], { rest: QUEUED, gain: 0, tx: 0, tz: 0 });
+  run(s, 180);
+  assert.ok(hypot(foe.x, foe.z) < 2, `стоит в (${foe.x}; ${foe.z})`);
 });

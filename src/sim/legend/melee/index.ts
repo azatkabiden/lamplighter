@@ -12,9 +12,10 @@ const needle = numbers('needle'), hitch = numbers('hitch'), harvest = numbers('h
 const easter = numbers('easter-smoke'), stars = numbers('constellation'), fists = numbers('ember-fists'), clap = numbers('thunderclap');
 
 const EVERY = 0.5;
+// Кадило на орбите жжёт, как зона: прямой удар дважды в секунду сбивал бы мелким каждый замах.
 const ground = second('forge', { kind: 'zone', element: 'fire', base: forge.damage * EVERY });
 const wave = second('dawn', { element: 'light' }), voices = second('whisper'), spear = second('needle', { area: false });
-const share = second('hitch', { scale: 'raw' }), echo = second('two-smokes'), orbit = second('constellation');
+const share = second('hitch', { scale: 'raw' }), echo = second('two-smokes'), orbit = second('constellation', { kind: 'zone' });
 const venom = second('wasp', { base: wasp.damage }), clapping = second('thunderclap');
 const sting = status({ id: 'poison', stacks: wasp.stacks }), pinned = status({ id: 'stun', time: hitch.pin }), stunned = status({ id: 'stun', time: clap.stun }), fire = status({ id: 'fire' });
 const third = data.melee.hammer.hits[2].reach, chop = data.melee.axe.hits[2].arc, ring = data.melee.censer.hits;
@@ -196,6 +197,8 @@ const perks: Record<string, PerkBehaviour> = {
   },
   constellation: {
     ...fades('constellation'),
+    // Зона, но кадила: чары на урон ближнего боя действуют и на неё.
+    dealing(_s, me, _perk, hit) { if (hit.blow.tag === orbit.tag) hit.add += me.mods.meleeDamage; },
     comboEnd(s, me) {
       cue(s, 'constellation', me);
       aura(s, me, 'constellation', stars.time + EVERY / 2, stars.radius, { blow: orbit, mul: middle * stars.share, hitAt: s.w.time + stars.every, data: { every: stars.every } });

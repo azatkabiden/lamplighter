@@ -23,7 +23,7 @@ const roll = (p: Probe, x: number, z: number): void => { p.s.w.hero.dodge.charge
 const lamp = (p: Probe, x: number, z: number, def = 'lamp') => p.s.level.prop(def, x, z, { light: 5, state: 'lit' });
 
 test('таблица города: вес, здоровье, скорость, урон и замах', () => {
-  const table = [['ten', 'normal', 75, 4.6, 'ten.strike', 12, 0.45], ['maneken', 'heavy', 190, 5.2, 'maneken.slam', 20, 0.7], ['fonarnik', 'normal', 80, 3.2, 'fonarnik.strike', 8, 0.5]] as const;
+  const table = [['ten', 'normal', 115, 4.6, 'ten.strike', 20, 0.45], ['maneken', 'heavy', 270, 5.2, 'maneken.slam', 30, 0.7], ['fonarnik', 'normal', 115, 3.2, 'fonarnik.strike', 16, 0.5]] as const;
   for (const [def, weight, hp, speed, id, damage, windup] of table) {
     const p = field(), a = foe(p, def, -3, 0);
     assert.deepEqual([a.weight, a.maxHp, a.speed], [weight, hp * foeHealth(1), speed]);
@@ -167,6 +167,17 @@ test('Тень на свету, от которой герой ушёл за с�
   assert.equal(a.ai.state, 'chase');
   wall(p, 1.5, -9, 1.5, 9);
   assert.ok(until(p, () => a.ai.state === 'home', 7), a.ai.state);
+});
+
+test('Тень на свету за стеной не уходит домой, пока в её куске идёт бой и герой там', () => {
+  const p = field(), a = foe(p, 'ten', 3, 0);
+  p.s.map.pieces[0] = { ...p.s.map.pieces[0], x: 0, z: 0, w: 40, d: 40 };
+  p.s.w.mod.level.rooms[0] = { ...p.s.w.mod.level.rooms[0], state: 'fight' };
+  a.ai.group = 10;
+  lamp(p, 3, 0, 'city.window');
+  run(p, 1);
+  wall(p, 1.5, -9, 1.5, 9);
+  run(p, 12, () => assert.equal(a.ai.state, 'chase'));
 });
 
 test('Тень и после переката держит полсекунды передышки, а за спиной замершей подруги не стоит столбом', () => {

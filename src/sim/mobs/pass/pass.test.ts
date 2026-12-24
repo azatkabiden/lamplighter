@@ -20,7 +20,7 @@ function own(p: Probe, a: Actor, id: string): void { a.restUntil = 0; a.action =
 const stun = (p: Probe, a: Actor, time = 1): void => p.s.combat.status(a, { id: 'stun', chance: 1, stacks: 1, time, power: 0, scripted: true }, p.me.id, 0);
 
 test('таблица перевала: вес, здоровье, скорость, урон и замах', () => {
-  const table = [['snezhnik', 'normal', 85, 2.8, 'snezhnik.ball', 10, 0.6], ['ledorub', 'normal', 75, 4.8, 'ledorub.lunge', 13, 0.45], ['vyuga', 'normal', 70, 3, 'vyuga.field', 4, 0.7]] as const;
+  const table = [['snezhnik', 'normal', 85, 2.8, 'snezhnik.ball', 10, 0.6], ['ledorub', 'normal', 75, 4.8, 'ledorub.lunge', 11, 0.55], ['vyuga', 'normal', 70, 3, 'vyuga.field', 4, 0.7]] as const;
   for (const [def, weight, hp, speed, id, damage, windup] of table) {
     const p = field(), a = foe(p, def, def === 'snezhnik' ? 7 : 3, 0);
     a.data.wallAt = 99;

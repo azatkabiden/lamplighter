@@ -4,7 +4,7 @@ import { makeRng, pick } from '../../src/core/rng.ts';
 import type { Difficulty, Profile, RunSpec, Slot } from '../../src/core/types.ts';
 import { data } from '../../src/data/index.ts';
 import { abyssPower, expectedLevel } from '../../src/data/formulas.ts';
-import { HERO } from '../../src/data/rules.ts';
+import { HERO, LOOT } from '../../src/data/rules.ts';
 import { leave } from '../../src/app/save/world.ts';
 import { floorSpec } from '../../src/sim/abyss/rules.ts';
 import { due, homeRun, levelRun, open } from '../../src/sim/campaign/rules.ts';
@@ -24,7 +24,7 @@ const ORDER: Difficulty[] = ['dusk', 'night', 'dark'];
 /** Подарки обучения и что к этому месту успели найти и купить: артефакт примерно на две вылазки. */
 const GIFTS: [number, string][] = [[1, 'top'], [3, 'bell'], [4, 'thunder-jar']];
 
-/** Герой, каким он приходит сюда по BALANCE: всё из equipped и ещё подарки, линза, зелье и легендарные, на Ночи одна, на Тьме две. */
+/** Герой, каким он приходит сюда по BALANCE: всё из equipped и ещё подарки, линза, зелье и легендарные, на Ночи одна, на Тьме две, при Силе выше потолка находок три. */
 export function ready(power: number, number: number, diff: Difficulty, seed: number): Profile {
   const p = equipped(power, number, diff, seed), rng = makeRng(seed, 'ready'), at = ORDER.indexOf(diff), done = at * 15 + number;
   if (!done) return p;
@@ -37,7 +37,7 @@ export function ready(power: number, number: number, diff: Difficulty, seed: num
   if (p.lenses.length) p.lens = pick(rng, p.lenses);
   if (p.potions.length) p.potion = pick(rng, p.potions);
   const slots = (['melee', 'ranged', 'armor'] as Slot[]).sort((a, b) => (a < b ? -1 : 1));
-  for (let i = 0; i < at; i++) {
+  for (let i = 0; i < at + (power > LOOT.cap[2] ? 1 : 0); i++) {
     const slot = slots.splice(pick(rng, [0, 1, 2]) % slots.length, 1)[0], old = p.bag.find((it) => it.uid === p.worn[slot])!;
     const legend = pick(rng, Object.values(data.legends).filter((l) => l.slot === slot && ORDER.indexOf(l.difficulty) <= at - 1));
     const it = makeItem(p, slot, legend.family, old.power, 'legendary', legend.id), pool = Object.values(data.charms).filter((c) => c.slot === slot).map((c) => c.id);

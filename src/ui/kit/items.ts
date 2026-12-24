@@ -21,14 +21,14 @@ export function charmText(id: string, level: number): string {
   return c ? c.about.replace(/\{(\w+)\}/g, (_, k: string) => percent(c.levels[k]?.[Math.max(1, level) - 1] ?? 0)) : 'Чара неизвестна';
 }
 
-/** Что даёт Сила вещи: урон обычного удара (у ближнего боя средний по серии) или здоровье, без чар. */
+/** Что даёт Сила вещи: урон обычного удара (у ближнего боя средний по серии) или здоровье (целое, как у героя), без чар. */
 export function worth(it: Item, power = it.power): { name: string; value: number } {
   const k = growth(power) * RARITY[it.rarity], hits = data.melee[it.family]?.hits;
-  if (it.slot === 'armor') return { name: 'Здоровье', value: HERO.health * (data.armor[it.family]?.health ?? 1) * k };
+  if (it.slot === 'armor') return { name: 'Здоровье', value: Math.round(HERO.health * (data.armor[it.family]?.health ?? 1) * k) };
   return { name: it.slot === 'melee' ? 'Урон удара' : 'Урон выстрела', value: (it.slot === 'melee' ? (hits ?? []).reduce((v, h) => v + h.damage, 0) / (hits?.length || 1) : (data.ranged[it.family]?.damage ?? 0)) * k };
 }
-/** Два числа рядом. Одинаковые на вид пишутся с десятыми. */
-export const pair = (a: number, b: number): [string, string] => { const n = Math.round(a) === Math.round(b) ? 1 : 0; return [num(a, n), num(b, n)]; };
+/** Два числа рядом. Разные, но одинаковые на вид пишутся с десятыми. */
+export const pair = (a: number, b: number): [string, string] => { const n = Math.round(a) === Math.round(b) && num(a, 1) !== num(b, 1) ? 1 : 0; return [num(a, n), num(b, n)]; };
 /** «Урон удара 21 → 24»: с надетой того же рода, иначе одно число. */
 function worthLine(it: Item, worn: Item | null | undefined): HTMLElement {
   const w = worth(it), old = worn && worn !== it && (it.slot === 'armor' || worn.family === it.family) ? worth(worn).value : null, [a, b] = old === null ? ['', num(w.value)] : pair(old, w.value);

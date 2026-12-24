@@ -1,16 +1,16 @@
 import { piece } from '../format.ts';
-import { roof } from './roofs.ts';
+import { roof, under } from './roofs.ts';
 
-/** Проходы города: конечная остановка, задний двор, чердачная тропа. */
+/** Проходы города: конечная, задний двор, голубятня, ворота, каланча. В каждом одна большая вещь, свет в двух-трёх местах, середина пустая. */
 export const passages = [
-  // Конечная: рельсы делают петлю вокруг вазона, под навесом горит лампа.
+  // Конечная: последний трамвай так и стоит у навеса с зажжёнными лампами. Остальное в тени.
   piece('city', {
     id: 'city.terminus', role: 'passage', size: [32, 24], exits: 'w2 e1 s3',
     map: ['', '', '', '', '', '', '', '', '##....##', '##....##', '##....###', '##....###'],
-    grounds: ['rail 12,15.15 13,1.7'],
+    grounds: ['rail 10,11.15 15,1.7'],
     spots: [
-      'start 6,8', 'rest 22,10',
-      'decor 15,12.5@90 city.stop', 'decor 19,7 city.sign.key', 'decor 26,11@200 city.bench', 'decor 11,16@180 city.barrel', 'decor 26,16@180 city.crates', 'decor 13,4 city.tree', 'decor 24,20 city.pigeons', 'prop 25,0.6@90 city.window r=0.5',
+      'start 6,8', 'rest 22,16.5',
+      'block 17,12@90 city.tram-end w=6.4 d=2.8', 'decor 17,8.4@90 city.stop', 'decor 13.4,8 city.sign.key', 'decor 25.6,18.6@200 city.bench', 'prop 25,0.6@90 city.window r=0.5',
     ],
     layouts: [
       ['chest 29,20', 'note 4,22'],
@@ -18,16 +18,14 @@ export const passages = [
       ['chest 12,21', 'secret 4,22 bush', 'door 4,18@90 w=4 bush'],
     ],
   }),
-  // Задний двор: домик в углу, садик за стенкой, колонка, бельё и погасший фонарь у чужого сарая.
+  // Задний двор: одно окно ещё ждёт. Дом горит, перед ним стол и бельё; напротив тёмный сарай с колонкой.
   piece('city', {
     id: 'city.backyard', role: 'passage', size: [24, 32], exits: 'w3 e2 n2',
     map: ['##.................#####', '##.................#####', '##', '', '', '', '', '', '', '', '', '', '##....##..........######', '......##..........######', '......##..........######', '......##..........######'],
-    walls: ['low 10.5,9.5 15.5,9.5 1', 'low 8.5,15.5 8.5,18 1'],
     spots: [
-      'start 5,12', 'rest 14,17', 'block 21.4,5.6@90 city.house.1 w=5 d=4',
-      'decor 18.8,9.5@90 city.laundry', 'decor 4.5,20@90 city.laundry.1', 'decor 11,23 city.pump', 'decor 20,20@200 city.bench', 'decor 16,4.5 city.tree', 'decor 11,14 city.table', 'decor 16,28 city.crates',
-      'decor 12,7.6@90 city.flower-cart', 'decor 14.5,8 7,16.5 city.tub', 'decor 7,5 city.barrel', 'decor 22,16 city.sign.boot', 'decor 13,25.5 city.pigeons', 'decor 10.8,10.8 city.cat.sleep', 'decor 21,23.7 city.cat.sit',
-      'prop 2.4,4@0 21,23.6@270 city.window r=0.5',
+      'start 5,12', 'rest 12,19.5', 'block 15,11.6@90 city.house.warm w=5 d=4',
+      'decor 13.4,15.4@90 city.table', 'decor 18.6,16.2@60 city.laundry', 'decor 11.6,14.6 city.cat.sit',
+      'decor 21.6,21.6 city.barrel', 'decor 19.6,22.8@250 city.pump', 'prop 2.4,4@0 21,23.6@270 city.window r=0.5',
     ],
     layouts: [
       ['chest 3,29', 'note 21,17'],
@@ -35,7 +33,7 @@ export const passages = [
       ['note 3,29', 'chest 15,30'],
     ],
   }),
-  // Чердачная тропа: вся на крыше, бортик держит край над провалом двора. Рычаг у трубы открывает кладовку голубятни.
+  // Голубятня: домик на сваях посреди кровли, голуби ждут хозяина. Бортик держит край, внизу чужой двор.
   piece('city', {
     id: 'city.dovecote', role: 'passage', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -51,13 +49,53 @@ export const passages = [
     ],
     walls: ['low 16.4,23.6 31,23.6 0.6', 'low 15.6,24.5 15.6,31 0.6'],
     spots: [
-      roof(1, 0, 0, 32, 12), roof(0, 0, 12, 32, 24), roof(0, 0, 24, 16, 32), 'start 6,7', 'rest 21,18',
-      'block 13,17 city.chimney w=1.5 d=1.5', 'decor 27,14 city.pigeons', 'decor 26,22 14,22 city.pigeons', 'decor 18,21@90 city.laundry', 'decor 29,22.5 city.cat.sleep', 'decor 4,18@90 city.laundry.1', 'decor 14,6@90 city.bench', 'decor 3,11.5 10,24 city.tub', 'decor 11.8,18.6 city.cat.sit', 'decor 19,2 city.crates', 'prop 26,6.4@90 city.window r=0.5',
+      roof(1, 0, 0, 32, 12), roof(0, 0, 12, 32, 24), roof(0, 0, 24, 16, 32), ...under('20,28', '28,28@90'), 'start 6,7', 'rest 21,18.6',
+      'block 15,13@90 city.loft w=3.6 d=3.2', 'decor 12.4,16.6 18,15.6 11.6,10.4 city.pigeons', 'block 27.4,13.6 city.chimney w=1.5 d=1.5', 'decor 18.4,10.4 city.cat.sit', 'decor 5,20.6@90 city.laundry.1', 'prop 26,6.4@90 city.window r=0.5',
     ],
     layouts: [
       ['chest 28,2', 'note 3,29'],
       ['chest 4,28', 'secret 28,2 lever', 'door 28,5@90 w=4 lever', 'lever 13,29', 'note 29,10'],
       ['note 28,2', 'chest 3,3'],
+    ],
+  }),
+  // Ворота: две круглые башни и поднятая решётка поперёк улицы. С них начинается подъём в 5-3.
+  piece('city', {
+    id: 'city.gatehouse', role: 'passage', size: [32, 24], exits: 'w2 e2 n3 s3',
+    map: [
+      '###########.................####',
+      '###########...................##',
+      '###########',
+      '###',
+      '', '', '', '',
+      '###.......................######',
+      '###########...............######',
+      '###########...............######',
+      '###########...............######',
+    ],
+    walls: ['12,1.4 12,6 1.8', '12,18 12,22.6 1.8'],
+    spots: [
+      'start 5,12', 'rest 23.5,16.5',
+      'decor 12,12@0 city.gatehouse', 'block 12,8.25 12,15.75 city.unseen w=2.9 d=2.9',
+      'decor 8.6,7.6 8.6,16.4 city.brazier', 'decor 24.4,20@0 city.laundry.1', 'decor 21,3.6@90 city.bench', 'prop 31.4,6.4@180 city.window r=0.5',
+    ],
+    layouts: [
+      ['chest 29.6,8', 'note 2.6,14.2'],
+      ['note 29.6,8', 'chest 2.4,14.4'],
+      ['chest 29.6,8', 'secret 15.4,21.4 sound', 'note 2.6,14.2'],
+    ],
+  }),
+  // Каланча: столп с лестницей вокруг, наверху огонь. Дорога огибает его с любой стороны.
+  piece('city', {
+    id: 'city.landing', role: 'passage', size: [32, 32], exits: 'n2 e3 s3 w2',
+    map: Array<string>(16).fill(''),
+    spots: [
+      'start 8,17', 'rest 23,23',
+      'block 16,14 city.core w=5.6 d=5.6', 'decor 26.4,25@215 city.bench', 'decor 21.6,8.4 city.pigeons', 'decor 20.4,10@20 city.crates', 'prop 24,0.7@90 1,26@0 city.window r=0.5',
+    ],
+    layouts: [
+      ['chest 29.5,3', 'note 3,29.5'],
+      ['chest 3,29.5', 'note 29.5,3'],
+      ['note 3,3', 'chest 29.5,29.5', 'secret 3,29 tracks', 'track 11,22 7,26'],
     ],
   }),
 ];

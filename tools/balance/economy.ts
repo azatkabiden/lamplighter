@@ -19,8 +19,8 @@ import type { Out } from './stands.ts';
 const SLOTS: readonly Slot[] = ['melee', 'ranged', 'armor'];
 /** Кто тратит. Первые трое ходят по лагерю как боты. Скряга платит, только когда вещь отстала от уровня. */
 export const SPENDERS = ['weak', 'medium', 'strong', 'miser'];
-/** Врагов на Ночи и Тьме больше: BALANCE обещает до +30% угольков. */
-const RICH: Record<Difficulty, number> = { dusk: 1, night: 1.15, dark: 1.3 };
+/** Врагов на Ночи и Тьме больше: BALANCE обещает до +25% угольков. */
+const RICH: Record<Difficulty, number> = { dusk: 1, night: 1.15, dark: 1.25 };
 
 /**
  * Кампания без боёв: 45 вылазок подряд без неудач, доход по таблице, находки из настоящего плана, лагерь и лавка настоящие.

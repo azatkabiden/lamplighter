@@ -5,7 +5,7 @@ import type { RngState } from '../../src/core/rng.ts';
 import type { Charm, Item, Slot } from '../../src/core/types.ts';
 import { data } from '../../src/data/index.ts';
 import { charmCost, growth, MAX_UPGRADES, RARITY, recutCost, transferCost, upgradeCost } from '../../src/data/formulas.ts';
-import { HERO, SHOP, STORAGE } from '../../src/data/rules.ts';
+import { HERO, SHOP, STORAGE, TRIALS } from '../../src/data/rules.ts';
 import type { Skill } from './skill.ts';
 import { DIFFICULTIES } from './words.ts';
 
@@ -102,6 +102,16 @@ export function errand(s: Sim, skill: Skill, rng: RngState, done: Set<string>): 
   if (once('lens') && p.lenses.length > 1) return { type: 'lens', id: skill.taste === 'random' ? pick(rng, p.lenses) : p.lenses.reduce((a, b) => (data.lenses[b].damage >= data.lenses[a].damage ? b : a)) };
   if (once('potion') && s.campaign.unlocked('service:potions')) return { type: 'potion', id: skill.taste === 'random' ? pick(rng, p.potions) : p.potions.reduce((a, b) => (data.potions[b].heal / Math.sqrt(data.potions[b].time) > data.potions[a].heal / Math.sqrt(data.potions[a].time) ? b : a)) };
   return null;
+}
+
+/** День испытаний по зерну: у каждого свой. */
+export const dayOf = (seed: number): string => new Date(Date.UTC(2030, 0, seed)).toISOString().slice(0, 10);
+/** Доска Тихона: часы от app, три испытания по порядку, потом сундук дня. */
+export function trials(s: Sim, seed: number, tried: number): Command | null {
+  const m = s.w.mod.trials, date = dayOf(seed);
+  if (m.date !== date) return { type: 'clock', date, now: Date.parse(date) };
+  if (m.chest === 'open') return { type: 'trialPick', index: 0 };
+  return tried < TRIALS.power.length ? { type: 'trialStart', index: tried as 0 | 1 | 2, date } : null;
 }
 
 /** Куда идти: следующий уровень, а после двух неудач подряд на нём сначала прежний ради вещей. */

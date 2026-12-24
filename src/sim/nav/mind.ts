@@ -12,6 +12,8 @@ import { bumps } from './search.ts';
 const JAM = 0.7;
 /** К этому времени путь вокруг уже искали. */
 const WEDGED = 1;
+/** Бьющий ближе этого к цели занимает место. Замерший без дела (манекен под взглядом) только там, где встал бы сам идущий: иначе за ним ждали бы вечно. */
+const TAKEN = 3;
 /** Один и тот же герой или место, м. */
 const SAME = 1.5;
 /** Дольше путь не живёт: мир вокруг уже другой. */
@@ -138,7 +140,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
         }
         route(i, a, ag, dist);
         // Разным радиусам путь разный, поэтому долго упёршийся сравнивает длину с запасом. Ненадолго: иначе двое ждали бы друг друга.
-        if ((ag.rest === QUEUED || ag.gain < 0.25 * speed) && mustQueue(c, i, ag.dx, ag.dz, ahead, m.stuck > 2 * JAM ? 4 : 0)) { stop(QUEUED); return; }
+        if ((ag.rest === QUEUED || ag.gain < 0.25 * speed) && mustQueue(c, i, ag.dx, ag.dz, ahead, m.stuck > 2 * JAM ? 4 : 0, (j) => (list[j].action ? TAKEN : Math.min(TAKEN, m.stop + a.r)))) { stop(QUEUED); return; }
         if (ag.path.length) left = 1e9; else if (left < 1) speed = Math.min(speed, Math.max(0.3, left * 6));
       }
       if (!speed || (!ag.dx && !ag.dz)) { stop(GOING); return; }

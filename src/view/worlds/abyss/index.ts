@@ -22,6 +22,8 @@ const rim = (a: Around, wide = 1.6): number => (!dry(a) || a.road < 1.3 ? 0 : a.
 const calm = (a: Around): number => (a.road < 1.3 || !dry(a) ? 0 : ramp(0.9, 2.8, a.busy));
 const soul = (every: number, y: number, power: number, range: number): NonNullable<ScatterLook['lamp']> => ({ every, at: [0, y, 0.35], color: '#a4e4ff', power, range, warm: 0, flicker: 0.12 });
 
+/** Огонёк вещи прежнего мира, гаснет в тёплом. */
+const glint = (color: string): NonNullable<ScatterLook['lamp']> => ({ every: 6, at: [0, 0.75, 0.35], color, power: 8, range: 5, warm: 0.3 });
 const scatter: ScatterLook[] = [
   { model: ['abyss/crook-0', 'abyss/crook-1'], per: 3.4, thick: deep, size: [0.85, 1.25], tint: 0.1, apart: 3.4, until: [15, 27, 75], height: 5.8, shadow: true, sink: 0.05, lamp: soul(11, 3.2, 9, 8) },
   { model: 'abyss/crook-2', per: 4, thick: (a) => deep(a) * ramp(0.2, 0.7, a.patch), size: [0.6, 1.2], tint: 0.12, apart: 2.2, until: [15, 27, 75], height: 4, shadow: true, sink: 0.05, lean: 0.16 },
@@ -73,6 +75,27 @@ export const look: ViewContent = {
       rail: { model: 'mines/rail-0', long: 2, deep: 1.7, high: 0.17 },
       scatter,
     },
+    // этаж помнит прежний мир: у стен и за краем стоят его вещи, живое в них ещё светится
+    'abyss@forest': { more: [
+      { model: ['abyss/old-forest-fir-0', 'abyss/old-forest-fir-1'], per: 7, thick: deep, size: [0.8, 1.2], tint: 0.1, apart: 2.4, until: [15, 27, 75], height: 6, shadow: true, sink: 0.05, lean: 0.06 },
+      { model: ['forest/mush-0', 'forest/mush-1'], per: 24, thick: (a) => rim(a, 2) * isle(a, 3.2, 91, 0.5), size: [0.55, 1.3], apart: 0.75, until: [27, 70], height: 0.9, lamp: glint('#38d6c8') },
+    ] },
+    'abyss@swamp': { more: [
+      { model: 'abyss/old-swamp-willow-1', per: 1.6, thick: deep, size: [0.75, 1], apart: 5, until: [16, 30, 75], height: 5, shadow: true, sink: 0.05 },
+      { model: ['abyss/old-swamp-cattail-0', 'abyss/old-swamp-cattail-1'], per: 70, thick: (a) => Math.max(rim(a, 2.4), a.outside > 0 && a.outside < 5 && !a.pit ? 0.5 : 0) * isle(a, 3, 92, 0.48), size: [0.8, 1.35], apart: 0.5, until: [15, 26, 60], height: 1.5 },
+      { model: ['swamp/rotwood-0', 'swamp/rotwood-1'], per: 7, thick: (a) => rim(a, 2) * isle(a, 3.2, 93, 0.5), size: [0.7, 1.3], apart: 0.8, until: [27, 70], height: 0.7, lamp: glint('#c8e858') },
+    ] },
+    'abyss@mines': { more: [
+      { model: ['mines/crystal-0', 'mines/crystal-1'], per: 11, thick: (a) => Math.max(rim(a, 1.8), a.outside > 0.5 ? 0.5 * deep(a) : 0) * isle(a, 4, 94, 0.42), size: [0.7, 1.5], apart: 1.3, until: [16, 28, 65], height: 1.6, shadow: true, lamp: glint('#7a8cff') },
+    ] },
+    'abyss@pass': { more: [
+      { model: ['abyss/old-pass-pine-0', 'abyss/old-pass-pine-1', 'abyss/old-pass-pine-2'], per: 6, thick: deep, size: [0.75, 1.15], apart: 2, until: [15, 27, 75], height: 6, shadow: true, sink: 0.1, lean: 0.05 },
+      { model: ['pass/ice-0', 'pass/ice-1'], per: 26, thick: (a) => rim(a, 1.8) * isle(a, 3.6, 95, 0.46), size: [0.7, 1.6], apart: 0.8, until: [15, 26, 60], height: 1.3, shadow: true, lean: 0.2, lamp: glint('#6fd0ff') },
+    ] },
+    'abyss@city': { more: [
+      { model: ['abyss/old-city-house-0', 'abyss/old-city-house-1', 'abyss/old-city-house-2'], per: 1.3, thick: (a) => (a.outside > 3 && a.outside < 16 && !a.pit && a.water > 1 ? 1 : 0), size: [0.85, 1.05], apart: 7.5, until: [17, 32, 80], height: 5, shadow: true, sink: 0.4, lean: 0.12 },
+      { model: 'city/lamp-half', per: 3.4, thick: (a) => rim(a, 2.2) * (a.outside > 0 ? 0.4 : 1), size: [0.9, 1.05], apart: 6, until: [18, 50], height: 2.6, shadow: true, lean: 0.14, lamp: { ...glint('#ff8a3c'), at: [0, 2.1, 0.5], power: 9, range: 6.5, flicker: 0.4 } },
+    ] },
   },
   // лесные вещи без имени мира: мишень, грибы, сторожевой костёр, ствол
   props: { ...sunk('props'), ...hosted(forest.props) },

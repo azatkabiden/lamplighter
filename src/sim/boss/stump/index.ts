@@ -142,7 +142,7 @@ export const content: Content = {
       windup: roll.windup, tail: roll.numbers.dash + roll.tail, seat: 'free', warn: roll.warn!,
       touch(s, me, act) { const len = roll.warn!.len!; s.nav.dash(me, me.x + cos(act.face) * len, me.z + sin(act.face) * len, roll.numbers.dash, true); },
       tailStep(s, me, act) {
-        const how = ram(s, me, act, roll.warn!.w!, crush), p = how && rammed(s, me, 'trunk', how);
+        const how = ram(s, me, act, crush), p = how && rammed(s, me, 'trunk', how);
         if (!how) return;
         s.emit('cue', { id: p ? 'stump.crash' : 'stump.bump', actor: me.id, x: p?.x ?? me.x, z: p?.z ?? me.z, value: 0 });
         if (!p) return;

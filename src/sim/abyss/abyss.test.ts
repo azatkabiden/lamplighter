@@ -76,8 +76,8 @@ test('условия: по одному на 6-м, 11-м, 16-м и дальше 
 });
 
 test('этаж: Сила, сложность, босс, привал, начала, потери', () => {
-  assert.deepEqual([1, 11, 12, 50].map((f) => floorSpec(1, f).difficulty), ['night', 'night', 'dark', 'dark']);
-  assert.deepEqual([1, 2, 26, 27].map((f) => floorSpec(1, f).power), [50, 53, 125, 126]);
+  assert.deepEqual([1, 8, 9, 50].map((f) => floorSpec(1, f).difficulty), ['night', 'night', 'dark', 'dark']);
+  assert.deepEqual([1, 2, 19, 24].map((f) => floorSpec(1, f).power), [50, 54, 122, 124]);
   assert.deepEqual([1, 9, 10, 20, 30, 40, 50, 60].map(bossAt), ['', '', 'toad', 'crane', 'golem', 'choir', 'snuffer', 'toad'].map((id, i) => (i < 2 ? id : Object.values(data.worlds)[(i - 2) % 5].boss)));
   assert.equal(bossAt(50), 'snuffer');
   assert.deepEqual([1, 2, 3, 4, 5, 6].filter((f) => restAfter(1, f)), [3, 6]);
@@ -238,6 +238,8 @@ test('рекорд по семейству и начала каждые 10 эт�
 test('Тень Игната: бой без просьбы взять фонарь', () => {
   const g = game(floorSpec(2, 50), veteran());
   assert.ok(g.s.abyss.memory());
+  // Своё имя только у Гасильщика 50-го этажа.
+  assert.deepEqual([g.s.abyss.shadow('snuffer'), g.s.abyss.shadow('stump'), game(floorSpec(2, 100), veteran()).s.abyss.shadow('snuffer'), quiet({}, { kind: 'campaign' }).abyss.shadow('snuffer')], [true, false, false, false]);
   assert.equal(game(CAMP, veteran()).s.abyss.memory(), false);
   assert.equal(quiet({}, { kind: 'campaign' }).abyss.memory(), false);
 });

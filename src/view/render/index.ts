@@ -7,7 +7,7 @@ import { makePost } from './post.ts';
 import { chooseLevel, FIGHT, QUALITY, type Level, type Quality } from './quality.ts';
 import { LanternShadow, LIVE_REACH, SunShadow } from './shadows.ts';
 import { Batch, bound, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter } from './world.ts';
-import { BoneTexture, Crowd, footOf, Spots, THRONG } from './crowd.ts';
+import { BoneTexture, Crowd, footOf, Spots, THRONG, solidIndex } from './crowd.ts';
 import { skyLight, type Mood } from './mood.ts';
 
 export type { Placement, Scatter, Mood };
@@ -253,6 +253,21 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     });
   }
 
+  /** Больше стольких вызовов контур не берёт: дальние ступени остаются без него. */
+  const LINES = 10, lineSize = { value: new THREE.Vector2() }, lineColor = { value: new THREE.Vector3() };
+  let line: THREE.RawShaderMaterial | null = null;
+  const hulls: { mesh: Meshed; own: THREE.InstancedBufferGeometry; /** сетка самой ступени: сколько копий */ g: THREE.InstancedBufferGeometry; rank: number }[] = [];
+  function hull(crowd: Crowd, solids: number, undo: Undo): void {
+    crowd.ranks.slice(0, -1).forEach((rank, i) => rank.geometries.slice(0, solids).forEach((g) => {
+      const own = undo.own(new THREE.InstancedBufferGeometry());
+      for (const [k, a] of Object.entries(g.attributes)) own.setAttribute(k, a);
+      own.setIndex(new THREE.BufferAttribute(solidIndex(g.attributes.position.array, g.index!.array), 1));
+      const it = { mesh: undo.mesh(mesh(scene, own, line!, false, 0.5)), own, g, rank: i };
+      hulls.push(it);
+      hulls.sort((a, b) => a.rank - b.rank);
+      undo.also(() => drop(hulls, it));
+    }));
+  }
   /** Живые и подвижное: один вызов на ступень модели. Ступени берутся из model.lods, в тень идёт вторая. */
   function addCrowd(model: Model, kind: Kind, capacity: number, o: CrowdOptions = {}): Crowd {
     const undo = undoer(), sunny: Meshed[] = [], lit: Meshed[] = [], boned = kind !== 'prop', names = boned ? (['solid', 'glass'] as const) : (['solid', 'leaf', 'glass'] as const);
@@ -271,6 +286,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     });
     for (const o of pale) o.visible = false;
     crowds.push({ crowd, mob: kind === 'mob', undo, ghosts: pale, sun: sunny, lan: lit });
+    if (line && kind === 'mob') hull(crowd, 1, undo);
     return crowd;
   }
   function removeCrowd(c: Crowd): void {
@@ -326,7 +342,6 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   const mixV = (out: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 => out.lerpVectors(a, b, warm);
   const mixAll = (out: THREE.Vector3[], a: THREE.Vector3[], b: THREE.Vector3[]): void => { for (let i = 0; i < out.length; i++) mixV(out[i], a[i], b[i]); };
   const L = [start.cold, start.warm].map(skyLight);
-  let contour = 1;
   function setWarm(w: number): void {
     warm = Math.min(1, Math.max(0, w));
     const [a, b] = L, mix = (k: 'fog' | 'exposure' | 'env' | 'shade'): number => a[k] + (b[k] - a[k]) * warm;
@@ -346,10 +361,20 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     mixAll(U.uTone.value, a.tone, b.tone);
     rim.hero.uRim.value.lerpVectors(a.rim.hero, b.rim.hero, warm);
     rim.mob.uRim.value.lerpVectors(a.rim.mob, b.rim.mob, warm);
-    rim.mob.uRim.value.w *= contour;
   }
-  /** Контур врагов: во сколько раз ярче обычного. */
-  function setOutline(k: number): void { contour = k; setWarm(warm); }
+  /** Контур врагов этим цветом, null убирает его вместе с сетками. */
+  function setOutline(color: readonly [number, number, number] | null): void {
+    if (color) lineColor.value.set(...color);
+    if (!!color === !!line) return;
+    if (color) {
+      line = material(SRC.LINE_VS, SRC.LINE_FS, { INST: 1, SKIN: 1 }, { side: THREE.BackSide }, { uLine: lineSize, uLineCol: lineColor });
+      for (const c of crowds) if (c.mob) hull(c.crowd, 1, c.undo);
+    } else {
+      for (const h of hulls.splice(0)) { h.mesh.removeFromParent(); h.own.dispose(); }
+      line!.dispose();
+      line = null;
+    }
+  }
   /** Туман гуще или реже, чем в Mood: 1 как есть. Держится и при смене теплоты. */
   function setFog(k: number): void { thick = k; U.uFog.value = (L[0].fog + (L[1].fog - L[0].fog) * warm) * k; }
   /** Куда дует и как сильно качает траву и ели: 0 штиль, 1 обычный ветерок, 4 буря. Длина (x, z) не важна. */
@@ -486,6 +511,12 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       for (const o of c.sun) o.visible = s;
       for (const o of c.lan) o.visible = l;
     }
+    if (line) {
+      const wide = Math.max(2, 0.0034 * post.target.height);
+      lineSize.value.set(wide * 2 / post.target.width, wide * 2 / post.target.height);
+      let left = LINES;
+      for (const h of hulls) { h.own.instanceCount = h.g.instanceCount; h.mesh.visible = h.g.instanceCount > 0 && left-- > 0; }
+    }
     feet.flush();
     feetMesh.visible = feet.count > 0;
     bones.upload(renderer);
@@ -536,7 +567,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     folk.update(() => true, camera.position);
     const boned = folk.ranks[0].geometries[0], color = new THREE.Scene(), sunny = new THREE.Scene(), lit = new THREE.Scene();
     const put = (to: THREE.Scene, m: THREE.RawShaderMaterial): void => { const d = m.defines; mesh(to, d?.SKIN ? boned : d?.INST ? copies.geometry : plain, m, false); };
-    for (const m of [...Object.values(M), ...seeing(), ...waters]) if (m !== M.fx && m !== M.pool) put(color, m);
+    for (const m of [...Object.values(M), ...seeing(), ...waters, ...(line ? [line] : [])]) if (m !== M.fx && m !== M.pool) put(color, m);
     for (const m of [sunStill, sunInst, sunSkin]) put(sunny, m);
     for (const m of [lanStill, lanInst, lanSkin]) put(lit, m);
     // сначала отдать на сборку всё: видеокарта собирает программы параллельно, а первое рисование каждой уже ждёт готовности

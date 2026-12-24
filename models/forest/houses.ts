@@ -21,6 +21,26 @@ function mushroomAt(k: number, x: number, z: number, s: number, tilt: readonly [
 }
 export const mush = (k: number): Defined => define({ kind: 'prop', size: [[0.62, 0.62, 0.62], [1.05, 0.65, 0.95]][k] as V3, slack: 0.25, tris: 2400, lods: 2, options: { ground: 0 }, parts: (lod) => (k ? [...mushroomAt(1, 0, 0, 1.05, [0.04, 0.1], !!lod), ...mushroomAt(1, 0.31, 0.17, 0.66, [0.1, -0.22], !!lod), ...mushroomAt(1, -0.17, 0.3, 0.5, [0.24, 0.12], !!lod)] : mushroomAt(0, 0, 0, 1, [0.05, 0.08], !!lod)) });
 /** Гриб в рост человека. Шляпка-трамплин отдельно: вид пружинит ею. */
+/** Гриб грибной низины: ножка выше и светлая, шляпка колоколом с крупными пятнами. Сверху сразу видно, что это гриб. Цвет свой, а не от света мира. */
+const GLOWCAP = [{ top: '#f0409c', rim: '#9a2cc0', spot: '#ffe0f0' }, { top: '#22c4cc', rim: '#2468c8', spot: '#dcfff4' }];
+function glowcapAt(k: number, x: number, z: number, s: number, tilt: readonly [number, number], turn: number, far: boolean): Part[] {
+  const F = M.euler([x, -0.03, z], [tilt[0], turn, tilt[1]], s), c = GLOWCAP[k], n = far ? 9 : 16, stem = new Bunch(), cap = new Bunch(), spots = new Bunch(), hi = linear(c.top), lo = linear(c.rim);
+  stem.add(lathe([[0.1, 0, 0.5], [0.07, 0.12, 0.7], [0.052, 0.34, 0.9], [0.055, 0.56, 0.8]], far ? 6 : 9, F), linear('#8f7fa6'), linear('#efe2d0'));
+  if (!far) stem.add(lathe([[0.056, 0.4, 0.8], [0.125, 0.345, 1, 0.6], [0.055, 0.42, 1]], 10, F), linear('#efe2d0'));
+  const P: readonly (readonly [number, number])[] = [[0.255, 0.46], [0.285, 0.475], [0.262, 0.56], [0.2, 0.655], [0.11, 0.72], [0.001, 0.742]];
+  const dome = lathe(P.map(([r, y], i) => [r, y, i ? 1 : 0.7, i === 1 ? 0.8 : 0.3]), n, F);
+  for (let i = 0; i < dome.ao.length; i++) cap.col.push(V.mix(lo, hi, Math.min(1, Math.max(0, (dome.pos[i * 3 + 1] / s - 0.45) / 0.14))));
+  cap.meshes.push(dome);
+  // нежный испод: светится он, а не вся шляпка
+  const gills = lathe([[0.05, 0.53, 0.8], [0.25, 0.462, 0.9]], n, F);
+  if (!far) for (const [a, t, r] of [[0.2, 0.12, 0.062], [1.35, 0.5, 0.058], [2.5, 0.42, 0.066], [3.7, 0.55, 0.052], [4.75, 0.4, 0.06], [5.7, 0.62, 0.046], [0.75, 0.78, 0.034], [3.1, 0.8, 0.034]]) {
+    const q = 0.05 + t * 0.22, e = 0.35 + t * 0.85, y = 0.752 - 0.055 * t - 0.17 * t * t; spots.add(lathe([[r, -0.014, 1, 0.2], [r * 0.9, 0.012, 1, 0.5], [0.001, 0.02, 1, 0]], 8, M.mul(F, M.frame([Math.cos(a) * q, y - 0.012, Math.sin(a) * q], [Math.cos(a) * Math.sin(e), Math.cos(e), Math.sin(a) * Math.sin(e)]))), linear(c.spot));
+  }
+  const o: Part = { group: 'solid', sway: undefined, loose: true };
+  return [stem.part({ name: 'ножка', mat: 'horn', ...o }), cap.part({ name: 'шляпка', mat: 'horn', ...o }), { name: 'испод', mesh: gills, mat: 'horn', col: c.spot, loose: true }, ...(far ? [] : [spots.part({ name: 'пятна', mat: 'horn', ...o })])];
+}
+/** Семья 1-2: k 0 малиновая, 1 лазурная. */
+export const glowcap = (k: number): Defined => define({ kind: 'prop', size: [0.95, 0.76, 0.85], slack: 0.3, tris: 1500, lods: 2, options: { ground: 0 }, parts: (lod) => [...glowcapAt(k, -0.1, -0.08, 1, [0.1, 0.08], 0, !!lod), ...glowcapAt(k, 0.28, 0.12, 0.66, [0.16, -0.26], 1.4, !!lod), ...glowcapAt(k, -0.24, 0.27, 0.5, [0.3, 0.2], 3, !!lod)] });
 export const giant = (part: 'cap' | 'stem'): Defined => define({ kind: 'prop', size: part === 'cap' ? [2.35, 1.15, 2.35] : [2, 1.75, 1.6], slack: 0.6, tris: 2600, options: { ground: 0, ao: 1.4 }, parts: () => (part === 'cap' ? mushroomAt(3, 0, 0, 4, [0, 0.04], false, 'cap', true) : [...mushroomAt(3, 0, 0, 4, [0, 0.04], false, 'stem', true), ...mushroomAt(4, 0.75, 0.5, 1.15, [0.12, -0.16], false), ...mushroomAt(5, -0.62, 0.62, 0.8, [0.16, 0.14], false)].map((q) => ({ ...q }))) });
 /** Кузов: дно, борта, грядки. Длина вдоль X. */
 function body(X: Frame, L: number, W: number, H: number, seed: number, cols: readonly string[]): Part[] {

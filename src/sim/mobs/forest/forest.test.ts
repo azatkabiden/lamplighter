@@ -13,7 +13,7 @@ const hits = (p: Probe, a: Actor) => of(p, 'hit').filter((e) => e.source === a.i
 const when = (p: Probe, type: string, id: number): number => p.log.find((l) => l.e.type === type && (l.e as { actor?: number; source?: number })[type === 'hit' ? 'source' : 'actor'] === id)!.t;
 
 test('таблица леса: вес, здоровье, скорость, урон и замах', () => {
-  const table = [['kustar', 'normal', 80, 4.5, 'kustar.lunge', 14, 0.5], ['rogach', 'heavy', 210, 2.6, 'rogach.charge', 22, 0.8], ['sporovik', 'small', 26, 3.4, 'sporovik.cloud', 12, 0.9]] as const;
+  const table = [['kustar', 'normal', 80, 4.5, 'kustar.lunge', 14, 0.5], ['rogach', 'heavy', 210, 2.6, 'rogach.charge', 17, 1], ['sporovik', 'small', 26, 3.4, 'sporovik.cloud', 12, 0.9]] as const;
   for (const [def, weight, hp, speed, id, damage, windup] of table) {
     const p = probe(), a = foe(p, def, 3, 0);
     assert.deepEqual([a.weight, a.maxHp, a.speed], [weight, hp * foeHealth(1), speed]);
@@ -67,14 +67,14 @@ test('Кустарь: вернулся домой и снова куст', () =>
 
 test('Рогач: пробегает 9 м, бьёт один раз по пути, от прямой уходят вбок', () => {
   const p = probe(), a = winding(p, 'rogach', 5), x = a.x;
-  run(p, 1.6);
+  run(p, 1.8);
   near(x - a.x, 9, 0.8);
   assert.equal(hits(p, a).length, 1);
   assert.ok(hits(p, a)[0].heavy);
   const q = probe(), b = winding(q, 'rogach', 5);
   const from = b.x;
   q.s.place(q.me, 0, 2);
-  run(q, 1.6);
+  run(q, 1.8);
   near(from - b.x, 9, 0.1);
   assert.equal(hits(q, b).length, 0);
 });

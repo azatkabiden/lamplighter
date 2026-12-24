@@ -61,9 +61,12 @@ test('связка: второй удар сразу за первым, пере
   }
 });
 
+/** Время процессора в этом потоке, мс: ожидание очереди за соседними процессами сюда не входит. */
+const busy = (): number => { const t = process.threadCpuUsage(); return (t.user + t.system) / 1000; };
+
 test('шаг ai при 40 врагах не дольше 0,05 мс', () => {
   let spent = 0;
-  const timed = modules.map((m) => (m.name !== 'ai' ? m : { ...m, steps: { think: ((s, dt, i) => { const t = performance.now(); m.steps!.think!(s, dt, i); spent += performance.now() - t; }) as NonNullable<NonNullable<Module['steps']>['think']> } })) as Module[];
+  const timed = modules.map((m) => (m.name !== 'ai' ? m : { ...m, steps: { think: ((s, dt, i) => { const t = busy(); m.steps!.think!(s, dt, i); spent += busy() - t; }) as NonNullable<NonNullable<Module['steps']>['think']> } })) as Module[];
   const p = probe({ modules: timed }), kinds = ['shoroh', 'plevun', 'schitnik', 'svechkoduv'];
   for (let n = 0; n < 40; n++) foe(p, kinds[n % 4], (n % 8) * 2 - 8, Math.floor(n / 8) * 2 - 5);
   // Лучшая серия: соседние процессы замедляют остальные.

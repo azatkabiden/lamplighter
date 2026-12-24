@@ -86,8 +86,8 @@ test('Гвоздодёр: ближний удар взрывает застря�
   assert.deepEqual(blast(), [], 'болты выпали');
 });
 
-test('Тыквач: вокруг места падения рвутся ещё четыре по 35%, одной цели не больше 120%', () => {
-  const s = hold('pumpkin'), n = N('pumpkin'), mid = post(s, 6, 0, { r: 1.2 }), side = post(s, 6 + 1.9, 1.9 + 0.9), seen = shoot(s, 6, 120);
+test('Тыквач: вокруг места падения рвутся ещё четыре по 30%, одной цели не больше 120%', () => {
+  const s = hold('pumpkin'), n = N('pumpkin'), mid = post(s, 6, 0, { r: 2 }), side = post(s, 6 + 1.9, 1.9 + 0.3), seen = shoot(s, 6, 120);
   assert.equal(only(seen, 'shot').filter((e) => e.def === 'legend.pumpkin.seed').length, n.count);
   close(sum(all(seen, mid)), sling.damage * AMMO.maxShare * UNIT);
   assert.deepEqual(all(seen, side).map((v) => near(v, sling.damage * n.share * UNIT)), [true]);

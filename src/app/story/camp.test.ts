@@ -13,6 +13,9 @@ import type { Who } from './texts.ts';
 
 /** Что стоит на поляне при stage: слова мест из самой карты. */
 const standing = (stage: number): string[] => camp.layouts[0].spots.filter((s) => Number(s.tags?.find((t) => t.startsWith('stage='))?.slice(6) ?? 0) <= stage).map((s) => [s.kind, ...(s.tags ?? [])].join(' '));
+/** Спуск, ручей и костёр на самой карте, с запада на восток. */
+const spotX = (tag: string): number => camp.layouts[0].spots.find((s) => s.tags?.includes(tag))!.x, streams = camp.grounds.filter((g) => g.kind === 'shallow').map((g) => g.at[0]);
+const across = (): boolean => streams.length > 0 && spotX('camp.abyss') < Math.min(...streams) && Math.max(...streams) < spotX('camp.fire');
 interface Camp { things: string; cats: number; people: Who[]; dusk: number }
 const has = (what: string) => (c: Camp): boolean => c.things.includes(what);
 const lives = (who: Who) => (c: Camp): boolean => c.people.includes(who);
@@ -28,7 +31,15 @@ const CLAIMS: [word: RegExp, about: string, real: (c: Camp) => boolean][] = [
   [/Три мира светятся, два нет/, 'светятся три мира', (c) => Math.floor(c.dusk / 3) === 3],
   [/Горело ноль|Тёмный, а трубы/, 'город тёмный и он на очереди', (c) => c.dusk >= 12 && c.dusk < 15], [/Если дойдёшь/, 'до города ещё не дошли', (c) => c.dusk < 15],
   [/На болоте утром/, 'на болоте горит маяк', (c) => c.dusk > 3],
+  [/Город темнее|окон!/, 'до города дошли', (c) => c.dusk >= 12], [/Город темнее/, 'город ещё тёмный', (c) => c.dusk < 15],
+  [/металл липнет|Мороз на перевале|Вхожу через трубу/, 'на перевале ещё холодно', (c) => c.dusk >= 9 && c.dusk < 12],
+  [/Прошлый фонарщик|прошлый фонарщик/, 'Игната у костра ещё нет', (c) => !lives('ignat')(c)], [/Игнат/, 'Игната уже знают', lives('ignat')],
+  [/Все пятнадцать|Все горят/, 'горят все маяки', (c) => c.dusk === 15], [/ручь[её]м/i, 'спуск за ручьём', across],
+  [/перевал/i, 'на перевал уже зовут', (c) => c.dusk >= 9], [/штольн|кристал/i, 'штольни уже открыты', (c) => c.dusk >= 6], [/Царь-Жаба/, 'Жабу уже встретили', (c) => c.dusk >= 6],
+  [/Омут посветлел/, 'у омута горит маяк', (c) => c.dusk >= 5], [/Жила поёт/, 'у жилы горит маяк', (c) => c.dusk >= 8],
 ];
+/** Слова о ходе сюжета: реплика с ними не может быть «всегда». Огонь в костре и чай не в счёт. */
+const STORY = /маяк|город|перевал|болот|омут|штольн|фонарщик|Царь-Жаба|Игнат|Гасильщик|Сова |все горят/i;
 /** Прогресс, какой бывает на самом деле: открытия по таблице. */
 function at(dusk: number, night = 0, dark = 0): Profile {
   const p = newProfile();
@@ -66,9 +77,25 @@ test('каждая реплика правдива при каждом числ�
   // Ничего не проверено зря: каждая реплика где-то звучит.
   assert.deepEqual([...keysOf('talk.'), ...keysOf('open.'), ...keysOf('dream.')].filter((k) => !heard.has(k)), []);
 });
+test('у каждой реплики о ходе сюжета срок свой и начинается со своего маяка', () => {
+  const plots = keysOf('talk.').filter((k) => k.includes('.plot.'));
+  assert.equal(plots.length, 30);
+  for (const k of plots) { const n = Number(k.split('.')[3]); assert.ok(WHEN[k], `${k}: без срока`); assert.equal(WHEN[k][0], k.includes('.ignat.') ? 15 : n, k); }
+  // Без срока говорят только о том, что верно всегда. Игнат приходит последним, ему срок не нужен.
+  assert.deepEqual(keysOf('talk.').filter((k) => !WHEN[k] && !k.startsWith('talk.ignat.') && STORY.test(textOf(k))), ['talk.galka.secret.2']);
+  // Последняя ждёт первого маяка Ночи.
+  const says = (p: Profile): boolean => pool(p, partOf(p, []), 'ignat').includes('talk.ignat.plot.16');
+  assert.deepEqual([says(at(15)), says(at(15, 1))], [false, true]);
+});
+test('записка лежит на своём уровне и говорит о своём мире', () => {
+  const PLACES: [RegExp, string][] = [[/лес(?!т)|пень|гриб|тропа/i, 'forest'], [/мостк|лодк|жаба|рыб|светляч/i, 'swamp'], [/подъёмник|кристалл|крот/i, 'mines'], [/вагончик|гора |сова|звёзд|снег/i, 'pass'], [/сосед|лестниц|часы/i, 'city']];
+  const all = keysOf('note.');
+  assert.deepEqual([...all].sort(), Object.keys(data.levels).flatMap((l) => [`note.${l}.1`, `note.${l}.2`]).sort());
+  for (const k of all) for (const [word, world] of PLACES) if (word.test(textOf(k))) assert.equal(data.levels[k.split('.')[1]].world, world, k);
+});
 test('каждый срок в таблице нужен и держит обе границы', () => {
   for (const [key, [from, to]] of Object.entries(WHEN)) {
-    const who = key.split('.')[1] as Who, says = (n: number): boolean => { const p = at(n); return pool(p, partOf(p, []), who).includes(key); };
+    const night = key === 'talk.ignat.plot.16' ? 1 : 0, who = key.split('.')[1] as Who, says = (n: number): boolean => { const p = at(n, n === 15 ? night : 0); return known(p).includes(who) && pool(p, { ...partOf(p, []), last: { [who]: Array.from({ length: AGAIN }, (_, i) => `x${i}`) } }, who).includes(key); };
     assert.ok(textOf(key), key);
     assert.deepEqual([says(from), says(to), says(from - 1), to < 15 && says(to + 1)], [true, true, false, false], key);
     if (from > 1) assert.ok(lie(textOf(key), at(from - 1)).length || !known(at(from - 1)).includes(who) || key.includes('plot'), `${key}: срок с ${from} ни на чём не держится`);

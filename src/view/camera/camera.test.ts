@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { blankActor } from '../../core/make.ts';
-import { covers, DISTANCE, LOOK, makeFader, makeRig, PITCH, SHAKE, sightTargets } from './index.ts';
+import { blankActor, blankZone, shape } from '../../core/make.ts';
+import type { Zone } from '../../core/types.ts';
+import { covers, dangerTargets, DISTANCE, LOOK, makeFader, makeRig, PITCH, SHAKE, sightTargets } from './index.ts';
 import type { Blocker } from './index.ts';
 
 const hero = (x: number, z: number) => ({ x, z, mouse: null, arena: false });
@@ -145,6 +146,18 @@ test('цели: герой и видимые враги рядом', () => {
   const got = sightTargets(actors, 1, 0.5);
   assert.deepEqual(got.map((t) => t.x), [-0.5, 2.5]);
   assert.equal(sightTargets(actors, 99, 1, got).length, 0);
+});
+
+test('цели: чужая зона, что ещё ударит, и полоса идущего рывка; дальние точки и свои зоны не нужны', () => {
+  const zone = (o: object, line: object = { kind: 'circle', r: 4 }): Zone => ({ ...blankZone(), team: 'foe', hitAt: 1, ...o, shape: shape(line) }), me = { x: 0, z: 0 }, count = (...z: Zone[]): number => dangerTargets(z, me, []).length;
+  assert.ok(count(zone({})) > 4);
+  assert.equal(count(zone({ hitAt: 0 })) + count(zone({ team: 'hero' })) + count(zone({ dead: true })) + count(zone({ x: 30 })), 0);
+  const lane = zone({ hitAt: 0, x: -20, data: { run: 1 } }, { kind: 'line', len: 40, w: 2 }), got = dangerTargets([lane], me, []);
+  assert.ok(got.length > 10 && got.every((t) => Math.abs(t.x) <= 13 && t.y < 0.5));
+  const tree: Blocker = { id: 7, x: 0, z: 6, r: 1.2, y1: 6 }, fader = makeFader();
+  fader.update([tree], dangerTargets([zone({ z: 3 })], me, []), eye, 0.1);
+  assert.equal(fader.list.length, 1, 'ель южнее круга бледнеет');
+  assert.ok(count(...Array.from({ length: 20 }, () => zone({}))) <= 40);
 });
 
 test('500 предметов и 12 целей: меньше 0,3 мс на кадр', () => {

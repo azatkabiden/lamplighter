@@ -21,11 +21,11 @@ const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
 export const modelsOf = (n: string | readonly string[]): readonly string[] => (typeof n === 'string' ? [n] : n);
 /** Всё, что нужно загрузить для места. */
 export function placeModels(l: PlaceLook): string[] {
-  return [...(l.walls?.high ?? []), ...(l.walls?.low ?? []), ...(l.walls?.post ?? []), ...(l.bridge ? [l.bridge] : []), ...(l.rail ? [l.rail] : [])].map((p) => p.model).concat((l.scatter ?? []).flatMap((s) => modelsOf(s.model)), l.uses ?? []);
+  return [...(l.walls?.high ?? []), ...(l.walls?.low ?? []), ...(l.walls?.post ?? []), ...(l.walls?.edge ?? []), ...(l.walls?.face ?? []), ...(l.bridge ? [l.bridge] : []), ...(l.rail ? [l.rail] : [])].map((p) => p.model).concat((l.scatter ?? []).flatMap((s) => modelsOf(s.model)), l.uses ?? []);
 }
 
 export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, shores: Shores, seed: number): { plan: Plan; land: Land; blockers: Blocker[]; lamps: WorldLamp[] } {
-  const plan = makePlan(map), land = makeLand(plan, shores, map.grounds, look.ground), blockers: Blocker[] = [], lamps: WorldLamp[] = [];
+  const plan = makePlan(map, look.ground?.fall ? 46 : undefined), land = makeLand(plan, shores, map.grounds, look.ground), blockers: Blocker[] = [], lamps: WorldLamp[] = [];
   let id = 1;
   for (const t of land.tiles) view.addGround([{ group: t.group, until: 200 }], { at: t.at, scale: t.scale, water: false });
 
@@ -42,13 +42,13 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
   const row = (to: Float32Array, i: number, x: number, y: number, z: number, size: number, tint: number, warm: number): void => { const a = i * ITEM; to[a] = x; to[a + 1] = y; to[a + 2] = z; to[a + 3] = size; to[a + 4] = q.x; to[a + 5] = q.y; to[a + 6] = q.z; to[a + 7] = q.w; to[a + 8] = tint * (1 + warm); to[a + 9] = tint; to[a + 10] = tint * (1 - warm); };
 
   /** Куски вдоль отрезков: по виду модели в одну россыпь. */
-  function along(list: readonly WallPiece[], laid: readonly Laid[], blocks: boolean, up = 0): void {
+  function along(list: readonly WallPiece[], laid: readonly (Laid & { y?: number })[], blocks: boolean, up = 0): void {
     list.forEach((p, n) => {
       const mine = laid.filter((l) => l.piece === n), items = new Float32Array(mine.length * ITEM), ids = blocks ? new Int32Array(mine.length) : undefined;
       mine.forEach((l, i) => {
         q.setFromEuler(e.set(0, l.turn, 0));
         // низ чуть в земле: на кочках не видно щели
-        row(items, i, l.x, land.height(l.x, l.z) - 0.06 + up, l.z, l.size, 0.92 + 0.16 * hash(i, n, seed), 0.04 * (hash(i, n, seed + 1) - 0.5));
+        row(items, i, l.x, (l.y ?? land.height(l.x, l.z)) - 0.06 + up, l.z, l.size, 0.92 + 0.16 * hash(i, n, seed), 0.04 * (hash(i, n, seed + 1) - 0.5));
         if (!ids) return;
         ids[i] = id;
         const dx = Math.cos(l.turn) * Math.max(0, l.half - l.deep / 2), dz = -Math.sin(l.turn) * Math.max(0, l.half - l.deep / 2);
@@ -64,6 +64,21 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
       const round = Math.hypot(w.x2 - w.x, w.z2 - w.z) < 0.4;
       if (round && walls.post) post.push(...layWall(w, walls.post, seed + i)); else if (w.low) low.push(...layWall(w, walls.low ?? walls.high, seed + i)); else high.push(...layWall(w, walls.high, seed + i));
     });
+    if (walls.edge && walls.face) {
+      // обрыв с двух сторон: стены нет вовсе; с одной: парапет, а под ним лицо башни до самого дна
+      const { edge, face } = walls, hollow = (x: number, z: number): boolean => land.height(x, z) < -1.5, brink: Laid[] = [], front: (Laid & { y: number })[] = [];
+      const stay = high.filter((l) => {
+        const nx = Math.sin(l.turn), nz = Math.cos(l.turn), a = hollow(l.x + nx * 2.3, l.z + nz * 2.3), b = hollow(l.x - nx * 2.3, l.z - nz * 2.3);
+        if (a && b) return false;
+        if (!a && !b) return true;
+        const n = brink.length, s = a ? 1 : -1, i = Math.floor(hash(n, 3, seed) * edge.length), x = l.x + s * nx * 0.15, z = l.z + s * nz * 0.15, turn = l.turn + (a ? 0 : Math.PI), floor = land.height(l.x + s * nx * 2.8, l.z + s * nz * 2.8);
+        brink.push({ ...l, piece: i, high: edge[i].high, deep: edge[i].deep });
+        for (let y = 0, k = 0; y > floor - 0.5 && k < 4; k++, y -= face[0].high) front.push({ ...l, piece: Math.floor(hash(n, 5 + k, seed) * face.length), x, z, turn, y, high: 0 });
+        return false;
+      });
+      high.length = 0; high.push(...stay);
+      along(edge, brink.map((l) => ({ ...l, y: 0 })), false); along(face, front, false);
+    }
     along(walls.high, high, walls.blocks !== false); along(walls.low ?? walls.high, low, false); if (walls.post) along(walls.post, post, walls.blocks !== false);
   }
   /** Доски и рельсы по прямоугольнику вдоль его длинной стороны. */
@@ -79,11 +94,12 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
   };
   strips('floor', look.bridge); strips('rail', look.rail);
 
+  const boss = look.bare ? map.spots.find((s) => s.kind === 'boss') : undefined, bare = (x: number, z: number): boolean => !!boss && Math.hypot(x - boss.x, z - boss.z) < look.bare!;
   (look.scatter ?? []).forEach((l: ScatterLook, n) => {
     const names = modelsOf(l.model), rows = scatter(plan, l, seed + n * 31, names.length), count = rows.length / ROW;
     names.forEach((name, m) => {
       const mine: number[] = [];
-      for (let i = 0; i < count; i++) if (rows[i * ROW + 7] === m) mine.push(i * ROW);
+      for (let i = 0; i < count; i++) if (rows[i * ROW + 7] === m && !bare(rows[i * ROW], rows[i * ROW + 1])) mine.push(i * ROW);
       const items = new Float32Array(mine.length * ITEM), shape = shapeOf(bank.get(name)), tall = !l.grass && !l.float && hides(shape, l.size?.[1] ?? 1), ids = tall ? new Int32Array(mine.length).fill(-1) : undefined;
       mine.forEach((a, i) => {
         const x = rows[a], z = rows[a + 1], size = rows[a + 2], tint = rows[a + 6];

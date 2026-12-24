@@ -40,7 +40,7 @@ const api = (s: Sim): RangedApi => ({
     shot.t = shot.dist = 0;
     shot.hits.length = 0;
     shot.returning = shot.ghost = false;
-    for (const k of ['back', 'part', 'paid', 'wait', 'hover', 'full']) delete shot.data[k];
+    for (const k of ['back', 'part', 'paid', 'wait', 'hover', 'full', 'seek', 'prey']) delete shot.data[k];
     s.emit('blocked', { source: shot.owner, target: by.id, why: 'mirror', x: shot.x, z: shot.z });
   },
 });

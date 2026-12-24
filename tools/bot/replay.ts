@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { open as chromium, ROOT, serve } from '../browser.ts';
 import { describe, follow, goTo, open } from './follow.ts';
 import type { Trail } from './follow.ts';
+import { readSave } from './save.ts';
 import { codeMark } from './stamp.ts';
 
 /** Прервали на полпути: свой кеш сервера за собой убрать. Chromium закроется вместе с процессом. */
@@ -31,6 +32,7 @@ if (import.meta.main) {
   const args = process.argv.slice(2), flag = (key: string): boolean => { const i = args.indexOf(key); if (i >= 0) args.splice(i, 1); return i >= 0; };
   const at = args.indexOf('--stop'), stop = at < 0 ? 1e9 : Number(args.splice(at, 2)[1]), browser = flag('--browser'), page = flag('--page');
   const what = args.length === 1 && existsSync(args[0]) ? readFileSync(args[0], 'utf8') : args.join(' ');
+  readSave(/(?:^|\s)save=(\S+)/.exec(what)?.[1]);
   if (page || browser) tidyUp();
   if (page) {
     const server = await serve();

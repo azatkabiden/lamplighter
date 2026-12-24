@@ -75,6 +75,8 @@ export const cage: PlatformBehaviour = {
       if (me.hp > 0 && p.at !== end && far(me, p.path[end]) < CALL && far(me, p.path[end]) < far(me, p.path[p.at])) go(s, p, end ? 1 : -1, false);
       return;
     }
+    // Отвоёванная посреди боя не увозит: на неё могли только отступить.
+    if (d.done && s.hero.inCombat()) { d.wait = 0; return; }
     if (d.aboard) return;
     d.wait ||= s.w.time + BOARD;
     if (s.w.time < d.wait) return;

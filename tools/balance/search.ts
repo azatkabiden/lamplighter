@@ -116,8 +116,10 @@ export async function search(m: Meter, d: Desk, size: Size, seed: number, say: (
   return { rows, medianBoss, medianQuick, agree: same, tried: seen.size + some.length };
 }
 
+/** live: во сколько раз быстрее без этой вещи уходит здоровье. */
+export interface Rung { id: string; boss: Est; pack: Est; live: Est }
 /** Чего стоит каждая вещь сборки: во сколько раз слабее без неё. */
-export async function ladder(m: Meter, text: string, n: number): Promise<{ id: string; boss: Est; pack: Est }[]> {
+export async function ladder(m: Meter, text: string, n: number): Promise<Rung[]> {
   const b = parse(text), list: [string, Build][] = [], put = (id: string, change: (c: Build) => void): void => { const c = copy(b); change(c); list.push([id, c]); };
   for (const slot of SLOTS) {
     if (b[slot].legend) put(b[slot].legend, (c) => { c[slot].legend = ''; });
@@ -126,7 +128,7 @@ export async function ladder(m: Meter, text: string, n: number): Promise<{ id: s
   put(b.melee.family, (c) => { Object.assign(c.melee, { family: 'sword', legend: '' }); });
   for (const id of b.art) put(id, (c) => { c.art = c.art.filter((x) => x !== id); });
   if (b.lens !== 'plain') put(b.lens, (c) => { c.lens = 'plain'; });
-  const full = await m.runs('duo', format(b), n, PLACE), of = (l: typeof full, f: string): number[] => l.map((o) => o[f]);
-  const rows = await Promise.all(list.map(async ([id, c]) => { const l = await m.runs('duo', format(c), n, PLACE); return { id, boss: ratio(of(full, 'boss'), of(l, 'boss')), pack: ratio(of(full, 'pack'), of(l, 'pack')) }; }));
-  return rows.sort((x, y) => y.boss.v * y.pack.v - x.boss.v * x.pack.v);
+  const run = (c: Build) => Promise.all([m.runs('duo', format(c), n, PLACE), m.runs('siege', format(c), n, PLACE)]), [full, siege] = await run(b), of = (l: typeof full, f: string): number[] => l.map((o) => o[f]);
+  const rows = await Promise.all(list.map(async ([id, c]) => { const [l, x] = await run(c); return { id, boss: ratio(of(full, 'boss'), of(l, 'boss')), pack: ratio(of(full, 'pack'), of(l, 'pack')), live: ratio(of(x, 'loss'), of(siege, 'loss')) }; }));
+  return rows.sort((x, y) => y.boss.v * y.pack.v * y.live.v - x.boss.v * x.pack.v * x.live.v);
 }

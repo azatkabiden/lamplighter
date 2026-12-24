@@ -124,7 +124,7 @@ function bolts(s: Sim, me: Actor, f: RangedFamily): void {
     st.burst--;
     st.burstAt += f.numbers.gap / rate(me);
     const wide = hypot(me.move.x, me.move.z) > 0.1 ? f.spreadMoving : f.spread, face = aim(s, me);
-    loose(s, me, f, { face: face + (s.rnd('combat') - 0.5) * wide });
+    loose(s, me, f, { face: face + (s.rnd('combat') - 0.5) * wide, pierce: f.numbers.targets - 1, data: { splash: st.burst ? 0 : 1 } });
     me.face = face;
   }
 }
@@ -178,7 +178,7 @@ function begin(s: Sim, me: Actor, f: RangedFamily): void {
     rest(s, me, f.time / rate(me));
     if (f.mode === 'burst') { st.burst = f.burst; st.burstAt = s.w.time; bolts(s, me, f); }
     else if (f.mode === 'lob') lob(s, me, f);
-    else if (f.mode === 'disc') loose(s, me, f, { bounce: f.numbers.bounce, data: { back: 1, full: 2, clean: f.numbers.bounce, radius: f.numbers.radius, part: paid / h.ammoMax, paid } });
+    else if (f.mode === 'disc') loose(s, me, f, { bounce: f.numbers.bounce, data: { back: 1, full: 2, clean: f.numbers.bounce, radius: f.numbers.radius, seek: f.numbers.seek, part: paid / h.ammoMax, paid } });
     else loose(s, me, f);
   }
 }

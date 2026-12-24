@@ -67,7 +67,8 @@ const melee: Record<string, PerkBehaviour> = {
 
 const ranged: Record<string, PerkBehaviour> = {
   aim: stats('aim', ['rangedDamage', 'damage']),
-  stock: stats('stock', ['ammo', 'ammo']),
+  // Диски ловят, а не копят: им хватает лишнего диска, сверх запаса лететь нечему.
+  stock: { ...stats('stock', ['ammo', 'ammo']), ammoGain(_s, _me, p, ctx) { ctx.amount *= 1 + num('stock', 'back', p); } },
   ricochet: ricochet((p) => num('ricochet', 'chance', p), data.charms.ricochet.levels.share[0]),
   pierce: extra((p) => num('pierce', 'share', p), data.charms.pierce.levels.targets[0]),
   fuel: inflict('fuel', 'ranged', 'fire', data.charms.fuel.levels.fire[0]),

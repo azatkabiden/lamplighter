@@ -184,15 +184,24 @@ function covered(s: Sim, me: Actor, zone: Zone): Id[] {
   return list;
 }
 
+/** Полоса рывка живёт вместе с ним, даже если его замедлили. */
+function keepLane(s: Sim, me: Actor, act: Action): void {
+  const zone = s.zone(act.zone);
+  if (!zone?.data.run) return;
+  if (me.drive) zone.until = Math.max(zone.until, s.w.time + 0.1); else zone.dead = true;
+}
+
 /** Удар: свой touch или blow по нарисованной зоне. */
 function land(s: Sim, me: Actor, a: AttackBehaviour, act: Action): void {
   act.phase = 'tail';
   const zone = s.zone(act.zone);
   s.fire(me, 'swingTouch', act);
   let targets = 0;
+  const { drive } = me;
   if (a.touch) a.touch(s, me, act);
   else if (a.blow && zone) targets = s.combat.strike(zone.shape, zone.x, zone.z, zone.face, a.blow, { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, mul: act.power, hits: a.ground ? null : covered(s, me, zone) });
-  if (zone) zone.dead = true;
+  // Удар начал рывок: полоса лежит, пока он опасен.
+  if (zone && me.drive?.mode === 'dash' && me.drive !== drive) zone.data.run = 1; else if (zone) zone.dead = true;
   act.data.targets = targets;
   s.fire(me, 'swingDone', act);
   s.emit('touch', { actor: me.id, id: act.id, step: act.step, targets });
@@ -209,6 +218,7 @@ export function progress(s: Sim, me: Actor, act: Action, dt: number): void {
     return;
   }
   pace(s, act, rate);
+  keepLane(s, me, act);
   if (rate <= 0) return;
   // «Быстрый» ускоряет хвост и передышку, замах не меняется.
   const haste = 1 + Math.max(0, Math.min(0.5, me.mods.attackSpeed));
@@ -284,6 +294,7 @@ export function stepEchoes(s: Sim, dt: number): void {
       if (a.atTarget && me.drive === drive) { me.x = x; me.z = z; }
     } else {
       pace(s, act, me.tempo * act.speed);
+      keepLane(s, me, act);
       act.t += dt * me.tempo * act.speed;
       a.tailStep?.(s, me, act, dt);
       if (act.t >= act.total - EPS) { pace(s, act, 1); over.add(e); }

@@ -33,7 +33,7 @@ export function openShop(ctx: Ctx): void {
   } });
   const cost = (v: number): HTMLElement => el('span', `cost${v > p.embers ? ' dear' : ''}`, svg(icons.ember, 'glyph'), el('b', '', num(v)), v > p.embers && el('small', '', `не хватает ${num(v - p.embers)}`));
   const toBuy = (): void => { if (buy.off()) buy.press(); else buy.root.focus(); };
-  const good = (it: Item, price: number, i: number): HTMLElement => ware(it.rarity, pick(i), toBuy, el('span', `nest ${it.rarity}`, itemPicture(it, 48)), el('span', 'what', el('b', '', itemName(it)), el('small', '', `${RARITY_WORD[it.rarity]} · ${SLOT_WORD[it.slot]} · Сила ${num(it.power)} · ${worth(it).name.toLowerCase()} ${num(worth(it).value)}`), versus(it, wornOf(s, it))), cost(price));
+  const good = (it: Item, price: number, i: number): HTMLElement => ware(it.rarity, pick(i), toBuy, el('span', `nest ${it.rarity}`, itemPicture(it, 48)), el('span', 'what', el('b', '', itemName(it)), el('small', '', `${RARITY_WORD[it.rarity]} · ${SLOT_WORD[it.slot].toLowerCase()} · Сила ${num(it.power)} · ${worth(it).name.toLowerCase()} ${num(worth(it).value)}`), versus(it, wornOf(s, it))), cost(price));
   const gap = (i: number, title: string, text: string): HTMLElement => ware('sold', pick(i), () => buy.press(), el('span', 'nest empty'), el('span', 'what', el('b', '', title), el('small', '', text)));
 
   openShell(ctx, {

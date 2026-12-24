@@ -2,6 +2,7 @@ import type { Content, Sim } from '../../../core/api.ts';
 import { blow, shape, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../../core/math.ts';
 import type { Actor, TempWall } from '../../../core/types.ts';
+import { DT } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
 const row = data.attacks['snezhnik.ball'], wall = data.attacks['snezhnik.wall'], great = data.attacks['lavinschik.ball'];
@@ -61,8 +62,8 @@ export const snezhnik: Content = {
       windup: great.windup, tail: great.tail, seat: 'free', warn: great.warn!,
       start(s, me, act) { const { len } = great.warn!; s.zone(act.zone)!.shape.len = len! * s.nav.ray(me.x, me.z, me.x + cos(act.face) * len!, me.z + sin(act.face) * len!, false); },
       touch(s, me, act) {
-        const { speed } = great.numbers, r = great.warn!.w! / 2, c = cos(act.face), n = sin(act.face), len = s.zone(act.zone)?.shape.len ?? great.warn!.len!, time = Math.max(0.1, (len - r) / speed);
-        s.addZone({ def: great.id, owner: me.id, team: me.team, x: me.x + c * r * 0.5, z: me.z + n * r * 0.5, face: act.face, shape: shape({ r }), vx: c * speed, vz: n * speed, hits: [], blow: crush, mul: act.power, until: s.w.time + time });
+        const { speed } = great.numbers, r = great.warn!.w! / 2, c = cos(act.face), n = sin(act.face), len = s.zone(act.zone)?.shape.len ?? great.warn!.len!, time = Math.max(0.1, (len - 2 * r) / speed - DT);
+        s.addZone({ def: great.id, owner: me.id, team: me.team, x: me.x + c * r, z: me.z + n * r, face: act.face, shape: shape({ r }), vx: c * speed, vz: n * speed, hits: [], blow: crush, mul: act.power, until: s.w.time + time });
         s.emit('cue', { id: 'lavinschik.roll', actor: 0, x: me.x, z: me.z, value: time });
       },
     },

@@ -45,7 +45,7 @@ test('лук: отпустил раньше срока, вылетает быс�
 test('арбалет: очередь из трёх за один заряд, 0,8 с, разброс 3° стоя и 7° на ходу', () => {
   const s = range('crossbow'), a = dummy(s, 2);
   const seen = [...tap(s), ...run(s, 47)];
-  assert.deepEqual(hurt(seen, a), [13, 13, 13]);
+  assert.deepEqual(hurt(seen, a), [14, 14, 14]);
   assert.equal(s.w.hero.ammo, 7);
   a.dead = true;
   const wide = (moveZ: number): number => {
@@ -65,18 +65,36 @@ test('арбалет: очередь из трёх за один заряд, 0,8
   assert.ok(crossbow.speed === 28 && crossbow.range === 14);
 });
 
-test('праща: дуга 0,7 с над стеной, точка падения известна сразу, круг 2,5 м, не дальше 11 м', () => {
+test('арбалет: болт пробивает двоих, третий бьёт осколками по 60% тех, кто рядом с раненым и ещё не задет', () => {
+  const s = range('crossbow'), a = dummy(s, 3), b = dummy(s, 6), c = dummy(s, 8), side = dummy(s, 3, 2), away = dummy(s, 3, 3.5);
+  const seen = [...tap(s), ...run(s, 47)];
+  assert.deepEqual([a, b, c, away].map((it) => hurt(seen, it).length), [3, 3, 0, 0]);
+  assert.deepEqual(hurt(seen, side), [14 * 0.6]);
+  assert.ok(of(seen, 'hit').filter((e) => e.target === side.id).every((e) => e.secondary));
+});
+
+test('диск на пути назад сворачивает к раненому не дальше 3 м от прямой, потом всё равно ловится', () => {
+  for (const [z, times] of [[2.5, 2], [6, 1]] as const) {
+    const s = range('disc'), a = dummy(s, 5), seen = [...tap(s), ...run(s, 24)];
+    s.place(a, 5, z);
+    seen.push(...run(s, 120));
+    assert.deepEqual(hurt(seen, a), Array(times).fill(11), `отошёл на ${z} м`);
+    assert.equal(s.w.hero.ammo, 3);
+  }
+});
+
+test('праща: дуга 0,65 с над стеной, точка падения известна сразу, круг 2,2 м, у края 40%, не дальше 11 м', () => {
   const s = range('sling');
   s.map.walls.push({ x: 2, z: -3, x2: 2, z2: 3, r: 0.4, low: false });
-  const near = dummy(s, 5, 2.4), far = dummy(s, 5, 3.2), way = dummy(s, 3.4, -3);
+  const mid = dummy(s, 5, -0.5), near = dummy(s, 5, 2.2), far = dummy(s, 5, 3), way = dummy(s, 3.4, -3);
   tap(s, { aimX: 5 });
   const it = s.w.shots[0];
   assert.ok(Math.abs(it.tx - 5) < 1e-6 && Math.abs(it.tz) < 1e-6);
-  assert.deepEqual([it.data.area, it.total], [sling.area, 0.7]);
-  const wait = run(s, 40, { aimX: 5 });
+  assert.deepEqual([it.data.area, it.total], [sling.area, 0.65]);
+  const wait = run(s, 37, { aimX: 5 });
   assert.equal(of(wait, 'hit').length, 0);
   const fall = run(s, 2, { aimX: 5 });
-  assert.deepEqual(hurt(fall, near), [48]);
+  assert.deepEqual([hurt(fall, mid), hurt(fall, near)], [[48], [19.2]]);
   assert.equal(of(fall, 'shotEnd')[0].why, 'landed');
   assert.ok(far.hp === far.maxHp && way.hp === way.maxHp);
   run(s, 40);

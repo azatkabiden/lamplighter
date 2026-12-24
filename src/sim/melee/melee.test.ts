@@ -322,8 +322,16 @@ test('курсор на самом герое: бьёт туда, куда см�
   close(until(s, 'swing', { pressed: ['melee'], aimX: me.x, aimZ: me.z }).face, 2);
 });
 
-test('ходьба в ударе 40%, топор ставит на месте', () => {
-  for (const [id, share] of [['sword', 0.4], ['axe', 0]] as const) {
+test('топор: в ударе получает на 30% меньше, без удара сполна', () => {
+  const s = arena('axe'), me = s.hero.actor(), from = doll(s, 1.5);
+  const take = (): number => { me.safeUntil = 0; return s.combat.hit(me, blow({ tag: 'try', kind: 'melee', scale: 'raw', base: 10, critBonus: -1 }), { source: from.id, team: 'foe', x: from.x, z: from.z }); };
+  const idle = take();
+  until(s, 'swing', HOLD);
+  close(take() / idle, 0.7);
+});
+
+test('ходьба в ударе 40%, у меча 60%, у кинжалов и перчаток 80%, топор ставит на месте', () => {
+  for (const [id, share] of [['spear', 0.4], ['sword', 0.6], ['daggers', 0.8], ['gloves', 0.8], ['axe', 0]] as const) {
     const s = arena(id), me = s.hero.actor(), i = { ...HOLD, moveX: 1 };
     // Разгон и шаг начала удара: hero считает ходьбу раньше.
     run(s, 12, i);
@@ -649,7 +657,7 @@ test('Тяжёлый вздох: круг до 5 м и урон +40% за 1,5 с
   assert.ok((hp - near.hp) / 41 > 1.15 && (hp - near.hp) / 41 < 1.25);
 });
 
-test('Созвездие: 6 ударов по 35% среднего за 3 с после серии, за перекатом в хвосте тоже', () => {
+test('Созвездие: 6 ударов по 23% среднего за 3 с после серии, за перекатом в хвосте тоже', () => {
   for (const roll of [false, true]) {
     const s = arena('censer'), a = doll(s, 1.5);
     s.addPerk(s.hero.actor(), 'try.stars');
@@ -657,7 +665,7 @@ test('Созвездие: 6 ударов по 35% среднего за 3 с п�
     let sum = 0, count = 0;
     for (let n = 0; n < 240; n++) for (const e of run(s, 1, roll && n === 0 ? { pressed: ['dodge'], moveX: -0.1 } : {})) if (e.type === 'hit' && e.tag === 'try.stars') { sum += e.amount; count++; }
     if (roll) assert.ok(s.w.zones.length === 0 && lost(a) > 0);
-    else { assert.equal(count, 6); close(sum, 6 * 0.35 * 18); }
+    else { assert.equal(count, 6); close(sum, 6 * 0.23 * 18); }
   }
 });
 

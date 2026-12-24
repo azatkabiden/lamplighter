@@ -51,15 +51,14 @@ export function openGems(ctx: Ctx): void {
       const all = everything(p).filter((it) => it.charms.length), items = sift(all, ctx.filter), before = picked;
       picked = repick(items, picked, at);
       if (picked !== before) place = 0;
-      grid.set(items);
-      grid.root.querySelector('.empty')?.replaceChildren(emptyWords(ctx, all, 'Нечего менять: вещей с чарами нет.'));
+      grid.set(items, emptyWords(ctx, all, 'Нечего менять: вещей с чарами нет.'));
       const it = find(picked);
       card.replaceChildren(...(it ? [itemCard({ ...it, charms: [] } as Item, { worn: wornOf(s, it), on: worn(p, it) }), remark(ctx, it) ?? ''] : [el('p', 'empty', 'Здесь будет вещь и её чары.')]));
       paintRows(`${picked}|${JSON.stringify(it?.charms)}`, place, () => (it?.charms ?? []).map((c, i) => {
         const id = c.pick >= 0 ? c.options[c.pick as 0 | 1] : '';
         return ware('charm-row', () => { if (place !== i) { place = i; ctx.update(); } }, () => go(cut), el('span', 'what', el('b', '', id ? charmName(id) : 'Чара не выбрана'), el('small', '', id ? charmText(id, c.level) : c.options.map(charmName).join(' или '))), el('span', 'pips', ...[1, 2, 3].map((n) => el('i', n <= c.level ? 'full' : ''))));
       }));
-      const c = it?.charms[place], name = c && (c.pick >= 0 ? charmName(c.options[c.pick as 0 | 1]) : 'пустое место');
+      const c = it?.charms[place], name = c && c.pick >= 0 && charmName(c.options[c.pick as 0 | 1]);
       promise.textContent = c ? `Придут две новые чары на выбор. Старую можно оставить${c.level ? `, ступень ${num(c.level)} сохранится` : ''}.` : '';
       cut.set({ hide: !it, label: name ? `Перековать: ${name}` : 'Перековать', why: it ? whyRecut(s, it) : '', note: it ? count(priceRecut(it), WORDS.ember) : '' });
     },

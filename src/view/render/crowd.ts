@@ -109,6 +109,26 @@ export function footOf(position: ArrayLike<number>, unit: number): number {
   return all.length ? Math.max(0.3, all[Math.floor(all.length * 0.8)] * unit * 1.7) : 0.3;
 }
 
+/** Треугольники для контура: без листов вроде плаща. У листа нет изнанки, и со спины он залился бы краской целиком. */
+export function solidIndex(position: ArrayLike<number>, index: ArrayLike<number>): Uint32Array {
+  // одинаковые точки швов считаем одной
+  const same = new Map<string, number>(), at: number[] = [], up: number[] = [];
+  for (let i = 0; i < position.length / 4; i++) { const k = `${position[i * 4]},${position[i * 4 + 1]},${position[i * 4 + 2]}`; if (!same.has(k)) same.set(k, i); at.push(same.get(k)!); up.push(i); }
+  const root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < index.length; i += 3) { const a = root(at[index[i]]); up[root(at[index[i + 1]])] = a; up[root(at[index[i + 2]])] = a; }
+  // у закрытого тела площади граней гасят друг друга, у листа складываются
+  const parts = new Map<number, [x: number, y: number, z: number, all: number]>();
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i] * 4, index[i + 1] * 4, index[i + 2] * 4], side = (p: number, k: number): number => position[p + k] - position[a + k];
+    const x = side(b, 1) * side(c, 2) - side(b, 2) * side(c, 1), y = side(b, 2) * side(c, 0) - side(b, 0) * side(c, 2), z = side(b, 0) * side(c, 1) - side(b, 1) * side(c, 0), r = root(at[index[i]]), s = parts.get(r) ?? [0, 0, 0, 0];
+    s[0] += x; s[1] += y; s[2] += z; s[3] += Math.hypot(x, y, z);
+    parts.set(r, s);
+  }
+  const out: number[] = [];
+  for (let i = 0; i < index.length; i += 3) { const [x, y, z, all] = parts.get(root(at[index[i]]))!; if (Math.hypot(x, y, z) < 0.5 * all) out.push(index[i], index[i + 1], index[i + 2]); }
+  return Uint32Array.from(out);
+}
+
 /** Пятна под ногами всех живых одним вызовом. Тень фонаря и солнца ложится вбок, а это показывает, где тело стоит. */
 export class Spots {
   readonly geometry = new THREE.InstancedBufferGeometry();

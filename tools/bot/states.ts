@@ -19,6 +19,18 @@ const CLEANSE = new Set(['potion', 'revive', 'phase', 'bossEnd', 'bossStart', 't
 
 interface Mark { until: number; power: number; stacks: number; since: number; burnt: number; last: number }
 
+/** Во сколько раз больше видимого числа весил сам удар: кадило бьёт сразу только частью, а поджигает и тлеет от целого. */
+const whole = (e: EventMap['hit']): number => (e.amount + e.absorbed) / (e.tag === 'censer' ? data.melee.censer.numbers.now : 1);
+/** Наибольшая сила состояния после ударов этого шага. */
+function renewed(id: StatusId, m: Mark, target: Id, armor: number, events: readonly GameEvent[]): number {
+  let power = m.power, stacks = m.stacks;
+  for (const e of events) {
+    if (e.type === 'hit' && e.target === target && e.kind !== 'status') power = Math.max(power, (whole(e) / armor) * (RATE[id] ?? 0));
+    if (e.type === 'status' && e.target === target && e.status === id && e.on) stacks = Math.max(stacks, e.stacks);
+  }
+  return power * stacks;
+}
+
 export function statusRules() {
   const marks = new Map<string, Mark>(), keyOf = (id: Id, st: StatusId): string => `${id} ${st}`;
 
@@ -34,12 +46,15 @@ export function statusRules() {
       for (const key of marks.keys()) if (!seen.has(key)) marks.delete(key);
     },
     /** Тик огня, яда или тления: не больше силы состояния за полсекунды и остаток, и не чаще двух в секунду. */
-    tick(s: Sim, e: EventMap['hit'], clean: number, lit: number): string {
+    tick(s: Sim, e: EventMap['hit'], clean: number, lit: number, armor: number, events: readonly GameEvent[]): string {
       const now = s.w.time;
       const id = e.tag.slice('status.'.length) as StatusId, m = marks.get(keyOf(e.target, id));
       if (!m) return clean > EPS ? `${e.tag} по ${e.targetDef} без состояния` : '';
       // Заряд мог добавиться в этом же шаге, раньше тика.
-      const st = s.actor(e.target)?.statuses.find((o) => o.id === id), most = Math.max(m.power * m.stacks, st ? st.power * st.stacks : 0) * (TICK + 0.2) * lit;
+      const st = s.actor(e.target)?.statuses.find((o) => o.id === id);
+      // Тик добил цель, и нового состояния уже не прочесть: поднять силу мог только удар этого же шага.
+      const fresh = st ? st.power * st.stacks : s.actor(e.target) ? 0 : renewed(id, m, e.target, armor, events);
+      const most = Math.max(m.power * m.stacks, fresh) * (TICK + 0.2) * lit;
       if (clean > most * 1.01 + EPS && id !== 'smolder') return `${e.tag} по ${e.targetDef} ${clean.toFixed(2)} за тик, по силе состояния не больше ${most.toFixed(2)}`;
       if (id !== 'smolder' && now - m.last < TICK - 2 * STEP && m.until > now + 2 * STEP) return `${e.tag} по ${e.targetDef} тикнул через ${(now - m.last).toFixed(2)} с`;
       m.last = m.burnt = now;
@@ -47,8 +62,7 @@ export function statusRules() {
     },
     check(s: Sim, events: readonly GameEvent[]): string {
       const now = s.w.time, hero = s.w.hero.id, clean = events.some((e) => CLEANSE.has(e.type)), hurt = new Map<Id, number>();
-      // Кадило бьёт сразу только частью урона, а поджигают и тлеют от целого.
-      for (const e of events) if (e.type === 'hit' && e.kind !== 'status') hurt.set(e.target, Math.max(hurt.get(e.target) ?? 0, (e.amount + e.absorbed) / (e.tag === 'censer' ? data.melee.censer.numbers.now : 1)));
+      for (const e of events) if (e.type === 'hit' && e.kind !== 'status') hurt.set(e.target, Math.max(hurt.get(e.target) ?? 0, whole(e)));
       for (const a of s.w.actors) {
         if (a.dead) continue;
         for (const st of a.statuses) {
@@ -59,7 +73,9 @@ export function statusRules() {
           if (st.stacks > row.max) return `${st.id} на ${a.def}: зарядов ${st.stacks}, предел ${row.max}`;
           // Сила растёт только от удара этого шага. Недобитый и прикрытый порогом потерял меньше, чем весил удар, а сам порог в этом шаге мог уже уйти со сменой фазы.
           const rate = RATE[st.id], hit = hurt.get(a.id);
-          if (rate && hit && !events.some((e) => e.type === 'phase') && (!was || st.power > was.power * (1 + EPS)) && a.hp > a.hpFloor + EPS && events.filter((e) => e.type === 'hit' && e.target === a.id).length === 1) {
+          // «Осиное жало» травит само, перекатом: сила яда не от удара этого шага.
+          const stung = st.id === 'poison' && events.some((e) => e.type === 'cue' && e.id === 'legend.wasp' && e.actor === a.id);
+          if (rate && hit && !stung && !events.some((e) => e.type === 'phase') && (!was || st.power > was.power * (1 + EPS)) && a.hp > a.hpFloor + EPS && events.filter((e) => e.type === 'hit' && e.target === a.id).length === 1) {
             const cap = (hit * rate) / Math.max(0.1, 1 - Math.max(-1, a.mods.taken));
             if (st.power > cap * 1.01) return `${st.id} на ${a.def} жжёт ${st.power.toFixed(2)} в секунду от удара ${hit.toFixed(1)}, по данным не больше ${cap.toFixed(2)}`;
           }

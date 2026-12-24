@@ -69,7 +69,7 @@ export function fit(a: Actor): void {
   if (a.r === FRESH.r) a.r = row?.r ?? 1.5;
   if (a.speed === FRESH.speed) a.speed = Math.max(3, Math.min(4.5, base));
   const own = a.maxHp !== FRESH.maxHp ? a.maxHp : a.hp !== FRESH.hp ? a.hp : 0;
-  a.hp = a.maxHp = own || (row?.hp ?? 3400) * foeHealth(a.power);
+  a.hp = a.maxHp = own || (row?.hp ?? 3800) * foeHealth(a.power);
 }
 
 /** Настройки поворота и чутья из spawn переживают начало заново, остальное в data нажито боем. */

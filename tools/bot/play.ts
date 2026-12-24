@@ -11,6 +11,7 @@ import { makeRecorder, markOf } from './record.ts';
 import { tour, WAVES } from './scene.ts';
 import type { Plan } from './scene.ts';
 import type { Turn } from './words.ts';
+import { TRIALS } from '../../src/data/rules.ts';
 
 export interface Result {
   plan: Plan;
@@ -39,10 +40,13 @@ const blank = (plan: Plan): Result => ({ plan, win: false, seconds: 0, steps: 0,
 export const hung = (plan: Plan, step: number, seconds: number): Result => ({ ...blank(plan), steps: step, seconds: step / 60, found: { kind: 'hang', step, what: `шаг ${step} не кончился за ${seconds} с`, stack: '' } });
 
 /** Цель места достигнута. */
-function reached(g: Game, plan: Plan, waves: number): boolean {
+function reached(g: Game, plan: Plan, waves: number, runs: number): boolean {
   const { s } = g;
   // Хулигану цели не нужно: играет, пока не кончится время.
   if (plan.bot === 'hooligan') return false;
+  if (plan.scene === 'abyss') return s.w.run.kind === 'camp' && runs > 0;
+  // Три испытания и сундук дня.
+  if (plan.scene === 'trial') return s.w.run.kind === 'camp' && runs >= TRIALS.power.length && !s.w.profile.parts.trials?.chests.length;
   if (tour(plan)) return s.w.run.kind === 'camp' && s.w.profile.beacons[plan.diff] >= plan.until;
   if (plan.scene === 'test') return waves > WAVES;
   if (plan.scene.startsWith('boss.')) return g.events.some((e) => e.type === 'bossEnd');
@@ -56,7 +60,7 @@ const DEAD: readonly string[] = ['crash', 'nan', 'outside', 'stuck', 'endless', 
 
 /** Один прогон: по шагам, чтобы повтор мог остановиться в любом месте. turns — готовые ходы вместо бота, changed — что изменилось после их записи. through — сюда складываются находки, после которых прогон идёт дальше. */
 export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, changed = '', through: Found[] | null = null) {
-  const guard = makeGuard(plan), g = makeGame(plan, guard.watch), cover = makeCover(), tape = makeRecorder(), goal = { diff: plan.diff, until: plan.until };
+  const guard = makeGuard(plan), g = makeGame(plan, guard.watch), cover = makeCover(), tape = makeRecorder(), goal = { diff: plan.diff, until: plan.until, scene: plan.scene };
   const bot = turns ? null : plan.bot === 'hooligan' ? makeHooligan(plan.seed, goal) : makeBot(plan.bot, plan.seed, goal);
   const result = blank(plan);
   let events: GameEvent[] = [], blow = '', down = 0, waves = 0, end = false, start = 0, same = 0;
@@ -98,7 +102,7 @@ export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, change
           result.found = guard.after(g.s, events, n);
           count();
           cover.add(g.s, events, turn);
-          if (reached(g, plan, waves)) result.win = end = true;
+          if (reached(g, plan, waves, result.runs.length)) result.win = end = true;
         }
       } catch (e) {
         result.found = guard.early ? { ...guard.early, step: n, stack: '' } : { kind: 'crash', step: n, what: String(e), stack: (e as Error).stack ?? '' };

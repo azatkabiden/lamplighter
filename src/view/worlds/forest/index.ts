@@ -23,6 +23,11 @@ const calm = (a: Around): number => (a.road < 1.15 || a.water < 0.3 || a.deck ? 
 const bank = (a: Around): number => (a.water < 0.03 || a.deck || a.pit || a.road < 0.8 ? 0 : 1 - ramp(0.55, 1.1, a.water));
 /** Под деревьями и у камней. */
 const nook = (a: Around): number => (a.water < 0.4 || a.road < 1.3 || a.deck ? 0 : a.outside > 0 ? 0.6 : 1 - ramp(0.2, 1.3, a.wall));
+/** Грибы низины 1-2: свет мягкий и сбоку, чтобы шляпка не выгорала добела. */
+const FAMILY = { size: [1.05, 1.8], apart: 1.3, until: [22, 65], height: 1.1, shadow: true, tint: 0.1 } as const;
+const halo = (color: string): NonNullable<ScatterLook['lamp']> => ({ every: 5, at: [0, 0.6, 1.1], color, power: 8, range: 6, warm: 0 });
+/** Цветы, которых в бурю не видно. */
+const BLOOM = ['forest/flower-0,forest/bells-0', 'forest/flower-1', 'forest/flower-2', 'forest/clover'];
 const scatter: ScatterLook[] = [
   { model: ['forest/fir-tall', 'forest/fir-wide'], per: 16, thick: (a) => deep(a) * (a.patch < 0.86 ? 1 : 0.25), size: [0.8, 1.25], tint: 0.14, lean: 0.03, ...TREE },
   { model: ['forest/birch', 'forest/aspen'], per: 5, thick: (a) => deep(a) * ramp(0.55, 0.9, a.patch), size: [0.85, 1.15], ...TREE },
@@ -81,6 +86,19 @@ export const look: ViewContent = {
       },
       scatter,
     },
+    // грибная низина: светящиеся семьи и на полянах, бирюзовые и лиловые
+    'forest@1-2': { scatter: scatter.filter((l) => !String(l.model).includes('mush')), more: [
+      { ...FAMILY, model: 'forest/glowcap-0', per: 17, thick: (a) => Math.max(nook(a), 0.6 * calm(a)) * isle(a, 3.4, 32, 0.54), lamp: halo('#c050e0') },
+      { ...FAMILY, model: 'forest/glowcap-1', per: 22, thick: (a) => Math.max(nook(a), 0.35 * calm(a)) * isle(a, 2.9, 28, 0.57), lamp: halo('#30b4e0') },
+      { model: ['forest/shroom-0', 'forest/shroom-2'], per: 60, thick: (a) => calm(a) * isle(a, 2.4, 33, 0.58), size: [0.9, 1.8], ...SMALL },
+    ] },
+    // буря повалила старый бор: обломки с висячими верхушками, лежащие ели, ветки на земле
+    'forest@1-3': { scatter: scatter.filter((l) => !BLOOM.includes(String(l.model))).map((l) => (String(l.model).includes('fir-tall') ? { ...l, per: 8 } : l)), more: [
+      { model: ['forest/broken-0', 'forest/broken-1'], per: 15, thick: deep, size: [0.85, 1.2], tint: 0.12, ...TREE, apart: 2.6 },
+      { model: 'forest/snag', per: 7, thick: (a) => (a.wall < 0.15 || a.outside > 0 ? rim(a) : 0), size: [0.8, 1.25], ...TREE, apart: 3.5, height: 2.4 },
+      { model: 'forest/fallen', per: 2.6, thick: (a) => (a.outside > 0.5 && a.outside < 14 ? deep(a) : 0), size: [0.85, 1.2], tint: 0.1, ...TREE, apart: 4.5 },
+      { model: ['forest/log', 'forest/root-0'], per: 5, thick: (a) => nook(a) + 0.35 * calm(a), size: [0.6, 1], apart: 3, until: [45], height: 0.6, shadow: true },
+    ] },
   },
   props: {
     'beacon@forest': ends('forest').beacon,

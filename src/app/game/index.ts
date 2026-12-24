@@ -20,7 +20,7 @@ import { cardPlace, placeOf } from '../../ui/menu/words.ts';
 import { makeMeta, metaCss } from '../../ui/meta/index.ts';
 import { makeTalk, talkCss } from '../../ui/talk/index.ts';
 import { makeRig } from '../../view/camera/index.ts';
-import { openCinema, type FilmName } from '../../view/cinema/index.ts';
+import { openCinema, type FilmEnd, type FilmName } from '../../view/cinema/index.ts';
 import { createStand, warmStand } from '../../view/hero/stand.ts';
 import type { Level } from '../../view/render/quality.ts';
 import { openStage, type Stage, type StageSettings } from '../../view/stage/index.ts';
@@ -130,7 +130,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     quality(level, blur) { auto = level === 'auto'; repaint({ quality: level === 'auto' ? measured ?? 'high' : level, blur }); if (auto && !measured && hall) void measure(); },
     fps(limit) { fps = limit; },
     fullscreen: (on) => saved.fullscreen(on),
-    look(o) { ui.look(o); repaint({ calm: o.calm, scheme: o.scheme }); },
+    look(o) { ui.look(o); repaint({ calm: o.calm || matchMedia('(prefers-reduced-motion: reduce)').matches, scheme: o.scheme }); },
     volume: sound.volume, background: sound.background,
     controls(c) { input.controls = c; hud.relabel(); },
     shake(on) { rig.shaking = on; },
@@ -180,18 +180,20 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   });
 
   /** Заставка и титры поверх стоящей игры. Боту и снимкам они не нужны. */
-  async function film(name: FilmName): Promise<void> {
-    if (bot || quick) return;
+  async function film(name: FilmName): Promise<FilmEnd> {
+    if (bot || quick) return 'skip';
     const was = moving;
     moving = true; settle(); sound.song(name === 'credits' ? 'credits' : null);
-    try { await openCinema(document.body, name, { quality: picture.quality, calm: picture.calm, lessFlashes: picture.lessFlashes }).done; } finally { moving = was; settle(); sound.song(null); }
+    try { return await openCinema(document.body, name, { quality: picture.quality, calm: picture.calm, lessFlashes: picture.lessFlashes }).done; } finally { moving = was; settle(); sound.song(null); }
   }
 
   /** Титры после последнего маяка. Прервали игру посреди них: пойдут снова. */
   async function credits(): Promise<void> {
     const at = live;
     if (!at || !owed(at.sim)) return;
-    await film('credits');
+    const how = await film('credits');
+    // не досмотрели: Игнат скажет своё у костра
+    if (how !== 'end') story.event({ type: 'say', who: 'ignat', id: 'rescue' });
     paid(at.sim); at.writer?.touch();
   }
 

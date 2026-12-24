@@ -1,7 +1,7 @@
 import type { PerspectiveCamera } from 'three';
 import { chase, pull, spring } from './spring.ts';
 
-export { covers, makeFader, sightTargets } from './fade.ts';
+export { covers, dangerTargets, makeFader, sightTargets } from './fade.ts';
 export type { Blocker, Fade, Target } from './fade.ts';
 
 /** Кадр F2-0: глаз (2,7; 14,2; 16), взгляд в (0,1; 1,45; −2,3), герой в (0,5; −0,4). Поворот кадра не взят: W должна вести ровно вверх. */

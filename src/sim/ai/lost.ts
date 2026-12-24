@@ -8,11 +8,11 @@ import type { Kit, Mind } from './mind.ts';
 import { watched } from './view.ts';
 
 /** Не достал: через detour секунд ищет обход, через scatter рассыпается и появляется рядом. */
-export const LOST = { detour: 6, scatter: 12, /** Столько гонится без единого удара, даже если герой пробегал рядом. */ tired: 20, /** На глазах у героя рассыпается, только если застрял или прошло столько без удара. */ watched: 30, /** Столько упирался без движения: по-настоящему застрял, а не ждёт в толпе. */ jam: 3, /** Столько мечется за забором, хотя дорога вроде есть. */ fence: 13, /** Сколько лежит угольками. */ gone: 0.6, /** Столько ждёт угольками, пока место не скроется с глаз. */ wait: 6, /** Столько уходит из кадра, прежде чем рассыпаться на виду. */ hide: 5, /** После стольких рассыпаний без удара появляется там, откуда ударить можно точно. */ rolls: 2 };
+export const LOST = { detour: 6, scatter: 12, /** Столько гонится без единого удара, даже если герой пробегал рядом. */ tired: 20, /** На глазах у героя рассыпается, только если застрял или прошло столько без удара. */ watched: 30, /** Столько упирался без движения: по-настоящему застрял, а не ждёт в толпе. */ jam: 3, /** Столько мечется за забором, хотя дорога вроде есть. */ fence: 13, /** И столько из них подряд не видит цель: мелькнувшее дерево не забор. */ blind: 2, /** Сколько лежит угольками. */ gone: 0.6, /** Столько ждёт угольками, пока место не скроется с глаз. */ wait: 6, /** Столько уходит из кадра, прежде чем рассыпаться на виду. */ hide: 5, /** После стольких рассыпаний без удара появляется там, откуда ударить можно точно. */ rolls: 2 };
 
 /** На самом деле застрял: упёрся и не идёт или дороги к цели нет. Путь дорог, поэтому дважды в секунду и только через забор. */
 export function trapped(s: Sim, me: Actor, m: Mind, target: Vec): boolean {
-  if (me.move.stuck >= LOST.jam || (!m.sees && s.w.time - m.struckAt > LOST.fence)) return true;
+  if (me.move.stuck >= LOST.jam || (m.blindAt > 0 && s.w.time - m.blindAt > LOST.blind && s.w.time - m.struckAt > LOST.fence)) return true;
   return (s.w.tick + me.id) % 30 === 0 && s.nav.ray(me.x, me.z, target.x, target.z, true) < 1 && s.nav.distance(me, target) > 40;
 }
 
@@ -72,9 +72,9 @@ function corner(s: Sim, me: Actor, m: Mind, kit: Kit, target: Vec): Vec | null {
   return null;
 }
 
-/** Уйти из кадра: ближайшее место, где игрок не увидит. Идти некуда: рассыпаться сразу. */
-export function hide(s: Sim, me: Actor, m: Mind, kit: Kit, target: Vec): void {
-  if (!maySearch(s)) return;
+/** Уйти из кадра: ближайшее место, где игрок не увидит. Идти некуда: застрявший рассыпается сразу, а кто гонится свободно, гонится дальше и через hide секунд ищет снова. */
+export function hide(s: Sim, me: Actor, m: Mind, kit: Kit, target: Vec, stuck: boolean): void {
+  if ((!stuck && m.way && m.way.next > s.w.time) || !maySearch(s)) return;
   let tries = 0;
   for (const d of [2, 4, 6, 9, 12]) for (let i = 0; i < 12; i++) {
     const a = (i / 12) * TAU, x = me.x + cos(a) * d, z = me.z + sin(a) * d;
@@ -83,7 +83,8 @@ export function hide(s: Sim, me: Actor, m: Mind, kit: Kit, target: Vec): void {
     m.way = { x: short(x), z: short(z), until: short(s.w.time + LOST.hide), next: short(s.w.time + LOST.hide), home: false };
     return;
   }
-  scatter(s, me, m, kit, target, true);
+  if (stuck) return scatter(s, me, m, kit, target, true);
+  m.way = { x: short(me.x), z: short(me.z), until: 0, next: short(s.w.time + LOST.hide), home: false };
 }
 
 /** searched: место уже искали на этом шаге. */

@@ -14,6 +14,8 @@ export interface Mind {
   side: number; flipAt: number;
   /** Видит цель: проверяется раз в несколько шагов. */
   sees: boolean;
+  /** С какого времени не видит цель, 0 — видит. */
+  blindAt: number;
   /** Сколько раз подряд имел право на удар и не дошёл: толпа или забор. */
   missed: number;
   /** Каким ударом собрался бить: номер в Kit.attacks, −1 — ещё не выбрал. */
@@ -49,7 +51,7 @@ export const short = (v: number): number => Math.floor(v * 1000 + 0.5) / 1000;
 
 export function mindOf(s: Sim, me: Actor): Mind {
   return (s.w.mod.ai.minds[me.id] ??= {
-    turn: 0, want: -1, since: 0, seat: '', side: me.id % 2 ? 1 : -1, flipAt: 0, sees: false, missed: 0, pick: -1,
+    turn: 0, want: -1, since: 0, seat: '', side: me.id % 2 ? 1 : -1, flipAt: 0, sees: false, blindAt: 0, missed: 0, pick: -1,
     reachAt: short(s.w.time), best: 1e9, fromX: 0, fromZ: 0, struckAt: short(s.w.time), way: null, hideAt: 0, rolls: 0, lost: null, alertAt: 0, steadyUntil: 0, still: 0, stillX: 0, stillZ: 0, asideUntil: 0,
   });
 }

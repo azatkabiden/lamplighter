@@ -100,3 +100,14 @@ test('переплавка: под замком не предлагает, по�
   assert.equal(await page.locator('.screen:not(.leaving) .items .list').nth(1).locator('.picked .power').innerText(), '35');
   await right('запертая не выбрана');
 });
+
+test('пустое гнездо без слов, а кнопки отбора не наезжают при крупном масштабе', async () => {
+  for (const id of ['bag', 'chest', 'gems', 'forge']) {
+    await go(id);
+    assert.deepEqual(await page.locator('.nest.empty').evaluateAll((all) => all.map((n) => n.textContent!.trim()).filter(Boolean)), [], id);
+  }
+  await go('bag');
+  await page.evaluate(() => (window as any).__ui.look({ scale: 1.4, bigText: true }));
+  assert.deepEqual(await page.locator('.filters .button').evaluateAll((all) => all.filter((n) => { const a = n.getBoundingClientRect(), b = n.querySelector('.label')!.getBoundingClientRect(); return b.left < a.left || b.right > a.right; }).map((n) => n.textContent)), []);
+  await page.evaluate(() => (window as any).__ui.look({ scale: 1, bigText: false }));
+});

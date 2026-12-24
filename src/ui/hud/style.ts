@@ -181,7 +181,13 @@ body:has(.fallen:not([hidden])) .aim-cursor{visibility:hidden}
 .fact .lamps{gap:.4rem}
 .facts .bar{margin-top:.4rem}
 .facts .grown{font-weight:700;color:var(--good-ink)}
+/* Высота одна на все находки: щит, который рос под курсором, уводил вещь из-под второго щелчка. Длинная карточка листается сама. */
 .panel.results{width:112rem}
+.panel.results:not(.bare){height:66rem}
+.panel.results:not(.bare)>.body{display:flex;flex-direction:column}
+.results:not(.bare) .columns{flex:1 0 auto;height:0;min-height:100%}
+.results:not(.bare) .side{height:100%;min-height:0}
+.results:not(.bare) .detail{max-height:100%}
 .panel.results.lost h2,.panel.results.left h2{color:var(--straw)}
 .columns{display:grid;grid-template-columns:29rem minmax(0,1fr) 36rem;grid-template-rows:auto 1fr;gap:var(--s3) var(--s4);align-items:start}
 .columns .side{grid-column:3;grid-row:1/3}
@@ -209,7 +215,7 @@ body:has(.fallen:not([hidden])) .aim-cursor{visibility:hidden}
 ${SNUG}
 @container (max-height:60rem){.panel.results .wagon{grid-column:1/-1!important}.panel.results .foot{gap:1rem;padding-top:1rem}.panel.results .head{padding:0 0 .6rem}}
 /* Карточка находки самая высокая колонка: в невысоком окне гнездо меньше, иначе щит прокручивается уже при 110%. */
-@container (max-height:66rem){.panel.results .nest.big{width:8rem;height:8rem}.panel.results .nest.big .picture{width:6rem;height:6rem}.panel.results .card header{margin-bottom:var(--s2)}}
+@container (max-height:66rem){.panel.results .nest.big{width:8rem;height:8rem}.panel.results .nest.big .picture{width:6rem;height:6rem}.panel.results .card header{margin-bottom:var(--s2)}.panel.results .joke{display:none}}
 .wagon{display:flex;align-items:center;gap:1rem;padding:.6rem 1.2rem!important;border-radius:.8rem;background:#130c1199}
 .fresh-news{grid-column:1/3;grid-row:2}
 .fresh-news .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(28rem,1fr));gap:.8rem 1.6rem}

@@ -9,7 +9,9 @@ import type { Found } from './guard.ts';
 import { goTo, open } from './follow.ts';
 import { makePlay, playAll } from './play.ts';
 import { readRecord } from './record.ts';
-import { readPlan } from './scene.ts';
+import { equipped, options, readPlan, saves } from './scene.ts';
+import { homeRun } from '../../src/sim/campaign/index.ts';
+import { createSim } from '../../src/sim/sim.ts';
 
 const plan = (text: string): ReturnType<typeof readPlan> => readPlan(text.split(' '));
 
@@ -95,4 +97,18 @@ test('сводка называет то, что не встретилось', (
   assert.ok(!/легенды: [^\n;]*\bforge\b/.test(bare));
   assert.ok(!text.includes('сторож не знает'));
   assert.match(covered([{ met: { 'без таблицы': ['новый.удар'] } }]), /сторож не знает силы ударов: новый\.удар/);
+});
+
+test('с прогрессом после финала: спуск в Бездну до гибели и три испытания дня с сундуком', () => {
+  // Лагерь сам открывает всё, что положено за пятнадцать маяков.
+  const p = equipped(45, 15, 'dusk', 1), s = createSim(homeRun(p, { difficulty: 'dusk', power: 45 }, 1), p, options());
+  saves.set('проба', JSON.stringify(s.w.profile));
+  const down = trace(plan('scene=abyss save=проба seed=1'));
+  assert.ok(down.result.win, JSON.stringify(down.found));
+  assert.deepEqual([down.found, down.saves, down.result.runs.map((r) => r.over)], [[], [], ['lost']]);
+  const day = trace(plan('scene=trial save=проба seed=1'));
+  assert.ok(day.result.win, JSON.stringify(day.found));
+  assert.deepEqual([day.found, day.saves, day.result.runs.length], [[], [], 3]);
+  assert.ok((JSON.parse(day.profile) as typeof p).parts.trials!.chests.length === 0);
+  assert.throws(() => makePlay(plan('scene=abyss')), /Нет прогресса/);
 });

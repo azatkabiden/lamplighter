@@ -1,4 +1,5 @@
 import type { Sim } from '../../core/api.ts';
+import { shadow } from '../../data/bosses.ts';
 import { data } from '../../data/index.ts';
 import { bar, cell, classCell, el, textCell } from '../kit/index.ts';
 import type { Bar } from '../kit/index.ts';
@@ -16,7 +17,7 @@ export function makeBoss() {
   const stage = cell((n: number) => { [...gems.children].forEach((g, i) => { g.className = i < n ? 'past' : i === n ? 'now' : ''; }); gems.setAttribute('aria-label', `Фаза ${n + 1} из ${phases}`); });
 
   function build(s: Sim, def: string, props: string[]): void {
-    const row = data.bosses[def] ?? data.guards[def], marks = s.reg.bosses[def]?.phases ?? data.bosses[def]?.phases ?? [];
+    const row = s.abyss.shadow(def) ? shadow : data.bosses[def] ?? data.guards[def], marks = s.reg.bosses[def]?.phases ?? data.bosses[def]?.phases ?? [];
     phases = marks.length + 1;
     name.textContent = row?.name ?? 'Страж';
     traits.textContent = props.map((p) => data.elites[p.replace('elite.', '')]?.name).filter(Boolean).join(' · ');
@@ -51,7 +52,7 @@ export function makeBoss() {
       wake.tick(dt, intro || (!f.away && (sealed || shield > 0)));
       away(f.away);
       safe(!intro && !f.away && sealed);
-      say(f.away ? 'Ждёт на своём месте' : intro ? (data.bosses[a.def]?.intro ?? '') : sealed ? 'Неуязвим' : '');
+      say(f.away ? 'Ждёт на своём месте' : intro ? ((s.abyss.shadow(a.def) ? shadow : data.bosses[a.def])?.intro ?? '') : sealed ? 'Неуязвим' : '');
     },
   };
 }

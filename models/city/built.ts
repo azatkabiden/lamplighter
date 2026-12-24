@@ -94,7 +94,7 @@ const TREAD = [['#5a4660', '#66506c', '#4e3c55'], ['#5f5c72', '#6b687f', '#53506
 /** Лист кровли 8×4 м, почти плоский: ряды черепицы вдоль X, по нему ходят. */
 export const roof = (n: number): Defined => define({ kind: 'prop', size: [8.1, 0.12, 4.1], slack: 0.5, tris: 2200, lods: 2, options: { ground: -1 }, parts(lod) {
   // под ногами кровля глуше, чем на домах: красное оставлено для предупреждений об ударе
-  const k = kitOf(), R = rng(861 + n), T = [['#66506e', '#735b7a', '#5a4662'], ['#8a5c4a', '#986a54', '#7a5044'], ['#476476', '#547384', '#3c5668']][n], rows = 9, cols = lod ? 6 : 15, st = 4 / rows;
+  const k = kitOf(), R = rng(861 + n), T = [['#66506e', '#735b7a', '#5a4662'], ['#367672', '#428680', '#2c6662'], ['#33638c', '#3e739e', '#2a5478']][n], rows = 9, cols = lod ? 6 : 15, st = 4 / rows;
   k.tile.add(X([0, 0.01, 0]), 4, 0.02, 2, V.mul(hex(T[2]), 0.6) as unknown as V3);
   for (let r = 0; r < rows; r++) for (let i = 0; i < cols; i++) { const c = 4 / cols, off = (r % 2 ? 0.3 : -0.3) * c * (i && i < cols - 1 ? 1 : 0); k.tile.add(X([-4 + (2 * i + 1) * c + off, 0.045 + R.r(-0.004, 0.004), -2 + (r + 0.5) * st], [0.05, lod ? 0 : R.r(-0.025, 0.025), 0]), c - 0.01, 0.02, st * 0.52, V.mul(hex(R.pick(T)), R.r(0.84, 1.14)) as unknown as V3); }
   return free(partsOf(k));

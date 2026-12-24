@@ -38,8 +38,8 @@ test('гололёд: разгон за env.accel', () => {
   near(me.move.x, 0.5);
 });
 
-test('во время удара 40% скорости, у топора 0', () => {
-  for (const [family, share] of [['sword', 0.4], ['axe', 0]] as const) {
+test('во время удара 40% скорости, у меча 60%, у кинжалов и перчаток 80%, у топора 0', () => {
+  for (const [family, share] of [['hammer', 0.4], ['sword', 0.6], ['daggers', 0.8], ['gloves', 0.8], ['axe', 0]] as const) {
     const s = arena(), me = s.hero.actor();
     wear(s, 'melee', family);
     run(s, 10, { moveX: 1, held: held('melee') });

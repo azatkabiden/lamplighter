@@ -98,10 +98,30 @@ test('спокойная дорога длиннее опасной хотя б�
   for (let seed = 1; seed <= 60; seed++) for (const level of ['1-1', '3-2']) { const spec = run(level, seed); assert.deepEqual(inspect(build(spec, bank), spec), [], `${level} зерно ${seed}`); }
 });
 
+test('поляна с той же расстановкой на карте одна, и кусок не идёт сам за собой', () => {
+  for (const level of ['1-1', '2-3', '3-2', 'floor-3', 'floor-10']) for (let seed = 1; seed <= 30; seed++) {
+    const m = build(run(level, seed), bank), keys = m.pieces.map((p) => `${p.piece} ${p.layout}`);
+    assert.equal(new Set(keys).size, keys.length, `${level} зерно ${seed}: ${keys.join(', ')}`);
+    for (const e of m.spots.filter((s) => s.kind === 'exit')) {
+      const to = e.tags.find((t) => t.startsWith('to='));
+      if (to) assert.notEqual(m.pieces[Number(to.slice(3))].piece, m.pieces[Number(e.tags[0].slice(5))].piece, `${level} зерно ${seed}`);
+    }
+  }
+});
+
+test('закреплённый вход открывает уровень, и больше его на карте нет', () => {
+  const entry = 'forest.sample.pond', pinned: Bank = { ...bank, levels: { ...bank.levels, '1-2': { ...bank.levels['1-2'], entry } } };
+  for (let seed = 1; seed <= 20; seed++) {
+    const ids = build(run('1-2', seed), pinned).pieces.map((p) => p.piece);
+    assert.equal(ids[0], entry);
+    assert.equal(ids.lastIndexOf(entry), 0);
+  }
+});
+
 test('та же версия генератора даёт те же карты', () => {
   const prints = [['1-1', 1], ['1-2', 2], ['2-1', 3], ['3-3', 62], ['4-2', 5], ['5-3', 6], ['floor-7', 7], ['floor-20', 8]].map(([level, seed]) => hashText(JSON.stringify(build(run(level as string, seed as number), bank))));
   // Отпечатки разошлись: карты в сохранениях больше не те. Подними GENERATOR и впиши новые.
-  assert.deepEqual([GENERATOR, ...prints], [7, 2940311345, 1913389631, 2315685427, 831016955, 47507102, 1302162047, 70461220, 987826426]);
+  assert.deepEqual([GENERATOR, ...prints], [8, 2005068278, 1440720761, 3421802467, 1076929091, 1877727917, 665635744, 133580563, 4080544911]);
 });
 
 test('соседние уровни делят не больше половины боевых кусков, место и арена свои', () => {
@@ -136,6 +156,12 @@ test('условия меняют врагов: толпа, кочевники, 
   assert.equal(sum('1-1', ['nomads'], 'elite'), sum('1-1', [], 'elite') * 2);
   const shields = sum('1-1', [], 'schitnik'), iron = sum('1-1', ['iron'], 'schitnik');
   assert.ok(iron > shields * 1.25, `щитников ${shields} → ${iron}`);
+});
+
+test('5-2: Теней больше, чем в прочих местах города, а врагов столько же', () => {
+  const sum = (level: string, mark = ''): number => { let n = 0; for (let seed = 1; seed <= 8; seed++) n += count(build(run(level, seed), data), 'foe', mark); return n; };
+  assert.ok(sum('5-2', 'ten') > sum('5-1', 'ten') * 1.3);
+  assert.ok(Math.abs(sum('5-2') / sum('5-1') - 1) < 0.05);
 });
 
 test('карта лагеря: от входа до любого жителя не дольше 6 с', () => {

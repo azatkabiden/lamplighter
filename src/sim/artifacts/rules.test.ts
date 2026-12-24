@@ -234,7 +234,7 @@ test('Песочные часы замедляют и снаряды враго�
   assert.deepEqual([s.w.env.foeTempo, s.w.env.bossTempo], [1, 1]);
 });
 
-test('Перо: бег до потолка, перекаты бесплатны и из нуля; Барабан +20%, оба сами кончаются', () => {
+test('Перо: бег до потолка, перекаты бесплатны и из нуля; Барабан +25%, оба сами кончаются', () => {
   const s = field(), me = s.hero.actor(), d = s.w.hero.dodge;
   d.charges = 0;
   d.refillAt = s.w.time + 9;
@@ -242,7 +242,7 @@ test('Перо: бег до потолка, перекаты бесплатны 
   cast(s, 'drum', 4);
   step(s, 0.1);
   same(me.mods.move, 0.3, 'потолок бега');
-  same(me.mods.attackSpeed, 0.2);
+  same(me.mods.attackSpeed, 0.25);
   for (let n = 0; n < 6; n++) assert.ok(step(s, 0.5, { pressed: ['dodge'], moveX: n % 2 ? 1 : -1 }).some((e) => e.type === 'dodge'), `перекат ${n}`);
   assert.ok(d.charges >= 1);
   step(s, 1);
@@ -250,7 +250,7 @@ test('Перо: бег до потолка, перекаты бесплатны 
   const had = d.charges;
   step(s, 1 / 60, { pressed: ['dodge'], moveX: 1 });
   assert.equal(d.charges, had - 1);
-  step(s, 2.1);
+  step(s, 4.1);
   same(me.mods.attackSpeed, 0);
   assert.ok(!me.perks.some((p) => p.id.startsWith('artifact.')));
 });
@@ -265,7 +265,7 @@ test('Банка грома: 4 цели, каждая следующая −20%,
   s.level.wall({ def: 'x', x: 0, z: 2, x2: 14, z2: 2 });
   far.hp = 1e4;
   assert.ok(cast(s, 'thunder-jar', 4));
-  const base = 70 * rise(s);
+  const base = 60 * rise(s);
   foes.forEach((a, i) => { const want = i < 4 ? base * [1, 0.8, 0.64, 0.512][i] : 0; assert.ok([1, 1.5].some((k) => Math.abs(1e4 - a.hp - want * k) < 1e-6), `${i}: ${1e4 - a.hp}`); });
   assert.equal(far.hp, 1e4);
 });

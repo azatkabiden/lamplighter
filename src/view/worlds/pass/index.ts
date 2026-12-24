@@ -106,6 +106,8 @@ export const look: ViewContent = {
       rail: { model: 'mines/rail-0', long: 2, deep: 1.7, high: 0.17 },
       scatter,
     },
+    // арена Совы это крыша: под кровлей земля ровная и голая
+    'pass@4-3': { ground: { bumps: 0.012 }, bare: 14 },
   },
   props: {
     'beacon@pass': ends('pass').beacon,
@@ -132,6 +134,8 @@ export const look: ViewContent = {
   zones: { 'bush@pass': { model: 'pass/thicket', fit: 'radius', size: 1, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] } },
   decor: {
     'start@pass': ends('pass').start,
+    // крыша обсерватории с рёбрами купола и телескопом; в файле она уменьшена, см. models/pass/roof.ts
+    'arena.owl@pass': { scale: 1 / 0.4, parts: [{ model: 'pass/roof-top' }, { model: 'pass/roof-dome', airy: true, move(out, t) { out.yaw = t.face - Math.PI / 2; } }] },
     'pass.cable': { parts: [{ model: 'pass/cable', at: [0, 6.42, 0] }], still: true, tall: 7 }, 'pass.cabin': { parts: [{ model: 'pass/cabin', at: [0, 6.2, 0], move: swing }], tall: 6.4, lamp: warm([0, 4.6, 1], 9, 7) }, 'pass.pylon-small': still('pass/pylon', 6.8),
     'pass.flagline': still('pass/flagline', 2.2), 'pass.pennant': vane(1), 'pass.cairn': still(['pass/cairn-0', 'pass/cairn-1'], 2.2),
     'pass.skis': still('pass/skis'), 'pass.sled': still('pass/sled'), 'pass.thermos': still('pass/thermos'), 'pass.tea': { ...still('pass/tea', 2.5), lamp: warm([0.6, 1.7, 1], 14, 7.5) }, 'pass.ice-lamp': { ...still('pass/ice-lamp'), lamp: warm([0, 0.7, 0.4], 9, 6) }, 'pass.snowman': still('decor/snowman'), 'pass.tracks': still('pass/tracks'),

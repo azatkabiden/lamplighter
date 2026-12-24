@@ -88,7 +88,7 @@ export const states: State[] = [
 
   { id: 'abyss-locked', name: 'Бездна: закрыта', set(x) { progress(x, 9); x.meta.abyss(); } },
   { id: 'abyss-first', name: 'Бездна: первый раз', set(x) { progress(x, 15); wear(x, 47); x.meta.abyss(); } },
-  { id: 'abyss-some', name: 'Бездна: есть рекорды', set(x) { deep(x, 34, [1, 11, 21, 31], { hammer: 34, sword: 12, spear: 7 }, 84); x.meta.abyss(); } },
+  { id: 'abyss-some', name: 'Бездна: есть рекорды', set(x) { deep(x, 34, [1, 11, 21, 31], { hammer: 34, sword: 12, spear: 7 }, 95); x.meta.abyss(); } },
   { id: 'abyss-worst', name: 'Бездна: глубоко, повозка полна', set(x) { deep(x, 127, Array.from({ length: 13 }, (_, i) => i * 10 + 1), Object.fromEntries(keys(data.melee).map((f, i) => [f, 127 - i * 9])), 131); crowd(x, 31); x.meta.abyss(); } },
   { id: 'rest-first', name: 'Привал: первый', spec: { kind: 'abyss', level: 'floor-3', power: 56 }, set(x) { rest(x, {}); } },
   { id: 'rest-empty', name: 'Привал: добычи нет', spec: { kind: 'abyss', level: 'floor-3', power: 56 }, set(x) { rest(x, { stake: { embers: 0, items: 0 }, lose: { embers: 0, items: 0 } }); } },

@@ -59,7 +59,7 @@ export const states: State[] = [
   line('say-rescue', 'Реплика: спасение Захара', { type: 'say', who: 'zahar', id: 'rescue' }),
   line('say-long', 'Реплика: самая длинная', { type: 'say', who: 'myata', id: 'rescue' }, (x) => { data.text['say.rescue.myata'] = `${'Вода поднялась, и я подумала. '.repeat(4)}`.slice(0, 109) + '…'; void x; }),
   hint('boss', 'перекат под полосой босса', (x) => { boss(x); x.run(4); const { id } = x.s.w.mod.boss, a = x.s.actor(id)!; x.run(0.1); event(x, { type: 'windup', actor: id, def: 'stump', id: 'shoroh.bite', time: 1, x: a.x, z: a.z }); x.run(0.3); }, { hint: 'dodge' }),
-  hint('far', 'кузнец за краем экрана', (x) => { const me = x.s.hero.actor(); me.x = me.px = -15; me.z = me.pz = 9; x.run(1.4); }, { ...camp, hint: 'forge' }),
+  hint('far', 'кузнец за краем экрана', (x) => { const me = x.s.hero.actor(); me.x = me.px = -20; me.z = me.pz = 14; x.run(1.4); }, { ...camp, hint: 'forge' }),
   { id: 'say-boss', name: 'Слово босса под его полосой', set(x) { boss(x); x.run(0.8); } },
   line('say-chest', 'Реплика у сундука: E занята', { type: 'say', who: 'galka', id: 'rescue' }, (x) => { const me = x.s.hero.actor(); x.s.level.prop('chest', me.x + 1.1, me.z); }),
   line('say-notice', 'Реплика рядом с сообщением', { type: 'say', who: 'zahar', id: 'rescue' }, (x) => x.notices.show({ id: 'save', kind: 'error', title: 'Запись не удалась', text: 'Игра идёт дальше, повтор каждые 10 с. Освободи место на диске.', time: 0 })),

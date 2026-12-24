@@ -124,10 +124,10 @@ test('каждая пара свойств на боссе и страже: бо
   console.log(`самый долгий бой: босс ${worst.boss.toFixed(0)} с, страж ${worst.guard.toFixed(0)} с`);
 });
 
-test('все десять стражей готовы без кода: здоровье 900, свойства по сложности, удар вблизи 12', () => {
+test('все десять стражей готовы без кода: здоровье 1400, свойства по сложности, удар вблизи 12', () => {
   for (const [id, row] of Object.entries(data.guards)) {
     const s = arena('dark'), a = s.boss.start(id, 6, 0), me = s.hero.actor();
-    near(a.maxHp, 900 * foeHealth(a.power));
+    near(a.maxHp, 1400 * foeHealth(a.power));
     assert.deepEqual([a.rank, a.r], ['guard', row.r]);
     assert.equal(a.perks.filter((p) => p.id.startsWith('elite.')).length, 2);
     assert.equal(s.boss.active(), a);

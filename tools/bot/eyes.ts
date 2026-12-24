@@ -80,16 +80,22 @@ export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | n
       // Пришёл, а там пусто: забыл.
       for (const m of foes.values()) if (m.at < time && visible(m.x, m.z) && hypot(m.x - me.x, m.z - me.z) < 7) foes.delete(m.id);
       for (const p of s.w.props) {
-        if (!visible(p.x, p.z)) continue;
+        // Спуск помнят по открытому куску: в Долгую ночь мимо него проходят в шести метрах и не видят.
+        if (!visible(p.x, p.z) && !(p.def === 'descent' && road.known[road.grid.cellAt(p.x, p.z)])) continue;
         // Горящая рама: подойти к ней, и выйдут враги.
         if (p.def.startsWith('city.portal.')) { if (p.state === 'lit' && !p.data.out && !p.dead) things.set(p.id, { id: p.id, def: p.def, x: p.x + 2.5 * cos(p.face), z: p.z + 2.5 * sin(p.face), r: 0, kind: 'ride' }); else things.delete(p.id); continue; }
         const kind = p.dead ? null : usable(p) ? 'use' : s.reg.props[p.def]?.hit && p.hp > 0 && p.state === 'idle' ? 'hit' : null;
         if (kind) things.set(p.id, { id: p.id, def: p.def, x: p.x, z: p.z, r: p.r, kind }); else things.delete(p.id);
       }
-      // Плот и клеть, на которых ещё не проехали бой.
+      // Плот и клеть. Отвоёванные тоже везут: погиб или вернулся, а дорога дальше на том берегу.
       for (const p of s.w.platforms) {
-        if (!visible(p.x, p.z)) continue;
-        if (!p.dead && !p.moving && !p.data.done && p.path.length > 1) things.set(p.id, { id: p.id, def: p.def, x: p.x, z: p.z, r: 0, kind: 'ride' }); else things.delete(p.id);
+        const home = p.path[0];
+        // Не видно: возвращаются к началу пути. Пустая сама придёт к тому, кто там встал.
+        if (!visible(p.x, p.z)) {
+          if (me.platform !== p.id && !p.dead && p.path.length > 1 && (!p.data.done || p.at === 0) && road.known[road.grid.cellAt(home.x, home.z)]) things.set(p.id, { id: p.id, def: p.def, x: home.x, z: home.z, r: 0, kind: 'ride' });
+          continue;
+        }
+        if (!p.dead && !p.moving && p.path.length > 1) things.set(p.id, { id: p.id, def: p.def, x: p.x, z: p.z, r: 0, kind: 'ride' }); else things.delete(p.id);
       }
       for (const d of s.w.drops) if (!d.dead && visible(d.x, d.z) && (d.kind !== 'spark' || me.hp < me.maxHp)) things.set(d.id, { id: d.id, def: d.kind, x: d.x, z: d.z, r: 0, kind: 'drop' });
       for (const t of things.values()) if (visible(t.x, t.z) && (t.kind === 'drop' ? !s.w.drops.some((d) => d.id === t.id && !d.dead)  : t.kind === 'ride' ? !s.platform(t.id) && !s.prop(t.id) : !s.prop(t.id))) things.delete(t.id);

@@ -15,7 +15,7 @@ const at = (o: Partial<RunSpec>) => quiet({}, o).difficulty;
 
 test('чьи правила: уровень и испытание по своей сложности, этаж Бездны по своей Р, а не по записи вылазки', () => {
   for (const difficulty of ALL) for (const kind of ['campaign', 'trial', 'camp'] as const) assert.equal(at({ kind, level: kind === 'camp' ? 'camp' : 'test', difficulty }).rules(), difficulty);
-  for (const [floor, want] of [[1, 'night'], [11, 'night'], [12, 'dark'], [50, 'dark'], [73, 'dark']] as const) {
+  for (const [floor, want] of [[1, 'night'], [8, 'night'], [9, 'dark'], [50, 'dark'], [73, 'dark']] as const) {
     assert.equal(at({ kind: 'abyss', level: `floor-${floor}`, difficulty: 'dusk' }).rules(), want, `этаж ${floor}, Р ${abyssPower(floor)}`);
   }
   assert.deepEqual([[45, 'dark'], [46, 'dark'], [80, 'dark'], [81, 'dark'], [81, 'night'], [81, 'dusk']].map(([p, open]) => trialRules(p as number, open as Difficulty)), ['dusk', 'night', 'night', 'dark', 'night', 'dusk']);
@@ -26,7 +26,7 @@ test('признак новой атаки босса: на Тьме есть и
 });
 
 test('элитных на уровне и свойств у них столько, сколько обещано; свойства не раньше своей сложности', () => {
-  const COUNT = { dusk: [3, 4], night: [5, 6], dark: [7, 8] }, TRAITS = { dusk: [1, 1], night: [1, 2], dark: [2, 2] };
+  const COUNT = { dusk: [3, 4], night: [5, 6], dark: [6, 7] }, TRAITS = { dusk: [1, 1], night: [1, 2], dark: [2, 2] };
   for (const difficulty of ALL) {
     const seen = new Set<number>(), many = new Set<number>();
     for (let seed = 1; seed <= 12; seed++) {
@@ -62,8 +62,7 @@ test('темп: замах врага на Тьме короче на 15%, но 
   for (const def of ['shoroh', 'schitnik', 'plevun', 'golovastik']) {
     const own = data.attacks[data.foes[def].attacks[0]].windup;
     near(windup('dusk', def), own);
-    near(windup('night', def), own);
-    near(windup('dark', def), Math.min(own, Math.max(0.35, own * 0.85)));
+    for (const d of ['night', 'dark'] as const) near(windup(d, def), Math.max(DIFFICULTY[d].minWindup, own * DIFFICULTY[d].windup));
   }
 });
 

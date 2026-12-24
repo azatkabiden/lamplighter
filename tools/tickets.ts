@@ -31,6 +31,7 @@ export const tickets: Record<string, string[]> = {
   T80: legend('melee'), T81: legend('ranged'), T82: legend('armor'),
   T83: four('camp'), T84: four('decor'), T85: ['src/sim/difficulty'], T86: ['src/data/text'], T87: ['src/view/cinema'],
   T88: ['src/sim/abyss', 'tools/abyss'], T89: ['src/sim/trials'], T90: ['src/sim/meta'], T91: ['src/audio/worlds'],
+  T93: ['src/data', 'src/sim/level', 'src/sim/difficulty', 'src/sim/abyss', 'src/sim/boss/core', 'tools/balance'],
 };
 
 /** Проверки не на Node: они идут для своего тикета и в полном прогоне. */

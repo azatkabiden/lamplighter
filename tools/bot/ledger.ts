@@ -31,6 +31,8 @@ interface Book {
   /** Украшения, обещанные за достижения. */
   gifts: number;
   done: boolean; barren: boolean;
+  /** Спуск в Бездну: сколько угольков и какие находки на кону. Идущее испытание: его плата. */
+  stake: { embers: number; found: string[] } | null; trial: number;
 }
 /** Проверка целиком раз в столько шагов, если ничего не случилось. */
 const EVERY = 60;
@@ -52,6 +54,7 @@ function read(s: Sim): Book {
     gift: s.w.mod.loot?.plan?.artifact ?? '', box: s.w.mod.loot?.plan?.boxes[0] ?? '', owned: [...p.artifacts],
     shop: loot?.shop ? { items: loot.shop.items.map((it) => it && { uid: it.item.uid, price: it.price }), artifact: loot.shop.artifact && { ...loot.shop.artifact }, refresh: loot.shop.refresh } : null,
     lying: drops.reduce((v, d) => v + (d.kind === 'embers' ? d.amount : 0), 0), ground: drops.flatMap((d) => (d.item ? [d.item.uid] : [])),
+    stake: s.w.run.kind === 'abyss' ? { embers: s.w.run.embers, found: [...s.w.run.found] } : null, trial: p.parts.trials?.run?.trial.embers ?? 0,
     done: loot?.done ?? false, barren: s.w.mod.loot?.barren ?? false, gifts: p.parts.meta?.free ?? 0,
   };
 }
@@ -165,6 +168,15 @@ export function makeLedger() {
     // Срок разбора вышел сам: на шаге или при отъезде.
     const melted = !c && old.waiting.length && !now.waiting.length ? old.waiting.filter(lasts) : due.gone.filter((uid) => old.waiting.includes(uid) ? lasts(uid) : true);
     const born = new Set([...due.born, ...picked]), gone = new Set(melted);
+    // Спуск сорвался: пропадает ровно обещанная доля угольков и находок этого спуска, остальное цело.
+    let sunk = 0;
+    const stolen = new Set<string>();
+    if (old.stake && events.some((e) => e.type === 'runOver' && e.result !== 'win')) {
+      const mine = [...old.stake.found, ...picked].filter((uid) => old.items.has(uid) || picked.includes(uid)), lost = mine.filter((uid) => !now.items.has(uid)), most = Math.floor(mine.length * ABYSS.loss);
+      if (lost.length !== most) return items(`Бездна забрала ${lost.length} находок из ${mine.length}, а должна ${most}`);
+      for (const uid of lost) { gone.add(uid); born.delete(uid); stolen.add(uid); }
+      sunk = Math.floor((old.stake.embers + events.reduce((v, e) => v + (e.type === 'pickup' && e.kind === 'embers' ? e.amount : 0), 0)) * ABYSS.loss);
+    }
     for (const uid of now.items.keys()) if (!old.items.has(uid) && !born.has(uid) && !(swapped.includes(uid) && (now.items.get(uid)!.starter || now.items.get(uid)!.temporary))) return items(`вещь ${uid} появилась из ничего`);
     for (const uid of born) if (!now.items.has(uid)) return items(`вещь ${uid} получена, а её нет`);
     for (const [uid, it] of old.items) if (!now.items.has(uid) && !gone.has(uid) && !it.temporary) return items(`вещь ${uid} пропала`);
@@ -199,9 +211,9 @@ export function makeLedger() {
 
     // Угольки: по событиям и по ценам. Разбор платит ровно за ушедшее.
     const told = events.reduce((v, e) => v + (e.type === 'embers' ? e.amount : 0), 0), taken = events.reduce((v, e) => v + (e.type === 'pickup' && e.kind === 'embers' ? e.amount : 0), 0);
-    const scrap = c?.type === 'transfer' ? 0 : [...gone].reduce((v, uid) => v + scrapValue({ ...old.items.get(uid)!, starter: old.items.get(uid)!.starter || undefined }), 0), prize = prizes(s, events, old), want = taken + scrap + prize - due.pay;
+    const scrap = c?.type === 'transfer' ? 0 : [...gone].filter((uid) => !stolen.has(uid)).reduce((v, uid) => v + scrapValue({ ...old.items.get(uid)!, starter: old.items.get(uid)!.starter || undefined }), 0), prize = prizes(s, events, old), paid = events.some((e) => e.type === 'embers' && e.why === 'trial') ? old.trial : 0, want = taken + scrap + prize + paid - due.pay - sunk;
     if (now.embers - old.embers !== told) return { kind: 'embers', what: `${name}: было ${old.embers}, объявлено ${told}, стало ${now.embers}` };
-    if (told !== want) return { kind: 'embers', what: `${name}: ${told} угольков, а положено ${want} (поднято ${taken}, разбор ${scrap}, достижения ${prize}, цена ${due.pay})` };
+    if (told !== want) return { kind: 'embers', what: `${name}: ${told} угольков, а положено ${want} (поднято ${taken}, разбор ${scrap}, достижения ${prize}, испытание ${paid}, цена ${due.pay}, Бездна −${sunk})` };
     if (!(now.embers >= 0) || !Number.isInteger(now.embers)) return { kind: 'embers', what: `угольков ${now.embers}` };
     const due2 = earned(s, events, old), fresh = what === 'travel' ? 0 : now.lying + taken - old.lying;
     if (Math.abs(fresh - (what === 'travel' ? 0 : due2.embers)) > 1.001) return { kind: 'embers', what: `${due2.why || name}: выпало ${fresh} угольков, а положено ${due2.embers.toFixed(1)}` };

@@ -8,7 +8,7 @@ import { edges, faceOnMap, groundOnMap, toMap, wallOnMap } from '../../data/worl
 import { drowned, flood, indexOf, pointOf, snap, snapAll, visible, ways } from '../../data/worlds/raster.ts';
 import type { Raster } from '../../data/worlds/raster.ts';
 import { bar, BODY, deadEnds, DOOR, ferries, mouth, nooksOf, pieceRaster, REWARD_NEAR, REWARDS, SEAM, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
-import { placed, shuffle } from './frame.ts';
+import { freshLayout, placed, shuffle } from './frame.ts';
 import type { Node } from './frame.ts';
 import { plan } from './foes.ts';
 import type { Budget } from './foes.ts';
@@ -18,6 +18,8 @@ export interface Fill {
   version: number;
   world: World5;
   budget: Budget;
+  /** Насколько места врагов стянуты к середине куска: 0 как расставлены, 1 все в середине. */
+  close?: number;
   chests: [number, number];
   secrets: [number, number];
   /** Сколько сундуков с вещью: в остальных угольки. */
@@ -152,7 +154,7 @@ function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; sec
       return legs.length === Math.max(1, it.ins.length) * goals(it).length && dead.every((e) => own.some((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR)) && !hollow(it, boxes) && gated(it, boxes);
     });
     if (calm && !lure) return { chests, secrets, notes };
-    for (const it of nodes) it.layout = int(rng, 0, it.pose.piece.layouts.length - 1);
+    nodes.forEach((it, i) => { it.layout = freshLayout(rng, nodes.slice(0, i), it.pose.piece); });
   }
   return null;
 }
@@ -252,7 +254,7 @@ export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: F
     for (const c of notes) if (c.node === room) copy(room, c.spot);
     const solids = chests.filter((c) => c.node === room).map((c) => c.spot);
     for (const l of lamps(n, solids)) add('lamp', room, l.x, l.z, 0, ['lit', `light=${BUILD.lampLight}`]);
-    stand(rng, n, solids, alive.filter((w) => w.room === room), foes, (x, z, tags) => add('foe', room, x, z, 0, tags));
+    stand(rng, n, solids, alive.filter((w) => w.room === room), foes, o.close ?? 0, (x, z, tags) => add('foe', room, x, z, 0, tags));
     if (o.end && room === nodes.length - 1) {
       const [e] = n.role === 'arena' ? list.filter((it) => it.kind === 'beacon') : goals(n);
       add(o.end, room, e.x, e.z, 0);
@@ -268,9 +270,11 @@ export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: F
 
 type Wave = ReturnType<typeof plan>[number];
 /** Поставить бои куска: каждый двумя-четырьмя кучками, стрелки на местах far, первый бой не у двери. */
-function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: readonly FoeDef[], put: (x: number, z: number, tags: string[]) => void): void {
+function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: readonly FoeDef[], close: number, put: (x: number, z: number, tags: string[]) => void): void {
   if (!waves.length) return;
-  const { r } = view(n, solids), doors = doorsIn(n).map((i) => survey(n.pose.piece, n.layout).mouths[i]), places = spotsOf(n).filter((p) => p.kind === 'foe');
+  const { r } = view(n, solids), doors = doorsIn(n).map((i) => survey(n.pose.piece, n.layout).mouths[i]), { w: wide, d: deep } = n.pose.piece;
+  // Стрелки остаются на своих местах.
+  const places = spotsOf(n).filter((p) => p.kind === 'foe').map((p) => (p.tags?.includes('far') ? p : { ...p, x: p.x + (wide / 2 - p.x) * close, z: p.z + (deep / 2 - p.z) * close }));
   const hero = flood(r, BODY, snapAll(r, doors[0].x, doors[0].z, BODY, 1.5)), fromDoor = (p: Vec): number => Math.min(...doors.map((d) => hypot(p.x - d.x, p.z - d.z)));
   for (const w of waves) {
     const taken: Vec[] = [];

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp, mix, smooth, wrap } from '../anim/vec.ts';
 import { beast } from '../camp/beasts.ts';
 import type { Lamp } from '../render/index.ts';
+import { seat } from '../../data/text/cinema.ts';
 import { PLACES } from '../world/index.ts';
 import { leave, settle, sit } from './acts.ts';
 import type { Picture } from './intro.ts';
@@ -15,6 +16,8 @@ export const MODELS = [...[...PEOPLE, ...CATS].map((n) => `people/${n}`), ...['h
 /** Сколько идут титры, когда Игнат выходит на свет и когда он уже у места. */
 export const TIME = 46;
 const COME = 25, THERE = 33.5, SAT = 36;
+/** Когда звучат его слова: спросил на подходе, поблагодарил, когда сел. */
+export const SAID: readonly { from: number; to: number; line: string }[] = [{ from: 30.6, to: 34.4, line: seat[0] }, { from: SAT + 0.4, to: SAT + 4, line: seat[1] }];
 /** Место у костра: где, чьё, посадка. */
 type Seat = { who: string; at: readonly [number, number]; deep: number; out: number; hands?: 'knees' | 'warm' | 'mug'; beard?: boolean; size?: number };
 const SEATS: readonly Seat[] = [

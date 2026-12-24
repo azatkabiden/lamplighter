@@ -3,7 +3,7 @@ import { atan2, clamp, cos, hypot, sin } from '../../../core/math.ts';
 import type { Actor, Zone } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
-const row = data.attacks['svechkoduv.thread'], { every, shield, heal, radius, targets, time } = data.foes.svechkoduv.numbers;
+const row = data.attacks['svechkoduv.thread'], { every, shield, heal, elite, radius, targets, time } = data.foes.svechkoduv.numbers;
 const share = (a: Actor): number => a.hp / a.maxHp;
 
 /** Соседи, которым нужна помощь: сначала самые раненые. Стражу и боссу не помогает. */
@@ -46,8 +46,10 @@ export const svechkoduv: Content = {
           const a = s.actor(z.data.to);
           z.dead = true;
           if (!a || a.dead) continue;
-          if (z.data.heal) s.combat.heal(a, a.maxHp * heal, 'other');
-          else { s.combat.shield(a, a.maxHp * shield, time); s.emit('shield', { target: a.id, amount: a.shield, broken: false }); }
+          // У элитного здоровья втрое больше: вся доля была бы стеной.
+          const k = a.maxHp * (a.rank === 'elite' ? elite : 1);
+          if (z.data.heal) s.combat.heal(a, k * heal, 'other');
+          else { s.combat.shield(a, k * shield, time); s.emit('shield', { target: a.id, amount: a.shield, broken: false }); }
         }
       },
     },

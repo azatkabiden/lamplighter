@@ -10,7 +10,7 @@ import { campaignRoles, frame } from './frame.ts';
 import type { Pools } from './frame.ts';
 
 /** Растёт, когда то же зерно даёт другую карту. */
-export const GENERATOR = 7;
+export const GENERATOR = 8;
 const WORLDS: World5[] = ['forest', 'swamp', 'mines', 'pass', 'city'];
 
 /** Откуда генератор берёт содержимое. */
@@ -27,8 +27,9 @@ export function pools(bank: Bank, level: string): Pools {
   const def = bank.levels[level], stage = def.number % 3, all = ofWorld(bank, def.world), named = def.pieces.map((id) => bank.pieces[id]).filter((p) => !!p);
   const own = (r: PieceDef['role'], auto: PieceDef[]): PieceDef[] => { const list = role(named, r); return list.length ? list : auto; };
   const fights = role(all, 'fight'), specials = role(all, 'special'), arenas = role(all, 'arena');
+  const passages = own('passage', role(all, 'passage')), entry = def.entry ? bank.pieces[def.entry] : undefined;
   return {
-    passage: own('passage', role(all, 'passage')), fork: own('fork', role(all, 'fork')),
+    entry: entry ? [entry] : passages, passage: passages.filter((p) => p !== entry), fork: own('fork', role(all, 'fork')),
     fight: own('fight', SHARE[stage].map((i) => fights[i]).filter((p) => !!p)),
     special: own('special', specials.slice(stage, stage + 1)), arena: own('arena', arenas.slice(def.boss ? 1 : 0, def.boss ? 2 : 1)),
   };
@@ -53,10 +54,12 @@ function assemble(make: () => GameMap | null): GameMap {
 function campaign(spec: RunSpec, bank: Bank): GameMap {
   const rng = makeRng(spec.seed, 'map'), def = bank.levels[spec.level], rules = DIFFICULTY[spec.difficulty], more = changes(bank, spec.conditions);
   const { roles, calm } = campaignRoles(rng), pool = pools(bank, spec.level);
+  const foes = foesOf(bank, def.world);
+  for (const f of foes) if (def.numbers[f.id]) more.rare[f.id] = def.numbers[f.id];
   const elites = int(rng, ...rules.elites) * more.elites, mean = (LOOT.perRun[0] + LOOT.perRun[1]) / 2;
-  return assemble(() => fill(rng, frame(rng, pool, roles, calm), foesOf(bank, def.world), {
+  return assemble(() => fill(rng, frame(rng, pool, roles, calm), foes, {
     version: GENERATOR, world: def.world,
-    budget: { small: about(rng, LEVEL.foes.small * more.small), normal: about(rng, LEVEL.foes.normal), heavy: LEVEL.foes.heavy, elites, rare: more.rare, easyStart: true },
+    budget: { small: about(rng, LEVEL.foes.small * more.small), normal: about(rng, LEVEL.foes.normal), heavy: LEVEL.foes.heavy, elites, rare: more.rare, easyStart: true }, close: def.numbers.close ?? 0,
     chests: [LEVEL.chests[0], LEVEL.chests[1]], secrets: [LEVEL.secrets[0], LEVEL.secrets[1]],
     // Элитные и страж дают по вещи.
     items: Math.max(1, Math.floor(mean - elites - 1 + 0.5)),
@@ -76,7 +79,7 @@ function abyss(spec: RunSpec, bank: Bank, floor: number): GameMap {
   // На три боевых куска с двумя боями по шесть врагов нужно не меньше 36.
   const fights = small + (LEVEL.foes.normal + LEVEL.foes.heavy) * part + elites > 38 && chance(rng, 0.5) ? 3 : 2;
   const roles = ['entry', ...Array<string>(fights - 1).fill('fight'), 'elite', ...(boss >= 0 ? ['arena'] : chance(rng, 0.4) ? ['rest'] : [])];
-  const list = role(all, 'arena'), pool = { passage: role(all, 'passage'), fork: [], fight: role(all, 'fight'), special: [], arena: list.slice(-1) };
+  const list = role(all, 'arena'), passages = role(all, 'passage'), pool = { entry: passages, passage: passages, fork: [], fight: role(all, 'fight'), special: [], arena: list.slice(-1) };
   const guard = Object.values(bank.bosses).find((b) => b.world === world);
   const map = assemble(() => fill(rng, frame(rng, pool, roles, 0), foesOf(bank, world), {
     version: GENERATOR, world,

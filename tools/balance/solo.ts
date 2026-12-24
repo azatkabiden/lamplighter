@@ -1,5 +1,6 @@
 import { data } from '../../src/data/index.ts';
 import { legendsReady, nameOf } from './build.ts';
+import { TYPICAL } from './duels.ts';
 import { SPENDERS } from './economy.ts';
 import type { Meter } from './meter.ts';
 import { CHARM, FAMILIES, HEAL, KILL, OFF, OWN, PURSE, RANGED, UTILITY } from './norms.ts';
@@ -92,8 +93,8 @@ export async function rules(m: Meter, d: Desk, deep: boolean): Promise<void> {
     go({ id: 'life-spark', what: 'лечение от ударов за лучшую секунду, доля здоровья', law: true, hi: HEAL.hits * 1.02, a: { stand: 'siege', build: HEALER, field: 'topHit' }, n: 6, repeat: `build "${HEALER}"`, advice: () => 'вернуть потолок лечения от ударов' }),
     ...(['small', 'normal', 'heavy'] as const).map((w) => go({ id: w, what: `секунд на врага веса ${w}, меч без чар`, law: true, lo: KILL[w][0], hi: KILL[w][1], a: { stand: w, build: 'sword', field: 'each' }, n: 6, repeat: 'item sword', advice: (v, b) => `здоровье ×${num(b / v)}` })),
     ...(['low', 'high'] as const).flatMap((place) => [
-      go({ id: 'schitnik+svechkoduv', what: `элитный Щитник в лоб со Свечкодувом, ${WHEN[place]}, с (90 значит «не убить»)`, law: false, hi: KILL.elite[1] * 2, place, a: { stand: 'shield', build: 'sword', field: 'time' }, n: 3, repeat: 'rules', advice: () => 'щит элитного ≤60% или лечение Свечкодува вдвое реже по элитным' }),
-      go({ id: 'schitnik', what: `он же в спину, ${WHEN[place]}, с`, law: false, hi: KILL.elite[1] * 2, place, a: { stand: 'shield', build: 'sword', field: 'back' }, n: 3, repeat: 'rules' }),
+      go({ id: 'schitnik+svechkoduv', what: `элитный Щитник в лоб со Свечкодувом, ${WHEN[place]}, с (90 значит «не убить»)`, law: false, hi: KILL.elite[1] * 2, place, a: { stand: 'shield', build: SWORDS[place], field: 'time' }, n: 3, repeat: 'rules', advice: () => 'щит элитного ≤60% или лечение Свечкодува вдвое реже по элитным' }),
+      go({ id: 'schitnik', what: `он же в спину, ${WHEN[place]}, с`, law: false, hi: KILL.elite[1] * 2, place, a: { stand: 'shield', build: SWORDS[place], field: 'back' }, n: 3, repeat: 'rules' }),
     ]),
     ...Object.keys(data.ranged).map((id) => go({ id: 'mirror', what: `«Зеркало» на Тьме, самый больной возврат, ${nameOf(id)}: доля здоровья`, law: false, hi: OWN.mirror, place: 'high', a: { stand: 'mirror', build: `${id}+aim3`, field: 'hit' }, n: 3, repeat: 'rules', advice: () => 'damage у «Зеркала»' })),
     ...SPENDERS.flatMap((who) => [
@@ -104,4 +105,6 @@ export async function rules(m: Meter, d: Desk, deep: boolean): Promise<void> {
     go({ id: 'upgrade', what: 'улучшить и разобрать: угольков с одного', law: true, hi: 1, a: { stand: 'trade', build: '', field: 'upgrade' }, n: 1, max: 1, repeat: 'economy', advice: () => 'меньше возврат за улучшения' }),
   ]);
 }
+/** На Тьме у врагов уже поправка на чары героя, поэтому и меч там с чарами. */
+const SWORDS = { low: 'sword', high: TYPICAL };
 const WHEN = { low: 'первые часы', high: 'Тьма' };

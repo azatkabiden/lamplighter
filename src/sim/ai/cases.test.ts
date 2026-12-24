@@ -9,7 +9,8 @@ import { data } from '../../data/index.ts';
 import type { FoeDef } from '../../data/types.ts';
 import { emptyInput } from '../examples/fight.ts';
 import { loadSim } from '../sim.ts';
-import { LOST } from './lost.ts';
+import { LOST, trapped } from './lost.ts';
+import { mindOf } from './mind.ts';
 import type { Mind } from './mind.ts';
 import { EYE, watched } from './view.ts';
 import { CHEST, DISTANCE, FOV, PITCH, foe, of, probe, run, standIns, strike, until, visible, wall, winding, zones } from './probe.test.ts';
@@ -66,6 +67,38 @@ test('уйти из кадра не вышло: срок даётся один �
   assert.ok(until(p, () => { if (a.ai.state === 'scatter') return true; const m = mind(p, a); m.missed = 1; if (m.hideAt) starts.add(m.hideAt); return false; }, 60), 'рассыпался');
   assert.equal(starts.size, 1);
   assert.ok(near(p.s.w.time - [...starts][0], LOST.hide, 0.05), `${p.s.w.time - [...starts][0]}`);
+});
+
+test('ушёл из кадра, а герой пришёл следом: гонится дальше, а не рассыпается перед ним по старому сроку', () => {
+  const p = field(), a = foe(p, 'shoroh', 5, 0);
+  a.restUntil = 1e9;
+  assert.ok(until(p, () => { const m = mind(p, a); m.missed = 1; return !!m.hideAt && hypot(m.way!.x - a.x, m.way!.z - a.z) < 1; }, 45));
+  p.s.place(p.me, a.x + 5, a.z);
+  // Застрявшим не считается: видит героя и бил не так давно.
+  run(p, LOST.hide + 1, () => { const m = mind(p, a); m.missed = 1; m.struckAt = p.s.w.time - LOST.scatter - 1; });
+  assert.equal(cue(p, 'foe.scatter'), 0);
+  assert.equal(mind(p, a).hideAt, 0);
+});
+
+test('спрятаться негде: кто гонится свободно, перед героем не рассыпается, а застрявший рассыпается', () => {
+  const p = field(), a = foe(p, 'shoroh', 0, -8);
+  a.restUntil = 1e9;
+  // Герой всё время на 8 м ближе к камере: до края кадра дальше, чем враг ищет укрытие.
+  const long = (stuck: number): void => { p.s.place(a, 0, -8); p.s.place(p.me, 0, 0); a.move.stuck = stuck; const m = mind(p, a); if (m) { m.missed = 1; m.struckAt = p.s.w.time - LOST.watched - 1; } };
+  run(p, 15, () => long(0));
+  assert.equal(cue(p, 'foe.scatter'), 0);
+  assert.equal(mind(p, a).hideAt, 0);
+  assert.ok(until(p, () => { if (a.ai.state === 'chase') long(LOST.jam + 1); return cue(p, 'foe.scatter') > 0; }, 2));
+});
+
+test('мелькнувшее между ними дерево не забор: увидел героя, и счёт заново', () => {
+  const p = field(), a = foe(p, 'shoroh', 5, 0), m = mind(p, a) ?? mindOf(p.s, a);
+  p.s.w.time = 100;
+  m.struckAt = 100 - LOST.fence - 1;
+  m.blindAt = 100 - LOST.blind / 2;
+  assert.ok(!trapped(p.s, a, m, p.me));
+  m.blindAt = 100 - LOST.blind - 0.1;
+  assert.ok(trapped(p.s, a, m, p.me));
 });
 
 test('другого места, кроме как на виду, нет: ждёт угольками весь срок и только потом собирается', () => {

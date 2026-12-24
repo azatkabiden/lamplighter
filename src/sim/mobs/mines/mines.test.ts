@@ -23,7 +23,7 @@ function own(p: Probe, a: Actor, id: string): void {
 }
 
 test('таблица штолен: вес, здоровье, скорость, урон и замах', () => {
-  const table = [['oskolok', 'normal', 80, 3.6, 'oskolok.lunge', 11, 0.5], ['kamenschik', 'heavy', 240, 2.2, 'kamenschik.slam', 24, 0.9], ['letuchka', 'small', 22, 5.5, 'letuchka.dive', 9, 0.5]] as const;
+  const table = [['oskolok', 'normal', 80, 3.6, 'oskolok.lunge', 11, 0.5], ['kamenschik', 'heavy', 240, 2.2, 'kamenschik.slam', 18, 1.05], ['letuchka', 'small', 22, 5.5, 'letuchka.dive', 9, 0.5]] as const;
   for (const [def, weight, hp, speed, id, damage, windup] of table) {
     const p = field(), a = foe(p, def, 3, 0);
     assert.deepEqual([a.weight, a.maxHp, a.speed], [weight, hp * foeHealth(1), speed]);
@@ -107,7 +107,7 @@ test('Приказчик: вагонетка едет через место ге
     assert.equal(hits(p, 'prikazchik.whistle').length, 0);
     if (aside) p.s.place(p.me, p.me.x + sin(rails.face) * 2.5, p.me.z - cos(rails.face) * 2.5);
     let far = 0;
-    run(p, 3, () => { a.restUntil = 1e9; for (const z of p.s.w.zones) if (z.def === 'prikazchik.cart') far = Math.max(far, hypot(z.x - rails.x, z.z - rails.z)); });
+    run(p, 3, () => { a.restUntil = 1e9; for (const z of p.s.w.zones) if (z.def === 'prikazchik.cart') far = Math.max(far, hypot(z.x - rails.x, z.z - rails.z) + z.shape.r); });
     assert.equal(hits(p, 'prikazchik.whistle').length, aside ? 0 : 1);
     if (!aside) near(hits(p, 'prikazchik.whistle')[0].amount, 22 * foeDamage(1));
     near(far, rails.shape.len, 0.5);

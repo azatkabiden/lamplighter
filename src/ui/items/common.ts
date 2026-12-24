@@ -169,7 +169,7 @@ export interface GridOptions {
   tap?: boolean;
   marked?(it: Item): boolean;
 }
-export function itemGrid(ctx: Ctx, o: GridOptions): { root: HTMLElement; set(items: readonly Item[]): void; focus(): boolean } {
+export function itemGrid(ctx: Ctx, o: GridOptions): { root: HTMLElement; set(items: readonly Item[], none?: string): void; focus(): boolean } {
   const { s } = ctx, p = s.w.profile, nodes = new Map<string, HTMLElement>();
   let busy = false;
   const g = list<Item>({
@@ -188,10 +188,10 @@ export function itemGrid(ctx: Ctx, o: GridOptions): { root: HTMLElement; set(ite
   nests(roll(g.root));
   return {
     root: g.root,
-    set(items) {
+    set(items, none) {
       const held = g.root.contains(document.activeElement);
       busy = true;
-      g.set(items);
+      g.set(items, none);
       const live = new Set(items.map((it) => it.uid));
       for (const [uid, node] of nodes) if (live.has(uid)) node.classList.toggle('picked', uid === o.picked()); else nodes.delete(uid);
       if (held) nodes.get(o.picked())?.focus();
@@ -213,6 +213,8 @@ export function filters(ctx: Ctx): HTMLElement {
   const turn = <K extends keyof Filter>(key: K, name: string, all: [Filter[K], string][]): HTMLElement => {
     const b = button({ label: name, kind: 'quiet', onPress: () => { f[key] = all[(all.findIndex(([v]) => v === f[key]) + 1) % all.length][0]; paint(); ctx.kit.screens.sound('ui.accept'); ctx.update(); } });
     const paint = (): void => { const word = all.find(([v]) => v === f[key])![1]; b.set({ label: word }); b.setAttribute('aria-label', `${name}: ${word}`); b.classList.toggle('narrow', f[key] !== all[0][0]); };
+    // Ширина по самому длинному слову: от нажатия ряд не перестраивается.
+    b.querySelector<HTMLElement>('.label')!.dataset.wide = all.reduce((v, [, t]) => (t.length > v.length ? t : v), '');
     paint();
     return b;
   };

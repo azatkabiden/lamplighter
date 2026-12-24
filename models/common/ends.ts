@@ -124,7 +124,14 @@ const dressPass = (): Part[] => {
   p.push({ name: 'шарф', mesh: lathe([[rad(3.35) - 0.02, 3.2, 0.7, 0.3], [rad(3.35) + 0.1, 3.26, 0.9, 0.5], [rad(3.35) + 0.13, 3.4, 1, 0.3], [rad(3.35) + 0.1, 3.54, 1, 0.5], [rad(3.35) - 0.03, 3.6, 0.8]], 26), mat: 'knit', col: (x, _y, z) => c3(Math.floor(((Math.atan2(x, z) + Math.PI) / TAU) * 16) % 2 ? '#d8452f' : '#eadcc0') }, ...[0, 1].map((i): Part => board(0.15, 0.42, 0.04, mul(wall(-0.95 + i * 0.22, 2.95 - i * 0.1, 0.12), X([0, 0, 0], [0, 0, 0.06 - i * 0.14])), { name: 'конец шарфа', mat: 'knit', col: i ? '#d8452f' : '#eadcc0', R })));
   return [...p, ...beads(1.2, 26, 2.9, 1.0, 2.6, ['#ffb050', '#ffd98a'])];
 };
-const dressCity = (): Part[] => {
+/** Кованый навес с латунной кромкой и скобами: у зала фонарей нет торговых полотен. */
+const ironHood = (D: Frame): Part[] => [
+  board(0.68, 0.36, 0.02, mul(D, X([0, 0, 0.3], [-1.1, 0, 0])), { name: 'навес', mat: 'metal', col: '#2f3450' }),
+  ...[-0.66, -0.22, 0.22, 0.66].map((x) => board(0.018, 0.36, 0.034, mul(D, X([x, 0, 0.3], [-1.1, 0, 0])), { name: 'ребро', mat: 'metal', col: GOLD })),
+  board(0.7, 0.03, 0.04, mul(D, X([0, -0.163, 0.62], [-1.1, 0, 0])), { name: 'кромка', mat: 'metal', col: GOLD }),
+  ...[-0.6, 0.6].map((x) => board(0.025, 0.3, 0.025, mul(D, X([x, -0.22, 0.24], [0.9, 0, 0])), { name: 'скоба', mat: 'metal', col: '#33343f' })),
+];
+const dressCity = (tower = false): Part[] => {
   const p: Part[] = [], F = wall(-0.42, 3.22, 0.1), cloth = ['#b8443c', '#3f6f9a', '#c98f3c'], R = rng(1641);
   // часы над окном: стекло загорается вместе с маяком
   p.push({ name: 'обод часов', mesh: lathe([[0.5, -0.06, 0.7], [0.56, 0.02, 1, 0.8], [0.52, 0.08, 1, 0.8], [0.45, 0.06, 0.8]], 20, mul(F, X([0, 0, 0], [Q, 0, 0]))), mat: 'metal', col: GOLD }, { name: 'циферблат', mesh: lathe([[0.47, 0.03, 1], [0.001, 0.045, 1]], 20, mul(F, X([0, 0, 0], [Q, 0, 0]))), glow: 'window', col: '#fff0c8', noAO: true });
@@ -133,9 +140,10 @@ const dressCity = (): Part[] => {
   // полотнища с балкона
   [[1.0, 0], [1.55, 1], [-1.2, 2], [2.4, 0], [3.3, 1], [-2.1, 0]].forEach(([a, c]) => { const H = 2.15, B = wall(a, 4.05, 0.42); p.push(board(0.3, H / 2, 0.018, mul(B, X([0, -H / 2, -0.14], [0.13, 0, 0])), { name: 'стяг', mat: 'cloth', col: cloth[c], tuck: true, R }), board(0.2, 0.2, 0.024, mul(B, X([0, -H * 0.42, -0.1], [0.13, 0, 0.785])), { name: 'герб', mat: 'cloth', col: '#f0d9a0', tuck: true }), board(0.31, 0.05, 0.026, mul(B, X([0, -H + 0.1, 0.13], [0.13, 0, 0])), { name: 'кайма', mat: 'cloth', col: '#f0d9a0', tuck: true })); });
   // козырёк над дверью и вазоны
-  const D = X([Math.sin(0.4) * 1.5, 1.98, Math.cos(0.4) * 1.5], [0, 0.4, 0]); for (let i = 0; i < 6; i++) p.push(board(0.11, 0.34, 0.016, mul(D, X([-0.55 + i * 0.22, 0, 0.3], [-1.1, 0, 0])), { name: 'козырёк', mat: 'cloth', col: i % 2 ? '#eadcc0' : '#b8443c', tuck: true }));
+  const D = X([Math.sin(0.4) * 1.5, 1.98, Math.cos(0.4) * 1.5], [0, 0.4, 0]); if (!tower) for (let i = 0; i < 6; i++) p.push(board(0.11, 0.34, 0.016, mul(D, X([-0.55 + i * 0.22, 0, 0.3], [-1.1, 0, 0])), { name: 'козырёк', mat: 'cloth', col: i % 2 ? '#eadcc0' : '#b8443c', tuck: true })); else p.push(...ironHood(D));
   p.push(...pot(on(0.95, 0, 0.55)[0], 0, on(0.95, 0, 0.55)[2], 1.15, R, '#4a6fa0'), ...pot(on(-0.15, 0, 0.6)[0], 0, on(-0.15, 0, 0.6)[2], 1.15, R, '#4a6fa0'));
   return [...p, ...beads(2.2, 46, 3.9, 0.7, 0.9, ['#ffcf7a', '#ff9d5c', '#ffd98a'])];
 };
-const DRESS = [dressForest, dressSwamp, dressMines, dressPass, dressCity];
-export const dress = (w: number): Defined => define({ kind: 'house', size: [[4, 4.4, 4], [4.6, 4.5, 4.6], [5.2, 4.2, 5.2], [6, 6.6, 4.8], [4, 4.3, 4]][w] as V3, slack: 1.6, tris: 20000, options: { ground: -0.1, ao: 1.2 }, parts: () => free(DRESS[w]()) });
+/** 5: город, но у зала фонарей на вершине башни. */
+const DRESS = [dressForest, dressSwamp, dressMines, dressPass, () => dressCity(), () => dressCity(true)];
+export const dress = (w: number): Defined => define({ kind: 'house', size: [[4, 4.4, 4], [4.6, 4.5, 4.6], [5.2, 4.2, 5.2], [6, 6.6, 4.8], [4, 4.3, 4], [4, 4.3, 4]][w] as V3, slack: 1.6, tris: 20000, options: { ground: -0.1, ao: 1.2 }, parts: () => free(DRESS[w]()) });

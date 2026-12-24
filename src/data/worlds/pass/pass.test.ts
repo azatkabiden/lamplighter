@@ -14,9 +14,9 @@ const piece = (id: string): PieceDef => data.pieces[id];
 const each = (id: string): PieceSpot[][] => piece(id).layouts.map((l) => [...l.spots]);
 const inPit = (id: string, a: At): boolean => piece(id).grounds.some((g) => g.kind === 'pit' && a.x >= g.at[0] && a.x <= g.at[0] + g.at[2] && a.z >= g.at[1] && a.z <= g.at[1] + g.at[3]);
 
-test('19 кусков перевала годны и подключены в игру', () => {
+test('21 кусок перевала годны и подключены в игру', () => {
   assert.deepEqual(validateWorld('pass', pass), []);
-  assert.equal(pass.length, 19);
+  assert.equal(pass.length, 21);
   for (const p of pass) assert.equal(data.pieces[p.id], p, p.id);
 });
 

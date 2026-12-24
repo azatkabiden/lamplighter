@@ -114,7 +114,7 @@ export function openResults(s: Sim, { host, screens, notices }: Kit): void {
   const result = sum?.result ?? (run.over || 'left') as Result;
   const root = panel({
     title: result === 'left' && firstRun ? 'Тропа подождёт' : run.kind === 'trial' ? TRIAL[result] : result === 'win' && (run.kind === 'abyss' || !data.levels[sum?.level ?? run.level]) ? 'Добыча твоя' : TITLE[result], note: level, cls: `results ${result}${items.length ? '' : ' bare'}`,
-    body: [el('div', 'columns', facts, el('div', 'finds', el('h3', '', 'Находки ', items.length > 0 && el('small', '', num(items.length))), grid.root, gone > 0 && items.length > 0 && el('p', 'missing', missing)), el('div', 'side', detail), news)], foot: [warn || el('span'), go, acts],
+    body: [el('div', 'columns', facts, el('div', 'finds', el('h3', '', 'Находки ', items.length > 0 && el('small', '', num(items.length))), grid.root, gone > 0 && items.length > 0 && el('p', 'missing', missing)), el('div', 'side', roll(detail)), news)], foot: [warn || el('span'), go, acts],
   });
   nests(roll(grid.root));
   acts.append(wear, melt);

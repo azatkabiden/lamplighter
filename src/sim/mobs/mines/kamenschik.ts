@@ -2,6 +2,7 @@ import type { Content, Sim } from '../../../core/api.ts';
 import { blow, shape } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../../core/math.ts';
 import type { Actor, Zone } from '../../../core/types.ts';
+import { DT } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
 const row = data.attacks['kamenschik.slam'], slam = blow({ tag: row.id, base: row.damage, heavy: row.heavy, area: true, push: 1.5 });
@@ -67,9 +68,9 @@ export const kamenschik: Content = {
       },
       cancel(s, _me, act) { const z = s.zone(act.data.rails); if (z) z.dead = true; },
       touch(s, me, act) {
-        const { width, speed } = call.numbers, { x, z, face, len } = act.data;
-        s.addZone({ def: 'prikazchik.cart', owner: me.id, team: me.team, x, z, face, shape: shape({ r: width / 2 }), vx: cos(face) * speed, vz: sin(face) * speed, hits: [], blow: cart, mul: act.power, until: s.w.time + len / speed });
-        s.emit('cue', { id: 'prikazchik.cart', actor: 0, x, z, value: len / speed });
+        const { width, speed } = call.numbers, { face } = act.data, r = width / 2, x = act.data.x + cos(face) * r, z = act.data.z + sin(face) * r, time = Math.max(0.1, (act.data.len - width) / speed - DT);
+        s.addZone({ def: 'prikazchik.cart', owner: me.id, team: me.team, x, z, face, shape: shape({ r }), vx: cos(face) * speed, vz: sin(face) * speed, hits: [], blow: cart, mul: act.power, until: s.w.time + time });
+        s.emit('cue', { id: 'prikazchik.cart', actor: 0, x, z, value: time });
       },
     },
   },

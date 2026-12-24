@@ -185,12 +185,12 @@ test('Звонарь держит щит спереди, тяжёлый удар
   near(strike(p, a, { base: 50 }), back, 0.01);
 });
 
-test('Звонарь: три кольца через 0,7 с, каждое бьёт один раз и гаснет в десяти метрах', () => {
+test('Звонарь: три кольца через 1,7 с, каждое бьёт один раз и гаснет в десяти метрах', () => {
   const p = field(), a = guard(p, 'zvonar', 5), row = data.attacks['zvonar.bell'].numbers;
   p.log.length = 0;
   own(p, a, 'zvonar.bell');
   let reach = 0;
-  run(p, 4, () => {
+  run(p, 6, () => {
     p.me.safeUntil = 0;
     for (const z of p.s.w.zones) if (z.def === 'zvonar.wave') reach = Math.max(reach, z.shape.r);
     a.restUntil = 1e9;

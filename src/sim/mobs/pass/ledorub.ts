@@ -1,9 +1,10 @@
 import type { AttackBehaviour, Content, Sim } from '../../../core/api.ts';
-import { blow, shape } from '../../../core/make.ts';
+import { blow } from '../../../core/make.ts';
 import { atan2, cos, sin } from '../../../core/math.ts';
 import type { Action, Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import type { AttackDef } from '../../../data/types.ts';
+import { sweep } from '../../ai/lane.ts';
 
 const one = data.attacks['ledorub.lunge'], two = data.attacks['ledorub.second'], run = data.attacks['konduktor.run'];
 const ram = blow({ tag: run.id, base: run.damage, heavy: run.heavy, push: 1.5 });
@@ -22,9 +23,6 @@ function lunge(row: AttackDef): AttackBehaviour {
       if (d > 0.1) s.nav.dash(me, me.x + c * d, me.z + n * d, row.numbers.dash);
     },
   };
-}
-function hurt(s: Sim, me: Actor, act: Action): void {
-  s.combat.strike(shape({ r: run.warn!.w! / 2 }), me.x, me.z, 0, ram, { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, mul: act.power, hits: me.drive!.passed });
 }
 
 /** Полоса кончается у стены. */
@@ -54,10 +52,10 @@ export const ledorub: Content = {
       touch(s, me, act) {
         const len = run.warn!.len!;
         s.nav.dash(me, me.x + cos(act.face) * len, me.z + sin(act.face) * len, run.numbers.dash, true);
-        hurt(s, me, act);
+        sweep(s, me, act, ram);
       },
       tailStep(s, me, act) {
-        if (me.drive && !act.data.stop) hurt(s, me, act);
+        if (me.drive && !act.data.stop) sweep(s, me, act, ram);
         if (!act.data.stop && (!me.drive || me.drive.hitWall || me.drive.t >= me.drive.time)) {
           act.data.stop = act.t;
           s.emit('cue', { id: 'konduktor.stop', actor: 0, x: me.x + cos(act.face) * me.r, z: me.z + sin(act.face) * me.r, value: act.step });

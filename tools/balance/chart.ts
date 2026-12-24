@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { nameBuild, nameOf } from './build.ts';
 import type { Finding, Row } from './probe.ts';
 import { num } from './probe.ts';
@@ -59,7 +59,7 @@ export function charts(r: Report): [string, string, string][] {
     out.push(['builds', 'Сборки', cloud('Сборки: толпа и босс к середине', 'Синие случайные разумные, красные нашёл поиск. Серый квадрат это коридор 0,75–1,30.', ['толпа и живучесть', 'босс'], l.map((x) => ({ x: x.quick / mq, y: x.boss / mb, name: nameBuild(x.build), mark: top.has(x) })), [0.75, 1.3])]);
   }
   put('bosses', 'Боссы: секунд до победы', 'Средний бот на ровной арене. Серая полоса 90–150 с.', pick(/победный бой среднего бота/).map((x) => dot(x, x.what.split(':')[0])));
-  if (r.steps) put('ladder', 'Лестница лучшей сборки', 'Во сколько раз слабее по боссу, если вынуть одну вещь.', r.steps.rows.map((x) => ({ name: nameOf(x.id), v: x.boss.v, err: x.boss.err })));
+  r.steps?.forEach((s, i) => put(`ladder-${i + 1}`, `Лестница ${i + 1}: чего стоит каждая вещь`, `${cut(nameBuild(s.build), 70)} Босс, толпа и живучесть, перемножены.`, s.rows.map((x) => ({ name: nameOf(x.id), v: x.boss.v * x.pack.v * x.live.v, err: 0 }))));
   return out;
 }
 /** Одна строка на вещь: та, где она сильнее всего. */
@@ -69,6 +69,8 @@ function best(l: Row[]): Row[] { const m = new Map<string, Row>(); for (const x 
 export function draw(dir: string, name: string, r: Report): string {
   const list = charts(r);
   if (!list.length) return '';
+  // Картинки прошлого прогона не должны остаться рядом с новыми.
+  rmSync(join(dir, name), { recursive: true, force: true });
   mkdirSync(join(dir, name), { recursive: true });
   for (const [id, , svg] of list) writeFileSync(join(dir, name, `${id}.svg`), svg);
   return `\n## Графики\n\n${list.map(([id, title]) => `![${title}](${name}/${id}.svg)`).join('\n\n')}\n`;

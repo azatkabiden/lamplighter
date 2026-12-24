@@ -41,7 +41,8 @@ export interface ViewContent {
   /** То, что лежит на земле: 'embers', 'spark', 'note', 'lens', 'item', 'item.legendary', 'artifact.<id>'. */
   drops?: Looks<ThingLook>;
   /** Земля, стены, растения, вода одного места. */
-  places?: Partial<Record<Place, PlaceLook>>;
+  /** 'место' или 'место@ключ' поверх него: ключ это уровень, в Бездне прежний мир этажа. */
+  places?: Partial<Record<Place | `${Place}@${string}`, PlaceLook>>;
   /** Оружие в руках: по семейству ('sword') или легенде ('last-lantern'). Легенды без записи берут вид семейства. */
   weapons?: Looks<WeaponLook>;
   /** Броня: по комплекту или легенде. */
@@ -105,6 +106,8 @@ export interface Thing {
 }
 
 export interface PartLook {
+  /** Сквозная вещь, рёбра да стойки: героя не прячет и прозрачной не становится. */
+  airy?: boolean;
   model: ModelName;
   /** Ось части в модели: вокруг неё её крутит move. */
   at?: V3;
@@ -247,12 +250,20 @@ export interface PlaceLook {
     bumps?: number;
     /** Ширина дороги, м (по умолчанию 2). 0: без дороги. */
     road?: number;
+    /** Глубина пропасти внутри куска, м (по умолчанию 7). Мельче: сверху видно, что на дне. */
+    pit?: number;
+    /** Земля за краем карты и пропасти уходят вниз на столько метров. way: доля пути 0…1 у ближнего куска. Пол, по которому ходят, остаётся на месте. */
+    fall?: (way: number) => number;
     /** Затенить землю: 0 темно, 1 открыто. Цвета и роспись земли лежат в Mood.soil (src/view/world/moods.ts). */
     shade?: (a: Around) => number;
   };
   /** Обычные и низкие стены. Стена толще модели закрывается в несколько рядов. У круглой стены (колонна) берётся post. */
-  walls?: { high: readonly WallPiece[]; low?: readonly WallPiece[]; post?: readonly WallPiece[]; /** Стены обзор не закрывают: сделать низ прозрачным. */ blocks?: boolean };
+  walls?: { high: readonly WallPiece[]; low?: readonly WallPiece[]; post?: readonly WallPiece[]; /** Стена у обрыва (ground.fall): парапет сверху и лицо под ним, верх модели в нуле, лицо к +Z, ставится ярусами до дна. */ edge?: readonly WallPiece[]; face?: readonly WallPiece[]; /** Стены обзор не закрывают: сделать низ прозрачным. */ blocks?: boolean };
   scatter?: readonly ScatterLook[];
+  /** Только в записи 'место@ключ': россыпь сверх обычной. */
+  more?: readonly ScatterLook[];
+  /** Вокруг места босса россыпи нет, м: там лежит вид 'arena.<босс>'. */
+  bare?: number;
   /** Земля поверх воды и пропасти. long вдоль моста, deep поперёк. */
   bridge?: WallPiece;
   /** Рельсы, доски по прямоугольнику rail. */

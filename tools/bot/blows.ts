@@ -86,7 +86,7 @@ export function makeBlows() {
       if (p.id === 'legend.woodcutter' && kind === 'melee') { const { damage, max } = L.woodcutter.numbers; sums = sums.flatMap((v) => Array.from({ length: Math.round(max / damage) + 1 }, (_, n) => v + n * damage)); }
       if (plus) sums = [...new Set([...sums, ...sums.map((v) => v + plus)])];
     }
-    return sums;
+    return [...new Set(sums.map((v) => Math.min(CAP.cond, v)))];
   }
   /** Во сколько раз легенды могли изменить удар: суммы прибавок и доли. */
   function bends(me: Actor, kind: 'melee' | 'ranged'): Bends {
@@ -131,7 +131,7 @@ export function makeBlows() {
       } else if (e.kind === 'ranged' && g.ranged && (g.ranged.family === e.tag || (e.tag === 'bomb' && data.ranged[g.ranged.family].mode === 'lob'))) {
         // Пробой, рикошет и соседи луча получают долю, а сверх 120% выстрела одной цели не достаётся ничего.
         const f = data.ranged[g.ranged.family];
-        for (const base of [f.damage, f.drawnDamage]) if (base) for (const share of g.bends.ranged.shares) for (const more of g.bends.ranged.adds) add(base * share, g.ranged.k, m.damage + m.ranged + (f.mode === 'lob' ? m.area : 0) + more, extra.ranged, 0);
+        for (const base of [f.damage, f.drawnDamage]) if (base) for (const share of f.mode === 'lob' ? g.bends.ranged.shares.flatMap((v) => [v, v * f.numbers.edge]) : g.bends.ranged.shares) for (const more of g.bends.ranged.adds) add(base * share, g.ranged.k, m.damage + m.ranged + (f.mode === 'lob' ? m.area : 0) + more, extra.ranged, 0);
       } else if (data.attacks[e.tag] || DRAFTS[e.tag] || e.tag.startsWith('elite.')) {
         // Отражённый снаряд врага: рост врага, прибавки героя.
         const base = baseOf(e.tag, { def: '' } as Body);
@@ -141,15 +141,18 @@ export function makeBlows() {
     return list.length ? { list, low } : null;
   }
   /** Удар врага. Прибавка вожака приходит и уходит, а снаряд помнит ту, с которой вылетел. */
-  function theirs(e: Hit, from: Body, run: number, before: number): Want | null {
+  function theirs(e: Hit, from: Body, run: number, before: number, dead: boolean): Want | null {
     // Зеркало вернуло выстрел героя, но не сильнее своего предела.
     const back = data.ranged[e.tag] || e.tag === 'bomb';
-    if (back) return { list: [data.elites.mirror.numbers.damage * (1 + Math.max(...from.boosts)) * Math.max(foeDamage(from.power), foeDamage(run), ...gear.map((g) => (g.ranged?.k ?? 1) * plus(g.mods.damage + g.mods.ranged)))], low: 0 };
+    const dark = from.perks?.includes('fonarnik.gloom') ? 1 + data.foes.fonarnik.numbers.damage : 1;
+    if (back) return { list: [dark * data.elites.mirror.numbers.damage * (1 + Math.max(...from.boosts)) * Math.max(foeDamage(from.power), foeDamage(run), ...gear.map((g) => (g.ranged?.k ?? 1) * plus(g.mods.damage + g.mods.ranged)))], low: 0 };
     const base = baseOf(e.tag, from);
     if (base === null) return null;
     // Тьма Фонарника усиливает удары тех, кто в ней побывал: прибавка умножается отдельно.
     const gloom = from.perks?.includes('fonarnik.gloom') ? [1, 1 + data.foes.fonarnik.numbers.damage] : [1];
-    const full = gloom.flatMap((g) => (SHARES[e.tag] ?? [1]).flatMap((n) => [...from.boosts].map((v) => base * n * foeDamage(from.power) * (1 + v) * g))), k = spread(before);
+    // Погиб в том же шаге, когда рядом встал Вожак: облако уже с его прибавкой, а на живом её не видели.
+    const lead = dead && [...bodies.values()].some((b) => b.perks.includes('elite.leader')) ? data.elites.leader.numbers.damage : 0, sums = [...new Set([...from.boosts].flatMap((v) => [v, v + lead]))];
+    const full = gloom.flatMap((g) => (SHARES[e.tag] ?? [1]).flatMap((n) => sums.map((v) => base * n * foeDamage(from.power) * (1 + v) * g))), k = spread(before);
     const list = k < 1 ? [...full, ...full.map((v) => v * k)] : full;
     return { list, low: Math.min(...list) };
   }
@@ -179,32 +182,36 @@ export function makeBlows() {
     const lit = to.lit || !!target?.statuses.some((st) => st.id === 'light') || events.some((x) => x.type === 'status' && x.target === e.target && x.status === 'light') ? 1 + data.statuses.light.power : 1;
     // Порог фазы, гибель и чужой удар в том же шаге срезают число снизу.
     const cut = !target || target.dead || target.hp <= Math.max(0, target.hpFloor) + EPS || to.hp - events.reduce((v, x) => v + (x.type === 'hit' && x.target === e.target ? x.amount : 0), 0) <= Math.max(0, to.floor) + to.maxHp * 1e-6, bent = !hero && !!target?.perks.some((p) => s.reg.perks[p.id]?.taking), say = `${e.tag} по ${to.def}`;
-    if (e.kind === 'status') return states.tick(s, e, got / armor, lit * (hero ? 1 : (OPEN[to.def] ?? 1)));
+    if (e.kind === 'status') return states.tick(s, e, got / armor, lit * (hero ? 1 : (OPEN[to.def] ?? 1)), armor, events);
     // Горящий след пережил своего элитного: сколько у того было здоровья и силы, уже не спросить.
     if (e.tag === 'elite.fire-trail' && !s.actor(e.source)) return '';
 
     const fixed = ready(s, e, to, events);
-    if (fixed !== null) return got > fixed * lit * 1.01 + EPS ? `${say} ${got.toFixed(2)}, по правилам не больше ${(fixed * lit).toFixed(2)}` : '';
+    if (fixed !== null) { const most = fixed * lit * (hero ? 1 : (OPEN[to.def] ?? 1)); return got > most * 1.01 + EPS ? `${say} ${got.toFixed(2)}, по правилам не больше ${most.toFixed(2)}` : ''; }
     const from = bodies.get(e.source), own = hero && e.source === e.target;
-    const want = e.source === s.w.hero.id && !own ? mine(s, e, run) : theirs(e, from && !own ? from : { def: '', power: run, boosts: new Set([0]) } as Body, run, before);
+    const want = e.source === s.w.hero.id && !own ? mine(s, e, run) : theirs(e, from && !own ? from : { def: '', power: run, boosts: new Set([0]) } as Body, run, before, !s.actor(e.source));
     if (!want) return '';
     const crit = e.crit ? Math.min(CAP.critMul, COMBAT.critMul + (e.source === s.w.hero.id ? s.hero.actor().mods.critMul : 0)) : 1, clean = got / crit / armor, top = Math.max(...want.list) * (hero ? 1 : (OPEN[to.def] ?? 1));
     // Черты цели режут удар: щит Щитника, темнота Гасильщика, роба шахтёра, зеркальце.
-    let least = 1;
+    const cuts: number[] = [];
     if (hero) {
-      if (wears('kit.miner')) least *= 1 - data.armor.miner.numbers.areaTaken; if (wears('artifact.mirror')) least *= 1 - ART.mirror.numbers.melee;
+      if (gear.some((g) => g.melee?.family === 'axe')) cuts.push(1 - data.melee.axe.numbers.steady);
+      if (wears('kit.miner')) cuts.push(1 - data.armor.miner.numbers.areaTaken);
+      if (wears('artifact.mirror')) cuts.push(1 - ART.mirror.numbers.melee);
       // Свет окна в городе и две легенды ослабляют удары врагов.
-      if (wears('city.shadow')) least *= 1 - data.worlds.city.numbers.windowWeaken;
-      for (const id of ['easter-smoke', 'last-lamp']) if (target?.perks.some((p) => p.id.endsWith(id))) least *= 1 - data.legends[id].numbers.weaken;
+      if (wears('city.shadow')) cuts.push(1 - data.worlds.city.numbers.windowWeaken);
+      for (const id of ['easter-smoke', 'last-lamp']) if (target?.perks.some((p) => p.id.endsWith(id))) cuts.push(1 - data.legends[id].numbers.weaken);
     }
-    else if (bent) least *= 0.2;
+    else if (bent) cuts.push(0.2);
+    // Сработать могла любая часть: «Последняя лампа» молчит, а роба режет.
+    const some = cuts.reduce((list, k) => [...list, ...list.map((v) => v * k)], [1]), least = Math.min(...some);
     const mean = `${got.toFixed(2)}, по формуле ${want.list.slice(0, 4).map((v) => (v * crit * armor).toFixed(2)).join(' или ')}`;
     if (clean > top * lit * 1.005 + EPS) return `${say} ${mean}`;
     // Герой и враг могли разойтись порядком шага: низ проверяется только у целого удара.
     if (!cut && !e.secondary && clean < want.low * least * 0.995 - EPS) return `${say} слабее возможного: ${mean}`;
     if (cut || e.secondary || !top || events.some((b) => b.type === 'blocked' && b.target === e.target)) return '';
 
-    const near = (v: number): boolean => Math.abs(clean / v - 1) < 0.005, exact = want.list.some((v) => near(v) || (lit > 1 && near(v * lit)) || (hero && least < 1 && near(v * least)));
+    const near = (v: number): boolean => Math.abs(clean / v - 1) < 0.005, exact = want.list.some((v) => near(v) || (lit > 1 && near(v * lit)) || (hero && some.some((k) => near(v * k))));
     const key = `${e.tag} ${e.source === s.w.hero.id ? `по ${to.rank}` : `от ${from?.def ?? '?'}`}`;
     if (exact) { wrong.set(key, 0); return ''; }
     if (simple(s, e, target!) && !want.list.some((v) => FALL.some((k) => near(v * k) || (lit > 1 && near(v * k * lit))))) return `${say} ${mean}`;

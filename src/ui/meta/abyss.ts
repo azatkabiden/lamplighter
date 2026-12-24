@@ -1,5 +1,6 @@
 import type { Sim } from '../../core/api.ts';
 import { abyssConditions, abyssPower, abyssRules } from '../../data/formulas.ts';
+import { shadow } from '../../data/bosses.ts';
 import { data } from '../../data/index.ts';
 import { ABYSS, DIFFICULTY, STORAGE } from '../../data/rules.ts';
 import { button, count, el, icons, num, panel, percent, picture, roll, svg, WORDS } from '../kit/index.ts';
@@ -38,7 +39,7 @@ export function openAbyss(s: Sim, kit: Kit): void {
     about.replaceChildren(
       el('h3', '', `С ${num(from)}-го этажа`),
       el('div', 'facts', fact('level', 'Нужна Сила', num(need)), fact('person', 'Твоя Сила', num(mine)), fact('skull', 'Правила', DIFFICULTY[abyssRules(from)].name), fact('beacon', 'Ближайший босс', `${num(boss)}-й этаж`), fact('rest', 'Привал', `каждые ${count(ABYSS.restEvery, WORDS.floor)}`)),
-      el('p', `verdict ${need <= mine ? 'ok' : 'hard'}`, svg(icons[need <= mine ? 'check' : 'warn'], 'glyph'), need <= mine ? 'По силам.' : `Силы меньше нужной на ${num(need - mine)}. Будет тяжело.`),
+      el('p', `verdict ${need <= mine ? 'ok' : 'hard'}`, svg(icons[need <= mine ? 'check' : 'warn'], 'glyph'), need <= mine ? 'По силам.' : `Не хватает ${num(need - mine)}, будет тяжело.`),
     );
   }
   paint();
@@ -87,7 +88,7 @@ export function openAbyssRest(s: Sim, kit: Kit): void {
         p.wagon.length > 0 && warning(full ? `Сумка и сундук полны. Лишнее в повозке Галки: ${carts}.` : `В повозке Галки ждёт разбора: ${carts}.`)),
       el('section', 'way dark', el('h3', '', 'Идти глубже'),
         el('div', 'facts', fact('star', grows ? 'Прибавка к добыче' : 'Прибавка уже самая большая', grows ? a.bonus ? `+${percent(a.bonus)} → +${percent(a.nextBonus)}` : `+${percent(a.nextBonus)}` : `+${percent(a.bonus)}`), !empty && fact('warn', 'Можно потерять', loot(a.lose))),
-        el('div', 'ahead', ...a.ahead.map((f) => el('div', 'floor', el('b', '', `${num(f.floor)}-й этаж`), el('span', '', el('small', '', 'Сила '), num(f.power)), el('span', 'marks-of', ...f.conditions.map((id) => { const i = svg(conditionIcons[id] ?? icons.warn, 'glyph'); i.title = data.conditions[id]?.name ?? ''; return i; })), !!f.boss && el('span', 'boss-ahead', svg(icons.skull, 'glyph'), f.floor === ABYSS.shadowFloor ? 'Тень Игната' : data.bosses[f.boss]?.name ?? 'Босс')))),
+        el('div', 'ahead', ...a.ahead.map((f) => el('div', 'floor', el('b', '', `${num(f.floor)}-й этаж`), el('span', '', el('small', '', 'Сила '), num(f.power)), el('span', 'marks-of', ...f.conditions.map((id) => { const i = svg(conditionIcons[id] ?? icons.warn, 'glyph'); i.title = data.conditions[id]?.name ?? ''; return i; })), !!f.boss && el('span', 'boss-ahead', svg(icons.skull, 'glyph'), f.floor === ABYSS.shadowFloor ? shadow.name : data.bosses[f.boss]?.name ?? 'Босс')))),
         seen.length > 0 && el('ul', 'conditions', ...seen.map(conditionLine))))],
     foot: [take, risk, closeButton(kit, REST, 'Ещё посидеть')],
   });

@@ -185,6 +185,19 @@ test('клеть: герой погиб на остановке, она возв
   assert.ok(far(p.me, c) > 12 && !c.closed, `${p.me.x}`);
 });
 
+test('клеть: отвоёванная не увозит героя посреди боя', () => {
+  const p = pit([], shaft), c = cageOf(p), { s } = p;
+  c.data.done = 1;
+  const foe = s.ai.spawn('shoroh', -8, 0);
+  foe.hp = foe.maxHp = 1e6;
+  s.place(p.me, -12, 0);
+  assert.ok(until(p, () => s.hero.inCombat(), 3));
+  same(p, 3);
+  assert.ok(!c.moving);
+  s.combat.kill(foe, p.me.id, 'test');
+  assert.ok(until(p, () => c.moving, 12), 'после боя везёт');
+});
+
 test('Искра: пока клеть заклинило, помочь нельзя; держать E, и она свободна', () => {
   let who!: Prop, b!: Prop;
   const p = pit([], (q) => { who = q.s.level.prop('rescue', 6, 0, { solid: true }); b = q.s.level.prop('mines.rescue', 3, 0, { r: 1.3, solid: true }); });

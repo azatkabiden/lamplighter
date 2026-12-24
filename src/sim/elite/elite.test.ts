@@ -87,20 +87,32 @@ test('Огненный след: полоса 4 с, внахлёст жжёт 4 
   assert.ok(!s.w.zones.some((z) => z.def === 'elite.fire'));
 });
 
-test('Щит светом: 25% раз в 15 с, у стража 5%, вспышка ломает', () => {
-  const s = field(), a = put(s, ['light-shield']), g = s.ai.spawn('dummy', -6, 0, { rank: 'guard' }), start = s.w.time;
+test('Щит светом: 25%, у стража 5%, вспышка ломает, новый через 15 с после поломки', () => {
+  const s = field(), a = put(s, ['light-shield']), g = s.ai.spawn('dummy', -6, 0, { rank: 'guard' });
   g.hp = g.maxHp = 900;
   g.ai.state = 'chase';
   s.elite.make(g, ['elite.light-shield']);
   run(s, 1 / 60);
   near(a.shield, a.maxHp * 0.25);
   near(g.shield, 45);
+  // Начатый щит не чинится, сколько ни жди.
+  hurt(s, a, a.maxHp * 0.1);
+  run(s, 20);
+  near(a.shield, a.maxHp * 0.15);
   hurt(s, a, 30, 'flash');
   assert.equal(a.shield, 0);
-  run(s, 14.8 - (s.w.time - start));
+  const broken = s.w.time;
+  run(s, 14.8 - (s.w.time - broken));
   assert.equal(a.shield, 0);
   run(s, 0.4);
   near(a.shield, a.maxHp * 0.25);
+});
+
+test('Щит светом: слабое оружие, 1% здоровья в секунду, всё равно добивает', () => {
+  const s = field(), a = put(s, ['light-shield']);
+  let time = 0;
+  for (; time < 400 && !a.dead; time++) { hurt(s, a, a.maxHp * 0.01); run(s, 1); }
+  assert.ok(time >= 120 && time < 300, `${time} с`);
 });
 
 test('Двойник: ровно на половине делится на двух по 25%, награда одна, с последней половины', () => {
@@ -234,12 +246,12 @@ test('Зеркало: 2 с после замаха снаряд летит на�
   assert.equal(shoot(), false);
 });
 
-test('Зеркало: отражённый бьёт не сильнее тяжёлого удара, слабый остаётся своим', () => {
+test('Зеркало: отражённый бьёт не сильнее лёгкого удара, слабый остаётся своим', () => {
   const s = field(), a = put(s, ['mirror'], 6, 0), me = s.hero.actor(), b = s.reg.attacks['elite.throw'].blow!;
   me.wardUntil = 1e9;
   assert.ok(s.ai.attack(a, 'elite.throw'));
   run(s, 0.9);
-  for (const [base, mul, want] of [[42, 1.6, 22], [5, 1, 5]]) {
+  for (const [base, mul, want] of [[42, 1.6, 12], [5, 1, 5]]) {
     s.ranged.fire({ def: 'try', owner: me.id, team: 'hero', x: a.x - 1.5, z: 0, face: 0, speed: 20, mul, blow: { ...b, base, tag: 'try' } });
     let got = 0;
     run(s, 0.2, {}, () => { const o = s.w.shots.find((it) => it.team === 'foe'); if (o) got ||= o.blow.base * o.mul; });

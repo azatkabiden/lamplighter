@@ -8,7 +8,7 @@ import { makeEyes } from './eyes.ts';
 import type { Eyes } from './eyes.ts';
 import { makeFight } from './fight.ts';
 import type { Act, Fight } from './fight.ts';
-import { errand, outfit, route } from './menu.ts';
+import { errand, outfit, route, trials } from './menu.ts';
 import { skills } from './skill.ts';
 import { makeWalk } from './walk.ts';
 import type { Walk } from './walk.ts';
@@ -21,17 +21,17 @@ const LOOT = 45, CLICK = 30;
 const TALK = 2.2;
 /** К кому в лагере идут с этим делом. Остальное открывают где угодно. */
 const HOST: Partial<Record<Command['type'], string>> = {
-  scrap: 'zahar', scrapCommit: 'zahar', upgrade: 'zahar', transfer: 'zahar', buy: 'galka', refreshShop: 'galka', potion: 'myata', recut: 'iskra', recutPick: 'iskra', travel: 'camp.board',
+  scrap: 'zahar', scrapCommit: 'zahar', upgrade: 'zahar', transfer: 'zahar', buy: 'galka', refreshShop: 'galka', potion: 'myata', recut: 'iskra', recutPick: 'iskra', travel: 'camp.board', trialStart: 'tihon', trialPick: 'tihon', abyssStart: 'ignat',
 };
 /** Чему хватить нажатий первым, если пальцы не успевают. */
 const URGENT: readonly Button[] = ['dodge', 'potion', 'flash', 'use', 'melee', 'ranged', 'art1', 'art2', 'art3'];
 
 /** Игрок: смотрит на экран, решает раз в несколько шагов, между решениями держит то же самое. */
-export function makeBot(kind: string, seed: number, goal: { diff: string; until: number }) {
+export function makeBot(kind: string, seed: number, goal: { diff: string; until: number; scene?: string }) {
   const skill = skills[kind], rng = makeRng(seed, 'bot'), diff = DIFFICULTIES.findIndex((d) => d === goal.diff);
   if (!skill) throw new Error(`Нет бота ${kind}, есть: ${Object.keys(skills).join(', ')}, hooligan`);
   let s: Sim | null = null, eyes: Eyes, fight: Fight, walk: Walk, run = '', memory = { skip: new Map<string, number>(), fails: new Map<string, number>(), ask: new Map<string, boolean>() };
-  let wait = 0, click = 0, last: Input = makeInput(STAY, 0, 0), done = new Set<string>(), bag = -1, doneAt = 0, idle = 0, losses = 0, counted = false, restUntil = 0, using = 0, useAfter = 0, plan: Command | null = null, count = 0;
+  let wait = 0, click = 0, last: Input = makeInput(STAY, 0, 0), done = new Set<string>(), bag = -1, doneAt = 0, idle = 0, losses = 0, counted = false, restUntil = 0, using = 0, useAfter = 0, tried = 0, plan: Command | null = null, count = 0;
   /** Когда жал за последнюю секунду, по ходам. */
   const taps: number[] = [];
 
@@ -75,10 +75,18 @@ export function makeBot(kind: string, seed: number, goal: { diff: string; until:
     return [];
   }
 
+  /** Куда из лагеря: спуск, доска испытаний или следующий уровень. */
+  function away(s: Sim): Command | null {
+    if (goal.scene === 'abyss') return { type: 'abyssStart', floor: 1 };
+    if (goal.scene !== 'trial') return route(s, losses, goal.until, diff);
+    const c = trials(s, seed, tried);
+    if (c?.type === 'trialStart') tried++;
+    return c;
+  }
   /** Лагерь: придумал дело, дошёл до того, кто его делает, сделал. */
   function visit(s: Sim): Turn {
     const me = s.hero.actor();
-    if (!plan && --click <= 0) { click = CLICK; plan = errand(s, skill, rng, done) ?? route(s, losses, goal.until, diff); }
+    if (!plan && --click <= 0) { click = CLICK; plan = errand(s, skill, rng, done) ?? away(s); }
     const host = plan && s.map.spots.find((p) => p.tags.includes(HOST[plan!.type] ?? '-')), far = host ? hypot(host.x - me.x, host.z - me.z) : 0;
     if (plan && far <= TALK) { const c = plan; plan = null; click = CLICK; return { ops: [{ op: 'command', c }], input: show(stay(host ?? me)) }; }
     if (!host) return { ops: [], input: show(stay(me)) };
@@ -124,6 +132,8 @@ export function makeBot(kind: string, seed: number, goal: { diff: string; until:
       if (now.w.run.kind === 'camp') return visit(now);
       fight.hear(events);
       const me = now.hero.actor(), r = now.w.run;
+      // Костёр Бездны: на экране привала рискуют, пока живы.
+      if (now.w.mod.abyss.rest && !r.over && me.hp > 0) return { ops: --click > 0 ? [] : (click = CLICK, [{ op: 'command', c: { type: 'abyssChoice', risk: true } }]), input: show(stay(me)) };
       if (r.done) doneAt ||= now.w.time;
       const leave = r.done && !r.over && (now.w.time - doneAt > LOOT || (now.w.time - doneAt > 3 && !walk.goal())), ops = menu(now, leave);
       if (leave) return { ops, input: show(stay(me)) };

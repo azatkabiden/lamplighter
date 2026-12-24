@@ -11,7 +11,7 @@ test('таблица общих врагов: вес, здоровье, скор
   // docs/ENEMIES.md, «Общие для всех миров». Рост по Р считается отдельно.
   const table = [
     ['shoroh', 'small', 30, 4.2, 'shoroh.bite', 9, 0.4], ['plevun', 'normal', 70, 3, 'plevun.spit', 10, 0.6],
-    ['schitnik', 'normal', 110, 2.8, 'schitnik.push', 12, 0.55], ['svechkoduv', 'normal', 60, 3.2, 'svechkoduv.thread', 0, 0.8],
+    ['schitnik', 'normal', 110, 2.8, 'schitnik.push', 9, 0.7], ['svechkoduv', 'normal', 60, 3.2, 'svechkoduv.thread', 0, 0.8],
   ] as const;
   for (const [def, weight, hp, speed, id, damage, windup] of table) {
     const p = probe(), a = foe(p, def, def === 'plevun' ? 8 : 1.6, 0), mate = def === 'svechkoduv' ? foe(p, 'schitnik', 4, 2, 'sleep') : null;
@@ -79,6 +79,19 @@ test('Щитник: спереди держит 80%, сзади нет, тяжё
   assert.ok(Math.abs(hurt({}, { x: a.x - 3, z: a.z }) - 20) < 1e-6, 'щит поднят');
 });
 
+test('Щитник: серия в лоб на 25% здоровья опускает щит на 3 с, у стража щит держится', () => {
+  for (const rank of ['plain', 'elite', 'guard'] as const) {
+    const p = probe(), a = foe(p, 'schitnik', 3, 0);
+    a.rank = rank; a.hp = a.maxHp = 1000; a.restUntil = 1e9;
+    const push = (): number => { a.face = PI; const v = strike(p, a, { base: 100, critBonus: -1 }, { x: a.x - 3, z: a.z }); run(p, 1 / 60); return v; };
+    const got = [push(), push(), push(), push()].map((v) => Math.round(v));
+    assert.deepEqual(got, rank === 'guard' ? [20, 20, 20, 20] : [20, 20, 20, 100], rank);
+    if (rank === 'guard') continue;
+    run(p, OPEN);
+    assert.equal(Math.round(push()), 20, 'поднял снова, счёт с нуля');
+  }
+});
+
 test('Щитник поворачивается медленно, а оглушённый щит не держит', () => {
   const p = probe(), a = foe(p, 'schitnik', 3, 0);
   run(p, 0.1);
@@ -116,6 +129,14 @@ test('Свечкодув: раз в 6 с до трёх нитей, целым щ
   assert.ok(Math.abs(p.s.w.time - from - 6) < 0.1, `через ${p.s.w.time - from}`);
   run(p, 0.9);
   assert.ok(Math.abs(pack[0].hp - 40 - pack[0].maxHp * 0.2) < 1e-6, String(pack[0].hp));
+});
+
+test('Свечкодув помогает элитному вдвое слабее', () => {
+  const p = probe(), a = foe(p, 'svechkoduv', 6, 0), big = foe(p, 'schitnik', 7, 1, 'sleep');
+  big.rank = 'elite'; big.restUntil = 1e9;
+  a.data.next = 0;
+  assert.ok(until(p, () => big.shield > 0, 3));
+  assert.ok(Math.abs(big.shield - big.maxHp * 0.1) < 1e-6, String(big.shield));
 });
 
 test('вспышка рвёт нити и гасит теневой щит', () => {

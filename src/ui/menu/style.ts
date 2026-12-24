@@ -84,6 +84,7 @@ export const menuCss = `
 .ui .settings .bind.twin{box-shadow:inset .4rem 0 0 var(--bad)}
 .ui .settings .bind.waits{background:var(--brass-dark)}
 .settings .bind .press{color:var(--brass-light);white-space:nowrap}
+@container (max-height:74rem){.settings .page{gap:.4rem}.settings .page>.row{min-height:4.7rem}}
 @container (max-width:98rem){.panel.settings{max-width:calc(100vw - 2rem)}.settings .strip>.key{display:none}.ui .settings .tab{padding:.5rem 1.1rem .6rem!important}.settings .choice .value{min-width:0}.settings .page>.row.choice{grid-template-columns:minmax(0,1fr) .8rem minmax(16rem,auto) .8rem}}
 
 /* Карта мира */

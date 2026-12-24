@@ -7,7 +7,7 @@ import { makePlan, ROW, scatter } from '../../src/view/stage/plan.ts';
 import { placeModels } from '../../src/view/stage/fill.ts';
 import { look } from '../../src/view/worlds/city/index.ts';
 
-const place = look.places!.city!, W = 'city';
+const place = look.places!.city!, tower = look.places!['city@5-3']!, W = 'city';
 const mapOf = (level: string) => createSim({ kind: 'campaign', level, difficulty: 'dusk', power: 1, seed: 1, conditions: [] } as never, starter(newProfile())).map;
 /** Все имена моделей из описания, на любой глубине. */
 function names(v: unknown, out = new Set<string>()): Set<string> {
@@ -17,14 +17,14 @@ function names(v: unknown, out = new Set<string>()): Set<string> {
 
 test('модели мира испечены, лишних нет, вес до 6 МБ', () => {
   const all = names(look), dir = `public/models/${W}`, baked = readdirSync(dir);
-  for (const m of placeModels(place)) all.add(m);
+  for (const m of [...placeModels(place), ...placeModels(tower)]) all.add(m);
   assert.deepEqual([...all].filter((m) => !existsSync(`public/models/${m}.bin`)), []);
   assert.deepEqual(baked.map((f) => `${W}/${f.replace('.bin', '')}`).filter((m) => !all.has(m)), []);
   assert.ok(baked.reduce((n, f) => n + statSync(`${dir}/${f}`).size, 0) < 6e6);
 });
 
 test('имена из шапки и записи мира совпадают', () => {
-  const head = readFileSync(`src/view/worlds/${W}/index.ts`, 'utf8').split('\nimport ')[0], own = [look.props, look.walls, look.decor].flatMap((r) => Object.keys(r ?? {})).filter((k) => k.startsWith(`${W}.`));
+  const head = readFileSync(`src/view/worlds/${W}/index.ts`, 'utf8').split('\nimport ')[0], own = [look.props, look.walls, look.decor].flatMap((r) => Object.keys(r ?? {})).filter((k) => k.startsWith(`${W}.`)).map((k) => k.split('@')[0]);
   const said = new Set(head.match(new RegExp(`\\b${W}\\.[a-z][\\w-]*(?:\\.[a-z0-9]+)*`, 'g')));
   assert.ok(own.length > 25);
   assert.deepEqual([...said].filter((k) => !own.includes(k)), []);
@@ -33,10 +33,10 @@ test('имена из шапки и записи мира совпадают', (
 
 test('высокое стоит только в стенах и за краем, трава не растёт на дороге и настиле', () => {
   for (const id of ['5-1', '5-2', '5-3']) {
-    const map = mapOf(id), plan = makePlan(map);
+    const map = mapOf(id), plan = makePlan(map, id === '5-3' ? 46 : undefined);
     let tall = 0;
     assert.ok(map.grounds.length > 2);
-    place.scatter!.forEach((l, n) => {
+    (id === '5-3' ? tower : place).scatter!.forEach((l, n) => {
       const rows = scatter(plan, l, 1 + n * 31, 1);
       for (let i = 0; i < rows.length; i += ROW) {
         const x = rows[i], z = rows[i + 1], at = `${id} ${String(l.model)}: ${x.toFixed(1)} ${z.toFixed(1)}`;

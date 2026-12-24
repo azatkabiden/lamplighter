@@ -1,7 +1,7 @@
 import type { Sim } from '../../src/core/api.ts';
 import type { GameEvent } from '../../src/core/events.ts';
 import { atan2, hypot, turn } from '../../src/core/math.ts';
-import type { Actor, Id } from '../../src/core/types.ts';
+import type { Actor, Id, Wall } from '../../src/core/types.ts';
 import { data } from '../../src/data/index.ts';
 import { COMBAT, DIFFICULTY, FOES, HERO } from '../../src/data/rules.ts';
 import { makeGrid } from '../../src/sim/nav/grid.ts';
@@ -21,6 +21,11 @@ const WINDUPS: Record<string, number> = { 'elite.throw': data.elites.thrower.num
 const DRAFT_SHOT = 12;
 const N = { x: 0, z: 0 };
 
+/** До середины стены. */
+function away(w: Wall, x: number, z: number): number {
+  const dx = w.x2 - w.x, dz = w.z2 - w.z, dd = dx * dx + dz * dz, k = dd ? Math.max(0, Math.min(1, ((x - w.x) * dx + (z - w.z) * dz) / dd)) : 0;
+  return hypot(x - w.x - dx * k, z - w.z - dz * k);
+}
 const big = (a: Actor): boolean => a.rank === 'guard' || a.rank === 'boss';
 function paceOf(a: Actor): number {
   const row = data.foes[a.def] ?? data.foes[data.guards[a.def]?.base];
@@ -36,6 +41,8 @@ export function makeMotion() {
   /** Лучшая доля полной скорости за шаги ходьбы: герой и каждый вид врагов. */
   const walked = new Map<string, { n: number; best: number }>();
 
+  /** Стены, что уже стояли шаг назад. */
+  let old = new Set<Id>();
   /** Откуда нарисован замах: прыгнувший в конце бьёт оттуда, а не с места, где приземлился. */
   const drawn = new Map<Id, { x: number; z: number }>();
 
@@ -54,8 +61,11 @@ export function makeMotion() {
     }
     drawn.clear();
     for (const a of s.w.actors) { const z = a.action?.phase === 'windup' ? s.zone(a.action.zone) : null; if (z) drawn.set(a.id, { x: z.x, z: z.z }); }
-    const me = s.hero.actor();
+    const me = s.hero.actor(), fresh = s.w.walls.filter((w) => !old.has(w.id));
+    if (fresh.length || old.size !== s.w.walls.length) old = new Set(s.w.walls.map((w) => w.id));
     if (me.layer !== 'ground' || me.platform || (me.x === me.px && me.z === me.pz)) return '';
+    // Стена выросла прямо на герое (Снежник) и вытолкнула его: сам он сквозь неё не шёл.
+    if (fresh.some((w) => away(w, me.px, me.pz) < w.r + me.r)) return '';
     return grid.ray(me.px, me.pz, me.x, me.z, true, N) < 1 ? `герой прошёл сквозь стену из (${me.px.toFixed(1)}, ${me.pz.toFixed(1)}) в (${me.x.toFixed(1)}, ${me.z.toFixed(1)})` : '';
   }
 
@@ -68,11 +78,12 @@ export function makeMotion() {
     return w.best < least ? `${key} за ${WALK / 60} с ходьбы не набрал и ${(w.best * 100).toFixed(0)}% своей скорости` : '';
   }
   /** Скорость по data и прибавкам: выше не бывает ни шага, а в полную силу идут хоть иногда. */
-  function speed(s: Sim): string {
+  function speed(s: Sim, events: readonly GameEvent[]): string {
     const me = s.hero.actor();
     for (const a of s.w.actors) {
       const hero = a === me, own = hero ? HERO.run : a.team === 'foe' ? paceOf(a) : 0;
-      if (!own || a.drive || a.dead) continue;
+      // На плоту и в клети везут: своим ходом там идти некуда.
+      if (!own || a.drive || a.dead || a.platform) continue;
       const most = own * Math.max(0.1, 1 + Math.min(CAP.move, a.mods.move)), v = hypot(a.vx, a.vz);
       // Замедлили на ходу: враг тормозит не сразу.
       if (v > most * (hero ? 1 : HURRY) + 0.02 && (hero || a.mods.move >= 0) && v > own * (hero ? 0 : HURRY)) return `${a.def} идёт ${v.toFixed(2)} м/с, по данным не больше ${(most * (hero ? 1 : HURRY)).toFixed(2)}`;
@@ -82,11 +93,14 @@ export function makeMotion() {
       // На мели все, кроме болотных, медленнее по правилу топей.
       if (s.nav.ground(a.x, a.z) === 'shallow') continue;
       const bad = gait(a.def, v / most, hero ? 0.95 : 0.6);
+      // Клеть увезла героя: до него не дойти, и враг по праву стоит на берегу.
+      if (bad && !hero && s.nav.distance(a, me) >= 1e6) continue;
       if (bad && (!hero || hypot(a.move.x, a.move.z) > 0.95)) return bad;
     }
     // Место меняется не быстрее, чем скорость, толчок и ветер вместе; толпа и стена двигают ещё немного.
     const d = me.drive, moved = hypot(me.x - me.px, me.z - me.pz);
-    if (d || me.platform || me.hp <= 0 || s.w.platforms.length) { path = limit = steps = 0; return ''; }
+    // «Нора» переносит сразу.
+    if (d || events.some((e) => e.type === 'cue' && e.id === 'artifact.burrow.out') || me.platform || me.hp <= 0 || s.w.platforms.length) { path = limit = steps = 0; return ''; }
     path += moved; limit += (HERO.run * (1 + CAP.move) + hypot(me.fx, me.fz) + hypot(me.kx, me.kz) * 1.15) * STEP;
     if (++steps < 30) return '';
     const far = path, most = limit;
@@ -105,7 +119,8 @@ export function makeMotion() {
         const want = (a?.rank === 'boss' ? row : Math.min(row, Math.max(dark.minWindup, row * dark.windup))) * (1 + (a?.mods.windup ?? 0));
         if (Math.abs(e.time - want) > 0.01) return `${e.id}: замах ${e.time.toFixed(2)} с, по данным ${want.toFixed(2)}`;
         const was = windups.get(e.actor);
-        if (was && was.id === e.id && a && !big(a) && now - was.at < was.time + FOES.rest[0] / 2 && now - was.at > STEP / 2) return `${e.id}: новый замах через ${(now - was.at).toFixed(2)} с, передышки не было`;
+        // «Эхо» повторяет замах само, без передышки.
+        if (was && was.id === e.id && a && !big(a) && !s.w.mod.ai.echoes.length && now - was.at < was.time + FOES.rest[0] / 2 && now - was.at > STEP / 2) return `${e.id}: новый замах через ${(now - was.at).toFixed(2)} с, передышки не было`;
         windups.set(e.actor, { id: e.id, at: now, time: e.time });
       }
       if (e.type === 'interrupted') windups.delete(e.actor);

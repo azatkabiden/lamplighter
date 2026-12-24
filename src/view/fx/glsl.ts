@@ -120,13 +120,14 @@ void main(){
   }else if(k<8.5){ // ветер: длинные штрихи по направлению
     float s=texture(tGrain,vec2(vP.x*.09-uTime*.55,vP.y*.24)).b;over(b,vHot.rgb*.7,in1*smoothstep(.6,.85,s)*.4*(1.-edge),.2);
   }else over(b,vCool.rgb,in1*(.2+.2*edge),0.);
-  float L=vD.z>1.5?0.:.075,C=.055;if(vD.z<.5){L*=1.+uBold;C*=1.+uBold*.8;}
+  float L=vD.z>1.5?0.:.075,C=.055;if(vD.z<.5){L*=1.+1.4*uBold;C*=1.+uBold*.8;}
   if(L>0.){
     if(vD.z>.5){ // помощь: тонкая двойная линия с просветами
       float l=smoothstep(aa,-aa,abs(w-.03)-.02),d=smoothstep(.12,.2,abs(fract(along*.62)-.5));over(b,vDim.rgb*.12,smoothstep(.055+aa,.055-aa,abs(w-.03))*.42*d,0.);over(b,vEdge.rgb*.85,(l*d+smoothstep(aa,-aa,abs(w-.13)-.01)*.6),.35);
     }else{ // опасность: толстая линия в тёмном окладе, внутрь смотрят зубцы
       float z=abs(fract(along*1.35)-.5)*2.,tooth=L+.13*smoothstep(.62,.95,z)*step(k,.5),o1=smoothstep(-C-aa,-C+aa,w)*smoothstep(tooth+C+aa,tooth+C-aa,w),l=smoothstep(-aa,aa,w)*smoothstep(tooth+aa,tooth-aa,w);
       over(b,vDim.rgb*.12,o1*.82,0.);over(b,vEdge.rgb*(.8+.35*g.r)+vC.w*vec3(1.2,.9,.6)*(1.-uCalm*.7),l,0.);
+      over(b,vec3(1.1,1.,.8),uBold*smoothstep(aa,-aa,abs(w-L*.5)-.035),0.); // настройка «контур»: светлая жила, край виден и на снегу, и на тьме
     }
   }
   o=b*vC.y;

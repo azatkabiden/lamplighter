@@ -8,9 +8,9 @@ import { forest } from './index.ts';
 
 const passages = forest.filter((p) => p.role === 'passage');
 
-test('19 кусков леса годны и подключены в игру', () => {
+test('21 кусок леса годны и подключены в игру', () => {
   assert.deepEqual(validateWorld('forest', forest), []);
-  assert.equal(forest.length, 19);
+  assert.equal(forest.length, 21);
   for (const p of forest) assert.equal(data.pieces[p.id], p, p.id);
 });
 

@@ -205,8 +205,14 @@ function lost(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, d: number, re
   if (tired || gone >= LOST.scatter) {
     if (!watched(s, me.x, me.z)) return scatter(s, me, m, kit, target);
     // На виду: сначала уходит из кадра, и только потом рассыпается где стоит.
-    if (m.hideAt) { if (now - m.hideAt > LOST.hide) scatter(s, me, m, kit, target); return; }
-    if (now - m.struckAt > LOST.watched || trapped(s, me, m, target)) return hide(s, me, m, kit, target);
+    if (m.hideAt) {
+      if (now - m.hideAt > LOST.hide) scatter(s, me, m, kit, target);
+      // Дошёл, а герой пришёл следом: срок кончился вместе с уходом, иначе рассыплется перед ним посреди погони.
+      else if (m.way?.until === 0) m.hideAt = 0;
+      return;
+    }
+    const stuck = trapped(s, me, m, target);
+    if (stuck || now - m.struckAt > LOST.watched) return hide(s, me, m, kit, target, stuck);
   }
   if (gone >= LOST.detour && (!m.way || (m.way.until <= now && m.way.next <= now)) && (!m.sees || me.move.stuck > 1)) detour(s, me, m, target);
 }
@@ -242,6 +248,7 @@ function chase(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor | null, dt: n
   if ((s.w.tick + me.id) % SIGHT_EVERY === 0) {
     // Бойцу мало видеть: через низкий забор не достать.
     m.sees = kit.attacks[0]?.seat === 'melee' ? s.nav.ray(me.x, me.z, target.x, target.z, true) === 1 : s.nav.sees(me, target);
+    if (m.sees) m.blindAt = 0; else m.blindAt ||= short(now);
   }
   const far = farOf(s, me, kit), reached = m.sees && d <= (far || Math.max(SENSE.engage, kit.reach + 1));
   fight(s, me, m, kit, target, far, d, reached);

@@ -179,7 +179,7 @@ test('без последнего шага не даётся', () => {
   assert.equal(called.step().has('others-hands'), false);
 });
 
-test('награда: 200 × 1,03^С угольков, со звездой ещё украшение', () => {
+test('награда: 80 × 1,03^С угольков, со звездой ещё украшение', () => {
   const g = new Play(counters({ kills: 999 })), had = g.p.embers;
   g.hit(g.foe()).step(70);
   assert.deepEqual(g.seen.filter((e) => e.type === 'embers' && e.why === 'achievement').map((e) => e.type === 'embers' && e.amount), [achievementReward(g.s.hero.power())]);

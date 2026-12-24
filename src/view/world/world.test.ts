@@ -173,15 +173,15 @@ test('пауза: с dt 0 ничего не движется', () => {
   assert.equal(shot(), was);
 });
 
-test('зарница: обычная яркая, мягкая слабая и медленная, при «меньше движения» её нет', () => {
-  let top = 0, soft = 0, step = 0;
-  for (let t = 0; t < 28; t += 1 / 60) { top = Math.max(top, flashAt(t, false)); soft = Math.max(soft, flashAt(t, true)); step = Math.max(step, Math.abs(flashAt(t, true) - flashAt(t + 1 / 60, true))); }
-  assert.ok(top > 0.6 && soft <= 0.1 && step < 0.01, `${top} ${soft} ${step}`);
+test('зарница: обычная яркая, при «меньше вспышек» и «меньше движения» её нет', () => {
+  let top = 0, soft = 0;
+  for (let t = 0; t < 28; t += 1 / 60) { top = Math.max(top, flashAt(t, false)); soft = Math.max(soft, flashAt(t, true)); }
+  assert.ok(top > 0.6 && soft === 0, `${top} ${soft}`);
   const f = fake({ place: 'city' });
   f.state.env.weather = 'ливень';
   const peak = (c: { calm: boolean; lessFlashes: boolean }): number => { f.world.setComfort(c); f.state.time = 9; f.run(1, 0); return f.world.values.uFlash.value; };
   assert.ok(peak({ calm: false, lessFlashes: false }) > 0.6);
-  assert.ok(peak({ calm: false, lessFlashes: true }) <= 0.1);
+  assert.ok(peak({ calm: false, lessFlashes: true }) === 0);
   assert.equal(peak({ calm: true, lessFlashes: false }), 0);
 });
 

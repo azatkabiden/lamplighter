@@ -2,6 +2,7 @@ import type { Sim } from '../../../core/api.ts';
 import { shape, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU } from '../../../core/math.ts';
 import type { Action, Actor, Blow, Prop, Vec } from '../../../core/types.ts';
+import { sweep } from '../../ai/lane.ts';
 import { TIME } from './fight.ts';
 
 /** Поставить count предметов кольцом вокруг середины арены: стволы, колокола, жаровни. */
@@ -63,12 +64,12 @@ export function change(s: Sim, me: Actor, time: number): void {
 export const settle = (s: Sim, me: Actor, r: number): Prop => s.level.prop(`${me.def}.asleep`, me.x, me.z, { face: me.face, solid: true, r });
 
 /**
- * Рывок телом, каждый шаг хвоста: бьёт ровно той шириной w, что нарисована, и чуть дальше тела, иначе босс толкал бы героя перед собой, не раня.
+ * Рывок телом, каждый шаг хвоста: бьёт по своей нарисованной полосе.
  * Один раз за рывок отвечает, что остановило: 'wall' упёрся, 'pinned' зажал героя между собой и предметом (стоит, хотя стены не коснулся).
  */
-export function ram(s: Sim, me: Actor, act: Action, w: number, blow: Blow): 'wall' | 'pinned' | null {
+export function ram(s: Sim, me: Actor, act: Action, blow: Blow): 'wall' | 'pinned' | null {
   if (!me.drive) return null;
-  s.combat.strike(shape({ kind: 'line', len: me.r + 0.4, w }), me.x, me.z, act.face, blow, { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, hits: me.drive.passed });
+  sweep(s, me, act, blow);
   const pinned = act.data.ran === 1 && hypot(me.x - act.data.fromX, me.z - act.data.fromZ) < 0.02;
   Object.assign(act.data, { ran: 1, fromX: me.x, fromZ: me.z });
   if (!(me.drive.hitWall || pinned) || act.data.stopped) return null;

@@ -21,6 +21,7 @@ const CSS = `.film{position:fixed;inset:0;z-index:900;background:#05060d;overflo
 .film .veil{position:absolute;inset:auto 0 0;height:30%;background:linear-gradient(#05060d00,#05060dc0)}
 .film .hold{position:absolute;right:2.2rem;top:1.8rem;font-size:max(15px,.62em);display:flex;align-items:center;gap:.7em;opacity:.75}
 .film .hold i{width:1.5em;height:1.5em;border-radius:50%;background:conic-gradient(#ffc46a calc(var(--k,0)*1turn),#ffeccb33 0);-webkit-mask:radial-gradient(circle,#0000 52%,#000 55%);mask:radial-gradient(circle,#0000 52%,#000 55%)}
+.film.credits .say{left:8%;right:44%}
 .film.credits .hold{right:auto;left:2.2rem;top:auto;bottom:1.8rem}
 .film.credits .veil{inset:0 0 0 auto;width:56%;height:auto;background:linear-gradient(90deg,#05060d00,#05060dcc 60%)}
 .film .roll{position:absolute;right:4%;width:min(33%,28em);top:100%;text-align:center;will-change:transform}
@@ -67,7 +68,12 @@ export function openCinema(parent: HTMLElement, name: FilmName, o: FilmOptions):
     if (i !== shown) { shown = i; set!.env.weather = p.weather; if (name === 'intro') say.textContent = text.intro[i]; root.setAttribute('aria-label', name === 'intro' ? text.intro[i] : text.credits.title); }
     p.frame(local); set!.draw(dt);
     canvas.style.opacity = String(light); hint.style.opacity = String(0.75 * smooth(0.6, 1.4, t)); say.style.opacity = String(smooth(0.5, 1.2, local) * (1 - smooth(p.time - 0.7, p.time - 0.1, local)));
-    rolls?.(t, p.time);
+    if (rolls) {
+      const said = campfire.SAID.find((x) => t >= x.from && t < x.to);
+      if (said && say.textContent !== said.line) say.textContent = said.line;
+      say.style.opacity = String(said ? smooth(said.from, said.from + 0.4, t) * (1 - smooth(said.to - 0.5, said.to, t)) : 0);
+      rolls(t, p.time);
+    }
   }
   function loop(now: number): void {
     if (over) return;

@@ -2,7 +2,7 @@
 // Включатели: FADE (1: вырезать прозрачные преграды, 2: оставить только их, 3: ослабить стекло, 4: копия целиком прозрачна, доля в iBone), INST (расстановка из атрибутов), SKIN (кости из текстуры), HERO (рукоделие героя), GLASS.
 
 /** Сколько преград прозрачны одновременно. */
-export const MAX_FADES = 24;
+export const MAX_FADES = 40;
 
 const HEAD = `
 precision highp float;precision highp int;precision highp sampler2DArray;precision highp sampler2DShadow;
@@ -386,6 +386,14 @@ const float vFade=1.;
 #endif
 void main(){int k=int(vBake.z*255.+.5);float f=1.-abs(dot(normalize(vNor),normalize(uEye-vWp)));o=vec4(uGlow[k]*.06*(.6+f)+vec3(.01,.015,.03),vFade);}
 `;
+
+// Контур: та же сетка, раздутая по нормали на одну и ту же ширину в точках экрана, видна изнанка. Глубина своя, поэтому и в толпе обведён каждый.
+export const LINE_VS = HEAD + PLACE + `uniform vec2 uLine;
+void main(){vec3 p,n;place(p,n);mat4 m=projectionMatrix*viewMatrix;gl_Position=m*vec4(p,1.);
+  vec4 q=m*vec4(p+n*.05,1.);vec2 d=(q.xy/q.w-gl_Position.xy/gl_Position.w)/uLine;gl_Position.xy+=d/max(length(d),.0001)*uLine*gl_Position.w;
+  // чуть дальше от глаза: складки внутри силуэта закрыты телом, остаётся край
+  q=m*vec4(p+normalize(p-uEye)*.16,1.);gl_Position.z=q.z/q.w*gl_Position.w;}`;
+export const LINE_FS = 'precision highp float;uniform vec3 uLineCol;out vec4 o;void main(){o=vec4(uLineCol,1.);}';
 
 // Тени. Солнце: обычная карта. Фонарь: развёртка по углу с полем в полрадиана за швом. Предмет разворачивается целиком
 // от своей опорной точки, а треугольник, который фонарь всё же разорвал (он внутри предмета), отбрасывается в пикселе.

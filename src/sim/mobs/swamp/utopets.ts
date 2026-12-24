@@ -77,6 +77,11 @@ export const zvonar: Content = {
   attacks: {
     'zvonar.bell': {
       windup: bell.windup, tail: bell.tail, seat: 'free',
+      // Докуда дойдут кольца, видно с начала замаха.
+      start(s, me, act) {
+        const hitAt = s.w.time + act.windup;
+        act.zone = s.addZone({ def: 'warn', owner: me.id, team: me.team, x: me.x, z: me.z, shape: shape({ kind: 'ring', r: bell.numbers.radius, r0: me.r }), hitAt, until: hitAt + 0.5, swing: act.swing }).id;
+      },
       touch(s, me, act) {
         const { waves, gap } = bell.numbers;
         for (let n = 0; n < waves; n++) s.after(n * gap, 'zvonar.wave', { owner: me.id, x: me.x, z: me.z, data: { n, mul: act.power } });

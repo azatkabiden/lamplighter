@@ -33,7 +33,7 @@ const checks: Record<string, Check> = {
   fireflies(s, a, at) {
     used(s, 'fireflies');
     step(s, 8.1);
-    const all = 160 * rise(s);
+    const all = 128 * rise(s);
     if (at === 'under') assert.equal(lost(a), 0);
     else assert.ok(lost(a) > all * 0.85 && lost(a) < all * 1.4, `${lost(a)} из ${all}`);
     assert.equal(s.w.zones.filter((z) => z.def === 'artifact.firefly').length, 0);
@@ -51,7 +51,7 @@ const checks: Record<string, Check> = {
   'thunder-jar'(s, a, at) {
     if (at === 'under') return refused(s, 'thunder-jar');
     used(s, 'thunder-jar');
-    const hit = 70 * rise(s);
+    const hit = 60 * rise(s);
     assert.ok([1, 1.5].some((k) => Math.abs(lost(a) - hit * k) < 1e-6), `${lost(a)}`);
   },
   tar(s, a, at) {
@@ -61,7 +61,7 @@ const checks: Record<string, Check> = {
     assert.equal(s.combat.has(a, 'slow'), !dry);
     kindle(s, a.x, a.z);
     step(s, 5.2);
-    const all = 40 * rise(s);
+    const all = 35 * rise(s);
     if (dry) assert.equal(lost(a), 0);
     else assert.ok(lost(a) > all - 1e-6 && lost(a) <= all * 1.5, `${lost(a)} из ${all}`);
     assert.ok(!s.w.zones.some((z) => z.def.startsWith('artifact.tar')) && !s.w.props.some((p) => p.def === 'artifact.tar'));

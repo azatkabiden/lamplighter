@@ -223,10 +223,13 @@ test('отскок и осколок диска не возвращают зар
   assert.equal(full.back, bare.back);
 });
 
-test('Запасливость: запас больше, доля та же', () => {
+test('Запасливость: запас больше и возвращается быстрее', () => {
   each('stock', 'crossbow', (s, n) => {
     assert.equal(s.w.hero.ammoMax, Math.floor(8 * (1 + table('stock', 'ammo')[n - 1]) + 0.5));
     assert.equal(s.w.hero.ammo, s.w.hero.ammoMax);
+    s.w.hero.ammo = 2;
+    s.ranged.addAmmo(1);
+    assert.ok(near(s.w.hero.ammo, 3 + table('stock', 'back')[n - 1]), 'возврат быстрее');
   });
 });
 
@@ -237,7 +240,7 @@ test('Быстрые руки: прибавка к темпу и натяжен�
 test('Горючее, Ледяной наконечник, Метка: доля попаданий', () => {
   for (const [id, status] of [['fuel', 'fire'], ['ice-tip', 'cold'], ['mark', 'light']] as const) each(id, 'bow', (s, n) => {
     const { share, power } = rate(s, arrow(), status);
-    if (id === 'fuel') assert.ok(near(power, (0.5 * 100 * 2 ** (1 / 20)) / 3, 1e-5), `огонь ${power}`);
+    if (id === 'fuel') assert.ok(near(power, (0.4 * 100 * 2 ** (1 / 20)) / 3, 1e-5), `огонь ${power}`);
     assert.ok(Math.abs(share - table(id, 'chance')[n - 1]) < 0.03, `${id} ${n}: ${share}`);
   });
 });
@@ -250,7 +253,7 @@ const shoot = (s: Sim, o: Parameters<Sim['ranged']['fire']>[0] | object = {}) =>
 /** Бомба в точку (x, 0). */
 const lob = (s: Sim, x = 6) => shoot(s, { total: 0.5, tx: x, tz: 0, r: 2.5, data: { area: 2.5 }, blow: arrow({ area: true }) });
 
-test('Рикошет: доля выстрелов, отскок бьёт соседа на 60%, без соседа не отскакивает', () => {
+test('Рикошет: доля выстрелов, отскок бьёт соседа на 50%, без соседа не отскакивает', () => {
   each('ricochet', 'bow', (s, n) => {
     const a = foe(s, 4), b = foe(s, 4, 3);
     let one = 0, two = 0;
@@ -260,7 +263,7 @@ test('Рикошет: доля выстрелов, отскок бьёт сос�
       shoot(s);
       const seen = run(s, 24), first = dealt(seen, a.id), second = dealt(seen, b.id);
       assert.ok(first > 0);
-      if (second > 0) { two++; assert.ok(near(second / first, 0.6)); }
+      if (second > 0) { two++; assert.ok(near(second / first, 0.5)); }
       one++;
     }
     assert.ok(Math.abs(two / one - table('ricochet', 'chance')[n - 1]) < 0.06, `ступень ${n}: ${two / one}`);
@@ -281,7 +284,7 @@ test('Рикошет бомбы и луча: достаёт того, кого �
       s.place(b, 6, 4.5);
       lob(s);
       const seen = run(s, 55), first = dealt(seen, a.id), second = dealt(seen, b.id);
-      if (second > 0) { hops++; assert.ok(near(second / first, 0.6), `${second / first}`); }
+      if (second > 0) { hops++; assert.ok(near(second / first, 0.5), `${second / first}`); }
     }
     assert.ok(Math.abs(hops / 400 - table('ricochet', 'chance')[n - 1]) < 0.08, `бомба ${n}: ${hops / 400}`);
   });
@@ -383,7 +386,7 @@ test('Рикошет и Пробой: порядок чар на вещи нич
     };
     const one = line({ ricochet: 3, pierce: 1 }), two = line({ pierce: 1, ricochet: 3 }), full = Math.max(...one);
     assert.ok(one.length === two.length && one.every((v, i) => near(v, two[i])), `${family}: ${two.map((v) => v / full)}`);
-    assert.ok(one.some((v) => near(v / full, 0.6)), `${family}: отскоков не было`);
+    assert.ok(one.some((v) => near(v / full, 0.5)), `${family}: отскоков не было`);
   }
 });
 
@@ -413,7 +416,7 @@ test('стена: ни отскок, ни осколок сквозь неё н�
 
 test('сменил вещь, пока летит снаряд: осколок и отскок бьют с прежней силой', () => {
   for (const family of ['sling', 'disc', 'bow']) {
-    const id = family === 'bow' ? 'ricochet' : 'pierce', share = family === 'bow' ? 0.6 : table('pierce', 'share')[2];
+    const id = family === 'bow' ? 'ricochet' : 'pierce', share = family === 'bow' ? 0.5 : table('pierce', 'share')[2];
     let seen = 0;
     for (let i = 0; i < 20; i++) {
       const s = arena({ seed: i + 1 }), a = foe(s, 5), b = foe(s, 5, 4.5);

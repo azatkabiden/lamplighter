@@ -8,7 +8,7 @@ const elite = (id: string, name: string, from: EliteDef['from'], about: string, 
 export const elites = byId<EliteDef>([
   elite('fast', 'Быстрый', 'dusk', 'Скорость и темп +25%.', { rate: 0.25 }),
   elite('fire-trail', 'Огненный след', 'dusk', 'Оставляет горящую полосу на 4 с.', { time: 4, damage: 4, width: 1 }),
-  elite('light-shield', 'Щит светом', 'dusk', 'Щит 25% здоровья раз в 15 с, вспышка ломает.', { shield: 0.25, bossShield: 0.05, every: 15 }, ['vampire']),
+  elite('light-shield', 'Щит светом', 'dusk', 'Щит 25% здоровья, вспышка ломает. Новый через 15 с после поломки.', { shield: 0.25, bossShield: 0.05, every: 15 }, ['vampire']),
   elite('twin', 'Двойник', 'dusk', 'На половине здоровья делится на двух.', { at: 0.5, share: 0.25 }, ['last-breath'], false),
   elite('thrower', 'Метатель', 'dusk', 'Раз в 6 с кидает ком, круг виден.', { every: 6, radius: 3, damage: 12, windup: 0.8 }),
   elite('leader', 'Вожак', 'dusk', 'Соседи бьют на 20% сильнее, пока он жив.', { damage: 0.2, radius: 8 }),
@@ -16,7 +16,7 @@ export const elites = byId<EliteDef>([
   elite('icy', 'Ледяной', 'night', 'Погибнув, оставляет круг холода 3 м, он виден заранее.', { radius: 3, windup: 0.8, stacks: 3 }, [], false),
   elite('teleport', 'Телепорт', 'night', 'Раз в 8 с меняет место, точка видна.', { every: 8, windup: 0.6, distance: 6 }, ['magnet'], false),
   elite('magnet', 'Магнит', 'dark', 'Раз в 10 с тянет к себе.', { every: 10, time: 1.5, windup: 0.6, pull: 3, radius: 8 }, ['teleport']),
-  elite('mirror', 'Зеркало', 'dark', 'Первые 2 с после замаха отражает снаряды.', { time: 2, damage: 22 }),
+  elite('mirror', 'Зеркало', 'dark', 'Первые 2 с после замаха отражает снаряды.', { time: 2, damage: 12 }),
   elite('last-breath', 'Последний вздох', 'dark', 'После гибели бьётся ещё 3 с, вспышка гасит сразу.', { time: 3 }, ['twin'], false),
 ]);
 

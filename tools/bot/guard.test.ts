@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { makeRng } from '../../src/core/rng.ts';
 import { knows } from './blows.ts';
 import { data } from '../../src/data/index.ts';
+import { foeDamage, growth, RARITY } from '../../src/data/formulas.ts';
 import { hold } from '../../src/sim/legend/melee/probe.test.ts';
 import { makeEyes } from './eyes.ts';
 import { faults } from './faults.ts';
@@ -18,6 +19,7 @@ import { skills } from './skill.ts';
 import { SPOILS } from './spoils.ts';
 import type { Sim } from '../../src/core/api.ts';
 import type { GameEvent } from '../../src/core/events.ts';
+import { FOREVER } from '../../src/core/types.ts';
 import type { Actor } from '../../src/core/types.ts';
 import type { Eyes } from './eyes.ts';
 import { makeFight } from './fight.ts';
@@ -25,6 +27,8 @@ import { makeGuard } from './guard.ts';
 import { makeHeals } from './heals.ts';
 import { makeMotion } from './motion.ts';
 import { makeRooms } from './rooms.ts';
+import { makeRules } from './rules.ts';
+import { statusRules } from './states.ts';
 import { emptyInput, quiet } from '../../src/sim/examples/fight.ts';
 import { makeBlows } from './blows.ts';
 
@@ -102,7 +106,7 @@ test('стоящий у своей точки не идёт медленно, а
     foe.ai.state = 'chase';
     Object.assign(foe.move, { mode: 'to', x: foe.x + far, z: foe.z, stop: 1.2, speed: 1 });
     let said = '';
-    for (let n = 0; n < 1200; n++) said ||= motion.speed(s);
+    for (let n = 0; n < 1200; n++) said ||= motion.speed(s, []);
     assert.equal(!!said, found, said);
   }
 });
@@ -199,4 +203,162 @@ test('враг рядом, но за стеной: бот не ждёт его �
   eyes.road.clear = () => true;
   s.place(foe, me.x + 1.2, me.z);
   assert.ok(fight.foes().includes(foe));
+});
+
+test('тик, что добил врага сразу после удара посильнее, законный, а втрое больший нет', () => {
+  for (const [id, power, stacks, rate] of [['fire', 4, 1, data.charms.coal.levels.fire[0] / data.statuses.fire.time], ['poison', 3, 2, data.statuses.poison.power]] as const) {
+    const { s, foe } = meet(3, 0), rules = statusRules(), hit = 100;
+    foe.statuses.push({ id, stacks: 1, until: s.w.time + 3, power, source: 1, nextTick: s.w.time, scripted: false });
+    rules.look(s);
+    s.combat.kill(foe, 0, 'test');
+    s.step(emptyInput());
+    const target = foe.id, blow = { type: 'hit', target, tag: 'scythe', kind: 'melee', amount: hit, absorbed: 0 } as GameEvent, grown = { type: 'status', target, status: id, stacks, on: true } as GameEvent;
+    const tick = { target, targetDef: foe.def, tag: `status.${id}`, amount: 0, absorbed: 0 } as Extract<GameEvent, { type: 'hit' }>, full = hit * rate * stacks * 0.5;
+    assert.equal(rules.tick(s, tick, full, 1, 1, [blow, grown]), '', id);
+    rules.look(s);
+    foe.statuses.length = 0;
+  }
+  const { s, foe } = meet(3, 0), rules = statusRules();
+  foe.statuses.push({ id: 'fire', stacks: 1, until: s.w.time + 3, power: 4, source: 1, nextTick: s.w.time, scripted: false });
+  rules.look(s);
+  s.combat.kill(foe, 0, 'test');
+  s.step(emptyInput());
+  const tick = { target: foe.id, targetDef: foe.def, tag: 'status.fire', amount: 0, absorbed: 0 } as Extract<GameEvent, { type: 'hit' }>;
+  assert.match(rules.tick(s, tick, 4 * 0.5 * 3, 1, 1, []), /за тик, по силе состояния не больше/);
+});
+
+test('луч 4-3 лежит по отрезку на зеркало: столько можно, лишний отрезок утечка', () => {
+  const s = begin(plan('scene=4-3 seed=5'), options()), rules = makeRules(), optics = s.w.props.filter((p) => p.def === 'pass.mirror' || p.def === 'pass.telescope').length;
+  assert.ok(optics > 1);
+  const beams = (): number => s.w.zones.filter((z) => z.def === 'pass.beam').length, lay = (): void => { s.addZone({ def: 'pass.beam', team: 'none', x: 0, z: 0, shape: { kind: 'line', len: 1, w: 0.5 }, until: s.w.time + 1e6 }); };
+  const look = (): string => { rules.enter(s, false); s.step(emptyInput()); return rules.after(s, [])?.what ?? ''; };
+  // Первый луч телескоп кладёт сам в первом шаге.
+  s.step(emptyInput());
+  while (beams() < optics) lay();
+  assert.doesNotMatch(look(), /лучей/);
+  lay();
+  assert.match(look(), /лучей/);
+});
+
+test('«Голод» и «Созвездие лиса» меняют перезарядку по правилу, а без них сторож её ловит', () => {
+  const cue: GameEvent = { type: 'cue', id: 'legend.fox-stars', actor: 1, x: 0, z: 0, value: 0 };
+  const look = (key: string, ready: number, events: GameEvent[], conditions: string[] = []): string => {
+    const s = begin(plan('scene=test'), options()), rules = makeRules();
+    s.w.run.conditions = conditions;
+    rules.enter(s, false);
+    s.step(emptyInput());
+    s.w.cooldowns[key] = { from: s.w.time, ready: ready || s.w.time };
+    return rules.after(s, events)?.what ?? '';
+  };
+  const drank = { type: 'potion', id: Object.keys(data.potions)[0] } as GameEvent, top = { type: 'artifact', id: 'top', slot: 0, x: 0, z: 0 } as GameEvent;
+  assert.equal(look('potion', FOREVER, [drank], ['hunger']), '');
+  assert.match(look('potion', FOREVER, [drank]), /potion перезаряжается/);
+  assert.equal(look('artifact:top', 0, [top, cue]), '');
+  assert.match(look('artifact:top', 0, [top]), /top перезаряжается/);
+});
+
+test('«Нора» переносит героя сразу, а без неё такой скачок сторож ловит', () => {
+  const jump = (events: GameEvent[]): string => {
+    const { s } = meet(30, 0), motion = makeMotion(), me = s.hero.actor();
+    motion.enter(s);
+    let said = '';
+    for (let n = 0; n < 40; n++) { me.px = me.x - (n === 5 ? 7 : 0); me.pz = me.z; said ||= motion.speed(s, n === 5 ? events : []); }
+    return said;
+  };
+  assert.equal(jump([{ type: 'cue', id: 'artifact.burrow.out', actor: 1, x: 0, z: 0, value: 0 }]), '');
+  assert.match(jump([]), /герой прошёл/);
+});
+
+test('роба режет удар и без «Последней лампы»: сторож знает каждую часть отдельно', () => {
+  const run = (share: number): string => {
+    const { s, foe } = meet(3, 0), me = s.hero.actor(), blows = makeBlows();
+    me.perks.push({ id: 'kit.miner', level: 1, from: 'x', data: {} } as never, { id: 'legend.last-lamp', level: 1, from: 'x', data: {} } as never);
+    blows.enter(s);
+    const full = data.elites['fire-trail'].numbers.damage * 0.5 * foeDamage(foe.power) * (1 - me.mods.taken);
+    const hit = { type: 'hit', source: foe.id, target: me.id, targetDef: 'hero', tag: 'elite.fire-trail', kind: 'zone', amount: full * share, absorbed: 0, crit: false, secondary: false, last: false } as GameEvent;
+    let said = '';
+    for (let n = 0; n < 40; n++) { s.w.time += 0.5; said ||= blows.check(s, [hit]); }
+    return said;
+  };
+  for (const share of [1, 0.8, 0.64]) assert.equal(run(share), '', `${share}`);
+  assert.match(run(0.7), /подряд не сходятся/);
+});
+
+test('стена, выросшая на герое, выталкивает его по праву, а сквозь стоящую сторож не пускает', () => {
+  const pass = (early: boolean): string => {
+    const { s } = meet(30, 0), motion = makeMotion(), me = s.hero.actor(), grow = (): void => { s.level.wall({ x: me.x - 1, z: me.z + 0.5, x2: me.x + 1, z2: me.z + 0.5, r: 0.4, low: false, def: 'test', until: s.w.time + 9 }); };
+    if (early) grow();
+    motion.enter(s);
+    motion.walls(s, []);
+    if (!early) grow();
+    me.px = me.x; me.pz = me.z; me.z += 1.4;
+    return motion.walls(s, []);
+  };
+  assert.equal(pass(false), '');
+  assert.match(pass(true), /сквозь стену/);
+});
+
+test('враг не идёт к герою, до которого не дойти: это не медленная ходьба', () => {
+  for (const [cut, found] of [[true, false], [false, true]] as const) {
+    const { s, foe } = meet(6, 0), motion = makeMotion(), far = s.nav.distance;
+    foe.ai.state = 'chase';
+    Object.assign(foe.move, { mode: 'to', x: foe.x + 8, z: foe.z, stop: 1.2, speed: 1 });
+    s.nav.distance = (a, b) => (cut ? 1e9 : far(a, b));
+    let said = '';
+    for (let n = 0; n < 1200; n++) said ||= motion.speed(s, []);
+    assert.equal(!!said, found, said);
+  }
+});
+
+test('«Добрая охота» возвращает заряды за убитых, часы переворачивают снова: сторож молчит, а даром ловит', () => {
+  const cue: GameEvent = { type: 'cue', id: 'legend.good-hunt', actor: 1, x: 0, z: 0, value: 0 }, turned = { type: 'artifact', id: 'hourglass', slot: 1, x: 0, z: 0 } as GameEvent;
+  const refill = (events: GameEvent[]): string => {
+    const s = begin(plan('scene=test'), options()), rules = makeRules();
+    s.w.hero.ammo = 1;
+    rules.enter(s, false);
+    s.step(emptyInput());
+    s.w.hero.ammo += data.legends['good-hunt'].numbers.ammo;
+    return rules.after(s, events)?.what ?? '';
+  };
+  assert.equal(refill([cue]), '');
+  assert.match(refill([]), /в запасе было/);
+  const sand = (again: boolean): string => {
+    const s = begin(plan('scene=test'), options()), rules = makeRules(), time = data.artifacts.hourglass.numbers.time;
+    rules.enter(s, false);
+    let said = '';
+    for (let n = 0; n < time * 90; n++) {
+      s.step(emptyInput());
+      s.w.env.foeTempo = 0.5;
+      if (again && n === time * 45) s.cooldown('artifact:hourglass', data.artifacts.hourglass.cooldown);
+      said ||= rules.after(s, again && n === time * 45 ? [turned] : [])?.what ?? '';
+    }
+    return said;
+  };
+  assert.doesNotMatch(sand(true), /часы/);
+  assert.match(sand(false), /часы идут/);
+});
+
+test('облако погибшего рядом с Вожаком и болт зеркала во тьме Фонарника сильнее по правилу, а сверх того сторож ловит', () => {
+  const { damage } = data.elites.leader.numbers, gloom = data.foes.fonarnik.numbers.damage;
+  const cloud = (perk: string, mul: number): string => {
+    const { s, foe } = meet(3, 0), me = s.hero.actor(), other = s.ai.spawn('rogach', me.x + 6, me.z), blows = makeBlows();
+    if (perk) other.perks.push({ id: perk, level: 1, from: '', data: {} } as never);
+    blows.enter(s);
+    s.combat.kill(foe, 0, 'test');
+    s.step(emptyInput());
+    const full = data.attacks['sporovik.cloud'].damage * foeDamage(foe.power);
+    return blows.check(s, [{ type: 'hit', source: foe.id, target: me.id, targetDef: 'hero', tag: 'sporovik.cloud', kind: 'melee', amount: full * mul * (1 - me.mods.taken), absorbed: 0, crit: false, secondary: false, last: false } as GameEvent]);
+  };
+  assert.equal(cloud('elite.leader', 1 + damage), '');
+  assert.match(cloud('', 1 + damage), /по формуле/);
+  assert.match(cloud('elite.leader', 1 + 2 * damage), /по формуле/);
+  const bolt = (dark: boolean): string => {
+    const { s, foe } = meet(3, 0), me = s.hero.actor(), blows = makeBlows();
+    if (dark) foe.perks.push({ id: 'fonarnik.gloom', level: 1, from: '', data: {} } as never);
+    blows.enter(s);
+    const gun = s.hero.weapon('ranged')!, k = growth(gun.power) * RARITY[gun.rarity], most = data.elites.mirror.numbers.damage * Math.max(foeDamage(foe.power), foeDamage(s.w.run.power), k * (1 + me.mods.damage + me.mods.rangedDamage));
+    return blows.check(s, [{ type: 'hit', source: foe.id, target: me.id, targetDef: 'hero', tag: 'crossbow', kind: 'ranged', amount: most * (1 + gloom) * (1 - me.mods.taken), absorbed: 0, crit: false, secondary: false, last: false } as GameEvent]);
+  };
+  assert.equal(bolt(true), '');
+  assert.match(bolt(false), /по формуле/);
 });

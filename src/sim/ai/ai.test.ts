@@ -152,10 +152,10 @@ test('видимость короче: стрелок подходит ближ�
 
 test('замах: зона на земле и событие вперёд, урон ровно в конце', () => {
   const p = probe(), a = winding(p, 'schitnik'), w = of(p, 'windup')[0], z = zones(p, a)[0], from = p.s.w.time;
-  assert.ok(w.id === 'schitnik.push' && w.time === 0.55 && z.def === 'warn' && near(z.hitAt, from + 0.55));
+  assert.ok(w.id === 'schitnik.push' && w.time === 0.7 && z.def === 'warn' && near(z.hitAt, from + 0.7));
   assert.equal(of(p, 'hit').length, 0);
   assert.ok(until(p, () => of(p, 'hit').length > 0));
-  assert.ok(near(p.s.w.time - from, 0.55, 0.02), String(p.s.w.time - from));
+  assert.ok(near(p.s.w.time - from, 0.7, 0.02), String(p.s.w.time - from));
   assert.equal(zones(p, a).length, 0);
 });
 
@@ -301,7 +301,7 @@ test('эхо простого удара: занятый не двигается
   run(p, 0.25);
   assert.equal(zones(p, a).length, 2);
   const { x, z } = a;
-  run(p, 0.6);
+  run(p, 0.75);
   assert.equal(of(p, 'touch').filter((e) => e.actor === a.id).length, 2);
   assert.ok(near(a.x, x) && near(a.z, z));
 });
@@ -439,8 +439,8 @@ test('стена, выросшая в замахе, закрывает от уд
 
 // ───────────── Сложность
 
-test('Тьма: замах короче на 15%, но не ниже 0,35 с', () => {
-  for (const [def, dusk, dark] of [['schitnik', 0.55, 0.55 * 0.85], ['shoroh', 0.4, 0.35], ['plevun', 0.6, 0.51]] as const) {
+test('Тьма: замах короче на 10%, но не ниже 0,35 с', () => {
+  for (const [def, dusk, dark] of [['schitnik', 0.7, 0.63], ['golovastik', 0.35, 0.35], ['plevun', 0.6, 0.54]] as const) {
     assert.ok(near(winding(probe({}, { difficulty: 'dusk' }), def).action!.windup, dusk, 1e-6));
     assert.ok(near(winding(probe({}, { difficulty: 'dark' }), def).action!.windup, dark, 1e-6));
   }

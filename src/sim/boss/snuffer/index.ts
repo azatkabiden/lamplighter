@@ -148,10 +148,12 @@ export const content: Content = {
       windup: swing.windup, tail: swing.tail, seat: 'free', warn: swing.warn!,
       start(s, me, act) { act.data.n = me.data.swing ?? 0; step(s, me, act); },
       touch(s, me, act) {
-        s.combat.strike(shape(swing.warn!), me.x, me.z, act.face, act.data.n ? more : slash, { ...from(me), swing: act.swing });
+        // Бьёт там, где нарисовано, даже если герой не дал ему подшагнуть.
+        const at = s.zone(act.zone) ?? me;
+        s.combat.strike(shape(swing.warn!), at.x, at.z, act.face, act.data.n ? more : slash, { ...from(me), swing: act.swing });
         if (!s.difficulty.has('dark')) return;
         const hitAt = s.w.time + T.echo;
-        s.addZone({ def: 'snuffer.echo', owner: me.id, team: me.team, x: me.x, z: me.z, face: act.face, shape: swing.warn!, hitAt, until: hitAt + 0.35, blow: late, data: { n: act.data.n, bornAt: s.w.time } });
+        s.addZone({ def: 'snuffer.echo', owner: me.id, team: me.team, x: at.x, z: at.z, face: act.face, shape: swing.warn!, hitAt, until: hitAt + 0.35, blow: late, data: { n: act.data.n, bornAt: s.w.time } });
       },
       cancel(_s, me) { me.data.swing = 0; },
       end(_s, me, act) { me.data.swing = (act.data.n + 1) % swing.numbers.hits; if (!me.data.swing) me.data.worn = 1; },
@@ -228,7 +230,7 @@ export const content: Content = {
         if (zone) zone.shape = { ...zone.shape, len: act.data.len };
       },
       touch(s, me, act) { s.nav.dash(me, me.x + cos(act.face) * act.data.len, me.z + sin(act.face) * act.data.len, dive.numbers.dash, true); },
-      tailStep(s, me, act) { if (ram(s, me, act, WIDE, stoop)) cue(s, me, 'snuffer.bump'); },
+      tailStep(s, me, act) { if (ram(s, me, act, stoop)) cue(s, me, 'snuffer.bump'); },
     },
   },
   timers: {

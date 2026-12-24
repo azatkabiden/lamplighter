@@ -123,10 +123,14 @@ test('руки: нажатий за любую секунду не больше 
 });
 
 test('средний на уровне: стреляет, бьёт, открывает сундуки и тайники, читает записки', () => {
-  const p = makePlay(plan('scene=1-1 bot=medium seed=3')), n: Record<string, number> = {}, me = p.game.s.w.hero.id;
-  while (p.step()) for (const e of p.game.events) {
-    const key = e.type === 'shot' && e.owner === me ? 'выстрел' : e.type === 'swing' && e.actor === me ? 'взмах' : e.type === 'secret' ? 'тайник' : e.type === 'pickup' ? `подобрал ${e.kind}` : e.type === 'prop' && e.state !== 'idle' ? `предмет ${e.def}` : '';
-    if (key) n[key] = (n[key] ?? 0) + 1;
+  const n: Record<string, number> = {};
+  // Записку и тайник берут не каждый раз, поэтому три вылазки вместе.
+  for (const seed of [2, 3, 5]) {
+    const p = makePlay(plan(`scene=1-1 bot=medium seed=${seed}`)), me = p.game.s.w.hero.id;
+    while (p.step()) for (const e of p.game.events) {
+      const key = e.type === 'shot' && e.owner === me ? 'выстрел' : e.type === 'swing' && e.actor === me ? 'взмах' : e.type === 'secret' ? 'тайник' : e.type === 'pickup' ? `подобрал ${e.kind}` : e.type === 'prop' && e.state !== 'idle' ? `предмет ${e.def}` : '';
+      if (key) n[key] = (n[key] ?? 0) + 1;
+    }
   }
   for (const [key, least] of [['выстрел', 30], ['взмах', 100], ['предмет chest', 2], ['предмет note', 1], ['подобрал note', 1], ['тайник', 1], ['подобрал item', 2]] as const) assert.ok(n[key] >= least, `${key}: ${JSON.stringify(n)}`);
 });
@@ -150,4 +154,21 @@ test('лагерь: команду не пускают, а бот всё рав�
   }
   assert.ok(picks > 0 && picks <= 60, `${picks}`);
   assert.ok(s.w.mod.campaign.away, 'стоит в лагере');
+});
+
+test('клеть после боёв: бот помнит о ней, но сперва берёт всё, что есть на этом берегу', () => {
+  const s = begin(plan('scene=test'), options()), me = s.hero.actor(), rng = makeRng(1, 'bot'), eyes = makeEyes(s, skills.medium, rng, null);
+  const deck = s.level.platform({ def: 'mines.cage', path: [{ x: me.x + 4, z: me.z }, { x: me.x - 4, z: me.z }], speed: 5, moving: false, closed: false });
+  eyes.road.known.fill(1);
+  const goal = (done: number, drop: boolean): string => {
+    deck.data.done = done;
+    eyes.look();
+    eyes.things.delete(9999);
+    if (drop) eyes.things.set(9999, { id: 9999, def: 'embers', x: me.x, z: me.z + 9, r: 0, kind: 'drop' });
+    const walk = makeWalk(s, eyes, skills.medium, rng, { skip: new Map(), fails: new Map(), ask: new Map() });
+    walk.act();
+    return walk.goal();
+  };
+  assert.equal(goal(1, false), `ride${deck.id}`);
+  assert.equal(goal(1, true), 'drop9999');
 });

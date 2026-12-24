@@ -41,8 +41,10 @@ declare module '../../core/types.ts' {
 }
 declare module '../../core/api.ts' {
   interface AbyssApi {
-    /** Тень Игната, 50-й этаж: Гасильщик без сцены с фонарём. Верно для любого Гасильщика Бездны: он там воспоминание. */
+    /** Гасильщик без сцены с фонарём: в Бездне он воспоминание на любой глубине. */
     memory(): boolean;
+    /** Этот босс сейчас Тень Игната: Гасильщик 50-го этажа, имя и слова у него свои. */
+    shadow(def: string): boolean;
   }
 }
 
@@ -151,6 +153,7 @@ export const abyss: Module<'abyss'> = {
   api: (s) => ({
     depth: () => depth(s),
     memory: () => depth(s) > 0,
+    shadow: (def) => def === 'snuffer' && depth(s) === ABYSS.shadowFloor,
     ended(run, how) { if (how !== 'win') lose(s, run); part(s).next = null; },
   }),
   start(s) {

@@ -39,8 +39,8 @@ const LOUD_TTL = 4, NOTE_TTL = 180;
  *   listeners: [(e) => { hud.event(e); story.event(e); }] при создании мира, hud.world(s) и story.world(s) после него и на каждом новом месте,
  *   каждый кадр после камеры и hud.update(dt): story.update(dt, screens.top?.id).
  * Настройка «Подсказки»: gear.hints = story.hints. Смена раскладки: хватает hud.relabel(). Загрузка: menu.line = story.line.
- * T42, T55: 1) вспышку у кустов в 1-1 обещает полной docs/STORY.md, мир её не наполняет, и подсказка ждёт заряда;
- *   2) «Место свободно?» Игната никто не зовёт: в 5-3 нет спасения. Нужно событие say { who: 'ignat', id: 'rescue' } после финала.
+ * T42, T55: вспышку у кустов в 1-1 обещает полной docs/STORY.md, мир её не наполняет, и подсказка ждёт заряда.
+ * «Место свободно?» Игнат говорит в титрах. Титры пропустили: игра шлёт say { who: 'ignat', id: 'rescue' }, и он скажет это в лагере.
  * Лавка и кузница: items.open(id, { talk: story.remark(who) }). Житель под рукой: событие say { who, id: 'talk' } или story.talk(who).
  */
 export function makeStory(view: TalkView, o: StoryOptions) {
@@ -60,11 +60,11 @@ export function makeStory(view: TalkView, o: StoryOptions) {
   const say = (id: string, who: string, line: string, weight: number, ttl: number, more: Partial<Talk> = {}): void => { if (line) queue.add({ id, who, kind: 'say', lines: [line], weight, ttl, ...more }); };
 
   function paint(): void {
-    const h = on && !queue.now ? hints?.now ?? null : null, art = h?.id === 'artifact' ? artKey(s!) : '', hintKey = h ? `${h.id}:${h.done}:${art}` : '';
+    const h = on && !queue.now ? hints?.now ?? null : null, art = h?.id === 'artifact' ? artKey(s!) : '', to = h?.id === 'use' && h.spot.on === 'prop' ? s!.prop(h.spot.id)?.def ?? '' : '', hintKey = h ? `${h.id}:${h.done}:${art}${to}` : '';
     if (h) view.aim(h.spot);
     if (hintKey !== shownHint) {
       shownHint = hintKey;
-      view.hint(h && { id: h.id, done: h.done, parts: fill(textOf(`hint.${h.id}`).replace('{art}', `{${art}}`), o.label) });
+      view.hint(h && { id: h.id, done: h.done, parts: fill((textOf(`to.${to}`) || textOf(`hint.${h.id}`)).replace('{art}', `{${art}}`), o.label) });
     }
     const n = queue.now, line = n ? `${n.talk.id}:${n.at}` : '';
     if (line === shownLine) return;
@@ -130,7 +130,11 @@ export function makeStory(view: TalkView, o: StoryOptions) {
           if (isWho(e.who)) owe(key); else say(key, e.who, textOf(key), 100, LOUD_TTL, { loud: true });
           break;
         }
-        case 'bossStart': if (!e.again) say(`boss.${e.def}`, e.def, textOf(`boss.${e.def}`), 100, LOUD_TTL, { loud: true }); break;
+        case 'bossStart': {
+          const who = s.abyss.shadow(e.def) ? 'shadow' : e.def;
+          if (!e.again) say(`boss.${who}`, who, textOf(`boss.${who}`), 100, LOUD_TTL, { loud: true });
+          break;
+        }
         case 'pickup': if (e.kind === 'note') queue.add({ id: `note.${e.ref}`, who: 'note', kind: 'note', lines: [textOf(`note.${e.ref}`)].filter(Boolean), weight: 70, ttl: NOTE_TTL }); break;
         case 'unlock': case 'levelUp': case 'achievement': case 'beacon': case 'secret': case 'rest': queue.hold(SETTLE); break;
         case 'runOver': {

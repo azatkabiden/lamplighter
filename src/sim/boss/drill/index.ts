@@ -75,7 +75,7 @@ function trample(s: Sim, me: Actor, x: number, z: number, r: number): void {
 /** Рывок наверху: бьёт телом и встаёт, если упёрся. Колокол его глушит, откуда бы он в него ни влетел. */
 function plough(s: Sim, me: Actor, act: Action): void {
   if (me.drive) trample(s, me, me.x, me.z, me.r);
-  const how = ram(s, me, act, WIDE, crush), p = how && rammed(s, me, BELL, how);
+  const how = ram(s, me, act, crush), p = how && rammed(s, me, BELL, how);
   if (!how) return;
   me.data.lines = 0;
   if (p && s.boss.phase(me) > 0 && p.uses < N.bellUses) crashed(s, me, p); else cue(s, me, 'drill.bump');
@@ -190,7 +190,8 @@ export const content: Content = {
       windup: rush.windup, tail: rush.numbers.dash + rush.tail, seat: 'free',
       start(s, me, act) {
         const hitAt = s.w.time + act.windup;
-        s.addZone({ def: 'drill.fault', owner: me.id, team: me.team, x: me.x, z: me.z, face: act.face, shape: { kind: 'line', len: LEN, w: WIDE }, hitAt, until: hitAt + rush.numbers.dash + 0.5, blow: crush, swing: act.swing });
+        act.zone = s.addZone({ def: 'drill.fault', owner: me.id, team: me.team, x: me.x, z: me.z, face: act.face, shape: { kind: 'line', len: LEN, w: WIDE }, hitAt, until: hitAt + rush.numbers.dash + 0.5, blow: crush, swing: act.swing }).id;
+        act.data.fixed = 1;
       },
       touch(s, me, act) { depth(s, me, 'ground'); s.nav.dash(me, me.x + cos(act.face) * LEN, me.z + sin(act.face) * LEN, rush.numbers.dash, true); },
       tailStep: plough,

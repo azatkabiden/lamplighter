@@ -193,7 +193,7 @@ export const content: Content = {
       windup: dive.windup, tail: dive.numbers.dash + dive.tail, seat: 'free', warn: dive.warn!,
       start(s, me, act) { aim(s, me, act, me, LEN); },
       touch(s, me, act) { swoop(s, me, act, dive.numbers.dash); },
-      tailStep(s, me, act) { if (ram(s, me, act, WIDE, stoop)) cue(s, me, 'owl.bump'); },
+      tailStep(s, me, act) { if (ram(s, me, act, stoop)) cue(s, me, 'owl.bump'); },
     },
     'owl.feathers': {
       windup: feathers.windup, tail: feathers.tail, seat: 'free',
@@ -226,7 +226,7 @@ export const content: Content = {
       },
       touch(s, me, act) { swoop(s, me, act, cross.numbers.dash); },
       tailStep(s, me, act) {
-        const how = ram(s, me, act, WIDE, slash);
+        const how = ram(s, me, act, slash);
         if (act.data.n < cross.numbers.repeat - 1 || act.data.stuck || !(how || act.t >= act.windup + cross.numbers.dash)) return;
         act.data.stuck = 1;
         me.data.cross = 0;

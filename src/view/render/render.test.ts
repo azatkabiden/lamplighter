@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { BoneTexture, Crowd, FAR_ACTOR, footOf, MAX_ACTORS, MAX_BONES, Spots } from './crowd.ts';
+import { BoneTexture, Crowd, FAR_ACTOR, footOf, MAX_ACTORS, MAX_BONES, solidIndex, Spots } from './crowd.ts';
 import { MAT, packModel, triangles, UNIT, unpackModel, type Group, type Model } from './model.ts';
 import { FOREST, skyLight } from './mood.ts';
 import { chooseLevel, QUALITY, SIMPLIFY } from './quality.ts';
@@ -254,4 +254,10 @@ test('пятно под ногами: одно на место, лежит на 
   assert.ok(at[7] < at[3] && at[7] > 0.2);
   const body = Array.from({ length: 9 }, () => [400, 0, 0, 0]).flat();
   assert.equal(footOf([...body, 4000, 0, 0, 0], 0.001), footOf([...body, 400, 0, 0, 0], 0.001));
+});
+
+test('контур обходит плоский лист и оставляет закрытое тело', () => {
+  const body = [0, 1, 2, 0, 3, 1, 1, 3, 2, 2, 3, 0], sheet = [4, 5, 6];
+  const at = [[0, 0, 0], [0, 0, 1], [1, 0, 0], [0, 1, 0], [5, 0, 0], [6, 0, 0], [5, 1, 0]].flatMap((p) => [...p, 0]);
+  assert.deepEqual([...solidIndex(at, [...body, ...sheet])], body);
 });

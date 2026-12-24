@@ -39,7 +39,7 @@ type Shown = {
 };
 export type Yard = ReturnType<typeof makeThings>;
 /** wet: высота воды для плотов. */
-export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; float: (x: number, z: number) => number; kinds: Map<string, MobKind>; rescue: string }) {
+export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; float: (x: number, z: number) => number; kinds: Map<string, MobKind>; rescue: string; /** босс уровня: у места боя может быть свой вид 'arena.<босс>' */ arena: string }) {
   const { view, place } = kit, all = new Map<number, Shown>(), lamps: WorldLamp[] = [], blockers: Blocker[] = [], hiding = new Map<number, Shown>(), faded: Shown[] = [], pose = pose3(), at = { x: 0, y: 0, z: 0, turn: 0 };
   let tick = 0, late = 0, now = 0, lampsChanged = true, blockersChanged = true, nextBlocker = 1_000_000;
   const blocks = o.spots.filter((s) => s.kind === 'block' || s.kind === 'door').map((s) => { const b = blockOf(s); return { s, x: (b.x + b.x2) / 2, z: (b.z + b.z2) / 2 }; });
@@ -52,7 +52,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
       if (hides(shape, b.scale)) list.push(blockerOf(shape, nextBlocker, b.x + (x * c + z * n) * b.scale, b.z + (z * c - x * n) * b.scale, b.turn, b.scale, Math.max(0, L.offset?.[1] ?? 0) + y * b.scale, long));
     };
     if (main) add(main, ZERO3, s.copies > 1 ? Math.max(0, s.thing.w - s.thing.d) / 2 : undefined);
-    for (const p of L.parts ?? []) if (p.model !== undefined) add(variant(p.model, s.thing.id), p.at ?? ZERO3);
+    for (const p of L.parts ?? []) if (p.model !== undefined && !p.airy) add(variant(p.model, s.thing.id), p.at ?? ZERO3);
     if (!list.length) return;
     hiding.set(nextBlocker++, s);
     s.blockers = list; blockers.push(...list); blockersChanged = true;
@@ -224,10 +224,12 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
   /** Можно звать снова: добавит новых. Житель приходит в лагерь после спасения, украшение после покупки, кот приходит сам. */
   function settle(stage: number, { unlocked, decor }: { unlocked: readonly string[]; decor: readonly string[] }): void {
     for (const s of o.spots) {
-      if (stood.has(s) || (s.kind !== 'decor' && s.kind !== 'npc' && s.kind !== 'start') || size(s, 'stage', 0) > stage || size(s, 'till', 99) < stage) continue;
+      if (stood.has(s) || (s.kind !== 'decor' && s.kind !== 'npc' && s.kind !== 'start' && s.kind !== 'boss') || size(s, 'stage', 0) > stage || size(s, 'till', 99) < stage) continue;
       // у входа в мир свой вид: decor 'start@мир'
-      if (s.kind === 'start' && !find('decor', 'start', place)) continue;
-      const name = s.kind === 'start' ? 'start' : s.tags.find((t) => !t.includes('=')) ?? '', t = live(--id, name);
+      // у арены босса свой: 'arena.<босс>'
+      const own = s.kind === 'start' ? 'start' : s.kind === 'boss' ? `arena.${o.arena}` : '';
+      if (own && !find('decor', own, place)) continue;
+      const name = own || s.tags.find((t) => !t.includes('=')) || '', t = live(--id, name);
       if (s.kind === 'npc' ? name !== 'cat' && !unlocked.includes(`person:${name}`) : name.startsWith('decor.') && !decor.includes(name.slice(6))) continue;
       stood.add(s);
       t.x = s.x; t.z = s.z; t.face = s.face; t.tags = s.tags; t.r = 0.5; t.state = 'idle';

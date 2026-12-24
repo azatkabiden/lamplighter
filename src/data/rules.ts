@@ -19,7 +19,7 @@ export const AMMO = { refill: 6, maxShare: 1.2 };
 /** BALANCE, «Защита от имбы» и «Рост». */
 export const COMBAT = {
   critChance: 0.05, critMul: 1.5,
-  caps: { critChance: 0.4, critMul: 2, attackSpeed: 0.5, damage: 1, taken: 0.6, cooldown: 0.4, move: 0.3, hitHeal: 0.02, heal: 0.05 },
+  caps: { critChance: 0.4, critMul: 2, attackSpeed: 0.5, damage: 1, cond: 1, taken: 0.6, cooldown: 0.4, move: 0.3, hitHeal: 0.02, heal: 0.05 },
   area: { full: 5, falloff: 0.15, min: 0.4 },
   percentCaps: { plain: 0.4, elite: 0.1, big: 0.06, bigEvery: 12 },
   /** Прерывание замаха: мелкого в первые small замаха, обычного ударом с базой от normal. */
@@ -39,8 +39,8 @@ export const FOES = {
 /** GAME, «Сложности». traits: свойств у элитного, big: у стража и босса. */
 export const DIFFICULTY: Record<Difficulty, { name: string; elites: [number, number]; traits: [number, number]; big: number; windup: number; minWindup: number }> = {
   dusk: { name: 'Сумерки', elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0 },
-  night: { name: 'Ночь', elites: [5, 6], traits: [1, 2], big: 1, windup: 1, minWindup: 0 },
-  dark: { name: 'Тьма', elites: [7, 8], traits: [2, 2], big: 2, windup: 0.85, minWindup: 0.35 },
+  night: { name: 'Ночь', elites: [5, 6], traits: [1, 2], big: 1, windup: 0.9, minWindup: 0.35 },
+  dark: { name: 'Тьма', elites: [6, 7], traits: [2, 2], big: 2, windup: 0.9, minWindup: 0.35 },
 };
 /** WORLDS, «Как строится уровень». */
 export const LEVEL = { pieces: [9, 12], secrets: [1, 3], chests: [5, 7], rests: [2, 3], foes: { small: 70, normal: 35, heavy: 6 }, fight: [6, 12], waves: [2, 3], passage: 3, beaconWalk: 60, beaconSafe: 3, warmTime: 4, arena: 20 };
@@ -64,9 +64,12 @@ export const START: { power: number; gear: Record<Slot, string>; potion: string;
 };
 /** Самая первая 1-1, до первого маяка: врагов сразу не больше alive, в кусках до lessons включительно не больше few и без тяжёлых; weak бьют на долю damage. */
 export const FIRST_RUN = { alive: 5, few: 3, lessons: 3, instead: 'plevun', weak: ['rogach', 'schitnik', 'kosolap'], damage: 0.6, trait: { 'elite.fire-trail': 'elite.light-shield' } as Record<string, string> };
+/** Второй и третий уровни до своего маяка: те же weak бьют на эту долю урона. Ступень от ласковой 1-1 к обычной 2-1. */
+export const EARLY: Record<string, number> = { '1-2': 0.9, '1-3': 0.75 };
 export const STORAGE = { bag: 60, chest: 120, wagon: 20 };
 export const SHOP = { items: 3, artifacts: 1, power: [-1, 3], rare: 0.4, refreshes: 1 };
 
 /** GAME, «Бездна» и «Испытания дня». */
-export const ABYSS = { restEvery: 3, share: 1 / 3, elites: 2, risk: 0.25, riskMax: 1, loss: 0.75, bossEvery: 10, bossTraits: 1, shadowFloor: 50, shadowTraits: 2, pieces: [3, 5], checkpoint: 10, conditionEvery: 5, conditionFrom: 6, conditionMax: 3 };
+/** climb: Р первого этажа, прибавка за этаж до этажа until и после него. */
+export const ABYSS = { climb: { first: 50, step: 4, until: 19, then: 0.4 },  restEvery: 3, share: 1 / 3, elites: 2, risk: 0.25, riskMax: 1, loss: 0.75, bossEvery: 10, bossTraits: 1, shadowFloor: 50, shadowTraits: 2, pieces: [3, 5], checkpoint: 10, conditionEvery: 5, conditionFrom: 6, conditionMax: 3 };
 export const TRIALS = { power: [-5, 0, 5], conditions: [1, 2, 3], resetHours: 20, choice: 3, decorInstead: 2000 };

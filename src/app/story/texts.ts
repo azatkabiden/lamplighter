@@ -1,9 +1,11 @@
 import { data } from '../../data/index.ts';
+import { shadow } from '../../data/bosses.ts';
+import { seat } from '../../data/text/cinema.ts';
 import type { Key, Part } from '../../ui/talk/index.ts';
 
 /**
  * Все слова обучения, реплик и записок. {bag} и подобное: клавиша игрока. Строка с тем же ключом в data.text (T86) главнее.
- *   hint.<подсказка> · say.<случай>.<кто> · boss.<босс> · open.<что открылось>.<кто> · dream.<сложность>.<кто>
+ *   hint.<подсказка> · to.<предмет>: к чему подойти · say.<случай>.<кто> · boss.<босс> · open.<что открылось>.<кто> · dream.<сложность>.<кто>
  *   talk.<кто>.<work|any|fail|secret>.<n> · talk.<кто>.plot.<с какого маяка> · note.<уровень>.<n>
  * Житель говорит только о том, что в лагере уже стоит: сроки реплик в WHEN.
  */
@@ -11,6 +13,34 @@ export const TEXT: Record<string, string> = {
   // Подсказки: клавиша и дело, до 28 знаков
   'hint.walk': '{up}{left}{down}{right} Иди',
   'hint.use': '{use} Подойди и нажми',
+  'to.chest': '{use} Подойди к сундуку',
+  'to.rest': '{use} Подойди к привалу',
+  'to.note': '{use} Подойди к записке',
+  'to.stash': '{use} Подойди к тайнику',
+  'to.mound': '{use} Подойди к холмику',
+  'to.lever': '{use} Подойди к рычагу',
+  'to.deadlamp': '{use} Подойди к фонарю',
+  'to.rescue': '{use} Подойди к пленнику',
+  'to.beacon': '{use} Подойди к маяку',
+  'to.descent': '{use} Подойди к спуску',
+  'to.watchfire': '{use} Подойди к сигнальному огню',
+  'to.forest.firepit': '{use} Подойди к кострищу',
+  'to.forest.lift': '{use} Подойди к телеге',
+  'to.forest.cocoon': '{use} Подойди к кокону',
+  'to.swamp.rescue': '{use} Подойди к лодке',
+  'to.swamp.bell': '{use} Подойди к колоколу',
+  'to.mines.rescue': '{use} Подойди к клети',
+  'to.mines.signal': '{use} Подойди к сигналу',
+  'to.mines.switch': '{use} Подойди к стрелке',
+  'to.mines.singer.0': '{use} Подойди к кристаллу',
+  'to.mines.singer.1': '{use} Подойди к кристаллу',
+  'to.mines.singer.2': '{use} Подойди к кристаллу',
+  'to.mines.singer.3': '{use} Подойди к кристаллу',
+  'to.pass.brazier': '{use} Подойди к жаровне',
+  'to.pass.rescue': '{use} Подойди к вагончику',
+  'to.pass.mirror': '{use} Подойди к зеркалу',
+  'to.city.window': '{use} Подойди к окну',
+  'to.city.tram-light': '{use} Подойди к трамваю',
   'hint.hold': '{use} Держи, не отпускай',
   'hint.melee': '{melee} Бей',
   'hint.dodge': '{dodge} Перекатись',
@@ -31,14 +61,15 @@ export const TEXT: Record<string, string> = {
   'say.rescue.myata': 'Я тут собирала мох, и вода поднялась, и я подумала, что… а ты кто?',
   'say.rescue.iskra': 'Сидела тут 211 часов. Кристаллы пели фальшиво. Пойдём.',
   'say.rescue.tihon': 'Я не заблудился. Я проверял, далеко ли заблудишься.',
-  'say.rescue.ignat': 'Место свободно? …Спасибо.',
+  'say.rescue.ignat': seat.join(' '),
 
   // Боссы
   'boss.stump': 'Кто топчется?',
   'boss.toad': 'Ква. То есть, моё.',
   'boss.drill': 'Ш-ш-ш!',
   'boss.owl': 'Не дышите на звёзды.',
-  'boss.snuffer': 'Поставь фонарь. Ты устал. Я знаю.',
+  'boss.snuffer': 'Поставь фонарь. Тебе тяжело. Я знаю.',
+  'boss.shadow': 'Наверху меня никто не ждал. А тебя ждут?',
   'say.tower.snuffer': 'Один фонарь. И опять один человек.',
   'say.climb.snuffer': 'Все четыре этажа. Что ж, поднимайся. Я открою.',
   'say.snuffer.end.snuffer': 'Ну вот. Гаси. Чего ты ждёшь?',
@@ -58,7 +89,7 @@ export const TEXT: Record<string, string> = {
   'open.lens:prism.iskra': 'Линза «Призма». Пять лучей. Пересчитала дважды.',
   'open.person:tihon.tihon': 'Каждый день три испытания. Прошёл бы сам, да снег не тот.',
   'open.lens:rime.tihon': 'Линза «Иней». Я таким льдом чай остужал.',
-  'open.person:ignat.ignat': 'Спуск за костром открыт. Дна я не видел. Огонь подержу.',
+  'open.person:ignat.ignat': 'Спуск за ручьём открыт. Дна я не видел. Огонь подержу.',
   'open.lens:sunrise.ignat': 'Линза «Рассвет». Берёг для себя. Возьми.',
   'open.difficulty:night.ignat': 'Дороги можно пройти и Ночью. Там темнее. И находки лучше.',
   'open.difficulty:dark.ignat': 'Осталась Тьма. Раньше я ходил туда один. Не повторяй.',
@@ -167,7 +198,7 @@ export const TEXT: Record<string, string> = {
   'talk.tihon.plot.13': 'Прошлый фонарщик ходил мимо моей станции. Чай не пил. Всё спешил.',
   'talk.tihon.plot.15': 'Все горят! Столько огней я видел раз. Когда упал головой в лёд.',
   'talk.tihon.fail.1': 'Я однажды проиграл сугробу. Дважды.',
-  'talk.tihon.fail.2': 'Отступил? Молодец. Я зову это разведкой.',
+  'talk.tihon.fail.2': 'Отступить тоже надо уметь. Я зову это разведкой.',
   'talk.tihon.fail.3': 'Лицом в сугроб? Отлично. С этого начинаются все мои подвиги.',
   'talk.tihon.secret.1': 'Ладно. Я тогда заблудился. Никому.',
   'talk.tihon.secret.2': 'Половину историй я выдумал. Которую, не скажу: сам уже не помню.',
@@ -226,13 +257,21 @@ export const TEXT: Record<string, string> = {
   'note.5-3.2': '«Погасил. Тихо. Почему всё ещё жду?»',
 };
 
-/** С какого и по какой маяк Сумерек реплика верна, включительно. Нет здесь: с прихода жителя и всегда. Лагерь растёт раз в три маяка: src/data/worlds/camp.ts. */
+/**
+ * С какого и по какой маяк Сумерек реплика верна, включительно. У каждой реплики о ходе сюжета срок свой, остальные без срока: с прихода жителя и всегда.
+ * Лагерь растёт раз в три маяка: src/data/worlds/camp.ts. Перевал теплеет на 12-м, город на 15-м, тогда же садится к костру Игнат.
+ */
 export const WHEN: Record<string, readonly [from: number, to: number]> = {
-  'talk.zahar.any.1': [3, 15], 'talk.zahar.any.2': [3, 15], 'talk.zahar.any.3': [3, 15], 'talk.zahar.plot.4': [4, 5],
-  'talk.galka.any.3': [3, 15],
-  'talk.myata.any.1': [6, 15], 'talk.myata.any.2': [6, 15], 'talk.myata.plot.10': [10, 14],
-  'talk.iskra.any.2': [7, 11], 'talk.iskra.plot.9': [9, 11], 'talk.iskra.plot.12': [12, 14],
-  'talk.tihon.plot.12': [12, 14],
+  'talk.zahar.any.1': [3, 15], 'talk.zahar.any.2': [3, 15], 'talk.zahar.any.3': [3, 15],
+  'talk.zahar.plot.1': [1, 15], 'talk.zahar.plot.4': [4, 5], 'talk.zahar.plot.7': [7, 15], 'talk.zahar.plot.10': [10, 11], 'talk.zahar.plot.13': [13, 14],
+  'talk.galka.any.3': [3, 15], 'talk.galka.secret.1': [15, 15],
+  'talk.galka.plot.2': [2, 15], 'talk.galka.plot.5': [5, 15], 'talk.galka.plot.7': [7, 15], 'talk.galka.plot.9': [9, 14], 'talk.galka.plot.13': [13, 15],
+  'talk.myata.any.1': [6, 15], 'talk.myata.any.2': [6, 15], 'talk.myata.secret.1': [6, 15],
+  'talk.myata.plot.4': [4, 15], 'talk.myata.plot.6': [6, 15], 'talk.myata.plot.7': [7, 15], 'talk.myata.plot.10': [10, 14], 'talk.myata.plot.12': [12, 15],
+  'talk.iskra.any.2': [7, 11],
+  'talk.iskra.plot.8': [8, 15], 'talk.iskra.plot.9': [9, 11], 'talk.iskra.plot.11': [11, 11], 'talk.iskra.plot.12': [12, 14], 'talk.iskra.plot.15': [15, 15],
+  'talk.tihon.plot.10': [10, 11], 'talk.tihon.plot.11': [11, 15], 'talk.tihon.plot.12': [12, 14], 'talk.tihon.plot.13': [13, 14], 'talk.tihon.plot.15': [15, 15],
+  'talk.ignat.plot.12': [15, 15], 'talk.ignat.plot.13': [15, 15], 'talk.ignat.plot.14': [15, 15], 'talk.ignat.plot.15': [15, 15], 'talk.ignat.plot.16': [15, 15],
 };
 
 export type Who = 'zahar' | 'galka' | 'myata' | 'iskra' | 'tihon' | 'ignat';
@@ -246,7 +285,7 @@ export const PEOPLE: Record<Who, { name: string; trade: string; deed: string; ne
   ignat: { name: 'Игнат', trade: 'Смотритель Бездны', deed: 'К спуску', needs: 'service:abyss' },
 };
 export const isWho = (id: string): id is Who => id in PEOPLE;
-export const nameOf = (who: string): string => (isWho(who) ? PEOPLE[who].name : data.bosses[who]?.name ?? 'Кто-то');
+export const nameOf = (who: string): string => (isWho(who) ? PEOPLE[who].name : who === 'shadow' ? shadow.name : data.bosses[who]?.name ?? 'Кто-то');
 
 export const textOf = (key: string): string => data.text[key] ?? TEXT[key] ?? '';
 /** Все ключи с этим началом, свои и из data.text. */

@@ -58,6 +58,8 @@ test('роды складываются внутри и перемножаютс
   assert.ok(near(s.combat.hit(a, plain({ scale: 'foe', base: 10 }), mine(s)), 10 * foeDamage(1) * 1.4 * 1.5 * 2));
   assert.ok(near(s.combat.hit(a, plain({ scale: 'foe', base: 10, area: true, kind: 'ranged' }), mine(s)), 10 * foeDamage(1) * 1.6 * 1.5 * 2));
   assert.equal(s.combat.hit(a, plain({ base: 10 }), mine(s)), 10, 'готовое число прибавок не получает');
+  const many = hero(() => {}, { dealing: (_s, _me, _p, h) => { h.cond += 0.7; h.cond += 0.7; } });
+  assert.ok(near(many.combat.hit(dummy(many), plain({ scale: 'foe', base: 10 }), mine(many)), 20 * foeDamage(1)), '«по условию» тоже до +100%');
   const big = hero((m) => { m.damage += 0.8; m.meleeDamage += 0.8; });
   assert.ok(near(big.combat.hit(dummy(big), plain({ scale: 'foe', base: 10 }), mine(big)), 20 * foeDamage(1)));
 });

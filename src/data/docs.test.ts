@@ -12,10 +12,10 @@ import { BIG_SLOW } from './statuses.ts';
 const doc = (name: string): string => readFileSync(join(import.meta.dirname, '../../docs', `${name}.md`), 'utf8');
 const ITEMS = doc('ITEMS'), ENEMIES = doc('ENEMIES'), WORLDS = doc('WORLDS'), GAME = doc('GAME'), BALANCE = doc('BALANCE');
 
-const { HERO, FLASH, AMMO, COMBAT, FOES, DIFFICULTY, LEVEL, LOOT, START, FIRST_RUN, STORAGE, SHOP, ABYSS, TRIALS } = R;
+const { HERO, FLASH, AMMO, COMBAT, FOES, DIFFICULTY, LEVEL, LOOT, START, EARLY, FIRST_RUN, STORAGE, SHOP, ABYSS, TRIALS } = R;
 const { RARITY, WEIGHT, FULL_WEIGHT, CHARGE, SCRAP, REFUND, MAX_UPGRADES, INCOME } = F;
 const { pieces: _p, text: _t, unlocks: _u, ...tables } = data;
-const root = { ...tables, HERO, FLASH, AMMO, COMBAT, FOES, DIFFICULTY, LEVEL, LOOT, START, FIRST_RUN, STORAGE, SHOP, ABYSS, TRIALS, RARITY, WEIGHT, FULL_WEIGHT, CHARGE, SCRAP, REFUND, MAX_UPGRADES, INCOME, BIG_SLOW };
+const root = { ...tables, HERO, FLASH, AMMO, COMBAT, FOES, DIFFICULTY, LEVEL, LOOT, START, EARLY, FIRST_RUN, STORAGE, SHOP, ABYSS, TRIALS, RARITY, WEIGHT, FULL_WEIGHT, CHARGE, SCRAP, REFUND, MAX_UPGRADES, INCOME, BIG_SLOW };
 
 // ───────────── Сверка
 
@@ -99,7 +99,7 @@ const FROM: Record<string, string> = { '': 'dusk', Н: 'night', Т: 'dark', Су
 // ───────────── ITEMS
 
 test('ITEMS: ближний бой', () => {
-  const special: Record<string, string> = { sword: '-', daggers: 'bonus', hammer: '/melee/hammer/hits/2/reach', spear: '', scythe: 'bonus', axe: 'from bonus', censer: 'now smolder time', gloves: '/HERO/comboReset' };
+  const special: Record<string, string> = { sword: 'walk -', daggers: 'walk bonus', hammer: '/melee/hammer/hits/2/reach', spear: '', scythe: 'bonus', axe: 'steady from bonus', censer: 'now smolder time', gloves: 'walk /HERO/comboReset' };
   match(part(ITEMS, '## Ближний бой', '## Дальний бой'), 'Семейство', 'melee', (id, row) => {
     const times = row['Время ударов, с'].replace(/([\d,]+) ×(\d+)/, (_m, v: string, n: string) => Array(Number(n)).fill(v).join(' '));
     const damage = numbers(row['Урон серии']).flat(), time = numbers(times).flat(), [reach, arc] = numbers(row['Длина, сектор']).flat();
@@ -110,8 +110,9 @@ test('ITEMS: ближний бой', () => {
       if (!(id === 'hammer' && last)) is(`melee/${id}/hits/${i}/reach`, reach);
       if (id !== 'censer' || last) is(`melee/${id}/hits/${i}/arc`, id === 'sword' && last ? arc * 1.3 : id === 'hammer' && last ? TAU : arc);
     });
-    read(`melee/${id}/numbers`, row['Особенность семейства'], special[id]);
-    is(`melee/${id}`, { touch: numbers(part(ITEMS, 'Касание примерно на'))[0][0], walk: id === 'axe' ? 0 : 0.4 });
+    read(`melee/${id}/numbers`, row['Особенность семейства'], special[id].replace('walk', `/melee/${id}/walk`));
+    is(`melee/${id}`, { touch: numbers(part(ITEMS, 'Касание примерно на'))[0][0] });
+    if (!special[id].includes('walk')) is(`melee/${id}/walk`, id === 'axe' ? 0 : 0.4);
   });
 });
 
@@ -119,11 +120,11 @@ test('ITEMS: дальний бой', () => {
   const none = { drawnDamage: 0, drawTime: 0, burst: 1, spread: 0, spreadMoving: 0, area: 0 };
   const spec: Record<string, { cols: [string, string, string, string, string, string]; rest: Want }> = {
     bow: { cols: ['damage drawnDamage', 'time drawTime', 'ammo', 'ammoPerSwing', 'speed range', ''], rest: { mode: 'draw', burst: 1, spread: 0, spreadMoving: 0, area: 0, numbers: { targets: 2 } } },
-    crossbow: { cols: ['damage burst', 'time', 'ammo', 'ammoPerSwing', 'speed range spread spreadMoving', ''], rest: { mode: 'burst', drawnDamage: 0, drawTime: 0, area: 0 } },
-    sling: { cols: ['damage area', 'time', 'ammo', 'ammoPerSwing', 'numbers/flight range', ''], rest: { ...none, area: 2.5, mode: 'lob', speed: 0 } },
+    crossbow: { cols: ['damage burst', 'time', 'ammo', 'ammoPerSwing', 'speed range spread spreadMoving', 'numbers/targets numbers/share numbers/splash'], rest: { mode: 'burst', drawnDamage: 0, drawTime: 0, area: 0 } },
+    sling: { cols: ['damage area', 'time', 'ammo', 'ammoPerSwing', 'numbers/flight range', 'numbers/core numbers/edge'], rest: { ...none, area: 2.2, mode: 'lob', speed: 0 } },
     // 5 тиков в секунду.
     wand: { cols: ['damage -', '', 'ammo', 'ammoPerSwing', 'range', 'numbers/chain numbers/share'], rest: { ...none, mode: 'beam', time: 1 / 5, speed: 0 } },
-    disc: { cols: ['damage damage', 'time', 'ammo', '', 'speed range', ''], rest: { ...none, mode: 'disc', ammoPerSwing: 0, numbers: { bounce: 1 } } },
+    disc: { cols: ['damage damage', 'time', 'ammo', '', 'speed range', 'numbers/seek'], rest: { ...none, mode: 'disc', ammoPerSwing: 0, numbers: { bounce: 1 } } },
   };
   // Таблица дальнего боя в своём разделе: у ближнего тот же первый столбец.
   match(part(ITEMS, '## Дальний бой', '## Броня'), 'Семейство', 'ranged', (id, row) => {
@@ -154,7 +155,7 @@ test('ITEMS: легендарные вещи', () => {
   const spec: Record<string, string> = {
     forge: 'radius time', 'deep-breath': 'hold radius damage', dawn: 'reach share', debt: 'mul window', whisper: 'every share window radius', wasp: 'stacks damage', needle: 'reach', hitch: 'pin share',
     harvest: 'radius', 'moon-sickle': 'speed max', woodcutter: 'damage max', 'two-smokes': 'delay share', 'easter-smoke': 'time weaken', constellation: 'time share every', 'ember-fists': 'time', thunderclap: 'radius cooldown',
-    fan: 'arrows share from damage', thread: 'share time', clockmaker: '', 'nail-puller': 'share', pumpkin: 'count share', firefly: 'time', wick: 'time', 'north-wire': 'hold targets', 'moon-pair': 'time', 'galka-boomerang': 'damage max',
+    fan: 'from arrows share damage', thread: 'share time', clockmaker: '', 'nail-puller': 'share', pumpkin: 'count share', firefly: 'time', wick: 'time', 'north-wire': 'hold targets', 'moon-pair': 'time', 'galka-boomerang': 'damage max',
     'first-fire': 'time heal', 'ignat-cloak': '', draft: 'time', 'blank-letter': 'wait move|damage', 'stone-word': 'wait taken', 'beacon-door': 'cooldown - safe', 'evening-bell': 'cooldown', 'third-blow': 'share',
     'wolf-shadow': 'damage', 'good-hunt': 'ammo', 'mint-wind': '', 'tea-for-two': 'shield time', 'last-lamp': 'below radius weaken', bedrock: 'health max', 'short-circuit': 'targets damage', 'fox-stars': 'window cooldown',
   };
@@ -187,7 +188,7 @@ test('ITEMS: артефакты, чары, линзы; GAME: зелья', () => 
 
   const charms: Record<string, string> = {
     sharp: 'damage', tempo: 'speed', precise: 'crit', finale: 'damage', coal: 'chance fire', frost: 'chance', venom: 'chance', sweep: 'area damage', 'life-spark': 'heal', execute: 'below damage', opener: 'above damage', 'lantern-steel': 'gain time damage',
-    aim: 'damage', stock: 'ammo', ricochet: 'chance radius share', pierce: 'targets share', fuel: 'chance fire', 'ice-tip': 'chance', farsight: 'from damage', 'quick-hands': 'speed', mark: 'chance',
+    aim: 'damage', stock: 'ammo back', ricochet: 'chance radius share', pierce: 'targets share', fuel: 'chance fire', 'ice-tip': 'chance', farsight: 'from damage', 'quick-hands': 'speed', mark: 'chance',
     tough: 'health', temper: 'taken', 'light-step': 'move', nimble: 'rate', 'second-wind': 'regen spark', thorns: 'share', mastery: 'rate', bounty: 'embers', calm: 'time',
   };
   match(ITEMS, 'Чара', 'charms', (id, row) => read(`charms/${id}/levels`, row['Ступени 1 / 2 / 3'], charms[id]));
@@ -222,8 +223,8 @@ test('ENEMIES: враги', () => {
   const spec: Record<string, string> = {
     shoroh: `${a('shoroh.bite', 'numbers/leap')} ${a('shoroh.bite')}`,
     plevun: `${a('plevun.spit', 'numbers/speed')} ${a('plevun.spit')} near far`,
-    schitnik: `${a('schitnik.push', 'warn/arc')} ${a('schitnik.push')} guard`,
-    svechkoduv: `every heal|shield ${a('svechkoduv.thread')}`,
+    schitnik: `${a('schitnik.push', 'warn/arc')} ${a('schitnik.push')} guard hold -`,
+    svechkoduv: `every heal|shield elite ${a('svechkoduv.thread')}`,
     kustar: `reach|${a('kustar.lunge', 'warn/len')} ${a('kustar.lunge')}`,
     rogach: `${a('rogach.charge', 'warn/len')} ${a('rogach.charge')} wallStun`,
     sporovik: `${a('sporovik.cloud', 'warn/r')} ${a('sporovik.cloud')}`,
@@ -278,7 +279,7 @@ test('ENEMIES: стражи', () => {
     is(`guards/${id}`, { hp, base: idOf('foes', base[row['Основа']] ?? row['Основа']) });
     read(`attacks/${own[id][0]}`, row['Своя атака'], own[id][1]);
     is(`attacks/${own[id][0]}`, own[id][2] ?? {});
-    is(`attacks/${own[id][0]}/damage`, id === 'kosolap' ? 0 : 22);
+    is(`attacks/${own[id][0]}/damage`, id === 'kosolap' ? 0 : id === 'zvonar' ? 10 : 22);
   });
   is('guards/matka/numbers/scale', 3);
   is('guards/hor/numbers/bodies', 3);
@@ -436,10 +437,12 @@ test('GAME: герой, сложности, Бездна, испытания, л
   is('CHARGE', { small: 3, normal: 6, heavy: 10, elite: 25 });
   is('COMBAT/interrupt', { small: 0.6, normal: 25, every: 3 });
   is('DIFFICULTY', {
-    dusk: { elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0 }, night: { elites: [5, 6], traits: [1, 2], big: 1, windup: 1, minWindup: 0 }, dark: { elites: [7, 8], traits: [2, 2], big: 2, windup: 0.85, minWindup: 0.35 },
+    dusk: { elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0 }, night: { elites: [5, 6], traits: [1, 2], big: 1, windup: 0.9, minWindup: 0.35 }, dark: { elites: [6, 7], traits: [2, 2], big: 2, windup: 0.9, minWindup: 0.35 },
   });
   is('FOES/boss', { darkRest: 1 - numbers(part(GAME, 'передышки на', 'короче'))[0][0], reviveHeal: 0.15 });
   is('LEVEL', { beaconWalk: 60, warmTime: 4, beaconSafe: 3 });
+  is('ABYSS/climb', { first: 50, step: 4, until: 19, then: 0.4 });
+  is('EARLY', { '1-2': 0.9, '1-3': 0.75 });
   is('FIRST_RUN', { alive: 5, few: 3, lessons: 3, damage: 0.6 });
   is('START', { power: 1, gear: { melee: 'sword', ranged: 'bow', armor: 'cloak' }, potion: 'resin', lens: 'plain', firstChest: { slot: 'melee', family: 'hammer', rarity: 'rare', power: 3 } });
   is('STORAGE', { bag: 60, chest: 120, wagon: 20 });
@@ -454,7 +457,7 @@ test('GAME: достижения, украшения, ход кампании', 
     'first-beacon': 1, 'world-forest': 3, 'world-swamp': 3, 'world-mines': 3, 'world-pass': 3, 'world-city': 3, 'all-night': 15, 'all-dark': 15,
     thousand: 1000, 'big-flash': 10, 'clean-combo': 30, 'clean-guard': 1, 'dry-boss': 1, 'clean-boss': 1, dodger: 50, 'others-hands': 100, 'quick-elite': 1, 'no-ranged': 1,
     'first-legend': 1, 'melee-legends': 8, 'ranged-legends': 5, 'all-kits': 8, 'all-artifacts': 14, 'all-lenses': 6, 'max-upgrade': 12, 'full-charms': 1,
-    'secrets-10': 10, 'secrets-50': 50, 'all-notes': 30, 'all-foes': 19, 'all-cats': 4, 'all-pieces': 95,
+    'secrets-10': 10, 'secrets-50': 50, 'all-notes': 30, 'all-foes': 19, 'all-cats': 4, 'all-pieces': 105,
     'floor-10': 10, 'floor-20': 20, 'floor-30': 30, 'floor-50': 50, 'risk-4': 4, 'trials-7': 7, 'trials-30': 30, 'trials-day': 3,
   };
   assert.deepEqual(Object.keys(goals).sort(), Object.keys(data.achievements).sort());
@@ -476,7 +479,7 @@ test('ENEMIES и BALANCE: поведение, потолки, лут', () => {
     elite: { scale: 1.25, health: { small: 300, normal: 450, heavy: 560 }, damage: 1.3, stun: 0.5, escort: 3 }, boss: { phaseSafe: 1.5, rest: [1.5, 2.5] },
   });
   is('COMBAT', {
-    critChance: 0.05, critMul: 1.5, caps: { critChance: 0.4, critMul: 2, attackSpeed: 0.5, damage: 1, taken: 0.6, cooldown: 0.4, move: 0.3, hitHeal: 0.02, heal: 0.05 },
+    critChance: 0.05, critMul: 1.5, caps: { critChance: 0.4, critMul: 2, attackSpeed: 0.5, damage: 1, cond: 1, taken: 0.6, cooldown: 0.4, move: 0.3, hitHeal: 0.02, heal: 0.05 },
     area: { full: 5, falloff: 0.15, min: 0.4 }, percentCaps: { plain: 0.4, elite: 0.1, big: 0.06, bigEvery: 12 }, fall: { small: 1 },
   });
   is('LOOT', {
@@ -498,7 +501,7 @@ test('BALANCE: формулы и цены', () => {
   eq(F.expectedLevel(23), 13, 'уровень');
   eq(F.charmFactor(23), 1 + (0.45 * 12) / 54, 'чары');
   eq(F.foeHealth(23), 2 ** 1.15 * 1.1, 'здоровье врага');
-  eq(F.foeDamage(23), 2 ** 1.15 * (1 + (0.35 * 12) / 54), 'урон врага');
+  eq(F.foeDamage(23), 2 ** 1.15 * (1 + (0.12 * 12) / 54), 'урон врага');
   eq(F.charmFactor(200), 1.45, 'чары, предел');
   assert.equal(F.expectedLevel(200), 60);
   assert.equal(F.expectedLevel(0), 1);
@@ -520,10 +523,10 @@ test('BALANCE: формулы и цены', () => {
   assert.equal(F.scrapValue({ power: 100, rarity: 'legendary', invested: 1000 }), Math.floor(130 * 1.03 ** 100 + 350));
   assert.equal(F.scrapValue({ power: 0, rarity: 'common', invested: 0 }), 15);
   assert.equal(F.scrapValue({ power: 50, rarity: 'legendary', invested: 9999, starter: true }), 0, 'стартовая замена');
-  assert.equal(F.achievementReward(0), 200);
+  assert.equal(F.achievementReward(0), 80);
   assert.deepEqual([1, 2, 3].map(F.charmCost), [1, 3, 6]);
-  assert.deepEqual([1, 2, 26, 27, 50].map(F.abyssPower), [50, 53, 125, 126, 149]);
-  assert.deepEqual([11, 12].map(F.abyssRules), ['night', 'dark']);
+  assert.deepEqual([1, 2, 19, 20, 50].map((f) => Math.round(F.abyssPower(f) * 10) / 10), [50, 54, 122, 122.4, 134.4]);
+  assert.deepEqual([8, 9].map(F.abyssRules), ['night', 'dark']);
   assert.deepEqual([5, 6, 10, 11, 15, 16, 90].map(F.abyssConditions), [0, 1, 1, 2, 2, 3, 3]);
   assert.deepEqual([45, 45.1, 80, 80.1].map((p) => F.trialRules(p, 'dark')), ['dusk', 'night', 'night', 'dark']);
   assert.equal(F.trialRules(100, 'night'), 'night');
@@ -532,7 +535,7 @@ test('BALANCE: формулы и цены', () => {
 test('BALANCE: настоящий вес уровня', () => {
   const { small, normal, heavy } = LEVEL.foes, crowd = small * WEIGHT.small + normal * WEIGHT.normal + heavy * WEIGHT.heavy;
   const weight = (d: 'dusk' | 'night' | 'dark', last: 'guard' | 'boss'): number => crowd + ((DIFFICULTY[d].elites[0] + DIFFICULTY[d].elites[1]) / 2) * WEIGHT.elite + WEIGHT[last];
-  assert.deepEqual((['dusk', 'night', 'dark'] as const).flatMap((d) => [weight(d, 'guard'), weight(d, 'boss')]), [303.5, 343.5, 333.5, 373.5, 363.5, 403.5]);
+  assert.deepEqual((['dusk', 'night', 'dark'] as const).flatMap((d) => [weight(d, 'guard'), weight(d, 'boss')]), [303.5, 343.5, 333.5, 373.5, 348.5, 388.5]);
   assert.ok(Math.abs(weight('dusk', 'guard') / FULL_WEIGHT - 1) < 0.03);
   const more = numbers(part(BALANCE, 'тоже больше, до', ','))[0][0];
   assert.equal(Math.round((weight('dark', 'boss') / FULL_WEIGHT - 1) * 100) / 100, more);
@@ -571,7 +574,7 @@ legends/evening-bell/numbers:time legends/fan/numbers:spread legends/firefly/num
 legends/mint-wind/numbers:radius,time legends/moon-pair/numbers:every,radius,share legends/nail-puller/numbers:max,time legends/needle/numbers:speed legends/north-wire/numbers:damage,radius
 legends/pumpkin/numbers:distance,radius legends/short-circuit/numbers:radius legends/thread/numbers:radius legends/wick/numbers:damage,width
 lenses/prism/numbers:reach
-levels/1-2/numbers:heal,push
+levels/1-2/numbers:heal,push levels/5-2/numbers:close,ten
 melee/censer/hits/0:arc melee/censer/hits/1:arc melee/daggers/numbers:backArc melee/scythe/numbers:edge
 ranged/crossbow/numbers:gap ranged/disc/numbers:radius ranged/wand/numbers:radius
 statuses/light:heroTime statuses/slow:time statuses/smolder:heroTime

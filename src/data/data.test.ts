@@ -66,7 +66,7 @@ test('ссылки между таблицами', () => {
     assert.equal(data.levels[g.level].guard, g.id);
     assert.equal(g.attacks.length, 3, g.id);
     assert.ok(g.attacks.some((a) => a.startsWith(`${g.id}.`)));
-    for (const a of g.attacks) assert.ok([0, 12, 22].includes(guardDamage(data.attacks[a], g.id)));
+    for (const a of g.attacks) assert.ok((a === 'zvonar.bell' ? [10] : [0, 12, 22]).includes(guardDamage(data.attacks[a], g.id)));
   }
   for (const b of Object.values(data.bosses)) {
     assert.equal(data.levels[b.level].boss, b.id);
@@ -205,8 +205,8 @@ test('формулы растут вместе с Силой', () => {
 });
 
 test('Бездна и испытания', () => {
-  assert.deepEqual([1, 11, 26, 27, 50].map(abyssPower), [50, 80, 125, 126, 149]);
-  assert.deepEqual([1, 11, 12].map(abyssRules), ['night', 'night', 'dark']);
+  assert.deepEqual([1, 8, 19, 20, 50].map((f) => Math.round(abyssPower(f) * 10) / 10), [50, 78, 122, 122.4, 134.4]);
+  assert.deepEqual([1, 8, 9].map(abyssRules), ['night', 'night', 'dark']);
   assert.deepEqual([5, 6, 10, 11, 16, 90].map(abyssConditions), [0, 1, 1, 2, 3, 3]);
   assert.equal(trialRules(100, 'night'), 'night');
   assert.equal(trialRules(45, 'dark'), 'dusk');

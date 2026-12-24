@@ -38,8 +38,9 @@ const BUSY = new Set(['foe', 'boss', 'chest', 'rest', 'start', 'beacon', 'npc', 
 const TRODDEN = new Set(['rest', 'start', 'boss', 'beacon', 'rescue', 'npc']);
 
 export type Plan = ReturnType<typeof makePlan>;
-export function makePlan(map: Map) {
-  const { bounds: b } = map, x0 = b.x0 - MARGIN, z0 = b.z0 - MARGIN, w = Math.ceil((b.x1 - b.x0 + 2 * MARGIN) / STEP) + 1, h = Math.ceil((b.z1 - b.z0 + 2 * MARGIN) / STEP) + 1;
+/** margin: земли вокруг карты. С высоты видно дальше. */
+export function makePlan(map: Map, margin = MARGIN) {
+  const { bounds: b } = map, x0 = b.x0 - margin, z0 = b.z0 - margin, w = Math.ceil((b.x1 - b.x0 + 2 * margin) / STEP) + 1, h = Math.ceil((b.z1 - b.z0 + 2 * margin) / STEP) + 1;
   const field = (v = FAR): Float32Array => new Float32Array(w * h).fill(v);
   const wall = field(), water = field(), road = field(), busy = field(), pad = field(), outside = field(), pit = field();
   const decks = map.spots.filter((s) => s.kind === 'decor' && s.tags.some((t) => t.endsWith('bridge'))).map((s) => ({ x: s.x, z: s.z, c: Math.cos(s.face), s: Math.sin(s.face), hw: DECK, hd: DECK }));
@@ -67,8 +68,14 @@ export function makePlan(map: Map) {
   }
   for (const p of map.pieces) {
     const turned = p.quarter % 2 === 1, pw = turned ? p.d : p.w, pd = turned ? p.w : p.d;
-    around(p.x, p.z, p.x, p.z, Math.max(pw, pd) / 2 + MARGIN + 1, (k, x, z) => least(outside, k, Math.max(0, Math.max(Math.abs(x - p.x) - pw / 2, Math.abs(z - p.z) - pd / 2))));
+    around(p.x, p.z, p.x, p.z, Math.max(pw, pd) / 2 + margin + 1, (k, x, z) => least(outside, k, Math.max(0, Math.max(Math.abs(x - p.x) - pw / 2, Math.abs(z - p.z) - pd / 2))));
   }
+  /** Доля пути 0…1 у ближних кусков: порядок в списке это порядок пути. */
+  const way = (x: number, z: number): number => {
+    let sum = 0, all = 0;
+    map.pieces.forEach((p, i) => { const turned = p.quarter % 2 === 1, d = Math.max(0, Math.abs(x - p.x) - (turned ? p.d : p.w) / 2, Math.abs(z - p.z) - (turned ? p.w : p.d) / 2), k = 1 / (1 + d * d) ** 2; sum += k * i; all += k; });
+    return all ? sum / all / Math.max(1, map.pieces.length - 1) : 0;
+  };
   const lines = roads(map, (x, z) => at(wall, x, z), (x, z) => at(water, x, z));
   for (const l of lines) for (let i = 1; i < l.length; i++) { const q = { x: l[i - 1][0], z: l[i - 1][1], x2: l[i][0], z2: l[i][1] }; around(q.x, q.z, q.x2, q.z2, 8, (k, x, z) => least(road, k, toLine(x, z, q))); }
 
@@ -79,7 +86,7 @@ export function makePlan(map: Map) {
   }
   const here = { x: 0, z: 0, wall: 0, water: 0, road: 0, busy: 0, outside: 0, patch: 0, deck: false, pit: false };
   return {
-    x0, z0, w, h, wall, water, road, busy, pad, outside, lines, at,
+    x0, z0, w, h, margin, wall, water, road, busy, pad, outside, pit, lines, at, way,
     /** Что вокруг точки. Объект один на все вызовы. */
     around(x: number, z: number): Around {
       here.x = x; here.z = z; here.wall = at(wall, x, z); here.water = at(water, x, z); here.road = at(road, x, z); here.busy = at(busy, x, z); here.outside = at(outside, x, z);

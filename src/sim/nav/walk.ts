@@ -98,8 +98,14 @@ export function makeWalk(s: Sim, paths: Paths) {
     if (d.t > d.time - 1e-6) d.t = d.time;
     const k = d.time > 0 ? d.t / d.time : 1, dx = d.x - d.x0, dz = d.z - d.z0;
     if (d.mode === 'leap') { a.x = d.x0 + dx * k; a.z = d.z0 + dz * k; return; }
-    if (d.mode === 'dash' && a.id !== s.w.hero.id && shore(a, dx * (k - before), dz * (k - before))) { d.t = d.time; return; }
-    (a.id === s.w.hero.id ? slide : tread)(a, dx * (k - before), dz * (k - before));
+    let x = dx * (k - before), z = dz * (k - before);
+    if (d.mode === 'dash' && a.id !== s.w.hero.id) {
+      if (shore(a, x, z)) { d.t = d.time; return; }
+      // Камень или тело сдвинули вбок: возвращается на свою прямую, по ней нарисована полоса.
+      const len = hypot(dx, dz) || 1, off = ((a.x - d.x0) * dz - (a.z - d.z0) * dx) / len, max = hypot(x, z) / 2, back = Math.max(-max, Math.min(max, off)) / len;
+      x -= dz * back; z += dx * back;
+    }
+    (a.id === s.w.hero.id ? slide : tread)(a, x, z);
     // Вскользь едет вдоль стены, в лоб останавливается.
     if (P.jammed || (P.hit && P.nx * dx + P.nz * dz < -0.64 * hypot(dx, dz))) { d.hitWall = true; d.t = d.time; }
   }

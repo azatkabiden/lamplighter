@@ -75,10 +75,16 @@ function frozen(id: string, family: string): number {
   for (let i = 0; i < 14400; i++) { s.w.hero.ammo = Math.max(s.w.hero.ammo, s.w.hero.ammoMax - 1); run(s, 1, { held: held(button(family)) }); if (s.combat.has(a, 'frozen')) n++; }
   return n / 14400;
 }
-/** Выстрелов за две минуты без ударов мечом: полный запас и то, что вернулось само. */
-function shots(charms: Charms): number {
-  const s = dressed('crossbow', charms, 1);
-  return run(s, 7200, { held: held('ranged') }).filter((e) => e.type === 'shot').length;
+/** Урон выстрелов за две минуты, как меряет BALANCE: стреляет, пока есть чем, пустой запас возвращает мечом. */
+function supply(charms: Charms): number {
+  const s = dressed('crossbow', charms, 1), spots = [[1.3, 0], [1.3, 1.2], [1.3, -1.2]], me = s.hero.actor(), list = spots.map(([x, z]) => foe(s, x, z, { hp: 1e9, maxHp: 1e9 }));
+  let sum = 0;
+  for (let n = 0; n < 7200; n++) {
+    list.forEach((a, i) => { a.x = spots[i][0]; a.z = spots[i][1]; });
+    me.x = me.z = 0;
+    for (const e of run(s, 1, { held: held(s.w.hero.ammo >= 1 ? 'ranged' : 'melee'), aimX: 1.3, aimZ: 0 })) if (e.type === 'hit' && e.kind === 'ranged') sum += e.amount;
+  }
+  return sum;
 }
 /** Доля шипов в уроне героя: трое шорохов бьют, герой отвечает мечом. */
 function thornShare(): number {
@@ -109,7 +115,7 @@ if (part) test(`таблица силы: ${part}`, (t) => {
   if (part === 'ranged') {
     for (const id of ['aim', 'farsight', 'quick-hands', 'fuel', 'mark']) line(id, RANGED, (f) => more(id, f, FAR, 200));
     line('наконечник, заморожен', RANGED, (f) => frozen('ice-tip', f));
-    t.diagnostic(`запасливость ${show(shots({ stock: 3 }) / shots({}) - 1)}, шипы ${show(thornShare())}`);
+    t.diagnostic(`запасливость ${show(supply({ stock: 3 }) / supply({}) - 1)}, шипы ${show(thornShare())}`);
   }
   if (part === 'crowd') { for (const id of ['sweep', 'coal']) line(id, MELEE, (f) => crowd(id, f, 60)); for (const id of ['ricochet', 'pierce']) line(id, RANGED, (f) => crowd(id, f, 60)); }
   if (part === 'kill') for (const id of ['execute', 'opener', 'lantern-steel']) t.diagnostic(`${id}: босс ${show(faster(id, 'sword', 3400, 1, 'boss', 16))}, тяжёлые ${show(faster(id, 'sword', 210, 20, 'plain', 4))}, обычные ${show(faster(id, 'sword', 90, 40, 'plain', 4))}, мелкие ${show(faster(id, 'sword', 30, 60, 'plain', 4))}`);
@@ -122,7 +128,7 @@ test('третья ступень чар урона даёт 10–20%', () => {
   for (const id of ['sharp', 'tempo', 'precise', 'finale', 'coal', 'venom']) inside(id, more(id, 'sword', ONE, 100));
   for (const id of ['aim', 'farsight']) inside(id, more(id, 'bow', FAR, 20));
   for (const family of ['bow', 'sling']) inside(`fuel, ${family}`, more('fuel', family, FAR, 100));
-  inside('stock', shots({ stock: 3 }) / shots({}) - 1);
+  inside('stock', supply({ stock: 3 }) / supply({}) - 1);
   inside('opener', faster('opener', 'sword', 90, 40, 'plain', 8));
   inside('ricochet', crowd('ricochet', 'disc', 30));
 });

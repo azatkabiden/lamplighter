@@ -12,9 +12,9 @@ const has = (s: PieceSpot, mark: string): boolean => s.kind === mark || !!s.tags
 const away = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
 const layouts = (id: string): PieceSpot[][] => data.pieces[id].layouts.map((l) => [...l.spots]);
 
-test('19 кусков штолен годны и подключены в игру', () => {
+test('21 кусок штолен годны и подключены в игру', () => {
   assert.deepEqual(validateWorld('mines', mines), []);
-  assert.equal(mines.length, 19);
+  assert.equal(mines.length, 21);
   for (const p of mines) assert.equal(data.pieces[p.id], p, p.id);
 });
 

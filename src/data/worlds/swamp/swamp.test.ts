@@ -15,9 +15,9 @@ const away = (a: { x: number; z: number }, b: { x: number; z: number }): number 
 /** Каждая расстановка куска: что на ней стоит. */
 const layouts = (id: string): PieceSpot[][] => data.pieces[id].layouts.map((l) => [...l.spots]);
 
-test('19 кусков топей годны и подключены в игру', () => {
+test('21 кусок топей годны и подключены в игру', () => {
   assert.deepEqual(validateWorld('swamp', swamp), []);
-  assert.equal(swamp.length, 19);
+  assert.equal(swamp.length, 21);
   for (const p of swamp) assert.equal(data.pieces[p.id], p, p.id);
 });
 

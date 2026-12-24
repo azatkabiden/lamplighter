@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import type { Item, Slot } from '../../core/types.ts';
-import { charmCost, MAX_UPGRADES, recutCost, scrapValue, transferCost, upgradeCost } from '../../data/formulas.ts';
+import { charmCost, growth, MAX_UPGRADES, RARITY, recutCost, scrapValue, transferCost, upgradeCost } from '../../data/formulas.ts';
 import { data } from '../../data/index.ts';
 import { HERO, SHOP, STORAGE } from '../../data/rules.ts';
 import type { State } from './page/states.ts';
@@ -54,6 +54,13 @@ const embers = (n: number): string => LAST(n, 'уголёк', 'уголька', 
 const tenth = (v: number): string => String(Math.round(v * 10) / 10).replace('.', ',');
 const RARE = { common: 'Обычная', rare: 'Редкая', legendary: 'Легендарная' }, RANK = { common: 0, rare: 1, legendary: 2 }, PLACE: Record<Slot, string> = { melee: 'Ближний бой', ranged: 'Дальний бой', armor: 'Броня' }, SLOTS: Slot[] = ['melee', 'ranged', 'armor'];
 const kin = (it: Item): { name: string; about: string } => (data as any)[it.slot][it.family], named = (it: Item): string => data.legends[it.legend]?.name ?? kin(it).name;
+const GIVES: Record<Slot, string> = { melee: 'Урон удара', ranged: 'Урон выстрела', armor: 'Здоровье' };
+/** Урон обычного удара или здоровье, посчитанные из таблиц. */
+const gives = (it: Item, power = it.power): number => {
+  const k = growth(power) * RARITY[it.rarity], hits = it.slot === 'melee' ? data.melee[it.family].hits : [];
+  return it.slot === 'armor' ? Math.round(HERO.health * data.armor[it.family].health * k) : k * (it.slot === 'ranged' ? data.ranged[it.family].damage : hits.reduce((v, h) => v + h.damage, 0) / hits.length);
+};
+const gain = (it: Item, power: number): string[] => { const a = gives(it), b = gives(it, power), f = Math.round(a) === Math.round(b) && tenth(a) !== tenth(b) ? tenth : SPACE; return [GIVES[it.slot], f(a), f(b)]; };
 const chosen = (c: Item['charms'][number]): string => c.options[c.pick as 0 | 1];
 const put = (it: Item): number => it.charms.reduce((v, c) => v + (c.level * (c.level + 1)) / 2, 0), share = (id: string, k: string, level: number): string => `${tenth(data.charms[id].levels[k][Math.max(1, level) - 1] * 100)}%`;
 const magic = (id: string, level: number): string => data.charms[id].about.replace(/\{(\w+)\}/g, (_, k) => share(id, k, level));
@@ -135,16 +142,16 @@ export function wrong(v: Seen): string[] {
     if (it) {
       const cost = free ? 0 : upgradeCost(it.power, it.upgrades), top = it.upgrades >= MAX_UPGRADES;
       card(it, false);
-      is('станет', side.changes, top ? [] .concat([[]] as any) : [['Сила', String(it.power), String(it.power + 1)]]); is('колышки', side.pegs, it.upgrades);
-      is('цена', [side.price, side.dear], top ? ['', false] : [cost ? `${SPACE(cost)}угольков` : '0первый раз бесплатно', cost > p.embers]);
+      is('станет', side.changes, top ? [] .concat([[]] as any) : [['Сила', String(it.power), String(it.power + 1)], gain(it, it.power + 1)]); is('колышки', side.pegs, it.upgrades);
+      is('цена', [side.price, side.dear], top ? ['', false] : [cost ? embers(cost).replace(/ (?=у)/, '') : '0первый раз бесплатно', cost > p.embers]);
       is('улучшить', deeds['Улучшить'], top ? { note: 'Дальше некуда', off: true } : { note: cost ? pay(cost) : 'бесплатно', off: cost > p.embers });
     }
   } else if (v.id === 'forge' && v.tab === 'Переплавить') {
     const to = grid(0, sorted(all.filter((it) => it.rarity === 'legendary'), '')), from = to ? grid(1, sorted(all.filter((it) => it.slot === to.slot && it.power > to.power), '')) : undefined;
     if (to && from) {
       const cost = transferCost(to.power, from.power), no = on(from) ? 'Надета, сначала смени' : from.locked ? 'Под замком' : '', closed = deeds['Переплавить'].note === 'Захар пока не умеет';
-      is('станет', side.changes, [['Сила', String(to.power), String(from.power)], ['Улучшено', String(to.upgrades), String(from.upgrades)]]); is('чья', side.name, named(to));
-      is('исчезнет', side.remark, `«${named(from)}» исчезнет навсегда. Очки чар вернутся.`); is('цена', [side.price, side.dear], [`${SPACE(cost)}угольков`, cost > p.embers]);
+      is('станет', side.changes, [['Сила', String(to.power), String(from.power)], gain(to, from.power), ['Улучшено', String(to.upgrades), String(from.upgrades)]]); is('чья', side.name, named(to));
+      is('исчезнет', side.remark, `«${named(from)}» исчезнет навсегда. Очки чар вернутся.`); is('цена', [side.price, side.dear], [embers(cost).replace(/ (?=у)/, ''), cost > p.embers]);
       if (!closed) is('переплавить', deeds['Переплавить'], { note: no || pay(cost), off: !!no || cost > p.embers });
     }
   } else if (v.id === 'forge') {
@@ -161,7 +168,7 @@ export function wrong(v: Seen): string[] {
     is('место', [v.size, v.full], [`Сумка: ${free > 0 ? `свободно ${free}` : 'полна'}`, free <= 0]);
     if (shop) {
       const cost = (n: number): object => ({ cost: SPACE(n), dear: n > p.embers, lack: n > p.embers ? `не хватает ${SPACE(n - p.embers)}` : '' }), at = v.wares.findIndex((x) => x.picked), art = v.artifactsOpen ? shop.artifact : null;
-      const rows = [...shop.items.map((w: any) => (w ? { name: named(w.item), small: `${RARE[w.item.rarity as Item['rarity']]} · ${PLACE[w.item.slot as Slot]} · Сила ${w.item.power}`, versus: versus(w.item, wornAt(w.item)), ...cost(w.price) } : { name: 'Продано', small: 'Новое будет после вылазки', versus: '', cost: '', dear: false, lack: '' })), art ? { name: data.artifacts[art.id].name, small: `Артефакт · Перезарядка ${data.artifacts[art.id].cooldown} с`, versus: '', ...cost(art.price) } : null];
+      const rows = [...shop.items.map((w: any) => (w ? { name: named(w.item), small: `${RARE[w.item.rarity as Item['rarity']]} · ${PLACE[w.item.slot as Slot].toLowerCase()} · Сила ${w.item.power} · ${GIVES[w.item.slot as Slot].toLowerCase()} ${SPACE(gives(w.item))}`, versus: versus(w.item, wornAt(w.item)), ...cost(w.price) } : { name: 'Продано', small: 'Новое будет после вылазки', versus: '', cost: '', dear: false, lack: '' })), art ? { name: data.artifacts[art.id].name, small: `Артефакт · Перезарядка ${data.artifacts[art.id].cooldown} с`, versus: '', ...cost(art.price) } : null];
       v.wares.forEach((x, i) => { if (rows[i]) is(`строка ${i}`, { name: x.name, small: x.small, versus: x.versus, cost: x.cost, dear: x.dear, lack: x.lack }, rows[i]); });
       const w = shop.items[at], price = at === SHOP.items ? art?.price : w?.price;
       if (w) sheet(w.item); else if (at === SHOP.items && art) is('артефакт', [side.name, side.force, side.about[0]], [data.artifacts[art.id].name, `Перезарядка ${data.artifacts[art.id].cooldown} с`, data.artifacts[art.id].about]);
@@ -188,7 +195,7 @@ export function wrong(v: Seen): string[] {
       const c = it.charms[at], cost = recutCost(it.power);
       card(it, false);
       is('чары', v.wares.map((x) => [x.name, x.small, x.pips]), it.charms.map((o) => [titled(o), said(o), o.level])); is('чара выбрана', at >= 0, true);
-      if (c) { is('перековать', deeds, { [`Перековать: ${c.pick < 0 ? 'пустое место' : titled(c)}`]: { note: pay(cost), off: cost > p.embers } }); is('обещание', v.foot, `Придут две новые чары на выбор. Старую можно оставить${c.level ? `, ступень ${c.level} сохранится` : ''}.`); }
+      if (c) { is('перековать', deeds, { [c.pick < 0 ? 'Перековать' : `Перековать: ${titled(c)}`]: { note: pay(cost), off: cost > p.embers } }); is('обещание', v.foot, `Придут две новые чары на выбор. Старую можно оставить${c.level ? `, ступень ${c.level} сохранится` : ''}.`); }
     }
   }
   return bad;

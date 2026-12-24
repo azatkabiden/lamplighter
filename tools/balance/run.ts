@@ -23,6 +23,7 @@ import type { Desk, Finding } from './probe.ts';
 import { line, order, pack, table, unpack, write } from './report.ts';
 import type { Report } from './report.ts';
 import { FULL, ladder, QUICK, search } from './search.ts';
+import type { Found } from './search.ts';
 import { rules, shadowed, solo } from './solo.ts';
 import { est, ratio } from './stats.ts';
 import { bosses, trips } from './trips.ts';
@@ -47,6 +48,12 @@ async function show(m: Meter, text: string, ref: string, place: 'low' | 'high'):
   console.log([`**${nameBuild(text)}** против «${nameBuild(ref)}», ${place === 'low' ? 'первые часы' : 'Тьма'}`, '', '| Стенд | Значение | К основе | Прогонов |', '|---|---|---|---|', ...rows, ''].join('\n'));
 }
 
+/** Лестницы двух лучших: против босса и в толпе. */
+async function steps(m: Meter, f: Found, n: number): Promise<NonNullable<Report['steps']>> {
+  const top = (by: 'boss' | 'quick'): string => [...f.rows].sort((a, b) => b[by] - a[by])[0].build;
+  return Promise.all([...new Set([top('boss'), top('quick')])].map(async (build) => ({ build, rows: await ladder(m, build, n) })));
+}
+
 async function everything(deep: boolean, setup?: { set: string[]; plant: string }, only = parts): Promise<Report> {
   const { m, d } = open(setup), on = (p: string, quick: boolean): boolean => (only.length ? only.includes(p) : quick || deep), skipped: string[] = [];
   const report: Report = { title: deep ? 'Баланс: полный прогон' : 'Баланс: быстрый прогон', version: version(), seed, minutes: 0, runs: 0, findings: d.findings, rows: d.rows, pairs: 0, found: null, steps: null, trips: null, bosses: null, waiting: waiting(), skipped };
@@ -57,7 +64,7 @@ async function everything(deep: boolean, setup?: { set: string[]; plant: string 
     const keep = async (): Promise<void> => { report.runs = m.done; report.minutes = (performance.now() - from) / 60_000; if (!setup) { const name = deep ? 'full' : 'quick'; save(`${name}.md`, write(report) + draw(OUT, name, report)); save(`${name}.tsv`, table(d.rows)); save(`${name}.json`, pack(report)); } };
     await part('solo', 'вещи по одной и правила', true, async () => { await Promise.all([solo(m, d, [], deep), shadowed(m, d, [], deep), rules(m, d, deep)]); }); await keep();
     await part('pairs', deep ? 'все пары' : 'пары чар одного оружия', true, async () => { report.pairs = await pairs(m, d, [], !deep); }); await keep();
-    await part('search', deep ? 'поиск сборок с боями' : 'поиск сборок', true, async () => { report.found = await search(m, d, deep ? FULL : QUICK, seed, say); const best = [...report.found.rows].sort((a, b) => b.boss - a.boss)[0].build; report.steps = { build: best, rows: await ladder(m, best, deep ? 6 : 3) }; }); await keep();
+    await part('search', deep ? 'поиск сборок с боями' : 'поиск сборок', true, async () => { report.found = await search(m, d, deep ? FULL : QUICK, seed, say); report.steps = await steps(m, report.found, deep ? 6 : 3); }); await keep();
     await part('champs', 'бот против элитных', true, () => champs(m, d, deep)); await keep();
     await part('bosses', 'бот против боссов', true, async () => { report.bosses = await bosses(d, threads, deep ? 6 : 3, seed); }); await keep();
     await part('levels', 'боты по уровням', false, async () => { report.trips = await trips(d, threads, times, seed, (n, all) => { if (n % 25 === 0) say(`вылазок ${n} из ${all}`); }); }); await keep();
@@ -95,7 +102,7 @@ async function proof(): Promise<void> {
 
 if (what === '' || what === 'full') { const r = await everything(full || what === 'full'); console.log(write(r)); console.log(`Полная таблица: ${join('.cache/balance', full ? 'full.tsv' : 'quick.tsv')}`); }
 else if (what === 'proof') await proof();
-else if (what === 'again') { const name = full ? 'full' : 'quick', r = unpack(readFileSync(join(OUT, `${name}.json`), 'utf8')); save(`${name}.md`, write(r) + draw(OUT, name, r)); }
+else if (what === 'again') { const name = full ? 'full' : 'quick', r = unpack(readFileSync(join(OUT, `${name}.json`), 'utf8')); if (r.found && flag('--steps')) { const { m } = open(); try { r.steps = await steps(m, r.found, 6); } finally { await m.close(); } save(`${name}.json`, pack(r)); } save(`${name}.md`, write(r) + draw(OUT, name, r)); }
 else {
   const { m, d } = open();
   try {
@@ -103,7 +110,7 @@ else {
       const id = rest[0];
       await Promise.all([solo(m, d, [id], true), shadowed(m, d, [id], true), show(m, data.charms[id] ? kit(id) : format(parse(id)), format(base()), 'low')]);
     } else if (what === 'rules') { await rules(m, d, true); for (const r of d.rows) console.log(`- ${r.what}: ${num(r.v, 3)} ± ${num(r.err, 3)}`); } else if (what === 'pair') { await pairs(m, d, rest, false); for (const r of d.rows) console.log(`- ${r.what}: ${num(r.v, 3)} ± ${num(r.err, 3)}, порог ${num(r.hi)}`); }
-    else if (what === 'build') { const text = format(parse(rest.join(' '))); await show(m, text, format(base()), 'high'); for (const x of await ladder(m, text, 6)) console.log(`- без «${nameBuild(x.id)}» слабее: босс ${num(x.boss.v)}, толпа ${num(x.pack.v)}`); }
+    else if (what === 'build') { const text = format(parse(rest.join(' '))); await show(m, text, format(base()), 'high'); for (const x of await ladder(m, text, 6)) console.log(`- без «${nameBuild(x.id)}» слабее: босс ${num(x.boss.v)}, толпа ${num(x.pack.v)}, живучесть ${num(x.live.v)}`); }
     else if (what === 'champ') { const e = est((await m.runs('champ', rest.join(' '), 6, 'high')).map((o) => o.time)); console.log(`${rest.join(' ')}: ${num(e.v, 1)} ± ${num(e.err, 1)} с, Сила ${PLACES.high.power}`); }
     else if (what === 'economy') { for (const who of ['weak', 'medium', 'strong', 'miser']) { const l = await m.runs('purse', who, 12); console.log(`${who}: запас до ${num(est(l.map((o) => o.top)).v, 1)} ± ${num(est(l.map((o) => o.top)).err, 1)} доходов, к концу ${num(est(l.map((o) => o.last)).v, 1)}, выше 4 доходов ${num(est(l.map((o) => o.over)).v * 100, 0)}% вылазок, без денег подряд ${num(Math.max(...l.map((o) => o.dry)), 0)}`); } const [t] = await m.runs('trade', '', 1); console.log(`С одного уголька: купить и разобрать ${num(t.shop)}, улучшить и разобрать ${num(t.upgrade)}`); }
     else if (what === 'boss') { const b = await bosses(d, threads, times * 3, seed, rest); for (const r of b.rows) console.log(`- ${data.bosses[r.id].name}, ${r.diff}: ${r.wins} из ${r.runs}, ${num(r.seconds, 0)} с`); for (const x of b.broken) console.log(`- ${x}`); }

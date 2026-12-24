@@ -32,6 +32,11 @@ test('титры: рисуются от начала до конца, в кон�
   const last = await tab.page.evaluate(() => { const f = (window as unknown as Win).__film; for (let t = 0; t < f.total; t += 1.3) f.seek(t); f.seek(f.total - 3); const r = document.querySelector('.roll')!.getBoundingClientRect(); return { gone: r.bottom <= 1, end: getComputedStyle(document.querySelector('.last')!).opacity }; });
   assert.ok(last.gone && +last.end > 0.9, JSON.stringify(last)); assert.equal((await state()).end, null);
 });
+test('титры: слова Игната видны ровно в свой срок', async () => {
+  await show('credits', '&at=0');
+  const seen = await tab.page.evaluate(() => { const f = (window as unknown as Win).__film, out: string[] = []; for (let t = 0; t < f.total; t += 0.25) { f.seek(t); const e = document.querySelector<HTMLElement>('.say')!; if (+e.style.opacity > 0.9 && out.at(-1) !== e.textContent) out.push(e.textContent!); } return out; });
+  assert.deepEqual(seen, [...text.seat]);
+});
 test('пропуск: Esc сразу, клавиша и мышь удержанием, короткое нажатие не мешает; игра ничего не слышит', async () => {
   const { page } = tab;
   await show('intro');

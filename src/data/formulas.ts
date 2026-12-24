@@ -1,5 +1,6 @@
 import type { Difficulty, Rarity } from '../core/types.ts';
 import { pow, round } from '../core/math.ts';
+import { ABYSS } from './rules.ts';
 
 /** Формулы BALANCE. */
 export const growth = (power: number): number => pow(2, power / 20);
@@ -7,9 +8,11 @@ export const RARITY: Record<Rarity, number> = { common: 1, rare: 1.06, legendary
 
 export const expectedLevel = (power: number): number => Math.max(1, Math.min(60, 1 + (24 * (power - 1)) / 44));
 const charmShare = (power: number): number => Math.max(0, Math.min(1, (expectedLevel(power) - 1) / 54));
-export const charmFactor = (power: number): number => 1 + 0.45 * charmShare(power);
+/** Насколько враги прибавляют к полным чарам героя, которых сама Сила не видит. */
+export const CHARMED = { health: 0.45, damage: 0.12 };
+export const charmFactor = (power: number): number => 1 + CHARMED.health * charmShare(power);
 export const foeHealth = (power: number): number => growth(power) * charmFactor(power);
-export const foeDamage = (power: number): number => growth(power) * (1 + 0.35 * charmShare(power));
+export const foeDamage = (power: number): number => growth(power) * (1 + CHARMED.damage * charmShare(power));
 
 export const xpToNext = (level: number): number => 100 * pow(1.16, level - 1);
 export const WEIGHT = { small: 1, normal: 3, heavy: 6, elite: 15, guard: 40, boss: 80 };
@@ -46,12 +49,15 @@ export const recutCost = (power: number): number => price(450 * coin(power));
 export const transferCost = (legend: number, given: number): number => price(600 * coin(Math.max(legend, given)));
 /** Стартовая замена пропавшей вещи ничего не стоит. */
 export const scrapValue = (item: { power: number; rarity: Rarity; invested: number; starter?: true }): number => item.starter ? 0 : Math.floor(SCRAP[item.rarity] * coin(item.power) + REFUND * item.invested);
-export const achievementReward = (power: number): number => round(200 * coin(power));
+export const achievementReward = (power: number): number => round(80 * coin(power));
 
 // ───────────── Вылазки
 
 /** Рекомендованная Сила этажа Бездны. */
-export const abyssPower = (floor: number): number => (floor <= 26 ? 50 + 3 * (floor - 1) : 125 + (floor - 26));
+export const abyssPower = (floor: number): number => {
+  const { first, step, until, then } = ABYSS.climb;
+  return first + step * (Math.min(floor, until) - 1) + then * Math.max(0, floor - until);
+};
 export const abyssRules = (floor: number): Difficulty => (abyssPower(floor) <= 80 ? 'night' : 'dark');
 /** Условия добавляются на 6, 11, 16…, действуют последние три. */
 export const abyssConditions = (floor: number): number => Math.max(0, Math.min(3, Math.floor((floor - 1) / 5)));

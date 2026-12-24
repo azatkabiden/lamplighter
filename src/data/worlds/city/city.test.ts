@@ -11,8 +11,8 @@ const all = (p: PieceDef): Mark[] => p.layouts.flatMap((l) => l.spots), first = 
 const of = (p: PieceDef, def: string): Mark[] => first(p).filter((s) => !!s.tags?.includes(def));
 const apart = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
 
-test('19 кусков города годны и стоят в игре вместо пробных', () => {
-  assert.equal(city.length, 19);
+test('21 кусок города годен и стоит в игре вместо пробных', () => {
+  assert.equal(city.length, 21);
   assert.deepEqual(validateWorld('city', city), []);
   assert.deepEqual(Object.values(data.pieces).filter((p) => p.world === 'city').map((p) => p.id), city.map((p) => p.id));
   assert.deepEqual(city.filter((p) => p.role === 'special').map((p) => p.id), ['city.tramline', 'city.clock-square', 'city.tower']);
@@ -46,4 +46,21 @@ test('5-3: четыре рамы, ворота и Игнат на лестниц
   assert.equal(of(p, 'city.tower-gate').length, 1);
   assert.equal(apart(of(p, 'city.ignat')[0], of(p, 'city.stairs')[0]), 0);
   for (const k of ['boss', 'beacon']) assert.equal(first(get('hall')).filter((s) => s.kind === k).length, 1, k);
+});
+
+test('5-3: башня без воды и рельсов, вход всегда через ворота', () => {
+  const l = data.levels['5-3'], set = city.filter((p) => l.pieces?.includes(p.id));
+  assert.equal(l.entry, 'city.gatehouse');
+  assert.equal(set.length, l.pieces!.length);
+  assert.ok(set.some((p) => p.id === l.entry && p.role === 'passage'));
+  assert.ok(set.filter((p) => p.role === 'passage').length >= 4, 'проходов на вход, привалы и спокойный путь');
+  for (const p of set) for (const g of p.grounds) assert.ok(['pit', 'floor'].includes(g.kind), `${p.id}: ${g.kind}`);
+});
+
+test('зал фонарей: восемь ламп и рёбра по кругу, внутри круга ни домов, ни лавок', () => {
+  const p = get('hall'), boss = first(p).find((s) => s.kind === 'boss')!, ribs = of(p, 'city.rib');
+  assert.ok(ribs.length >= 12, `рёбер ${ribs.length}`);
+  for (const r of ribs) { const d = apart(r, boss); assert.ok(d > 15 && d < 18, `ребро ${r.x},${r.z} в ${d.toFixed(1)} м`); }
+  assert.equal(first(p).filter((s) => s.tags?.some((t) => t.startsWith('city.lamp'))).length, 8);
+  for (const s of first(p)) assert.ok(!s.tags?.some((t) => /shop|bench|table|cart|umbrella|house/.test(t)), `${s.tags}`);
 });

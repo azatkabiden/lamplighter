@@ -15,9 +15,9 @@ type Track = {
   id: number; owner: number; look: ZoneLook; edge: number; priority: number; x: number; z: number; y: number; face: number; pface: number; nface: number; r: number; r0: number; arc: number; len: number; w: number; kind: 0 | 1 | 2 | 3;
   gaps: readonly number[]; from: number; hitAt: number; hits: boolean; fill: number; born: number; struckAt: number; goneAt: number; tick: number; seen: number; flew: boolean;
   /** Сколько ждать начала было при рождении, и ждёт ли ещё. */
-  wait: number; waits: boolean; def: string;
+  wait: number; waits: boolean; /** Полоса идущего рывка: горит, пока он не кончился. */ runs: boolean; def: string;
 };
-const blank = (): Track => ({ id: 0, owner: 0, look: { kind: 'plain' }, edge: 0, priority: 0, x: 0.5, z: 0.5, y: 0.5, face: 0.5, pface: 0.5, nface: 0.5, r: 0.5, r0: 0.5, arc: 0.5, len: 0.5, w: 0.5, kind: 0, gaps: [], from: 0.5, hitAt: 0.5, hits: false, fill: 0.5, born: 0.5, struckAt: 0.5, goneAt: 0.5, tick: 0, seen: 0, flew: false, wait: 0.5, waits: false, def: '' });
+const blank = (): Track => ({ id: 0, owner: 0, look: { kind: 'plain' }, edge: 0, priority: 0, x: 0.5, z: 0.5, y: 0.5, face: 0.5, pface: 0.5, nface: 0.5, r: 0.5, r0: 0.5, arc: 0.5, len: 0.5, w: 0.5, kind: 0, gaps: [], from: 0.5, hitAt: 0.5, hits: false, fill: 0.5, born: 0.5, struckAt: 0.5, goneAt: 0.5, tick: 0, seen: 0, flew: false, wait: 0.5, waits: false, runs: false, def: '' });
 
 /** Заполнение: 0 в начале замаха, ровно 1 в миг удара. Ход зоны (tempo) мир уже вложил в from и hitAt. */
 export const fillAt = (time: number, from: number, hitAt: number): number => (hitAt <= from ? 1 : Math.min(1, Math.max(0, (time - from) / (hitAt - from))));
@@ -74,7 +74,7 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
   function take(z: Zone, time: number): Track {
     const t = pool.pop() ?? blank();
     t.id = z.id; t.owner = z.owner; dress(t, z, time);
-    t.born = fx.now; t.struckAt = t.goneAt = -1; t.tick = -1; t.face = t.pface = t.nface = z.face; t.hits = false; t.hitAt = 0; t.from = z.from; t.fill = 1; t.flew = false; t.waits = false; t.wait = z.from - time;
+    t.born = fx.now; t.struckAt = t.goneAt = -1; t.tick = -1; t.face = t.pface = t.nface = z.face; t.hits = false; t.hitAt = 0; t.from = z.from; t.fill = 1; t.flew = false; t.waits = t.runs = false; t.wait = z.from - time;
     live.set(z.id, t); list.push(t);
     return t;
   }
@@ -162,9 +162,10 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
         if (t.flew) { t.flew = false; play(`${z.def}.land`, t.x, t.z, t.face, t.r); }
         if (z.hitAt > 0) t.fill = z.hitAt <= z.from ? 1 : Math.min(1, Math.max(0, (time - z.from) / (z.hitAt - z.from))); else if (t.hits && t.struckAt < 0) strike(t); else t.fill = 1;
         if (!t.hits && t.priority === 3 && t.look.priority === undefined) t.priority = 2;
+        t.runs = z.data.run === 1;
         // Сработавшее предупреждение мир держит ещё немного: на земле ему уже делать нечего.
-        if (t.struckAt >= 0 && (t.look.kind === 'warn' || t.look.strike)) { const q = (now - t.struckAt) / FLASH; if (q < 1) { pen.alpha = 1 - q * q; pen.strike = 1 - q; draw(t); } continue; }
-        const age = Math.min(1, (now - t.born) / APPEAR), end = z.until - time, fade = Math.max(0, t.hits && t.struckAt < 0 ? 1 : Math.min(1, end / 0.35));
+        if (t.struckAt >= 0 && !t.runs && (t.look.kind === 'warn' || t.look.strike)) { const q = (now - t.struckAt) / FLASH; if (q < 1) { pen.alpha = 1 - q * q; pen.strike = 1 - q; draw(t); } continue; }
+        const age = Math.min(1, (now - t.born) / APPEAR), end = z.until - time, fade = Math.max(0, t.runs || (t.hits && t.struckAt < 0) ? 1 : Math.min(1, end / 0.35));
         if (!t.look.hide) { pen.alpha = (t.look.alpha ?? 1) * age * fade; pen.strike = t.struckAt >= 0 ? Math.max(0, 1 - (now - t.struckAt) / FLASH) : 0; draw(t); }
         if (t.look.lamp) { pen.x = t.x; pen.y = t.y; pen.z = t.z; pen.k = Math.min(1, (now - t.born) / 0.3) * fade; fx.hold(t.look.lamp); }
         if (t.look.every) drips(t);
@@ -177,6 +178,8 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
         // Замах гасит свою зону в самый миг удара, об этом говорит touch хозяина. Хозяина сбили или убили, срок не вышел: сорвано.
         if (t.hits && t.struckAt < 0 && ((w.time >= t.hitAt - 1e-6 && !broken.includes(t.owner)) || (landed.includes(t.owner) && w.time >= t.hitAt - DT * 1.5))) strike(t);
         else if (t.struckAt < 0) { t.goneAt = now; if (t.look.end) play(t.look.end, t.x, t.z, t.face, t.kind === 3 ? t.len / 2 : t.r); }
+        // Рывок кончился: полоса гаснет, а не вспыхивает второй раз.
+        if (t.runs) { t.struckAt = -1; t.goneAt = now; }
         if (t.look.hide || t.flew || (t.goneAt < 0 && !(t.look.kind === 'warn' || t.look.strike))) { pool.push(t); continue; }
         dying.push(t);
       }

@@ -97,6 +97,7 @@ export function measure(s: Sim, h: Hit, from: HitFrom, source: Actor | null, tar
     return;
   }
   const unit = blow.base * (own ? scaleOf(s, blow, source, true) : from.grown || scaleOf(s, blow, source, false));
+  h.cond = Math.min(CAP.cond, h.cond);
   let amount = unit * h.mul * (1 + h.cond) * shotShare(s, h, from, unit);
   if (blow.scale !== 'raw') {
     amount *= 1 + clamp(h.add, -0.9, CAP.damage);

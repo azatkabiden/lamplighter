@@ -26,5 +26,7 @@ export const credits: { title: string; list: readonly Credit[]; end: string } = 
   ],
   end: 'Свет держится, когда у огня собираются.',
 };
+/** Слова Игната у костра: пока подходит и когда сел. */
+export const seat: readonly [ask: string, thanks: string] = ['Место свободно?', '…Спасибо.'];
 /** Подсказка пропуска. */
 export const skip = 'Держи любую клавишу, чтобы пропустить';

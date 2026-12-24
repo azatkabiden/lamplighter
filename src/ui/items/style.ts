@@ -57,8 +57,9 @@ export const itemsCss = `
 .items .side .beside{margin-top:var(--s3);padding-top:var(--s2);border-top:.2rem dashed var(--ink-soft);color:var(--ink-soft)}
 .items .remark{display:flex;gap:1rem;align-items:center;margin-top:var(--s3)!important;padding:.6rem .9rem!important;border-radius:.8rem;background:#33200f1c;font-weight:700;text-align:left}
 .items .remark>svg{flex:none}
-.items .filters{display:flex;gap:.6rem;flex:none;min-width:0}
-.ui .items .filters .button{flex:1;min-width:0;max-width:22rem;padding:0 .2rem;white-space:nowrap}
+.items .filters{display:flex;flex-wrap:wrap;gap:.4rem .6rem;flex:none;min-width:0}
+.ui .items .filters .button{flex:1 0 0;min-width:max-content;max-width:22rem;padding:0 .2rem;white-space:nowrap}
+.items .filters .label::after{content:attr(data-wide);display:block;height:0;overflow:hidden;visibility:hidden}
 .items .filters .narrow{color:var(--brass-light)}
 .items .tile.picked{filter:brightness(1.2)}
 .items .tile.picked::before{content:'';position:absolute;left:1rem;right:1rem;bottom:-.7rem;height:.45rem;border-radius:.2rem;background:var(--lamp)}
@@ -192,7 +193,7 @@ export const itemsCss = `
 @container (max-width:98rem){
 .items .undo small{display:none!important}
 .items .have{gap:var(--s2)}
-.items .undo{padding-inline:.2rem!important;border-left-width:.8rem!important;border-right-width:.8rem!important;min-width:0}
+.items .undo{padding-inline:.2rem!important;border-left-width:.8rem!important;border-right-width:.8rem!important;min-width:max-content}
 .items .deed.main{min-width:0}
 .items .deeds{gap:.4rem}
 .items.in-bag>.body{grid-template-columns:14rem minmax(0,1fr)}
@@ -215,6 +216,10 @@ export const itemsCss = `
 .items .card header>:last-child{min-width:0}
 .items .gem-side .shelf{order:-1}
 }
+@container (max-height:74rem){
+.items .side .card :is(.about,.charms,.joke){margin-top:var(--s1)}
+.items .side .card .charm{padding-top:.5rem}
+}
 @container (max-height:62rem){
 .panel.items{width:calc(100vw - 2rem);height:calc(100vh - 2rem)}
 .items>.foot{min-height:0;padding-top:var(--s2)}
@@ -222,7 +227,11 @@ export const itemsCss = `
 }
 @container (max-height:54rem){
 .items>.head>p,.items .place h3,.items .charm-head .nest,.items .charm-head div>p,.items .side .card .nest,.items .line-item.now>:first-child,.items.in-forge .side .card :is(.about,.kind,.joke){display:none}
-.items .side .card header{margin-bottom:var(--s2)}
+.items .side .card .force,.items .side .card .worth{display:inline-block;margin-right:1.2rem}
+.items .have,.items .sums{display:flex;align-items:center;gap:0 var(--s3)}
+.items .have{padding-top:.4rem}
+.items .have:has(.undo:not([hidden])) .sums{flex-direction:column;align-items:start}
+.items>.head{padding-bottom:0!important}
 .items .final{gap:var(--s2)}
 .items .final .what-line .nest{display:none}
 .ui .items .stone{min-height:0;gap:.6rem;padding:1rem}

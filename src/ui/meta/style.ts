@@ -19,6 +19,9 @@ export const metaCss = `
 .panel.meta.bare{width:60rem}
 .meta .done{display:inline-flex;align-items:center;gap:.6rem;font-weight:700;color:var(--good);white-space:nowrap}
 .meta .paper .done{color:var(--good-ink)}
+.meta .verdict{display:flex;gap:.8rem;align-items:center;font-weight:700;line-height:1.2}
+.meta .verdict.ok{color:var(--good-ink)}
+.meta .verdict.hard{color:var(--bad-ink)}
 .meta .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4)}
 
 /* Условия */
@@ -82,11 +85,11 @@ export const metaCss = `
 .trials .three,.chest .three{min-height:0;grid-template-rows:minmax(0,1fr)}
 .trials .warning{margin:0}
 .trial,.chest .offer{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;gap:var(--s2)}
+.chest .card :is(.about,.charms,.joke){margin-top:var(--s1)}
 .chest .offer .paper{display:grid;grid-template-rows:minmax(0,1fr);min-height:0}
 .trial .text{display:grid;grid-template-rows:auto auto auto auto 1fr auto;gap:var(--s2);align-content:start}
 .trial header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 1rem}
 .meta .trial h3{overflow-wrap:normal}
-.trial .fact small{display:inline-block;white-space:nowrap}
 .trial .place{font-weight:700}
 .trial .lent{display:flex;align-items:center;gap:1rem}
 .trial .lent .nest{width:5rem;height:5rem}
@@ -120,9 +123,7 @@ export const metaCss = `
 .meta .need{text-align:right;line-height:1.1}
 .meta .need small{display:block;color:var(--straw)}
 .meta .need.hard b{color:var(--bad)}
-.abyss .verdict{display:flex;gap:.8rem;align-items:center;margin-top:var(--s2);font-weight:700}
-.abyss .verdict.ok{color:var(--good-ink)}
-.abyss .verdict.hard{color:var(--bad-ink)}
+.abyss .verdict{margin-top:var(--s2)}
 .abyss .medals{display:grid;grid-template-columns:1fr 1fr;gap:.3rem 1rem}
 .abyss .medal{display:flex;align-items:center;gap:.8rem;line-height:1.15;min-width:0}
 .abyss .medal .nest{width:4.4rem;height:4.4rem}
@@ -188,5 +189,23 @@ export const metaCss = `
 .panel.book{height:calc(100vh - 2rem)}
 .panel.meta>.head{padding-bottom:.4rem}
 .panel.meta>.foot{padding-top:.8rem;gap:var(--s2) var(--s4)}
+/* Испытание: сначала всё, что решает, строками; описания условий последними. */
+.trial .text{gap:.4rem;grid-template-rows:none}
+.trial .lent .nest{display:none}
+.trial .lent small,.trial .lent b,.trial .prize small,.trial .prize b{display:inline}
+.trial .lent small::after,.trial .prize small::after{content:' '}
+.trial .lent{display:block}
+.trial .lent small span,.trial:not(.passed) .prize small{display:none!important}
+.trial .conditions{order:1;padding-top:.6rem}
+.trial .text::after{order:2}
+/* Бездна: условия раньше рекордов. */
+.panel.abyss>.body{grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:.8rem var(--s4)}
+.panel.abyss>.body>*{grid-column:1/-1}
+.abyss .halls{display:contents}
+.abyss .halls>:nth-child(2){align-self:start}
+.abyss .halls>:last-child{order:1}
+.abyss .about-start h3{display:none}
+.abyss .starts{max-height:18.4rem}
+.panel.abyss>.head>p,.abyss .halls>:first-child h3{display:none}
 }
 `;

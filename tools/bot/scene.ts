@@ -14,7 +14,7 @@ import type { SimOptions } from '../../src/sim/sim.ts';
 
 /** Прогон целиком: по этой строке он повторяется шаг в шаг. */
 export interface Plan {
-  /** '1-1' … '5-3', 'campaign', 'camp' (кампания с середины, из лагеря с угольками), 'test' (волны на пробной арене), 'boss.toad', 'boss.snuffer', 'raft', 'lift'. */
+  /** '1-1' … '5-3', 'campaign', 'abyss' (спуск до гибели), 'trial' (три испытания одного дня, день по зерну), 'camp' (кампания с середины, из лагеря с угольками), 'test' (волны на пробной арене), 'boss.toad', 'boss.snuffer', 'raft', 'lift'. */
   scene: string;
   diff: Difficulty;
   bot: string;
@@ -29,11 +29,15 @@ export interface Plan {
   fault: string;
   /** Раз во сколько секунд сверять мир с его загруженной копией, 0 — никогда. */
   twin: number;
+  /** Имя прогресса из saves: 'campaign', 'abyss' и 'trial' начинаются с него, из лагеря. '' — новая игра. */
+  save: string;
 }
-const BASE: Plan = { scene: '1-1', diff: 'dusk', bot: 'medium', seed: 1, gear: 0, min: 0, until: 15, fault: '', twin: 30 };
+/** Прогресс по имени, текстом. Кладёт тот, кто умеет читать файлы: этот файл живёт и в браузере. */
+export const saves = new Map<string, string>();
+const BASE: Plan = { scene: '1-1', diff: 'dusk', bot: 'medium', seed: 1, gear: 0, min: 0, until: 15, fault: '', twin: 30, save: '' };
 
 /** Не одно место, а путь через лагерь. */
-export const tour = (p: Plan): boolean => p.scene === 'campaign' || p.scene === 'camp';
+export const tour = (p: Plan): boolean => p.scene === 'campaign' || p.scene === 'camp' || p.scene === 'abyss' || p.scene === 'trial';
 /** Предел, если не сказан: хулиган просто играет пять минут. */
 const minutes = (p: Plan): number => (p.bot === 'hooligan' ? 5 : tour(p) ? 15 * 45 : 40);
 
@@ -54,7 +58,7 @@ export function readPlan(words: readonly string[]): Plan {
 }
 export const writePlan = (p: Plan): string => Object.entries(p).filter(([k, v]) => v !== (k === 'min' ? minutes(p) : BASE[k as keyof Plan]) || k === 'scene' || k === 'bot' || k === 'seed').map(([k, v]) => `${k}=${v}`).join(' ');
 
-const SCENES = ['campaign', 'camp', 'test', 'boss.toad', 'boss.snuffer', 'raft', 'lift'];
+const SCENES = ['campaign', 'camp', 'abyss', 'trial', 'test', 'boss.toad', 'boss.snuffer', 'raft', 'lift'];
 /** Волн на пробной арене до победы. */
 export const WAVES = 5;
 
@@ -91,6 +95,12 @@ export function equipped(power: number, number: number, diff: Difficulty, seed: 
 export function begin(plan: Plan, o: SimOptions): Sim {
   fillWorlds();
   const { scene, diff, seed } = plan, level = data.levels[scene];
+  if (plan.save || scene === 'abyss' || scene === 'trial') {
+    const text = saves.get(plan.save);
+    if (!text) throw new Error(`Нет прогресса «${plan.save}» для ${scene}: нужен save=файл`);
+    const p = JSON.parse(text) as Profile;
+    return createSim(homeRun(p, { difficulty: diff, power: 1 }, seed), p, o);
+  }
   if (scene === 'campaign') return createSim(firstRun(seed), starter(newProfile()), o);
   const power = level ? level.power[diff] : { dusk: 1, night: 45, dark: 80 }[diff];
   if (scene === 'camp') {

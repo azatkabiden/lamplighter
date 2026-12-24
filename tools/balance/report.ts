@@ -4,12 +4,12 @@ import { DIFF } from './trips.ts';
 import type { BossRow, Trip } from './trips.ts';
 import { num, pct } from './probe.ts';
 import type { Finding, Row } from './probe.ts';
-import type { Found, ladder } from './search.ts';
+import type { Found, Rung } from './search.ts';
 import { needed } from './stats.ts';
 
 export interface Report {
   title: string; version: string; seed: number; minutes: number; runs: number;
-  findings: Finding[]; rows: Row[]; pairs: number; found: Found | null; steps: { build: string; rows: Awaited<ReturnType<typeof ladder>> } | null;
+  findings: Finding[]; rows: Row[]; pairs: number; found: Found | null; steps: { build: string; rows: Rung[] }[] | null;
   trips: { trips: Trip[]; long: string[]; broken: string[] } | null; bosses: { rows: BossRow[]; broken: string[] } | null; waiting: string[]; skipped: string[];
 }
 const range = (f: Finding): string => (f.lo > -Infinity && f.lo && f.hi < Infinity ? `${num(f.lo)}–${num(f.hi)}` : f.hi < Infinity && f.hi ? `до ${num(f.hi)}` : f.lo > -Infinity && f.lo ? `от ${num(f.lo)}` : '');
@@ -35,7 +35,7 @@ export function write(r: Report): string {
     const list = [...new Set([...top(rows, 'quick'), ...top(rows, 'boss'), ...rows.filter((x) => x.cost).sort((a, b) => b.cost!.v - a.cost!.v).slice(0, 3)])];
     out.push('## Сборки', '', `Поиск проверил ${r.found.tried} сборок. Середина: ${rows.filter((x) => x.how === 'случайная').length} случайных разумных. Граница: лучшая до 1,30, худшая разумная от 0,75.${r.found.agree === null ? '' : ` Быстрая мерка согласуется с боями ботов на ${num(r.found.agree)} (1 полностью, 0 никак).`}`, '', '| Сборка | Откуда | Толпа и живучесть, стенд | Босс, стенд | Бои бота | Выжил |', '|---|---|---|---|---|---|', ...list.map(row), '');
   }
-  if (r.steps) out.push('## Лестница', '', `Во сколько раз слабее «${nameBuild(r.steps.build)}», если вынуть одну вещь.`, '', '| Вещь | Босс | Толпа |', '|---|---|---|', ...r.steps.rows.map((x) => `| ${nameOf(x.id)} | ${num(x.boss.v)} | ${num(x.pack.v)} |`), '');
+  for (const s of r.steps ?? []) out.push('## Лестница', '', `Во сколько раз слабее «${nameBuild(s.build)}», если вынуть одну вещь.`, '', '| Вещь | Босс | Толпа | Живучесть в осаде |', '|---|---|---|---|', ...s.rows.map((x) => `| ${nameOf(x.id)} | ${num(x.boss.v)} | ${num(x.pack.v)} | ${num(x.live.v)} |`), '');
   if (r.bosses) {
     out.push('## Боссы', '', 'Средний бот на ровной арене. Граница 90–150 с.', '', '| Босс | Сложность | Победы | Секунд |', '|---|---|---|---|', ...r.bosses.rows.map((b) => `| ${data.bosses[b.id].name} | ${DIFF[b.diff]} | ${b.wins} из ${b.runs} | ${b.wins ? num(b.seconds, 0) : '—'} |`), '');
     block('Бои с боссами, прерванные сторожем', 'В счёт не вошли.', r.bosses.broken.map((x) => `- ${x}`));

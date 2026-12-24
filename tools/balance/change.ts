@@ -5,11 +5,11 @@ import * as rules from '../../src/data/rules.ts';
 const roots: Record<string, unknown> = { ...(data as unknown as Record<string, unknown>), ...rules, ...Object.fromEntries(Object.entries(formulas).filter(([, v]) => typeof v === 'object')) };
 
 /**
- * Число игры на время замера, файлы не трогая: 'melee.scythe.hits.*.damage=*1.3', 'charms.sharp.levels.damage.2=0.3', 'SCRAP.common=900'.
+ * Число игры на время замера, файлы не трогая: 'melee.scythe.hits.*.damage=*1.3', 'charms.sharp.levels.damage.2=0.3', 'SCRAP.common=900'. Точка внутри имени пишется двоеточием: 'attacks.shoroh:bite.damage=8'.
  * Звёздочка в пути значит «все», перед числом — «умножить». Применять до загрузки sim: он собирает удары из таблиц один раз.
  */
 export function change(text: string): void {
-  const at = text.indexOf('='), path = text.slice(0, at).split('.'), value = text.slice(at + 1), times = value.startsWith('*'), n = Number(times ? value.slice(1) : value);
+  const at = text.indexOf('='), path = text.slice(0, at).split('.').map((k) => k.replace(':', '.')), value = text.slice(at + 1), times = value.startsWith('*'), n = Number(times ? value.slice(1) : value);
   if (at < 1 || !value || !Number.isFinite(n)) throw new Error(`Не понимаю замену «${text}», нужно путь=число`);
   let done = 0;
   const go = (o: unknown, i: number): void => {

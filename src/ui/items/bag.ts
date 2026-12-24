@@ -121,9 +121,7 @@ export function openBag(ctx: Ctx, start: BagTab = 'things'): void {
       paintHero();
       const it = item();
       if (tab === 'things') {
-        const none = emptyWords(ctx, p.bag, 'Сумка пуста. Находки лягут сюда.');
-        grid.set(items);
-        grid.root.querySelector('.empty')?.replaceChildren(none);
+        grid.set(items, emptyWords(ctx, p.bag, 'Сумка пуста. Находки лягут сюда.'));
         side.replaceChildren(...sheet(ctx, it, 'Здесь будет описание вещи.'));
         size.textContent = `Сумка ${num(p.bag.filter((o) => !o.temporary).length)} из ${num(STORAGE.bag)}`;
         size.classList.toggle('full', p.bag.filter((o) => !o.temporary).length >= STORAGE.bag);

@@ -23,6 +23,7 @@ import { edges, type Around, type Frame, type Pose3, type ScatterLook, type Thin
 import { noise } from '../../stage/plan.ts';
 import { peep, shiver } from '../forest/index.ts';
 import { fire } from '../forest/shared.ts';
+import { book, sounds } from './fx.ts';
 
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const isle = (a: Around, step: number, seed: number, edge: number): number => ramp(edge, edge + 0.09, noise(a.x / step, a.z / step, seed));
@@ -48,6 +49,8 @@ const scatter: ScatterLook[] = [
   { model: 'swamp/sedge-0', per: 520, grass: true, thick: (a) => lip(a, 0.35, 0.9) * isle(a, 1.9, 42, 0.4), size: [1.2, 1.9], until: [13, 23, 60], height: 1, lean: 0.12, tint: 0.2 },
   { model: ['swamp/cattail-0', 'swamp/cattail-1'], per: 105, thick: (a) => lip(a, 1.2, 0.35) * isle(a, 2.8, 43, 0.54), size: [0.7, 1.1], apart: 0.55, until: [15, 25, 60], height: 2.2, tint: 0.12 },
   { model: ['swamp/lilies-0', 'swamp/lilies-1'], per: 34, float: true, thick: (a) => pool(a, 0.5, 6) * isle(a, 3.1, 44, 0.5), size: [0.7, 1.35], apart: 1.35, until: [17, 60], height: 0.3, tint: 0.12 },
+  // лодочные фонари плывут сами: тёплые точки на чёрной воде
+  { model: 'swamp/float', per: 1.5, float: true, thick: (a) => pool(a, 0.8, 9), size: [0.9, 1.15], apart: 5, until: [45], height: 0.7, lamp: { every: 1, at: [0, 0.7, 0.2], color: '#ffa552', power: 10, range: 6.5, warm: 0.6 } },
   { model: 'swamp/duckweed', per: 60, float: true, thick: (a) => pool(a, 0.2, 4) * isle(a, 2.2, 45, 0.52), size: [0.7, 1.4], apart: 0.8, until: [16, 40], height: 0.1 },
   { model: ['swamp/hummock-0', 'swamp/hummock-1'], per: 22, thick: (a) => Math.max(rim(a) * 0.35, lip(a, 1.6, 0.9) * isle(a, 2.6, 46, 0.5), calm(a) * 0.2 * isle(a, 2.3, 47, 0.6)), size: [0.55, 1.15], apart: 0.9, until: [15, 25, 60], height: 0.8, tint: 0.14 },
   { model: ['swamp/iris-0', 'swamp/iris-1'], per: 130, thick: (a) => Math.max(calm(a) * isle(a, 1.8, 48, 0.7), lip(a, 0.2, 1) * isle(a, 1.7, 49, 0.62)), size: [0.8, 1.35], until: [15, 45], height: 0.8 },
@@ -67,8 +70,10 @@ const swing = (out: Pose3, t: Thing, f: Frame): void => { const s = f.time - t.s
 /** Пузырь: надувается с рывком, горячий дрожит. */
 const bubble = (out: Pose3, t: Thing, f: Frame): void => { const s = f.time - t.since, hot = t.state === 'hot'; out.visible = t.state !== 'open'; out.scale = (t.state === 'idle' ? 1 - Math.exp(-3 * s) * Math.cos(s * 9) : 1) * (1 + 0.05 * Math.sin(f.clock * (hot ? 24 : 2.3) + t.id)) * (hot ? 1.12 : 1); if (hot) out.flash = 0.25 + 0.25 * Math.sin(f.clock * 24); };
 const swarm = (dir: number) => (out: Pose3, t: Thing, f: Frame): void => { out.yaw = dir * f.clock * (t.state === 'lead' ? 1.5 : 0.7) + t.id; out.y = 1.1 + 0.2 * Math.sin(f.clock * 1.3 + dir + t.id); out.pitch = 0.15 * Math.sin(f.clock * 0.8 + dir * 2); out.scale = t.state === 'lead' ? 0.8 : 1; };
-/** Лодка Мяты соскальзывает с коряги. */
-const slip = (out: Pose3, t: Thing, f: Frame): void => { if (t.state !== 'open') { out.roll = 0.012 * Math.sin(f.clock * 1.7); return; } const k = Math.min(1, (f.time - t.since) / 0.9); out.y = -0.18 * k * k; out.pitch = 0.1 * Math.sin(k * Math.PI); };
+/** Плот на ходу кренится. */
+const sway = (out: Pose3, t: Thing, f: Frame): void => { const k = t.moving ? 1 : 0.35; out.roll = 0.022 * k * Math.sin(f.clock * 1.1); out.pitch = 0.016 * k * Math.sin(f.clock * 0.8 + 1); };
+/** Лодка Мяты: пока держат E, приподнимается, потом соскальзывает с коряги. */
+const slip = (out: Pose3, t: Thing, f: Frame): void => { if (t.state !== 'open') { const k = t.data.k ?? 0; out.roll = 0.012 * Math.sin(f.clock * 1.7) + 0.16 * k + 0.02 * k * Math.sin(f.clock * 31); out.y = 0.12 * k; return; } const k = Math.min(1, (f.time - t.since) / 0.9); out.y = -0.18 * k * k; out.pitch = 0.1 * Math.sin(k * Math.PI); };
 
 export const look: ViewContent = {
   places: {
@@ -91,7 +96,8 @@ export const look: ViewContent = {
     'swamp.fireflies': { parts: [{ model: 'swamp/fireflies', move: swarm(1) }, { model: 'swamp/fireflies', move: swarm(-1) }], lamp: { idle: { at: [0, 1.1, 0], color: '#d8f060', power: 7, range: 5, flicker: 0.12 }, lead: { at: [0, 1.1, 0], color: '#e8f070', power: 12, range: 7, flicker: 0.12 } } },
     'swamp.idol': { model: 'swamp/idol', lamp: { idle: lime(4, [0, 1.4, 0.9]), lit: lime(14, [0, 1.4, 0.9]), open: lime(14, [0, 1.4, 0.9]) } as NonNullable<ThingLook['lamp']> },
   },
-  platforms: { 'raft@swamp': { model: 'swamp/raft', lamp: warm([-1.3, 1.6, -1.6], 13, 7.5) } },
+  // swamp.raft: имя, под которым плот ведёт механика
+  platforms: Object.fromEntries(['raft@swamp', 'swamp.raft'].map((k) => [k, { model: 'swamp/raft', move: sway, lamp: warm([-1.3, 1.6, -1.6], 13, 7.5) } satisfies ThingLook])),
   walls: {
     'gate@swamp': { model: 'swamp/gate', fit: 'width', size: 2 }, 'secret.crack@swamp': { model: 'swamp/crack', fit: 'width', size: 4 }, 'secret.lever@swamp': { model: 'swamp/sluice', fit: 'width', size: 4 }, 'secret.lamp@swamp': { model: 'swamp/veil', fit: 'width', size: 4 },
     'swamp.roof': { ...still('swamp/roof-0', 2.2), lamp: { ...warm([2.9, 1, 0], 9, 6) } }, 'swamp.roof-broken': still('swamp/roof-1', 2.2), 'swamp.belfry': still('swamp/belfry', 6.5), 'swamp.hut': { ...still('swamp/hut', 3.8), lamp: warm([-1.15, 2.2, 1.9], 13, 8) },
@@ -108,4 +114,5 @@ export const look: ViewContent = {
     'swamp.net': { model: 'swamp/net' }, 'swamp.traps': still('swamp/traps'), 'swamp.herbs': still('swamp/herb-rack'), 'swamp.barrel': still('forest/barrel'), 'swamp.crates': still('forest/crates'), 'swamp.bench': still('forest/bench'), 'swamp.cock': still('swamp/cock'), 'swamp.bones': still('swamp/fishbones'),
     'swamp.willow': { model: 'swamp/willow-1' }, 'swamp.snag': { model: ['swamp/snag-0', 'swamp/snag-1'] }, 'swamp.rotwood': { model: ['swamp/rotwood-0', 'swamp/rotwood-1'], lamp: lime(8, [0, 0.7, 0.4]) }, 'swamp.stump': still(['swamp/stump-0', 'swamp/stump-1']), 'swamp.iris': { model: ['swamp/iris-0', 'swamp/iris-1'] }, 'swamp.snail': still(['swamp/snail-0', 'swamp/snail-1']),
   },
+  fx: [book], sounds,
 };

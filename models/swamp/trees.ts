@@ -23,7 +23,7 @@ function strand(b: Bunch, from: V3, out: V3, drop: number, w: number, n: number,
 export const willow = (seed: number, H: number, W: number, lean: number, o: { lo?: string; hi?: string } = {}): Defined => define({
   kind: 'tree', size: [W * 2.1, H + 0.25, W * 2], slack: 0.9, options: { ground: 0 }, lods: 4,
   parts(lod) {
-    const R = rng(seed), far = lod > 1, top: V3 = [lean * 0.75, H * 0.5, lean * 0.2], lo = hex(o.lo ?? '#39693f'), hi = hex(o.hi ?? '#98ba6c'), b = new Bunch();
+    const R = rng(seed), far = lod > 1, top: V3 = [lean * 0.75, H * 0.5, lean * 0.2], lo = hex(o.lo ?? '#29483f'), hi = hex(o.hi ?? '#7f9f72'), b = new Bunch();
     const arms = Array.from({ length: 5 }, (_, i): V3[] => { const a = i * 1.257 + R.r(-0.25, 0.25), r = W * R.r(0.42, 0.62); return bez([top, [top[0] + Math.cos(a) * r * 0.25, H * 0.72, top[2] + Math.sin(a) * r * 0.25], [top[0] + Math.cos(a) * r, H * [0.76, 0.66, 0.8, 0.62, 0.72][i], top[2] + Math.sin(a) * r]], 5); });
     const trunk = bez([[0, -0.15, 0], [-lean * 0.55, H * 0.22, 0.05], top], 6);
     const stem: Part = far ? { mesh: lathe([[0.3, -0.1, 0.4], [0.2, H * 0.5, 0.6]], 5, M.euler([lean * 0.2, 0, 0], [0, 0, -lean * 0.32])) }

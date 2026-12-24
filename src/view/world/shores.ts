@@ -6,6 +6,9 @@ export const SURFACE = -0.14, STEP = 0.3;
 export const levelY = (level: number): number => SURFACE + level * STEP;
 /** Насколько вода при подъёме заходит за свой берег, м: дальше картинка и depth сухие. */
 export const BRINK = 0.35;
+/** Вода ушла ниже нуля: пруд оседает за ней, но не до дна, в sim омут остаётся омутом. */
+export const SINK = 0.55;
+export const sunk = (water: number): number => Math.max(-SINK, Math.min(0, levelY(water) - SURFACE));
 const CELL = 0.5, MARGIN = 2.5, DRY = -50;
 /** Глубина дна под поверхностью, м. */
 const BED: Partial<Record<Ground['kind'], number>> = { shallow: 0.17, deep: 0.95, ice: 0.6 };
@@ -87,7 +90,8 @@ export function makeShores(map: Pick<GameMap, 'grounds'>): Shores {
       if (top[i] > DRY) { face += (1 - face) * k; thin = Math.min(thin, levelY(own(g)) - 0.17); } else face *= 1 - k;
       if (g.kind === 'deep') { low += (1 - low) * k; deep = Math.min(deep, bottom[i]); } else low *= 1 - k;
       if (g.kind === 'ice') { cold += (1 - cold) * k; ice = Math.min(ice, bottom[i]); } else cold *= 1 - k;
-      hit.base = Math.max(hit.base, top[i]);
+      // дорога по дну пруда: своя вода только от уровня, иначе пруд закрывал бы её и после спуска
+      if (top[i] === DRY && g.level < 0) { if (inside > 0) hit.base = DRY; } else hit.base = Math.max(hit.base, top[i]);
       if (g.kind === 'ice') hit.ice = Math.max(hit.ice, smooth(-0.5, 0.2, inside));
     }
     const rim = (v: number): number => (v - 0.5) * 2 * SOFT;
@@ -105,8 +109,8 @@ export function makeShores(map: Pick<GameMap, 'grounds'>): Shores {
     sheet: wet.length ? grid(wet, probe) : null,
     bed: (x, z) => probe(x, z).bed,
     stand(x, z) { const h = probe(x, z); return h.ice > 0.5 ? h.base : h.bed; },
-    depth(x, z, water) { const h = probe(x, z); return h.ice > 0.5 ? 0 : Math.max(0, Math.min(Math.max(h.base, levelY(water)) - h.bed, (h.shore + BRINK) * 0.5)); },
-    surface: (x, z, water) => Math.max(probe(x, z).base, levelY(water)),
+    depth(x, z, water) { const h = probe(x, z); return h.ice > 0.5 ? 0 : Math.max(0, Math.min(Math.max(h.base + sunk(water), levelY(water)) - h.bed, (h.shore + BRINK) * 0.5)); },
+    surface(x, z, water) { const h = probe(x, z); return Math.max(h.base + (h.ice > 0.5 ? 0 : sunk(water)), levelY(water)); },
     flow: [Math.cos(turn), Math.sin(turn)],
   };
 }

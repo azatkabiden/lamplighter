@@ -1,7 +1,7 @@
 // Шейдеры воды и погоды. Ступень вниз это ebb: smoothstep с обратными краями, pow от отрицательного и atan(0,0) видеокарта считает как хочет.
 // texture() зовётся только до первого ветвления по пикселю, дальше tap() с готовыми производными. Цвет всегда уже умножен на прозрачность: слой может и закрывать, и светить.
 import { LAYER_GLSL } from '../render/glsl.ts';
-import { BRINK } from './shores.ts';
+import { BRINK, SINK, SURFACE } from './shores.ts';
 
 /** Полуширина места, где живёт погода: весь видимый кадр камеры игры, м. */
 export const SPAN = 26;
@@ -39,7 +39,7 @@ export const WATER_VS = VS + `
 in vec4 aPlace;in vec2 aKind;uniform float uLevel,uSoaked;
 out vec3 vWp,vLamp;out vec4 vW;
 void main(){
-  float y=max(aPlace.w,uLevel);vW=vec4(min(y-aPlace.z,(aKind.y+${BRINK})*.5),aKind.x,aKind.y,min(uSoaked-aPlace.z,(aKind.y+${BRINK})*.5)); // выше берегов вода не расползается: sim затапливает только свои прямоугольники. То же в shores.depth
+  float y=max(aPlace.w+(aKind.x>.5?0.:clamp(uLevel-(${SURFACE}),-${SINK},0.)),uLevel);vW=vec4(min(y-aPlace.z,(aKind.y+${BRINK})*.5),aKind.x,aKind.y,min(uSoaked-aPlace.z,(aKind.y+${BRINK})*.5)); // выше берегов вода не расползается: sim затапливает только свои прямоугольники. То же в shores.depth
   vWp=vec3(aPlace.x,max(y,aPlace.z+.02),aPlace.y);vLamp=lamps(vWp,vec3(0.,1.,0.));gl_Position=projectionMatrix*viewMatrix*vec4(vWp,1.);}
 `;
 const MIRROR = `

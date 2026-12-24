@@ -5,13 +5,14 @@
 // Стены (block, w и d в скобках), сквозь них не ходят:
 //   mines.headframe (5×5) копёр со шкивами, 7 м                 mines.crib (1,7×1,7) костёр крепи из шпал, 1,9 м
 //   mines.pillar (2,2×2,2) целик в обручах                       mines.cavein (4,6×1,6) вечный завал
+//   mines.song-gate (4×1) кристальная дверь короткого пути, её открывает мелодия 3-2
 // Предметы (prop), механику пишет мир:
 //   mines.crystal     друза, которую зажигают ударом (r 0,8)     весь мир  idle, lit
 //   mines.singer.0, mines.singer.1, mines.singer.2, mines.singer.3  поющие кристаллы, ноты от высокого к низкому (r 0,6)  3-2  idle, lit (звучит), wrong (дрожит и гаснет)
 //   mines.rescue      клеть Искры, заклинило (3×2,4)             3-1   idle, open (клеть осела)
 //   mines.winch       лебёдка (2,2×1,4)                          3-1   idle, turn (барабан крутится)
 //   mines.cavein      завал на рельсах (4,6×2)                   3-3   idle, open (пробит, проход посередине)
-//   mines.cart        вагонетка (1,8×1,1), длина вдоль X         3-3   idle, hot (вот-вот поедет, дрожит); mines.cart.ore, mines.cart.gem с грузом
+//   mines.cart        вагонетка (1,8×1,1), длина вдоль X         3-3   idle, hot (вот-вот поедет, дрожит), run (едет); mines.cart.ore, mines.cart.gem с грузом
 //   mines.switch      рычаг стрелки (r 0,4)                      3-3   idle налево, on направо
 //   mines.fork        стрелка (4×3), остряки идут за состоянием  3-3   idle прямо, on на ветку
 //   mines.signal      сигнал вагонетки (r 0,3)                   3-3   idle или stop красный, go зелёный
@@ -27,6 +28,7 @@
 import { edges, type Around, type Frame, type LampLook, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
 import { noise } from '../../stage/plan.ts';
 import { peep, shiver } from '../forest/index.ts';
+import { book, sounds } from './fx.ts';
 
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const isle = (a: Around, step: number, seed: number, edge: number): number => ramp(edge, edge + 0.09, noise(a.x / step, a.z / step, seed));
@@ -38,6 +40,8 @@ const rim = (a: Around, wide = 1.5): number => (!dry(a) || a.road < 1.2 ? 0 : a.
 /** Друза живёт там, где шум высок: пятном метра в два, дальше пусто. */
 const family = (a: Around, seed: number, edge: number): number => rim(a, 1.6) * (a.outside > 0 ? 0.5 : 1) * isle(a, 4.2, seed, edge);
 const calm = (a: Around): number => (a.road < 1.15 || !dry(a) ? 0 : ramp(0.8, 2.6, a.busy));
+/** Где работали: полоса от стены до двух с половиной метров, не на дороге и не посреди боя. */
+const work = (a: Around): number => (!dry(a) || a.road < 1.5 || a.wall < 0.7 || a.outside > 0 ? 0 : (1 - ramp(1.8, 3.6, a.wall)) * ramp(1.2, 2.6, a.busy));
 const lip = (a: Around): number => (a.pit || a.deck || a.road < 1 || a.water > 0.9 || a.water < -0.3 ? 0 : 1);
 const SPIRE = { until: [13, 26, 75], height: 5.4, shadow: true, sink: 0.1 } as const;
 const gleam = (every: number, color: string, y: number): NonNullable<ScatterLook['lamp']> => ({ every, at: [0, y, 0.45], color, power: 9, range: 5.5, warm: 0.7 });
@@ -54,6 +58,10 @@ const scatter: ScatterLook[] = [
   { model: ['mines/lichen-0', 'mines/lichen-1'], per: 150, grass: true, thick: (a) => (dry(a) && a.road > 1 ? edges(a) * 0.5 : 0) * isle(a, 2.6, 66, 0.4) + 0.7 * lip(a) * isle(a, 2, 67, 0.5), size: [0.8, 1.5], until: [13, 22, 45], height: 0.3, tint: 0.2 },
   { model: ['mines/palecap-0', 'mines/palecap-1'], per: 34, thick: (a) => Math.max(rim(a, 2), calm(a) * 0.4, lip(a)) * isle(a, 2.2, 68, 0.6), size: [0.9, 1.7], apart: 0.45, until: [14, 45], height: 0.6 },
   { model: ['mines/chips-0', 'mines/chips-1'], per: 95, thick: (a) => (dry(a) ? Math.max(rim(a, 2.4), 0.45 * ramp(0.7, 0.95, a.road) * (1 - ramp(1.1, 1.8, a.road)), calm(a) * 0.3 * a.patch) : 0), size: [0.8, 1.6], until: [15, 34], height: 0.15, tint: 0.14 },
+  // следы работы: у стен и за дорогой, где дерутся чисто
+  { model: ['mines/litter-0', 'mines/litter-1', 'mines/litter-2'], per: 13, thick: (a) => work(a) * (0.35 + 0.65 * isle(a, 3.2, 69, 0.45)), size: [0.8, 1.2], apart: 1.9, until: [45], height: 0.5, shadow: true, tint: 0.14 },
+  { model: ['mines/helmet', 'mines/picks'], per: 3.2, thick: work, size: [0.95, 1.2], apart: 3, until: [40], height: 1 },
+  { model: 'mines/seam', per: 7, thick: (a) => (dry(a) && a.road > 1.6 && a.wall > 1.1 && a.outside <= 0 ? ramp(1.5, 3, a.busy) * isle(a, 5, 70, 0.5) : 0), size: [0.7, 1.25], apart: 2.6, until: [45], height: 0.3, lamp: { every: 6, at: [0, 0.45, 0], color: '#7a5cff', power: 5, range: 4, warm: 0.5 } },
 ];
 
 const still = (model: string | readonly string[], tall?: number): ThingLook => ({ model, still: true, tall });
@@ -62,7 +70,7 @@ const gem = (color: string, y: number, power: number, range = 7): LampLook => ({
 const since = (t: Thing, f: Frame, time: number): number => Math.min(1, Math.max(0, (f.time - t.since) / time));
 /** Зажжённый кристалл вздрагивает и чуть дышит. */
 const ring = (out: Pose3, t: Thing, f: Frame): void => { const s = f.time - t.since; if (t.state === 'idle') return; const e = Math.exp(-3.2 * s); out.scale = 1 + 0.07 * e * Math.cos(s * 30) + 0.012 * Math.sin(f.clock * 3 + t.id); out.flash = 0.8 * Math.exp(-6 * s); if (t.state === 'wrong') out.roll = 0.09 * e * Math.sin(s * 42); };
-const shake = (out: Pose3, t: Thing, f: Frame): void => { if (t.state !== 'hot') return; out.roll = 0.025 * Math.sin(f.clock * 41); out.pitch = 0.02 * Math.sin(f.clock * 53); out.y = 0.012 * Math.abs(Math.sin(f.clock * 37)); };
+const shake = (out: Pose3, t: Thing, f: Frame): void => { if (t.state !== 'hot' && t.state !== 'run') return; out.roll = 0.025 * Math.sin(f.clock * 41); out.pitch = 0.02 * Math.sin(f.clock * 53); out.y = 0.012 * Math.abs(Math.sin(f.clock * 37)); };
 const heave = (out: Pose3, t: Thing, f: Frame): void => { const s = f.time - t.since, k = t.state === 'hot' ? 1 : 0; out.scale = 1 - 0.7 * Math.exp(-7 * s) * (t.state === 'idle' ? 1 : 0) + 0.05 * k * Math.sin(f.clock * 33); out.y = 0.05 * k * Math.abs(Math.sin(f.clock * 27)); };
 const swing = (out: Pose3, t: Thing, f: Frame): void => { const s = f.time - t.since; out.roll = 0.02 * Math.sin(f.clock * 1.3 + t.id) + (t.state !== 'idle' && s < 5 ? 0.6 * Math.exp(-0.8 * s) * Math.sin(s * 5.6) : 0); };
 const arm = (out: Pose3, t: Thing, f: Frame): void => { const k = since(t, f, 0.25); out.roll = 0.55 * (t.state === 'idle' ? (t.since > 0 ? 2 * k - 1 : 1) : 1 - 2 * k); };
@@ -71,10 +79,12 @@ const reel = (out: Pose3, t: Thing, f: Frame): void => { out.pitch = t.state ===
 /** Канарейка скачет по жёрдочке и вертит головой. */
 const hop = (out: Pose3, t: Thing, f: Frame): void => { const c = f.clock * 0.9 + t.id * 1.7, k = c - Math.floor(c), n = Math.floor(c); out.y = k < 0.18 ? 0.05 * Math.sin((k / 0.18) * Math.PI) : 0; out.yaw = 1.3 * Math.sin(n * 2.7); out.pitch = 0.12 * Math.max(0, Math.sin(f.clock * 7 + t.id)) * (n % 3 ? 0 : 1); };
 /** Клеть Искры оседает на пол. */
-const settle = (out: Pose3, t: Thing, f: Frame): void => { if (t.state !== 'open') { out.roll = 0.01 * Math.sin(f.clock * 1.9); return; } const k = since(t, f, 0.7); out.y = -0.1 * k * k; out.roll = 0.05 * Math.sin(k * Math.PI * 3) * (1 - k); };
+const settle = (out: Pose3, t: Thing, f: Frame): void => { if (t.state !== 'open') { const q = t.data.k ?? 0; out.roll = 0.01 * Math.sin(f.clock * 1.9) + 0.03 * q * Math.sin(f.clock * 27); out.y = 0.1 * q; return; } const k = since(t, f, 0.7); out.y = -0.1 * k * k; out.roll = 0.05 * Math.sin(k * Math.PI * 3) * (1 - k); };
 const NOTES = ['#9a6cff', '#4fc4ff', '#ff72c4', '#ffb648'] as const;
 const singer = (k: number): ThingLook => { const a = `mines/singer-${k}`, l = gem(NOTES[k], 1.3, 15, 7); return { parts: [{ model: a, states: ['idle', 'wrong'], move: ring }, { model: `${a}-lit`, states: ['lit', 'open'], move: ring }], lamp: { idle: { ...l, power: 2.5, range: 3.5, prism: false }, lit: l, open: l } }; };
-const cart = (k: number): ThingLook => ({ model: `mines/cart-${k}`, move: shake, lamp: k === 2 ? { idle: gem('#9a7cff', 1.4, 6, 5), hot: gem('#ff8a5a', 1.4, 9, 6) } : undefined });
+/** Фонарь на носу: в темноте едущую вагонетку видно издалека. */
+const beam = (power: number): NonNullable<ThingLook['lamp']> => ({ at: [1, 0.9, 0], color: '#ffb060', power, range: 8, flicker: 0.1 });
+const cart = (k: number): ThingLook => ({ model: `mines/cart-${k}`, move: shake, lamp: { ...(k === 2 ? { idle: gem('#9a7cff', 1.4, 6, 5) } : {}), hot: beam(9), run: beam(18) } as NonNullable<ThingLook['lamp']> });
 
 export const look: ViewContent = {
   places: {
@@ -105,9 +115,9 @@ export const look: ViewContent = {
     'mines.molehill': { model: 'mines/molehill', move: heave },
   },
   // raft: так клеть зовут пробные куски
-  platforms: { ...Object.fromEntries(['cage@mines', 'raft@mines'].map((k) => [k, { model: 'mines/cage', parts: [{ model: 'mines/cable', at: [0, 3.45, 0] }], lamp: warm([-1.6, 2.1, -1.5], 15, 8.5) } satisfies ThingLook])) },
+  platforms: { ...Object.fromEntries(['cage@mines', 'raft@mines', 'mines.cage'].map((k) => [k, { model: 'mines/cage', parts: [{ model: 'mines/cable', at: [0, 3.45, 0] }], lamp: warm([-1.6, 2.1, -1.5], 15, 8.5) } satisfies ThingLook])) },
   walls: {
-    'gate@mines': { model: 'mines/gate', fit: 'width', size: 2 }, 'secret.crack@mines': { model: 'mines/crack', fit: 'width', size: 4 }, 'secret.lever@mines': { model: 'mines/shutter', fit: 'width', size: 4 }, 'secret.lamp@mines': { model: 'mines/crystal-door', fit: 'width', size: 4 },
+    'gate@mines': { model: 'mines/gate', fit: 'width', size: 2 }, 'secret.crack@mines': { model: 'mines/crack', fit: 'width', size: 4 }, 'secret.lever@mines': { model: 'mines/shutter', fit: 'width', size: 4 }, 'secret.lamp@mines': { model: 'mines/crystal-door', fit: 'width', size: 4 }, 'mines.song-gate': { model: 'mines/crystal-door', fit: 'width', size: 4 },
     'mines.headframe': { ...still('mines/headframe', 6.8), lamp: warm([-1.6, 2.1, 2.3], 14, 8) }, 'mines.crib': still('mines/crib', 1.8), 'mines.pillar': still(['mines/pillar-0', 'mines/pillar-1'], 2.3), 'mines.cavein': still('mines/cavein', 1.9),
   },
   zones: { 'bush@mines': { model: 'mines/thicket', fit: 'radius', size: 1, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] } },
@@ -117,4 +127,5 @@ export const look: ViewContent = {
     'mines.helmet': { ...still('mines/helmet'), lamp: warm([0, 0.3, 0.5], 4, 3.5) }, 'mines.picks': still('mines/picks'), 'mines.canary': { model: 'mines/canary', parts: [{ model: 'mines/bird', at: [0, 1.215, 0.22], move: hop }] }, 'mines.candles': { ...still('mines/candles'), lamp: warm([0, 0.7, 0.2], 6, 4.5) }, 'mines.powder': still('mines/powder'), 'mines.desk': { ...still('mines/desk'), lamp: warm([0.7, 1.3, 0.2], 11, 6.5) },
     'mines.gems': { model: ['mines/crystal-0', 'mines/crystal-1', 'mines/crystal-2'], lamp: gem('#8f86ff', 0.9, 7, 5) }, 'mines.stalagmites': still(['mines/stalagmite-0', 'mines/stalagmite-1']), 'mines.palecaps': still(['mines/palecap-0', 'mines/palecap-1']), 'mines.seam': { model: 'mines/seam', lamp: { at: [0, 0.5, 0], color: '#7a5cff', power: 7, range: 4.5 } }, 'mines.spire': still(['mines/spire-0', 'mines/spire-1'], 5),
   },
+  fx: [book], sounds,
 };

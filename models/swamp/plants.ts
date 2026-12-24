@@ -7,7 +7,7 @@ const UP: V3 = [0, 1, 0];
 const plant = (size: V3, tris: number, lods: number, parts: (lod: number) => Part[]): Defined => define({ kind: 'prop', size, slack: 0.45, tris, lods, options: { ground: -0.5 }, parts });
 /** Осока: длинные листья дугой, концы лежат. */
 export const sedge = (k: number): Defined => plant([0.62, 0.55, 0.62], 140, 3, (lod) => {
-  const R = rng(k + 31), b = new Bunch(), n = [20, 12, 8][lod], lo = hex(['#2f5b34', '#42632c'][k]), hi = hex(['#7fae62', '#a3ac5c'][k]);
+  const R = rng(k + 31), b = new Bunch(), n = [20, 12, 8][lod], lo = hex(['#2b5148', '#4c5638'][k]), hi = hex(['#7da67e', '#a3ae6a'][k]);
   for (let i = 0; i < n; i++) { const a = i * 2.39996 + R.r(-0.3, 0.3), h = R.r(0.34, 0.66), l = R.r(0.08, 0.3), c = Math.cos(a), s = Math.sin(a), P = bez([[c * 0.03, -0.04, s * 0.03], [c * l * 0.15, h * 0.9, s * l * 0.15], [c * l, h * 0.92, s * l]], [3, 2, 1][lod]); b.add(ribbon(P, [0.027, 0.036, 0.06][lod], [c, 0.35, s], { nor: UP, nk: 0.75, ao: 0.5, prof: (t) => (t > 0.98 ? 0.05 : 0.7 + 0.4 * Math.sin(t * Math.PI)) }), lo, shade(hi, R.r(0.8, 1.15))); }
   return [b.part({ name: 'осока' })];
 });
@@ -29,7 +29,7 @@ function pad(b: Bunch, x: number, z: number, r: number, turn: number, c: V3, n: 
 export const lilies = (k: number): Defined => plant([[2, 0.2, 1.8], [1.7, 0.1, 1.5]][k] as V3, 330, 2, (lod) => {
   const R = rng(k + 17), b = new Bunch(), bloom = new Bunch(), at2: V3[] = k ? [[0, 0, 0.42], [0.62, 0.2, 0.3], [-0.55, 0.3, 0.34], [0.12, -0.62, 0.24], [0.5, -0.42, 0.16]] : [[0, 0, 0.5], [0.76, 0.12, 0.34], [-0.66, 0.36, 0.38], [-0.3, -0.62, 0.28], [0.38, -0.6, 0.22], [0.2, 0.66, 0.2]];
   at2.forEach(([x, z, r], i) => pad(b, x, z, r, R.r(0, 6), hex(['#3f7d49', '#5d9244', '#4a8a55', '#7a9a45', '#a0703f'][(i + k) % 5]), lod ? 6 : 11, 0.012 + 0.006 * i));
-  if (!k) for (let q = 0; q < (lod ? 1 : 3); q++) for (let i = 0; i < 7; i++) { const a = i * 0.8976 + q * 0.45, l = 0.21 - q * 0.045, y = 0.05 + q * 0.016, x = -0.18, z = 0.36; bloom.add(ribbon([[x, y, z], [x + Math.cos(a) * l * 0.6, y + 0.03 + q * 0.035, z + Math.sin(a) * l * 0.6], [x + Math.cos(a) * l, y + 0.075 + q * 0.05, z + Math.sin(a) * l]], 0.058, UP, { prof: (t) => [0.4, 1, 0.05][Math.round(t * 2)], ao: 0.8 }), hex('#d86f9c'), hex('#ffe9ef')); }
+  if (!k) for (let q = 0; q < (lod ? 1 : 3); q++) for (let i = 0; i < 7; i++) { const a = i * 0.8976 + q * 0.45, l = 0.3 - q * 0.06, y = 0.05 + q * 0.016, x = -0.18, z = 0.36; bloom.add(ribbon([[x, y, z], [x + Math.cos(a) * l * 0.6, y + 0.03 + q * 0.035, z + Math.sin(a) * l * 0.6], [x + Math.cos(a) * l, y + 0.075 + q * 0.05, z + Math.sin(a) * l]], 0.082, UP, { prof: (t) => [0.4, 1, 0.05][Math.round(t * 2)], ao: 0.8 }), hex('#e0488c'), hex('#ffb4d2')); }
   if (!k) bloom.add(lathe([[0.045, 0.05, 1], [0.03, 0.13, 1, 0.5], [0.001, 0.14, 1]], 6, M.euler([-0.18, 0, 0.36])), hex('#f2b73a'));
   return [b.part({ name: 'листья', sway: undefined }), ...(k ? [] : [bloom.part({ name: 'цветок', mat: 'plain', sway: undefined })])];
 });

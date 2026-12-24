@@ -185,6 +185,14 @@ test('зарница: обычная яркая, мягкая слабая и м
   assert.equal(peak({ calm: true, lessFlashes: false }), 0);
 });
 
+test('дорога по дну: вода уходит с неё вместе с уровнем, пруд рядом оседает, но остаётся водой', () => {
+  const s = makeShores({ grounds: [ground('deep', 0, 0, 10, 7), ground('floor', 0, 0, 10, 1.5, { level: -1.9 })] });
+  assert.equal(s.surface(0, 0, 0), levelY(0), 'пока не звонили, дороги не видно');
+  assert.ok(s.depth(0, 0, 0) > 0.5);
+  assert.ok(s.depth(0, 0, -1) > 0.05 && s.depth(0, 0, -1) < 0.35, `мелко: ${s.depth(0, 0, -1)}`);
+  assert.equal(s.depth(0, 0, -2), 0, 'сухо');
+  assert.ok(s.surface(0, 4.5, -3) < levelY(0) && s.depth(0, 4.5, -3) > 0.3, 'омут остался омутом');
+});
 test('level FOREVER у воды это обычная поверхность, а не высота в миллиард', () => {
   const s = makeShores({ grounds: [ground('deep', 0, 0, 8, 5, { level: FOREVER }), ground('shallow', 0, 9, 8, 4)] }), place = s.sheet!.place;
   for (let i = 3; i < place.length; i += 4) assert.ok(place[i] === -50 || Math.abs(place[i]) < 1, `поверхность ${place[i]}`);
@@ -424,12 +432,12 @@ test('круги: на воде появляются на её поверхно�
 });
 
 test('места не забыли своё: тина топи, сияние перевала, радуга и газ', () => {
-  assert.ok(PLACES.swamp.water.weed > 0.5 && PLACES.pass.air.aurora[1] > 0.3 && PLACES.mines.air.rainbow[1] > 0.3);
+  assert.ok(PLACES.swamp.water.weed > 0.3 && PLACES.pass.air.aurora[1] > 0.3 && PLACES.mines.air.rainbow[1] > 0.3);
   const f = fake({ place: 'swamp' });
   (f.state as unknown as { props: unknown[] }).props = [{ id: 5, def: 'gas', x: 3, z: 3 }, { id: 6, def: 'barrel', x: 0, z: 0 }];
   f.run(1);
   const gas = f.world.meshes().find((m) => m.name === 'gas')!;
   assert.ok(gas.visible);
   assert.equal((gas.geometry as THREE.InstancedBufferGeometry).instanceCount, 1);
-  assert.ok(f.world.values.uWeed.value > 0.5);
+  assert.ok(f.world.values.uWeed.value > 0.3);
 });

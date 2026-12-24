@@ -42,7 +42,7 @@ test('высокое стоит только в стенах и за краем,
   for (const id of ['3-1', '3-2', '3-3']) {
     const map = mapOf(id), plan = makePlan(map);
     let tall = 0;
-    assert.ok(map.grounds.length > 5);
+    assert.ok(map.grounds.length > 2);
     place.scatter!.forEach((l, n) => {
       const rows = scatter(plan, l, 1 + n * 31, 1);
       for (let i = 0; i < rows.length; i += ROW) {

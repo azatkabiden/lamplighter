@@ -1,6 +1,6 @@
 // node tools/check.ts [--ticket T26] [--root папка]
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { extra, tickets } from './tickets.ts';
@@ -198,7 +198,7 @@ export async function check(root: string, ticket = ''): Promise<Record<string, s
   });
   const tests = files.filter((f) => f.endsWith('.test.ts'));
   const unit = tests.length
-    ? run(process.execPath, ['--test', '--test-concurrency=6', '--test-reporter=spec', ...tests], root).then((r) => { if (r.code) result.тесты.push(r.text.slice(r.text.indexOf('failing tests:')).trim()); })
+    ? run(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', ...tests], root).then((r) => { if (r.code) result.тесты.push(r.text.slice(r.text.indexOf('failing tests:')).trim()); })
     : Promise.resolve();
   const other = Object.entries(extra).filter(([t]) => (ticket ? t === ticket : true)).flatMap(([, list]) => list).filter(([, f]) => existsSync(join(root, f)))
     .map(([cmd, ...args]) => run(cmd, args, root).then((r) => { if (r.code) result.тесты.push(`${args.join(' ')}:\n${r.text.trim().split('\n').slice(-25).join('\n')}`); }));
@@ -207,9 +207,24 @@ export async function check(root: string, ticket = ''): Promise<Record<string, s
   return result;
 }
 
+/** Полный прогон занимает всю машину, поэтому он один: следующий ждёт. Замок убитого прогона не держит. */
+async function alone(root: string): Promise<void> {
+  const file = join(root, '.cache/check/full.lock'), alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  mkdirSync(dirname(file), { recursive: true });
+  for (let said = false; ; ) {
+    try { writeFileSync(file, String(process.pid), { flag: 'wx' }); break; } catch { /* занято */ }
+    let pid = 0; try { pid = Number(readFileSync(file, 'utf8')); } catch { continue; }
+    if (pid && !alive(pid)) { rmSync(file, { force: true }); continue; }
+    if (!said) { said = true; console.log(`Идёт другой полный прогон (${pid}), жду`); }
+    await new Promise((ok) => setTimeout(ok, 2000));
+  }
+  process.on('exit', () => rmSync(file, { force: true }));
+}
+
 if (import.meta.main) {
   const arg = (name: string): string => { const i = process.argv.indexOf(name); return i < 0 ? '' : (process.argv[i + 1] ?? ''); };
   if (process.argv.includes('--ticket') && !arg('--ticket')) throw new Error('--ticket без номера');
+  if (!arg('--ticket')) await alone(resolve(arg('--root') || HOME));
   const result = await check(resolve(arg('--root') || HOME), arg('--ticket'));
   let failed = false;
   for (const [name, list] of Object.entries(result)) {

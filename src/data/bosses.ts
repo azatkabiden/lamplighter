@@ -57,6 +57,6 @@ export const bosses = byId<BossDef>([
     intro: 'Хранила звёзды и замёрзла вместе с ними.', about: 'Зажигай жаровни. После третьего пике она застрянет.',
     night: 'Ледяные зеркала показывают ложную сову.', dark: 'Жаровня горит только 10 с.', numbers: { braziers: 3, brazierDark: 10, light: 5, hold: 1, stun: 4 } }),
   boss({ id: 'snuffer', name: 'Гасильщик', level: '5-3', world: 'city', r: 0.6, arena: 30, lens: 'sunrise', phases: [0.7, 0.35],
-    intro: 'Игнат, прошлый фонарщик.', about: 'Бейся у зажжённых ламп. В конце поднеси ему фонарь.',
+    intro: 'Гасит маяки. А фонарь держит бережно.', about: 'Бейся у зажжённых ламп. В конце поднеси ему фонарь.',
     night: 'Гасит сразу две лампы.', dark: 'Тень Игната бьёт с задержкой.', numbers: { lamps: 8, lampTime: 15, hold: 1, light: 5, snuffEvery: 12, darkGuard: 0.4, summon: 2, offer: 0.05 } }),
 ]);

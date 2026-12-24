@@ -14,22 +14,22 @@
 //   city.hand         стрелка часов, ось в точке, длина 7 м вдоль +X, поворот берёт у предмета  5-2  idle, hot (сейчас пойдёт, дрожит), run (метёт)
 //   city.portal.forest, city.portal.swamp, city.portal.mines, city.portal.pass  рамы прежних миров (2,4×0,6)  5-3  idle, lit, done
 //   Окно и лампу игра зовёт ещё коротко: window, lamp.
-//   city.ignat        Игнат на верху винтовой лестницы, ставить в её точку   5-3  idle, met, leave
+//   city.ignat        Гасильщик в маске и с фонарём на верху винтовой лестницы, ставить в её точку   5-3  idle, met, leave
 //   city.chimney (1,5×1,5)  кирпичная труба на крыше, это стена (block)      city.tower-gate (4×0,8) ворота башни, тоже block
 // Платформы: tram (6×2,8) трамвай; фары и лампочки горят в состояниях lit, open, on, move, moving.
 // Рельсы кладут сами себя: прямоугольник земли rail вдоль длинной стороны, ширина 1,7. Мост (bridge) каменный, 3,2.
 // Украшения (decor):
 //   земля: city.plaza (часы на площади, r 7,5), city.mosaic (r 3), city.rail-curve (четверть круга, r 4, из −X в +Z), city.hatch, city.cobble
 //   улица: city.arch (ворота над тропой, проход 3,6), city.stop (остановка), city.laundry и city.laundry.1 (бельё на верёвке, 5 м), city.sign.boot, city.sign.key, city.sign.cup, city.bench, city.pump, city.crates, city.barrel
-//   крыши: city.roof.0 (сливовая), city.roof.1 (рыжая), city.roof.2 (синяя) лист кровли 8×4 м под ногами, стыкуются в ряд
+//   крыши: city.roof.0 (сливовая), city.roof.1 (сизая), city.roof.2 (синяя) лист кровли 8×4 м под ногами, стыкуются в ряд
 //   зелень: city.tub (вазон), city.flower-cart, city.tree, city.table (столик под зонтом)
 //   живые: city.cat.sit, city.cat.sleep (на крыше: y задаёт кусок), city.pigeons
 import { edges, type Around, type Frame, type LampLook, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
 import { noise } from '../../stage/plan.ts';
-import { resident } from '../../camp/people.ts';
 import { peep, shiver } from '../forest/index.ts';
 import { ends } from '../forest/shared.ts';
 import { book, sounds } from './fx.ts';
+import { watcher } from './watcher.ts';
 
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const isle = (a: Around, step: number, seed: number, edge: number): number => ramp(edge, edge + 0.09, noise(a.x / step, a.z / step, seed));
@@ -114,7 +114,7 @@ export const look: ViewContent = {
     'city.lamp': LAMP, 'lamp@city': LAMP,
     'city.tram-light': { scale: 0.62, parts: [{ model: 'city/lamp', states: ['idle'] }, { model: 'city/lamp-lit', states: ['lit', 'open'], move: blink }], lamp: { lit: warm([0, 1.4, 0.4], 18, 8), open: warm([0, 1.4, 0.4], 18, 8) } },
     // Стоит на столпе лестницы: виден со всех этажей.
-    'city.ignat': { ...resident('ignat', { home: { at: [0, 0], turn: 0.4, y: 4.05 }, pace: 1, scale: 1.15, greet: 11, tasks: [{ act: 'work', time: 14 }, { act: 'idle', time: 6.4 }] }), lamp: { at: [0.3, 5.2, 0.5], color: '#ffa552', power: 20, range: 9, flicker: 0.1 } },
+    'city.ignat': watcher,
     'city.hand': { model: 'city/hand', move: tense, lamp: warm([4.4, 0.9, 0], 12, 6.5) },
     'city.portal.forest': portal(0, '#5fe0a0'), 'city.portal.swamp': portal(1, '#8fe0c0'), 'city.portal.mines': portal(2, '#9a7cff'), 'city.portal.pass': portal(3, '#a8d4ff'),
   },

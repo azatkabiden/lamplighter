@@ -45,6 +45,8 @@ export function makePlan(map: Map) {
   const decks = map.spots.filter((s) => s.kind === 'decor' && s.tags.some((t) => t.endsWith('bridge'))).map((s) => ({ x: s.x, z: s.z, c: Math.cos(s.face), s: Math.sin(s.face), hw: DECK, hd: DECK }));
   // доски поверх воды и рельсы: трава сквозь них не растёт
   for (const g of map.grounds) if (g.kind === 'floor' || g.kind === 'rail') decks.push({ x: g.x, z: g.z, c: Math.cos(g.face), s: Math.sin(g.face), hw: g.hw + 0.1, hd: g.hd + 0.1 });
+  // листы кровли 8×4 м в городе: по крыше ходят, но на ней ничего не растёт
+  for (const s of map.spots) if (s.kind === 'decor' && s.tags.some((q) => q.startsWith('city.roof.'))) decks.push({ x: s.x, z: s.z, c: Math.cos(s.face), s: Math.sin(s.face), hw: 2.1, hd: 4.1 });
   /** Пройти клетки рядом с местом. */
   const around = (ax: number, az: number, bx: number, bz: number, r: number, f: (k: number, x: number, z: number) => void): void => {
     const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - x0) / STEP)), i1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + r - x0) / STEP)), j0 = Math.max(0, Math.floor((Math.min(az, bz) - r - z0) / STEP)), j1 = Math.min(h - 1, Math.ceil((Math.max(az, bz) + r - z0) / STEP));

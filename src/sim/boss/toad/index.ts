@@ -18,6 +18,8 @@ const T = {
   crouch: 0.32, change: 3.2, home: 0.9,
   /** Садится не на героя, а рядом: вплотную отпрыгивает, издалека не долетает. От края тени до него шаг-другой. */
   short: 4,
+  /** Садится там, где есть место шагнуть на столько метров, и ищет его к середине острова с таким шагом. */
+  room: 0.6, seek: 0.5,
   /** Неповоротливая: после связки отдувается дольше обычного. Секунд по фазам. */
   puff: [1.5, 1.6, 1.4],
   /** Держит это расстояние: издалека подползает, вплотную пятится вокруг героя. */
@@ -65,6 +67,16 @@ function bubble(s: Sim, me: Actor): void {
   s.level.prop('toad.gas', at.x, at.z, { r: T.gasR, face: a });
   cue(s, me, 'toad.bubble', at.x, at.z);
 }
+/** Куда сесть: не в щель между маяком и водой, откуда ей не выйти, и не на героя. */
+function perch(s: Sim, me: Actor, x: number, z: number): Vec {
+  const t = s.hero.actor(), at = s.nav.nearest(x, z, me.r), dx = me.ai.homeX - at.x, dz = me.ai.homeZ - at.z, len = hypot(dx, dz);
+  for (let d = 0; d <= len; d += T.seek) {
+    const px = at.x + (dx / (len || 1)) * d, pz = at.z + (dz / (len || 1)) * d;
+    if (d && hypot(px - t.x, pz - t.z) < me.r + t.r + T.room) continue;
+    if (s.nav.free(px, pz, me.r) && [0, 1, 2, 3].filter((i) => s.nav.free(px + cos((i / 4) * TAU) * T.room, pz + sin((i / 4) * TAU) * T.room, me.r)).length > 1) return { x: px, z: pz };
+  }
+  return at;
+}
 /** Прыгнула: тень уже стоит там, где она приземлится. */
 function hop(s: Sim, me: Actor, act: Action): void {
   act.data.flew = 1;
@@ -93,7 +105,7 @@ export const content: Content = {
         if (phase > 0 && now >= (d.gasAt ?? 0)) { d.gasAt = now + T.gas; if (things(s, 'toad.gas').length < T.gasMost) bubble(s, me); }
         if (me.action) { d.busy = 1; return; }
         if (d.busy && !d.comboAt) { d.busy = 0; me.restUntil += T.puff[phase]; }
-        prowl(me, t, T.near, T.crawl);
+        prowl(s, me, t, T.near, T.crawl);
         if (phase === 1 && !d.comboAt) {
           const left = brood(s, me).length;
           if (d.eatAt && !left) { d.eatAt = 0; d.callAt = now + T.recall; }
@@ -127,7 +139,7 @@ export const content: Content = {
     'toad.jump': {
       windup: jump.windup, tail: jump.tail, seat: 'free', warn: jump.warn!, atTarget: true,
       start(s, me, act) {
-        const zone = s.zone(act.zone), far = hypot(act.x - me.x, act.z - me.z) - T.short, at = s.nav.nearest(me.x + cos(act.face) * far, me.z + sin(act.face) * far, me.r);
+        const zone = s.zone(act.zone), far = hypot(act.x - me.x, act.z - me.z) - T.short, at = perch(s, me, me.x + cos(act.face) * far, me.z + sin(act.face) * far);
         act.x = at.x; act.z = at.z;
         if (zone) { zone.x = at.x; zone.z = at.z; }
         if (!tricky(s)) return;

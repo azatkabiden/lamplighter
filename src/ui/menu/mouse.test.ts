@@ -118,6 +118,10 @@ test('настройки: переключатель, выбор стрелка�
   const m = await at('[data-option=music] input');
   await page.mouse.click(m.x + 2, m.y + m.height / 2);
   assert.equal(await value('music'), 0);
+  // WebKit сам кнопку по щелчку не выбирает: рамка всё равно уходит на нажатую вкладку.
+  await page.evaluate(() => addEventListener('mousedown', (e) => e.preventDefault(), { capture: true }));
+  await page.locator('.settings .tab').first().click();
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.settings .tab')].map((n, i) => (n === document.activeElement || n.getAttribute('aria-selected') === 'true' ? i : -1)).filter((i) => i >= 0)), [0]);
 });
 
 test('кнопка мыши назначается и ничего под собой не нажимает', async () => {

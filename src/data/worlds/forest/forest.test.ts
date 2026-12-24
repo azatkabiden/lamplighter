@@ -14,12 +14,17 @@ test('21 кусок леса годны и подключены в игру', ()
   for (const p of forest) assert.equal(data.pieces[p.id], p, p.id);
 });
 
-// 1-1 может начаться с любого прохода, поэтому урок есть в каждом: docs/STORY.md, «Обучение».
-test('в каждом проходе есть всё для первого урока', () => {
-  for (const p of passages) p.layouts.forEach((l, i) => {
-    for (const mark of ['forest.deadfire', 'forest.oldlantern', 'lesson.foe', 'lesson.pair', 'lesson.eyes', 'target', 'bush']) {
-      assert.ok(l.spots.some((s) => s.tags?.includes(mark)), `${p.id}, расстановка ${i + 1}: нет ${mark}`);
-    }
+// Уроки 1-1 идут по порядку: docs/STORY.md, «Обучение».
+test('во входе 1-1 есть всё для первого урока: костёр у старта, один Шорох поодаль, двое за мостиком', () => {
+  const p = data.pieces[data.levels['1-1'].entry!];
+  p.layouts.forEach((l, i) => {
+    const at = (mark: string) => l.spots.find((s) => s.kind === mark || s.tags?.includes(mark))!, where = `${p.id}, расстановка ${i + 1}`;
+    for (const mark of ['start', 'forest.deadfire', 'forest.oldlantern', 'lesson.foe', 'lesson.pair', 'lesson.eyes', 'target', 'bush']) assert.ok(at(mark), `${where}: нет ${mark}`);
+    const far = (mark: string): number => Math.hypot(at(mark).x - at('start').x, at(mark).z - at('start').z);
+    assert.ok(far('forest.deadfire') < 6 && far('forest.oldlantern') < 6, `${where}: костёр и фонарь не у входа`);
+    assert.ok(far('lesson.foe') >= 12, `${where}: Шорох в ${far('lesson.foe').toFixed(1)} м`);
+    assert.ok(at('start').x < at('forest.bridge').x && at('lesson.pair').x > at('forest.bridge').x + 2.5, `${where}: двое не за мостиком`);
+    for (const e of p.exits) assert.notEqual(e.side, 'w', `${where}: выход в обход мостика`);
   });
 });
 

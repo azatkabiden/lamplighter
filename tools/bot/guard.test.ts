@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { makeRng } from '../../src/core/rng.ts';
 import { knows } from './blows.ts';
 import { data } from '../../src/data/index.ts';
+import { HERO } from '../../src/data/rules.ts';
 import { foeDamage, growth, RARITY } from '../../src/data/formulas.ts';
 import { hold } from '../../src/sim/legend/melee/probe.test.ts';
 import { makeEyes } from './eyes.ts';
@@ -437,4 +438,55 @@ test('перекат, погасший у стены, защиты не даёт
   };
   assert.match(said(false), /в перекате/);
   assert.doesNotMatch(said(true), /в перекате/);
+});
+
+test('яд, снятый и наложенный заново, тикает по новому счёту, а прежний раньше срока нет', () => {
+  const said = (again: boolean): string => {
+    const { s, foe } = meet(3, 0), rules = statusRules(), tick = { target: foe.id, targetDef: foe.def, tag: 'status.poison', amount: 0, absorbed: 0 } as Extract<GameEvent, { type: 'hit' }>;
+    foe.statuses.push({ id: 'poison', stacks: 1, until: s.w.time + 4, power: 4, source: 1, nextTick: FOREVER, scripted: false });
+    rules.look(s);
+    assert.equal(rules.tick(s, tick, 1, 1, 1, []), '');
+    for (let i = 0; i < 24; i++) {
+      s.step(emptyInput());
+      rules.check(s, again && i === 5 ? [{ type: 'cue', id: 'legend.mint-wind', actor: 1, x: 0, z: 0, value: 0 }, { type: 'status', target: foe.id, status: 'poison', stacks: 0, on: false }] as unknown as GameEvent[] : []);
+      rules.look(s);
+    }
+    return rules.tick(s, tick, 1, 1, 1, []);
+  };
+  assert.equal(said(true), '');
+  assert.match(said(false), /тикнул через 0.40 с/);
+});
+
+test('снятая на ходу прибавка: врагу дают затормозить, а кто не тормозит или разгоняется, пойман', () => {
+  const said = (pace: (v: number, i: number) => number): string => {
+    const { s, foe } = meet(3, 0), motion = makeMotion();
+    let v = data.foes.gnilushka.speed * 1.3 * 1.25;
+    foe.ai.state = 'chase';
+    motion.enter(s);
+    for (let i = 0; i < 40; i++) {
+      v = pace(v, i);
+      foe.mods.move = i < 3 ? 0.25 : 0.1;
+      foe.vx = v; foe.vz = 0;
+      const what = motion.speed(s, []);
+      if (what) return `${i} ${what}`;
+      s.w.time += 1 / 60;
+    }
+    return '';
+  };
+  assert.equal(said((v, i) => (i < 8 ? v : v * 0.95)), '');
+  assert.match(said((v) => v), /^1\d .* идёт/);
+  assert.match(said((v, i) => (i === 5 ? v * 1.02 : v)), /^5 .* идёт/);
+});
+
+test('перекат с едущего плота длиннее на его шаг, а сам по себе длиннее нельзя', () => {
+  const said = (raft: number, extra: number): string => {
+    const { s } = meet(6, 0), me = s.hero.actor(), motion = makeMotion();
+    if (raft) { const p = s.level.platform({ def: 'raft', path: [{ x: me.x, z: me.z }, { x: me.x + 20, z: me.z }], hw: 2, hd: 2, moving: true }); p.px = p.x - raft; }
+    motion.enter(s);
+    s.nav.dash(me, me.x + 4 + extra, me.z, HERO.dodge.time, true);
+    return motion.beats(s, [{ type: 'dodge', actor: me.id } as unknown as GameEvent]);
+  };
+  assert.equal(said(0.07, 0.07), '');
+  assert.match(said(0, 0.07), /перекат на 4.1 м/);
+  assert.match(said(0.07, 0.5), /перекат на 4.5 м/);
 });

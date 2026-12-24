@@ -139,20 +139,21 @@ test('победа не печалит, гибель и уход печалят'
 
 // ───────────── Слово спасённого
 
-test('спасение: бой длиннее минуты, загрузка на полуслове и дорога домой его не теряют', () => {
+test('спасение: ждёт тишины, бой длиннее минуты и загрузка его не теряют, у костра оно не звучит', () => {
   const p = profile(), t = stage(p, field(p));
   t.s.emit('say', { who: 'zahar', id: 'rescue' });
   const calm = t.s.hero.inCombat;
   t.s.hero.inCombat = () => true;
   assert.deepEqual(t.wait(150), []);
   t.s.hero.inCombat = calm;
+  assert.deepEqual(t.wait(1.3), [], 'бой только что кончился');
   assert.deepEqual(t.wait(1), [RESCUE]);
   // Вышел на полуслове.
   assert.deepEqual(p.parts.story!.owed, ['say.rescue.zahar']);
   const back = resume(JSON.parse(capture(t.s)) as Body, t.o).sim!, go = (s: typeof back, seconds: number): string[] => { const out: string[] = []; for (let i = 0; i < seconds * 60; i++) { s.step(emptyInput()); t.story.update(DT); const l = lineOf(t.view); if (l && l !== out.at(-1)) out.push(l); } return out; };
   t.story.world(back);
   assert.ok(go(back, 1).includes(RESCUE));
-  // Доехал до лагеря, не дослушав: дослушает у костра, раньше новостей и один раз.
+  // Доехал до лагеря, не дослушав: там скажут уже своё.
   const q = back.w.profile;
   q.beacons.dusk = 1;
   back.emit('runOver', { result: 'win' });
@@ -160,11 +161,39 @@ test('спасение: бой длиннее минуты, загрузка н�
   const home = camp(q, t.o);
   t.story.world(home);
   const said = go(home, 30);
-  assert.equal(said[0], RESCUE);
-  assert.equal(said.filter((l) => l === RESCUE).length, 1);
+  assert.ok(said.length && !said.includes(RESCUE), said.join('|'));
   assert.deepEqual(q.parts.story!.owed, []);
+  // «Место свободно?» говорят как раз у костра, и оно переживает выход.
+  home.emit('say', { who: 'ignat', id: 'rescue' });
+  go(home, 0.05);
   t.story.world(home);
-  assert.ok(!go(home, 10).includes(RESCUE));
+  assert.ok(go(home, 30).includes(TEXT['say.rescue.ignat']));
+});
+test('бой рвёт реплику снова и снова: третий раз её не начинают', () => {
+  const said: string[] = [], q = makeQueue((t) => said.push(t.id)), run = (seconds: number, fight: boolean): void => { for (let t = 0; t < seconds; t += DT) q.step(DT, fight); };
+  q.add(talk('а', 10, { lines: ['х'.repeat(60)] }));
+  run(1.8, false); run(1, true);
+  assert.deepEqual([said, q.size], [[], 1]);
+  run(1.8, false); run(1, true);
+  assert.deepEqual([said, q.size], [['а'], 0]);
+});
+test('житель говорит в углу, а с ним заговорили: в окне этой фразы нет', () => {
+  const p = profile(1), t = stage(p, (o) => camp(p, o)), hello = TEXT['open.person:zahar.zahar'];
+  p.parts.story = knows();
+  t.story.world(t.s);
+  assert.deepEqual(t.wait(1.5), [hello]);
+  t.story.talk('zahar');
+  assert.ok(!t.view.seen.chat!.lines.includes(hello) && t.view.seen.chat!.lines.length > 0);
+  assert.ok(p.parts.story!.said.includes('open.person:zahar'));
+});
+test('до титров Игната не слышно и на загрузке', () => {
+  let dice = 0;
+  const p = profile(15), t = stage(p, field(p), undefined, { random: () => dice }), who = (): Set<string> => new Set(Array.from({ length: 12 }, (_, i) => { dice = i / 12; return t.story.line()!.who; }));
+  p.unlocked = ['person:zahar', 'person:ignat'];
+  p.parts.credits = 'due';
+  assert.deepEqual([...who()], ['Захар']);
+  p.parts.credits = 'seen';
+  assert.ok(who().has('Игнат'));
 });
 test('спасение: вылазка сорвалась, и в лагере слова нет: Захара ещё не вывели', () => {
   const p = profile(1), t = stage(p, field(p));

@@ -80,7 +80,8 @@ export function tabs<T extends string>(o: TabsOptions<T>): HTMLElement {
     b.type = 'button';
     b.dataset.ownX = '';
     b.setAttribute('role', 'tab');
-    b.addEventListener('click', () => pick(it.id));
+    // WebKit сам кнопку по щелчку не выбирает: рамка осталась бы на прежней вкладке. С другого места выбор не уводим.
+    b.addEventListener('click', () => { if (root.contains(document.activeElement)) b.focus({ preventScroll: true }); pick(it.id); });
     root.append(b);
     return b;
   });

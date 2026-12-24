@@ -4,7 +4,7 @@ import type { RngState } from '../../core/rng.ts';
 import type { GameMap, Placed, Spot, Vec, Wall, World5 } from '../../core/types.ts';
 import type { FoeDef, PieceDef } from '../../data/types.ts';
 import { BUILD, SECRET_MIX } from '../../data/worlds/norms.ts';
-import { edges, faceOnMap, groundOnMap, toMap, wallOnMap } from '../../data/worlds/place.ts';
+import { edges, faceOnMap, groundOnMap, toMap, toPiece, wallOnMap } from '../../data/worlds/place.ts';
 import { drowned, flood, indexOf, pointOf, snap, snapAll, visible, ways } from '../../data/worlds/raster.ts';
 import type { Raster } from '../../data/worlds/raster.ts';
 import { bar, BODY, deadEnds, DOOR, ferries, mouth, nooksOf, pieceRaster, REWARD_NEAR, REWARDS, SEAM, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
@@ -31,6 +31,8 @@ export interface Fill {
   /** Кто ждёт на арене и у края; '' — никто. */
   boss: string;
   end: '' | 'descent';
+  /** Ближе этого от старта врагов куска нет, если уровню мало общей нормы. */
+  quiet?: number;
 }
 
 type PieceSpot = PieceDef['layouts'][number]['spots'][number];
@@ -299,7 +301,8 @@ export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: F
     for (const c of chests) if (c.node === room) copy(room, c.spot, [items.has(c) ? 'item' : 'embers'], c.kind);
     for (const c of notes) if (c.node === room) copy(room, c.spot);
     for (const l of posts) add('lamp', room, l.x, l.z, 0, ['lit', `light=${BUILD.lampLight}`]);
-    stand(rng, n, solids, alive.filter((w) => w.room === room), foes, o.close ?? 0, (x, z, tags) => add('foe', room, x, z, 0, tags));
+    const begin = spots.find((s) => s.kind === 'start');
+    stand(rng, n, solids, alive.filter((w) => w.room === room), foes, o.close ?? 0, begin && { ...toPiece(at, begin.x, begin.z), far: o.quiet ?? BUILD.foeFromStart }, (x, z, tags) => add('foe', room, x, z, 0, tags));
     if (o.end && room === nodes.length - 1) {
       const [e] = n.role === 'arena' ? list.filter((it) => it.kind === 'beacon') : goals(n);
       add(o.end, room, e.x, e.z, 0);
@@ -315,15 +318,16 @@ export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: F
 
 type Wave = ReturnType<typeof plan>[number];
 /** Поставить бои куска: каждый двумя-четырьмя кучками, стрелки на местах far, первый бой не у двери. */
-function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: readonly FoeDef[], close: number, put: (x: number, z: number, tags: string[]) => void): void {
+function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: readonly FoeDef[], close: number, begin: (Vec & { far: number }) | undefined, put: (x: number, z: number, tags: string[]) => void): void {
   if (!waves.length) return;
   const { r } = view(n, solids), doors = doorsIn(n).map((i) => survey(n.pose.piece, n.layout).mouths[i]), { w: wide, d: deep } = n.pose.piece;
   // Стрелки остаются на своих местах.
   const places = spotsOf(n).filter((p) => p.kind === 'foe').map((p) => (p.tags?.includes('far') ? p : { ...p, x: p.x + (wide / 2 - p.x) * close, z: p.z + (deep / 2 - p.z) * close }));
+  const early = (p: Vec): boolean => !!begin && hypot(p.x - begin.x, p.z - begin.z) < begin.far;
   const hero = flood(r, BODY, snapAll(r, doors[0].x, doors[0].z, BODY, 1.5)), fromDoor = (p: Vec): number => Math.min(...doors.map((d) => hypot(p.x - d.x, p.z - d.z)));
   for (const w of waves) {
     const taken: Vec[] = [];
-    const fit = places.filter((p) => w.wave > 1 || fromDoor(p) >= BUILD.foeFromDoor);
+    const fit = places.filter((p) => !early(p) && (w.wave > 1 || fromDoor(p) >= BUILD.foeFromDoor));
     const pool = fit.length >= 3 ? fit : [...places].sort((a, b) => fromDoor(b) - fromDoor(a)).slice(0, 4);
     const near = shuffle(rng, pool.filter((p) => !p.tags?.includes('far'))), far = shuffle(rng, pool.filter((p) => p.tags?.includes('far')));
     const heaps = near.slice(0, int(rng, 2, 4)), back = far.length ? far : near;
@@ -337,7 +341,7 @@ function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: reado
         if (n0 && n0 <= skip * 3) continue;
         const k = indexOf(r, base.x + u, base.z + v), { x, z } = pointOf(r, k);
         if (x < 0.8 || z < 0.8 || x > n.pose.piece.w - 0.8 || z > n.pose.piece.d - 0.8) continue;
-        if (w.wave === 1 && fromDoor({ x, z }) < BUILD.foeDoorLeast) continue;
+        if (early({ x, z }) || (w.wave === 1 && fromDoor({ x, z }) < BUILD.foeDoorLeast)) continue;
         if (r.clear[k] < room || hero[k] < 0 || taken.some((t) => hypot(t.x - x, t.z - z) < room + 0.6)) continue;
         at = { x, z };
         break;

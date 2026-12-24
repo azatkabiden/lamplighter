@@ -2,7 +2,7 @@ import type { Sim } from '../../core/api.ts';
 import type { Input } from '../../core/commands.ts';
 import { atan2, clamp, cos, hypot, sin, turn } from '../../core/math.ts';
 import { takePress } from '../../core/make.ts';
-import type { Actor, Prop } from '../../core/types.ts';
+import type { Actor, Prop, Vec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { HERO } from '../../data/rules.ts';
 
@@ -96,14 +96,28 @@ export function rolled(s: Sim, me: Actor): void {
   }
 }
 
-/** Нет ли стены между героем и предметом. Стена, в которой стоит сам предмет, со стороны героя не мешает. */
-function reach(s: Sim, me: Actor, p: Prop): boolean {
-  const dx = me.x - p.x, dz = me.z - p.z, d = hypot(dx, dz);
-  if (d <= p.r) return true;
-  const edge = p.r / d, out = 0.05 / d;
-  if (s.nav.ray(me.x, me.z, p.x + dx * edge, p.z + dz * edge, true) === 1) return true;
+/** Нет ли стены между героем и точкой предмета радиуса r. Стена, в которой стоит сам предмет, со стороны героя не мешает. */
+function reach(s: Sim, me: Actor, q: Vec, r: number): boolean {
+  const dx = me.x - q.x, dz = me.z - q.z, d = hypot(dx, dz);
+  if (d <= r) return true;
+  const edge = r / d, out = 0.05 / d;
+  if (s.nav.ray(me.x, me.z, q.x + dx * edge, q.z + dz * edge, true) === 1) return true;
   // Дверь и рычаг в стене: луч изнутри стены наружу она не держит. Сдвиг: середина двери лежит ровно на оси стены.
-  return s.nav.ray(p.x + dx * out, p.z + dz * out, me.x, me.z, true) === 1;
+  return s.nav.ray(q.x + dx * out, q.z + dz * out, me.x, me.z, true) === 1;
+}
+
+/** Куда целит E: у длинного предмета (data.ax, data.az: половина его оси) ближайшая точка оси, у круглого центр. */
+function aim(p: Prop, me: Actor): Vec {
+  const { ax = 0, az = 0 } = p.data, len = ax * ax + az * az;
+  if (!len) return p;
+  const t = clamp(((me.x - p.x) * ax + (me.z - p.z) * az) / len, -1, 1);
+  return { x: p.x + ax * t, z: p.z + az * t };
+}
+
+/** Зазор по E от героя до края предмета, м. Infinity: дальше most или за стеной. */
+export function useGap(s: Sim, me: Actor, p: Prop, most = USE_REACH): number {
+  const q = aim(p, me), d = hypot(q.x - me.x, q.z - me.z) - p.r - me.r;
+  return d < most && reach(s, me, q, p.r) ? d : Infinity;
 }
 
 /** Действие по E: ближайший доступный предмет. useLeft < 0: удержание уже потрачено, ждём отпускания или нового нажатия. */
@@ -113,8 +127,9 @@ export function use(s: Sim, me: Actor, dt: number): void {
   for (const p of s.w.props) {
     const b = s.reg.props[p.def];
     if (!b?.use || p.dead) continue;
-    const d = hypot(p.x - me.x, p.z - me.z) - p.r - me.r;
-    if (d < dist && (!b.usable || b.usable(s, p)) && reach(s, me, p)) { dist = d; best = p.id; }
+    if (b.usable && !b.usable(s, p)) continue;
+    const d = useGap(s, me, p, dist);
+    if (d < dist) { dist = d; best = p.id; }
   }
   const p = s.prop(best), act = p && s.reg.props[p.def], hold = act?.hold ?? 0;
   if (h.useLeft < 0 && (fresh || !h.held.use)) h.useLeft = h.useTime;

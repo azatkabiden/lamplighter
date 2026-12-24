@@ -12,7 +12,8 @@ const level = (number: number, world: World5, name: string, special: string, gua
 
 /** pieces заполняют тикеты миров. repeat: во сколько раз короче плот, клеть и лавина на повторе уровня. */
 export const levels = byId<LevelDef>([
-  level(0, 'forest', 'Старая тропа', 'Телега Захара опрокинута', 'kosolap', '', 'zahar'),
+  // Уроки лежат в первом куске, поэтому вход у 1-1 один: docs/STORY.md, «Обучение».
+  { ...level(0, 'forest', 'Старая тропа', 'Телега Захара опрокинута', 'kosolap', '', 'zahar', { quiet: 16 }), entry: 'forest.oldfire' },
   level(1, 'forest', 'Грибная низина', 'Шляпки пружинят, споры лечат на свету', 'matka', '', 'galka', { push: 4, heal: 0.02 }),
   level(2, 'forest', 'Сторожка лесника', 'Зажги четыре сторожевых огня из шести', '', 'stump', '', { fires: 6, need: 4 }),
   level(3, 'swamp', 'Гнилые мостки', 'Держи плот 60 с', 'omutnik', '', 'myata', { time: 60, repeat: 0.5 }),

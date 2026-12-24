@@ -133,7 +133,7 @@ export const content: Content = {
         if (me.action) { d.busy = 1; return; }
         if (d.busy && !d.comboAt) { d.busy = 0; if (d.worn) pant(s, me); else me.restUntil += T.puff[phase]; }
         if (d.tiredUntil > now) { me.move.mode = 'stay'; return; }
-        prowl(me, t, T.near[phase], 1, T.back);
+        prowl(s, me, t, T.near[phase], 1, T.back);
         if (phase === 1 && now >= (d.callAt ?? 0) && !shades(s, me).length) { d.callAt = now + T.recall; s.boss.summon(me, 'ten', N.summon); cue(s, me, 'snuffer.call'); }
         if (phase < 2 && errand(s, me)) return;
         if (me.restUntil > now) return;

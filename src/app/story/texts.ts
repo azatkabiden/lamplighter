@@ -24,7 +24,7 @@ export const TEXT: Record<string, string> = {
   'to.beacon': '{use} Подойди к маяку',
   'to.descent': '{use} Подойди к спуску',
   'to.watchfire': '{use} Подойди к сторожевому огню',
-  'to.forest.firepit': '{use} Подойди к кострищу',
+  'to.forest.firepit': '{use} Разожги костёр',
   'to.forest.lift': '{use} Подойди к телеге',
   'to.forest.cocoon': '{use} Подойди к кокону',
   'to.swamp.rescue': '{use} Подойди к лодке',

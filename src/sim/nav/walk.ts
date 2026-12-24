@@ -17,6 +17,8 @@ const FADE = 8;
 const INLAND = 0.5, SLANT = 0.35;
 /** Столько секунд после возврата на берег герой не упадёт снова, что бы его ни вело, и ещё столько не упадёт от чужой силы. */
 const DRY = 1.2, SPARED = 0.8;
+/** Столько секунд после возврата на берег враг не упадёт снова: ни сам, ни от толпы, толчка и ветра. */
+const FOE_DRY = 0.8;
 /** Перекат: ближе 25° к прямому удару гаснет о стену, иначе едет вдоль неё не медленнее этой доли. */
 const HEAD_ON = -0.906, SKID = 0.65, STUCK = 0.1;
 const MASS = { small: 1, normal: 2, heavy: 6 };
@@ -48,6 +50,9 @@ export function makeWalk(s: Sim, paths: Paths) {
     return null;
   };
   const deadlyAt = (x: number, z: number): boolean => g.risky(x, z) && isDeadly(g.groundAt(x, z)) && !deck(x, z);
+
+  /** Враг, которого только что вернули на берег. */
+  const spared = (a: Actor): boolean => a.data.dry > s.w.time;
 
   /** Сам или в толкотне существо в воду не идёт: скользит вдоль берега. */
   function shore(a: Actor, dx: number, dz: number): boolean {
@@ -174,7 +179,7 @@ export function makeWalk(s: Sim, paths: Paths) {
     if (s.w.platforms.length && !a.platform) { const p = deck(a.x + go.x, a.z + go.z); if (p?.closed && p.moving) go.x = go.z = 0; }
     let ox = a.fx * dt + a.kx * reach, oz = a.fz * dt + a.kz * reach;
     // Вернувшегося из ямы ветер и толчок не сбросят в ту же яму: иначе он падал бы снова и снова. Шаг и снос по отдельности могут быть сухими, а вместе нет.
-    if ((ox || oz) && (big(a) || (hero && paths.state().dry > 0 && paths.state().dry + SPARED > s.w.time)) && !deadlyAt(x + go.x, z + go.z)) { shore(a, go.x + ox, go.z + oz); ox = oz = 0; }
+    if ((ox || oz) && (big(a) || spared(a) || (hero && paths.state().dry > 0 && paths.state().dry + SPARED > s.w.time)) && !deadlyAt(x + go.x, z + go.z)) { shore(a, go.x + ox, go.z + oz); ox = oz = 0; }
     // Стоящего тоже проверить: стена могла вырасти на нём, предмет наехать.
     if (go.x || go.z || ox || oz || g.busy() || g.clear[g.cellAt(x, z)] < a.r + 0.4) {
       (hero && paths.state().dry <= s.w.time ? slide : tread)(a, go.x + ox, go.z + oz);
@@ -278,7 +283,8 @@ export function makeWalk(s: Sim, paths: Paths) {
     if (d) { d.t = d.time; a.drive = d; }
     if (ag) ag.path = [];
     if (a.id === s.w.hero.id) paths.state().dry = s.w.time + DRY;
-    if (big(a)) return;
+    if (big(a) || spared(a)) return;
+    if (a.id !== s.w.hero.id) a.data.dry = s.w.time + FOE_DRY;
     s.emit('fall', { actor: a.id, ground: kind, x, z });
     const share = a.id === s.w.hero.id ? HERO.fallDamage : a.rank === 'elite' ? COMBAT.fall.elite : COMBAT.fall[a.weight];
     if (share >= 1) { s.combat.kill(a, 0, 'fall'); return; }

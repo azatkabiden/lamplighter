@@ -4,7 +4,7 @@ import * as SRC from './glsl.ts';
 import { UNIT, type Group, type Model } from './model.ts';
 import { makeLampSlots } from './lamps.ts';
 import { makeEnvironment, makePaint, type Paint } from './paint.ts';
-import { makePost } from './post.ts';
+import { makePost, type DepthLinks, type Post } from './post.ts';
 import { chooseLevel, FIGHT, QUALITY, type Level, type Quality } from './quality.ts';
 import { LanternShadow, LIVE_REACH, SunShadow } from './shadows.ts';
 import { Batch, bound, CHUNK_SCALE, fold, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter } from './world.ts';
@@ -41,17 +41,49 @@ const DEEP = 500;
 /** Бледных одной модели от силы десяток: их ступени почти всегда идут одним вызовом. */
 const PALE_FOLD = 40_000;
 
+/** Живёт вместе с холстом и переходит от места к месту: рендер, роспись, окружение, цели рисования и собранные программы. Заведённое заново на каждом месте копилось в процессе видеокарты до 170 МБ, а пока прежнее не ушло, лежало дважды. */
+type Kept = {
+  renderer: THREE.WebGLRenderer; pins: Map<string, THREE.RawShaderMaterial>; sun: SunShadow; lantern: LanternShadow; links: DepthLinks; width: number; height: number;
+  drawn?: { paint: Paint; env: ReturnType<typeof makeEnvironment>; post: Post };
+};
+const kept = new WeakMap<HTMLCanvasElement, Kept>();
+function keepOf(canvas: HTMLCanvasElement): Kept {
+  const known = kept.get(canvas);
+  if (known) return known;
+  const k: Kept = {
+    renderer: new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' }), pins: new Map(), sun: new SunShadow(), lantern: new LanternShadow(),
+    links: { tDepth: { value: null }, uNear: { value: new THREE.Vector2(1, 100) }, uPixel: { value: new THREE.Vector2(1, 1) } }, width: 1, height: 1,
+  };
+  kept.set(canvas, k);
+  return k;
+}
+/** Three бросает программу вместе с последним её материалом. Поэтому у каждой есть свой образец: без величин, зато на всю игру. */
+function pin(k: Kept, from: THREE.Object3D[], camera: THREE.Camera): void {
+  const fresh = new THREE.Scene(), g = new THREE.BufferGeometry();
+  for (const o of from) o.traverse((x) => {
+    for (const m of [(x as THREE.Mesh).material ?? []].flat() as THREE.RawShaderMaterial[]) {
+      const { glslVersion, vertexShader, fragmentShader, defines } = m, key = JSON.stringify([vertexShader, fragmentShader, defines]);
+      if (k.pins.has(key)) continue;
+      const it = new THREE.RawShaderMaterial({ glslVersion, vertexShader, fragmentShader, defines: { ...defines } });
+      k.pins.set(key, it);
+      fresh.add(new THREE.Mesh(g, it));
+    }
+  });
+  if (fresh.children.length) k.renderer.compile(fresh, camera);
+}
+
 export function createView(canvas: HTMLCanvasElement, start: { quality: Quality | Level; cold: Mood; warm: Mood; /** точек в слое росписи, обычно 512 */ paint?: number }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  const keep = keepOf(canvas), { renderer, sun, lantern } = keep;
+  renderer.autoClear = true;
   renderer.info.autoReset = false;
   // Одинаковые материалы подряд: смена материала заливает все общие величины заново и стоит дороже вызова. Порядок по глубине Apple не нужен, закрытое она отбрасывает сама.
   renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.z - b.z);
   let quality: Quality = typeof start.quality === 'string' ? QUALITY[start.quality] : start.quality;
-  let width = 1, height = 1;
   const scene = new THREE.Scene(), late = new THREE.Scene(), still = new THREE.Scene(), live = new THREE.Scene(), around = new THREE.Scene();
   for (const s of [scene, late, still, live, around]) s.matrixWorldAutoUpdate = false;
-  const bones = new BoneTexture(), sun = new SunShadow(), lantern = new LanternShadow();
-  let paint: Paint, env: ReturnType<typeof makeEnvironment>, post: ReturnType<typeof makePost>;
+  const bones = new BoneTexture();
+  sun.reset();
+  let paint: Paint, env: ReturnType<typeof makeEnvironment>, post: Post;
 
   const v3 = (): THREE.IUniform<THREE.Vector3> => ({ value: new THREE.Vector3() });
   const U = {
@@ -61,7 +93,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     tPaint: { value: null as THREE.Texture | null }, tBump: { value: null as THREE.Texture | null }, tNoise: { value: null as THREE.Texture | null }, tEnv: { value: null as THREE.Texture | null }, uEnv: { value: 0.3 }, uMoon: v3(),
     uDetail: { value: 20 }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uPane: { value: new THREE.Vector4(0, 0, -99, 0) }, uPaneOff: v3(), uPaneOn: v3(), uSoil: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uTone: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
     uFade: { value: Array.from({ length: SRC.MAX_FADES }, () => new THREE.Vector4()) }, uFades: { value: 0 },
-    tDepth: { value: null as THREE.Texture | null }, uNear: { value: new THREE.Vector2(1, 100) }, uPixel: { value: new THREE.Vector2(1, 1) },
+    ...keep.links,
     tBones: { value: bones.texture }, uPush: { value: new THREE.Vector4(0, -99, 0, 0) }, uSwing: { value: new THREE.Vector3(1, 0, 1) }, uDot: { value: 0 },
   };
   const soft = (): string => String(quality.sunTaps > 1); // строкой: false Three выбросил бы из define
@@ -494,7 +526,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     // светит из-за фигуры сверху и чуть слева, куда бы ни смотрела камера: кромка всегда на верхнем крае
     { const g = U.uGaze.value, l = Math.hypot(g.x, g.z) || 1; U.uMoon.value.set((g.x + 0.45 * g.z) / l, 1.1, (g.z - 0.45 * g.x) / l).normalize(); }
     U.uTime.value = time;
-    U.uDot.value = (0.62 * 2 * Math.tan((camera.fov * Math.PI) / 360)) / (height * quality.scale); // половина ширины в 1,24 точки
+    U.uDot.value = (0.62 * 2 * Math.tan((camera.fov * Math.PI) / 360)) / (keep.height * quality.scale); // половина ширины в 1,24 точки
     U.uNear.value.set(camera.near, camera.far);
     if (Math.abs(envWarm - warm) > 0.04 || (envWarm !== warm && (warm === 0 || warm === 1))) env.update((envWarm = warm));
     pickLamps(focus, dt);
@@ -576,6 +608,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     for (const m of [lanStill, lanInst, lanSkin]) put(lit, m);
     // сначала отдать на сборку всё: видеокарта собирает программы параллельно, а первое рисование каждой уже ждёт готовности
     for (const s of [color, sunny, lit, scene, late]) renderer.compile(s, camera);
+    pin(keep, [color, sunny, lit, scene, late, ...post.meshes], camera);
     sun.rehearse(renderer, sunny);
     lantern.update(renderer, lit);
     renderer.setRenderTarget(post.target);
@@ -600,8 +633,9 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
 
   // ---------- размер, качество, потеря контекста ----------
   function resize(w: number, h: number): void {
-    width = w;
-    height = h;
+    if (w === keep.width && h === keep.height) return;
+    keep.width = w;
+    keep.height = h;
     dirtyScatter = true; // по бокам открылось новое
     renderer.setPixelRatio(1);
     renderer.setSize(w, h, false);
@@ -614,13 +648,11 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     lantern.resize(quality.lanternSize);
     for (const m of [...Object.values(M), ...seeing(), ...waters]) if (m.defines && 'SOFT' in m.defines && m.defines.SOFT !== soft()) { m.defines.SOFT = soft(); m.needsUpdate = true; }
     dirtyScatter = true;
-    post.resize(width, height, quality);
+    post.resize(keep.width, keep.height, quality);
     warmed = false;
   }
   function build(): void {
-    paint = makePaint(renderer, Math.min(4, renderer.capabilities.getMaxAnisotropy()), start.paint);
-    env = makeEnvironment(renderer);
-    post = makePost(renderer, U);
+    ({ paint, env, post } = keep.drawn ??= { paint: makePaint(renderer, Math.min(4, renderer.capabilities.getMaxAnisotropy()), start.paint), env: makeEnvironment(renderer), post: makePost(renderer, keep.links) });
     U.tPaint.value = paint.paint;
     U.tBump.value = paint.bump;
     U.tNoise.value = paint.noise;
@@ -631,9 +663,9 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   }
   // Сетки и расстановку Three зальёт заново сам, а всё нарисованное на старте и карты теней строим сами.
   let lost = false;
-  const free = (): void => { for (const x of [paint, env, post, sun, lantern, bones.texture, ...disposables, ...Object.values(M), ...seeing(), spark, foot, feet.geometry, sunStill, lanStill, sunInst, lanInst, sunSkin, lanSkin]) x.dispose(); };
+  const free = (): void => { for (const x of [bones.texture, ...disposables, ...Object.values(M), ...seeing(), spark, foot, feet.geometry, sunStill, lanStill, sunInst, lanInst, sunSkin, lanSkin, ...(line ? [line] : [])]) x.dispose(); };
   // Освобождаем сразу при потере: после возврата старые объекты принадлежат мёртвому контексту, и их удаление ругается.
-  const onLost = (e: Event): void => { e.preventDefault(); lost = true; free(); freeLayers(); };
+  const onLost = (e: Event): void => { e.preventDefault(); lost = true; free(); freeLayers(); for (const x of [paint, env, post, sun, lantern, ...keep.pins.values()]) x.dispose(); keep.drawn = undefined; keep.pins.clear(); };
   const onRestored = (): void => {
     build();
     lost = false;
@@ -676,6 +708,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       return r;
     },
     get quality(): Quality { return quality; },
+    /** Холст уже рисовали: его величина годится и новому месту. */
+    get sized(): boolean { return keep.width > 1; },
     get lost(): boolean { return lost; },
     get sunRebuilds(): number { return sun.rebuilds; },
     touchShadows(): void { sun.touch(); lastLan.setX(Infinity); },
@@ -686,7 +720,11 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
       free();
+      renderer.setRenderTarget(null);
+      renderer.renderLists.dispose();
+      if (!lost) return;
       renderer.dispose();
+      kept.delete(canvas);
     },
   };
 }

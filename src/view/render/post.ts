@@ -66,7 +66,7 @@ export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
   up.material.blending = THREE.AdditiveBlending;
   up.material.transparent = true;
   let main: THREE.WebGLRenderTarget, late: THREE.WebGLRenderTarget, half: THREE.WebGLRenderTarget, aoA: THREE.WebGLRenderTarget, aoB: THREE.WebGLRenderTarget, chain: THREE.WebGLRenderTarget[] = [];
-  let quality: Quality;
+  let quality: Quality, size = '';
   let all: THREE.WebGLRenderTarget[] = [];
 
   const target = (w: number, h: number, o: THREE.RenderTargetOptions = {}): THREE.WebGLRenderTarget => {
@@ -88,11 +88,16 @@ export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
   // отдача уровней свечения: ближнее ореолом, дальнее широким облаком
   const GAIN = [0.44, 0.52, 0.6, 0.68, 0.76];
 
+  const meshes = [ao, blur, down, up, final];
   return {
+    meshes,
     get target() { return main; },
     /** Тот же цвет без глубины: сюда рисуют слои, которым глубину нужно читать. */
     get late() { return late; },
     resize(width: number, height: number, q: Quality) {
+      const now = JSON.stringify([width, height, q]);
+      if (now === size) return;
+      size = now;
       for (const t of all) t.dispose();
       all = [];
       quality = q;
@@ -160,7 +165,7 @@ export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
     },
     dispose() {
       for (const t of all) t.dispose();
-      for (const m of [ao, blur, down, up, final]) { m.geometry.dispose(); m.material.dispose(); }
+      for (const m of meshes) { m.geometry.dispose(); m.material.dispose(); }
     },
   };
 }

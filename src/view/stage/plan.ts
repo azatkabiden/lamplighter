@@ -104,6 +104,12 @@ export function makePlan(map: Map, margin = MARGIN) {
 type Line = [number, number][];
 /** Дороги внутри кусков: от первого открытого выхода (или входа в уровень) ко всем остальным. Идёт посередине прохода, а не вдоль стены. */
 function roads(map: Map, wall: (x: number, z: number) => number, water: (x: number, z: number) => number): Line[] {
+  // глубина, провал и лава без брода и настила: по ним дорогу не рисуют
+  const drowned = (x: number, z: number): boolean => {
+    if (water(x, z) > -0.8) return false;
+    const here = map.grounds.filter((g) => toRect(g, x, z) <= 0);
+    return !here.length || here.some((g) => g.kind !== 'shallow');
+  };
   const out: Line[] = [], roomOf = (s: { tags: string[] }): string => s.tags.find((t) => t.startsWith('room=')) ?? 'room=0';
   const rooms = new Map<string, { x: number; z: number }[]>();
   for (const s of map.spots) {
@@ -126,7 +132,18 @@ function roads(map: Map, wall: (x: number, z: number) => number, water: (x: numb
       const way: Line = [[e.x, e.z]];
       for (let k = from[cell(e)], n = 0; k >= 0 && n < cells; k = from[k], n++) way.push([X0 + (k % W) + 0.5, Z0 + Math.floor(k / W) + 0.5]);
       way.push([ends[0].x, ends[0].z]);
-      out.push(soften(way));
+      // Сглаживание срезает углы: у поворота ручья берём все клетки пути, так дорога держится берега.
+      let line = soften(way, 3);
+      if (dense(line).some(([x, z]) => drowned(x, z))) line = soften(way, 1);
+      // Сухого пути нет (шахтный ствол под клетью): дорога обрывается у края и идёт дальше с того берега.
+      const all = dense(line);
+      if (!all.some(([x, z]) => drowned(x, z))) { out.push(line); continue; }
+      let run: Line = [];
+      for (const q of [...all, null]) {
+        if (q && !drowned(q[0], q[1])) { run.push(q); continue; }
+        if (run.length > 1) out.push(run);
+        run = [];
+      }
     }
   }
   return out;
@@ -150,9 +167,17 @@ function flow(cost: Float32Array, W: number, D: number, start: number): Int32Arr
   }
   return from;
 }
-/** Убрать ступеньки: точка реже и среднее по соседям, концы на месте. */
-function soften(l: Line): Line {
-  let p = l.filter((_, i) => i % 3 === 0 || i === l.length - 1);
+/** Та же ломаная точками не реже чем через STEP. */
+function dense(l: Line): Line {
+  return l.flatMap(([x, z], i) => {
+    if (!i) return [[x, z] as [number, number]];
+    const [ax, az] = l[i - 1], n = Math.max(1, Math.ceil(Math.hypot(x - ax, z - az) / STEP));
+    return Array.from({ length: n }, (_, k): [number, number] => [ax + ((x - ax) * (k + 1)) / n, az + ((z - az) * (k + 1)) / n]);
+  });
+}
+/** Убрать ступеньки: каждая every-я точка и среднее по соседям, концы на месте. */
+function soften(l: Line, every: number): Line {
+  let p = l.filter((_, i) => i % every === 0 || i === l.length - 1);
   for (let k = 0; k < 3; k++) p = p.map((q, i) => (i && i < p.length - 1 ? [(p[i - 1][0] + 2 * q[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * q[1] + p[i + 1][1]) / 4] : q));
   return p;
 }

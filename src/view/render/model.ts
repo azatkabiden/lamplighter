@@ -85,3 +85,8 @@ export function unpackModel(buffer: ArrayBuffer, offset = 0): Model {
 }
 
 export const triangles = (l: Lod): number => Object.values(l).reduce((n, g) => n + g.index.length / 3, 0);
+
+/** Отдать память сразу, не дожидаясь уборки мусора: за место набирается десятки мегабайт. Массивом после этого пользоваться нельзя. */
+export function release(a: ArrayBufferView): void { (a.buffer as ArrayBuffer & { transfer?: (size: number) => ArrayBuffer }).transfer?.(0); }
+/** То же с моделью: все её массивы лежат в одном файле. */
+export function releaseModel(m: Model): void { for (const lod of m.lods) for (const g of Object.values(lod)) if (g.position.buffer.byteLength) release(g.position); }

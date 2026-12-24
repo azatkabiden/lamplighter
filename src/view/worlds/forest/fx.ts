@@ -18,6 +18,20 @@ export const book: Book = {
     'prop.target.open': { puffs: [{ shape: 'star', ink: 'gold', n: 1, size: [1, 0.4], life: [0.2, 0.25], y: [1.1, 1.1], key: true }, { shape: 'splinter', ink: 'wood', n: 8, size: [0.18, 0.1], life: [0.4, 0.7], speed: [2, 4], lift: 0.6, fall: 10, y: [0.9, 1.3], spin: 1.4 }] },
     'prop.forest.firepit.lit': { puffs: [{ ...flames(10), y: [0.2, 0.5] }] },
   },
+  // угли ещё живы: дымок, искры и жар видно от входа; разожжённый горит заметно ярче
+  props: {
+    'forest.firepit.idle': {
+      every: [
+        { rate: 6, puff: { shape: 'puff', ink: 'dust', n: 1, size: [0.22, 0.8], life: [1.6, 2.6], speed: [0.6, 1], lift: 1, drag: 0.3, fall: -0.3, from: 0.1, y: [0.3, 0.45] } },
+        { rate: 5, puff: { shape: 'mote', ink: 'ember', n: 1, size: [0.1, 0.03], life: [0.7, 1.5], speed: [0.6, 1.4], lift: 0.95, fall: -0.4, from: 0.2, y: [0.2, 0.35] } },
+      ],
+      mark: { shape: 'dab', ink: 'ember', size: 0.3, alpha: 0.35 },
+    },
+    'forest.firepit.lit': { every: [
+      { rate: 12, puff: { ...flames(1), size: [0.42, 0.12], y: [0.25, 0.4], from: 0.18 } },
+      { rate: 6, puff: { shape: 'mote', ink: 'ember', n: 1, size: [0.12, 0.03], life: [0.8, 1.6], speed: [1, 2.2], lift: 0.95, fall: -0.4, from: 0.2, y: [0.6, 0.9] } },
+    ] },
+  },
   // без опасной кромки: место доброе
   zones: { bush: { kind: 'plain', hide: true }, spores: { kind: 'plain', edge: 'soft', alpha: 0.25, every: [{ rate: 9, puff: motes(1, { on: 'circle', y: [0.1, 0.8], speed: [0.1, 0.4] }) }] } },
 };

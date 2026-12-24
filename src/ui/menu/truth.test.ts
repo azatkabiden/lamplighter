@@ -16,7 +16,7 @@ test('свод: 15 уровней, 3 сложности, начало, сере�
   await go('state=none');
   const rows = await page.evaluate(async (stages): Promise<Row[]> => {
     const load = (p: string): Promise<any> => import(p), m = (window as any).__menu, out: Row[] = [];
-    const [{ createSim, newProfile }, { starter }, { levelRun, levelOpen, due, open }, { openWorldMap }, { data }, { ARTIFACT_GIFTS }, { newsLine }] = await Promise.all(['/src/sim/sim.ts', '/src/sim/loot/index.ts', '/src/sim/campaign/rules.ts', '/src/ui/menu/world.ts', '/src/data/index.ts', '/src/data/rules.ts', '/src/ui/hud/words.ts'].map(load));
+    const [{ createSim, newProfile }, { starter }, { levelRun, levelOpen, due, open }, { openWorldMap }, { data }, { ARTIFACT_GIFTS }, { LATE, newsLine }] = await Promise.all(['/src/sim/sim.ts', '/src/sim/loot/index.ts', '/src/sim/campaign/rules.ts', '/src/ui/menu/world.ts', '/src/data/index.ts', '/src/data/rules.ts', '/src/ui/hud/words.ts'].map(load));
     const profile = (dusk: number, night: number, dark: number): any => { const p = starter(newProfile()); p.beacons = { dusk, night, dark }; for (const id of due(p)) open(p, id); return p; };
     const levels: any[] = (Object.values(data.levels) as any[]).sort((a, b) => a.number - b.number), DIFF = ['dusk', 'night', 'dark'], NAMES = ['Сумерки', 'Ночь', 'Тьма'];
     // Награды: настоящая вылазка, в которой этот маяк загорается впервые.
@@ -25,7 +25,8 @@ test('свод: 15 уровней, 3 сложности, начало, сере�
       const p = profile(...([0, 1, 2].map((i) => (i < k ? 15 : i > k ? 0 : l.number)) as [number, number, number])), got: string[] = [];
       const s = createSim(levelRun(l.id, d, 7), p, {}), now = s.w.profile, things = (): any[] => [...now.bag, ...now.wagon], had = new Set([...now.unlocked, ...things().map((it) => it.uid)]);
       s.campaign.beacon();
-      for (const id of now.unlocked) if (!had.has(id)) got.push(newsLine(id)?.title ?? `молча: ${id}`);
+      // Кто сядет к костру после 5-3, карта заранее не выдаёт.
+      for (const id of now.unlocked) if (!had.has(id) && !LATE.includes(id)) got.push(newsLine(id)?.title ?? `молча: ${id}`);
       for (const it of things()) if (!had.has(it.uid)) got.push(d === 'dusk' && it.rarity !== 'common' ? 'Вещь не хуже редкой' : it.rarity === 'legendary' ? 'Легендарная вещь' : `вещь ${it.rarity}`);
       if (d === 'dusk' && ARTIFACT_GIFTS[l.id]) got.push(data.artifacts[ARTIFACT_GIFTS[l.id]].name);
       prizes.set(`${l.id} ${d}`, got.sort());

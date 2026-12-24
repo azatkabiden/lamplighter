@@ -31,6 +31,8 @@ export const VOICE = { zahar: 'zakhar', galka: 'galka', myata: 'myata', iskra: '
 /** Столько ждём, пока экран боя вынесет «открылось» наверх. Дальше смотрим на него самого. */
 const SETTLE = 0.3;
 const LOUD_TTL = 4, NOTE_TTL = 180;
+/** Спасённый начинает после стольких секунд тишины. SEEN: реплику в углу уже успели заметить, с. */
+const CALM = 1.5, SEEN = 0.8;
 
 /**
  * Подсказки, реплики, записки.
@@ -45,7 +47,7 @@ const LOUD_TTL = 4, NOTE_TTL = 180;
  */
 export function makeStory(view: TalkView, o: StoryOptions) {
   const rnd = o.random ?? Math.random;
-  let s: Sim | null = null, part: StoryPart | null = null, hints: Hints | null = null, on = true, again = false, tick = -1, shownHint = '', shownLine = '', lineAt = 0;
+  let s: Sim | null = null, part: StoryPart | null = null, hints: Hints | null = null, on = true, again = false, tick = -1, shownHint = '', shownLine = '', lineAt = 0, calm = Infinity;
   /** Последнее сказанное между делом: дважды подряд не повторяем. В прогресс не идёт. */
   const lately = new Map<Who, string>();
   // Книга берёт записки из data.text. Тексты T86 не трогаем.
@@ -79,7 +81,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
     const who = key.split('.').at(-1)!;
     if (!isWho(who) || !textOf(key)) { part!.owed = part!.owed.filter((k) => k !== key); return; }
     add(part!.owed, key);
-    say(key, who, textOf(key), 80, Infinity);
+    say(key, who, textOf(key), 80, Infinity, { calm: CALM });
   }
   /** У костра: новости жителей, потом слово о неудаче. */
   function arrive(): void {
@@ -115,8 +117,12 @@ export function makeStory(view: TalkView, o: StoryOptions) {
       queue.clear();
       tick = -1;
       view.close();
+      calm = Infinity;
+      const home = s.w.run.kind === 'camp';
+      // «Тише. Они ушли?» у костра не к месту. «Место свободно?» как раз отсюда.
+      if (home) part.owed = part.owed.filter((k) => !k.startsWith('say.rescue.') || k === 'say.rescue.ignat');
       [...part.owed].forEach(owe);
-      if (s.w.run.kind === 'camp') arrive();
+      if (home) arrive();
       paint();
     },
     event(e: GameEvent): void {
@@ -153,6 +159,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
       if (w.tick !== tick) {
         tick = w.tick;
         const h = w.hero, down = s.hero.actor().hp <= 0 || w.run.over !== '', fight = s.hero.inCombat();
+        calm = fight ? 0 : calm + dt;
         if (down) queue.hush();
         // Открыт экран: реплика и подсказка под ним ждут.
         else if (!top) {
@@ -161,7 +168,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
           // Подсказка только что появилась или хвалит: реплика даёт ей договорить.
           if (on && hints!.busy) queue.hold(dt * 2);
           // Большое сообщение сверху читают первым, реплика вернётся после него.
-          queue.step(dt, fight || view.big());
+          queue.step(dt, fight || view.big(), calm);
         }
         // Вне боя уже ждёт реплика: новая подсказка мигнула бы перед ней.
         if (!top || down) hints!.step(dt, !on || down || !!queue.now || (!fight && queue.size > 0 && !hints!.now));
@@ -172,6 +179,8 @@ export function makeStory(view: TalkView, o: StoryOptions) {
     /** Разговор у жителя. Дело сразу кнопкой. */
     talk(who: Who): void {
       if (!s || !part || !s.w.profile.unlocked.includes(`person:${who}`)) return;
+      // Эту фразу он как раз говорит в углу: в окне пойдёт следующая.
+      if (queue.now?.talk.who === who && s.w.time - lineAt > SEEN) queue.skip();
       const { name, trade, deed, needs } = PEOPLE[who], { lines, seen } = chat(s.w.profile, part, who, rnd), told = part.said;
       o.voice?.(who);
       view.talk({ who, name, trade, lines, deed: o.deed && s.campaign.unlocked(needs) ? { label: deed, run: () => o.deed!(who) } : null, seen(i) { seen(i); queue.drop((t) => told.includes(t.id)); } });

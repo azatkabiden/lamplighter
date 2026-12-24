@@ -90,6 +90,8 @@ export function statusRules() {
           if (was && was.until > now + 2 * STEP && !clean && !a.statuses.some((st) => st.id === id)) return `${id} на ${a.def} снялся за ${(was.until - now).toFixed(1)} с до срока`;
         }
       }
+      // Снятое и наложенное заново в том же шаге тикает по новому счёту.
+      for (const e of events) if (e.type === 'status' && !e.on) marks.delete(keyOf(e.target, e.status));
       return '';
     },
   };

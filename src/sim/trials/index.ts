@@ -147,6 +147,8 @@ function reward(s: Sim): void {
   // За время вылазки день мог смениться: тогда на доске уже другие.
   if (p.day === run.day) Object.assign(p.list[run.index], { power, embers, done: true });
   s.loot.embers(embers, 'trial');
+  const { news } = s.w.mod.campaign;
+  news.push(`reward:${embers}`);
   hand(s, s.loot.rollItem(power, 'elite', 'rare'));
   s.meta.count('runs', 1);
   s.meta.count('trials', 1);
@@ -154,6 +156,7 @@ function reward(s: Sim): void {
   s.meta.best('trials.day', today);
   if (today === TRIALS.power.length && !p.keys.includes(run.day)) {
     p.keys.push(run.day);
+    news.push('key:trials');
     p.chests.push({ day: run.day, choice: SLOTS.slice(0, TRIALS.choice).map((slot) => s.loot.rollItem(power, 'boss', undefined, slot)) });
   }
   tell(s);

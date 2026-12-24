@@ -77,6 +77,15 @@ export class SunShadow {
     this.touch();
   }
 
+  /** Новое место на тех же картах: прежние тени не показывать. */
+  reset(): void {
+    if (this.size) this.#front.ready = this.#back.ready = false;
+    this.#fresh = true;
+    this.#turned = false;
+    this.mix.value.set(1, 0);
+    this.touch();
+  }
+
   /** Неподвижное изменилось: новый кусок, сломанный предмет, потеря контекста. */
   touch(): void { this.#dirty = true; this.#step = -1; }
 

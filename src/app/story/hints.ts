@@ -77,6 +77,10 @@ export const HINTS: readonly Hint[] = [
     at: (s, { foes, past }) => (past('melee') && s.w.hero.ammo >= 1 && s.hero.weapon('ranged') && foes[0]?.d > 5 && foes[0].d < 13 ? { on: 'actor', id: foes[0].a.id } : null),
   },
   { id: 'artifact', wait: 1.5, at: (s, { foes }) => (foes.length && slotOf(s) >= 0 ? { on: 'slot', slot: artKey(s) } : null), did: (_s, e) => e.type === 'artifact' },
+  {
+    id: 'wear', wait: 0.2, did: (_s, e) => e.type === 'equipped',
+    at: (s, { calm, camp }) => (calm && !camp && s.w.profile.bag.some((it) => it.fresh && s.w.profile.worn[it.slot] !== it.uid && it.power > (s.hero.weapon(it.slot)?.power ?? 0)) ? hero : null),
+  },
   { id: 'walk', wait: 1.5, at: (_s, { calm, camp }) => (calm && !camp ? hero : null), learned: (_s, e) => e.walked > 1.5 },
   {
     // Полоску у предмета рисует экран боя, здесь только слово «держи».
@@ -87,10 +91,6 @@ export const HINTS: readonly Hint[] = [
     // Вплотную клавишу уже показывает экран боя.
     id: 'use', wait: 0.4, at: (s, e) => { const p = e.past('walk') && e.calm && !e.camp && !s.w.hero.useProp ? prop(s, e) : null; return p && { on: 'prop', id: p.id }; },
     did: (s, e) => (e.type === 'prop' || e.type === 'rest') && e.prop === s.w.hero.useProp,
-  },
-  {
-    id: 'wear', wait: 0.8, did: (_s, e) => e.type === 'equipped',
-    at: (s, { calm, camp }) => (calm && !camp && s.w.profile.bag.some((it) => it.fresh && s.w.profile.worn[it.slot] !== it.uid && it.power > (s.hero.weapon(it.slot)?.power ?? 0)) ? hero : null),
   },
   {
     id: 'slot', wait: 1, times: 1, total: 2, at: (s, { calm }) => { const p = s.w.profile; return calm && p.artifacts.length && !p.artifactSlots.some(Boolean) ? hero : null; },
@@ -123,6 +123,10 @@ const ORDER = HINTS.flatMap((h) => (h.id === 'use' ? [h, ...THINGS] : [h]));
 
 /** Показали и не сделал: гаснет, напоминает всё реже и отстаёт. */
 export const PATIENCE = { show: 9, again: [20, 45, 90], perPlace: 3, total: 6 };
+/** Между двумя разными подсказками, с: успеть попробовать первую. */
+export const PAUSE = 7;
+/** Не ждут: здоровье, лавина, первая находка и «держи» у той же E. Ходьба паузы не начинает: сразу за ней костёр. */
+const URGENT = new Set(['potion', 'shelter', 'wear', 'hold']);
 /** Мелькать нельзя: столько держится самая короткая. LOST: повод пропал на миг. */
 const LEAST = 1.2, /** Столько ждём подсказку, без которой следующая рано. */ TURN = 60, LOST = 0.7, PRAISE = 0.7, LOOK = 0.1;
 
@@ -132,7 +136,7 @@ export interface HintNow { id: string; spot: Spot; /** Сделано: миг п
 export function makeHints(s: Sim, part: StoryPart) {
   const open = ORDER.filter((h) => !part.done.includes(h.id)), since = new Map<string, number>(), rest = new Map<string, number>(), times = new Map<string, number>();
   const eyes: Eyes = { me: s.hero.actor(), foes: [], calm: true, camp: s.w.run.kind === 'camp', walked: 0, danger: -99, thing: null, past: (id) => part.done.includes(id) || (part.shown[id] ?? 0) > 0 || clock > TURN };
-  let now: { hint: Hint; spot: Spot; t: number; lost: number; praise: number } | null = null, clock = 0, look = 0, x = eyes.me.x, z = eyes.me.z, screen = '';
+  let now: { hint: Hint; spot: Spot; t: number; lost: number; praise: number } | null = null, clock = 0, look = 0, taught = -PAUSE, x = eyes.me.x, z = eyes.me.z, screen = '';
 
   function done(h: Hint): void {
     open.splice(open.indexOf(h), 1);
@@ -155,11 +159,13 @@ export function makeHints(s: Sim, part: StoryPart) {
       if (now?.hint === h) { if (spot) { now.spot = spot; now.lost = 0; } else now.lost += LOOK; continue; }
       if (!spot) { since.delete(h.id); continue; }
       if (!since.has(h.id)) since.set(h.id, clock);
+      if (clock - taught < PAUSE && !URGENT.has(h.id)) continue;
       const n = times.get(h.id) ?? 0;
       if (clock - since.get(h.id)! < h.wait || (rest.get(h.id) ?? 0) > clock || n >= (h.times ?? PATIENCE.perPlace) || (part.shown[h.id] ?? 0) >= (h.total ?? PATIENCE.total)) continue;
       if (now && (now.praise > 0 || now.t < LEAST || ORDER.indexOf(h) > ORDER.indexOf(now.hint))) continue;
       hide(2);
       now = { hint: h, spot, t: 0, lost: 0, praise: 0 };
+      if (h.id !== 'walk') taught = clock;
       times.set(h.id, n + 1);
       part.shown[h.id] = (part.shown[h.id] ?? 0) + 1;
       return;
@@ -185,8 +191,8 @@ export function makeHints(s: Sim, part: StoryPart) {
       x = me.x; z = me.z;
       if (now) {
         now.t += dt;
-        if (now.praise > 0) { now.praise -= dt; if (now.praise <= 0) now = null; }
-        else if (mute) hide(1);
+        if (mute) hide(1);
+        else if (now.praise > 0) { now.praise -= dt; if (now.praise <= 0) now = null; }
         else if (now.t >= PATIENCE.show) { const n = times.get(now.hint.id) ?? 1; hide(PATIENCE.again[Math.min(n, PATIENCE.again.length) - 1]); }
         else if (now.lost > LOST && now.t >= LEAST) hide(3);
         // Клавишу у предмета показал экран боя: вторая не нужна.

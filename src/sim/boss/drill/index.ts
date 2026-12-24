@@ -135,7 +135,7 @@ export const content: Content = {
         if (buried(me)) { if (d.mode === 2) circle(s, me, t); else hunt(s, me, t); return; }
         if (d.busy && !d.comboAt) { d.busy = 0; me.restUntil += T.puff[phase]; }
         const far = hypot(t.x - me.x, t.z - me.z) > T.arm;
-        prowl(me, t, T.stop, far ? T.hurry : T.walk, T.sidle);
+        prowl(s, me, t, T.stop, far ? T.hurry : T.walk, T.sidle);
         if (me.restUntil > now) return;
         if (phase === 1 && !d.comboAt && now >= (d.callAt ?? 0) && mayCall(s, me)) {
           s.boss.summon(me, 'oskolok', N.summon);

@@ -9,6 +9,8 @@ import type { Copy } from './types.ts';
 
 /** Сколько копий модели помещается в один вызов. Не хватило: рядом заводится ещё одна толпа. */
 const ROOM = { mob: 24, prop: 48 };
+/** Столько файлов читаются сразу: все разом держали бы и сжатое, и распакованное целого уровня. */
+const AT_ONCE = 12;
 type Kind = 'mob' | 'prop';
 export type Bank = ReturnType<typeof makeBank>;
 
@@ -24,8 +26,9 @@ export function makeBank(view: View, root = './models/') {
     return stub(fallback);
   };
   async function load(names: Iterable<string>): Promise<void> {
-    await Promise.all([...new Set(names)].filter((n) => n && !isStub(n) && !models.has(n)).map(async (n) => {
-      try { models.set(n, await loadModel(n, root)); } catch (e) { asked.add(n); warn(`модель ${n} не загрузилась: ${e instanceof Error ? e.message : String(e)}`); }
+    const line = [...new Set(names)].filter((n) => n && !isStub(n) && !models.has(n));
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+      for (let n = line.pop(); n; n = line.pop()) try { models.set(n, await loadModel(n, root)); } catch (e) { asked.add(n); warn(`модель ${n} не загрузилась: ${e instanceof Error ? e.message : String(e)}`); }
     }));
   }
   function copy(name: string, kind: Kind, fallback?: string): Copy {

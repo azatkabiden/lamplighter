@@ -3,13 +3,15 @@ import type { GameEvent } from '../../core/events.ts';
 import { data } from '../../data/index.ts';
 import { el, icons, itemName, itemPicture, num, picture, plural, svg, versus } from '../kit/index.ts';
 import type { UiSound } from '../kit/index.ts';
-import { newsLine } from './words.ts';
+import { newsLine, secret } from './words.ts';
 import type { Line } from './words.ts';
 
 /** Находка видна 3 с. Больше четырёх сразу не читают: старшая уходит раньше. В тесном окне две находки и одна строка событий. */
 export const LOOT_TIME = 3;
 const LOOT_MAX = [4, 2], HERALD_ROWS = [3, 1], HERALD_TIME = 3.2;
 const LEAVE = 0.25;
+/** Сцена кончилась: столько ещё молчим о находках, с. */
+export const AFTERGLOW = 3;
 
 interface Call { group: string; title: string; lines: Line[] }
 
@@ -19,7 +21,8 @@ export function makeNews(sound: (name: UiSound) => void) {
   herald.setAttribute('role', 'status');
   herald.hidden = true;
   const cards: { node: HTMLElement; left: number }[] = [], queue: Call[] = [];
-  let left = 0, few: 0 | 1 = 0;
+  let left = 0, few: 0 | 1 = 0, hush = 0;
+  const later: [Sim, GameEvent][] = [];
 
   function card(pic: HTMLElement, rarity: string, title: string, ...rest: (HTMLElement | string)[]): void {
     const node = el('div', `find ${rarity}`, el('span', `nest ${rarity}`, pic), el('div', '', el('b', '', title), el('span', 'rest', ...rest)));
@@ -47,7 +50,10 @@ export function makeNews(sound: (name: UiSound) => void) {
     loot, herald,
     tight(on: boolean): void { few = on ? 1 : 0; },
     event(s: Sim, e: GameEvent): void {
+      // Фонарь протянут: value говорит, сколько идёт сцена.
+      if (e.type === 'cue' && e.id === 'snuffer.offer') hush = e.value + AFTERGLOW;
       if (e.type === 'pickup') {
+        if (hush > 0) { later.push([s, e]); return; }
         if (e.kind === 'item' && e.item) {
           // Надетая уже сменилась, если вещь пришла вместо пропавшей: сравнивать не с чем.
           const uid = s.w.profile.worn[e.item.slot], worn = uid && uid !== e.item.uid ? s.loot.find(uid) : null;
@@ -58,7 +64,7 @@ export function makeNews(sound: (name: UiSound) => void) {
         return;
       }
       if (e.type === 'levelUp') call('level', 'Новый уровень', { icon: sign('level'), title: `Уровень ${num(e.level)}`, text: 'Есть очко чар' });
-      else if (e.type === 'unlock') { const l = newsLine(e.id); if (l) call('unlock', 'Открылось', l); }
+      else if (e.type === 'unlock') { const l = secret(s.w.profile, e.id) ? null : newsLine(e.id); if (l) call('unlock', 'Открылось', l); }
       else if (e.type === 'achievement') { const l = newsLine(`achievement:${e.id}`); if (l) call('achievement', 'Достижение', l); }
       else if (e.type === 'secret') {
         const all = s.map.spots.filter((p) => p.kind === 'secret').length;
@@ -74,13 +80,14 @@ export function makeNews(sound: (name: UiSound) => void) {
         if (was > LEAVE && c.left <= LEAVE) c.node.classList.add('leaving');
         if (c.left <= 0) { c.node.remove(); cards.splice(i, 1); }
       }
-      if (left <= 0) { if (queue.length) next(); return; }
+      if (hush > 0) { hush -= dt; if (hush <= 0) for (const [s, e] of later.splice(0)) this.event(s, e); }
+      if (left <= 0) { if (queue.length && hush <= 0) next(); return; }
       const was = left;
       left -= dt;
       if (was > LEAVE && left <= LEAVE) herald.classList.add('leaving');
       if (left <= 0) next();
     },
-    clear(): void { for (const c of cards) c.node.remove(); cards.length = queue.length = 0; left = 0; herald.hidden = true; },
+    clear(): void { for (const c of cards) c.node.remove(); cards.length = queue.length = later.length = 0; left = hush = 0; herald.hidden = true; },
   };
 }
 export const attempts = (n: number): string => (n === 1 ? 'Последняя попытка' : `${plural(n, ['Осталась', 'Осталось', 'Осталось'])} ${num(n)} ${plural(n, ['попытка', 'попытки', 'попыток'])}`);

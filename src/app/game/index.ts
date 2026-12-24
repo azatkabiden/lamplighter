@@ -12,7 +12,7 @@ import { conclude, firstRun, homeRun } from '../../sim/campaign/index.ts';
 import { starter } from '../../sim/loot/index.ts';
 import { createSim, loadSim, newProfile, type SimOptions } from '../../sim/sim.ts';
 import { makeHands, readBot } from '../../../tools/bot/index.ts';
-import { makeHud, hudCss, type HudHost, type Point } from '../../ui/hud/index.ts';
+import { LATE, makeHud, hudCss, type HudHost, type Point } from '../../ui/hud/index.ts';
 import { makeItems, itemsCss, type ScreenId } from '../../ui/items/index.ts';
 import { confirm, makeNotices, makeScreens, mount } from '../../ui/kit/index.ts';
 import { copyTaken, cover, makeOptions, makeSaveNotice, menuCss, openEnded, openMap, openNoSaves, openSettings, openTitle, pictureBack, type Entered, type Gear, type MenuHost, type MenuKit, type Progress, type SlotNumber } from '../../ui/menu/index.ts';
@@ -102,7 +102,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   };
   const parts = { host: { ...host, hero: (place: HTMLElement, s: Sim) => createStand(place, s, { quality: picture.quality }) }, screens, notices };
   const hud = makeHud(ui.root, parts), items = makeItems(parts), meta = makeMeta(parts);
-  const story = makeStory(makeTalk(ui.root, { host, screens }), { label: (k) => input.label(input.controls.keys[k]), deed, voice: (who) => sound.speak(VOICE[who]) });
+  const story = makeStory(makeTalk(ui.root, { host: { ...host, code: (k) => input.controls.keys[k] }, screens }), { label: (k) => input.label(input.controls.keys[k]), deed, voice: (who) => sound.speak(VOICE[who]) });
   const talkRoot = ui.root.querySelector<HTMLElement>('.talk');
   fight(false);
 
@@ -196,6 +196,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     // не досмотрели: Игнат скажет своё у костра
     if (how !== 'end') story.event({ type: 'say', who: 'ignat', id: 'rescue' });
     paid(at.sim); at.writer?.touch();
+    for (const id of LATE) event({ type: 'unlock', id }, at.sim);
   }
 
   async function travel(spec: RunSpec): Promise<void> {
@@ -205,8 +206,9 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     settle();
     try {
       await cover(kit, { place: placeOf(spec), title: cardPlace(spec), warm: spec.kind === 'camp' }, async (progress) => {
-        // прежнее место знает только live: enter закроет его до постройки нового
         const profile = leave(live!.sim);
+        // прежнее место знает только live: закрыто до постройки нового мира
+        await turn(async () => closeAll());
         await enter(world((o) => createSim(spec, profile, o), writer), writer, progress);
       });
       await credits();

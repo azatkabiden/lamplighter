@@ -19,6 +19,8 @@ const MOON = data.legends['moon-sickle'].numbers;
 /** Замахи и снаряды набросков из sim/examples: в data их нет. */
 const WINDUPS: Record<string, number> = { 'elite.throw': data.elites.thrower.numbers.windup };
 const DRAFT_SHOT = 12;
+/** Новую скорость враг выбирает раз в шесть шагов. */
+const THINK = 6 * STEP;
 const N = { x: 0, z: 0 };
 
 /** До середины стены. */
@@ -35,8 +37,12 @@ function paceOf(a: Actor): number {
 export function makeMotion() {
   let grid: Grid, path = 0, limit = 0, steps = 0;
   const still = new Map<Id, { x: number; z: number; face: number; since: number }>();
+  /** Кто идёт быстрее предела: с какого времени и с какой скоростью. */
+  const over = new Map<Id, { since: number; v: number }>();
   /** Чей замах когда начался и сколько длится. */
   const windups = new Map<Id, { id: string; at: number; time: number }>();
+  /** Скорость каждого врага в прошлом шаге. */
+  const pace = new Map<Id, number>();
   let swing = { at: -9, windup: 0, total: 0, open: false, broken: true };
   /** Лучшая доля полной скорости за шаги ходьбы: герой и каждый вид врагов. */
   const walked = new Map<string, { n: number; best: number }>();
@@ -86,8 +92,12 @@ export function makeMotion() {
       // На плоту и в клети везут: своим ходом там идти некуда.
       if (!own || a.drive || a.dead || a.platform) continue;
       const most = own * Math.max(0.1, 1 + Math.min(CAP.move, a.mods.move)), v = hypot(a.vx, a.vz);
-      // Замедлили на ходу: враг тормозит не сразу.
-      if (v > most * (hero ? 1 : HURRY) + 0.02 && (hero || a.mods.move >= 0) && v > own * (hero ? 0 : HURRY)) return `${a.def} идёт ${v.toFixed(2)} м/с, по данным не больше ${(most * (hero ? 1 : HURRY)).toFixed(2)}`;
+      const fast = v > most * (hero ? 1 : HURRY) + 0.02 && (hero || a.mods.move >= 0) && v > own * (hero ? 0 : HURRY), was = over.get(a.id);
+      if (!fast) over.delete(a.id); else over.set(a.id, { since: was?.since ?? s.w.time, v });
+      // Замедлили или сняли прибавку на ходу: враг тормозит не сразу, но только сбавляет.
+      const slowing = !hero && (was ? v <= was.v + EPS && s.w.time - was.since <= s.w.env.accel + THINK : v <= (pace.get(a.id) ?? 0) + EPS);
+      pace.set(a.id, v);
+      if (fast && !slowing) return `${a.def} идёт ${v.toFixed(2)} м/с, по данным не больше ${(most * (hero ? 1 : HURRY)).toFixed(2)}`;
       if (a.move.mode === 'stay' || a.action || a.tempo < 1 || a.mods.move < 0 || (!hero && (a.ai.state !== 'chase' || a.move.speed < 1))) continue;
       // У своей точки тормозит по праву: полной скорости nav даёт только за most / 6 м до остановки.
       if (a.move.mode === 'to' && hypot(a.move.x - a.x, a.move.z - a.z) <= a.move.stop + most / 6) continue;
@@ -156,8 +166,9 @@ export function makeMotion() {
         if (now - swing.at < swing.windup - 2 * STEP) return `удар ${e.id} дошёл через ${(now - swing.at).toFixed(2)} с, замах ${swing.windup.toFixed(2)}`;
       }
       if (e.type === 'dodge' && e.actor === me.id) {
-        const d = me.drive;
-        if (d?.mode === 'dash' && (hypot(d.x - d.x0, d.z - d.z0) > ROLL.distance + 0.01 || Math.abs(d.time - ROLL.time) > EPS)) return `перекат на ${hypot(d.x - d.x0, d.z - d.z0).toFixed(1)} м за ${d.time.toFixed(2)} с, по данным ${ROLL.distance} м за ${ROLL.time}`;
+        // Плот и трамвай в этом же шаге увозят начало рывка или его конец.
+        const d = me.drive, rode = s.w.platforms.reduce((most, p) => Math.max(most, hypot(p.x - p.px, p.z - p.pz)), 0);
+        if (d?.mode === 'dash' && (hypot(d.x - d.x0, d.z - d.z0) > ROLL.distance + rode + 0.01 || Math.abs(d.time - ROLL.time) > EPS)) return `перекат на ${hypot(d.x - d.x0, d.z - d.z0).toFixed(1)} м за ${d.time.toFixed(2)} с, по данным ${ROLL.distance} м за ${ROLL.time}`;
       }
       // Перекат, вспышка, смена оружия, падение и гибель обрывают удар.
       if (['dodge', 'flash', 'equipped', 'heroDown'].includes(e.type) || (e.type === 'hit' && e.target === me.id && e.heavy)) swing.broken = true;
@@ -191,7 +202,7 @@ export function makeMotion() {
   return {
     enter(s: Sim): void {
       grid = makeGrid(s, s.map);
-      still.clear(); windups.clear(); drawn.clear(); path = limit = steps = 0; swing = { ...swing, open: false, broken: true };
+      still.clear(); over.clear(); pace.clear(); windups.clear(); drawn.clear(); path = limit = steps = 0; swing = { ...swing, open: false, broken: true };
     },
     /** Смена вещей обрывает удар. */
     command(): void { swing.broken = true; },

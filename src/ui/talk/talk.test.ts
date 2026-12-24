@@ -28,6 +28,17 @@ test('разговор с клавиатуры: дело сразу, дальш�
   assert.equal(await top(), '');
 });
 
+test('E листает и окно: до последней фразы, потом выходит, дело не жмёт', async () => {
+  await go('chat-zahar');
+  const count = await page.evaluate(() => document.querySelectorAll('.talk-beads i').length), seen = new Set([await said()]);
+  assert.ok(count > 1);
+  for (let i = 1; i < count; i++) { await page.keyboard.press('KeyE'); seen.add(await said()); assert.equal(await top(), 'talk'); }
+  assert.equal(seen.size, count);
+  await page.keyboard.press('KeyE');
+  assert.equal(await top(), '');
+  assert.deepEqual(await run((ui) => ui.log.filter((x: string) => x.startsWith('deed'))), []);
+});
+
 test('раскладка сменилась: подписи подсказки, реплики и разговора новые без пересборки', async () => {
   const keys = (q: string): Promise<string[]> => run((_ui, sel) => [...document.querySelectorAll(`${sel} .key`)].map((n) => n.textContent!), q), swap = (on: boolean): Promise<void> => run((ui, v) => ui.keys(v), on);
   await go('hint-walk');

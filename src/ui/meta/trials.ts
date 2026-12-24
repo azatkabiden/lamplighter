@@ -21,7 +21,7 @@ const verdict = (need: number, mine: number): HTMLElement => el('p', `verdict ${
 
 const CLOCK: Record<TrialsDay['clock'], (d: TrialsDay) => string> = {
   ok: (d) => `Новые испытания ${soon(d.nextIn)}.`,
-  early: (d) => `Новый день на часах наступил слишком быстро. Новые испытания ${soon(d.nextIn)}.`,
+  early: (d) => `Тихон ещё готовит новые испытания. Они откроются ${soon(d.nextIn)}.`,
   back: (d) => `Часы ушли назад, поэтому ждём по времени игры. Новые испытания ${soon(d.nextIn)}.`,
 };
 

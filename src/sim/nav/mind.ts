@@ -14,6 +14,8 @@ const JAM = 0.7;
 const WEDGED = 1;
 /** Бьющий ближе этого к цели занимает место. Замерший без дела (манекен под взглядом) только там, где встал бы сам идущий: иначе за ним ждали бы вечно. */
 const TAKEN = 3;
+/** Столько секунд ждёт за стоящим без дела. Дальше обходит: манекен под взглядом и отдыхающий близнец сами не отойдут. */
+const PATIENCE = 1;
 /** Один и тот же герой или место, м. */
 const SAME = 1.5;
 /** Дольше путь не живёт: мир вокруг уже другой. */
@@ -44,8 +46,11 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
     const out: number[] = [];
     for (let j = 0; j < c.n; j++) {
       if (j === i || c.layer[j] !== c.layer[i] || (c.going[j] && !c.settled[j] && list[j].move.stuck < JAM / 2)) continue;
+      const idle = minds[i]!.idle > 0 && !c.going[j] && !list[j].action;
       // Попутчик к той же цели не пробка, а очередь.
-      if ((sameGoal(i, j) && !aloof(c, i, j, ahead(j))) || hypot(c.x[j] - c.x[i], c.z[j] - c.z[i]) > 6 || hypot(c.gx[i] - c.x[j], c.gz[i] - c.z[j]) < c.r[j] + list[i].move.stop) continue;
+      if ((!idle && sameGoal(i, j) && !aloof(c, i, j, ahead(j))) || hypot(c.x[j] - c.x[i], c.z[j] - c.z[i]) > 6) continue;
+      // Стоящий у самой цели обычно сам займёт место. Кого ждать надоело, того путь обходит и там.
+      if (!idle && hypot(c.gx[i] - c.x[j], c.gz[i] - c.z[j]) < c.r[j] + list[i].move.stop) continue;
       out.push(cm(c.x[j]), cm(c.z[j]), c.r[j]);
     }
     return out;
@@ -136,6 +141,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
         // Дошедший не срывается с места из-за каждого шага цели. Через стену «дошёл» не считается.
         if (left <= (ag.rest === HERE ? 0.05 + Math.min(0.3, m.stop * 0.3) : 0.04) && s.nav.ray(a.x, a.z, m.x, m.z, m.stop < 3) === 1) {
           ag.path = [];
+          ag.idle = 0;
           ag.dx = ag.dz = 0;
           if (ag.trouble && ag.trouble.soft <= s.w.time) ag.trouble = null;
           stop(HERE);
@@ -143,7 +149,15 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
         }
         route(i, a, ag, dist);
         // Разным радиусам путь разный, поэтому долго упёршийся сравнивает длину с запасом. Ненадолго: иначе двое ждали бы друг друга.
-        if ((ag.rest === QUEUED || ag.gain < 0.25 * speed) && mustQueue(c, i, ag.dx, ag.dz, ahead, m.stuck > 2 * JAM ? 4 : 0, (j) => (list[j].action && !giant(j) ? TAKEN : Math.min(TAKEN, m.stop + a.r)))) { stop(QUEUED); return; }
+        if (ag.rest === QUEUED || ag.gain < 0.25 * speed) {
+          const slack = m.stuck > 2 * JAM ? 4 : 0, near = Math.min(TAKEN, m.stop + a.r);
+          if (mustQueue(c, i, ag.dx, ag.dz, ahead, slack, (j) => (!list[j].action ? 0 : giant(j) ? near : TAKEN))) { ag.idle = 0; stop(QUEUED); return; }
+          if (!mustQueue(c, i, ag.dx, ag.dz, ahead, slack, () => near)) ag.idle = 0;
+          else {
+            ag.idle ||= cm(s.w.time);
+            if (s.w.time - ag.idle < PATIENCE) { stop(QUEUED); return; }
+          }
+        }
         if (ag.path.length) left = 1e9; else if (left < 1) speed = Math.min(speed, Math.max(0.3, left * 6));
       }
       if (!speed || (!ag.dx && !ag.dz)) { stop(GOING); return; }

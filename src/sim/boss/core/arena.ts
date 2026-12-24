@@ -34,9 +34,17 @@ export function combo(s: Sim, me: Actor, ids: readonly string[]): boolean {
 }
 
 /** Держится в near метрах от цели: издалека идёт к ней, вплотную пятится вокруг. Столбом не стоит, и своим его тело не загораживает дорогу. */
-export function prowl(me: Actor, t: Vec, near: number, speed: number, slow = speed): void {
-  const close = hypot(t.x - me.x, t.z - me.z) < near, a = atan2(me.z - t.z, me.x - t.x) + 0.5;
-  Object.assign(me.move, { mode: 'to', x: close ? t.x + cos(a) * near : t.x, z: close ? t.z + sin(a) * near : t.z, stop: close ? 0.3 : near - 0.5, speed: close ? slow : speed });
+export function prowl(s: Sim, me: Actor, t: Vec, near: number, speed: number, slow = speed): void {
+  if (hypot(t.x - me.x, t.z - me.z) >= near) { Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop: near - 0.5, speed }); return; }
+  const from = atan2(me.z - t.z, me.x - t.x), spot = (side: number): Vec => ({ x: t.x + cos(from + side * 0.5) * near, z: t.z + sin(from + side * 0.5) * near });
+  const side = me.data.aside || 1;
+  let at = spot(side);
+  // Там вода или стена: пятится в другую сторону, а из угла выходит к середине.
+  if (!s.nav.free(at.x, at.z, me.r)) {
+    at = spot(-side);
+    if (s.nav.free(at.x, at.z, me.r)) me.data.aside = -side; else at = { x: me.ai.homeX, z: me.ai.homeZ };
+  }
+  Object.assign(me.move, { mode: 'to', x: at.x, z: at.z, stop: 0.3, speed: slow });
 }
 
 /** Предметы боя снова целы и на своих местах карты: метка tag у мест prop на арене. Нет таких мест (проба): кольцом в count штук. */

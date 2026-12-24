@@ -26,7 +26,7 @@ function drive(quality: string): void {
   addEventListener('unhandledrejection', (e) => log(`СБОЙ отказ: ${String(e.reason?.stack ?? e.reason)}`));
   const until = async (what: string, f: () => unknown, ms = 20_000): Promise<void> => { for (const end = performance.now() + ms; performance.now() < end; await sleep(60)) { try { if (f()) return; } catch { /* мир ещё не готов */ } } const s = W.__sim?.w; throw new Error(`не дождались: ${what}; на экране «${[...document.querySelectorAll('h1, h2, button')].filter((x) => x.getClientRects().length).map((x) => x.textContent!.trim()).join(' · ').slice(0, 300)}», место ${s?.run.kind} ${s?.run.level}, время ${s?.time.toFixed(1)}`); };
   const add = (kind: string, thing: object): void => { if (!thing || known.has(thing)) return; known.add(thing); (held[kind] ??= []).push(new WeakRef(thing)); if (kind === 'сцена') add('пустышка', { a: new Uint8Array(1e6) }); };
-  setInterval(() => { if (W.__stage) { add('сцена', W.__stage); add('вид', W.__stage.view); } if (W.__sim) add('мир', W.__sim); }, 40);
+  setInterval(() => { if (W.__stage) { add('сцена', W.__stage); add('вид', W.__stage.view); add('рендер', W.__stage.view.renderer); } if (W.__sim) add('мир', W.__sim); }, 40);
   const press = (text: RegExp): boolean => { const b = [...document.querySelectorAll('button')].find((x) => text.test(x.textContent!) && x.getClientRects().length); b?.click(); return !!b; };
   const kind = (k: string): boolean => W.__sim.w.run.kind === k && W.__stage.frames > 3 && !W.__game.screens.open;
   const come = (k: string): Promise<void> => until(k, () => kind(k));
@@ -93,7 +93,8 @@ async function main(): Promise<number> {
   if (late) console.log('СБОЙ: проверка не уложилась в четыре минуты');
   let bad = late || seen.length < 3 || seen.some((l) => l.startsWith('СБОЙ'));
   for (const l of seen) {
-    const n = Object.fromEntries([...l.matchAll(/(сцена|вид|мир|пустышка) (\d+)\/(\d+)/g)].map((m) => [m[1], Number(m[2])]));
+    const n = Object.fromEntries([...l.matchAll(/(сцена|вид|мир|пустышка|рендер) (\d+)\/(\d+)/g)].map((m) => [m[1], Number(m[2])])), made = Number(/рендер \d+\/(\d+)/.exec(l)?.[1] ?? 1);
+    if (made > 1) { bad = true; console.log(`Рендер заведён заново, его программы копятся в процессе видеокарты: ${l}`); }
     if (n['пустышка'] > 1) { bad = true; console.log(`Уборка мусора не прошла, числам верить нельзя: ${l}`); }
     // нынешнее место живо всегда; ещё одно WebKit порой держит по старому адресу на стеке
     else if (n['сцена'] > 2 || n['вид'] > 2) { bad = true; console.log(`УТЕЧКА: прежние места остались в памяти: ${l}`); }

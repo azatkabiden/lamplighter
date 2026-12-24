@@ -283,3 +283,26 @@ test('победа: на месте Жабы сидит добрая, газа �
   s.boss.start('toad', 0, 0);
   assert.ok(bed[0].dead);
 });
+
+test('прыжок не сажает в щель между камнем и водой, а у воды Жаба пятится туда, где сухо', () => {
+  const { s, me, hero } = duel(1);
+  // Берег углом и камень: в щели помещается только середина тела.
+  s.map.grounds.push({ kind: 'deep', x: -13, z: 0, hw: 3, hd: 20, face: 0, level: 1e9 }, { kind: 'deep', x: -8, z: 5, hw: 8, hd: 1, face: 0, level: 1e9 }, { kind: 'deep', x: -8, z: 2.8, hw: 8, hd: 1, face: 0, level: 1e9 });
+  s.map.walls.push({ x: -5.9, z: 3.9, x2: -5.9, z2: 3.9, r: 1.95, low: false });
+  s.w.navVersion++;
+  assert.ok(s.nav.free(-9.7, 3.9, me.r), 'щель есть');
+  s.place(me, -9.7, 0); s.place(hero, -9.7, 7.9);
+  me.face = Math.PI / 2;
+  assert.ok(s.ai.attack(me, 'toad.jump'));
+  assert.ok(hypot(me.action!.x + 9.7, me.action!.z - 3.9) > 1, `села в щель (${me.action!.x}; ${me.action!.z})`);
+
+  const b = duel(1);
+  b.s.map.grounds.push({ kind: 'deep', x: -10, z: 0, hw: 5, hd: 20, face: 0, level: 1e9 });
+  b.s.w.navVersion++;
+  for (const z of [3, -3]) {
+    b.s.place(b.hero, -2, z); b.s.place(b.me, -4.5, 0);
+    let still = 0, worst = 0, x = 0, last = 9;
+    run(b.s, 5, {}, () => { still = hypot(b.me.x - x, b.me.z - last) > 0.005 ? 0 : still + 1; x = b.me.x; last = b.me.z; worst = Math.max(worst, still); });
+    assert.ok(worst < 60, `герой сбоку ${z}: стоит ${worst} шагов в (${b.me.x}; ${b.me.z})`);
+  }
+});

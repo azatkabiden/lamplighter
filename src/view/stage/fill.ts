@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { GameMap } from '../../core/types.ts';
 import type { Blocker } from '../camera/index.ts';
 import type { View } from '../render/index.ts';
-import type { Group, Model } from '../render/model.ts';
+import { release, type Group, type Model } from '../render/model.ts';
 import type { WorldLamp } from '../world/index.ts';
 import type { Shores } from '../world/shores.ts';
 import type { Bank } from './bank.ts';
@@ -121,7 +121,10 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
         if (!lamps.some((q) => Math.hypot(q.at[0] - x, q.at[2] - z) < every)) lamps.push({ cold: 1, warm: 1, ...rest, at: [x + at[0], land.height(x, z) + at[1], z + at[2]], color, power, range });
       }
       lay(bank.get(name), items, { ids, until: l.until, height: l.height ?? 1, shadow: l.shadow, grass: l.grass });
+      // строки без номеров рендер уже переписал к себе
+      if (!ids) release(items);
     });
+    release(rows);
   });
   return { plan, land, blockers, lamps };
 }

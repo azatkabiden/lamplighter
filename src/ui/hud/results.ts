@@ -5,7 +5,7 @@ import { scrapValue, xpToNext } from '../../data/formulas.ts';
 import { STORAGE } from '../../data/rules.ts';
 import { bar, button, clock, count, el, icons, itemCard, itemName, itemTile, list, nests, num, panel, roll, svg, WORDS } from '../kit/index.ts';
 import type { Kit } from './host.ts';
-import { difficultyName, newsLine, placeName } from './words.ts';
+import { difficultyName, newsLines, placeName, secret } from './words.ts';
 
 type Result = 'win' | 'lost' | 'left';
 const TITLE: Record<Result, string> = { win: 'Маяк горит', lost: 'Огонь погас', left: 'Назад к костру' };
@@ -22,7 +22,8 @@ export function openResults(s: Sim, { host, screens, notices }: Kit): void {
   const items = (sum?.found ?? run.found).map((uid) => s.loot.find(uid)).filter((it): it is Item => !!it).sort((a, b) => b.power - a.power);
   const gone = (sum?.found.length ?? 0) - items.length;
   const lostBelow = run.kind === 'abyss' && gone > 0;
-  const missing = lostBelow ? `Осталось внизу: ${count(gone, WORDS.item)}.` : `Разобрано по дороге: ${count(gone, WORDS.item)}.`;
+  const below = run.kind === 'abyss' ? mod.abyss.lost?.embers ?? 0 : 0, short = gone > 0 || below > 0;
+  const missing = lostBelow || below ? `Осталось внизу: ${[below > 0 && count(below, WORDS.ember), gone > 0 && count(gone, WORDS.item)].filter(Boolean).join(' и ')}.` : `Разобрано по дороге: ${count(gone, WORDS.item)}.`;
   const worn = (it: Item): Item | null => { const uid = p.worn[it.slot]; return uid ? s.loot.find(uid) : null; };
   const on = (it: Item): boolean => p.worn[it.slot] === it.uid, waits = (it: Item): boolean => !!p.parts.loot?.scrap?.uids.includes(it.uid);
   let picked: Item | null = items[0] ?? null;
@@ -58,7 +59,7 @@ export function openResults(s: Sim, { host, screens, notices }: Kit): void {
     grid.set(items);
     [...grid.root.querySelectorAll('.tile')].forEach((n, i) => n.classList.toggle('picked', items[i] === picked));
     const it = picked;
-    detail.replaceChildren(...(it ? [itemCard(it, { worn: worn(it), on: on(it) })] : [el('p', 'empty', gone > 0 ? missing : run.kind === 'trial' ? 'Награду за испытание дают раз в день.' : 'Угольки и опыт уже у тебя. Вещи чаще лежат в сундуках и у элитных.')]));
+    detail.replaceChildren(...(it ? [itemCard(it, { worn: worn(it), on: on(it) })] : [el('p', 'empty', short ? missing : run.kind === 'trial' ? 'Награду за испытание дают раз в день.' : 'Угольки и опыт уже у тебя. Вещи чаще лежат в сундуках и у элитных.')]));
     acts.hidden = !it;
     if (!it) return;
     const held = document.activeElement, no = noWear(it), stop = noMelt(it);
@@ -95,7 +96,7 @@ export function openResults(s: Sim, { host, screens, notices }: Kit): void {
   function sweep(): void { for (let i = items.length - 1; i >= 0; i--) if (!s.loot.find(items[i].uid)) { if (picked === items[i]) picked = items[i + 1] ?? items[i - 1] ?? null; items.splice(i, 1); } }
 
   // ─── Что нового и низ
-  const lines = m.news.map(newsLine).filter((l) => !!l), wagon = p.wagon.length, over = wagon - STORAGE.wagon;
+  const lines = newsLines(m.news.filter((key) => !secret(p, key))), wagon = p.wagon.length, over = wagon - STORAGE.wagon;
   const news = lines.length > 0 && el('section', 'fresh-news', el('h3', '', 'Что нового'), el('div', 'cards', ...lines.map((l) => el('div', 'line', l.icon, el('span', '', el('b', '', l.title), el('small', '', l.text))))));
   const warn = wagon > 0 && el('p', 'wagon', svg(icons.warn, 'glyph'), `Сумка и сундук полны, в повозке Галки ждёт ${count(wagon, WORDS.item)}.${over > 0 ? ` Чтобы выйти снова, разбери ещё ${count(over, WORDS.item)}.` : ''}`);
   const go = button({
@@ -114,7 +115,7 @@ export function openResults(s: Sim, { host, screens, notices }: Kit): void {
   const result = sum?.result ?? (run.over || 'left') as Result;
   const root = panel({
     title: result === 'left' && firstRun ? 'Тропа подождёт' : run.kind === 'trial' ? TRIAL[result] : result === 'win' && (run.kind === 'abyss' || !data.levels[sum?.level ?? run.level]) ? 'Добыча твоя' : TITLE[result], note: level, cls: `results ${result}${items.length ? '' : ' bare'}`,
-    body: [el('div', 'columns', facts, el('div', 'finds', el('h3', '', 'Находки ', items.length > 0 && el('small', '', num(items.length))), grid.root, gone > 0 && items.length > 0 && el('p', 'missing', missing)), el('div', 'side', roll(detail)), news)], foot: [warn || el('span'), go, acts],
+    body: [el('div', 'columns', facts, el('div', 'finds', el('h3', '', 'Находки ', items.length > 0 && el('small', '', num(items.length))), grid.root, short && items.length > 0 && el('p', 'missing', missing)), el('div', 'side', roll(detail)), news)], foot: [warn || el('span'), go, acts],
   });
   nests(roll(grid.root));
   acts.append(wear, melt);

@@ -313,6 +313,19 @@ test('перевод часов туда и обратно: за каждую д
   assert.deepEqual([p.counters.trials, p.parts.trials!.paid.length, new Set(p.parts.trials!.paid).size], [dates.size, dates.size, dates.size]);
 });
 
+test('победа говорит о награде дня: один раз за номер, после третьего о ключе', () => {
+  let g = home();
+  clock(g, 0);
+  for (const i of [0, 1, 1, 2]) {
+    const again = board(g).list[i].done, t = begin(g, i), had = t.s.w.profile.parts.trials!.run!.trial.embers;
+    t.s.campaign.over('win'); steps(t, 1);
+    const said = t.s.w.mod.campaign.news.filter((k) => /^(reward|key):/.test(k));
+    assert.deepEqual(said, again ? [] : [`reward:${had}`, ...(i === 2 ? ['key:trials'] : [])], String(i));
+    g = home(t.s.w.profile);
+    clock(g, 1);
+  }
+});
+
 test('сундук Тихона: три ключа, выбор одной из трёх, ждёт и после смены дня', () => {
   let g = home();
   clock(g, 0);

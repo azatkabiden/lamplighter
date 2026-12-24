@@ -437,6 +437,39 @@ test('мало здоровья: красные края ровно с поро�
   assert.deepEqual([await pulse(1), await pulse(low + 0.01), await pulse(low - 0.01), await pulse(0.01), await pulse(0), await pulse(1)], [false, false, true, true, false, false]);
 });
 
+test('финал: полосы над последней репликой нет, находки и уровень через три секунды после сцены', async () => {
+  await go('state=boss-shield');
+  const news = (): Promise<[boolean, number]> => run(() => [!!document.querySelector<HTMLElement>('.herald')!.hidden, document.querySelectorAll('.find').length]);
+  await run((ui) => { ui.sim.boss.active().data.peace = 1; ui.hud.update(0); });
+  assert.equal(await run(() => document.querySelector<HTMLElement>('.boss')!.hidden), true);
+  await run((ui) => { ui.stage.emit({ type: 'cue', id: 'snuffer.offer', actor: 1, x: 0, z: 0, value: 6.4 }); });
+  await idle(6.4);
+  await run((ui) => { ui.stage.emit({ type: 'levelUp', level: 25 }); ui.stage.emit({ type: 'pickup', kind: 'artifact', amount: 1, ref: 'hourglass', item: null }); });
+  await idle(2.8);
+  assert.deepEqual(await news(), [true, 0]);
+  await idle(0.4);
+  assert.deepEqual(await news(), [false, 1]);
+});
+
+test('до титров «Открылось» и итоги молчат об Игнате и Бездне, после них говорят', async () => {
+  const seen = async (due: boolean): Promise<string> => {
+    await go('state=results-full');
+    await run((ui, wait) => {
+      const { sim: s, screens, hud } = ui, p = s.w.profile;
+      p.unlocked.push('person:ignat', 'service:abyss');
+      p.parts.credits = wait ? 'due' : 'seen';
+      screens.close('results'); hud.world(s);
+      for (const id of ['difficulty:night', 'person:ignat', 'service:abyss']) ui.stage.emit({ type: 'unlock', id });
+      hud.update(0.1);
+    }, due);
+    return run(() => `${document.querySelector('.herald')!.textContent} | ${[...document.querySelectorAll('.screen:not(.leaving) .fresh-news')].map((n) => n.textContent).join()}`);
+  };
+  const before = await seen(true), after = await seen(false);
+  assert.match(before, /Ночь.*\|.*Тьма/s);
+  assert.doesNotMatch(before, /Игнат|Бездна/);
+  assert.match(after, /Игнат.*\|.*Игнат/s);
+});
+
 test('строка событий: группы по очереди, счёт секретов, обратный отсчёт прогулки', async () => {
   await go('state=fight-full');
   const herald = (): Promise<string> => run(() => { const h = document.querySelector<HTMLElement>('.herald')!; return h.hidden ? '' : `${h.querySelector('.title')!.textContent}: ${[...h.querySelectorAll('.line b')].map((b) => b.textContent).join(', ')}`.replaceAll('\u00a0', ' '); });

@@ -253,6 +253,21 @@ test('тень солнца идёт за героем, а стоящему ни
   assert.ok(Math.abs(c.x - 0.5) < 0.01 && Math.abs(c.y - 0.5) < 0.01);
 });
 
+test('новое место на тех же картах теней начинает с чистого листа, карты остаются', () => {
+  const { s, step } = sunny(), p = new THREE.Vector3();
+  for (let i = 0; i < 20; i++) step(p, COLD);
+  step(p, WARM);
+  for (let i = 0; i < 6; i++) step(p, WARM);
+  assert.ok(s.mix.value.x < 1, 'тень переходит на новое солнце');
+  const built = s.rebuilds;
+  s.reset();
+  s.resize(1024);
+  step(p, WARM);
+  assert.equal(s.rebuilds, built + 1, 'та же точка и то же солнце, но место другое');
+  assert.equal(s.mix.value.x, 1, 'прежняя тень не примешивается');
+  assert.equal(s.oldMap.value, s.map.value);
+});
+
 test('солнце меняется: тень идёт редкими шагами с плавным переходом и в конце стоит точно', () => {
   const { s, step, at } = sunny(), p = new THREE.Vector3(), dir = COLD.clone(), top = new THREE.Vector3(0, 3, 0);
   for (let i = 0; i < 5; i++) step(p, dir);

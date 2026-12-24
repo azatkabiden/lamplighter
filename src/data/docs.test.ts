@@ -10,7 +10,7 @@ import { BIG_SLOW } from './statuses.ts';
 /** Сверка данных с документами. Каждое число данных либо сверено здесь, либо названо служебным в конце файла. */
 
 const doc = (name: string): string => readFileSync(join(import.meta.dirname, '../../docs', `${name}.md`), 'utf8');
-const ITEMS = doc('ITEMS'), ENEMIES = doc('ENEMIES'), WORLDS = doc('WORLDS'), GAME = doc('GAME'), BALANCE = doc('BALANCE');
+const STORY = doc('STORY'), ITEMS = doc('ITEMS'), ENEMIES = doc('ENEMIES'), WORLDS = doc('WORLDS'), GAME = doc('GAME'), BALANCE = doc('BALANCE');
 
 const { HERO, FLASH, AMMO, COMBAT, FOES, DIFFICULTY, LEVEL, LOOT, START, EARLY, FIRST_RUN, STORAGE, SHOP, ABYSS, TRIALS } = R;
 const { RARITY, WEIGHT, FULL_WEIGHT, CHARGE, SCRAP, REFUND, MAX_UPGRADES, INCOME } = F;
@@ -384,6 +384,8 @@ test('WORLDS: уровни и миры', () => {
   read('levels/4-2/numbers', special('4-2'), 'time');
   read('levels/4-3/numbers', special('4-3'), 'mirrors');
   is('levels/1-3/numbers', { fires: 6, need: 4 });
+  assert.match(STORY, /ближе 16 м от старта нет никого/);
+  is('levels/1-1/numbers', { quiet: 16 });
   is('levels/2-2/numbers/bells', 3);
   assert.match(WORLDS, /плот, клеть и лавина вдвое короче/);
   for (const id of ['2-1', '3-1', '4-2']) is(`levels/${id}/numbers/repeat`, 0.5);

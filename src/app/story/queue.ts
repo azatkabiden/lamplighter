@@ -7,11 +7,13 @@ export interface Talk {
   ttl: number;
   /** Можно и в бою: слово босса, пока он сам стоит. */
   loud?: boolean;
+  /** Начинать не раньше, чем через столько секунд тишины после боя. */
+  calm?: number;
   /** Слово о неудаче: ключ текста, чтобы не повторить. */
   key?: string;
 }
 export interface Shown { talk: Talk; at: number }
-interface Entry { talk: Talk; at: number; until: number; order: number }
+interface Entry { talk: Talk; at: number; until: number; order: number; /** Сколько раз перебили: с каждым разом хватает меньшего, иначе одно и то же звучит трижды. */ cut: number }
 
 const GAP = 0.5, LIMIT = 6;
 /** Прочитал столько от строки: после боя её не повторяем. */
@@ -29,7 +31,7 @@ export function makeQueue(onEnd: (t: Talk) => void) {
   /** Бой перебил: недочитанное вернётся. */
   function hush(): void {
     const e = now!;
-    if (left < readTime(e.talk.lines[e.at]) * (1 - ENOUGH) && ++e.at >= e.talk.lines.length) { finish(); return; }
+    if (left < readTime(e.talk.lines[e.at]) * (1 - ENOUGH / ++e.cut) && ++e.at >= e.talk.lines.length) { finish(); return; }
     now = null;
     list.push(e);
   }
@@ -41,7 +43,7 @@ export function makeQueue(onEnd: (t: Talk) => void) {
     /** false: уже звучит или ждёт. */
     add(talk: Talk): boolean {
       if (!talk.lines.length || now?.talk.id === talk.id || list.some((e) => e.talk.id === talk.id)) return false;
-      list.push({ talk, at: 0, until: clock + talk.ttl, order: order++ });
+      list.push({ talk, at: 0, until: clock + talk.ttl, order: order++, cut: 0 });
       if (list.length > LIMIT) list.splice(list.indexOf(list.reduce((a, b) => (b.talk.weight < a.talk.weight || (b.talk.weight === a.talk.weight && b.order > a.order) ? b : a))), 1);
       return list.some((e) => e.talk.id === talk.id);
     },
@@ -53,7 +55,8 @@ export function makeQueue(onEnd: (t: Talk) => void) {
     /** Герой лежит: слово босса уже не к месту, остальное вернётся. */
     hush(): void { list = list.filter((e) => !e.talk.loud); if (now?.talk.loud) now = null; if (now) hush(); },
     clear(): void { list = []; now = null; gap = 0; },
-    step(dt: number, fight: boolean): void {
+    /** calm: сколько секунд нет боя. */
+    step(dt: number, fight: boolean, calm = Infinity): void {
       clock += dt;
       gap -= dt;
       list = list.filter((e) => e.until > clock);
@@ -61,7 +64,7 @@ export function makeQueue(onEnd: (t: Talk) => void) {
       if (now && !now.talk.loud && (fight || loud)) hush();
       if (now) { left -= dt; if (left <= 0) next(); return; }
       if (gap > 0 && !loud) return;
-      const ready = list.filter((e) => e.talk.loud || !fight);
+      const ready = list.filter((e) => e.talk.loud || (!fight && calm >= (e.talk.calm ?? 0)));
       if (!ready.length) return;
       now = ready.reduce((a, b) => (b.talk.weight > a.talk.weight || (b.talk.weight === a.talk.weight && b.order < a.order) ? b : a));
       list.splice(list.indexOf(now), 1);

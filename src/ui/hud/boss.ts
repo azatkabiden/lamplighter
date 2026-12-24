@@ -36,9 +36,9 @@ export function makeBoss() {
     root,
     /** Другой мир: тот же номер может достаться другому. */
     reset(): void { key = ''; },
-    /** Плотная при появлении, смене фазы и пока держится щит. */
+    /** Плотная при появлении, смене фазы и пока держится щит. Бой кончен миром: полосы нет. */
     update(s: Sim, dt: number): void {
-      const f = s.w.mod.boss, a = f?.id ? s.actor(f.id) : null, on = !!a && !a.dead && a.hp > 0;
+      const f = s.w.mod.boss, a = f?.id ? s.actor(f.id) : null, on = !!a && !a.dead && a.hp > 0 && !a.data.peace;
       show(on);
       if (!on) return;
       const props = f.props?.[a.def], id = `${a.id}:${a.def}:${props?.length ?? 0}`;

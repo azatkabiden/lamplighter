@@ -31,6 +31,9 @@ export interface TalkHost {
   project(x: number, y: number, z: number, out: Point): void;
   /** Подпись клавиши по её месту: input.label. */
   key(code: string): string;
+  /** Подпись и место клавиши действия игрока. */
+  label(key: 'use'): string;
+  code(key: 'use'): string;
   sound?(name: UiSound): void;
 }
 export interface TalkKit { host: TalkHost; screens: Screens }
@@ -156,7 +159,7 @@ export function makeTalk(root: HTMLElement, { host, screens }: TalkKit) {
       said.setAttribute('aria-live', 'polite');
       beads.hidden = c.lines.length < 2;
       const close = (): void => { screens.close('talk'); };
-      const more = button({ label: 'Дальше', onPress() { i++; const held = document.activeElement === more; host.sound?.('ui.focus'); show(); if (more.hidden && held) (deed ?? bye).focus({ preventScroll: true }); } });
+      const mouse = host.code('use').startsWith('Mouse'), more = button({ label: 'Дальше', key: mouse ? undefined : () => host.label('use'), onPress() { i++; const held = document.activeElement === more; host.sound?.('ui.focus'); show(); if (more.hidden && held) (deed ?? bye).focus({ preventScroll: true }); } });
       const deed = c.deed && button({ label: c.deed.label, kind: 'main', onPress() { screens.sound('ui.accept'); close(); c.deed!.run(); } });
       const bye = button({ label: 'Пока', kind: 'quiet', key: () => host.key('Escape'), onPress() { screens.sound('ui.back'); close(); } });
       const panel = el('section', 'panel talk-chat', el('header', 'head', el('h2', '', c.name), el('p', '', c.trade)), el('div', 'body', el('div', 'talk-who', el('span', 'nest big', picture('person', c.who, 96)), said), beads), el('footer', 'foot', deed, more, bye));
@@ -164,7 +167,10 @@ export function makeTalk(root: HTMLElement, { host, screens }: TalkKit) {
       panel.setAttribute('aria-modal', 'true');
       panel.setAttribute('aria-label', c.name);
       show();
-      screens.show({ id: 'talk', root: panel, first: () => (more.hidden ? deed ?? bye : deed ?? more) });
+      screens.show({ id: 'talk', root: panel, first: () => (more.hidden ? deed ?? bye : deed ?? more),
+        // E листает и здесь. Дочитал: выходит, а не жмёт дело, на котором стоит выбор.
+        onKey(e) { if (e.code !== host.code('use')) return false; if (!e.repeat) (more.hidden ? bye : more).click(); return true; },
+      });
     },
     /** Наверху большое сообщение боя: «открылось», новый уровень. */
     big(): boolean { const n = root.querySelector<HTMLElement>('.herald'); return !!n && !n.hidden; },

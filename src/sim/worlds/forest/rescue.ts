@@ -39,7 +39,8 @@ export const cart = {
     s.level.dropWall(wall.id);
     s.level.wall({ def: 'forest.cart.base', x: wall.x, z: wall.z, x2: wall.x2, z2: wall.z2, r: wall.r });
     const spot = s.map.spots.find((p) => p.kind === 'block' && p.tags.includes('forest.cart'));
-    s.level.prop('forest.lift', x, z, { r: 1.4, face: spot?.face ?? 0 });
+    // Телега длинная: E меряет до её оси, а не до середины.
+    s.level.prop('forest.lift', x, z, { r: 1.4, face: spot?.face ?? 0, data: { ax: (wall.x2 - wall.x) / 2, az: (wall.z2 - wall.z) / 2 } });
     // Захар лежит у самого борта с той стороны, где его место на карте.
     const lx = wall.x2 - wall.x, lz = wall.z2 - wall.z, len = lx * lx + lz * lz || 1;
     let out = 0;

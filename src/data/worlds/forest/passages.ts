@@ -1,10 +1,9 @@
 import { piece } from '../format.ts';
 
 /*
- * Проходы: вход и привалы. Любой из трёх может открыть 1-1, поэтому в каждом урок по пути:
- * костёр с чужим фонарём (start), место одного Шороха (lesson.foe), мостик на двоих (lesson.pair),
- * мишень на островке за ручьём и кусты с глазами (lesson.eyes). Стоянка отрезана ручьём, выход только через мостик.
- * Метки lesson.* читает лес (T52) в первом куске уровня 1-1.
+ * Проходы: вход и привалы. У входа костёр с чужим фонарём (start), за ручьём мишень на островке и кусты с глазами.
+ * 1-1 всегда начинается со «Старого кострища»: в нём уроки по пути, метки lesson.* читает лес в первом куске.
+ * Один Шорох (lesson.foe) не ближе 12 м от старта, двое (lesson.pair) только за мостиком, все выходы тоже за ним.
  */
 export const passages = [
   // Старое кострище на берегу: мостик на восток, мишень на островке в заводи.
@@ -26,15 +25,15 @@ export const passages = [
     ],
     walls: ['23,9 24,10 2.4', '2.5,13 2.5,13 2'],
     spots: [
-      'start 5,9', 'rest 22,16', 'decor 6,6 forest.deadfire', 'decor 7,7.5 forest.oldlantern', 'decor 3,5 forest.bedroll',
-      'decor 9,12 lesson.foe', 'decor 12.5,12@0 forest.bridge', 'decor 12.5,12 lesson.pair',
-      'prop 12,20 target solid r=0.5', 'zone 20,8 bush r=2 cover', 'decor 20,8 lesson.eyes',
+      'start 3.5,3.5', 'rest 22,16', 'decor 6,6 forest.deadfire', 'decor 7,7.5 forest.oldlantern', 'decor 3,5 forest.bedroll',
+      'decor 9,14.5 lesson.foe', 'decor 12.5,12@0 forest.bridge', 'decor 16.5,12 lesson.pair',
+      'prop 12,20 target solid r=0.5', 'zone 21,4.5 bush r=2 cover', 'decor 21,4.5 lesson.eyes',
       'decor 24.5,17 forest.stump', 'decor 17,3 29,12 forest.ferns',
     ],
     layouts: [
-      ['chest 3,18.5', 'note 28,4', 'note 4,3'],
-      ['chest 26,19', 'note 4,17', 'secret 28,4 sound', 'note 4,3'],
-      ['chest 4,4', 'note 18,20', 'secret 3,17.5 tracks', 'track 6,13 5,16'],
+      ['chest 3,18.5', 'note 28,4', 'note 8.5,2.5'],
+      ['chest 26,19', 'note 4,17', 'secret 28,4 sound', 'note 8.5,2.5'],
+      ['chest 4,9', 'note 18,20', 'secret 3,17.5 tracks', 'track 6,13 5,16'],
     ],
   }),
   // Мельничный брод: стоянка на севере, мостик вниз, мишень на камне посреди разлива.
@@ -61,8 +60,8 @@ export const passages = [
     walls: ['7,25 8,25 2.4', '16,4.5 17,5.5 2'],
     spots: [
       'start 6,6', 'rest 16,24', 'decor 4,4 forest.deadfire', 'decor 5.5,5 forest.oldlantern', 'decor 8,3 forest.bedroll',
-      'decor 11,9 lesson.foe', 'decor 12,14@90 forest.bridge', 'decor 12,14 lesson.pair',
-      'prop 19.5,13 target solid r=0.5', 'zone 5,21 bush r=2 cover', 'decor 5,21 lesson.eyes',
+      'decor 12,14@90 forest.bridge',
+      'prop 19.5,13 target solid r=0.5', 'zone 5,21 bush r=2 cover',
       'decor 20,3 forest.millstone', 'decor 2,18 21,28 forest.flowers',
     ],
     layouts: [
@@ -95,8 +94,8 @@ export const passages = [
     walls: ['22,14 23,15 3', '18,29 19,30 2.4'],
     spots: [
       'start 4.5,4', 'rest 23,23', 'decor 6,5 forest.deadfire', 'decor 7,6.5 forest.oldlantern', 'decor 3,8 forest.bedroll',
-      'decor 8,9 lesson.foe', 'decor 13.5,8@0 forest.bridge', 'decor 13.5,8 lesson.pair',
-      'prop 13.5,21 target solid r=0.5', 'zone 21,7 bush r=2.5 cover', 'decor 21,7 lesson.eyes',
+      'decor 13.5,8@0 forest.bridge',
+      'prop 13.5,21 target solid r=0.5', 'zone 21,7 bush r=2.5 cover',
       // Сторожка дровосека: у двери свечи, вокруг поленницы и пни свежей вырубки.
       'block 24,18@90 forest.hut w=4.4 d=3.6', 'decor 22,20.8 25.8,20.8 forest.candles',
       'decor 27.5,17@90 19.5,17.5 forest.woodpile', 'decor 19,21 forest.barrel', 'decor 28,23@20 forest.log', 'decor 17.5,24.5@-60 forest.fallen',
@@ -132,8 +131,8 @@ export const passages = [
     ],
     spots: [
       'start 4.5,6', 'rest 23,23', 'decor 6.5,4.5 forest.deadfire', 'decor 7.5,6.5 forest.oldlantern', 'decor 3,7.5 forest.bedroll',
-      'decor 7,13 lesson.foe', 'decor 11.5,12@0 forest.bridge', 'decor 11.5,12 lesson.pair',
-      'prop 5,27 target solid r=0.5', 'zone 18,7 bush r=2 cover', 'decor 18,7 lesson.eyes',
+      'decor 11.5,12@0 forest.bridge',
+      'prop 5,27 target solid r=0.5', 'zone 18,7 bush r=2 cover',
       'chest 4,9.5',
       'block 18.6,13 23.4,13 forest.cart.base w=1 d=1', 'decor 21,13@90 forest.arch', 'decor 18.5,15 23.5,15 forest.candles',
       'decor 25.5,11.5 16.5,11 forest.rubble', 'decor 27,6 3,20 forest.shrooms', 'decor 26,13 16,13.5 forest.flowers', 'decor 27,27 14,27 forest.ferns',
@@ -168,8 +167,8 @@ export const passages = [
     walls: ['16,11.5 16,12.5 3'],
     spots: [
       'start 5,24', 'rest 17,23', 'decor 6.5,26.5 forest.deadfire', 'decor 8,23.5 forest.oldlantern', 'decor 3,27 forest.bedroll',
-      'decor 9,19 lesson.foe', 'decor 27.5,12@0 forest.bridge', 'decor 27.5,12 lesson.pair',
-      'prop 28.5,2.5 target solid r=0.5', 'zone 6,9 bush r=2 cover', 'decor 6,9 lesson.eyes',
+      'decor 27.5,12@0 forest.bridge',
+      'prop 28.5,2.5 target solid r=0.5', 'zone 6,9 bush r=2 cover',
       'chest 23.8,10',
       'decor 16,12 forest.oak', 'decor 13,14 19,14.5 forest.shrooms', 'decor 20.5,16@-60 forest.bench', 'decor 13.5,16 forest.candles',
       'decor 16,15.5 forest.roots', 'decor 10,5 22,27 forest.ferns', 'decor 12,27 4,13 forest.flowers', 'decor 21,23 forest.stump',

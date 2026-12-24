@@ -111,7 +111,7 @@ export const look: ViewContent = {
     'mushroom@forest': { model: 'forest/giant-stem', parts: [{ model: 'forest/giant-cap', move(out, t, f) { const s = f.time - t.since; if (t.state !== 'idle' && s < 0.9) { const k = Math.exp(-4 * s) * Math.sin(s * 17); out.y = -0.16 * k; out.scale = 1 + 0.07 * k; } out.roll = 0.015 * Math.sin(f.clock * 1.3 + t.id); } }], lamp: cyan(7, [0.3, 1.1, 0.9]) },
     'forest.lift': { model: 'forest/cart-load', parts: [{ model: 'forest/cart-body', move: heave }] },
     'forest.cocoon': { model: 'forest/cocoon', move(out, t, f) { const s = f.time - t.since; out.roll = 0.02 * Math.sin(f.clock * 2.1); if (t.state !== 'open') return; out.scale = 1 - 0.6 * Math.min(1, s / 0.3); out.visible = s < 0.3; }, lamp: { idle: { at: [0, 1.1, 0.5], color: '#8fb8ff', power: 4, range: 3.5, warm: 0 } } },
-    'forest.firepit': { parts: [{ model: 'common/fire', at: [0, 0.14, 0], states: ['lit'], move: flicker }], lamp: { lit: fire([0, 0.9, 0.1], 18, 9) } },
+    'forest.firepit': { parts: [{ model: 'common/fire', at: [0, 0.14, 0], states: ['lit'], move: flicker }], lamp: { idle: fire([0, 0.5, 0.1], 5, 5), lit: fire([0, 0.9, 0.1], 18, 9) } },
     'watchfire@forest': { model: 'forest/watchfire', parts: [{ model: 'common/fire', at: [0, 1.2, 0], states: ['lit', 'open'], move: flicker }], lamp: { lit: fire([0, 1.9, 0], 20, 9.5), open: fire([0, 1.9, 0], 20, 9.5) } },
   },
   walls: {

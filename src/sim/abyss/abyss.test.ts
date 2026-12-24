@@ -211,6 +211,7 @@ test('гибель и уход: пропадает 75% добытого в сп�
     const p = s.w.profile;
     assert.equal(uids.filter((u) => s.loot.find(u)).length, 1, how);
     assert.deepEqual([p.bag.length, p.embers, s.w.run.embers, s.w.mod.campaign.summary!.embers, s.w.run.xp], [before - 3, had - 750, 250, 250, 50], how);
+    assert.deepEqual(s.w.mod.abyss.lost, { embers: 750, items: 3 }, how);
   }
 });
 test('потерю не уменьшить: разбор до спуска, после него, перед гибелью, уходом и через загрузку', () => {

@@ -9,7 +9,8 @@ export const AGAIN = 6;
 /** Секрет доверяют не сразу. */
 const TRUST = 5;
 
-export const known = (p: Profile): Who[] => (Object.keys(PEOPLE) as Who[]).filter((w) => p.unlocked.includes(`person:${w}`));
+/** Игнат садится к костру в титрах: до них его слов нет и на загрузке. */
+export const known = (p: Profile): Who[] => (Object.keys(PEOPLE) as Who[]).filter((w) => p.unlocked.includes(`person:${w}`) && !(w === 'ignat' && p.parts.credits === 'due'));
 
 /** Что житель может сказать сейчас: дело, случай, сюжет до пройденного маяка, секрет близкому, и только о том, что уже стоит. fail: только слова о неудаче. */
 export function pool(p: Profile, part: StoryPart, who: Who, fail = false): string[] {

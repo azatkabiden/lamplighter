@@ -10,7 +10,7 @@ import { campaignRoles, frame } from './frame.ts';
 import type { Pools } from './frame.ts';
 
 /** Растёт, когда то же зерно даёт другую карту. */
-export const GENERATOR = 9;
+export const GENERATOR = 10;
 const WORLDS: World5[] = ['forest', 'swamp', 'mines', 'pass', 'city'];
 
 /** Откуда генератор берёт содержимое. */
@@ -63,7 +63,7 @@ function campaign(spec: RunSpec, bank: Bank): GameMap {
     chests: [LEVEL.chests[0], LEVEL.chests[1]], secrets: [LEVEL.secrets[0], LEVEL.secrets[1]],
     // Элитные и страж дают по вещи.
     items: Math.max(1, Math.floor(mean - elites - 1 + 0.5)),
-    notes: BUILD.notes, traps: BUILD.traps, extraRest: chance(rng, 0.5), boss: def.boss || def.guard, end: '',
+    notes: BUILD.notes, traps: BUILD.traps, extraRest: chance(rng, 0.5), boss: def.boss || def.guard, end: '', quiet: def.numbers.quiet,
   }));
 }
 

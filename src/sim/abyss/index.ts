@@ -28,6 +28,8 @@ interface State extends Weather {
   again: boolean;
   bonus: number; nextBonus: number;
   stake: Sum; lose: Sum;
+  /** Что осталось внизу, когда спуск сорвался. */
+  lost?: Sum;
   ahead: { floor: number; power: number; conditions: string[]; boss: string }[];
 }
 interface Part {
@@ -143,7 +145,7 @@ function lose(s: Sim, run: Run): Sum {
   if (gone.length) s.loot.lose(gone);
   if (embers) s.loot.embers(-embers, 'abyss');
   run.embers -= embers;
-  return { embers, items: gone.length };
+  return (s.w.mod.abyss.lost = { embers, items: gone.length });
 }
 
 /**

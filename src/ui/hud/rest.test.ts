@@ -126,15 +126,23 @@ test('итоги по числам, сравнение и стрелка', async
 
 test('Бездна и испытание говорят своими словами', async () => {
   const say = async (state: string): Promise<string> => { await go(`state=${state}`); return flat(await run(() => [...document.querySelectorAll('.screen,.fallen:not([hidden])')].map((n) => n.textContent).join(' '))); };
-  assert.match(await say('results-abyss'), /Осталось внизу: 7 вещей/);
+  assert.match(await say('results-abyss'), /Осталось внизу: 12 400 угольков и 7 вещей/);
   assert.doesNotMatch(await say('results-abyss'), /Разобрано по дороге/);
-  assert.match(await say('results-abyss-empty'), /Находки остались внизу.*Осталось внизу: 2 вещи/);
+  assert.match(await say('results-abyss-empty'), /Находки остались внизу.*Осталось внизу: 225 угольков и 2 вещи/);
   assert.match(await say('down-abyss'), /Огонь погас.*останется внизу/);
   assert.match(await say('down-trial'), /Испытание не пройдено/);
   assert.match(await say('pause-trial'), /Испытание: .*Испытание не засчитается/);
-  assert.match(await say('results-trial'), /Испытание пройдено/);
+  assert.match(await say('results-trial'), /Испытание пройдено.*Награда дня571 уголёк и редкая вещь.*Ключ от сундука Тихона/);
   assert.match(await say('results-trial-lost'), /Испытание не пройдено/);
   for (const id of ['down-trial', 'pause-trial', 'results-trial', 'results-trial-lost', 'results-abyss', 'down-abyss']) assert.doesNotMatch(await say(id), /[Мм]аяк/, id);
+});
+
+test('первый маяк: «Что нового» видно целиком, украшения одной строкой', async () => {
+  await go('state=results-first');
+  const got = await run(() => { const low = document.querySelector('.results>.body')!.getBoundingClientRect().bottom; return [...document.querySelectorAll('.fresh-news .line')].map((n) => [n.querySelector('b')!.textContent, n.querySelector('small')!.textContent, n.getBoundingClientRect().bottom <= low + 1]); });
+  assert.ok(got.length > 3 && got.every((l: unknown[]) => l[2]), JSON.stringify(got));
+  assert.equal(got[0][0], 'Захар');
+  assert.equal(got.filter((l: unknown[]) => l[0] === 'Украшения лагеря').length, 1);
 });
 
 test('подписи клавиш по раскладке: полка, открытый экран, сообщение', async () => {

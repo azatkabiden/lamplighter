@@ -7,6 +7,7 @@ import type { GameMap, RunSpec, Vec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { HERO } from '../../data/rules.ts';
 import { byId } from '../../data/units.ts';
+import { BUILD } from '../../data/worlds/norms.ts';
 import { toMap } from '../../data/worlds/place.ts';
 import { sampleOf } from '../../data/worlds/sample/index.ts';
 import { drowned, flood, raster, snapAll } from '../../data/worlds/raster.ts';
@@ -133,10 +134,18 @@ test('секреты разные: ни один вид не берёт боль
   for (const [kind, n] of Object.entries(total)) assert.ok(n / sum <= 0.25, `${kind}: ${Math.round((100 * n) / sum)}%`);
 });
 
+test('у старта врагов нет: ближе 9 м нигде, в 1-1 до конца уроков ближе 16 м', () => {
+  for (const level of Object.values(data.levels)) for (let seed = 1; seed <= 30; seed++) {
+    const map = build(run(level.id, seed), data), start = map.spots.find((s) => s.kind === 'start')!, least = level.numbers.quiet ?? BUILD.foeFromStart;
+    const [near] = map.spots.filter((s) => s.kind === 'foe').map((s) => hypot(s.x - start.x, s.z - start.z)).sort((a, b) => a - b);
+    assert.ok(near >= least, `${level.id}, зерно ${seed}: враг в ${near.toFixed(1)} м`);
+  }
+});
+
 test('та же версия генератора даёт те же карты', () => {
   const prints = [['1-1', 1], ['1-2', 2], ['2-1', 3], ['3-3', 62], ['4-2', 5], ['5-3', 6], ['floor-7', 7], ['floor-20', 8]].map(([level, seed]) => hashText(JSON.stringify(build(run(level as string, seed as number), bank))));
   // Отпечатки разошлись: карты в сохранениях больше не те. Подними GENERATOR и впиши новые.
-  assert.deepEqual([GENERATOR, ...prints], [9, 2395159759, 262924142, 4276814028, 1326818256, 225809191, 3077566679, 2344370891, 2258234668]);
+  assert.deepEqual([GENERATOR, ...prints], [10, 3574608043, 3792707428, 728532298, 1435516098, 2081713801, 1601483837, 428679129, 3707799326]);
 });
 
 test('соседние уровни делят не больше половины боевых кусков, место и арена свои', () => {

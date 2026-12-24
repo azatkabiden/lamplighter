@@ -159,7 +159,7 @@ test('испытания: пройденное, счёт и часы', async () 
   assert.deepEqual(cards.map((c) => [/Пройдено/.test(c), /без награды/.test(c), /Награда получена/.test(c)]), [[true, true, true], [false, false, false], [false, false, false]]);
   assert.match(cards[0], /По силам: у тебя 31/);
   assert.match(await text('.reward'), /Пройдено 1 из 3/);
-  assert.match(await text('.head p'), /наступил слишком быстро.*через 3 ч/);
+  assert.match(await text('.head p'), /Тихон ещё готовит.*через 3 ч/);
   await go('trials-done');
   assert.match(await text('.head p'), /Часы ушли назад/);
   await go('trials-new');

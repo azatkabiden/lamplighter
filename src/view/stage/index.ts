@@ -57,8 +57,9 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
   try {
     const names = [...placeModels(look), ...gearModels(s, place), ...levelModels(s, place)];
     progress(0.05);
-    await bank.load(names);
+    // прежнее забываем до загрузки: иначе модели двух мест лежат рядом
     keepModels(names);
+    await bank.load(names);
     progress(0.4); await breathe();
     const { plan, land, blockers: fixed, lamps: glows } = fillMap(view, bank, map, look, shores, w.run.seed);
     progress(0.75); await breathe();
@@ -170,7 +171,8 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     if (o.blur === false) stage.setQuality(o.quality);
     rig.cut();
     // первый показ собирает материалы и сетки: под экраном загрузки
-    stage.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720, 1);
+    // холст прежнего места уже нужной величины: новые цели рисования не понадобятся
+    stage.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720, view.sized && canvas.clientWidth ? canvas.width / canvas.clientWidth : 1);
     rig.update({ x: s.hero.actor().x, z: s.hero.actor().z, mouse: null, arena: false }, 0); rig.apply(camera);
     wearer.warm(s);
     view.prepare(camera);

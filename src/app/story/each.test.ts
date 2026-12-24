@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { cases, DT, item, stage, story, tick, until, view } from './cases.test.ts';
 import type { Stage } from './cases.test.ts';
 import { emptyInput } from '../../sim/examples/fight.ts';
-import { HINTS, PATIENCE } from './hints.ts';
+import { HINTS, PATIENCE, PAUSE } from './hints.ts';
 
 test('у каждой подсказки есть своя проверка', () => { assert.deepEqual(Object.keys(cases).sort(), HINTS.map((h) => h.id).sort()); });
 for (const h of HINTS) test(`${h.id}: вовремя, по делу, один раз`, () => {
@@ -127,6 +127,30 @@ test('ни одна не запирает следующую: показали, 
     assert.ok(until(y, id, 14) >= 0, `${id} ждёт ${before} вечно`);
   }
 });
+test('пауза: следующая новая не раньше чем через семь секунд, зелье и находка её не ждут', () => {
+  const only = (...but: string[]): string[] => HINTS.map((o) => o.id).filter((o) => !but.includes(o)), hurt = (x: Stage): void => void x.keep.push(() => { x.me.hp = x.me.maxHp * 0.4; });
+  const fight = (...but: string[]): Stage => { const x = stage('melee', cases.melee, only('melee', ...but)); x.foe(2.5, 0); assert.ok(until(x, 'melee', 2) >= 0); return x; };
+  const x = fight('flash');
+  cases.melee.deed(x);
+  x.s.w.hero.flash = 100;
+  const gap = until(x, 'flash', PAUSE + 2);
+  assert.ok(gap > PAUSE - 0.3 && gap < PAUSE + 0.5, `через ${gap.toFixed(1)} с`);
+  const y = fight('potion');
+  hurt(y);
+  assert.ok(until(y, 'potion', 2.5) >= 0, 'зелье ждёт');
+  const z = fight('wear');
+  for (const a of z.s.w.actors) if (a.team === 'foe') a.dead = true;
+  cases.wear.cause(z);
+  assert.ok(until(z, 'wear', 2.5) >= 0, 'первая находка ждёт');
+});
+test('костёр у входа: сразу после первых шагов, раньше любого боя', () => {
+  const x = stage('use', cases.use, HINTS.map((o) => o.id).filter((o) => o !== 'walk' && o !== 'use'));
+  x.s.level.prop('forest.firepit', x.me.x + 6, x.me.z);
+  assert.ok(until(x, 'walk', 3) >= 0);
+  cases.walk.deed(x);
+  assert.ok(until(x, 'use', 2) >= 0);
+  assert.equal(view.seen.hint!.parts.at(-1), 'Разожги костёр');
+});
 test('кузницу показали, улучшать не стал: про дорогу скажут в тот же приход', () => {
   const x = stage('forge', cases.forge, HINTS.map((o) => o.id).filter((o) => o !== 'forge' && o !== 'road'));
   cases.forge.cause(x);
@@ -150,7 +174,7 @@ test('новая механика: у каждой своя подсказка, 
   for (const [n, def] of ['watchfire', 'swamp.bell', 'mines.switch'].entries()) {
     x.s.w.props.length = 0;
     x.s.level.prop(def, x.me.x + 5, x.me.z);
-    assert.ok(until(x, `to.${def}`, 3) >= 0, def);
+    assert.ok(until(x, `to.${def}`, PAUSE + 1) >= 0, def);
     assert.equal(x.p.parts.story!.done.filter((id) => id.startsWith('to.')).length, n, 'прежние усвоены, эта ещё нет');
     const [p] = x.s.w.props, input = { ...emptyInput(), held: { ...emptyInput().held, use: true } };
     x.me.x = x.me.px = p.x - 1.1; tick(x);

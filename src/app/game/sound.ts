@@ -40,13 +40,13 @@ export function makeSound(seed: number) {
   addContent();
   const gains: Record<Bus, number> = { music: 1, combat: 1, ambient: 1, ui: 1, voices: 1 };
   const out = makeOutput();
-  let mixer: Mixer | null = null, music: Music | null = null, s: Sim | null = null, theme: Theme = 'camp', boss = '', walked = 0, x = 0, z = 0, state = '', focus = { x: 0, z: 0 }, streak = 0, gathered = -9, wary = -9, idle = 0;
+  let mixer: Mixer | null = null, voices: ReturnType<typeof makeVoices> | null = null, music: Music | null = null, s: Sim | null = null, theme: Theme = 'camp', boss = '', walked = 0, x = 0, z = 0, state = '', focus = { x: 0, z: 0 }, streak = 0, gathered = -9, wary = -9, idle = 0;
   const tune = (): void => { if (!music) return; if (theme === 'camp' && s) music.setCampStage(Math.min(5, s.w.mod.campaign?.stage ?? 0) as Stage); music.setTheme(theme); mixer?.setRoom(s ? (s.w.run.kind === 'abyss' ? 'abyss' : ROOM[s.map.world] ?? 'open') : 'camp'); };
   function wake(): void {
     const c = out.open();
     if (!c) return;
     void (async () => {
-      const voices = makeVoices(c), made = createMixer(c, voices.buffers, voices.played);
+      const made = createMixer(c, (voices = makeVoices(c)).buffers, voices.played);
       for (const b of Object.keys(gains) as Bus[]) made.buses[b].gain.value = gains[b];
       mixer = made;
       const bank = await prepareMusic(c);
@@ -137,7 +137,7 @@ export function makeSound(seed: number) {
     wake,
     ui: (id: string): void => pick([id]),
     /** null: меню. */
-    world(next: Sim | null): void { s = next; boss = ''; theme = next ? home(next) : 'camp'; gathered = wary = -9; music?.setBossPhase(undefined); if (next?.w.run.kind === 'abyss') music?.setAbyssFloor(Number(next.w.run.level.replace(/\D/g, '')) || 1); const me = next?.hero.actor(); if (me) { x = me.x; z = me.z; } tune(); },
+    world(next: Sim | null): void { s = next; boss = ''; theme = next ? home(next) : 'camp'; gathered = wary = -9; music?.setBossPhase(undefined); if (next?.w.run.kind === 'abyss') music?.setAbyssFloor(Number(next.w.run.level.replace(/\D/g, '')) || 1); const me = next?.hero.actor(); if (me) { x = me.x; z = me.z; } voices?.trim(); tune(); },
     /** Своя музыка поверх места: титры. null вернёт музыку места. */
     song(t: Theme | null): void { theme = t ?? (s ? home(s) : 'camp'); tune(); },
     /** at: куда смотрит камера. */
@@ -170,7 +170,7 @@ export function makeSound(seed: number) {
       await out.close((c) => { if (mixer) for (const b of Object.values(mixer.buses)) b.gain.setTargetAtTime(0, c.currentTime, 0.02); });
     },
     /** Выйти не удалось: звук нужен снова. */
-    reopen(): void { music?.halt(); mixer = music = null; state = ''; out.reset(); wake(); },
+    reopen(): void { music?.halt(); mixer = voices = music = null; state = ''; out.reset(); wake(); },
     speak: (who: Resident): void => music?.speak(who),
     get ready(): boolean { return !!music; },
   };

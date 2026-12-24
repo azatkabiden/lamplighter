@@ -19,6 +19,8 @@ export interface Agent {
   rest: typeof GOING | typeof HERE | typeof QUEUED;
   /** Просьба, по которой думал в прошлый раз. */
   mode: 'dir' | 'to'; mx: number; mz: number;
+  /** С какого времени ждёт за тем, кто стоит без дела. 0: не ждёт. */
+  idle: number;
   trouble: Trouble | null;
 }
 /** Идёт; дошёл; ждёт за теми, кто дошёл раньше. */
@@ -56,7 +58,7 @@ export interface NavState {
 declare module '../../core/types.ts' { interface ModuleState { nav: NavState } }
 
 export const blankState = (): NavState => ({ sign: 0, agents: {}, queue: [], job: null, sealed: [], dry: 0, cargo: [], next: 0 });
-const blankAgent = (): Agent => ({ path: [], made: 0, dx: 0, dz: 0, tx: 0, tz: 0, gain: 0, rest: GOING, mode: 'to', mx: 0, mz: 0, trouble: null });
+const blankAgent = (): Agent => ({ path: [], made: 0, dx: 0, dz: 0, tx: 0, tz: 0, gain: 0, rest: GOING, mode: 'to', mx: 0, mz: 0, idle: 0, trouble: null });
 
 /** Клеток поиска за шаг на всех: держит худший шаг в пределах. */
 const BUDGET = 600;

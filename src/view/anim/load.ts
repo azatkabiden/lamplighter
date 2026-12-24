@@ -1,5 +1,5 @@
 // Загрузка модели из public/models. Сервер игры отдаёт .bin уже распакованным, сервер разработки нет: смотрим на первые байты.
-import { unpackModel, type Model } from '../render/model.ts';
+import { releaseModel, unpackModel, type Model } from '../render/model.ts';
 
 const loaded = new Map<string, Promise<Model>>();
 /** Модель по имени: 'hero/head', 'mobs/common/shoroh'. Второй раз файл не читается. root: где лежит папка models. */
@@ -8,10 +8,16 @@ export function loadModel(name: string, root = './models/'): Promise<Model> {
   if (!p) loaded.set(root + name, (p = read(`${root}${name}.bin`).catch((e: unknown) => { loaded.delete(root + name); throw e; })));
   return p;
 }
-/** Забыть всё, кроме названного: модели прошлых мест не копятся. Кто ещё держит свою модель, тот с ней и остаётся. */
+/** Герой в инвентаре живёт дольше места: его вещи забываем, но память у них не отнимаем. */
+const WORN = /^(hero|armor|melee|ranged|legend)\//;
+/** Забыть всё, кроме названного: модели прошлых мест не копятся. Звать, когда прежнее место уже закрыто: память его моделей отдаётся сразу. */
 export function keepModels(names: Iterable<string>, root = './models/'): void {
   const keep = new Set([...names].map((n) => root + n));
-  for (const key of loaded.keys()) if (!keep.has(key)) loaded.delete(key);
+  for (const [key, model] of loaded) {
+    if (keep.has(key)) continue;
+    loaded.delete(key);
+    if (!WORN.test(key.slice(root.length))) void model.then(releaseModel, () => {});
+  }
 }
 async function read(url: string): Promise<Model> {
   const r = await fetch(url);

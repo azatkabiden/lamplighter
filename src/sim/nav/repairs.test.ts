@@ -425,3 +425,34 @@ test('замерший без дела поодаль от цели очеред
   run(s, 180);
   assert.ok(hypot(foe.x, foe.z) < 2, `стоит в (${foe.x}; ${foe.z})`);
 });
+
+test('замерший на месте идущего держит очередь недолго: через секунду его обходят, и великан великана тоже', () => {
+  // Манекен под взглядом и Щитник; отдыхающий близнец и второй.
+  for (const [at, r, from, foeR, stop, rank] of [[[0.25, 1.68], 0.94, [1.93, 2.07], 0.45, 1.8, 'normal'], [[0.48, 1.47], 0.8, [1.01, 3.07], 0.8, 1.86, 'guard']] as const) {
+    const s = start(mapOf(30, 20, []));
+    s.place(s.hero.actor(), 0, 0);
+    const still = put(s, at[0], at[1], { r, weight: 'heavy' }), foe = put(s, from[0], from[1], { r: foeR });
+    still.rank = foe.rank = rank as Actor['rank'];
+    still.move.mode = 'stay';
+    Object.assign(foe.move, { mode: 'to', x: 0, z: 0, stop });
+    run(s, 1);
+    Object.assign(s.w.mod.nav.agents[foe.id], { rest: QUEUED, gain: 0, tx: 0, tz: 0 });
+    run(s, 40);
+    assert.ok(hypot(foe.x - from[0], foe.z - from[1]) < 0.1, `${rank} не подождал`);
+    run(s, 200);
+    assert.ok(hypot(foe.x, foe.z) < stop + 0.35, `${rank} стоит в (${foe.x}; ${foe.z})`);
+  }
+});
+
+test('вернувшийся на берег враг не падает снова 0,8 с: ни от ветра, ни от толчков, ни от толпы', () => {
+  const s = start(mapOf(30, 20, [], [water(10, 0, 10, 9)]));
+  aside(s);
+  const foe = put(s, -0.6, 0, { hp: 1e6, maxHp: 1e6 }), falls: number[] = [];
+  for (let i = 0; i < 4; i++) put(s, -1.6 - i * 0.3, i * 0.4 - 0.6, { weight: 'heavy' });
+  run(s, 600, () => {
+    foe.kx = 30; foe.kz = 0;
+    for (const e of s.events) if (e.type === 'fall' && e.actor === foe.id) falls.push(s.w.time);
+  });
+  assert.ok(falls.length > 3, 'толчок всё ещё роняет');
+  for (let i = 1; i < falls.length; i++) assert.ok(falls[i] - falls[i - 1] > 0.79, `снова через ${falls[i] - falls[i - 1]}`);
+});

@@ -87,7 +87,7 @@ export function start(): void {
     out.x = innerWidth / 2 + dx * k; out.y = innerHeight * 0.61 - up * k; out.seen = depth > 0.1;
   };
   const host: HudHost = { label, key: (c) => NAMES[c] ?? c, project, send: (c) => sim.command(c), sound, settings() {}, quit: () => Promise.resolve() };
-  const hud = makeHud(ui.root, { host, screens, notices }), talk = makeTalk(ui.root, { host, screens }), story = makeStory(talk, { label, random: () => 0, deed: (w) => log.push(`deed:${w}`) });
+  const hud = makeHud(ui.root, { host, screens, notices }), talk = makeTalk(ui.root, { host: { ...host, code: (k) => DEFAULTS[k] }, screens }), story = makeStory(talk, { label, random: () => 0, deed: (w) => log.push(`deed:${w}`) });
 
   const p = starter(newProfile()), spec: RunSpec = { kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [], ...state.spec };
   p.beacons.dusk = state.dusk ?? 0;

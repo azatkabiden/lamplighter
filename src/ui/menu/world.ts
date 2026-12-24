@@ -3,7 +3,7 @@ import { round } from '../../core/math.ts';
 import type { Difficulty } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { ARTIFACT_GIFTS, LOOT, STORAGE } from '../../data/rules.ts';
-import { newsLine } from '../hud/words.ts';
+import { newsLine, secret } from '../hud/words.ts';
 import { button, count, el, icons, keycap, num, panel, picture, roll, svg, tabs, WORDS } from '../kit/index.ts';
 import { LANDS, MAP, NODES, worldMap, WORLDS } from './art.ts';
 import type { MenuKit } from './host.ts';
@@ -74,7 +74,7 @@ export function openWorldMap(s: Sim, { host, screens, notices, options }: Pick<M
     const gift = level === 'dusk' ? ARTIFACT_GIFTS[l.id] : undefined, [low, high] = finds(p, need);
     const line = (icon: HTMLElement, title: string, text = ''): HTMLElement => el('li', 'gift', icon, el('span', '', el('b', '', title), text && el('small', '', text)));
     const gifts = way === 'done' ? [] : [
-      ...data.unlocks.filter((u) => u.level === l.id && u.difficulty === level).flatMap((u) => u.gives).map(newsLine).filter((n) => !!n).map((n) => line(n.icon, n.title, n.text)),
+      ...data.unlocks.filter((u) => u.level === l.id && u.difficulty === level).flatMap((u) => u.gives).filter((key) => !secret(p, key)).map(newsLine).filter((n) => !!n).map((n) => line(n.icon, n.title, n.text)),
       gift && !p.artifacts.includes(gift) && line(picture('artifact', gift, 48), data.artifacts[gift].name, 'Артефакт'),
       boss && line(svg(icons.star, 'picture'), level === 'dusk' ? 'Вещь не хуже редкой' : 'Легендарная вещь', 'За первую победу'),
     ].filter((n) => !!n);

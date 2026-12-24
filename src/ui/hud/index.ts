@@ -20,6 +20,7 @@ export type { HudHost, Kit, Point } from './host.ts';
 export { drawRooms } from './chart.ts';
 export { hudCss } from './style.ts';
 export { taskOf, wordsOf } from './task.ts';
+export { LATE } from './words.ts';
 
 /** Мир стоит дольше: пауза, биение полосок тоже встаёт. */
 const STILL = 0.12;

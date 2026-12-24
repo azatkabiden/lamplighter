@@ -28,6 +28,9 @@ class Fix {
     multiply(a.turn, 0, q, 0, a.turn, 0); let l = 0; for (let k = 0; k < 4; k++) l += a.turn[k] * a.turn[k]; l = Math.sqrt(l); for (let k = 0; k < 4; k++) { a.turn[k] /= l; a.joints[k] += j[k] * keep; }
     clampJoints(a); pose(a);
   }
+  /** Рука движения без поправки. */
+  back(a: Arm): void { for (let k = 0; k < 4; k++) { a.turn[k] = this.#q[k]; a.joints[k] = this.#j[k]; } pose(a); }
+  get from(): ArrayLike<number> { return this.#q; }
   keep(a: Arm): void {
     const b = this.#q, q = this.q; b[0] = -b[0]; b[1] = -b[1]; b[2] = -b[2]; multiply(q, 0, a.turn, 0, b, 0);
     if (q[3] < 0) for (let k = 0; k < 4; k++) q[k] = -q[k];
@@ -47,6 +50,8 @@ export class Arms {
   foreign = false;
   /** Кувырок или падение своё у семейства: левая рука ведёт своё оружие по его ключам. */
   led = false;
+  /** Падает от удара. */
+  thrown = false;
   /** В ладони фонарь или на крюке. */
   readonly lamp = new Lamp();
   /** Левая рука занята жестом: висящий фонарь от неё не шарахается, мимо него идёт она сама. */
@@ -60,7 +65,7 @@ export class Arms {
 
   /** Прошлые поправки рук: поворот плечевой кости и четыре угла. Поиск начинается с них, и они сами затухают: вещь обходит тело с той же стороны, а не прыгает и не застревает. */
   readonly #fix = { R: new Fix(), L: new Fix() };
-  reset(): void { this.lean = 0; this.off[0] = 9; this.tie[0] = this.#tuck[0] = 0; this.#tuck[1] = 1; this.#fix.R.clear(); this.#fix.L.clear(); }
+  reset(): void { this.#was = false; this.lean = 0; this.off[0] = 9; this.tie[0] = this.#tuck[0] = 0; this.#tuck[1] = 1; this.#fix.R.clear(); this.#fix.L.clear(); }
   /** Фонарь шагает первым: по нему сгибаются пальцы и ставятся руки. */
   step(want: boolean, stay: boolean, second: number, at: number, dt: number, quick = false): void {
     // за фонарём, отклонённым далеко, рука не спешит: даёт ему повиснуть; но он может и опираться о ногу, поэтому ждёт недолго
@@ -68,6 +73,8 @@ export class Arms {
     l.step(want || (leans && w[0] < WAIT), stay, this.off, this.#path, dt, quick);
     // за рукоятью, которая ещё за плечом, рука не тянется: ждёт, пока правая вынесет её вперёд
     if (second > 0 && this.tie[0] === 0) { const { right: r, left: a } = this; mad(T, r.palm, r.y, at); sub(N, T, a.shoulder); if (T[2] < 0.22 || len(N) > 0.68) second = 0; }
+    // а посреди кувырка её не ищет: ждёт у груди, пока тело не встанет
+    if (stay && this.tie[0] === 0) second = 0;
     // с рукояти рука уходит не рывком, даже если движение оборвано
     this.tie[0] += clamp(second - this.tie[0], (stay ? -2 : -1) * LET * dt, LET * dt);
   }
@@ -85,7 +92,7 @@ export class Arms {
     move(r, swayR); move(l, swayL);
     if (hung && this.tie[0] > 0.01) this.#toGrip(second, smooth(0, 1, this.tie[0])); else this.#gripWarm = false;
     // пустая рука держится у груди, подальше от висящего фонаря; своё оружие прижимается к ней только в кувырке и лёжа
-    const low = this.own && !this.foreign && (this.led || (fling < 0.05 && s[C.free] < 0.05)) ? 0 : 1, q = this.#tuck; q[0] = low ? Math.min(1, q[0] + (fling > 0 || s[C.free] > 0 ? 16 : 7) * dt) : Math.max(0, q[0] - 6 * dt); if (!this.own) q[0] = 1;
+    const low = this.own && !this.foreign && (this.led || (fling < 0.05 && s[C.free] < 0.05)) ? 0 : 1, q = this.#tuck; q[0] = low ? Math.min(1, q[0] + (fling > 0 || s[C.free] > 0 ? 16 : 7) * dt) : Math.max(0, q[0] - 6 * dt); if (!this.own) q[0] = hung ? Math.min(1, q[0] + 7 * dt) : 1; // свою вещь только что убрали: рука идёт к груди, а не оказывается у неё
     const tuck = hung ? smooth(0, 1, q[0]) * (1 - both) : 0; q[1] = clamp(q[1] + (both > 0.02 || this.own ? -14 : 6) * dt);
     if (tuck > 0) { same(TUCK, CHEST); blend(TUCK, TUCKED, smooth(0, 1, q[1])); blend(l, TUCK, tuck); }
     this.shy = over.arm[0] > 0.05 || (this.own && this.led && offhand !== null && (fling > 0 || s[C.free] > 0.05 || s[C.hit] > 0.02)); // удар и падение второй вещи тоже идут мимо фонаря
@@ -101,27 +108,36 @@ export class Arms {
     fix.R.add(r, keep); fix.L.add(l, keep * (1 - go));
     const level = dot(l.y, UP) * (1 - held), hanging = hung ? BIT.lamp : 0;
     if (hung) lampBody(room, this.hookAt, this.lampTurn);
-    for (let k = 0; k < ROUNDS; k++) {
-      let bad = tied > 0 && this.#join(second, tied, true);
-      this.#capsules(); weaponTurn(turn, r, roll);
-      if (weapon) for (let e = 0; e < 2 && dentOf(DENT, weapon, r.palm, turn, room, BIT.hard | BIT.left | hanging, BIT.right, GAP, both > 0.5 ? second : -10, BIT.left); e++) { this.#push(r, ON.hand, 1); weaponTurn(turn, r, roll); this.#capsules(); bad = true; }
-      if (offhand) { weaponTurn(LQ, l, 0); if (dentOf(DENT, offhand, l.palm, LQ, room, BIT.hard | BIT.right | hanging, BIT.left, GAP)) { this.#push(l, ON.hand, 1); this.#capsules(); bad = true; } }
-      if (this.#fist(r) || this.#fist(l)) bad = true;
-      if (this.shy && hung && go < 1 && this.#pastLamp(l, lamp, 2 * GAP - go * 0.09)) bad = true;
-      if (inHand) {
-        this.hang(LQ, l.y, this.#ease(dt), fling); lampBody(room, l.palm, LQ); // по отвесу: качание потом само уступит телу, а снятый наклонённым выпрямляется постепенно и руку не толкает
-        if (dentOf(DENT, lamp, l.palm, LQ, room, around, BIT.left, GAP)) { this.#push(l, ON.hand, lit, l.palm); bad = true; }
-        if (weapon) { this.#capsules(); lampBody(room, l.palm, LQ); if (dentOf(DENT, weapon, r.palm, turn, room, BIT.lamp, 0, GAP)) { this.#push(r, ON.hand, lit); bad = true; } }
+    // сбит с ног: тело кружится вокруг руки с фонарём, и поиск забредает за спину. Рука далеко ушла: ищем ещё раз от самого движения и берём ближнее
+    let was = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let k = 0; k < ROUNDS; k++) {
+        let bad = tied > 0 && this.#join(second, tied, true);
+        this.#capsules(); weaponTurn(turn, r, roll);
+        if (weapon) for (let e = 0; e < 2 && dentOf(DENT, weapon, r.palm, turn, room, BIT.hard | BIT.left | hanging, BIT.right, GAP, both > 0.5 ? second : -10, BIT.left); e++) { this.#push(r, ON.hand, 1); weaponTurn(turn, r, roll); this.#capsules(); bad = true; }
+        if (offhand) { weaponTurn(LQ, l, 0); if (dentOf(DENT, offhand, l.palm, LQ, room, BIT.hard | BIT.right | hanging, BIT.left, GAP)) { this.#push(l, ON.hand, 1); this.#capsules(); bad = true; } }
+        if (this.#fist(r) || this.#fist(l)) bad = true;
+        if (this.shy && hung && go < 1 && this.#pastLamp(l, lamp, 2 * GAP - go * 0.09)) bad = true;
+        if (inHand) {
+          this.hang(LQ, l.y, this.#ease(dt), fling); lampBody(room, l.palm, LQ); // по отвесу: качание потом само уступит телу, а снятый наклонённым выпрямляется постепенно и руку не толкает
+          if (dentOf(DENT, lamp, l.palm, LQ, room, around, BIT.left, GAP)) { this.#push(l, ON.hand, lit, l.palm); bad = true; }
+          if (weapon) { this.#capsules(); lampBody(room, l.palm, LQ); if (dentOf(DENT, weapon, r.palm, turn, room, BIT.lamp, 0, GAP)) { this.#push(r, ON.hand, lit); bad = true; } }
+        }
+        if (held > 0) { const e = level - dot(l.y, UP); if (Math.abs(e) * held > 2e-3) { pull(PA, l, ON.hand, l.y, UP, 1, true); shift(e * held, l, PA); bad = true; } }
+        if (!bad) break;
       }
-      if (held > 0) { const e = level - dot(l.y, UP); if (Math.abs(e) * held > 2e-3) { pull(PA, l, ON.hand, l.y, UP, 1, true); shift(e * held, l, PA); bad = true; } }
-      if (!bad) break;
+      if (!this.thrown) break;
+      const far = Math.max(turnOf(fix.R.from, r.turn), inHand ? turnOf(fix.L.from, l.turn) : 0);
+      if (pass) { if (far > was * NEAR) { same(r, FAR_R); same(l, FAR_L); pose(r); pose(l); } } else if (far > FAR) { was = far; same(FAR_R, r); same(FAR_L, l); fix.R.back(r); fix.L.back(l); } else break;
     }
     // последнее слово за хватом: ладонь ровно на рукояти или ровно на крюке
     if (both > 0.98) for (let k = 0; k < 10 && this.#join(second, tied, false); k++);
     fix.R.keep(r); fix.L.keep(l);
     // жест быстр, а тело и фонарь на его пути: последний рывок сглаживается прошлым кадром, у самого крюка нет
     if (this.shy) { const k = Math.exp(-SOFT * dt) * Math.min(1, over.arm[0]) * (1 - go) * (1 - both); if (k > 0.01) { copy(this.#last.shoulder, l.shoulder); blend(l, this.#last, k); for (let e = 0; e < 3 && held > 0; e++) { const d = level - dot(l.y, UP); pull(PA, l, ON.hand, l.y, UP, 1, true); shift(d * held, l, PA); } } } // корпус за кадр повернулся: ручка фонаря снова по отвесу
-    same(this.#last, l);
+    // только что сменил оружие: у новой вещи свои препятствия, рука к ним подходит, а не перескакивает
+    if (this.swap > 0 && this.#was) { const k = Math.exp(-SLOW * dt) * this.swap * (1 - smooth(0, 0.3, both)); copy(this.#lastR.shoulder, r.shoulder); blend(r, this.#lastR, k); if (hung) { copy(this.#last.shoulder, l.shoulder); blend(l, this.#last, k * (1 - go)); } }
+    same(this.#last, l); same(this.#lastR, r); this.#was = true;
     if (go === 1) { reach(l, this.hookAt, this.hookDir, 12); sub(N, l.palm, this.hookAt); this.off[0] = len(N); } else this.off[0] = 9;
     this.#capsules(); weaponTurn(turn, r, roll);
   }
@@ -149,6 +165,9 @@ export class Arms {
   readonly #tuck = new Float64Array(2);
   /** От свободной ладони до крюка, м. */
   readonly #path = new Float64Array(1);
+  /** Сколько осталось от смены оружия, 1…0. */
+  swap = 0;
+  readonly #lastR: Arm = arm(-1); #was = false;
   /** Левая рука прошлого кадра. */
   readonly #last: Arm = arm(1);
   readonly #hooked: Arm = arm(1); #warm = false; readonly #gripped: Arm = arm(1); #gripWarm = false;
@@ -244,6 +263,8 @@ export class Arms {
 /** Рука на крюке, когда герой стоит прямо. */
 export const HOOKED = arm(1); HOOKED.thin[0] = SHAPES.bail.thin; plan(HOOKED, HOOK, HOOK_DIR, vec(0, 1.475, -0.04), null);
 function same(o: Arm, a: Arm): void { copy(o.shoulder, a.shoulder); for (let k = 0; k < 4; k++) { o.turn[k] = a.turn[k]; o.joints[k] = a.joints[k]; } }
+/** Угол между двумя поворотами, рад. */
+const turnOf = (p: ArrayLike<number>, q: ArrayLike<number>): number => 2 * Math.acos(Math.min(1, Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3])));
 /** Увести руку o к руке a на долю k по углам. */
 function blend(o: Arm, a: Arm, k: number): void {
   const p = o.turn, q = a.turn, sg = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] < 0 ? -1 : 1; let n = 0;
@@ -292,5 +313,8 @@ function lampBody(room: Room, at: Vec, q: Vec): void {
 /** Как быстро отклонённый фонарь возвращается к отвесу, рад/с. */
 const BACK = 7, /** и ладонь отпускает рукоять, долей в секунду. */ LET = 8, /** и сколько рука ждёт наклонённый фонарь, с. */ WAIT = 0.25;
 /** Как быстро сглаженная рука догоняет жест, 1/с. */
-const SOFT = 36;
+const SOFT = 36, SLOW = 18;
+/** Дальше этого поправка руки подозрительна, рад. */
+const FAR = 0.8, NEAR = 0.7;
+const FAR_R = arm(-1), FAR_L = arm(1);
 const DENT = dent(), PA = new Float64Array(7), PB = new Float64Array(7), UP = vec(0, 1, 0), FROM = vec(), WAS = vec(), DOWN = vec(), E = vec(), F = vec(), G = vec(), N = vec(), R = vec(), T = vec(), A = vec(), B = vec(), AX = vec(), LQ = quat(), RQ = quat(), M = matrix();

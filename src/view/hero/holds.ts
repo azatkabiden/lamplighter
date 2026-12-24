@@ -30,10 +30,13 @@ export const HOLDS: Readonly<Record<string, Hold>> = {
   daggers: hold({ at: [-0.41, 0.82, 0.42], dir: [0.41, 0.66, 0.63], face: [1, 0, 0] }, { left: { at: [0.39, 0.88, 0.39], dir: [-0.62, 0.78, 0.02] }, hook: 1 }, { offhand: true, left: 'grip', body: [bar(-0.17, 0.5, 0.04)] }),
   gloves: hold({ at: [-0.32, 0.98, 0.44], dir: [0.85, 0.52, 0.04], face: [0, 0, 1] }, { left: { at: [0.3, 1, 0.42], dir: [-0.78, 0.52, -0.35] }, hook: 1 }, { offhand: true, left: 'grip', body: [] }),
   bow: hold({ at: [-0.3, 0.85, 0.36], dir: [0.03, 0.98, 0.18], face: [0, 0, 1] }, { left: { at: [0.43, 0.98, 0.42], dir: [-0.41, 0.89, -0.21] }, hook: 1 }, { offhand: true, right: 'string', left: 'grip', body: [bar(-0.6, 0.6, 0.04)] }),
-  crossbow: hold({ at: [-0.3, 0.81, 0.29], dir: [0.1, 0.89, 0.45], face: [0, -0.6, 0.8] }, { left: { at: [0.03, 0.88, 0.52], dir: [-0.39, 0.85, -0.36] }, hook: 1 }, { left: 'grip', body: [[[0, 0.08, -0.15], [0, 0.08, 0.6], 0.05]] }),
-  sling: hold({ at: [-0.47, 0.84, 0.32], dir: [-0.02, 0.98, 0.2], face: [1, 0, 0] }, {}, { body: [bar(-0.08, 0.1, 0.04)] }),
+  // прямое ложе держат обе руки, как копьё: стреляет туда, куда смотрит ось
+  crossbow: hold({ at: [-0.4, 0.78, 0.16], dir: [0.62, 0.36, 0.7], face: [0, 1, 0] }, { second: 1, hook: 1, lean: [0.06, -0.2, 0], head: [-0.08, 0.26, 0.02] }, { second: 0.28, body: [bar(-0.28, 0.68, 0.045), [[0, 0.6, -0.32], [0, 0.6, 0.32], 0.03]] }),
+  // ремень с бомбой висит перед кулаком, как чаша кадила
+  sling: hold({ at: [-0.58, 1, 0.3], dir: [0.65, 0.3, 0.7], face: [0, 1, 0] }, {}, { body: [bar(-0.17, 0.24, 0.045)] }),
   wand: hold({ at: [-0.46, 0.88, 0.4], dir: [0.19, 0.84, 0.51], face: [1, 0, 0] }, {}, { body: [bar(-0.12, 0.45, 0.04)] }),
-  disc: hold({ at: [-0.47, 0.84, 0.38], dir: [0.17, 0.89, 0.43], face: [1, 0, 0] }, {}, { right: 'pinch', body: [[[-0.05, 0, 0], [0.12, 0, 0], 0.03]] }),
+  // кулак на ободе, кольцо смотрит наружу, мимо бедра
+  disc: hold({ at: [-0.47, 0.84, 0.38], dir: [0.17, 0.89, 0.43], face: [0, 0, 1] }, {}, { right: 'pinch', body: [[[0, 0, 0.02], [0, 0, 0.32], 0.05]] }),
 };
 for (const [id, h] of Object.entries(HOLDS)) if (id !== 'hammer') addMoves(h.base, { [`${id}.idle`]: { keys: [h.base] } }, h.second);
 
@@ -43,6 +46,7 @@ export const familyOf = (model: string): string => model.slice(model.lastIndexOf
 export function take(hero: Hero, family: string): void {
   const h = HOLDS[family];
   if (!h) throw new Error(`нет хвата «${family}», есть: ${Object.keys(HOLDS).join(', ')}`);
+  if (hero.idle !== `${family}.idle`) hero.since = 0;
   hero.idle = `${family}.idle`; hero.second = h.second ?? 0.3;
   hero.rightShape = SHAPES[h.right ?? 'grip']; hero.leftShape = SHAPES[h.left ?? 'bail'];
 }

@@ -1,7 +1,7 @@
 // Шестнадцать легендарных вещей ближнего боя: облик, свет и то, по чему видно свойство. Хват и удары у них от семейства.
 import type { Puff } from '../../fx/look.ts';
 import type { LampLook, V3, WeaponLook } from '../../stage/types.ts';
-import { gather } from './kit.ts';
+import { dust, flames, flash, gather, motes, puff, sparks } from './kit.ts';
 import { orbit, thrown } from './things.ts';
 
 type Ink = Puff['ink'];
@@ -14,13 +14,6 @@ function weapon(family: string, id: string, color: string, ink: Ink, power: numb
   const model = `legend/melee/${family}-${id}`, [from, to, at] = HOLD[family];
   return { model, family, ...(family === 'daggers' || family === 'gloves' ? { offhand: model } : {}), trail: { from, to, ink }, lamp: { at, color, power, range: 3, ...lamp } };
 }
-
-const puff = (shape: Puff['shape'], ink: Ink, n: number, size: Puff['size'], life: Puff['life'], o: Partial<Puff> = {}): Puff => ({ shape, ink, n, size, life, ...o });
-const sparks = (ink: Ink, n: number, o: Partial<Puff> = {}): Puff => puff('streak', ink, n, [0.1, 0.03], [0.18, 0.4], { speed: [4, 9], drag: 4, lift: 0.35, fall: 6, stretch: 0.4, y: [0.3, 0.9], ...o });
-const motes = (ink: Ink, n: number, o: Partial<Puff> = {}): Puff => puff('mote', ink, n, [0.15, 0.05], [0.5, 1], { speed: [0.6, 2], lift: 0.8, drag: 1.2, fall: -1, from: 0.4, y: [0.2, 0.9], ...o });
-const dust = (n: number, o: Partial<Puff> = {}): Puff => puff('puff', 'dust', n, [0.35, 0.8], [0.4, 0.8], { speed: [1.2, 3], drag: 3, from: 0.5, y: [0.05, 0.3], ...o });
-const flash = (ink: Ink, size: number, y = 0.9): Puff => puff('star', ink, 1, [size, size * 0.4], [0.15, 0.2], { y: [y, y], key: true });
-const flames = (n: number, size: number, o: Partial<Puff> = {}): Puff => puff('flame', 'fire', n, [size, size * 0.3], [0.35, 0.7], { speed: [0.3, 0.9], lift: 1, fall: -2, y: [0.05, 0.15], upright: true, ...o });
 
 export const look = gather({
   // ───────────── Молоты

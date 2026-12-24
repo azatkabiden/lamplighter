@@ -23,8 +23,11 @@ function floor(): Group {
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { const a = z * (N + 1) + x, b = a + N + 1; g.index.set([a, b, a + 1, a + 1, b, b + 1], i); i += 6; }
   return g;
 }
+/** Легендарная броня: шляпа в самой модели, голова под ней общая, без капюшона. */
+const LEGENDS = 'legend/armor/';
 /** Готовые модели вещей: 'melee/' + семейство или легенда. Сюда их дописывают тикеты оружия и брони, лишних запросов к серверу нет. */
-export const MODELS = new Set(['hero/body', ...['sword', 'daggers', 'hammer', 'spear', 'scythe', 'axe', 'censer', 'gloves'].flatMap((f) => [`melee/${f}`, `melee/${f}-rare`]), ...['cloak', 'jacket', 'shell', 'chain', 'hunter', 'herbalist', 'miner', 'mantle'].flatMap((f) => [...(f === 'cloak' ? [] : [`armor/${f}`]), `armor/${f}-rare`])]);
+export const MODELS = new Set(['hero/body', ...['sword', 'daggers', 'hammer', 'spear', 'scythe', 'axe', 'censer', 'gloves'].flatMap((f) => [`melee/${f}`, `melee/${f}-rare`]), ...['bow', 'crossbow', 'sling', 'wand', 'disc'].flatMap((f) => [`ranged/${f}`, `ranged/${f}-rare`]), ...['cloak', 'jacket', 'shell', 'chain', 'hunter', 'herbalist', 'miner', 'mantle'].flatMap((f) => [...(f === 'cloak' ? [] : [`armor/${f}`]), `armor/${f}-rare`]), ...['first-fire', 'ignat-cloak', 'draft', 'blank-letter', 'stone-word', 'beacon-door', 'evening-bell', 'third-blow', 'wolf-shadow', 'good-hunt', 'mint-wind', 'tea-for-two', 'last-lamp', 'bedrock', 'short-circuit', 'fox-stars'].map((id) => `${LEGENDS}${id}`),
+  ...['axe-two-smokes', 'axe-woodcutter', 'censer-constellation', 'censer-easter-smoke', 'daggers-scream', 'daggers-wasp', 'daggers-whisper', 'gloves-ember-fists', 'gloves-thunderclap', 'hammer-deep-breath', 'hammer-forge', 'scythe-harvest', 'scythe-moon-sickle', 'spear-hitch', 'spear-needle', 'sword-dawn', 'sword-debt'].map((id) => `legend/melee/${id}`)]);
 /** Первая готовая: у легенды своя, иначе вид семейства, иначе запасная. */
 const first = (names: readonly string[], root: string): Promise<Model | null> => { const n = names.find((x) => MODELS.has(x)); return n ? loadModel(n, root) : Promise.resolve(null); };
 
@@ -47,12 +50,14 @@ export function createStand(place: HTMLElement, s: Sim, o: { /** где папк
   };
   const watch = new ResizeObserver(size); watch.observe(place);
   async function dress(): Promise<void> {
-    const n = ++asked, melee = s.hero.weapon('melee'), armor = s.hero.weapon('armor'), family = melee && HOLDS[melee.family] ? melee.family : 'hammer';
-    const [head, lantern, hook, body, weapon] = await Promise.all([...['hero/head', 'hero/lantern', 'hero/hook'].map((m) => loadModel(m, root)), first(armor ? [`armor/${armor.legend}`, ...(armor.rarity === 'common' ? [] : [`armor/${armor.family}-rare`]), `armor/${armor.family}`, 'hero/body'] : ['hero/body'], root), first(melee ? [`melee/${melee.legend}`, ...(melee.rarity === 'common' ? [] : [`melee/${family}-rare`]), `melee/${family}`] : [], root)]);
+    const n = ++asked, melee = s.hero.weapon('melee'), armor = s.hero.weapon('armor'), family = melee && HOLDS[melee.family] ? melee.family : 'hammer', own = `${LEGENDS}${armor?.legend}`;
+    const [head, lantern, hook, body, weapon, second] = await Promise.all([...[MODELS.has(own) ? `${LEGENDS}head` : 'hero/head', 'hero/lantern', 'hero/hook'].map((m) => loadModel(m, root)), first(armor ? [own, ...(armor.rarity === 'common' ? [] : [`armor/${armor.family}-rare`]), `armor/${armor.family}`, 'hero/body'] : ['hero/body'], root), first(melee ? [`legend/melee/${family}-${melee.legend}`, ...(melee.rarity === 'common' ? [] : [`melee/${family}-rare`]), `melee/${family}`] : [], root),
+      // у Шёпота во второй руке Крик
+      melee?.legend === 'whisper' ? loadModel('legend/melee/daggers-scream', root) : null]);
     // пока грузилось, вещь сменили ещё раз или экран закрыли
     if (gone || n !== asked) return;
     if (!hero) { hero = createHero(view, { head: head!, body: body!, lantern: lantern!, hook: hook!, weapon: null }); canvas.style.opacity = '1'; }
-    hero.dress(body!); const hold = HOLDS[family]; hero.arm(family, hold.right === 'string' ? null : weapon, hold.offhand ? weapon : null);
+    hero.dress(body!, head!); const hold = HOLDS[family]; hero.arm(family, hold.right === 'string' ? null : weapon, hold.offhand ? second ?? weapon : null);
   }
   const loop = (now: number): void => {
     frame = requestAnimationFrame(loop); const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60; last = now;

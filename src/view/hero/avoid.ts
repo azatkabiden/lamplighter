@@ -18,12 +18,15 @@ function clusters(p: Float32Array, k: number): Guard {
   }
   return { points, balls, ends };
 }
-/** Твёрдая часть вещи: у кадила это ручка, цепь за ней обходит тело сама (flail.ts). */
+/** Кости, которые живут сами: цепь обходит тело (flail.ts), тетиву и стрелу ведут пальцы (bow.ts). */
+const FREE = /^(chain|bowl|string|ammo)/;
+/** Твёрдая часть вещи: у кадила это ручка, у лука плечи без тетивы. */
 export function rigid(m: Model): Record<string, Pick<Group, 'position' | 'index'>> {
-  if (!m.bones?.some((b) => b.name === 'bowl')) return m.lods[0] as Record<string, Group>;
+  if (!m.bones?.some((b) => FREE.test(b.name))) return m.lods[0] as Record<string, Group>;
+  const loose = m.bones.map((b) => FREE.test(b.name));
   return Object.fromEntries(Object.entries(m.lods[0]).map(([name, g]) => {
     const to = new Int32Array(g.position.length / 4).fill(-1), position: number[] = [];
-    for (let i = 0; i < to.length; i++) if (!g.skin?.[i * 4]) { to[i] = position.length / 4; position.push(...g.position.subarray(i * 4, i * 4 + 4)); }
+    for (let i = 0; i < to.length; i++) if (!loose[g.skin?.[i * 4] ?? 0]) { to[i] = position.length / 4; position.push(...g.position.subarray(i * 4, i * 4 + 4)); }
     return [name, { position: Int16Array.from(position), index: Uint16Array.from([...g.index].reduce<number[]>((o, _, i, all) => (i % 3 === 0 && to[all[i]] >= 0 ? (o.push(to[all[i]], to[all[i + 1]], to[all[i + 2]]), o) : o), [])) }];
   }));
 }

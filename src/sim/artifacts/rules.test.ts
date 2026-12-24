@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Content, Sim } from '../../core/api.ts';
-import { blow, status } from '../../core/make.ts';
+import { status } from '../../core/make.ts';
 import { hypot } from '../../core/math.ts';
 import type { GroundKind, Id, Prop } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import { legends } from '../examples/legends.ts';
 import { quiet } from '../examples/fight.ts';
 import { bite, cast, field, kindle, ready, rise, spit, step, target, wear } from './probe.test.ts';
 
@@ -93,21 +92,9 @@ test('урон растёт с Силой героя', () => {
 // ───────────── Мантия искр
 
 const circuit = data.legends['short-circuit'].numbers;
-const jolt = blow({ tag: 'legend.short-circuit', kind: 'echo', element: 'shock', scale: 'hero', base: circuit.damage, secondary: true, hitsAir: true });
-/** Набросок для T82. */
-const short: Content = {
-  perks: {
-    'legend.short-circuit': {
-      artifact(s, me) {
-        const list = [...s.near(me.x, me.z, circuit.radius)].filter((a) => s.combat.canHit(me.team, a, jolt)).slice(0, circuit.targets);
-        for (const a of list) s.combat.hit(a, jolt, { source: me.id, team: me.team, x: me.x, z: me.z });
-      },
-    },
-  },
-};
 
 test('Короткое замыкание: искра по 4 врагам от каждого применения, от отказа нет', () => {
-  const s = quiet({ extra: [legends, short] });
+  const s = quiet();
   wear(s, 'mantle', 'short-circuit');
   const foes = [0, 1, 2, 3, 4].map((i) => s.ai.spawn('dummy', -3, i - 2));
   for (const a of foes) a.hp = a.maxHp = 1e4;
@@ -122,7 +109,7 @@ test('Короткое замыкание: искра по 4 врагам от �
 });
 
 test('Созвездие лиса: третий разный артефакт готов сразу, раз в 20 с, отказ в счёт не идёт', () => {
-  const s = quiet({ extra: [legends, short] });
+  const s = quiet();
   wear(s, 'mantle', 'fox-stars');
   step(s, 1 / 60);
   for (const id of ['drum', 'mirror']) { assert.ok(cast(s, id, 4)); step(s, 1); }

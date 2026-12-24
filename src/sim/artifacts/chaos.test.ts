@@ -7,12 +7,11 @@ import { chance, int, makeRng, pick, range } from '../../core/rng.ts';
 import type { Actor } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
-import { legends } from '../examples/legends.ts';
 import { extra, IDS, kindle, wear } from './probe.test.ts';
 
 const STEPS = 25_000, FOES = ['shoroh', 'shoroh', 'plevun', 'schitnik', 'svechkoduv'];
 const BASE: Record<string, number> = Object.fromEntries(IDS.map((id) => [id, data.artifacts[id].cooldown]));
-const more: Content[] = [...extra, legends];
+const more: Content[] = extra;
 
 /** Случайные тройки, ввод и враги. Каждые 10 с тройка новая, каждую минуту герой в мантии с «Созвездием лиса» или без неё. */
 for (const seed of [1, 2, 3, 4]) test(`случайные сочетания трёх артефактов, ${STEPS} шагов, зерно ${seed}`, () => {

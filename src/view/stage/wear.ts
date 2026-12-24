@@ -52,7 +52,7 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
   function dress(s: Sim): void {
     const slot = drive.slot === 'ranged' && s.hero.weapon('ranged') ? 'ranged' : 'melee', it = s.hero.weapon(slot), armor = s.hero.weapon('armor'), key = `${slot}|${it?.uid}|${armor?.uid}`;
     if (key !== worn) {
-      const l = it ? weaponOf(it, place) : undefined, a = armorOf(armor, place), names = [l?.model ?? '', l?.offhand ?? '', a.model].filter((n) => n && !bank.has(n));
+      const l = it ? weaponOf(it, place) : undefined, a = armorOf(armor, place), names = [l?.model ?? '', l?.offhand ?? '', a.model, a.head ?? ''].filter((n) => n && !bank.has(n));
       // новая вещь ещё не загружена: прежняя в руке, пока файл едет
       if (names.length && loading !== key) { loading = key; void bank.load(names).then(() => { loading = `${key}!`; }); return; }
       if (loading === key) return;
@@ -60,7 +60,7 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
       if (it && !l) warn(`нет weapons.${it.family}`);
       const family = l?.family ?? it?.family ?? 'hammer', hold = HOLDS[family] ? family : 'hammer', part = (n: string | null | undefined): Model | null => (n && bank.has(n) ? m(n) : null);
       // семейство без вида держится как есть, просто с пустой рукой
-      hero.arm(hold, part(l?.model), part(l?.offhand)); hero.dress(m(bank.has(a.model) ? a.model : 'hero/body'));
+      hero.arm(hold, part(l?.model), part(l?.offhand)); hero.dress(m(bank.has(a.model) ? a.model : 'hero/body'), m(a.head && bank.has(a.head) && bank.has(a.model) ? a.head : 'hero/head'));
       if (ribbon) { ribbon.on = false; ribbon = null; }
     }
     if (drive.item !== held) { held = drive.item; const n = held && find('held', held, place); hero.item(n && bank.has(n) ? m(n) : null); if (n && !bank.has(n)) void bank.load([n]); }

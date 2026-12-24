@@ -19,7 +19,11 @@ export const LIGHT: Readonly<Record<string, number>> = {
 export const HEAVY = 0.07, ELITE = 0.12, BOSS = { stop: 0.12, slow: 0.18 } as const;
 
 /** Земля вздрагивает от самого босса, даже мимо героя: атака в миг касания или сигнал sim. */
-const QUAKE: Readonly<Record<string, number>> = { 'stump.roots': 0.4, 'stump.fist': 0.6, 'stump.roll': 0.35, 'stump.ring': 0.6, 'stump.crash': 0.9, 'stump.bump': 0.5 };
+const QUAKE: Readonly<Record<string, number>> = {
+  'stump.roots': 0.4, 'stump.fist': 0.6, 'stump.roll': 0.35, 'stump.ring': 0.6, 'stump.crash': 0.9, 'stump.bump': 0.5,
+  'toad.jump': 0.75, 'toad.stun': 0.9, 'toad.choke': 0.7,
+  'drill.dig': 0.3, 'drill.surface': 0.8, 'drill.rush': 0.6, 'drill.rock': 0.2, 'drill.crash': 1, 'drill.bump': 0.5,
+};
 
 const punch = (stop: number, kick: number, shake: number, x = 0, z = 0, slow = 0): Punch => ({ stop, slow, kick, shake, x, z });
 

@@ -20,6 +20,8 @@ const FAT = 0.18, THIN = 0.03, FIST = 0.115;
 /** Тяжесть чаши чуть больше земной: видно, что она тяжёлая. Затухание в секунду, спешка за путём. */
 const G = 17, DAMP = 2.2, HASTE = 55, FAST = 31;
 const A = vec(), P = vec(), D = vec(), N = vec(), B = vec(), S = vec(), X = vec(), Z = vec(), Q = vec(), T = vec(), M4 = new Float32Array(16); M4[15] = 1;
+/** Кость, которой не видно. */
+const NONE = new Float32Array(16);
 const spin = (o: Vec, q: ArrayLike<number>, v: Vec): Vec => { const x = v[0], y = v[1], z = v[2], a = 2 * (q[1] * z - q[2] * y), b = 2 * (q[2] * x - q[0] * z), c = 2 * (q[0] * y - q[1] * x), w = q[3]; return put(o, x + w * a + q[1] * c - q[2] * b, y + w * b + q[2] * a - q[0] * c, z + w * c + q[0] * b - q[1] * a); };
 const back = (o: Vec, q: ArrayLike<number>, v: Vec): Vec => { const x = v[0], y = v[1], z = v[2], i = -q[0], j = -q[1], k = -q[2], a = 2 * (j * z - k * y), b = 2 * (k * x - i * z), c = 2 * (i * y - j * x), w = q[3]; return put(o, x + w * a + j * c - k * b, y + w * b + k * a - i * c, z + w * c + i * b - j * a); };
 
@@ -92,6 +94,8 @@ export class Flail {
       const y = TOP + STEP * k; for (let c = 0; c < 3; c++) { M4[c] = X[c]; M4[4 + c] = N[c]; M4[8 + c] = Z[c]; M4[12 + c] = B[c] - N[c] * y; }
       sink.set(row, k + 1, M4);
     }
+    // бомба лежит в чаше, пока не брошена
+    sink.set(row, LINKS + 2, h.loaded ? M4 : NONE);
   }
 }
 /** Чаша не ниже земли при той же длине цепи: ложится дальше от руки. */

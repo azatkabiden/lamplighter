@@ -10,6 +10,10 @@ import { movesOf } from './moves.ts';
 export const faceOf = (angle: number): number => Math.PI / 2 - angle;
 /** Времена без пары в данных: игра их не ждёт, картинка знает их одна. */
 export const TIMES = { death: { touch: 0.7, total: 1.4 }, rise: { touch: 0.35, total: 0.8 }, rest: { touch: 0.7, total: 1e6 }, shoot: { touch: 0.05, total: 0.42 } } as const;
+/** Выстрел у каждого вида свой: отдача, потом рука берёт или взводит следующее. Короче темпа из данных, поэтому повтор его не рвёт. ready: когда снаряд снова в руке. */
+export const SHOTS: Readonly<Record<string, { touch: number; total: number; ready?: number }>> = { bow: { touch: 0.05, total: 0.5 }, crossbow: { touch: 0.04, total: 0.58 }, sling: { touch: 0.06, total: 0.95, ready: 0.5 }, wand: { touch: 0.05, total: 0.3 }, disc: { touch: 0.05, total: 0.55, ready: 0.3 } };
+/** Луч держат сколько хотят: рука поднялась и стоит. */
+const HOLD = { touch: 0.12, total: 1e6 } as const;
 /** За кадр дальше этого, м, герой не добежит и не докатится: это перенос. */
 const JUMP = 2.5;
 type Slot = 'melee' | 'ranged';
@@ -59,12 +63,13 @@ export class Drive {
     if (this.#fresh || Math.abs(x - i.x) + Math.abs(z - i.z) > JUMP) { this.#fresh = false; this.#hero.teleport(); }
     i.x = x; i.z = z; i.vx = me.vx; i.vz = me.vz; i.face = faceOf(me.face); i.dash = undefined;
     const ranged = s.hero.weapon('ranged')?.family; if (a && this.#family !== a.id) { this.#family = a.id; this.#known = new Set(movesOf(a.id)); } if (a) this.slot = a.id === ranged ? 'ranged' : 'melee';
+    const shot = SHOTS[ranged ?? ''] ?? TIMES.shoot; this.#hero.loaded = this.slot !== 'ranged' || shot.ready === undefined || (this.#shot > shot.ready && h.ammo >= 1 - 1e-6);
     const down = h.downUntil - now, hit = a ? `${a.id}.${a.step}` : '';
     if (h.reviveAt) { i.act = this.#set('death', now - (h.reviveAt - HERO.reviveDelay), TIMES.death); this.#gesture = ''; this.#rest = -1; }
     else if (down > 0) { i.act = this.#set('down', HERO.downTime - down, { touch: HERO.downTime / 2, total: HERO.downTime }); i.dash = this.#thrown; }
     else if (me.data.roll && me.drive) { i.act = this.#set('dodge', me.drive.t, { touch: me.drive.time / 2, total: me.drive.time }); i.dash = this.#roll; i.vx = (me.drive.x - me.drive.x0) / me.drive.time; i.vz = (me.drive.z - me.drive.z0) / me.drive.time; }
-    else if (a && this.#known.has(hit)) i.act = this.#set(hit, a.t, { touch: a.windup, total: a.total });
-    else if (this.#shot < TIMES.shoot.total) i.act = this.#set('shoot', this.#shot, TIMES.shoot);
+    else if (a && this.#known.has(hit)) i.act = this.#set(hit, a.t, a.phase === 'hold' ? HOLD : { touch: a.windup, total: a.total });
+    else if (this.#shot < shot.total) i.act = this.#set('shoot', this.#shot, shot);
     // встал и отдыхает, только пока игрок сам не тронулся
     else if (this.#rise < TIMES.rise.total && !walks) i.act = this.#set('rise', this.#rise, TIMES.rise);
     else if (this.#rest >= 0 && !walks) { this.#rest += dt; i.act = this.#set('rest', this.#rest, TIMES.rest); }

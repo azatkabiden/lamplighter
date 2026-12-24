@@ -1,0 +1,15 @@
+// Пруд с кувшинками: кромка из камней, тёмная гладь, листья, цветы, камыш и лягушка.
+import { at, define, ell, rng, stone, U, type Part, type V3 } from '../kit/index.ts';
+import { Bunch, lathe, linear, ribbon, SLATE } from '../common/lib.ts';
+import { X } from '../camp/kit.ts';
+export default define({ kind: 'house', size: [4, 1.2, 3], slack: 0.8, tris: 9000, options: { ground: 0 }, parts(): Part[] {
+  const R = rng(12), p: Part[] = [], pads = new Bunch(), reeds = new Bunch(), petals = new Bunch(), edge = (a: number): V3 => [Math.cos(a) * 1.7, 0, Math.sin(a) * 1.18];
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283, q = edge(a); p.push(stone(R.r(0.18, 0.28), R.r(0.09, 0.15), R.r(0.15, 0.22), X([q[0], 0.06, q[2]], [0, -a + 1.57, 0]), R, { colors: SLATE, tris: 100, loose: true })); }
+  const water = lathe([[1, 0, 1, 0], [0.6, 0.004, 1, 0], [0.001, 0.006, 1, 0]], 30); for (let i = 0; i < water.pos.length; i += 3) { water.pos[i] *= 1.68; water.pos[i + 1] += 0.055; water.pos[i + 2] *= 1.16; }
+  p.push({ name: 'вода', mesh: water, mat: 'gem', col: (x, _y, z) => { const k = Math.min(1, Math.hypot(x / 1.7, z / 1.2)); return [0.05 + 0.13 * k * k, 0.17 + 0.2 * k * k, 0.24 + 0.16 * k * k]; }, noAO: true, loose: true });
+  for (const [x, z, r] of [[-0.8, 0.3, 0.26], [-0.35, 0.55, 0.19], [0.55, -0.35, 0.28], [0.95, -0.1, 0.2], [0.1, -0.6, 0.18], [-0.95, -0.25, 0.17]]) pads.add(lathe([[r, 0.074, 0.9, 0.5], [r * 0.93, 0.082, 1, 0.2], [0.001, 0.078, 0.8]], 11, X([x, 0, z])), linear(R.pick(['#5f9a3f', '#4d8a42', '#76a845'])));
+  for (const [x, z, c] of [[-0.8, 0.3, '#f6c8dc'], [0.55, -0.35, '#fdf2f6'], [0.95, -0.1, '#f2a0c4']] as const) for (let i = 0; i < 12; i++) { const a = i * 0.524, k = i % 2 ? 1 : 0.65; petals.add(ribbon([[x, 0.09, z], [x + Math.cos(a) * 0.09 * k, 0.13 + 0.05 * (1 - k), z + Math.sin(a) * 0.09 * k], [x + Math.cos(a) * 0.15 * k, 0.17 + 0.1 * (1 - k), z + Math.sin(a) * 0.15 * k]], 0.045, [0, 1, 0], { prof: (t) => Math.sin(Math.PI * Math.min(0.96, 0.2 + t * 0.78)), nor: [0, 1, 0] }), linear('#d86a9a'), linear(c)); }
+  for (let i = 0; i < 16; i++) { const a = 3.5 + R() * 1.1, q = edge(a), x = q[0] * 0.9, z = q[2] * 0.9, h = R.r(0.6, 1.15), d = R.r(-0.25, 0.25); reeds.add(ribbon([[x, 0, z], [x + d * 0.3, h * 0.6, z], [x + d, h, z + 0.05]], 0.03, [0, 0, 1], { nor: [0, 0.6, 0.8] }), linear('#3f6a34'), linear('#9ab84e')); if (i % 3 === 0) p.push({ name: 'рогоз', mesh: lathe([[0.001, h - 0.02, 0.8], [0.035, h, 1, 0.3], [0.035, h + 0.17, 1, 0.3], [0.001, h + 0.2, 1]], 7, X([x + d * 0.8, 0, z])), mat: 'wood', col: '#6b3f24', loose: true }); }
+  p.push({ name: 'лягушка', n: U(0.03, at(ell(0.085, 0.065, 0.1), [-0.8, 0.16, 0.36]), at(ell(0.03, 0.03, 0.03), [-0.845, 0.23, 0.42]), at(ell(0.03, 0.03, 0.03), [-0.755, 0.23, 0.42]), at(ell(0.05, 0.03, 0.06), [-0.89, 0.12, 0.36]), at(ell(0.05, 0.03, 0.06), [-0.71, 0.12, 0.36])), mat: 'skin', col: '#7fb83f', h: 0.017, tris: 260, loose: true });
+  const flat = { mat: 'moss' as const, group: undefined, sway: undefined }; p.push(pads.part({ name: 'листья', ...flat }), reeds.part({ name: 'камыш', ...flat }), petals.part({ name: 'лепестки', ...flat })); return p;
+} });

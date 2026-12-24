@@ -1,0 +1,25 @@
+// Теплица Мяты: каменный цоколь, белёный каркас, стёкла, дверь под аркой, горшки снаружи. Дверь к +Z, 6 × 4 м. Зелень внутри отдельно: greens.
+import { define, rng, type Part, type V3 } from '../kit/index.ts';
+import { batten, board, GOLD, WOOD } from '../common/lib.ts';
+import { barrelAt } from '../forest/timber.ts';
+import { lampAt, pot, Q, sphere, stones, X } from './kit.ts';
+
+const HX = 2.85, HZ = 1.8, Y0 = 0.62, Y1 = 2.0, Y2 = 3.35, PAINT = '#d8e4d0', TRIM = '#7fae8a';
+function parts(): Part[] {
+  const R = rng(44), p: Part[] = [], bar = (a: V3, b: V3, w = 0.045, o: Part & { z?: V3 } = {}): number => p.push(batten(a, b, w, w, { col: PAINT, ...o }));
+  const glass = (a: V3, b: V3, c: V3, d: V3): void => { const mesh = { pos: [...a, ...b, ...c, ...d], nor: [] as number[], paint: [0, 0, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0.5, 0], ao: [1, 1, 1, 1], edge: [0, 0, 0, 0], gap: [0, 0, 0, 0], idx: [0, 1, 2, 0, 2, 3] }; const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(n[0], n[1], n[2]); for (let i = 0; i < 4; i++) mesh.nor.push(n[0] / l, n[1] / l, n[2] / l); p.push({ name: 'стекло', mesh, group: 'glass', glow: 'magic', col: '#12302f', noAO: true, loose: true }); };
+  for (const [a, b, n] of [[[-HX, 0.2, -HZ], [HX, 0.2, -HZ], 10], [[-HX, 0.2, HZ], [-0.62, 0.2, HZ], 4], [[0.62, 0.2, HZ], [HX, 0.2, HZ], 4], [[-HX, 0.2, -HZ + 0.2], [-HX, 0.2, HZ - 0.2], 6], [[HX, 0.2, -HZ + 0.2], [HX, 0.2, HZ - 0.2], 6]] as [V3, V3, number][]) p.push(...stones(a, b, n, 0.2, 0.17, R), ...stones([a[0], 0.47, a[2]], [b[0], 0.47, b[2]], Math.max(3, n - 1), 0.1, 0.19, R, ['#a8a29c', '#9a98a4']));
+  for (let i = 0; i <= 6; i++) { const x = -HX + (i * 2 * HX) / 6; for (const s of [-1, 1]) { if (!(s > 0 && i === 3)) bar([x, Y0 - 0.08, s * HZ], [x, Y1, s * HZ], 0.05); bar([x, Y1, s * HZ], [x, Y2, 0], 0.042, { z: [1, 0, 0] }); if (i < 6) { const x2 = x + (2 * HX) / 6; if (!(s > 0 && (i === 2 || i === 3))) glass([x, Y0, s * HZ], [x2, Y0, s * HZ], [x2, Y1, s * HZ], [x, Y1, s * HZ]); glass([x, Y1, s * HZ], [x2, Y1, s * HZ], [x2, Y2, 0], [x, Y2, 0]); } } }
+  for (const s of [-1, 1]) { for (const y of [Y0, 1.3, Y1]) if (!(s > 0 && y < Y1)) bar([-HX, y, s * HZ], [HX, y, s * HZ], 0.05, { z: [0, 0, 1], col: y === Y1 ? TRIM : PAINT }); else for (const [a, b] of [[-HX, -0.62], [0.62, HX]]) bar([a, y, HZ], [b, y, HZ], 0.05, { z: [0, 0, 1] }); bar([-HX, (Y1 + Y2) / 2, (s * HZ) / 2], [HX, (Y1 + Y2) / 2, (s * HZ) / 2], 0.036, { z: [0, 1, 0] }); }
+  for (const s of [-1, 1]) { const x = s * HX; for (const z of [-0.6, 0.6]) bar([x, Y0 - 0.08, z], [x, Y1 + (Y2 - Y1) * (1 - 0.6 / HZ), z], 0.045); for (const y of [Y0, 1.3, Y1]) bar([x, y, -HZ], [x, y, HZ], 0.05, { col: y === Y1 ? TRIM : PAINT }); for (const [a, b] of [[-HZ, -0.6], [-0.6, 0.6], [0.6, HZ]]) glass([x, Y0, a], [x, Y0, b], [x, Y1, b], [x, Y1, a]); glass([x, Y1, -HZ], [x, Y1, HZ], [x, Y2, 0], [x, Y2 - 0.02, 0]); }
+  for (let i = 0; i < 9; i++) p.push(board(0.34, 0.045, 0.1, X([-HX + 0.02 + (i * 2 * HX) / 8, Y2 + 0.05, 0]), { name: 'конёк', col: TRIM, b: 0.02 })); for (const s of [-1, 1]) p.push(sphere(0.1, X([s * (HX + 0.05), Y2 + 0.2, 0]), { name: 'шар', mat: 'metal', col: GOLD }));
+  // дверь нараспашку и косяки
+  for (const s of [-1, 1]) p.push(board(0.07, 1.02, 0.08, X([s * 0.62, 1.02, HZ]), { name: 'косяк', col: TRIM })); p.push(board(0.72, 0.075, 0.1, X([0, 2.05, HZ + 0.02]), { name: 'косяк', col: TRIM }));
+  const D = X([0.6, 0.98, HZ + 0.52], [0, Q - 0.25, 0]); for (const x of [-0.46, 0.46]) p.push(board(0.05, 0.95, 0.03, mulD(D, [x, 0, 0]), { name: 'дверь', col: PAINT })); for (const y of [-0.9, -0.1, 0.9]) p.push(board(0.5, 0.055, 0.03, mulD(D, [0, y, 0]), { name: 'дверь', col: PAINT })); p.push(board(0.42, 0.36, 0.018, mulD(D, [0, -0.5, 0]), { name: 'филёнка', col: TRIM }));
+  // снаружи: горшки, лейка, бочка, грядка с торца
+  p.push(...pot(-1.1, 0, HZ + 0.45, 1.1, R), ...pot(-1.62, 0, HZ + 0.4, 0.85, R, '#8a5f9a', '#6faa4a'), ...pot(1.75, 0, HZ + 0.42, 1.2, R, '#3f7f86', '#5f9a3f'), ...pot(2.3, 0, HZ + 0.5, 0.8, R), ...barrelAt(X([HX + 0.42, 0, 1.3])));
+  for (const [x, w] of [[-HX - 0.5, 1.4]]) { for (const s of [-1, 1]) p.push(board(0.04, 0.16, w, X([x + s * 0.32, 0.14, 0]), { name: 'грядка', col: WOOD.mid, R })); for (const s of [-1, 1]) p.push(board(0.32, 0.16, 0.04, X([x, 0.14, s * w]), { name: 'грядка', col: WOOD.mid, R })); p.push(board(0.3, 0.1, w - 0.04, X([x, 0.14, 0]), { name: 'земля', mat: 'moss', col: '#4a2f22' })); for (let i = 0; i < 6; i++) p.push(...pot(x, -0.02, -w + 0.25 + i * 0.47, 0.8, R, '#4a2f22', i % 2 ? '#6faa4a' : '#3f8f5a').slice(1)); }
+  return [...p, ...lampAt(X([0, 1.98, HZ + 0.28]), 0.7)];
+}
+const mulD = (D: ReturnType<typeof X>, q: V3): ReturnType<typeof X> => ({ ...D, t: [0, 1, 2].map((i) => D.t[i] + D.m[i * 3] * q[0] + D.m[i * 3 + 1] * q[1] + D.m[i * 3 + 2] * q[2]) });
+export default define({ kind: 'house', size: [6.8, 3.6, 4.7], slack: 1, tris: 17000, options: { ground: 0, ao: 1.2 }, parts });

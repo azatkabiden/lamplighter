@@ -1,0 +1,13 @@
+// Клумба: ярусы камней, цветы кругами, в середине большой подсолнух.
+import { define, rng, stone, type Part, type V3 } from '../kit/index.ts';
+import { Bunch, lathe, linear, ribbon, SLATE } from '../common/lib.ts';
+import { blooms, X } from '../camp/kit.ts';
+export default define({ kind: 'prop', size: [2.4, 1.6, 2.4], slack: 0.5, tris: 7500, options: { ground: 0 }, parts(): Part[] {
+  const R = rng(15), p: Part[] = [], leaf = new Bunch(), sun = new Bunch();
+  for (const [r, y, n] of [[1.05, 0.08, 15], [0.6, 0.3, 9]]) { for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; p.push(stone(0.21, 0.13, 0.13, X([Math.cos(a) * r, y, Math.sin(a) * r], [0, -a + 1.57, 0]), R, { colors: SLATE, tris: 90, loose: true })); } p.push({ name: 'земля', mesh: lathe([[r, y + 0.02, 0.6], [r * 0.6, y + 0.1, 0.8], [0.001, y + 0.12, 0.8]], 14), mat: 'plain', col: '#4a2f22', loose: true }); }
+  const rings = [['#e8576a', '#f29ab0'], ['#f2c84f', '#ffe08a'], ['#8f6fe0', '#c0a8f4']];
+  for (let i = 0; i < 9; i++) { const a = i * 0.698; p.push(...blooms(X([Math.cos(a) * 0.83, 0.2, Math.sin(a) * 0.83], [0, -a, 0], 1.25), 0.1, 0.17, 5, R, rings[i % 3])); } for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3; p.push(...blooms(X([Math.cos(a) * 0.36, 0.42, Math.sin(a) * 0.36], [0, -a, 0], 1.35), 0.12, 0.12, 5, R, i % 2 ? ['#f4ecd6'] : ['#e0702e'])); }
+  for (const [x, z, h, s] of [[0, 0, 1.45, 1], [-0.17, 0.08, 1.1, 0.75], [0.18, 0.05, 0.95, 0.7]]) { const top: V3 = [x * 1.5, h, z + 0.08]; leaf.add(ribbon([[x, 0.35, z], [x * 1.2, h * 0.6, z], top], 0.028, [0, 0, 1], { nor: [0, 0.3, 1] }), linear('#4f7a34')); for (const k of [-1, 1]) leaf.add(ribbon([[x * 1.1, h * 0.55, z], [x * 1.1 + k * 0.13, h * 0.62, z + 0.05], [x * 1.1 + k * 0.26, h * 0.52, z + 0.08]], 0.075, [0, 1, 0], { prof: (t) => Math.sin(Math.PI * Math.min(0.97, 0.1 + t * 0.88)), nor: [0, 1, 0.2] }), linear('#3f6f30'), linear('#7fae48'));
+    for (let i = 0; i < 14; i++) { const a = i * 0.449, c = Math.cos(a), q = Math.sin(a); sun.add(ribbon([[top[0] + c * 0.06 * s, top[1] + q * 0.05 * s, top[2] + 0.02], [top[0] + c * 0.14 * s, top[1] + q * 0.12 * s, top[2] + 0.05], [top[0] + c * 0.23 * s, top[1] + q * 0.2 * s, top[2] + 0.02]], 0.05 * s, [0, 0.4, 1], { prof: (t) => Math.sin(Math.PI * Math.min(0.96, 0.2 + t * 0.78)), nor: [0, 0.4, 0.9] }), linear('#e09020'), linear('#ffd24a')); } p.push({ name: 'сердцевина', mesh: lathe([[0.1 * s, 0, 0.8, 0.4], [0.075 * s, 0.03, 1, 0.3], [0.001, 0.035, 0.8]], 11, X([top[0], top[1], top[2] + 0.03], [1.2, 0, 0])), mat: 'wood', col: '#5a3420', loose: true }); }
+  const flat = { group: undefined, sway: undefined }; return [...p, leaf.part({ name: 'стебли', mat: 'moss', ...flat }), sun.part({ name: 'лепестки', mat: 'cloth', ...flat })];
+} });

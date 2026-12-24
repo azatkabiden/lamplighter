@@ -1,0 +1,12 @@
+// Книга существ на пюпитре из пня: раскрытые страницы, перо, свеча. Лицом к +Z.
+import { define, limb, sheet, type Part } from '../kit/index.ts';
+import { barked, batten, board, GOLD, lathe, WOOD, wood } from '../common/lib.ts';
+import { mul, X } from './kit.ts';
+export default define({ kind: 'prop', size: [0.95, 1.25, 0.8], slack: 0.3, tris: 2600, options: { ground: 0 }, parts(): Part[] {
+  const T = X([0, 0.95, 0.02], [0.5, 0, 0]), p: Part[] = [wood(barked(limb([0, -0.08, 0], [0, 0.78, 0], 0.26, 0.17, 10, 0.02), 0.006), X([0, 0, 0]), { name: 'пень', col: '#6b4228', tris: 520, h: 0.02 }), board(0.44, 0.03, 0.31, T, { name: 'пюпитр', col: WOOD.light, b: 0.016 }), board(0.44, 0.045, 0.02, mul(T, X([0, 0.05, 0.3])), { name: 'упор', col: WOOD.mid }), board(0.38, 0.02, 0.25, mul(T, X([0, 0.05, 0.0])), { name: 'переплёт', mat: 'leather', col: '#7a2f3a' })];
+  for (const s of [-1, 1]) p.push({ name: 'страницы', mesh: sheet((u, v) => { const x = s > 0 ? u : 1 - u, q = [s * x * 0.35, 0.075 + 0.055 * Math.sin(Math.PI * Math.min(1, x * 1.1)) ** 0.7, -0.23 + v * 0.46], F = T; return [0, 1, 2].map((i) => F.t[i] + F.m[i * 3] * q[0] + F.m[i * 3 + 1] * q[1] + F.m[i * 3 + 2] * q[2]) as [number, number, number]; }, 8, 4, { hem: 0.008 }), mat: 'horn', col: '#f0e2ba', loose: true });
+  for (const [x, z, w] of [[-0.18, -0.12, 0.1], [-0.18, -0.06, 0.12], [-0.18, 0.0, 0.09], [0.18, 0.1, 0.11], [0.18, 0.15, 0.08]]) p.push(board(w, 0.003, 0.009, mul(T, X([x, 0.139, z])), { name: 'строка', mat: 'plain', col: '#5a3a2a' }));
+  p.push({ name: 'рисунок', mesh: lathe([[0.075, 0, 1], [0.05, 0.004, 1], [0.001, 0.005, 1]], 9, mul(T, X([0.18, 0.138, -0.08]))), mat: 'plain', col: '#5d4a86', loose: true }, batten([0.3, 1.02, 0.1], [0.42, 1.36, 0.02], 0.007, 0.007, { col: '#e8dcc0' }), board(0.035, 0.12, 0.004, X([0.385, 1.27, 0.04], [0, 0.3, -0.35]), { name: 'перо', mat: 'cloth', col: '#3fa7a0', tuck: true }));
+  p.push({ name: 'свеча', mesh: lathe([[0.06, 0, 0.8, 0.7], [0.06, 0.015, 1, 0.7], [0.028, 0.02, 0.8], [0.026, 0.13, 1, 0.8], [0.001, 0.125, 1]], 9, X([-0.38, 1.12, -0.2])), mat: 'horn', col: '#efe2bf', loose: true }, { name: 'огонёк', mesh: lathe([[0.001, 0.13, 1], [0.017, 0.16, 1], [0.001, 0.215, 1]], 6, X([-0.38, 1.12, -0.2])), glow: 'fire', col: '#ffd27a', loose: true, noAO: true }, batten([-0.38, 0.98, -0.16], [-0.38, 1.12, -0.2], 0.02, 0.02, { mat: 'metal', col: GOLD }));
+  return p;
+} });

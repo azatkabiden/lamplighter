@@ -1,6 +1,7 @@
 // Герой и враги: каждая модель рисуется одним вызовом на все копии, кости всех копий лежат в общей текстуре.
 import * as THREE from 'three';
 import { append, fold, FOLD, lookOf, type Look } from './world.ts';
+import { UNIT } from './model.ts';
 
 export const MAX_BONES = 48;
 export const MAX_ACTORS = 128;
@@ -109,8 +110,8 @@ class Ranks {
 
 /** Дальше этого от камеры враг рисуется второй ступенью, метры. Герой при обычной камере в 21,5 м: все, кто дерётся рядом с ним, и сзади до 3,7 м, в ближней ступени. */
 export const FAR_ACTOR = 24.5;
-/** В кадре больше from живых: ближние ступени врагов и растений кончаются раньше, обратно при меньше till. В такой толпе разницы не видно, а кадр держится в миллионе треугольников. */
-export const THRONG = { from: 24, till: 18, near: 0.8 };
+/** В кадре больше from живых: ближние ступени врагов и растений кончаются раньше, обратно при меньше till. В такой толпе разницы не видно, а кадр держится в миллионе треугольников. near: доля дальности для врагов, plants: для растений. */
+export const THRONG = { from: 24, till: 18, near: 0.8, plants: 0.75 };
 
 /** Ширина пятна под ногами по модели: четыре пятых вершин внутри, торчащее оружие не считается. */
 export function footOf(position: ArrayLike<number>, unit: number): number {
@@ -138,6 +139,35 @@ export function solidIndex(position: ArrayLike<number>, index: ArrayLike<number>
   const out: number[] = [];
   for (let i = 0; i < index.length; i += 3) { const [x, y, z, all] = parts.get(root(at[index[i]]))!; if (Math.hypot(x, y, z) < 0.5 * all) out.push(index[i], index[i + 1], index[i + 2]); }
   return Uint32Array.from(out);
+}
+
+/** Клетка, в которой точки теневой сетки сливаются в одну, м. Герою такая груба: фонарь у него в руке, и тень рядом растянута. */
+const SHADE_CELL = 0.12;
+/** Сетка для теней и маски силуэта: точки одной кости из одной клетки сливаются, схлопнувшиеся грани пропадают. Точки, что смотрят в разные стороны, остаются врозь: иначе тонкие ноги и клинки остались бы без тени. */
+export function coarse(position: ArrayLike<number>, normal: ArrayLike<number>, skin: ArrayLike<number> | undefined, index: ArrayLike<number>, cell: number): Uint32Array {
+  const first = new Map<number, number>(), at = new Uint32Array(position.length / 4), step = (v: number): number => (Math.floor(v / cell) + 256) & 511;
+  for (let i = 0, o = 0; i < at.length; i++, o += 4) {
+    // вершина держится двух костей, третье число: доля первой
+    const bone = skin ? (skin[o + 2] < 128 ? skin[o + 1] : skin[o]) : 0, side = (normal[o] < 0 ? 1 : 0) + (normal[o + 1] < 0 ? 2 : 0) + (normal[o + 2] < 0 ? 4 : 0);
+    const key = (((bone * 8 + side) * 512 + step(position[o])) * 512 + step(position[o + 1])) * 512 + step(position[o + 2]), known = first.get(key);
+    if (known === undefined) first.set(key, i);
+    at[i] = known ?? i;
+  }
+  const out: number[] = [], seen = new Set<number>(), n = at.length;
+  for (let i = 0; i < index.length; i += 3) {
+    let a = at[index[i]], b = at[index[i + 1]], c = at[index[i + 2]];
+    if (a === b || b === c || a === c) continue;
+    while (a > b || a > c) [a, b, c] = [b, c, a];
+    const key = (a * n + b) * n + c;
+    if (!seen.has(key)) { seen.add(key); out.push(a, b, c); }
+  }
+  return Uint32Array.from(out);
+}
+/** Та же сетка на тех же точках, упрощённая для теней. */
+export function shadeOf(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const { position, normal, aSkin } = g.attributes, out = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a);
+  return out.setIndex(new THREE.BufferAttribute(coarse(position.array, normal.array, aSkin?.array, g.index!.array, SHADE_CELL / UNIT), 1));
 }
 
 /** Пятна под ногами всех живых одним вызовом. Тень фонаря и солнца ложится вбок, а это показывает, где тело стоит. */

@@ -43,8 +43,8 @@ const PIXELS = 3.7e6;
 const SETTLED = 30;
 /** На паузе мир стоит: камера и настройки успокаиваются за секунду, дальше картинка обновляется дважды в секунду, мс. */
 const CALM = 1000, REST = 500;
-/** Кадров в секунду в меню и в забытом окне: процессор отдыхает. */
-const MENU_FPS = 30, AWAY_FPS = 5;
+/** Кадров в секунду в меню и на спокойной паузе или в забытом окне: процессор отдыхает. */
+const MENU_FPS = 30, REST_FPS = 5;
 /** Камера меню левее костра: слева на экране стоят кнопки. */
 const HALL = { x: -4.5, z: 0.5 };
 const SHOPS: Partial<Record<Who, ScreenId>> = { zahar: 'forge', galka: 'shop', myata: 'herbs', iskra: 'gems' };
@@ -64,9 +64,12 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   let live: Live | null = null, hall: { sim: Sim; stage: Stage } | null = null;
   /** Идёт смена места: кадры не рисуются и мир стоит. */
   let moving = false, pending: RunSpec | null = null, broken = false, shown = 0;
-  /** До этого времени пауза рисуется каждый кадр; когда рисовали; окно без фокуса. */
-  let calmAt = 0, painted = 0, away = false;
-  const stir = (): void => { calmAt = performance.now() + CALM; };
+  /** До этого времени пауза рисуется каждый кадр; когда рисовали; окно без фокуса; когда по пределу кадров пора рисовать следующий; будильник до него. */
+  let calmAt = 0, painted = 0, away = false, due = -Infinity, nap = 0;
+  const stir = (): void => {
+    calmAt = performance.now() + CALM;
+    if (nap) { clearTimeout(nap); nap = 0; due = -Infinity; requestAnimationFrame(frame); }
+  };
   const picture: StageSettings = { quality: 'high', blur: true }, loop = makeLoop(step, draw);
   /** hands: в оболочке Mac бот жмёт настоящие клавиши, и мир слышит только ввод страницы. */
   let bot: ReturnType<typeof readBot> | null = null, hands: ReturnType<typeof makeHands> | null = null, hung: number | null = null;
@@ -315,7 +318,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   function event(e: GameEvent, sim: Sim): void {
     const { stage } = live!;
     stage.on(e); hud.event(e); items.event(e); story.event(e); sound.event(e);
-    if (e.type === 'travel') pending = e.spec;
+    if (e.type === 'travel') { pending = e.spec; stir(); }
     else if (e.type === 'cue' && !bot) {
       if (e.id === 'camp.chest') items.open('chest');
       else if (e.id === 'camp.board') openMap(sim, kit);
@@ -368,15 +371,15 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     shown++;
     if (pending) void travel(pending);
   }
-  /** Когда по пределу кадров пора рисовать следующий. */
-  let due = -Infinity;
   function frame(now: number): void {
     if (broken) return;
-    requestAnimationFrame(frame);
     // Кадры приходят с дрожью в пару миллисекунд: без запаса предел 60 на экране в 60 Гц терял бы кадры.
-    const idling = !live || loop.paused, limit = idling && away ? AWAY_FPS : live ? fps : Math.min(fps || MENU_FPS, MENU_FPS);
-    if (limit && now < due - 4) return;
-    due = limit ? Math.max(due, now - 1000 / limit) + 1000 / limit : now;
+    const idling = !live || loop.paused, limit = idling && (away || (live && now > calmAt)) ? REST_FPS : live ? fps : Math.min(fps || MENU_FPS, MENU_FPS), early = limit > 0 && now < due - 4;
+    if (!early) due = limit ? Math.max(due, now - 1000 / limit) + 1000 / limit : now;
+    // до далёкого кадра страница спит: одни проверки 120 раз в секунду стоят дороже самой паузы
+    if (idling && due - now > 16) nap = window.setTimeout(() => { nap = 0; requestAnimationFrame(frame); }, due - now - 10);
+    else requestAnimationFrame(frame);
+    if (early) return;
     if (moving || !(live || hall)) { loop.idle(now); return; }
     const from = performance.now();
     try { loop.frame(now); } catch (e) { crash(e); }

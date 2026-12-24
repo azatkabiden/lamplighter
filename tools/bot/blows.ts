@@ -277,7 +277,8 @@ export function makeBlows() {
   }
 
   return {
-    enter(s: Sim): void { bodies.clear(); wrong.clear(); ticks.clear(); phase.clear(); struck.clear(); gear = []; safe = { until: 0, why: '', x: 0, z: 0 }; wield(s); look(s); },
+    /** same: тот же мир после выхода с возвратом. Снаряды в полёте помнят прежнее оружие, помним и мы. */
+    enter(s: Sim, same = false): void { bodies.clear(); wrong.clear(); ticks.clear(); phase.clear(); struck.clear(); if (!same) gear = []; safe = { until: 0, why: '', x: 0, z: 0 }; wield(s); look(s); },
     check(s: Sim, events: readonly GameEvent[]): string {
       wield(s);
       // Рождённые в этом шаге тоже могли получить удар.

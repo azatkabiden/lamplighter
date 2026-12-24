@@ -14,6 +14,8 @@ import { BEAM } from '../../src/sim/worlds/pass/mirrors.ts';
 
 /** Правила боя по данным. Всё сверяется после каждого шага и мир не трогает. Здесь ресурсы, сроки и счёт живого, удары, лечение и движение рядом. */
 const CAP = COMBAT.caps, ROLL = HERO.dodge, EPS = 1e-6, STEP = 1 / 60;
+/** Столько секунд павший враг ещё в счёте своих облаков и луж. */
+const REMAINS = 10;
 /** Зон, снарядов и таймеров на каждое живое тело и сверх того: по замерам чистых прогонов с запасом вдвое. */
 const CROWD = { each: 2, more: 16, /** Залп босса: дюжина перьев Совы, и каждое ещё и след на земле. Гаснут сами за пару секунд. */ boss: 14 };
 /** Огненный след одного элитного: огонь живёт 4 с, на бегу их копится чуть больше двадцати. След переживает хозяина, поэтому общий предел на двоих. */
@@ -29,9 +31,11 @@ const A = data.artifacts, BUFFS: Record<string, number> = {
 export function makeRules() {
   const blows = makeBlows(), heals = makeHeals(), motion = makeMotion();
   let world: Sim | null = null, tries = 0, tick = 0, down = 0, flash = 0, sand = 0;
-  let dodge = { charges: 0, refillAt: 0, wait: 0 }, ammo = { left: 0, max: 0, flying: 0, refillAt: 0, owed: 0, wait: 0 };
+  let dodge = { charges: 0, refillAt: 0, wait: 0, dash: false }, ammo = { left: 0, max: 0, flying: 0, refillAt: 0, owed: 0, wait: 0 };
   /** До какого времени заняты зелье, вспышка и артефакты. */
   const ready = new Map<string, number>();
+  /** Когда погибли недавние враги: их облака и лужи ещё лежат. */
+  let fallen: number[] = [];
 
   /** Летящие диски вернутся: они тоже запас. */
   const flying = (s: Sim): number => s.w.shots.reduce((v, o) => v + (!o.dead && o.owner === s.w.hero.id && o.data.part ? o.data.part * s.w.hero.ammoMax : 0), 0);
@@ -39,11 +43,12 @@ export function makeRules() {
   function enter(s: Sim, same = false): void {
     const h = s.w.hero;
     world = s; tries = s.w.run.tries; tick = s.w.tick; down = 0; flash = h.flash; sand = 0;
-    dodge = { charges: h.dodge.charges, refillAt: h.dodge.refillAt, wait: 0 };
+    if (!same) fallen = [];
+    dodge = { charges: h.dodge.charges, refillAt: h.dodge.refillAt, wait: 0, dash: s.hero.actor().drive?.mode === 'dash' };
     ammo = { left: h.ammo, max: h.ammoMax, flying: flying(s), refillAt: h.ammoRefillAt, owed: 0, wait: 0 };
     ready.clear();
     for (const [key, c] of Object.entries(s.w.cooldowns)) ready.set(key, c.ready);
-    blows.enter(s); heals.enter(s, same); motion.enter(s);
+    blows.enter(s, same); heals.enter(s, same); motion.enter(s);
   }
 
   /** Команда между шагами: вещи сменились, а запас, заряд и доля здоровья прибавиться не могли. */
@@ -113,9 +118,9 @@ export function makeRules() {
   function rolls(s: Sim, events: readonly GameEvent[]): string {
     const { charges, refillAt } = s.w.hero.dodge, me = s.hero.actor(), now = s.w.time, most = ROLL.charges + me.mods.dodgeFlat, was = dodge, time = ROLL.refill / (1 + me.mods.dodgeRate);
     const rolled = events.some((e) => e.type === 'dodge' && e.actor === me.id), back = was.refillAt > 0 && now >= was.refillAt - EPS ? 1 : 0, free = me.perks.some((p) => p.id === 'artifact.owl-feather') || events.some((e) => e.type === 'artifact' && e.id === 'owl-feather');
-    // Упёрся в стену, не сдвинувшись: перекат не в счёт.
-    const d = me.drive, missed = d?.mode === 'dash' && d.t >= d.time && hypot(me.x - d.x0, me.z - d.z0) < 0.3 ? 1 : 0;
-    dodge = { charges, refillAt, wait: charges < most && !refillAt ? was.wait + 1 : 0 };
+    // Упёрся в стену, не сдвинувшись, или вода вернула к началу: перекат не в счёт. «Нора» в том же шаге уносит дальше, и где он кончился, не видно.
+    const d = me.drive, dash = d?.mode === 'dash', burrow = was.dash && events.some((e) => e.type === 'cue' && e.id === 'artifact.burrow.out'), missed = burrow || (dash && d.t >= d.time && hypot(me.x - d.x0, me.z - d.z0) < 0.3) ? 1 : 0;
+    dodge = { charges, refillAt, wait: charges < most && !refillAt ? was.wait + 1 : 0, dash };
     if (charges < 0 || charges > most + EPS) return `перекатов ${charges}, предел ${most}`;
     if (!free && charges > was.charges - (rolled ? 1 : 0) + back + missed) return `перекатов было ${was.charges}, стало ${charges}, вернулось ${back}, потрачено ${rolled ? 1 : 0}`;
     if (refillAt > 0 && refillAt < now - 0.05) return `перекат не вернулся в срок: ждали в ${refillAt.toFixed(1)}, сейчас ${now.toFixed(1)}`;
@@ -192,9 +197,10 @@ export function makeRules() {
     const beams = w.zones.filter((z) => z.def === BEAM).length, optics = w.props.filter((p) => !p.dead && (p.def === 'pass.mirror' || p.def === 'pass.telescope')).length;
     if (beams > optics) return `лучей ${beams}, а зеркал и телескопов ${optics}`;
     if (long.length > own) return `зон без срока ${long.length}, на карте их ${own}: ${long.at(-1)!.def}`;
-    const fire = w.zones.filter((z) => z.def === 'elite.fire').length, n = w.zones.length - long.length - fire - beams + w.shots.length + w.timers.length, most = CROWD.more + CROWD.each * w.actors.length + (w.actors.some((a) => a.rank === 'boss') ? CROWD.boss : 0);
+    fallen = [...fallen.filter((at) => at > now - REMAINS), ...events.filter((e) => e.type === 'kill').map(() => now)];
+    const fire = w.zones.filter((z) => z.def === 'elite.fire').length, n = w.zones.length - long.length - fire - beams + w.shots.length + w.timers.length, most = CROWD.more + CROWD.each * (w.actors.length + fallen.length) + (w.actors.some((a) => a.rank === 'boss') ? CROWD.boss : 0);
     if (fire > TRAIL) return `огненный след из ${fire} огней: обычно не больше ${TRAIL}`;
-    if (n > most) return `зон ${w.zones.length}, снарядов ${w.shots.length}, таймеров ${w.timers.length} на ${w.actors.length} живых: обычно не больше ${most}`;
+    if (n > most) return `зон ${w.zones.length}, снарядов ${w.shots.length}, таймеров ${w.timers.length} на ${w.actors.length} живых и ${fallen.length} павших: обычно не больше ${most}`;
     for (const p of s.hero.actor().perks) if (BUFFS[p.id] && p.data.until > now + BUFFS[p.id] + STEP) return `${p.id} ещё ${(p.data.until - now).toFixed(1)} с, по данным ${BUFFS[p.id]}`;
     // Перевернули снова, пока шли («Созвездие лиса»): срок с начала.
     sand = w.env.foeTempo < 1 ? (events.some((e) => e.type === 'artifact' && e.id === 'hourglass') ? 1 : sand + 1) : 0;

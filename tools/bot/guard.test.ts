@@ -28,8 +28,10 @@ import { makeGuard } from './guard.ts';
 import { makeHeals } from './heals.ts';
 import { makeMotion } from './motion.ts';
 import { makeRooms } from './rooms.ts';
+import { makeRoad } from './road.ts';
 import { makeRules } from './rules.ts';
 import { statusRules } from './states.ts';
+import { DIRS, STAY } from './words.ts';
 import { emptyInput, quiet } from '../../src/sim/examples/fight.ts';
 import { makeBlows } from './blows.ts';
 
@@ -109,6 +111,44 @@ test('стоящий у своей точки не идёт медленно, а
     let said = '';
     for (let n = 0; n < 1200; n++) said ||= motion.speed(s, []);
     assert.equal(!!said, found, said);
+  }
+});
+
+test('замерший враг: свободный пойман, а кому некуда деться и кто не ходит вовсе, нет', () => {
+  for (const [kind, found] of [['free', true], ['rooted', false], ['ringed', false]] as const) {
+    const { s, foe } = meet(3, 0), motion = makeMotion();
+    if (kind === 'rooted') foe.speed = 0;
+    if (kind === 'ringed') for (let k = 0; k < 8; k++) s.ai.spawn('gnilushka', foe.x + Math.cos((k * Math.PI) / 4) * 0.8, foe.z + Math.sin((k * Math.PI) / 4) * 0.8).data.peace = 1;
+    foe.ai.state = 'chase';
+    foe.face = Math.atan2(-1, 0);
+    motion.enter(s);
+    let said = '';
+    for (let n = 0; n < 600; n++) { s.w.tick++; s.w.time += 1 / 60; said ||= motion.frozen(s); }
+    assert.equal(!!said, found, `${kind}: ${said}`);
+  }
+});
+
+test('в хвосте за медленным идут медленно по праву, а с медленным позади нет', () => {
+  for (const [side, found] of [[1, false], [-1, true]] as const) {
+    const { s, foe } = meet(6, 0), motion = makeMotion(), slow = s.ai.spawn('gnilushka', foe.x + side * 3, foe.z);
+    slow.speed = foe.speed / 2;
+    foe.ai.state = 'chase';
+    foe.vx = foe.speed * 0.3;
+    Object.assign(foe.move, { mode: 'to', x: foe.x + 9, z: foe.z, stop: 1.2, speed: 1 });
+    let said = '';
+    for (let n = 0; n < 1200; n++) said ||= motion.speed(s, []);
+    assert.equal(!!said, found, said);
+  }
+});
+
+test('облака десятка погибших разом лежат по праву, а столько же сами по себе утечка', () => {
+  for (const [dead, found] of [[12, false], [0, true]] as const) {
+    const { s, foe } = meet(6, 0), rules = makeRules();
+    rules.enter(s, false);
+    for (let n = 0; n < 40; n++) s.addZone({ def: 'gnilushka.pool', team: 'foe', x: foe.x + 20, z: foe.z, shape: { kind: 'circle', r: 1 }, until: s.w.time + 5 });
+    s.step(emptyInput());
+    const kill = { type: 'kill', target: -1 } as Extract<GameEvent, { type: 'kill' }>, said = rules.after(s, Array(dead).fill(kill))?.what ?? '';
+    assert.equal(/обычно не больше/.test(said), found, said);
   }
 });
 
@@ -489,4 +529,78 @@ test('перекат с едущего плота длиннее на его ш�
   assert.equal(said(0.07, 0.07), '');
   assert.match(said(0, 0.07), /перекат на 4.1 м/);
   assert.match(said(0.07, 0.5), /перекат на 4.5 м/);
+});
+
+test('холод усилился на бегу: враг ещё идёт по прежнему пределу, даже качнувшись в толпе, а выше него нельзя', () => {
+  const said = (push: number): string => {
+    const { s, foe } = meet(3, 0), motion = makeMotion(), top = data.foes.gnilushka.speed * 1.3;
+    foe.ai.state = 'chase';
+    motion.enter(s);
+    foe.mods.move = 0.15; foe.vx = top * 1.11; foe.vz = 0;
+    const first = motion.speed(s, []);
+    s.w.time += 1 / 60;
+    foe.mods.move = 0.05; foe.vx = top * push;
+    return first || motion.speed(s, []);
+  };
+  assert.equal(said(1.12), '');
+  assert.match(said(1.2), /идёт/);
+});
+
+test('герой стоит или давит в стену: это не медленная ходьба, а ползущий по чистому полу пойман', () => {
+  const said = (move: number, wall: boolean): string => {
+    const { s } = meet(30, 0), me = s.hero.actor(), motion = makeMotion();
+    if (wall) { s.level.wall({ x: me.x + 0.9, z: me.z - 3, x2: me.x + 0.9, z2: me.z + 3, r: 0.4, low: false, def: 'test', until: s.w.time + 99 }); s.step(emptyInput()); }
+    motion.enter(s);
+    let out = '';
+    for (let n = 0; n < 1200; n++) { Object.assign(me.move, { mode: 'dir', x: move, z: 0 }); me.vx = me.vz = 0; out ||= motion.speed(s, []); }
+    return out;
+  };
+  assert.equal(said(0, false), '');
+  assert.equal(said(1, true), '');
+  assert.match(said(1, false), /hero за 10 с ходьбы/);
+});
+
+test('«Нора» в том же шаге, где перекат не состоялся: заряд вернулся по праву, а без неё нет', () => {
+  const said = (id: string): string => {
+    const { s } = meet(30, 0), me = s.hero.actor(), rules = makeRules(), h = s.w.hero;
+    s.nav.dash(me, me.x + 4, me.z, HERO.dodge.time, true);
+    h.dodge.charges = 1; h.dodge.refillAt = s.w.time + HERO.dodge.refill;
+    rules.enter(s);
+    s.step(emptyInput());
+    h.dodge.charges = 2; me.drive = null;
+    return rules.after(s, [{ type: 'cue', id, actor: me.id, x: me.x, z: me.z, value: 0 }])?.what ?? '';
+  };
+  assert.equal(said('artifact.burrow.out'), '');
+  assert.match(said('artifact.burrow.in'), /перекатов было 1, стало 2/);
+});
+
+test('выход с возвратом: снаряд в полёте бьёт прежним оружием, а в новом мире такой удар пойман', () => {
+  const said = (same: boolean): string => {
+    const { s, foe } = meet(6, 0), blows = makeBlows(), gun = s.hero.weapon('ranged')!;
+    foe.hp = foe.maxHp = 1e6;
+    blows.enter(s);
+    const { damage, drawnDamage } = data.ranged[gun.family], amount = Math.max(damage, drawnDamage) * growth(gun.power + 6) * RARITY[gun.rarity];
+    const hit = { type: 'hit', source: s.w.hero.id, target: foe.id, targetDef: foe.def, tag: gun.family, kind: 'ranged', amount, absorbed: 0, crit: false, secondary: false, last: false } as GameEvent;
+    const power = gun.power;
+    gun.power += 6; blows.check(s, []); gun.power = power;
+    blows.enter(s, same);
+    return blows.check(s, [hit]);
+  };
+  assert.equal(said(true), '');
+  assert.match(said(false), /по формуле/);
+});
+
+test('втиснутый между сундуком и стеной бот выходит, а перед стеной на чистом месте в неё не идёт', () => {
+  const { s } = meet(30, 0), me = s.hero.actor(), side = (z: number): void => { s.level.wall({ x: me.x - 1, z, x2: me.x + 0.3, z2: z, r: 0.4, low: false, def: 'test', until: s.w.time + 99 }); };
+  side(me.z - 0.82); side(me.z + 0.82);
+  s.step(emptyInput());
+  const road = makeRoad(s, null);
+  road.sync();
+  assert.equal(road.open(me.x, me.z, me.x, me.z), false, 'место под ногами по сетке закрыто');
+  assert.equal(DIRS[road.steer(me.x, me.z, 5, 0)].x, 1);
+  assert.equal(road.steer(me.x + 3, me.z, 0, 0), STAY);
+  s.level.wall({ x: me.x + 4.2, z: me.z - 5, x2: me.x + 4.2, z2: me.z + 5, r: 0.4, low: false, def: 'test', until: s.w.time + 99 });
+  s.step(emptyInput());
+  road.sync();
+  assert.equal(road.steer(me.x + 3.2, me.z, 5, 0), STAY);
 });

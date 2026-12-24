@@ -325,6 +325,20 @@ test('стрелок, зажатый героем в угол, уходит вб
   }
 });
 
+test('проход занял стоящий сосед, а вбок стены: враг обходит его наискось, а не стоит столбом', () => {
+  const p = field(), end = 3.4;
+  for (const side of [1, -1]) wall(p, end, 0, end - 6 * Math.cos(1.1), side * 6 * Math.sin(1.1));
+  const a = foe(p, 'shoroh', 2.6, 0), plug = foe(p, 'schitnik', 1.5, 0);
+  for (const it of [a, plug, p.me]) it.hp = it.maxHp = 1e9;
+  plug.speed = 0;
+  let x = a.x, z = a.z, since = 0, longest = 0;
+  run(p, 10, () => {
+    plug.action = null;
+    if (a.action || hypot(a.x - x, a.z - z) > 0.05) { x = a.x; z = a.z; since = 0; } else longest = Math.max(longest, ++since / 60);
+  });
+  assert.ok(longest < 2.5, `стоял ${longest.toFixed(1)} с`);
+});
+
 test('трое бьют, а четвёртый с правом на удар уже рядом: ждёт места на ходу, а не столбом', () => {
   const p = probe(), busy = [foe(p, 'shoroh', -1.2, 0.8), foe(p, 'shoroh', -1.2, -0.8), foe(p, 'shoroh', -1.6, 0)];
   assert.ok(until(p, () => busy.every((a) => { if (a.action) a.action.t = 0; return a.action; })));

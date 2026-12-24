@@ -1,6 +1,6 @@
 import type { Sim } from '../../src/core/api.ts';
 import type { GameEvent } from '../../src/core/events.ts';
-import { atan2, hypot, turn } from '../../src/core/math.ts';
+import { atan2, cos, hypot, sin, TAU, turn } from '../../src/core/math.ts';
 import type { Actor, Id, Wall } from '../../src/core/types.ts';
 import { data } from '../../src/data/index.ts';
 import { COMBAT, DIFFICULTY, FOES, HERO } from '../../src/data/rules.ts';
@@ -19,6 +19,8 @@ const MOON = data.legends['moon-sickle'].numbers;
 /** Замахи и снаряды набросков из sim/examples: в data их нет. */
 const WINDUPS: Record<string, number> = { 'elite.throw': data.elites.thrower.numbers.windup };
 const DRAFT_SHOT = 12;
+/** Дальше стольких метров вперёд идущий на соседа не смотрит. */
+const LINE = 5;
 /** Новую скорость враг выбирает раз в шесть шагов. */
 const THINK = 6 * STEP;
 const N = { x: 0, z: 0 };
@@ -29,6 +31,19 @@ function away(w: Wall, x: number, z: number): number {
   return hypot(x - w.x - dx * k, z - w.z - dz * k);
 }
 const big = (a: Actor): boolean => a.rank === 'guard' || a.rank === 'boss';
+/** Деваться некуда: стена, вода, сосед или сам герой со всех восьми сторон. */
+function cornered(s: Sim, a: Actor): boolean {
+  for (let k = 0; k < 8; k++) {
+    const x = a.x + cos((k * TAU) / 8) * 0.5, z = a.z + sin((k * TAU) / 8) * 0.5;
+    if (s.nav.free(x, z, a.r) && !s.w.actors.some((o) => o !== a && !o.dead && o.layer === 'ground' && hypot(o.x - x, o.z - z) < Math.min(o.r + a.r, hypot(o.x - a.x, o.z - a.z)))) return false;
+  }
+  return true;
+}
+/** Впереди свой, и он сам идёт медленнее: в узком месте за ним тянется вся колонна. */
+const behind = (s: Sim, a: Actor): boolean => s.w.actors.some((o) => {
+  const dx = o.x - a.x, dz = o.z - a.z, d = hypot(dx, dz);
+  return o !== a && !o.dead && o.team === a.team && o.layer === a.layer && d < LINE && dx * a.vx + dz * a.vz > 0.5 * d * hypot(a.vx, a.vz) && hypot(o.vx, o.vz) < 0.9 * a.speed;
+});
 function paceOf(a: Actor): number {
   const row = data.foes[a.def] ?? data.foes[data.guards[a.def]?.base];
   return big(a) ? Math.max(BIG[0], Math.min(BIG[1], data.guards[a.def] ? row.speed : BIG[1])) : (row?.speed ?? 0);
@@ -37,11 +52,11 @@ function paceOf(a: Actor): number {
 export function makeMotion() {
   let grid: Grid, path = 0, limit = 0, steps = 0;
   const still = new Map<Id, { x: number; z: number; face: number; since: number }>();
-  /** Кто идёт быстрее предела: с какого времени и с какой скоростью. */
-  const over = new Map<Id, { since: number; v: number }>();
+  /** Кто идёт быстрее предела: с какого времени и какой предел был до этого. */
+  const over = new Map<Id, { since: number; top: number }>();
   /** Чей замах когда начался и сколько длится. */
   const windups = new Map<Id, { id: string; at: number; time: number }>();
-  /** Скорость каждого врага в прошлом шаге. */
+  /** Предел скорости каждого врага в прошлом шаге. */
   const pace = new Map<Id, number>();
   let swing = { at: -9, windup: 0, total: 0, open: false, broken: true };
   /** Лучшая доля полной скорости за шаги ходьбы: герой и каждый вид врагов. */
@@ -93,20 +108,24 @@ export function makeMotion() {
       if (!own || a.drive || a.dead || a.platform) continue;
       const most = own * Math.max(0.1, 1 + Math.min(CAP.move, a.mods.move)), v = hypot(a.vx, a.vz);
       const fast = v > most * (hero ? 1 : HURRY) + 0.02 && (hero || a.mods.move >= 0) && v > own * (hero ? 0 : HURRY), was = over.get(a.id);
-      if (!fast) over.delete(a.id); else over.set(a.id, { since: was?.since ?? s.w.time, v });
-      // Замедлили или сняли прибавку на ходу: враг тормозит не сразу, но только сбавляет.
-      const slowing = !hero && (was ? v <= was.v + EPS && s.w.time - was.since <= s.w.env.accel + THINK : v <= (pace.get(a.id) ?? 0) + EPS);
-      pace.set(a.id, v);
+      const late = was ?? { since: s.w.time, top: pace.get(a.id) ?? 0 };
+      if (!fast) over.delete(a.id); else over.set(a.id, late);
+      // Замедлили или сняли прибавку на ходу: враг тормозит не сразу, но прежнего предела не превышает.
+      const slowing = !hero && v <= late.top + EPS && s.w.time - late.since <= s.w.env.accel + THINK;
+      pace.set(a.id, most * HURRY + 0.02);
       if (fast && !slowing) return `${a.def} идёт ${v.toFixed(2)} м/с, по данным не больше ${(most * (hero ? 1 : HURRY)).toFixed(2)}`;
       if (a.move.mode === 'stay' || a.action || a.tempo < 1 || a.mods.move < 0 || (!hero && (a.ai.state !== 'chase' || a.move.speed < 1))) continue;
       // У своей точки тормозит по праву: полной скорости nav даёт только за most / 6 м до остановки.
       if (a.move.mode === 'to' && hypot(a.move.x - a.x, a.move.z - a.z) <= a.move.stop + most / 6) continue;
+      // Герой стоит или упёрся в преграду: это не ходьба.
+      if (hero && (hypot(a.move.x, a.move.z) <= 0.95 || !grid.open(a.x, a.z, a.x + a.move.x * 0.5, a.z + a.move.z * 0.5, a.r, false))) continue;
       // На мели все, кроме болотных, медленнее по правилу топей.
       if (s.nav.ground(a.x, a.z) === 'shallow') continue;
+      if (!hero && behind(s, a)) continue;
       const bad = gait(a.def, v / most, hero ? 0.95 : 0.6);
       // Клеть увезла героя: до него не дойти, и враг по праву стоит на берегу.
       if (bad && !hero && s.nav.distance(a, me) >= 1e6) continue;
-      if (bad && (!hero || hypot(a.move.x, a.move.z) > 0.95)) return bad;
+      if (bad) return bad;
     }
     // Место меняется не быстрее, чем скорость, толчок и ветер вместе; толпа и стена двигают ещё немного.
     const d = me.drive, moved = hypot(me.x - me.px, me.z - me.pz);
@@ -182,18 +201,18 @@ export function makeMotion() {
     if (w.tick % 10) return '';
     if (w.run.over || me.hp <= 0 || me.hidden) { still.clear(); return ''; }
     const alive = new Set<Id>();
-    // Манекен под взглядом и Тень на свету замирают по правилу.
+    // Манекен под взглядом и Тень на свету замирают по правилу, а обманка Пень-Деда не ходит вовсе.
     // Герой плывёт на плоту или едет в клети: с берега до него не достать, ждать по праву.
     for (const a of w.actors) {
       const known = big(a) ? !!s.reg.bosses[a.def] : !!s.reg.mobs[a.def], far = hypot(a.x - me.x, a.z - me.z);
-      if (a.team !== 'foe' || !known || a.layer !== 'ground' || a.tempo === 0 || a.action || a.drive || a.wardUntil > now || a.data.peace || a.data.still || a.data.lit || (me.platform && a.platform !== me.platform) || far > NEAR || now - a.bornAt < FROZEN || grid.ray(a.x, a.z, me.x, me.z, true, N) < 1) continue;
+      if (a.team !== 'foe' || !known || a.layer !== 'ground' || a.tempo === 0 || !a.speed || a.action || a.drive || a.wardUntil > now || a.data.peace || a.data.still || a.data.lit || (me.platform && a.platform !== me.platform) || far > NEAR || now - a.bornAt < FROZEN || grid.ray(a.x, a.z, me.x, me.z, true, N) < 1) continue;
       alive.add(a.id);
       // Поворачиваться к герою, который кружит рядом, тоже дело: бьют только вперёд.
       const was = still.get(a.id), aside = Math.abs(turn(a.face, atan2(me.z - a.z, me.x - a.x))) > 0.4;
       if (!was || hypot(a.x - was.x, a.z - was.z) > 0.05 || (aside && a.face !== was.face)) { still.set(a.id, { x: a.x, z: a.z, face: a.face, since: now }); continue; }
       was.face = a.face;
       const time = now - was.since, most = FROZEN + (big(a) ? FOES.boss.rest[1] : 0);
-      if (time > most) return `${a.def} стоит ${time.toFixed(1)} с в ${far.toFixed(1)} м от героя, состояние ${a.ai.state}`;
+      if (time > most && !cornered(s, a)) return `${a.def} стоит ${time.toFixed(1)} с в ${far.toFixed(1)} м от героя, состояние ${a.ai.state}`;
     }
     for (const id of still.keys()) if (!alive.has(id)) still.delete(id);
     return '';

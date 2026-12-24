@@ -113,13 +113,17 @@ export function makeRoad(s: Sim, before: Uint8Array | null) {
     steer(x: number, z: number, wx: number, wz: number, look = 0.6): number {
       const len = hypot(wx, wz);
       if (len < 0.05) return STAY;
-      let best = STAY, score = 0.1;
-      for (let d = 0; d < 9; d++) {
-        if (d === STAY) continue;
-        const v = (DIRS[d].x * wx + DIRS[d].z * wz) / len;
-        if (v > score && road.open(x, z, x + DIRS[d].x * look, z + DIRS[d].z * look)) { score = v; best = d; }
-      }
-      return best;
+      const pick = (free: (nx: number, nz: number) => boolean): number => {
+        let best = STAY, score = 0.1;
+        for (let d = 0; d < 9; d++) {
+          if (d === STAY) continue;
+          const v = (DIRS[d].x * wx + DIRS[d].z * wz) / len;
+          if (v > score && free(x + DIRS[d].x * look, z + DIRS[d].z * look)) { score = v; best = d; }
+        }
+        return best;
+      }, best = pick((nx, nz) => road.open(x, z, nx, nz));
+      // Втиснулся в щель (сундук у стены): по сетке закрыто даже место под ногами, а игра выпускает. Мерим вдвое тоньше.
+      return best === STAY && !road.open(x, z, x, z) ? pick((nx, nz) => g.open(x, z, nx, nz, R / 2, false)) : best;
     },
     grid: g,
   };

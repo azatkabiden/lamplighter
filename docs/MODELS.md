@@ -10,7 +10,7 @@
 4. Посмотрите снимок рядом с эталоном: `node tools/bake/shot.ts out=shots/T00/barrel.jpg who=props/barrel cam=front,right,game warm=0,1 cols=3`.
 5. `node tools/check.ts --ticket <ваш>`.
 
-Пример целиком: бочка, `models/props/barrel.model.ts`.
+Пример целиком: бочка (файла в проекте нет).
 
 ```ts
 // Бочка: клёпки по кругу, два железных обруча, крышка утоплена.

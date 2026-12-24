@@ -221,7 +221,7 @@ function lost(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, d: number, re
 }
 
 /** Проход к цели занял тот, кто сам не сойдёт (замерший Манекен): постоял still секунд, столько ищет обход вбок, а в узком месте отступает. Только рядом с целью и на виду у неё: дальше в толпе разводит сам путь, и мешать ему нельзя. */
-const ASIDE = { still: 1.5, time: 0.8, near: 6 };
+const ASIDE = { still: 1.5, time: 0.8, near: 6, /** Вбок не пройти (стена, вода, сосед): пробует наискось к цели, под такими углами. */ lean: [0, 0.5, 0.9] };
 function restless(s: Sim, me: Actor, m: Mind, target: Actor, dt: number): void {
   const now = s.w.time, d = hypot(target.x - me.x, target.z - me.z) || 1;
   if (!m.sees || d > ASIDE.near) { if (m.still || m.asideUntil) m.still = m.asideUntil = 0; return; }
@@ -229,11 +229,14 @@ function restless(s: Sim, me: Actor, m: Mind, target: Actor, dt: number): void {
   if (m.still > ASIDE.still) { m.still = 0; m.asideUntil = short(now + ASIDE.time); }
   if (m.asideUntil <= now) return;
   const ux = (me.x - target.x) / d, uz = (me.z - target.z) / d;
-  const open = (side: number): boolean => !closed(s, me, target, me.x - uz * side * 0.5, me.z + ux * side * 0.5);
-  if (!open(m.side) && open(-m.side)) m.side = -m.side;
-  if (open(m.side)) dir(me, -uz * m.side, ux * m.side, 0.8);
+  for (const lean of ASIDE.lean) for (const side of [m.side, -m.side]) {
+    const c = cos(lean) * side, n = sin(lean), dx = -uz * c - ux * n, dz = ux * c - uz * n, x = me.x + dx * 0.5, z = me.z + dz * 0.5;
+    if (closed(s, me, target, x, z) || hypot(x - target.x, z - target.z) < me.r + target.r) continue;
+    m.side = side;
+    return dir(me, dx, dz, 0.8);
+  }
   // Заперт со всех сторон: идёт как шёл, навигация протиснет.
-  else if (!closed(s, me, target, me.x + ux * 0.5, me.z + uz * 0.5)) dir(me, ux, uz, 0.8);
+  if (!closed(s, me, target, me.x + ux * 0.5, me.z + uz * 0.5)) dir(me, ux, uz, 0.8);
 }
 
 function chase(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor | null, dt: number): void {

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { BoneTexture, Crowd, FAR_ACTOR, footOf, MAX_ACTORS, MAX_BONES, solidIndex, Spots } from './crowd.ts';
+import { BoneTexture, coarse, Crowd, FAR_ACTOR, footOf, MAX_ACTORS, MAX_BONES, solidIndex, Spots } from './crowd.ts';
 import type { Lamp } from './index.ts';
 import { LAMP_FADE, makeLampSlots, SPARE } from './lamps.ts';
 import { MAT, packModel, triangles, UNIT, unpackModel, type Group, type Model } from './model.ts';
@@ -329,4 +329,13 @@ test('контур обходит плоский лист и оставляет 
   const body = [0, 1, 2, 0, 3, 1, 1, 3, 2, 2, 3, 0], sheet = [4, 5, 6];
   const at = [[0, 0, 0], [0, 0, 1], [1, 0, 0], [0, 1, 0], [5, 0, 0], [6, 0, 0], [5, 1, 0]].flatMap((p) => [...p, 0]);
   assert.deepEqual([...solidIndex(at, [...body, ...sheet])], body);
+});
+
+test('сетка для теней: близкие точки сливаются, тонкое остаётся объёмным, кости не путаются', () => {
+  // первые две точки рядом: грани на них становятся одной, а грань между ними пропадает
+  const at = [[0, 0, 0, 0], [1, 0, 0, 0], [10, 0, 0, 0], [0, 10, 0, 0]].flat(), up = at.map(() => 1), index = [0, 2, 3, 1, 2, 3, 0, 1, 2];
+  assert.deepEqual([...coarse(at, up, undefined, index, 4)], [0, 2, 3]);
+  const apart = up.map((v, i) => (i === 4 ? -1 : v)), bones = [[0, 0, 255, 0], [1, 1, 255, 0], [0, 0, 255, 0], [0, 0, 255, 0]].flat();
+  assert.equal(coarse(at, apart, undefined, index, 4).length, 9, 'смотрят в разные стороны');
+  assert.equal(coarse(at, up, bones, index, 4).length, 9, 'держатся разных костей');
 });

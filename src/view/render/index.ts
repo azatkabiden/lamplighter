@@ -8,7 +8,7 @@ import { makePost, type DepthLinks, type Post } from './post.ts';
 import { chooseLevel, FIGHT, QUALITY, type Level, type Quality } from './quality.ts';
 import { LanternShadow, LIVE_REACH, SunShadow } from './shadows.ts';
 import { Batch, bound, CHUNK_SCALE, fold, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter } from './world.ts';
-import { BoneTexture, Crowd, footOf, Spots, THRONG, solidIndex } from './crowd.ts';
+import { BoneTexture, Crowd, footOf, shadeOf, Spots, THRONG, solidIndex } from './crowd.ts';
 import { skyLight, type Mood } from './mood.ts';
 
 export type { Placement, Scatter, Mood };
@@ -313,11 +313,11 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       undo.also(() => drop(hulls, it));
     }));
   }
-  /** Живые и подвижное: один вызов на ступень модели. Ступени берутся из model.lods, в тень идёт вторая. */
+  /** Живые и подвижное: один вызов на ступень модели. Ступени берутся из model.lods, в тень идёт вторая, огрублённая у всех, кроме героя. */
   function addCrowd(model: Model, kind: Kind, capacity: number, o: CrowdOptions = {}): Crowd {
     const undo = undoer(), sunny: Meshed[] = [], lit: Meshed[] = [], boned = kind !== 'prop', names = boned ? (['solid', 'glass'] as const) : (['solid', 'leaf', 'glass'] as const);
     const lods = model.lods.map((lod) => names.filter((n) => lod[n]).map((n) => ({ n, g: geometryOf(lod[n]!) })));
-    const shade = lods[Math.min(1, lods.length - 1)].filter((x) => x.n !== 'glass').map((x) => x.g);
+    const shade = lods[Math.min(1, lods.length - 1)].filter((x) => x.n !== 'glass').map((x) => (kind === 'hero' ? x.g : shadeOf(x.g)));
     const crowd = new Crowd(lods.map((l) => l.map((x) => x.g)), bones, model.radius, capacity, { shade, ghosts: boned ? undefined : lods[0].filter((x) => x.n !== 'glass').map((x) => x.g), foot: (model.bones?.length ?? 0) > 5 ? footOf(model.lods[model.lods.length - 1].solid?.position ?? [], UNIT) : 0, until: o.until ?? (kind === 'hero' ? [Infinity] : undefined), boned });
     crowd.ranks.forEach((rank, i) => rank.geometries.forEach((g, k) => {
       undo.own(g);
@@ -454,8 +454,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   /** Запас к пирамиде вида, чтобы не собирать траву заново каждый кадр, метры. */
   const SLACK = 0.6;
 
-  /** Доля дальности ближних ступеней: в большой толпе меньше единицы. */
-  let throng = 1;
+  /** В кадре большая толпа: ближние ступени кончаются раньше. */
+  let throng = false;
   function refill(camera: THREE.PerspectiveCamera): void {
     const turned = camera.quaternion.angleTo(lastTurn) > 0.002;
     if (!dirtyScatter && !turned && camera.position.distanceTo(lastEye) < SLACK) return;
@@ -468,7 +468,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       const s = f.field.source, last = s.lods.length - 1;
       for (let i = 0; i <= last; i++) {
         const u = s.lods[i].until;
-        f.limits[i] = u < 90 ? u * quality.lod * throng : u;
+        f.limits[i] = u < 90 ? u * quality.lod * (throng ? THRONG.plants : 1) : u;
         if (s.grass && i < last) f.limits[i] = Math.min(f.limits[i], quality.grass);
       }
       f.field.fill(f.batches, f.limits, inWide, camera.position, quality.thin);
@@ -532,15 +532,15 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     pickLamps(focus, dt);
     let shown = 0;
     for (const c of crowds) if (c.mob) shown += c.crowd.count(seen);
-    const near = shown > THRONG.from ? THRONG.near : shown < THRONG.till ? 1 : throng;
-    if (near !== throng) { throng = near; dirtyScatter = true; }
+    const many = shown > (throng ? THRONG.till - 1 : THRONG.from);
+    if (many !== throng) { throng = many; dirtyScatter = true; }
     refill(camera);
     // шар вокруг плоского куска вдвое шире самого куска: по коробке лишних вызовов меньше
     for (const c of chunks) c.mesh.visible = c.box.distanceToPoint(camera.position) < c.far * quality.lod && frustum.intersectsBox(c.box);
     applyFades(focus);
     for (const s of soil) { const d = s.box.distanceToPoint(camera.position); s.mesh.visible = d >= s.from * quality.lod && d < s.until * quality.lod && frustum.intersectsBox(s.box); }
     feet.clear();
-    for (const c of crowds) { c.crowd.update(seen, camera.position, quality.lod * throng, feet); for (const o of c.ghosts) o.visible = c.crowd.ghosts!.count > 0; }
+    for (const c of crowds) { c.crowd.update(seen, camera.position, quality.lod * (throng ? THRONG.near : 1), feet); for (const o of c.ghosts) o.visible = c.crowd.ghosts!.count > 0; }
     // каждая вещь это по вызову на солнце и на фонарь, а в карту попадают только ближние. От фонаря вещи бросают тень так же близко, как россыпь, живые на весь свет
     for (const c of crowds) {
       const s = c.crowd.within(focus, LIVE_REACH * 1.5), l = c.crowd.within(ball.center.set(U.uLan.value.x, U.uLan.value.y, U.uLan.value.z), c.mob ? U.uLan.value.w : Math.min(U.uLan.value.w, NEAR[0]));

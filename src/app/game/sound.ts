@@ -112,6 +112,8 @@ export function makeSound(seed: number) {
 
   return {
     event,
+    /** Оболочка Mac пускает звук без нажатия: музыка меню начинается сразу. */
+    wake,
     ui: (id: string): void => pick([id]),
     /** null: меню. */
     world(next: Sim | null): void { s = next; boss = ''; theme = next ? home(next) : 'camp'; music?.setBossPhase(undefined); if (next?.w.run.kind === 'abyss') music?.setAbyssFloor(Number(next.w.run.level.replace(/\D/g, '')) || 1); const me = next?.hero.actor(); if (me) { x = me.x; z = me.z; } tune(); },

@@ -9,6 +9,7 @@ import type { Shores } from '../world/shores.ts';
 import type { Bank } from './bank.ts';
 import { makeLand, type Land } from './ground.ts';
 import { hash, layWall, makePlan, ROW, scatter, type Laid, type Plan } from './plan.ts';
+import { blockerOf, hides, shapeOf } from './shape.ts';
 import type { PlaceLook, ScatterLook, WallPiece } from './types.ts';
 
 /** Строка россыпи рендера: x, y, z, размер, поворот, цвет. */
@@ -83,14 +84,14 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
     names.forEach((name, m) => {
       const mine: number[] = [];
       for (let i = 0; i < count; i++) if (rows[i * ROW + 7] === m) mine.push(i * ROW);
-      const items = new Float32Array(mine.length * ITEM), ids = l.blocks ? new Int32Array(mine.length) : undefined;
+      const items = new Float32Array(mine.length * ITEM), shape = shapeOf(bank.get(name)), tall = !l.grass && !l.float && hides(shape, l.size?.[1] ?? 1), ids = tall ? new Int32Array(mine.length).fill(-1) : undefined;
       mine.forEach((a, i) => {
         const x = rows[a], z = rows[a + 1], size = rows[a + 2], tint = rows[a + 6];
         q.setFromEuler(e.set(rows[a + 4], rows[a + 3], rows[a + 5]));
         row(items, i, x, (l.float ? shores.surface(x, z, 0) + 0.015 : land.height(x, z)) - (l.sink ?? 0) * size, z, size, tint, (tint - 1) * 0.5);
-        if (!ids || !l.blocks) return;
+        if (!ids || !hides(shape, size)) return;
         ids[i] = id;
-        blockers.push({ id: id++, x, z, r: l.blocks.r * size, y1: l.blocks.high * size, cone: l.blocks.cone });
+        blockers.push(blockerOf(shape, id++, x, z, rows[a + 3], size, items[i * ITEM + 1]));
       });
       if (l.lamp) for (const a of mine) {
         const x = rows[a], z = rows[a + 1], { every, at = [0, 0.6, 0], color = '#46d8e0', power = 6, range = 4, ...rest } = l.lamp;

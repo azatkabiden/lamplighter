@@ -94,9 +94,9 @@ test('чистка кода не сдвигает строки', () => {
 
 test('размеры: перебор моделей и сборки', () => {
   // Дырявые файлы: размер есть, места на диске нет.
-  truncateSync(join(root, put('public/models/weapons/a.bin', '')), 4 * 1024 * 1024);
-  truncateSync(join(root, put('dist/a.bin', '')), 41 * 1024 * 1024);
-  assert.match(checkSizes(root).join('\n'), /weapons: 4\.0 МБ, предел 3[\s\S]*dist: 41\.0 МБ, предел 40/);
+  truncateSync(join(root, put('public/models/melee/a.bin', '')), 4 * 1024 * 1024);
+  truncateSync(join(root, put('dist/a.bin', '')), 61 * 1024 * 1024);
+  assert.match(checkSizes(root).join('\n'), /melee: 4\.0 МБ, предел 3[\s\S]*dist: 61\.0 МБ, предел 60/);
   rmSync(join(root, 'public'), { recursive: true });
   rmSync(join(root, 'dist'), { recursive: true });
 });

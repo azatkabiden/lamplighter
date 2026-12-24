@@ -9,16 +9,18 @@ export interface Blocker {
   y0?: number; y1: number;
   /** Сужается к верхушке, как ель. */
   cone?: boolean;
+  /** Силуэт: доля r на каждом этаже от y0 до y1. Важнее cone. */
+  wide?: readonly number[];
 }
-/** Кого должно быть видно: y — высота груди. */
-export interface Target { x: number; y: number; z: number }
+/** Кого должно быть видно: y — высота груди, r — размах тела вокруг неё. */
+export interface Target { x: number; y: number; z: number; r?: number }
 /** 1 — обычный предмет. Чего нет в списке, то непрозрачно. */
 export interface Fade { id: number; opacity: number }
 
 /** Враг рядом: на таком расстоянии от героя его ещё показываем сквозь предметы. */
 const NEAR = 8;
 const SEEN = 0.25, HIDE = 0.18, SHOW = 0.4, WAIT = 0.25;
-const TALL = { small: 0.45, normal: 0.9, heavy: 1.4 };
+const TALL = { small: 0.45, normal: 0.9, heavy: 1.4 }, BODY = { small: 0.25, normal: 0.4, heavy: 0.7 };
 
 /** Герой и враги рядом с ним, в сглаженных местах кадра. Список переиспользуется. */
 export function sightTargets(actors: readonly Actor[], hero: Id, alpha: number, out: Target[] = []): Target[] {
@@ -29,6 +31,7 @@ export function sightTargets(actors: readonly Actor[], hero: Id, alpha: number, 
     const t = (out[n++] ??= { x: 0, y: 0, z: 0 });
     t.x = a.px + (a.x - a.px) * alpha;
     t.z = a.pz + (a.z - a.pz) * alpha;
+    t.r = BODY[a.weight];
     t.y = (a.rank === 'boss' ? 1.8 : TALL[a.weight]) + (a.layer === 'air' ? 1.5 : 0);
   }
   out.length = n;
@@ -38,9 +41,9 @@ export function sightTargets(actors: readonly Actor[], hero: Id, alpha: number, 
 /** Пересекает ли взгляд от цели к глазу предмет. */
 export function covers(b: Blocker, t: Target, eye: Target): boolean {
   // Нулевая толщина дала бы бесконечное число шагов по лучу.
-  const thick = Math.max(b.r, 0.05), y0 = b.y0 ?? 0, rise = eye.y - t.y;
+  const body = t.r ?? 0, thick = Math.max(b.r, 0.05) + body, y0 = b.y0 ?? 0, rise = eye.y - t.y;
   // Часть луча, что идёт на высоте предмета.
-  const from = Math.max(0, (y0 - t.y) / rise), to = Math.min(1, (b.y1 - t.y) / rise);
+  const from = Math.max(0, (y0 - body - t.y) / rise), to = Math.min(1, (b.y1 + body - t.y) / rise);
   if (from >= to) return false;
   const dx = eye.x - t.x, dz = eye.z - t.z, x2 = b.x2 ?? b.x, z2 = b.z2 ?? b.z;
   const ax = t.x + dx * from, az = t.z + dz * from, bx = t.x + dx * to, bz = t.z + dz * to;
@@ -51,8 +54,12 @@ export function covers(b: Blocker, t: Target, eye: Target): boolean {
   for (let i = 0; i <= n; i++) {
     const k = i / n, x = ax + (bx - ax) * k, z = az + (bz - az) * k;
     const u = ww > 0 ? Math.max(0, Math.min(1, ((x - b.x) * wx + (z - b.z) * wz) / ww)) : 0;
-    const r = b.cone ? thick * (1 - (t.y + rise * (from + (to - from) * k) - y0) / (b.y1 - y0)) : thick;
-    if (Math.hypot(x - b.x - wx * u, z - b.z - wz * u) <= r) return true;
+    let r = thick;
+    if (b.wide || b.cone) {
+      const up = Math.min(1, Math.max(0, (t.y + rise * (from + (to - from) * k) - y0) / (b.y1 - y0))), part = b.wide ? b.wide[Math.min(b.wide.length - 1, Math.floor(up * b.wide.length))] : 1 - up;
+      r = part > 0 ? b.r * part + body : 0;
+    }
+    if (r > 0 && Math.hypot(x - b.x - wx * u, z - b.z - wz * u) <= r) return true;
   }
   return false;
 }

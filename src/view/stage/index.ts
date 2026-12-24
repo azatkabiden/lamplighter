@@ -6,9 +6,11 @@
 import * as THREE from 'three';
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
+import type { Actor, WorldView } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import type { MobKind } from '../anim/clips.ts';
 import { makeFader, sightTargets, type Blocker, type Rig, type Target } from '../camera/index.ts';
+import { book as feelBook, makeFeel } from '../feel/index.ts';
 import { createFx, type Scheme } from '../fx/index.ts';
 import type { Lamp } from '../render/index.ts';
 import { QUALITY, type Level } from '../render/quality.ts';
@@ -38,7 +40,7 @@ export const placeOfRun = (s: Sim): Place => (s.w.run.kind === 'abyss' ? 'abyss'
 const DECK = 0.16, CELL = 8;
 /** Свет фонаря героя: сила и дальность. */
 const LANTERN = { color: '#ffa65c', power: 30, range: 16 }, OUTLINE = 2.4;
-const FAR = 16;
+const FAR = 16, SPARKS = 0.35;
 
 export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, settings: StageSettings, progress: (part: number) => void = () => {}) {
   const o = { ...settings }, place = placeOfRun(s), { map, w } = s, look = placeOf(place), def = data.levels[w.run.level];
@@ -60,9 +62,14 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     const height = (x: number, z: number): number => (plan.at(plan.water, x, z) < 0 && shores.depth(x, z, w.env.water) > 0 ? shores.surface(x, z, w.env.water) : land.walk(x, z));
     const fx = createFx(view, { quality: o.quality, height, lessFlashes: o.lessFlashes, lessMotion: o.calm, scheme: o.scheme, numbers: o.numbers });
     for (const b of books) fx.add(b);
+    fx.add(feelBook);
     if (map.world !== 'camp') fx.world(map.world);
     const kit: Kit = { view, fx, place, model: (n) => bank.get(n), copy: (n, k) => bank.copy(n, k), height: land.height }, kinds = new Map<string, MobKind>();
-    const things = makeThings(kit, bank, { spots: map.spots, float, kinds, rescue: def?.rescue ?? '' }), mobs = makeMobs(kit, bank, { kinds, walk }), shots = makeShots(kit, bank), wearer = makeWearer(kit, bank);
+    const things = makeThings(kit, bank, { spots: map.spots, float, kinds, rescue: def?.rescue ?? '' }), mobs = makeMobs(kit, bank, { kinds, walk, comfort: () => ({ calm: !!o.calm, lessFlashes: !!o.lessFlashes }) }), shots = makeShots(kit, bank), wearer = makeWearer(kit, bank, () => !!o.lessFlashes);
+    /** Картинка смотрит на мир через feel.world: при ударе он ненадолго отстаёт от sim. */
+    const feel = makeFeel(w, { shake: rig.shake, moves: () => rig.shaking && !o.calm, play: (e) => { fx.on(e); mobs.on(e); things.on(e); wearer.hear(e, past); } }), shown = feel.world;
+    const heroNow = (): Actor => { for (const a of shown.actors) if (a.id === shown.hero.id) return a as Actor; return s.hero.actor(); };
+    const past: Sim = Object.create(s, { w: { value: shown }, hero: { value: Object.create(s.hero, { actor: { value: heroNow } }) } });
     let owned = w.profile.decor.length;
     things.settle(w.mod.campaign.stage, w.profile);
 
@@ -90,7 +97,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
       all.length = 0; all.push(...glows, ...things.lamps, ...mobs.lamps);
       world.setLamps(all);
     }
-    const f: Frame & { hero: { x: number; z: number } } = { time: 0, clock: 0, dt: 0, warm: 0, wind: 0, hero: { x: 0, z: 0 } }, mut = f as { -readonly [K in keyof Frame]: Frame[K] };
+    const f: Frame & { hero: { x: number; z: number } } = { time: 0, clock: 0, dt: 0, real: 0, warm: 0, wind: 0, hero: { x: 0, z: 0 } }, mut = f as { -readonly [K in keyof Frame]: Frame[K] };
     const fire = new THREE.Vector3(), eye = new THREE.Vector3(), at = new THREE.Vector3(), push = new THREE.Vector3();
     let wide = 20;
     const near = (x: number, z: number): boolean => Math.abs(x - rig.focus.x) < wide && z > rig.focus.z - 24 && z < rig.focus.z + 11;
@@ -98,30 +105,35 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     let draws = 0;
 
     const stage = {
-      world, view, fx, camera, bank, plan, land, mobs, things, place, wearer,
+      world, view, fx, feel, camera, bank, plan, land, mobs, things, place, wearer,
       /** Каждое событие мира, внутри шага. */
-      on(e: GameEvent): void { fx.on(e); mobs.on(e); wearer.hear(e, s); },
+      on: feel.on,
+      /** Шаг мира закончен. Звать после каждого sim.step: без этого кадр при ударе не остановится. */
+      step: feel.step,
       frame(i: FrameInput): void {
-        const me = s.hero.actor(), dt = i.still ? 0 : i.dt, k = i.alpha, jump = Math.abs(me.x - me.px) + Math.abs(me.z - me.pz) > 2.5, x = jump ? me.x : me.px + (me.x - me.px) * k, z = jump ? me.z : me.pz + (me.z - me.pz) * k;
-        rig.update({ x: i.look?.x ?? x, z: i.look?.z ?? z, mouse: i.mouse, arena: arenaOn(s) }, i.dt); rig.apply(camera);
+        const { k, dt } = feel.frame(i.still ? 0 : i.dt, i.alpha), me = heroNow(), jump = Math.abs(me.x - me.px) + Math.abs(me.z - me.pz) > 2.5, x = jump ? me.x : me.px + (me.x - me.px) * k, z = jump ? me.z : me.pz + (me.z - me.pz) * k;
+        rig.update({ x: i.look?.x ?? x, z: i.look?.z ?? z, mouse: i.mouse, arena: arenaOn(shown) }, i.dt); rig.apply(camera);
+        camera.position.x += feel.push.x; camera.position.z += feel.push.z;
         eye.copy(camera.position); at.set(rig.focus.x, rig.focus.y, rig.focus.z);
-        mut.time = w.time - (1 - k) / 60; mut.clock += dt; mut.dt = dt; mut.warm = w.env.warm; mut.wind = world.wind.gust; f.hero.x = x; f.hero.z = z;
+        mut.time = shown.time - (1 - k) / 60; mut.clock += dt; mut.dt = dt; mut.real = i.still ? 0 : i.dt; mut.warm = shown.env.warm; mut.wind = world.wind.gust; f.hero.x = x; f.hero.z = z;
         const y = walk(x, z, me.platform);
-        things.frame(w, f, k, near); mobs.frame(w, f, k, near); shots.frame(w, f, k); wearer.frame(s, x, z, y, dt);
+        things.frame(shown, f, k, near); mobs.frame(shown, f, k, near); shots.frame(shown, f, k); wearer.frame(past, x, z, y, f);
         // купили украшение: ставим сразу
         if (w.profile.decor.length !== owned) { owned = w.profile.decor.length; things.settle(w.mod.campaign.stage, w.profile); }
         relamp(); closeBy(x, z); things.seen(); mobs.seen();
-        world.update(w, rig.focus, dt);
-        fx.frame(w, k, dt, eye);
+        world.update(shown, rig.focus, dt);
+        // искры в остановке ползут: звезда попадания раскрывается сразу, а не после неё
+        fx.frame(shown, k, i.still ? 0 : Math.max(dt, i.dt * SPARKS), eye);
         lamps.length = 0;
         for (const l of world.shine) lamps.push(l);
         for (const l of fx.lamps) lamps.push(l);
         if (wearer.lamp.power > 0) lamps.push(wearer.lamp);
         view.setLamps(lamps);
         // в тёплом мире фонарь почти не нужен
-        view.setLantern(fire.fromArray(wearer.fire), LANTERN.color, (LANTERN.power - 22 * w.env.warm) * lantern, LANTERN.range);
+        view.setLantern(fire.fromArray(wearer.fire), LANTERN.color, (LANTERN.power - 22 * shown.env.warm) * lantern, LANTERN.range);
         view.setPush(push.set(x, y, z), 0.75);
-        view.setFade(fader.update(close, sightTargets(w.actors, w.hero.id, k, targets), eye, i.dt));
+        const pale = fader.update(close, sightTargets(shown.actors as Actor[], shown.hero.id, k, targets), eye, i.dt);
+        view.setFade(pale); things.fade(pale);
         view.look.focus[0] = eye.distanceTo(at);
         view.render(camera, at, dt);
         draws++;
@@ -154,4 +166,4 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
   } catch (e) { world.dispose(); throw e; }
 }
 export type Stage = Awaited<ReturnType<typeof openStage>>;
-const arenaOn = (s: Sim): boolean => { for (const a of s.w.actors) if ((a.rank === 'boss' || a.rank === 'guard') && !a.dead && a.ai.state !== 'sleep' && a.ai.state !== 'idle') return true; return false; };
+const arenaOn = (w: WorldView): boolean => { for (const a of w.actors) if ((a.rank === 'boss' || a.rank === 'guard') && !a.dead && a.ai.state !== 'sleep' && a.ai.state !== 'idle') return true; return false; };

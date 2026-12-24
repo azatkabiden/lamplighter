@@ -42,7 +42,9 @@ export function makePlan(map: Map) {
   const { bounds: b } = map, x0 = b.x0 - MARGIN, z0 = b.z0 - MARGIN, w = Math.ceil((b.x1 - b.x0 + 2 * MARGIN) / STEP) + 1, h = Math.ceil((b.z1 - b.z0 + 2 * MARGIN) / STEP) + 1;
   const field = (v = FAR): Float32Array => new Float32Array(w * h).fill(v);
   const wall = field(), water = field(), road = field(), busy = field(), pad = field(), outside = field(), pit = field();
-  const decks = map.spots.filter((s) => s.kind === 'decor' && s.tags.some((t) => t.endsWith('bridge'))).map((s) => ({ x: s.x, z: s.z, c: Math.cos(s.face), s: Math.sin(s.face) }));
+  const decks = map.spots.filter((s) => s.kind === 'decor' && s.tags.some((t) => t.endsWith('bridge'))).map((s) => ({ x: s.x, z: s.z, c: Math.cos(s.face), s: Math.sin(s.face), hw: DECK, hd: DECK }));
+  // доски поверх воды и рельсы: трава сквозь них не растёт
+  for (const g of map.grounds) if (g.kind === 'floor' || g.kind === 'rail') decks.push({ x: g.x, z: g.z, c: Math.cos(g.face), s: Math.sin(g.face), hw: g.hw + 0.1, hd: g.hd + 0.1 });
   /** Пройти клетки рядом с местом. */
   const around = (ax: number, az: number, bx: number, bz: number, r: number, f: (k: number, x: number, z: number) => void): void => {
     const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - x0) / STEP)), i1 = Math.min(w - 1, Math.ceil((Math.max(ax, bx) + r - x0) / STEP)), j0 = Math.max(0, Math.floor((Math.min(az, bz) - r - z0) / STEP)), j1 = Math.min(h - 1, Math.ceil((Math.max(az, bz) + r - z0) / STEP));
@@ -82,7 +84,7 @@ export function makePlan(map: Map) {
       here.patch = smooth(Math.min(1, Math.max(0, noise(x * 0.16, z * 0.16, 5) * 1.5 - 0.25)));
       here.pit = here.water < 7 && at(pit, x, z) <= here.water + 0.1;
       here.deck = false;
-      for (const b of decks) { const dx = x - b.x, dz = z - b.z; if (Math.abs(dx * b.c + dz * b.s) < DECK && Math.abs(dz * b.c - dx * b.s) < DECK) here.deck = true; }
+      for (const b of decks) { const dx = x - b.x, dz = z - b.z; if (Math.abs(dx * b.c + dz * b.s) < b.hw && Math.abs(dz * b.c - dx * b.s) < b.hd) here.deck = true; }
       return here;
     },
   };

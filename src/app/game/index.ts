@@ -9,7 +9,7 @@ import { data } from '../../data/index.ts';
 import { conclude, firstRun, homeRun } from '../../sim/campaign/index.ts';
 import { starter } from '../../sim/loot/index.ts';
 import { createSim, loadSim, newProfile, type SimOptions } from '../../sim/sim.ts';
-import { readBot } from '../../../tools/bot/index.ts';
+import { makeHands, readBot } from '../../../tools/bot/index.ts';
 import { makeHud, hudCss, type HudHost, type Point } from '../../ui/hud/index.ts';
 import { makeItems, itemsCss, type ScreenId } from '../../ui/items/index.ts';
 import { confirm, makeNotices, makeScreens, mount } from '../../ui/kit/index.ts';
@@ -26,6 +26,7 @@ import { doubles, makeInput, makePace, readControls } from '../input/index.ts';
 import { makeLoop } from '../loop.ts';
 import { leave, loadSettings, makeSaves, type Writer } from '../save/index.ts';
 import { makeStory, VOICE, type Who } from '../story/index.ts';
+import { makeMeter } from './meter.ts';
 import { quickSim, readQuick } from './quick.ts';
 import { makeSound } from './sound.ts';
 import { drafts, fillWorlds } from './worlds.ts';
@@ -56,7 +57,8 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   /** Идёт смена места: кадры не рисуются и мир стоит. */
   let moving = false, pending: RunSpec | null = null, broken = false, shown = 0;
   const picture: StageSettings = { quality: 'high', blur: true }, loop = makeLoop(step, draw);
-  let bot: ReturnType<typeof readBot> | null = null, hung: number | null = null;
+  /** hands: в оболочке Mac бот жмёт настоящие клавиши, и мир слышит только ввод страницы. */
+  let bot: ReturnType<typeof readBot> | null = null, hands: ReturnType<typeof makeHands> | null = null, hung: number | null = null;
 
   // ───────────── Экраны, ввод, звук
 
@@ -65,7 +67,13 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   const fight = (on: boolean): void => { for (const n of [hud.root, talkRoot]) if (n) n.style.display = on ? '' : 'none'; };
   const screens = makeScreens(ui.root, { sound: (n) => sound.ui(n), onChange: () => settle() }), notices = makeNotices(ui.root);
   const input = makeInput((x, y) => rig.ground(x, y), { onMenu, onLabels: () => hud.relabel() });
-  const settle = (): void => { input.enabled = !screens.open && !!live && !moving && !bot; loop.paused = !bot && screens.open; };
+  const settle = (): void => {
+    const on = !screens.open && !!live && !moving && (!bot || !!hands);
+    // ввод забывает зажатое, когда выключается: пусть и бот отпустит
+    if (!on && input.enabled && live) press(idle(live.sim));
+    input.enabled = on; loop.paused = !bot && screens.open;
+  };
+  const press = (i: Input): void => { if (hands) for (const p of hands(i)) saved.press!(p); };
 
   const send = (c: Command): void => { if (!live) return; live.sim.command(c); live.writer?.touch(); };
   const host: HudHost = {
@@ -265,10 +273,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   function event(e: GameEvent, sim: Sim): void {
     const { stage } = live!;
     stage.on(e); hud.event(e); items.event(e); story.event(e); sound.event(e);
-    const me = sim.w.hero.id;
     if (e.type === 'travel') pending = e.spec;
-    else if (e.type === 'hit') { if (e.target === me) rig.shake(0.3 + Math.min(0.5, e.amount / 60)); else if (e.source === me && !e.secondary && (e.heavy || e.crit)) rig.shake(e.heavy ? 0.35 : 0.2); }
-    else if (e.type === 'bossEnd' || e.type === 'bossStart') rig.shake(1);
     else if (e.type === 'cue' && !bot) {
       if (e.id === 'camp.chest') items.open('chest');
       else if (e.id === 'camp.board') openMap(sim, kit);
@@ -276,6 +281,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       else if (e.id === 'camp.abyss') meta.abyss();
       else if (e.id === 'camp.book') meta.book();
       else if (e.id === 'camp.decor') meta.decor();
+      else if (e.id === 'abyss.rest') meta.abyssRest();
     }
   }
   function clock(): void {
@@ -288,12 +294,12 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
 
   // ───────────── Кадр
 
-  const tempo = makePace(), quick = readQuick(query);
+  const meter = makeMeter(), tempo = makePace(), quick = readQuick(query);
   function step(): void {
     if (!live) { hall?.sim.step(idle(hall.sim)); return; }
     if (pending) return;
     const { sim } = live;
-    if (!bot) { sim.step(input.read()); return; }
+    if (!bot) { sim.step(input.read()); live?.stage.step(); return; }
     if (performance.now() < botRest) return;
     const t = bot.turn(sim, sim.events);
     for (const op of t.ops) {
@@ -301,13 +307,15 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       else if (op.op === 'pause') { hud.pause(); botRest = performance.now() + 400; setTimeout(() => screens.close('pause'), 350); }
       else if (op.op === 'reload') { const text = sim.save(), { writer } = live; void enter(world((o) => loadSim(text, { ...o, resume: true }), writer), writer).catch(crash); return; }
     }
-    if (!pending && live?.sim === sim) sim.step(t.input);
+    if (pending || live?.sim !== sim) return;
+    if (hands && input.enabled) { press(t.input); sim.step(input.read()); } else sim.step(hands ? idle(sim) : t.input);
+    live.stage.step();
   }
   function draw(alpha: number, dt: number): void {
     if (!live) { if (hall) { hall.stage.frame({ alpha, dt, still: false, mouse: null, look: hallLook() }); sound.frame(rig.focus, false); shown++; } return; }
     const { sim, stage, writer } = live;
     loop.speed = quick ? quick.speed : tempo(pace, sim.w.hero.combatUntil > sim.w.time, dt);
-    stage.frame({ alpha, dt, still: loop.paused, mouse: screens.open || bot ? null : input.mouse });
+    stage.frame({ alpha, dt, still: loop.paused, mouse: screens.open || (bot && !hands) ? null : input.mouse });
     hud.update(dt);
     story.update(dt, screens.top?.id);
     sound.frame(rig.focus, loop.paused);
@@ -324,7 +332,9 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     if (fps && now < due - 4) return;
     due = Math.max(due, now - 1000 / (fps || 1)) + 1000 / (fps || 1);
     if (moving || !(live || hall)) { loop.idle(now); return; }
+    const from = performance.now();
     try { loop.frame(now); } catch (e) { crash(e); }
+    meter.frame(now, performance.now() - from, () => (live ?? hall)!.stage.view.stats());
     if (shown >= SETTLED) window.__ready = true;
   }
 
@@ -354,6 +364,11 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
 
   if (dev) Object.assign(window, { __game: { options, sound, loop, rig, picture, story, screens } });
   options.start();
+  if (info.kind === 'mac') sound.wake();
+  if (bot && info.bot && saved.press) {
+    const spot: Point = { x: 0, y: 0, seen: false };
+    hands = makeHands(input.controls.keys, (x, z) => { host.project(x, 0, z, spot); return { x: Math.min(innerWidth - 2, Math.max(1, spot.x)), y: Math.min(innerHeight - 2, Math.max(1, spot.y)) }; });
+  }
   // качество из адреса на один раз, в настройки не пишется
   const wanted = query.get('quality');
   if (quick && (wanted === 'low' || wanted === 'medium' || wanted === 'high')) repaint({ quality: wanted });

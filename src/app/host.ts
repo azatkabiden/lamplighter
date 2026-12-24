@@ -13,6 +13,8 @@ export interface Host {
   backups(key: string): Promise<Backup[]>;
   fullscreen(on: boolean): Promise<boolean>;
   quit(): Promise<void>;
+  /** Только Mac с --bot: настоящее нажатие клавиши или мыши (сообщения press и mouse). */
+  press?(p: object): void;
   listen(on: (e: HostEvent) => void): void;
 }
 
@@ -39,6 +41,7 @@ export function macHost(post: Post, target: EventTarget): Host {
     backups: async (key) => (await ask({ op: 'backups', key })) as Backup[],
     fullscreen: async (on) => (await ask({ op: 'fullscreen', on })) as boolean,
     quit: async () => void (await ask({ op: 'quit' })),
+    press(p) { void ask(p).catch((e: unknown) => console.error(`оболочка не нажала ${JSON.stringify(p)}: ${String(e)}`)); },
     listen(on) { target.addEventListener('host', (e) => on((e as CustomEvent<HostEvent>).detail)); },
   };
 }

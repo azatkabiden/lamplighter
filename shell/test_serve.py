@@ -156,6 +156,7 @@ class Api(Base):
             list(pool.map(work, range(300)))
         self.assertEqual(len(os.listdir(self.saves)), 12)
 
+    @unittest.skipUnless(os.path.exists('/dev/full'), 'на Mac нет /dev/full')
     def test_full_disk(self):
         self.g.ask('PUT', '/api/save/slot1', version(1))
         self.g.ask('PUT', '/api/save/slot1', version(2))

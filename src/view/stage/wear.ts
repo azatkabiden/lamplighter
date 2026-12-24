@@ -9,13 +9,13 @@ import type { Model } from '../render/model.ts';
 import type { Lamp } from '../render/index.ts';
 import type { Bank } from './bank.ts';
 import { find, need, warn } from './book.ts';
-import type { ArmorLook, Kit, Place, V3, WeaponLook } from './types.ts';
+import type { ArmorLook, Frame, Kit, Place, V3, WeaponLook } from './types.ts';
 
 const HAND = ['hero/head', 'hero/body', 'hero/lantern', 'hero/hook'] as const;
 /** Модели для Bank.load, чтобы вещь появилась в руке сразу. */
 export const HERO_MODELS: readonly string[] = [...HAND, 'hero/flask'];
-/** След держится, с. Попадание белит героя, с. */
-const TRAIL = 0.16, FLASH = 0.16;
+/** След держится, с. Удар по герою подсвечивает его тёплым, с. */
+const TRAIL = 0.16, FLASH = 0.13;
 
 /** Легенда своя, иначе редкость, иначе семейство: 'winter', 'sword.rare', 'sword'. */
 export function weaponOf(it: Item, place: Place): WeaponLook | undefined {
@@ -31,7 +31,7 @@ export function gearModels(s: Sim, place: Place): string[] {
   return out;
 }
 
-export function makeWearer(kit: Kit, bank: Bank) {
+export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
   const lost = HAND.filter((n) => !bank.has(n));
   if (lost.length) throw new Error(`Не загрузились модели героя: ${lost.join(', ')}`);
   const { view, fx, place } = kit, m = (n: string): Model => bank.get(n);
@@ -60,14 +60,14 @@ export function makeWearer(kit: Kit, bank: Bank) {
     drive, hero, fire: hero.fire, lamp,
     hear(e: GameEvent, s: Sim): void { drive.hear(e, s); if (e.type === 'hit' && e.target === s.w.hero.id && e.kind !== 'status' && e.amount > 0) flash = 1; },
     /** x, z: место в кадре. */
-    frame(s: Sim, x: number, z: number, y: number, dt: number): void {
+    frame(s: Sim, x: number, z: number, y: number, { dt, real }: Frame): void {
       const me = s.hero.actor();
       dress(s);
       const input = drive.step(s, dt, x, z);
       input.y = y;
       hero.update(input, dt);
       hero.show(me.layer !== 'under' && !(me.hidden && me.layer === 'air'));
-      flash = Math.max(0, flash - dt / FLASH); hero.flash(flash * 0.7);
+      flash = Math.max(0, flash - real / FLASH); hero.flash(flash * (lessFlashes() ? 0.35 : 1));
       // след за клинком: от касания с запасом на замах
       const act = me.action, t = look?.trail, cuts = !!act && !!t && act.t > act.windup - 0.09 && act.t < act.windup + 0.12;
       if (cuts) { ribbon ??= fx.ribbon(t.ink, TRAIL); if (ribbon && dt > 0) { spot(a, t.from); spot(b, t.to); fx.push(ribbon, a.x, a.y, a.z, b.x, b.y, b.z); } } else if (ribbon) { ribbon.on = false; ribbon = null; }

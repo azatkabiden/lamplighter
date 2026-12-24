@@ -57,8 +57,10 @@ const still = (model: string | readonly string[], tall?: number): ThingLook => (
 const green = (model: string, lamp?: ThingLook['lamp']): ThingLook => ({ model, lamp });
 const rustle = (t: Thing, clock: number): number => 0.02 * Math.sin(clock * 1.7 + t.id) + 0.012 * Math.sin(clock * 5.3 + t.id * 2);
 /** Куст, где кто-то есть, дрожит рывками. Глаза прячутся в листве, пока на куст не упал свет. */
-const shiver = (t: Thing, clock: number): number => (t.data.stir ? 0.035 * Math.sin(clock * 31 + t.id) * Math.max(0, Math.sin(clock * 2.3 + t.id)) : 0);
-const peep = (out: Pose3, t: Thing, f: Frame): void => { const blink = (f.clock * 0.9 + t.id * 0.37) % 3.1; out.visible = !!t.data.eyes && blink > 0.16; out.scale = 0.8; out.x = 0.05 * Math.sin(f.clock * 0.8 + t.id); };
+const tremble = (t: Thing, clock: number): number => (t.data.stir ? 0.035 * Math.sin(clock * 31 + t.id) * Math.max(0, Math.sin(clock * 2.3 + t.id)) : 0);
+/** Качание куста и дрожь засады. */
+export const shiver = (out: Pose3, t: Thing, f: Frame): void => { out.roll = rustle(t, f.clock) + tremble(t, f.clock); out.pitch = rustle(t, f.clock + 9) + tremble(t, f.clock + 3); };
+export const peep = (out: Pose3, t: Thing, f: Frame): void => { const blink = (f.clock * 0.9 + t.id * 0.37) % 3.1; out.visible = !!t.data.eyes && blink > 0.16; out.scale = 0.8; out.x = 0.05 * Math.sin(f.clock * 0.8 + t.id); };
 /** Телега: k 0 лежит на боку, 1 стоит на колёсах. Под конец чуть перелетает. */
 const heave = (out: Pose3, t: Thing, f: Frame): void => {
   const s = f.time - t.since, k = t.state === 'open' ? 1 : (t.data.k ?? 0) * 0.8, u = t.state === 'open' && s < 0.5 ? 0.8 + 0.2 * (s / 0.5) : k;
@@ -98,7 +100,7 @@ export const look: ViewContent = {
     'forest.cart': still('forest/cart', 1.7), 'forest.wagon': { ...still('forest/wagon', 2.8), lamp: { at: [1.9, 1.75, 0.4], color: '#ffa552', power: 10, range: 6.5, flicker: 0.08 } }, 'forest.hut': still('forest/hut', 4.3),
   },
   zones: {
-    'bush@forest': { model: ['forest/bush-0', 'forest/bush-1', 'forest/bush-2'], fit: 'radius', size: 1.05, south: true, move(out, t, f) { out.roll = rustle(t, f.clock) + shiver(t, f.clock); out.pitch = rustle(t, f.clock + 9) + shiver(t, f.clock + 3); }, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] },
+    'bush@forest': { model: ['forest/bush-0', 'forest/bush-1', 'forest/bush-2'], fit: 'radius', size: 1.05, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] },
     'spores@forest': { parts: [[-1.3, 0.5, 1], [0.9, 1.2, 0.8], [1.2, -0.9, 1.1], [-0.5, -1.4, 0.7]].map(([x, z, k], i) => ({ model: 'forest/mush-1', at: [x, 0, z] as const, move(out: Pose3, t: Thing, f: Frame) { out.yaw = i * 2; out.scale = k * (1 + (t.data.lit ? 0.07 * Math.sin(f.clock * 5 + i) : 0)); } })), lamp: cyan(8, [0, 0.9, 0]) },
   },
   decor: {

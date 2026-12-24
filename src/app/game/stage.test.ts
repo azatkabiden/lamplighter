@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import type { Difficulty } from '../../core/types.ts';
 import { starter } from '../../sim/loot/index.ts';
 import { createSim, newProfile } from '../../sim/sim.ts';
+import { covers, DISTANCE, PITCH } from '../../view/camera/index.ts';
+import { unpackModel } from '../../view/render/model.ts';
 import { find, levelModels } from '../../view/stage/book.ts';
 import { common } from '../../view/stage/common.ts';
 import { layWall, makePlan, ROW, scatter, STEP } from '../../view/stage/plan.ts';
+import { blockerOf, hides, shapeOf } from '../../view/stage/shape.ts';
 import { isStub } from '../../view/stage/stub.ts';
 import type { WallPiece } from '../../view/stage/types.ts';
+import { data } from '../../data/index.ts';
+import { TINT } from '../../view/stage/mobs.ts';
 
 const world = (level: string, seed = 3) => createSim({ kind: level === 'camp' ? 'camp' : 'campaign', level, difficulty: 'dusk' as Difficulty, power: 1, seed, conditions: [] }, starter(newProfile()));
 
@@ -51,7 +57,9 @@ test('россыпь повторяется по зерну и не растёт
 });
 
 test('вид ищется от точного имени к общему, чего нет, то undefined', () => {
-  assert.equal(find('props', 'camp.talk.zahar', 'camp'), common.props!['camp.talk.*']);
+  const any = find('props', 'camp.talk.*', 'camp');
+  assert.ok(any);
+  assert.equal(find('props', 'camp.talk.nobody', 'camp'), any);
   assert.ok(find('props', 'chest', 'forest'));
   assert.equal(find('mobs', 'нет-такого', 'forest'), undefined);
 });
@@ -60,4 +68,21 @@ test('общие виды ссылаются только на готовые м
   const names = new Set([...levelModels(world('1-1'), 'forest'), ...levelModels(world('camp'), 'camp')].filter((n) => n && !isStub(n)));
   const missing = [...names].filter((n) => !existsSync(join(import.meta.dirname, '../../../public/models', `${n}.bin`)));
   assert.deepEqual(missing, []);
+});
+
+test('силуэт меряется по модели: ель гасится по кроне, башня по всей высоте, трава никогда', () => {
+  const shape = (name: string) => { const b = gunzipSync(readFileSync(join(import.meta.dirname, '../../../public/models', `${name}.bin`))); return shapeOf(unpackModel(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)); };
+  const fir = shape('forest/fir'), tower = shape('common/beacon'), bush = shape('forest/bush-0');
+  const eye = { x: 0, y: 0.9 + DISTANCE * Math.sin(PITCH), z: DISTANCE * Math.cos(PITCH) }, hero = { x: 0, y: 0.9, z: 0, r: 0.4 };
+  const hidden = (s: typeof fir, x: number, z: number, size = 1) => covers(blockerOf(s, 1, x, z, 0, size), hero, eye);
+  assert.ok(fir.wide[0] > 0.8 && fir.wide.at(-1)! < 0.3, 'крона сужается');
+  assert.ok(hidden(fir, 0, 1.5) && hidden(fir, 1.2, 1.5) && !hidden(fir, 2.2, 1.5) && !hidden(fir, 0, -2), 'ель');
+  assert.ok(hidden(tower, 0, 8) && hidden(tower, 1.2, 5) && !hidden(tower, 0, 12), 'башня закрывает и издалека');
+  assert.ok(hides(bush, 1) && hidden(bush, 0, 0.9), 'куст');
+  assert.ok(!hides(shape('forest/grass-1'), 1) && !hides(shape('forest/fern-0'), 1.2));
+});
+
+test('у каждого свойства элитного свой цвет', () => {
+  assert.deepEqual(Object.keys(TINT).sort(), Object.keys(data.elites).map((id) => `elite.${id}`).sort());
+  assert.equal(new Set(Object.values(TINT).map(String)).size, Object.keys(TINT).length);
 });

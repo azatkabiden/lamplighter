@@ -75,6 +75,8 @@ export interface Frame {
   /** Время картинки: дыхание, качание. Стоит на паузе. */
   clock: number;
   dt: number;
+  /** Настоящие секунды кадра: идут и тогда, когда удар остановил картинку (dt 0). */
+  real: number;
   /** 0 холод … 1 тепло. */
   warm: number;
   wind: number;
@@ -95,6 +97,8 @@ export interface Thing {
   /** Когда вошла в это состояние и когда из него выйдет. */
   readonly since: number; readonly until: number;
   readonly hp: number; readonly uses: number; readonly light: number; readonly moving: boolean;
+  /** Последний сигнал cue без существа (actor 0) в этом месте: имя после точки ('rustle' у forest.rustle) и когда пришёл. */
+  readonly cue: string; readonly cueAt: number;
   readonly data: Readonly<Record<string, number>>;
   /** Метки места: 'w=4', 'ugolyok'. */
   readonly tags: readonly string[];
@@ -121,7 +125,7 @@ export interface ThingLook extends Partial<PartLook> {
   fit?: 'width' | 'radius'; size?: number;
   /** Никогда не меняется и не двигается: склеится с окружением, почти бесплатно. */
   still?: boolean;
-  /** Высота, если закрывает обзор (выше 1,5 м): станет прозрачной перед героем. Только вместе с still. */
+  /** Высокая постройка: склеить, даже если sim может её убрать. Прозрачным перед героем становится всё выше метра само, по силуэту модели. */
   tall?: number;
   /** Лампа: всегда или по состоянию. Предмету с light > 0 лампа ставится сама. */
   lamp?: LampLook | Readonly<Record<string, LampLook>>;
@@ -141,6 +145,7 @@ export type Foe = DeepReadonly<Actor>;
  * Движения вида (clips) узнаются по имени. Обязательны idle, run, death и атаки ('shoroh.bite').
  * По желанию, без них сцена обходится сама: sleep (круговое, ai.state 'sleep'), spawn (появление), stun (круговое, оглушён и заморожен),
  * air (круговое, layer 'air'), dig (уходит под землю), out (выныривает).
+ * Сигнал sim cue 'kustar.rustle' с actor врага играет движение 'rustle' (имя после точки) value секунд, при value 0 — 0,6 с. Удар важнее сигнала.
  */
 export interface MobLook {
   model: string;
@@ -153,7 +158,7 @@ export interface MobLook {
   fly?: number; air?: number;
   /** Секунд лежит после гибели, пока идёт death. По умолчанию 0,7. */
   death?: number;
-  /** Модель элитного с узором. Нет: рост ×1,25 и светящийся контур свойства сделает сцена. */
+  /** Модель элитного с узором. Рост ×1,25, цвет и контур свойства сцена добавит в любом случае. */
   elite?: string;
   /** Вещи без костей при враге: щит, свеча, кокон. bone: кость, за которой едет. */
   parts?: readonly MobPart[];
@@ -169,9 +174,11 @@ export interface MobPart { model: string; bone?: string; at?: V3; when?: (a: Foe
 /** Своя вещь или свой враг. Сцена зовёт update каждый кадр, free при уходе. */
 export interface Own<T> {
   /** x, y, z, turn: место и поворот модели в этом кадре (turn уже в осях модели). */
-  update(it: T, at: { readonly x: number; readonly y: number; readonly z: number; readonly turn: number }, f: Frame): void;
+  update(it: T, at: { readonly x: number; readonly y: number; readonly z: number; readonly turn: number; /** Вспышка удара 0…1, только у врага: в actor.flash. */ readonly flash?: number }, f: Frame): void;
   /** По врагу попали: направление толчка и сила 0…1. */
   flinch?(dx: number, dz: number, force: number): void;
+  /** Сигнал sim (cue) с этим существом: имя после точки и секунды. */
+  cue?(name: string, time: number): void;
   /** Враг погиб: сцена зовёт update ещё столько секунд. */
   death?: number;
   free(): void;
@@ -229,8 +236,6 @@ export interface ScatterLook {
   /** Трава: слушается дальности травы из качества. */
   grass?: boolean;
   shadow?: boolean;
-  /** Закрывает обзор: прозрачна перед героем. Радиус и высота кроны. */
-  blocks?: { r: number; high: number; cone?: boolean };
   /** Наклон наугад, рад; разброс цвета 0…1; утопить в землю, м. */
   lean?: number; tint?: number; sink?: number;
 }

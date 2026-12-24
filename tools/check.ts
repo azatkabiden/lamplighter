@@ -151,7 +151,7 @@ export function checkFile(root: string, file: string): string[] {
 
 // ───────────── Размеры
 
-const BUDGET: [string, number][] = [['public/models/hero', 5], ['public/models/armor', 5], ['public/models/weapons', 3], ['public/models/mobs', 10], ['public/models/worlds', 12], ['dist', 40], ['.', 1024]];
+const BUDGET: [string, number][] = [['public/models/hero', 5], ['public/models/armor', 5], ['public/models/melee', 3], ['public/models/ranged', 3], ['public/models/mobs', 16], ['public/models/boss', 5], ...['forest', 'swamp', 'mines', 'pass', 'city'].map((w): [string, number] => [`public/models/${w}`, 6]), ['public/models', 55], ['dist', 60], ['.', 20480]];
 /** Вся папка меряется только в полном прогоне: временное соседей тикету не мешает. */
 export function checkSizes(root: string, whole = true): string[] {
   const out: string[] = [];

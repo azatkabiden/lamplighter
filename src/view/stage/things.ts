@@ -1,14 +1,16 @@
 // Вещи: предметы, стены, платформы, зоны, украшения, жители, находки. Записи ThingLook превращаются в копии моделей и лампы.
 import * as THREE from 'three';
+import type { GameEvent } from '../../core/events.ts';
 import type { DeepReadonly, Drop, Id, Platform, Prop, Spot, TempWall, WorldView, Zone } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
 import { blockOf } from '../../data/worlds/survey.ts';
 import { Mob, type MobAct, type MobKind } from '../anim/clips.ts';
-import type { Blocker } from '../camera/index.ts';
+import type { Blocker, Fade } from '../camera/index.ts';
 import type { Placed, Placement } from '../render/index.ts';
 import type { WorldLamp } from '../world/index.ts';
 import type { Bank } from './bank.ts';
 import { find, need } from './book.ts';
+import { blockerOf, hides, shapeOf } from './shape.ts';
 import type { Copy, Frame, Kit, LampLook, Own, PartLook, Pose3, Thing, ThingLook } from './types.ts';
 
 type Section = 'props' | 'walls' | 'platforms' | 'zones' | 'decor' | 'people' | 'drops';
@@ -28,7 +30,9 @@ type Part = { look: PartLook; copy: Copy | null };
 type Shown = {
   thing: Live; look: ThingLook; parts: Part[]; own: Own<Thing> | null; rig: { mob: Mob; copy: Copy } | null; lamp: WorldLamp | null; light: number;
   /** Положено в неподвижное. */
-  placed: Placed | null; blocker: Blocker | null; seen: number;
+  placed: Placed | null; seen: number;
+  /** Чем закрывает героя: номер один на всю вещь. Насколько сейчас видна. */
+  blockers: Blocker[]; opacity: number;
   /** Растяжение от fit. Копий вдоль стены. */
   size: number; copies: number; base: { x: number; y: number; z: number; turn: number; scale: number };
   still: boolean; settled: string;
@@ -36,14 +40,23 @@ type Shown = {
 export type Yard = ReturnType<typeof makeThings>;
 /** wet: высота воды для плотов. */
 export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; float: (x: number, z: number) => number; kinds: Map<string, MobKind>; rescue: string }) {
-  const { view, place } = kit, all = new Map<number, Shown>(), lamps: WorldLamp[] = [], blockers: Blocker[] = [], pose = pose3(), at = { x: 0, y: 0, z: 0, turn: 0 };
-  let tick = 0, late = 0, lampsChanged = true, blockersChanged = true, nextBlocker = 1_000_000;
+  const { view, place } = kit, all = new Map<number, Shown>(), lamps: WorldLamp[] = [], blockers: Blocker[] = [], hiding = new Map<number, Shown>(), faded: Shown[] = [], pose = pose3(), at = { x: 0, y: 0, z: 0, turn: 0 };
+  let tick = 0, late = 0, now = 0, lampsChanged = true, blockersChanged = true, nextBlocker = 1_000_000;
   const blocks = o.spots.filter((s) => s.kind === 'block' || s.kind === 'door').map((s) => { const b = blockOf(s); return { s, x: (b.x + b.x2) / 2, z: (b.z + b.z2) / 2 }; });
 
-  const newBlocker = (t: Thing, tall: number, r: number): Blocker => {
-    const id = nextBlocker++, long = t.w > t.d * 1.5 && t.w > 1.2, a = -at.turn, dx = (Math.cos(a) * Math.max(0, t.w - t.d)) / 2, dz = (Math.sin(a) * Math.max(0, t.w - t.d)) / 2;
-    return long ? { id, x: t.x - dx, z: t.z - dz, x2: t.x + dx, z2: t.z + dz, r: Math.max(0.4, t.d / 2), y1: tall } : { id, x: t.x, z: t.z, r, y1: tall };
-  };
+  /** Запомнить, чем вещь закрывает обзор. Ни на что не влияет, пока она ниже метра. */
+  function shade(s: Shown, main: string | null): void {
+    const b = s.base, L = s.look, list: Blocker[] = [], c = Math.cos(b.turn), n = Math.sin(b.turn);
+    const add = (name: string, [x, y, z]: readonly [number, number, number], long?: number): void => {
+      const shape = shapeOf(bank.get(name));
+      if (hides(shape, b.scale)) list.push(blockerOf(shape, nextBlocker, b.x + (x * c + z * n) * b.scale, b.z + (z * c - x * n) * b.scale, b.turn, b.scale, Math.max(0, L.offset?.[1] ?? 0) + y * b.scale, long));
+    };
+    if (main) add(main, ZERO3, s.copies > 1 ? Math.max(0, s.thing.w - s.thing.d) / 2 : undefined);
+    for (const p of L.parts ?? []) if (p.model !== undefined) add(variant(p.model, s.thing.id), p.at ?? ZERO3);
+    if (!list.length) return;
+    hiding.set(nextBlocker++, s);
+    s.blockers = list; blockers.push(...list); blockersChanged = true;
+  }
   function lampOf(s: Shown): LampLook | null {
     const l = s.look.lamp;
     if (l) return isOne(l) ? l : (l as Readonly<Record<string, LampLook>>)[s.thing.state] ?? null;
@@ -79,24 +92,22 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
 
   function open(id: number, section: Section, name: string, t: Live, turn: number, y: number, permanent: boolean, look = need(section, name, place) ?? (section === 'walls' ? MISSING_WALL : MISSING)): Shown {
     at.x = t.x; at.z = t.z; at.y = y; at.turn = turn;
-    const s: Shown = { thing: t, look, parts: [], own: null, rig: null, lamp: null, light: t.light, placed: null, blocker: null, seen: tick, size: 1, copies: 1, base: { x: 0, y: 0, z: 0, turn: 0, scale: 1 }, still: false, settled: '\0' };
+    const s: Shown = { thing: t, look, parts: [], own: null, rig: null, lamp: null, light: t.light, placed: null, blockers: [], opacity: 1, seen: tick, size: 1, copies: 1, base: { x: 0, y: 0, z: 0, turn: 0, scale: 1 }, still: false, settled: '\0' };
     if (look.fit === 'radius') s.size = Math.max(0.2, t.r) / (look.size ?? 1);
     if (look.fit === 'width') { const w = Math.max(0.5, t.w), one = look.size ?? 1; s.copies = Math.max(1, Math.round(w / one)); s.size = w / s.copies / one; }
     root(s, y);
     if (look.make) s.own = look.make(kit, t);
     else {
       const name = variant(look.model, t.id), model = name ? bank.get(name) : null, kindOf = look.kind;
+      if (section !== 'drops' && section !== 'people') shade(s, name || null);
       if (name && model && kindOf && model.bones) {
         let kind = o.kinds.get(`${section}.${name}`);
         if (!kind) o.kinds.set(`${section}.${name}`, (kind = kindOf(model.bones)));
         s.rig = { mob: new Mob(kind, t.id), copy: bank.copy(name, 'mob') };
       } else if (name && model && look.still && (look.tall || permanent)) {
-        // закрывает обзор: только склейка умеет становиться прозрачной
-        if (look.tall) s.blocker = newBlocker(t, look.tall, t.r || 0.6);
         const list: Placement[] = [];
-        for (let i = 0; i < s.copies; i++) list.push({ model, at: matrix(s, along(s, i)), id: s.blocker?.id });
+        for (let i = 0; i < s.copies; i++) list.push({ model, at: matrix(s, along(s, i)), id: s.blockers[0]?.id });
         s.placed = view.addStatic(list);
-        if (s.blocker) { blockers.push(s.blocker); blockersChanged = true; }
       } else if (name) for (let i = 0; i < s.copies; i++) s.parts.push({ look: { model: name, move: look.move }, copy: bank.copy(name, 'prop') });
       for (const p of look.parts ?? []) s.parts.push({ look: p, copy: null });
       s.still = !look.move && !look.parts?.length && !s.rig;
@@ -110,7 +121,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
   function close(id: number, s: Shown): void {
     for (const p of s.parts) p.copy?.free();
     s.own?.free(); s.rig?.copy.free(); s.placed?.remove();
-    if (s.blocker) { blockers.splice(blockers.indexOf(s.blocker), 1); blockersChanged = true; }
+    if (s.blockers.length) { hiding.delete(s.blockers[0].id); for (const b of s.blockers) blockers.splice(blockers.indexOf(b), 1); blockersChanged = true; }
     if (s.lamp) { lamps.splice(lamps.indexOf(s.lamp), 1); lampsChanged = true; }
     all.delete(id);
   }
@@ -118,7 +129,11 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
   function draw(s: Shown, turn: number, y: number, f: Frame, moved: boolean, near: boolean): void {
     s.seen = tick;
     const t = s.thing, L = s.look, fresh = s.settled !== t.state;
-    if (fresh || moved || t.light !== s.light) { at.turn = turn; root(s, y); relight(s); s.light = t.light; }
+    if (fresh || moved || t.light !== s.light) {
+      const { x, z } = s.base;
+      at.turn = turn; root(s, y); relight(s); s.light = t.light;
+      if (moved && s.blockers.length) { for (const b of s.blockers) { b.x += s.base.x - x; b.z += s.base.z - z; b.x2! += s.base.x - x; b.z2! += s.base.z - z; } blockersChanged = true; }
+    }
     // лампа остаётся, а двигать то, чего не видно, незачем
     if (!near && !fresh) return;
     if (s.own) { at.x = t.x; at.y = y; at.z = t.z; at.turn = turn; s.own.update(t, at, f); s.settled = t.state; return; }
@@ -143,7 +158,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
 
   // ───────────── Из мира
 
-  const live = (id: Id, def: string): Live => ({ id, def, x: 0, z: 0, face: 0, r: 0, w: 0, d: 0, state: '', since: 0, until: FOREVER, hp: 0, uses: 0, light: 0, moving: false, data: NONE, tags: NO_TAGS });
+  const live = (id: Id, def: string): Live => ({ id, def, x: 0, z: 0, face: 0, r: 0, w: 0, d: 0, state: '', since: 0, until: FOREVER, hp: 0, uses: 0, light: 0, moving: false, cue: '', cueAt: -99, data: NONE, tags: NO_TAGS });
   const mix = (a: number, b: number, k: number): number => (Math.abs(b - a) > 3 ? b : a + (b - a) * k);
   const tagsOf = (spot: string): readonly string[] => o.spots.find((s) => s.id === spot)?.tags ?? NO_TAGS;
 
@@ -225,7 +240,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
     get lampsChanged(): boolean { return lampsChanged; }, get blockersChanged(): boolean { return blockersChanged; },
     seen(): void { lampsChanged = blockersChanged = false; },
     frame(w: WorldView, f: Frame, k: number, near: (x: number, z: number) => boolean): void {
-      tick++;
+      tick++; now = f.time;
       // опоздавшая модель доехала: вещи соберутся заново уже с ней
       if (bank.late !== late) { late = bank.late; for (const [id, s] of all) if (!fixed.includes(s)) close(id, s); }
       for (const p of w.props) if (!p.dead) prop(p, f, k, near);
@@ -235,6 +250,19 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
       for (const d of w.drops) if (!d.dead) drop(d, f, near);
       for (const s of fixed) draw(s, s.base.turn - (s.look.turn ?? 0), s.base.y - (s.look.offset?.[1] ?? 0), f, false, near(s.thing.x, s.thing.z));
       for (const [id, s] of all) if (s.seen !== tick) close(id, s);
+    },
+    /** Сигнал без существа достаётся вещам, что стоят в его точке. */
+    on(e: GameEvent): void {
+      if (e.type !== 'cue' || e.actor) return;
+      for (const { thing: t } of all.values()) if (Math.hypot(t.x - e.x, t.z - e.z) < 0.3) { t.cue = e.id.slice(e.id.indexOf('.') + 1); t.cueAt = now; }
+    },
+    /** Подвижные вещи перед героем: список прозрачных от камеры. Склеенные гаснут в самом рендере. */
+    fade(list: readonly Fade[]): void {
+      for (const s of faded) s.opacity = 1;
+      const was = faded.length;
+      for (const q of list) { const s = hiding.get(q.id); if (s && !s.placed) { s.opacity = q.opacity; faded.push(s); } }
+      for (let i = 0; i < faded.length; i++) for (const p of faded[i].parts) if (p.copy) p.copy.actor.opacity = faded[i].opacity;
+      faded.splice(0, was);
     },
     /** Где нарисована вещь: для реплик и подсказок. */
     find: (id: number): Thing | undefined => all.get(id)?.thing,

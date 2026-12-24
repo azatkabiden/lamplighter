@@ -34,7 +34,7 @@ export function makeBank(view: View, root = './models/') {
     if (!list) crowds.set(key, (list = []));
     for (const c of list) {
       const old = c.free.pop();
-      if (old) { const a = old.actor; a.visible = true; a.scale = 1; a.flash = 0; a.tint.setRGB(1, 1, 1); a.turn.set(0, 0, 0, 1); return old; }
+      if (old) { const a = old.actor; a.visible = true; a.scale = 1; a.flash = 0; a.opacity = 1; a.tint.setRGB(1, 1, 1); a.turn.set(0, 0, 0, 1); return old; }
       if (c.crowd.actors.length < c.crowd.capacity) return make(c);
     }
     const c = { crowd: view.addCrowd(model, boned ? 'mob' : 'prop', ROOM[boned ? 'mob' : 'prop']), free: [], boned };

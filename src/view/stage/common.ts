@@ -23,7 +23,7 @@ const woods: PlaceLook = {
   bridge: { model: '@bridge', long: 2, deep: 3, high: 0.1 },
   rail: { model: '@rail', long: 2, deep: 1.7, high: 0.2 },
   scatter: [
-    { model: 'forest/pine', per: 13, apart: 1.75, until: [17, 26, 80], height: 5, shadow: true, size: [0.75, 1.3], sink: 0.05, blocks: { r: 1.05, high: 4.6, cone: true }, thick: (a) => (a.water < 0.4 ? 0 : a.outside > 0.4 ? (a.outside < 22 ? 0.95 : 0.4) : a.wall < 0.1 && a.road > 1.8 ? 0.8 : 0) },
+    { model: 'forest/pine', per: 13, apart: 1.75, until: [17, 26, 80], height: 5, shadow: true, size: [0.75, 1.3], sink: 0.05, thick: (a) => (a.water < 0.4 ? 0 : a.outside > 0.4 ? (a.outside < 22 ? 0.95 : 0.4) : a.wall < 0.1 && a.road > 1.8 ? 0.8 : 0) },
     { model: ['forest/grass-0', 'forest/grass-1', 'forest/grass-2'], per: 900, grass: true, height: 0.6, size: [0.8, 1.3], lean: 0.12, sink: 0.02, thick: edges },
     { model: ['forest/fern-0', 'forest/fern-1'], per: 26, height: 0.9, lean: 0.1, thick: (a) => edges(a) * (a.wall < 2.5 ? 1 : 0.1) },
     { model: ['forest/flower-0', 'forest/flower-1', 'forest/flower-2', 'forest/flower-3', 'forest/clover'], per: 34, height: 0.6, lean: 0.12, thick: (a) => edges(a) * (a.patch > 0.55 ? 1 : 0.12) },

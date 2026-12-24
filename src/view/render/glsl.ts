@@ -1,8 +1,8 @@
 // Шейдеры мира. Полный: свет в пикселе (предметы, герои, враги). Листва: свет в вершине, одна выборка росписи.
-// Включатели: FADE (1: вырезать прозрачные преграды, 2: оставить только их, 3: ослабить стекло), INST (расстановка из атрибутов), SKIN (кости из текстуры), HERO (рукоделие героя), GLASS.
+// Включатели: FADE (1: вырезать прозрачные преграды, 2: оставить только их, 3: ослабить стекло, 4: копия целиком прозрачна, доля в iBone), INST (расстановка из атрибутов), SKIN (кости из текстуры), HERO (рукоделие героя), GLASS.
 
 /** Сколько преград прозрачны одновременно. */
-export const MAX_FADES = 16;
+export const MAX_FADES = 24;
 
 const HEAD = `
 precision highp float;precision highp int;precision highp sampler2DArray;precision highp sampler2DShadow;
@@ -71,7 +71,9 @@ mat4x3 bone(float b){int y=int(iBone),x=int(b*255.+.5)*3;vec4 a=texelFetch(tBone
 #ifdef SWAY
 uniform vec4 uPush;uniform vec3 uSwing;
 #endif
-#if FADE>0
+#if FADE==4
+in float iBone;out float vFade;void fade(vec2 at){vFade=iBone;}
+#elif FADE>0
 uniform vec4 uFade[${MAX_FADES}];uniform int uFades;out float vFade;
 // преграда узнаётся по точке основания; лишнее уходит за край экрана ещё в вершинах
 void fade(vec2 at){vFade=1.;for(int i=0;i<uFades;i++){vec2 d=abs(uFade[i].xy-at);if(max(d.x,d.y)<.003)vFade=min(vFade,uFade[i].z);}
@@ -186,7 +188,7 @@ ${CRAFT}
 uniform vec4 uRim;uniform vec3 uGlow[8];uniform float uDetail,uEnv;uniform samplerCube tEnv;
 in vec3 vWp,vNor,vUvw,vCol,vLamp;in vec4 vBake;in vec4 vTint;in float vMat;
 out vec4 o;
-#if FADE==2
+#if FADE==2||FADE==4
 in float vFade;
 #else
 const float vFade=1.;
@@ -239,7 +241,13 @@ void main(){
     vec3 sp=uSunCol*nl*(a2/(d*d))*vis;H=normalize(V+ld);nh=max(dot(N,H),0.);d=nh*nh*(a2-1.)+1.;sp+=lan*(a2/(d*d))*vis;col+=F*sp;
     if(rough<.75)col+=textureLod(tEnv,reflect(-V,N),rough*5.).rgb*uEnv*(F+max(vec3(1.-rough)-F,0.)*pow(1.-max(dot(N,V),0.),5.))*ao;}
   #ifdef CHAR
-  float fr=pow(1.-clamp(dot(V,N),0.,1.),3.);col+=uRim.rgb*uRim.a*fr*smoothstep(-.2,.7,N.y+.25)*(.25+c)*ao;col=mix(col,vec3(1.6,1.45,1.3),vTint.a);
+  float fr=pow(1.-clamp(dot(V,N),0.,1.),3.);col+=uRim.rgb*uRim.a*fr*smoothstep(-.2,.7,N.y+.25)*(.25+c)*ao;
+  // удар: свет ложится на роспись, черты читаются. Героя греет, врага высветляет его же цветом
+  #ifdef HERO
+  col+=vTint.a*(c*vec3(1.15,.5,.2)+vec3(.95,.4,.13)*fr)*ao;
+  #else
+  col=mix(col,(c*2.4+.12+.9*fr)*vec3(1.2,1.1,1.)*(.35+.65*ao),vTint.a);
+  #endif
   #endif
   o=vec4(min(mix(col+em,uFogCol,fog),vec3(60.)),vFade);}
 `;
@@ -270,7 +278,7 @@ void main(){
 
 export const LEAF_FS = HEAD + PAINT + `
 uniform vec3 uFogCol;in vec3 vCol,vLight;in vec4 vUv;in float vFog;in float vMat;out vec4 o;
-#if FADE==2
+#if FADE==2||FADE==4
 in float vFade;
 #else
 const float vFade=1.;

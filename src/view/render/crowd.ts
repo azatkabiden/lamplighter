@@ -53,7 +53,7 @@ export class BoneTexture {
 const IDENTITY = new THREE.Matrix4().elements;
 
 /** Один живой. Поля меняют напрямую, картинка подхватывает их на следующем кадре. */
-export type Actor = { readonly row: number; readonly position: THREE.Vector3; readonly turn: THREE.Quaternion; scale: number; readonly tint: THREE.Color; flash: number; visible: boolean };
+export type Actor = { readonly row: number; readonly position: THREE.Vector3; readonly turn: THREE.Quaternion; scale: number; readonly tint: THREE.Color; flash: number; visible: boolean; /** Меньше 1: сквозь копию видно. Только у толп 'prop'. */ opacity: number };
 
 const byte = (v: number): number => Math.min(255, Math.max(0, v));
 
@@ -81,13 +81,13 @@ class Ranks {
     });
   }
 
-  put(a: Actor): void {
+  put(a: Actor, row = a.row): void {
     const n = this.count++, o = n * 4, P = this.pos.array, R = this.rot.array, C = this.col.array;
     P[o] = a.position.x; P[o + 1] = a.position.y; P[o + 2] = a.position.z; P[o + 3] = a.scale;
     R[o] = a.turn.x; R[o + 1] = a.turn.y; R[o + 2] = a.turn.z; R[o + 3] = a.turn.w;
     // 2 и 1 это пределы: больше байт переполнится и цвет пойдёт с нуля
     C[o] = byte(a.tint.r * 127.5); C[o + 1] = byte(a.tint.g * 127.5); C[o + 2] = byte(a.tint.b * 127.5); C[o + 3] = byte(a.flash * 255);
-    this.row.array[n] = a.row;
+    this.row.array[n] = row;
   }
 
   flush(): void {
@@ -105,6 +105,8 @@ export class Crowd {
   /** ступени от ближней к дальней, последней идёт теневая */
   readonly ranks: Ranks[];
   readonly geometries: THREE.InstancedBufferGeometry[];
+  /** Копии, которые сейчас закрывают героя: рисуются отдельно, полупрозрачными. */
+  readonly ghosts: Ranks | null;
   readonly bones: BoneTexture;
   readonly radius: number;
   readonly capacity: number;
@@ -112,19 +114,20 @@ export class Crowd {
   readonly #boned: boolean;
 
   /** lods: сетки каждой ступени; shade: что рисовать в тень; until: до какого расстояния от камеры ступень годится. */
-  constructor(lods: THREE.BufferGeometry[][], bones: BoneTexture, radius: number, capacity: number, o: { shade?: THREE.BufferGeometry[]; until?: number[]; boned?: boolean } = {}) {
+  constructor(lods: THREE.BufferGeometry[][], bones: BoneTexture, radius: number, capacity: number, o: { shade?: THREE.BufferGeometry[]; ghosts?: THREE.BufferGeometry[]; until?: number[]; boned?: boolean } = {}) {
     this.capacity = capacity;
     this.bones = bones;
     this.radius = radius;
     this.#until = o.until ?? [];
     this.#boned = o.boned ?? true;
     this.ranks = [...lods, o.shade ?? []].map((b) => new Ranks(b, capacity));
+    this.ghosts = o.ghosts ? new Ranks(o.ghosts, capacity) : null;
     this.geometries = this.ranks.flatMap((r) => r.geometries);
   }
 
   add(): Actor {
     if (this.actors.length >= this.capacity) throw new Error('толпа полна');
-    const a: Actor = { row: this.#boned ? this.bones.take() : 0, position: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: 1, tint: new THREE.Color(1, 1, 1), flash: 0, visible: true };
+    const a: Actor = { row: this.#boned ? this.bones.take() : 0, position: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: 1, tint: new THREE.Color(1, 1, 1), flash: 0, visible: true, opacity: 1 };
     this.actors.push(a);
     return a;
   }
@@ -138,14 +141,16 @@ export class Crowd {
   update(seen: (center: THREE.Vector3, radius: number) => boolean, eye: THREE.Vector3, scale = 1): void {
     const last = this.ranks.length - 1;
     for (const r of this.ranks) r.count = 0;
+    if (this.ghosts) this.ghosts.count = 0;
     for (const a of this.actors) {
       if (!a.visible || !seen(a.position, this.radius * a.scale + 3)) continue;
       const d = a.position.distanceTo(eye);
       let k = 0;
       while (k < last - 1 && d >= (this.#until[k] ?? FAR_ACTOR) * scale) k++;
-      this.ranks[k].put(a);
+      if (a.opacity < 1 && this.ghosts) this.ghosts.put(a, a.opacity); else this.ranks[k].put(a);
       this.ranks[last].put(a);
     }
     for (const r of this.ranks) r.flush();
+    this.ghosts?.flush();
   }
 }

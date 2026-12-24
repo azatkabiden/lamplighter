@@ -126,7 +126,7 @@ declare module '../../core/types.ts' { interface ModuleState { loot: { shop: Ite
 | enchants | T19 | чары вещей, `hero.flash`, `profile.lens, potion` | `charm* recut* potion lens` |
 | artifacts | T43 | `profile.artifacts, artifactSlots` | `artifactSlot` |
 | campaign | T44 | `run.done, over`, `profile.beacons, unlocked` | `travel goHome` |
-| abyss, trials, meta | T88–T90 | свои разделы, счётчики, достижения | `abyss* trial* clock decor` |
+| abyss, trials, meta | T88–T90 | свои разделы, счётчики, достижения; abyss шлёт `cue abyss.rest`, когда пора показать привал | `abyss* trial* clock decor` |
 
 Содержимое (враг, босс, механика мира) может менять `data` и состояние своих предметов и платформ, ставить `drive` через `s.nav`, `layer = 'under'`, `safeUntil`, `wardUntil` и `restUntil` своего существа, `env` через `s.level` или напрямую на своём уровне.
 

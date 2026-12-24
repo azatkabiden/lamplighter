@@ -71,6 +71,10 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     solidInst: fading(SRC.SOLID_VS, SRC.SOLID_FS, { INST: 1 }, THREE.FrontSide, rim.none),
     leaf: fading(SRC.LEAF_VS, SRC.LEAF_FS, { INST: 1, SWAY: 1 }, THREE.DoubleSide, {}),
   };
+  // то же для копий толпы: доля прозрачности у каждой своя
+  const whole = (vs: string, fs: string, defines: Record<string, unknown>, side: THREE.Side, own: Record<string, THREE.IUniform>): THREE.RawShaderMaterial[] => [{ colorWrite: false }, { depthWrite: false }].map((o) => material(vs, fs, { ...defines, FADE: 4 }, { side, transparent: true, ...o }, own));
+  const thin = { solid: whole(SRC.SOLID_VS, SRC.SOLID_FS, { INST: 1, CHAR: 1 }, THREE.FrontSide, rim.none), leaf: whole(SRC.LEAF_VS, SRC.LEAF_FS, { INST: 1, SWAY: 1 }, THREE.DoubleSide, {}) };
+  const seeing = (): THREE.RawShaderMaterial[] => [...Object.values(see).flatMap((x) => Object.values(x)), ...thin.solid, ...thin.leaf];
   const M = {
     solid: material(SRC.SOLID_VS, SRC.SOLID_FS, {}, {}, rim.none),
     solidInst: material(SRC.SOLID_VS, SRC.SOLID_FS, { INST: 1 }, {}, rim.none),
@@ -111,14 +115,14 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   // ---------- наполнение ----------
   const chunks: Chunk[] = [];
   const fields: Field[] = [];
-  const crowds: { crowd: Crowd; undo: Undo }[] = [];
+  const crowds: { crowd: Crowd; undo: Undo; ghosts: Meshed[] }[] = [];
   const disposables = new Set<{ dispose: () => void }>();
   const spots = new Map<number, Spot[]>(), thinned = new Set<Host>();
   let fades: readonly Fade[] = [];
   const mark = (id: number, s: Spot): void => { const l = spots.get(id); if (l) l.push(s); else spots.set(id, [s]); };
   const waters = new Set<THREE.RawShaderMaterial>();
-  /** Пара прозрачных сеток: после земли и воды, до стекла и огней. */
-  const ghosts = (g: THREE.BufferGeometry, kind: keyof typeof see, culled: boolean): Meshed[] => [mesh(scene, g, see[kind].depth, culled, 5.2), mesh(scene, g, see[kind].ghost, culled, 5.4)];
+  /** Пара прозрачных сеток. После искр и лучей: преграда ближе всего к глазу, а её глубина спрятала бы всё, что за ней. */
+  const ghosts = (g: THREE.BufferGeometry, kind: keyof typeof see, culled: boolean): Meshed[] => [mesh(scene, g, see[kind].depth, culled, 8.2), mesh(scene, g, see[kind].ghost, culled, 8.4)];
   function undoer(): Undo {
     const steps: (() => void)[] = [];
     return {
@@ -246,14 +250,19 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     const undo = undoer(), boned = kind !== 'prop', names = boned ? (['solid', 'glass'] as const) : (['solid', 'leaf', 'glass'] as const);
     const lods = model.lods.map((lod) => names.filter((n) => lod[n]).map((n) => ({ n, g: geometryOf(lod[n]!) })));
     const shade = lods[Math.min(1, lods.length - 1)].filter((x) => x.n !== 'glass').map((x) => x.g);
-    const crowd = new Crowd(lods.map((l) => l.map((x) => x.g)), bones, model.radius, capacity, { shade, until: o.until ?? (kind === 'hero' ? [Infinity] : undefined), boned });
+    const crowd = new Crowd(lods.map((l) => l.map((x) => x.g)), bones, model.radius, capacity, { shade, ghosts: boned ? undefined : lods[0].filter((x) => x.n !== 'glass').map((x) => x.g), until: o.until ?? (kind === 'hero' ? [Infinity] : undefined), boned });
     crowd.ranks.forEach((rank, i) => rank.geometries.forEach((g, k) => {
       undo.own(g);
       const part = lods[i]?.[k].n;
       if (part) undo.mesh(mesh(scene, g, part === 'solid' ? M[kind] : part === 'leaf' ? M.leaf : boned ? M.glassLive : M.glassProp, false, part === 'glass' ? 6 : 0));
       else { undo.mesh(mesh(live, g, boned ? sunSkin : sunInst, false)); undo.mesh(mesh(around, g, boned ? lanSkin : lanInst, false)); }
     }));
-    crowds.push({ crowd, undo });
+    const pale = boned ? [] : lods[0].filter((x) => x.n !== 'glass').flatMap((x, k) => {
+      const g = undo.own(crowd.ghosts!.geometries[k]);
+      return thin[x.n as 'solid' | 'leaf'].map((m, i) => undo.mesh(mesh(scene, g, m, false, i ? 8.4 : 8.2)));
+    });
+    for (const o of pale) o.visible = false;
+    crowds.push({ crowd, undo, ghosts: pale });
     return crowd;
   }
   function removeCrowd(c: Crowd): void {
@@ -403,7 +412,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     for (const s of fields) if (s.shadow) { sheet[0] = s.shadow; s.field.fill(sheet, EVERY, inSun, sunFocus); }
   };
 
-  const picked = Array.from({ length: SRC.MAX_FADES }, () => ({ d: 0, opacity: 1, spot: null as Spot | null }));
+  const picked = Array.from({ length: SRC.MAX_FADES }, () => ({ d: 0, opacity: 1, x: 0, z: 0, list: [] as readonly Spot[] }));
   function applyFades(focus: THREE.Vector3): void {
     for (const h of thinned) h.fade(false);
     thinned.clear();
@@ -414,21 +423,23 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       if (list) for (const s of list) {
         // мест не хватило: остаются ближние к герою, они его и закрывают
         const d = (s.x - focus.x) ** 2 + (s.z - focus.z) ** 2;
-        let i = n;
+        let i = 0;
+        // ствол и крона одной ели лежат в разных сетках, а место занимают одно
+        while (i < n && (picked[i].list !== list || picked[i].x !== s.x || picked[i].z !== s.z)) i++;
+        if (i < n) continue;
         while (i > 0 && picked[i - 1].d > d) i--;
         if (i >= SRC.MAX_FADES) continue;
         n = Math.min(n + 1, SRC.MAX_FADES);
         const free = picked[n - 1];
         for (let k = n - 1; k > i; k--) picked[k] = picked[k - 1];
         picked[i] = free;
-        free.d = d; free.opacity = f.opacity; free.spot = s;
+        free.d = d; free.opacity = f.opacity; free.x = s.x; free.z = s.z; free.list = list;
       }
     }
     for (let i = 0; i < n; i++) {
-      const { spot, opacity } = picked[i];
-      U.uFade.value[i].set(spot!.x, spot!.z, opacity, 0);
-      spot!.host.add?.(spot!.row);
-      thinned.add(spot!.host);
+      const { x, z, list, opacity } = picked[i];
+      U.uFade.value[i].set(x, z, opacity, 0);
+      for (const s of list) if (s.x === x && s.z === z) { s.host.add?.(s.row); thinned.add(s.host); }
     }
     U.uFades.value = n;
     for (const h of thinned) h.fade(true);
@@ -450,7 +461,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     for (const c of chunks) c.mesh.visible = c.box.distanceToPoint(camera.position) < c.far * quality.lod;
     applyFades(focus);
     for (const s of soil) { const d = s.box.distanceToPoint(camera.position); s.mesh.visible = d >= s.from * quality.lod && d < s.until * quality.lod; }
-    for (const c of crowds) c.crowd.update(seen, camera.position, quality.lod);
+    for (const c of crowds) { c.crowd.update(seen, camera.position, quality.lod); for (const o of c.ghosts) o.visible = c.crowd.ghosts!.count > 0; }
     bones.upload(renderer);
     if (!warmed) { prepare(camera); info.reset(); }
 
@@ -499,7 +510,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     folk.update(() => true, camera.position);
     const boned = folk.ranks[0].geometries[0], color = new THREE.Scene(), sunny = new THREE.Scene(), lit = new THREE.Scene();
     const put = (to: THREE.Scene, m: THREE.RawShaderMaterial): void => { const d = m.defines; mesh(to, d?.SKIN ? boned : d?.INST ? copies.geometry : plain, m, false); };
-    for (const m of [...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x)), ...waters]) if (m !== M.fx && m !== M.pool) put(color, m);
+    for (const m of [...Object.values(M), ...seeing(), ...waters]) if (m !== M.fx && m !== M.pool) put(color, m);
     for (const m of [sunStill, sunInst, sunSkin]) put(sunny, m);
     for (const m of [lanStill, lanInst, lanSkin]) put(lit, m);
     sun.rehearse(renderer, sunny);
@@ -538,7 +549,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     U.uDetail.value = quality.detail;
     sun.resize(quality.sunSize);
     lantern.resize(quality.lanternSize);
-    for (const m of [...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x)), ...waters]) if (m.defines && 'SOFT' in m.defines && m.defines.SOFT !== soft()) { m.defines.SOFT = soft(); m.needsUpdate = true; }
+    for (const m of [...Object.values(M), ...seeing(), ...waters]) if (m.defines && 'SOFT' in m.defines && m.defines.SOFT !== soft()) { m.defines.SOFT = soft(); m.needsUpdate = true; }
     dirtyScatter = true;
     post.resize(width, height, quality);
     warmed = false;
@@ -557,7 +568,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   }
   // Сетки и расстановку Three зальёт заново сам, а всё нарисованное на старте и карты теней строим сами.
   let lost = false;
-  const free = (): void => { for (const x of [paint, env, post, sun, lantern, bones.texture, ...disposables, ...Object.values(M), ...Object.values(see).flatMap((x) => Object.values(x)), spark, sunStill, lanStill, sunInst, lanInst, sunSkin, lanSkin]) x.dispose(); };
+  const free = (): void => { for (const x of [paint, env, post, sun, lantern, bones.texture, ...disposables, ...Object.values(M), ...seeing(), spark, sunStill, lanStill, sunInst, lanInst, sunSkin, lanSkin]) x.dispose(); };
   // Освобождаем сразу при потере: после возврата старые объекты принадлежат мёртвому контексту, и их удаление ругается.
   const onLost = (e: Event): void => { e.preventDefault(); lost = true; free(); freeLayers(); };
   const onRestored = (): void => {

@@ -1,9 +1,9 @@
-import { piece } from '../format.ts';
+import { snow } from './snow.ts';
 
 /** Проходы перевала: чайная, настил над расселиной, смотровая. */
 export const passages = [
   // Чайная палатка у тропы: дымит чайник, лыжи в снегу. Внизу обрыв.
-  piece('pass', {
+  snow({
     id: 'pass.teahouse', role: 'passage', size: [32, 24], exits: 'w2 e1 s3',
     map: [
       '##########',
@@ -40,7 +40,7 @@ export const passages = [
     ],
   }),
   // Расселина поперёк тропы и ледяной настил с флажками. По эту сторону холодно, по ту горит жаровня.
-  piece('pass', {
+  snow({
     id: 'pass.crossing', role: 'passage', size: [24, 32], exits: 'n2 e1 w4',
     map: [
       '##',
@@ -80,7 +80,7 @@ export const passages = [
     ],
   }),
   // Смотровая: мыс над пропастью, тур с флажками и зеркало на треноге. Отсюда видно весь перевал.
-  piece('pass', {
+  snow({
     id: 'pass.lookout', role: 'passage', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
       '##....##......................##',
@@ -111,7 +111,12 @@ export const passages = [
       'decor 18.5,25.5 pass.thermos',
       'decor 14,26 pass.tea',
       'decor 4,28 27,28 pass.pine',
-      'decor 20,8 16,12 pass.peak',
+      'decor 10,5 25,21 pass.pennant',
+      'decor 14,22.5 pass.flagline',
+      'decor 9,19@60 pass.skis',
+      'decor 26.5,23@-30 pass.sled',
+      'decor 7,27 pass.ice-lamp',
+      'decor 28,9 pass.cairn',
     ],
     layouts: [
       ['chest 28,4', 'note 20,15'],

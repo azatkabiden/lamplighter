@@ -109,7 +109,7 @@ export function makeSound(seed: number) {
       case 'artifact': if (!own(`artifact.${e.id}`)) play('lantern'); break;
       case 'denied': play('ui.error'); break;
       case 'prop': if (!own(`prop.${e.def}.${e.state}`, e)) play(PROP[`${e.def}.${e.state}`] ?? '', e); break;
-      case 'cue': own(`cue.${e.id}`, e); if (e.id.startsWith('camp.cat.')) play('meow', e); break;
+      case 'cue': own(`cue.${e.id}`, e.actor || e.x || e.z ? e : undefined); if (e.id.startsWith('camp.cat.')) play('meow', e); break;
       case 'platform': { const p = s.platform(e.platform); if (p) own(`platform.${p.def}`, p); break; }
       case 'wall': if (e.def === 'gate' || e.def.startsWith('secret')) play('door'); break;
       case 'water': play('water'); break;

@@ -3,7 +3,7 @@ const sine = Float32Array.from({length: 16384}, (_,i) => Math.sin(i*2*Math.PI/16
 export const pitches = [.94, .98, 1.02, 1.06]
 /** Коридор громкости звука, дБ по К-взвешиванию за 0,4 с: тише нижней черты поднимаем, громче верхней опускаем. */
 export type Span = readonly [low: number, high: number]
-/** Выше этого пика выравнивание громкости не поднимает. */
+/** Выше этого пика звук не поднимается, дальше верхушки сжимаются. */
 const CEILING = .63
 type Layer = {
   at: number, duration: number, hz: number, end: number, level: number,
@@ -81,7 +81,12 @@ export class Patch {
     let gain = peak/max
     if (span) {
       const loud = heard(data)+20*Math.log10(gain), want = Math.min(span[1],Math.max(span[0],loud))
-      gain = Math.min(gain*10**((want-loud)/20),Math.max(gain,CEILING/max))
+      gain *= 10**((want-loud)/20)
+      // Острый пик не пускает тяжёлый удар к нужной громкости: мягко сжимаем верхушки, тело остаётся.
+      if (gain*max>CEILING) {
+        for (let i=0; i<data.length; i++) data[i] = CEILING*Math.tanh(data[i]*gain/CEILING)
+        gain = 1
+      }
     }
     for (let i=0; i<data.length; i++) data[i] *= gain
     return data

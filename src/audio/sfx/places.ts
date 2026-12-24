@@ -65,6 +65,18 @@ export const sounds: SoundContent = {
   'prop.note.open': thing(sound().air(0,.12,1500,2.2,.03,33).air(.13,.17,1150,2.4,.04,41).air(.32,.05,1700,1.6),.2),
   'prop.crack.open': thing([0,.06,.11,.19,.3,.42].reduce((p,at,i) => p.air(at,.09,[900,1400,700,1100,1500,800][i],2.6-i*.3,.001).tone(at,.09,[240,410,180,330,460,220][i],.5,120,.002),sound().tone(0,.4,130,.9,60)),.3),
   'cue.secret.hum': {patch: pluck(pluck(sound().tone(0,1.2,196,.3,196,.4,4),.1,294,.9,.35),.4,392,.8,.3), peak: .13, bus: 'ambient', priority: 0},
+  'cue.lesson.flash': deed(pluck(pluck(sound().air(0,.4,1200,1.4,.1),0,294,.5),.08,588,.6,.7),.24),
+  // ─── Лагерь и вещи
+  'cue.loot.upgrade': deed(wood(pluck(pluck(wood(wood(sound(),0,520),.16,560,1.1),.3,294,.5),.38,440,.7),.3,620,.6),.3),
+  'cue.loot.transfer': deed(pluck(pluck(sound().air(0,.5,900,2.4,.2,17).tone(0,.45,196,.5,392,.2),.4,392,.6),.48,587,.7,.7),.28),
+  'cue.loot.gift': deed(pluck(pluck(pluck(sound().air(0,.16,1100,2,.03,29),.1,392,.5),.19,494,.5),.28,587,.8),.24),
+  'cue.map.open': thing(sound().air(0,.2,1100,2.4,.05,37).air(.18,.14,1500,1.8,.02).tone(.2,.12,196,.4,165),.2),
+  'cue.abyss.rest': thing(pluck(pluck(sound().air(0,1,480,2,.3).tone(0,1.3,147,.5,147,.3),.15,220,1,.8),.4,330,1.1,.7),.26),
+  // ─── Враги потеряли героя и снова собрались
+  'cue.foe.scatter': soft(puff(puff(sound(),0,.34,620),.12,.3,480,.8),.2),
+  'cue.foe.gather': deed(sound().tone(0,.4,110,.7,165,.1,9).air(0,.4,520,1.8,.2,13),.24),
+  'cue.kit.chain': deed(glass(glass(glass(sound().tone(0,.3,147,.8,82),0,620,.3),.05,700,.28,.8),.11,560,.4,.8),.3),
+  'cue.potion.broken': deed(glass(glass(glass(sound().air(0,.06,1700,3,.001).air(.05,.4,700,1.8,.05),0,1040,.25),.04,1320,.2,.7),.09,880,.3,.6),.3),
   'wave.start': warn(sound().tone(0,.5,98,.9,73,.01).tone(.02,.5,196,.5,147,.02,7).air(0,.4,520,2.4,.08),.3),
   'wave.clear': thing(pluck(pluck(pluck(sound(),0,294,.7),.11,370,.7),.22,440,.9),.22),
   // вздохнул мир: огонь унесли обратно

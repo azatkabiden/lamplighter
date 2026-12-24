@@ -73,8 +73,13 @@ const TONIC:Partial<Record<Theme,number>>={camp:55,forest:62,...tonic}
 
 export function score(seed:number,bar:number,state:State,previous=state):Note[] {
   const notes=form(compose(seed,bar,state,previous),bar,state,previous)
+  const home=state.theme==='camp'||state.theme==='finale'||state.theme==='credits'
   // Пианино стоит только в Городе. Везде ещё его партию щиплют на арфе.
-  if(state.theme!=='city'&&state.theme!=='snuffer') for(const n of notes) if(n.voice==='keys') n.voice='harp'
+  if(state.theme!=='city'&&state.theme!=='snuffer') for(const n of notes) if(n.voice==='keys') {
+    n.voice='harp'
+    // В лагере арфа ведёт почти одна: ей нужен запас, чтобы место не звучало тише уровней.
+    if(home) n.gain*=1.4
+  }
   return notes
 }
 function compose(seed:number,bar:number,state:State,previous:State):Note[] {

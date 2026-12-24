@@ -13,6 +13,13 @@ const hz = 22050
 const tau = Math.PI*2
 const {sin,exp,min} = Math
 
+/** Фон места играет по кругу. Конец буфера вплавлен в начало, поэтому на стыке нет провала. */
+export const SEAM = .5
+function wrap(pcm:Float32Array,rate=hz) {
+  const n=Math.round(rate*SEAM), from=pcm.length-n
+  for(let i=0;i<n;i++) pcm[i]=pcm[i]*Math.sqrt(i/n)+pcm[from+i]*Math.sqrt(1-i/n)
+}
+
 export function sample(bank:Bank, voice:Instrument, pitch:number) {
   const [base,count] = specs[voice]
   const index = Math.max(0,min(count-1,Math.round((pitch-base)/7)))
@@ -43,7 +50,7 @@ function string(pcm:Float32Array,freq:number,random:ReturnType<typeof makeRng>,s
     pcm[i]=y+.9*body
     peak=Math.max(peak,Math.abs(pcm[i]))
   }
-  const k=(soft?1.25:1.5)/peak
+  const k=(soft?2.15:1.6)/peak
   for(let i=0;i<pcm.length;i++) pcm[i]*=k*min(1,i/(soft?50:24),(pcm.length-i)/1000)
 }
 
@@ -54,7 +61,9 @@ function* synth(ctx:BaseAudioContext,bank:Bank) {
     bank.set(name,list)
     for(let n=0;n<count;n++) {
       if(name in extra) {
-        list.push(yield* paint(ctx,name as keyof typeof extra,base+7*n,duration))
+        const made=yield* paint(ctx,name as keyof typeof extra,base+7*n,duration)
+        if(duration>=7) wrap(made.getChannelData(0),made.sampleRate)
+        list.push(made)
         continue
       }
       const buf = ctx.createBuffer(1,Math.ceil(hz*duration),hz)
@@ -152,6 +161,7 @@ function* synth(ctx:BaseAudioContext,bank:Bank) {
         fill(i,min(pcm.length,i+8192))
         yield
       }
+      if(duration>=7) wrap(pcm)
       yield
     }
   }

@@ -1,5 +1,5 @@
 import {bedFor,syllables,type Resident} from '../worlds/sound.ts'
-import {sample,type Bank,type Instrument} from './bank.ts'
+import {sample,SEAM,type Bank,type Instrument} from './bank.ts'
 import {barLength,score,type State,type Theme,type Stage,type Intensity,type Note} from './score.ts'
 
 export {prepareMusic} from './bank.ts'
@@ -83,6 +83,7 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
       gain.gain.value=0
       gain.connect(voice==='tape'?master:buses.ambient)
       s.loop=true
+      s.loopEnd=s.buffer!.duration-SEAM
       s.connect(gain)
       s.start(at)
       beds.set(voice,gain)

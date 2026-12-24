@@ -125,15 +125,13 @@ export class SunShadow {
     renderer.autoClear = clear;
   }
 
-  /** Одна часть неподвижного. Весь лес одним проходом видеокарта складывает в запас на 130 МБ и назад его не отдаёт. */
+  /** Одна часть неподвижного: доля сеток, в конце обмен карт. */
   #part(renderer: THREE.WebGLRenderer, still: THREE.Scene): void {
     const list = still.children;
     for (let i = 0; i < list.length; i++) list[i].visible = i % SPREAD === this.#step;
     renderer.autoClear = this.#step === 0;
     renderer.setRenderTarget(this.#back.rt);
     renderer.render(still, this.#back.camera);
-    // чужая цель между частями: иначе видеокарта склеит их обратно в один проход
-    if (!this.#front.ready) { renderer.setRenderTarget(this.#live); renderer.clear(); }
     if (++this.#step < SPREAD) return;
     [this.#front, this.#back] = [this.#back, this.#front];
     if (this.#back.ready && this.#turned) this.mix.value.x = 0; // после обмена это прежняя карта

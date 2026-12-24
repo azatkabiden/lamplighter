@@ -4,7 +4,7 @@ import * as SRC from './glsl.ts';
 import { UNIT, type Group, type Model } from './model.ts';
 import { makeEnvironment, makePaint, materialTable, type Paint } from './paint.ts';
 import { makePost } from './post.ts';
-import { chooseLevel, QUALITY, type Level, type Quality } from './quality.ts';
+import { chooseLevel, FIGHT, QUALITY, type Level, type Quality } from './quality.ts';
 import { LanternShadow, LIVE_REACH, SunShadow } from './shadows.ts';
 import { Batch, bound, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter } from './world.ts';
 import { BoneTexture, Crowd, footOf, Spots, THRONG } from './crowd.ts';
@@ -538,6 +538,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     for (const m of [...Object.values(M), ...seeing(), ...waters]) if (m !== M.fx && m !== M.pool) put(color, m);
     for (const m of [sunStill, sunInst, sunSkin]) put(sunny, m);
     for (const m of [lanStill, lanInst, lanSkin]) put(lit, m);
+    // сначала отдать на сборку всё: видеокарта собирает программы параллельно, а первое рисование каждой уже ждёт готовности
+    for (const s of [color, sunny, lit, scene, late]) renderer.compile(s, camera);
     sun.rehearse(renderer, sunny);
     lantern.update(renderer, lit);
     renderer.setRenderTarget(post.target);
@@ -632,7 +634,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
         const t0 = performance.now(), n = 24;
         let done = 0;
         while (done < n && performance.now() - t0 < 900) { draw(); draw(); draw(); sync(); done += 3; }
-        return (performance.now() - t0) / done;
+        return ((performance.now() - t0) / done) * FIGHT;
       });
       setQuality(r.level);
       return r;

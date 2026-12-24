@@ -45,6 +45,9 @@ export const SIMPLIFY: { name: string; set: (q: Quality) => Partial<Quality> }[]
 /** Время кадра видеокарты в мс, при котором остаётся запас до 120 к/с и до 60 к/с. */
 export const TARGET = { smooth: 6.5, playable: 13 };
 
+/** Замер «Авто» идёт в меню, а бой с толпой там же в 1,45 раза дороже. С этой поправкой предел smooth значит 8,3 мс на весь кадр боя, playable 16,6. */
+export const FIGHT = (1.45 * TARGET.smooth) / 8.3;
+
 /** «Авто»: замеры от лучшего качества к худшему, берём первое гладкое, иначе лучшее терпимое. */
 export async function chooseLevel(measure: (l: Level) => Promise<number>): Promise<{ level: Level; ms: Partial<Record<Level, number>> }> {
   const order: Level[] = ['high', 'medium', 'low'];

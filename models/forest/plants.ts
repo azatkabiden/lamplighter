@@ -3,7 +3,7 @@ import { bez, clamp, define, hex, M, mix, rng, ss, strip, TAU, V, type Part, typ
 import type { Defined } from '../kit/define.ts';
 import { Bunch, lathe, ribbon, shade } from '../common/lib.ts';
 
-const UP: V3 = [0, 1, 0], leafy = (t: number): number => Math.sin(Math.PI * (0.15 + 0.85 * t));
+const UP: V3 = [0, 1, 0];
 type Make = (lod: number) => Part[];
 const plant = (size: V3, tris: number, lods: number, make: Make): Defined => define({ kind: 'prop', size, slack: 0.4, tris, lods, options: { ground: -0.5 }, parts: make });
 
@@ -55,11 +55,6 @@ export const clover: Defined = plant([0.42, 0.11, 0.42], 130, 2, (lod) => {
   for (let i = 0; i < (lod ? 5 : 10); i++) { const a = R.r(0, TAU), r = Math.sqrt(R()) * 0.17, x = Math.cos(a) * r, z = Math.sin(a) * r, h = R.r(0.045, 0.1), y0 = R.r(0, 6), c = hex(R.pick(['#3f8a3e', '#57993f', '#2f7a48'])); for (let j = 0; j < 3; j++) { const q = y0 + j * 2.094, k = lod ? 1.3 : 1; b.add(ribbon([[x, h - 0.008, z], [x + Math.cos(q) * 0.034 * k, h + 0.01, z + Math.sin(q) * 0.034 * k], [x + Math.cos(q) * 0.054 * k, h + 0.004, z + Math.sin(q) * 0.054 * k]], 0.03 * k, UP, { prof: (t) => [0.05, 1, 0.5][Math.round(t * 2)], ao: 0.75, nor: UP, nk: 0.6 }), shade(c, 0.55), shade(c, 1.25)); } }
   return [b.part({ name: 'клевер' })];
 });
-export const dock = (k: number): Defined => plant([0.6, 0.2, 0.6], 110, 2, (lod) => {
-  const R = rng(k + 240), b = new Bunch(), n = 7 + k;
-  for (let i = 0; i < n; i++) { if (lod && i % 2) { R(); continue; } const a = (i / n) * TAU + R.r(-0.3, 0.3), L = R.r(0.2, 0.32), h = R.r(0.1, 0.2), c = hex(['#3b7f45', '#4e8f3c'][k]), d = [Math.cos(a), 0, Math.sin(a)], P: V3[] = [[0, 0, 0], [d[0] * L * 0.35, h * 0.85, d[2] * L * 0.35], [d[0] * L * 0.72, h, d[2] * L * 0.72], [d[0] * L * 1.05, h * 0.55, d[2] * L * 1.05]]; b.add(lod ? ribbon([P[0], P[2], P[3]], 0.09, UP, { prof: (t) => [0.2, 1, 0.04][Math.round(t * 2)], ao: 0.55, nor: UP, nk: 0.35 }) : strip(P, 0.062, UP, { prof: (t) => [0.2, 0.92, 0.85, 0.04][Math.round(t * 3)], fold: 0.32, ao: 0.55 }), shade(c, 0.6), shade(c, 1.5)); }
-  return [b.part({ name: 'лопух' })];
-});
 /** Семейка грибочков: 0 охристые, 1 кремовые, 2 красные в крапинку, 3 светящиеся. */
 export const shroom = (k: number): Defined => define({ kind: 'prop', size: [0.3, k === 1 ? 0.26 : 0.2, 0.28], slack: 0.12, tris: 420, lods: 2, options: { ground: 0 }, parts(lod) {
   const R = rng(k + 210), leg = new Bunch(), cap = new Bunch(), dot = new Bunch(), [hi, low] = [['#c9803a', '#8d4a22'], ['#efe0bd', '#b08a5a'], ['#d23a28', '#8d1f1c'], ['#ffffff', '#ffffff']][k].map(hex), n = lod ? 5 : 8;
@@ -103,19 +98,6 @@ export const litter = (k: number): Defined => plant([[0.09, 0.3, 0.1][k], 0.06, 
   if (k === 1) for (const P of [[[-0.13, 0.012, 0], [0, 0.02, 0.012], [0.14, 0.012, -0.01]], [[0.02, 0.018, 0.01], [0.07, 0.03, 0.05], [0.1, 0.02, 0.09]]]) b.add(strip(P, 0.01, UP, { prof: (t) => 1 - t * 0.5, fold: 1, ao: 0.9 }), hex('#7a5638'), hex('#a07a50'));
   if (k === 2) for (let i = 0; i < 4; i++) { const y = i * 0.026, r = [0.028, 0.038, 0.033, 0.018][i]; b.add(lathe([[r * 0.62, y - 0.004, 0.35], [r, y + 0.012, 1, 0.6], [r * 0.4, y + 0.026, 0.6]], 6, M.euler([0, 0.035, 0], [1.35, 0, 0.3])), hex('#5b3a26'), hex('#a8764a')); }
   return [b.part({ name: ['лист', 'веточка', 'шишка'][k], mat: 'plain', sway: undefined })];
-});
-export const nest: Defined = define({ kind: 'prop', size: [0.34, 0.14, 0.34], slack: 0.08, tris: 620, options: { ground: 0 }, parts() {
-  const R = rng(9), b = new Bunch(), egg = new Bunch();
-  for (let i = 0; i < 30; i++) { const a = R.r(0, TAU), w = R.r(0.7, 1.3), r = R.r(0.095, 0.135), y = 0.015 + (i / 30) * 0.07, c = hex(R.pick(['#8a5f3a', '#a87a48', '#6b4a30', '#c39a5e'])); b.add(strip([-1, 0, 1].map((q) => { const e = a + q * w * 0.6, rr = r * (q ? 1.14 : 1); return [Math.cos(e) * rr, y + q * R.r(-0.02, 0.02), Math.sin(e) * rr]; }), 0.012, UP, { prof: () => 1, fold: 0.9, ao: 0.8 }), shade(c, 0.7), c); }
-  b.add(lathe([[0.001, 0.012, 0.35], [0.07, 0.018, 0.4], [0.105, 0.06, 0.7]], 9), hex('#7a5a38'));
-  for (const [x, z, s] of [[0.03, 0.02, 0.4], [-0.035, 0.012, 1.7], [0, -0.04, 2.8]]) egg.add(lathe([[0.001, -0.04, 0.4], [0.026, -0.018, 0.7], [0.027, 0.012, 1], [0.001, 0.04, 1, 0.3]], 7, M.euler([x, 0.055, z], [0.5, s, 0.5])), hex('#9fdbe0'));
-  return [b.part({ name: 'прутья', mat: 'plain', group: 'solid', sway: undefined }), egg.part({ name: 'яйца', mat: 'plain', group: 'solid', sway: undefined })];
-} });
-/** Плющ: гроздь листьев на стене, лицом к +Z. */
-export const ivy: Defined = plant([0.6, 0.95, 0.12], 420, 2, (lod) => {
-  const R = rng(311), b = new Bunch();
-  for (let v = 0; v < 3; v++) { let x = (v - 1) * 0.15, y = 0.92, a = -1.57; for (let i = 0; i < (lod ? 8 : 15); i++) { a += R.r(-0.5, 0.5); a = mix(a, -1.57, 0.3); const st = lod ? 0.11 : 0.06; x += Math.cos(a) * st; y += Math.sin(a) * st; if (y < 0.06) break; const g = hex(R.pick(['#4c8a2e', '#6aa53a', '#3a7434'])); for (const e of [-0.9, 0.9]) { const w = e + R.r(-0.5, 0.5), l = lod ? 0.13 : 0.1; b.add(ribbon([[x, y, 0.01], [x + Math.sin(w) * l * 0.5, y - Math.cos(w) * l * 0.5, 0.035], [x + Math.sin(w) * l, y - Math.cos(w) * l, 0.015]], lod ? 0.05 : 0.038, [0, 0, 1], { prof: (t) => [0.4, 1, 0.05][Math.round(t * 2)], ao: 0.7 }), shade(g, 0.6), g); } } }
-  return [b.part({ name: 'плющ', sway: () => 0.01 })];
 });
 
 /** Листва кроной: листья сидят на поверхности шаров, внутри тёмная основа. balls: x, y, z, радиус. */

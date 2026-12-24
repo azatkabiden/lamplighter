@@ -70,6 +70,14 @@ test('общие виды ссылаются только на готовые м
   assert.deepEqual(missing, []);
 });
 
+test('выпавший артефакт не встаёт коробкой: вид на земле у ещё не добытых загружен вместе с уровнем', () => {
+  const s = world('1-1');
+  assert.ok(levelModels(s, 'forest').includes('artifacts/top'));
+  s.w.profile.artifacts.push('top');
+  assert.ok(!levelModels(s, 'forest').includes('artifacts/top'), 'добытый и не надетый не нужен');
+  assert.ok(!levelModels(world('camp'), 'camp').includes('artifacts/top'));
+});
+
 test('силуэт меряется по модели: ель гасится по кроне, башня по всей высоте, трава никогда', () => {
   const shape = (name: string) => { const b = gunzipSync(readFileSync(join(import.meta.dirname, '../../../public/models', `${name}.bin`))); return shapeOf(unpackModel(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)); };
   const fir = shape('forest/fir'), tower = shape('common/beacon'), bush = shape('forest/bush-0');

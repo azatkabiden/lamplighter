@@ -10,9 +10,16 @@ export const reach = (f: Shape): number => (f.kind === 'line' ? f.len + f.w / 2 
 /** Предупреждение остаётся на земле столько после удара. */
 const FADE = 0.1;
 
+/** Одинаковые поля врагов не складываются: кого накрывает поле постарше, того это не бьёт. Погасшее в этом шаге тоже в счёт. */
+function covered(s: Sim, z: Zone): number[] {
+  const older = s.w.zones.filter((o) => o.def === z.def && o.id < z.id && o.every > 0 && o.hitAt <= 0);
+  return older.length ? s.near(z.x, z.z, reach(z.shape)).filter((a) => older.some((o) => inside(o.shape, o.x, o.z, o.face, a.x, a.z, a.r))).map((a) => a.id) : [];
+}
+
 function strike(s: Sim, z: Zone): void {
   // Волна бьёт цели по одной, а спад после пятой считается на всю волну.
   const from: HitFrom = { mul: z.mul, source: z.owner, team: z.team, x: z.x, z: z.z, via: z.id, swing: z.swing, hits: z.hits, index: z.hits ? (z.data.struck ?? 0) : 0, grown: z.grown, add: z.add };
+  if (z.every > 0 && z.team !== 'hero' && z.blow!.kind === 'zone') from.hits = covered(s, z);
   const n = s.combat.strike(z.shape, z.x, z.z, z.face, z.blow!, from);
   if (z.hits && n) z.data.struck = (z.data.struck ?? 0) + n;
 }

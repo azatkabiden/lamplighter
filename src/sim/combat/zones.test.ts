@@ -34,6 +34,21 @@ test('лужа: раз в every без ухода периода, только �
   assert.equal(a.hp, 1000 - 210 - 30);
 });
 
+test('одинаковые поля врагов не складываются, разные и свои бьют каждое', () => {
+  const burnt = (zones: { def?: string; team?: 'foe' | 'hero'; x?: number }[]): number => {
+    const s = arena(), a = dummy(s, 2);
+    for (const o of zones) zone(s, { team: 'none', every: 0.5, until: s.w.time + 1.01, ...o });
+    if (zones.some((o) => o.team === 'hero')) a.team = 'foe';
+    run(s, 2);
+    return 1000 - a.hp;
+  };
+  const one = burnt([{}]);
+  assert.equal(burnt([{}, {}, { x: 1 }]), one);
+  assert.equal(burnt([{ x: 20 }, {}]), one, 'старшее поле далеко, бьёт младшее');
+  assert.equal(burnt([{}, { def: 'other' }]), 2 * one);
+  assert.equal(burnt([{ team: 'hero' }, { team: 'hero' }]), 2 * one);
+});
+
 test('свет и своё поведение: тик видит и своих, удар и конец по одному разу', () => {
   const seen: string[] = [];
   const s = arena({ extra: [{ zones: { try: { tick: (_s, _z, a) => { seen.push(a.def); }, hit: () => { seen.push('hit'); }, end: () => { seen.push('end'); } } } }] });

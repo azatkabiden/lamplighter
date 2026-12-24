@@ -55,12 +55,13 @@ export function levelModels(s: Sim, place: Place): string[] {
   if (def?.rescue) tags.add(def.rescue);
   tags.add('start');
   const put = (n: string | readonly string[] | undefined): void => { for (const m of typeof n === 'string' ? [n] : n ?? []) out.add(m); };
-  const here = (key: string): string | null => { const i = key.indexOf('@'), name = i < 0 ? key : key.slice(0, i); return i >= 0 && key.slice(i + 1) !== place ? null : name.startsWith('camp.') !== camp && (camp || name.startsWith('camp.')) ? null : name.startsWith('artifact.') && !name.endsWith('*') && !worn.has(name.split('.')[1]) ? null : name; };
+  // Надетые артефакты берутся целиком. Из остальных на уровне может выпасть только тот, которого ещё нет: его вид на земле.
+  const here = (key: string, drop = false): string | null => { const i = key.indexOf('@'), name = i < 0 ? key : key.slice(0, i), art = name.startsWith('artifact.') && !name.endsWith('*') ? name.split('.')[1] : ''; return i >= 0 && key.slice(i + 1) !== place ? null : name.startsWith('camp.') !== camp && (camp || name.startsWith('camp.')) ? null : art && !(drop && !camp ? !profile.artifacts.includes(art) : worn.has(art)) ? null : name; };
   for (const c of ALL) {
     const world = WORLD_OF.get(c), boss = BOSS_OF.get(c);
     if (!all && ((world && world !== place) || (boss && boss !== def?.boss))) continue;
     for (const sec of ['props', 'walls', 'platforms', 'zones', 'decor', 'people', 'drops'] as const) for (const [key, l] of Object.entries((c[sec] ?? {}) as Looks<ThingLook>)) {
-      if (sec === 'decor' || sec === 'people' ? !tags.has(key.split('@')[0]) && !key.startsWith('*') : here(key) === null) continue;
+      if (sec === 'decor' || sec === 'people' ? !tags.has(key.split('@')[0]) && !key.startsWith('*') : here(key, sec === 'drops') === null) continue;
       put(l.model); for (const p of l.parts ?? []) put(p.model); put(l.uses);
     }
     if (camp) continue;

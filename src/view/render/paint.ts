@@ -86,7 +86,8 @@ export function fullscreen(fragmentShader: string, uniforms: Record<string, THRE
   return m;
 }
 
-export function makePaint(renderer: THREE.WebGLRenderer, anisotropy: number): Paint {
+/** Роспись одного вида весит 42 МБ: у маленького вида size меньше. */
+export function makePaint(renderer: THREE.WebGLRenderer, anisotropy: number, size = SIZE): Paint {
   const camera = new THREE.Camera();
   const options = { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false } as const;
   const draw = (mesh: THREE.Mesh, rt: THREE.WebGLRenderTarget, layer = 0): void => {
@@ -104,10 +105,10 @@ export function makePaint(renderer: THREE.WebGLRenderer, anisotropy: number): Pa
   };
   const a = flat(BRUSH, 1024), b = flat(GRAIN, 1024);
   const uniforms = { A: { value: a.texture }, B: { value: b.texture }, layer: { value: 0 }, bump: { value: false }, metres: { value: new THREE.Vector2() } };
-  const noise = flat(MACRO, SIZE, uniforms);
+  const noise = flat(MACRO, size, uniforms);
   const mesh = fullscreen(LAYERS, uniforms);
   const [paint, bump] = [false, true].map((isBump) => {
-    const rt = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, LAYER_COUNT, { ...options, anisotropy, generateMipmaps: true });
+    const rt = new THREE.WebGLArrayRenderTarget(size, size, LAYER_COUNT, { ...options, anisotropy, generateMipmaps: true, format: isBump ? THREE.RGFormat : THREE.RGBAFormat });
     uniforms.bump.value = isBump;
     for (let i = 0; i < LAYER_COUNT; i++) {
       rt.texture.generateMipmaps = i === LAYER_COUNT - 1; // уменьшенные копии один раз, после последнего слоя

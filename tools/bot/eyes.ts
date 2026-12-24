@@ -96,7 +96,7 @@ export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | n
 
       zones = attend(s.w.zones, (z) => !z.dead && z.team !== 'hero' && (z.blow ? true : z.def === 'warn') && (visible(z.x, z.z) || inside(z.shape, z.x, z.z, z.face, me.x, me.z, 2)));
       shots = attend(s.w.shots, (o) => !o.dead && o.team !== 'hero' && visible(o.x, o.z) && (o.total > 0 || (me.x - o.x) * o.vx + (me.z - o.z) * o.vz > 0));
-      if (noticed.size > 400) for (const [id, n] of noticed) if (n.from < time - 20 || n.from > 1e8) noticed.delete(id);
+      if (noticed.size > 400) { const here = new Set([...s.w.zones, ...s.w.shots].map((o) => o.id)); for (const id of noticed.keys()) if (!here.has(id)) noticed.delete(id); }
     },
     threatened: (): boolean => zones.length + shots.length > 0,
     /** Сколько ударов бот ждёт на этом пути в ближайшую секунду. */

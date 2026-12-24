@@ -9,6 +9,7 @@ import type { GameEvent } from '../../core/events.ts';
 import type { Actor, WorldView } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import type { MobKind } from '../anim/clips.ts';
+import { keepModels } from '../anim/load.ts';
 import { makeFader, sightTargets, type Blocker, type Rig, type Target } from '../camera/index.ts';
 import { book as feelBook, makeFeel } from '../feel/index.ts';
 import { createFx, type Scheme } from '../fx/index.ts';
@@ -51,6 +52,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     const names = [...placeModels(look), ...gearModels(s, place), ...levelModels(s, place)];
     progress(0.05);
     await bank.load(names);
+    keepModels(names);
     progress(0.4); await breathe();
     const { plan, land, blockers: fixed, lamps: glows } = fillMap(view, bank, map, look, shores, w.run.seed);
     progress(0.75); await breathe();

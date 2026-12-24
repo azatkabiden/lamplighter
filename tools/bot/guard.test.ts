@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { makeRng } from '../../src/core/rng.ts';
 import { knows } from './blows.ts';
+import { data } from '../../src/data/index.ts';
+import { hold } from '../../src/sim/legend/melee/probe.test.ts';
 import { makeEyes } from './eyes.ts';
 import { faults } from './faults.ts';
 import { follow } from './follow.ts';
@@ -18,7 +20,9 @@ import type { Sim } from '../../src/core/api.ts';
 import type { GameEvent } from '../../src/core/events.ts';
 import type { Actor } from '../../src/core/types.ts';
 import type { Eyes } from './eyes.ts';
+import { makeFight } from './fight.ts';
 import { makeGuard } from './guard.ts';
+import { makeHeals } from './heals.ts';
 import { makeMotion } from './motion.ts';
 import { makeRooms } from './rooms.ts';
 import { emptyInput, quiet } from '../../src/sim/examples/fight.ts';
@@ -153,4 +157,42 @@ test('волна кончилась, а враги не вышли: находк
   assert.match(makeRooms().after(s, clear)!.what, /а из \d+ врагов вышло 0/);
   s.w.run.done = true;
   assert.equal(makeRooms().after(s, clear), null);
+});
+
+test('старую угрозу, которая ещё жива, бот не забывает', () => {
+  const { s, eyes } = meet(30, 0), me = s.hero.actor();
+  const zone = (life: number): unknown => s.addZone({ def: 'warn', owner: 0, team: 'foe', x: me.x, z: me.z, shape: { r: 1 }, hitAt: s.w.time + life, until: s.w.time + life });
+  zone(1000);
+  eyes.look();
+  s.w.time += 21;
+  for (let i = 0; i < 450; i++) zone(1000);
+  eyes.look();
+  assert.ok(eyes.pain({ x: 0, z: 0, roll: false, speed: 0 }) >= 0);
+});
+
+test('«Дверь маяка» и «Лунный серп»: сторож знает их, а чужой темп и чужое здоровье ловит', () => {
+  const door = hold('beacon-door'), heals = makeHeals(), me = door.hero.actor();
+  heals.enter(door, false);
+  const blow = (cue: boolean): GameEvent[] => [{ type: 'hit', target: me.id, amount: me.maxHp } as GameEvent, ...(cue ? [{ type: 'cue', id: 'legend.beacon-door', actor: me.id, x: 0, z: 0, value: 0 } as GameEvent] : [])];
+  me.hp = 1;
+  assert.equal(heals.check(door, blow(true)), '');
+  heals.enter(door, false);
+  assert.match(heals.check(door, blow(false)), /стало 1/);
+
+  const sickle = hold('moon-sickle'), hero = sickle.hero.actor(), { speed, max } = data.legends['moon-sickle'].numbers, total = data.melee.scythe.hits[0].time / (1 + speed);
+  const swing = (cue: boolean): GameEvent[] => [{ type: 'swing', actor: hero.id, id: 'scythe', step: 0, windup: 0.1, total, face: 0 }, ...(cue ? [{ type: 'cue', id: 'legend.moon-sickle', actor: hero.id, x: 0, z: 0, value: speed / max } as GameEvent] : [])];
+  assert.equal(makeMotion().tempo(sickle, swing(true)), '');
+  assert.match(makeMotion().tempo(sickle, swing(false)), /по данным/);
+});
+
+test('враг рядом, но за стеной: бот не ждёт его у стены', () => {
+  const { s, foe, eyes } = meet(3, 0), me = s.hero.actor();
+  s.level.prop('trunk', me.x + 1.5, me.z, { r: 0.5 });
+  eyes.look();
+  const fight = makeFight(s, eyes, skills.medium, makeRng(1, 'bot')), at = eyes.road.cell;
+  assert.ok(eyes.live.includes(foe));
+  // Дорога доводит только до своей стороны стены.
+  eyes.road.clear = () => false; eyes.road.open = () => false; eyes.road.cell = (x, z, near) => (eyes.road.flood(me), at(x, z, near));
+  fight.act([foe]);
+  assert.ok(!fight.foes().includes(foe));
 });

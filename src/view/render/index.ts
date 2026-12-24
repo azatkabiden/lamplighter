@@ -33,7 +33,7 @@ type Meshed = THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial>;
 /** Всё, что вид завёл под одну вещь: снимается разом. */
 type Undo = { mesh: <T extends THREE.Object3D>(o: T) => T; own: <T extends { dispose: () => void }>(d: T) => T; also: (f: () => void) => void; remove: () => void };
 
-export function createView(canvas: HTMLCanvasElement, start: { quality: Quality | Level; cold: Mood; warm: Mood }) {
+export function createView(canvas: HTMLCanvasElement, start: { quality: Quality | Level; cold: Mood; warm: Mood; /** точек в слое росписи, обычно 512 */ paint?: number }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   renderer.info.autoReset = false;
   renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z);
@@ -166,8 +166,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     return undo;
   }
 
-  function addScatter(s: Scatter, kind: 'leaf' | 'solid' = 'leaf'): Placed {
-    const field = new ScatterField(s), undo = undoer();
+  function addScatter(from: Scatter, kind: 'leaf' | 'solid' = 'leaf'): Placed {
+    const s = { ...from }, field = new ScatterField(s), undo = undoer();
     if (!field.count) return undo;
     const low = kind === 'leaf' && !s.ids && s.height < 2, bases = s.lods.map((l) => geometryOf(low ? slim(l.group) : l.group)); // низкое: трава, цветы, папоротник
     const own: Meshed[] = [], name = kind === 'leaf' ? 'leaf' : 'solidInst';
@@ -202,6 +202,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       f.shadow = batch(g, still, sunInst);
       f.near = batch(g, around, lanInst);
     }
+    // дальше строки читает только прозрачность преград: у поля свои, вдвое легче
+    if (!s.ids) s.items = new Float32Array(0);
     fields.push(f);
     dirtyScatter = true;
     lastLan.setX(Infinity); // иначе тень фонаря появится, только когда герой сойдёт с места
@@ -569,7 +571,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     warmed = false;
   }
   function build(): void {
-    paint = makePaint(renderer, Math.min(4, renderer.capabilities.getMaxAnisotropy()));
+    paint = makePaint(renderer, Math.min(4, renderer.capabilities.getMaxAnisotropy()), start.paint);
     env = makeEnvironment(renderer);
     post = makePost(renderer, U);
     U.tPaint.value = paint.paint;

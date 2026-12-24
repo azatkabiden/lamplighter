@@ -57,6 +57,8 @@ export class Hero {
   readonly pose: Pose = pose(RIG); readonly world: World = world(RIG); readonly body = new Body(CAPSULES); readonly #under = new Body(UNDER);
   readonly state: State = state();
   readonly feet: Feet = feet();
+  /** Шляпа брони, если есть: hat.ts. */
+  hat: Body | null = null;
   readonly arms = new Arms(); readonly left: Arm = this.arms.left; readonly right: Arm = this.arms.right;
   /** Оружие в правой руке, фонарь в левой или на крюке. */
   readonly weapon: Held = { at: vec(), turn: quat() }; readonly lantern: Held = { at: vec(), turn: quat() };
@@ -332,6 +334,8 @@ export class Hero {
     const w = this.world, chest = RIG.index.chest, to = this.#to, x = this.arms, fling = to[C.fling];
     this.body.update(RIG, w);
     x.room.load(this.body, w, chest, RIG.rest, 0);
+    x.hat = this.hat !== null;
+    if (this.hat) { this.hat.update(RIG, w); x.room.load(this.hat, w, chest, RIG.rest, 0, 15); }
     // крюк ведёт таз, а руки решаются в осях груди
     rest(this.rack.at, RIG, w, HIPS_BONE, HOOK); this.#inChest(x.hookAt, this.rack.at, true);
     direction(F, w, HIPS_BONE, HOOK_DIR); F[1] *= fling; norm(F); this.#inChest(x.hookDir, F, false); direction(F, w, HIPS_BONE, DOWN); this.#inChest(x.hipsDown, F, false);

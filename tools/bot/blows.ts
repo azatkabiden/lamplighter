@@ -23,8 +23,8 @@ const CRITS = { of: 200, most: 0.62 };
 /** Тиков одной метки по одной цели за секунду: четыре светлячка жгут дважды, ещё запас. */
 const TICKS = 13;
 const FALL = [1, 2, 3, 4, 5, 6].map((n) => Math.max(COMBAT.area.min, 1 - COMBAT.area.falloff * (n - 1)));
-/** Чего нет в data.attacks: тень Гасильщика во Тьме, волна, лужа и газ Жабы. Урон одного удара или тика. */
-const DRAFTS: Record<string, number> = { 'snuffer.echo': 8.4, 'toad.wave': 14, 'toad.puddle': 2, 'toad.gas': 14, gas: 14 };
+/** Чего нет в data.attacks: тень Гасильщика во Тьме, тень героя в городе, волна, лужа и газ Жабы. Урон одного удара или тика. */
+const DRAFTS: Record<string, number> = { 'snuffer.echo': 8.4, 'city.echo': data.worlds.city.numbers.shadowDamage, 'toad.wave': 14, 'toad.puddle': 2, 'toad.gas': 14, gas: 14 };
 const EVERY = 0.5;
 /** Гасильщик: второй и третий взмах серии слабее первого, выстрел слабее взмаха, а по выдохшемуся и по освещённому герой бьёт сильнее. */
 const SHARES: Record<string, number[]> = { 'snuffer.combo': [1, 0.5], 'snuffer.bolt': [0.7] }, OPEN: Record<string, number> = { snuffer: 1.7 };

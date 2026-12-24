@@ -121,6 +121,8 @@ export function makeGuard(plan: Plan) {
 
   return {
     watch,
+    /** Находку записали и играют дальше: сверки по действиям продолжаются. */
+    forgive(): void { early = null; },
     /** Перед ходом: копия делает тот же ход. */
     before(now: Sim, turn: Turn, step: number): void {
       if (plan.twin && step % (plan.twin * 60) === plan.twin * 30) beside = { s: loadSim(now.save(), options()), from: now, left: BESIDE };

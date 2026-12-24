@@ -15,6 +15,7 @@ const FROZEN = 3, NEAR = 5;
 const HURRY = 1.3, BIG = [3, 4.5] as const;
 /** Столько шагов ходьбы хватит, чтобы хоть раз набрать полную скорость. */
 const WALK = 600;
+const MOON = data.legends['moon-sickle'].numbers;
 /** Замахи и снаряды набросков из sim/examples: в data их нет. */
 const WINDUPS: Record<string, number> = { 'elite.throw': data.elites.thrower.numbers.windup };
 const DRAFT_SHOT = 12;
@@ -122,12 +123,14 @@ export function makeMotion() {
     return '';
   }
 
+  /** «Лунный серп» ускоряет один этот удар: насколько, говорит его сигнал. */
+  const moon = (events: readonly GameEvent[], hero: Id): number => { const e = events.find((o) => o.type === 'cue' && o.id === 'legend.moon-sickle' && o.actor === hero); return e?.type === 'cue' ? e.value * MOON.max : 0; };
   /** Темп ударов героя и длина переката. */
   function tempo(s: Sim, events: readonly GameEvent[]): string {
     const me = s.hero.actor(), now = s.w.time;
     for (const e of events) {
       if (e.type === 'swing' && e.actor === me.id) {
-        const f = data.melee[e.id], time = f.hits[e.step].time, fast = 1 + Math.min(CAP.attackSpeed, me.mods.attackSpeed), late = HERO.swapTouch;
+        const f = data.melee[e.id], time = f.hits[e.step].time, fast = 1 + Math.min(CAP.attackSpeed, me.mods.attackSpeed + moon(events, me.id)), late = HERO.swapTouch;
         if (e.total < time / fast - 0.005 || e.total > time / fast + late + 0.005) return `удар ${e.id} длится ${e.total.toFixed(2)} с, по данным ${(time / fast).toFixed(2)}`;
         if (!swing.broken && now - swing.at < swing.total - 2 * STEP) return `новый удар ${e.id} через ${(now - swing.at).toFixed(2)} с, прежний длится ${swing.total.toFixed(2)}`;
         swing = { at: now, windup: e.windup, total: e.total, open: true, broken: false };

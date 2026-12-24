@@ -5,14 +5,16 @@ import { pitches, rate, type Patch } from '../sfx/synth.ts'
 export function prepare(context: BaseAudioContext, sounds: Iterable<[string, { patch: Patch, peak: number }]> = catalog) {
   const buffers = new Map<string, AudioBuffer[]>()
   for (const [id,s] of sounds) {
-    buffers.set(id,pitches.map((_,i)=>{
-      const data = s.patch.render(i,s.peak)
-      const buffer = context.createBuffer(1,data.length,rate)
-      buffer.copyToChannel(data,0)
-      return buffer
-    }))
+    buffers.set(id,pitches.map((_,i)=>variant(context,s,i)))
   }
   return buffers
+}
+/** Один вариант звука. Все варианты всего каталога весят 140 МБ, поэтому игра готовит первый, а прочие когда звук уже прозвучал. */
+export function variant(context: BaseAudioContext, s: { patch: Patch, peak: number }, index: number) {
+  const data = s.patch.render(index,s.peak)
+  const buffer = context.createBuffer(1,data.length,rate)
+  buffer.copyToChannel(data,0)
+  return buffer
 }
 
 export function choose(previous = -1, requested = Math.floor(Math.random()*4)) {
@@ -21,9 +23,10 @@ export function choose(previous = -1, requested = Math.floor(Math.random()*4)) {
 }
 
 type Options = {pan?: number, gain?: number, variation?: number, at?: number}
+type Played = (id: string) => void
 type Voice = { volume: GainNode, base: number, sector: number, source: AudioBufferSourceNode, priority: number, start: number, end: number, id: string }
 
-export function createMixer(context: BaseAudioContext, buffers = prepare(context)) {
+export function createMixer(context: BaseAudioContext, buffers = prepare(context), played?: Played) {
   const limiter = context.createWaveShaper()
   limiter.curve = Float32Array.from({length:8193},(_,i)=>.88*Math.tanh((i-4096)/3604))
   limiter.connect(context.destination)
@@ -44,7 +47,8 @@ export function createMixer(context: BaseAudioContext, buffers = prepare(context
     if (!sound || !variants || gain<=0 || at<0 || ![gain,pan,at].every(Number.isFinite)) return
     const now = context.currentTime
     at = Math.max(at,now)
-    const index = choose(last.get(id),variation)
+    played?.(id)
+    const index = choose(last.get(id),variation)%variants.length
     const end = at+variants[index].duration
     if (end<=at) return
     const overlaps: Voice[] = []

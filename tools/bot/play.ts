@@ -51,8 +51,11 @@ function reached(g: Game, plan: Plan, waves: number): boolean {
   return s.w.run.over === 'win';
 }
 
-/** Один прогон: по шагам, чтобы повтор мог остановиться в любом месте. turns — готовые ходы вместо бота, changed — что изменилось после их записи. */
-export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, changed = '') {
+/** С такими дальше играть нечего: мир сломан или стоит. */
+const DEAD: readonly string[] = ['crash', 'nan', 'outside', 'stuck', 'endless', 'late', 'hang', 'record'];
+
+/** Один прогон: по шагам, чтобы повтор мог остановиться в любом месте. turns — готовые ходы вместо бота, changed — что изменилось после их записи. through — сюда складываются находки, после которых прогон идёт дальше. */
+export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, changed = '', through: Found[] | null = null) {
   const guard = makeGuard(plan), g = makeGame(plan, guard.watch), cover = makeCover(), tape = makeRecorder(), goal = { diff: plan.diff, until: plan.until };
   const bot = turns ? null : plan.bot === 'hooligan' ? makeHooligan(plan.seed, goal) : makeBot(plan.bot, plan.seed, goal);
   const result = blank(plan);
@@ -100,6 +103,7 @@ export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, change
       } catch (e) {
         result.found = guard.early ? { ...guard.early, step: n, stack: '' } : { kind: 'crash', step: n, what: String(e), stack: (e as Error).stack ?? '' };
       }
+      if (through && result.found && !DEAD.includes(result.found.kind)) { through.push(result.found); result.found = null; guard.forgive(); }
       // Хулигану идти некуда, остальные обязаны дойти или честно проиграть.
       const late = g.steps >= plan.min * 3600;
       if (late && !end && !result.found && plan.bot !== 'hooligan') result.found = { kind: 'late', step: n, what: `не дошёл за ${plan.min} мин: ${g.s.w.run.kind} ${g.s.w.run.level}, цель «${bot?.goal ?? ''}», маяков ${g.s.w.profile.beacons[plan.diff]}`, stack: '' };

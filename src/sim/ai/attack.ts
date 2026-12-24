@@ -3,6 +3,7 @@ import type { PerkBehaviour } from '../../core/hooks.ts';
 import { atan2, hypot } from '../../core/math.ts';
 import type { Action, Actor, Id, Vec, Zone } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
+import { DIFFICULTY } from '../../data/rules.ts';
 import { kitOf, mindOf, short } from './mind.ts';
 import type { Echo, Mind } from './mind.ts';
 import { inView } from './view.ts';
@@ -113,8 +114,8 @@ function seated(s: Sim, me: Actor, seat: Seat): boolean {
 
 /** Тьма: замах короче на 15%, но не ниже 0,35 с. */
 function windupOf(s: Sim, me: Actor, a: AttackBehaviour): number {
-  const w = s.difficulty.rules() === 'dark' && me.team === 'foe' && me.rank !== 'boss' ? Math.min(a.windup, Math.max(0.35, a.windup * 0.85)) : a.windup;
-  return w * (1 + me.mods.windup);
+  const { windup: k, minWindup } = DIFFICULTY[s.difficulty.rules()], own = me.team === 'foe' && me.rank !== 'boss';
+  return (own ? Math.max(Math.min(a.windup, minWindup), a.windup * k) : a.windup) * (1 + me.mods.windup);
 }
 
 /** Начать атаку. Отказ: занят, отдыхает, за краем экрана, нет места в очереди. */

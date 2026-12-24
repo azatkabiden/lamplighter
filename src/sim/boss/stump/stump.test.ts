@@ -106,6 +106,15 @@ test('катание: линия стоит, ширина удара как на
   assert.ok(hypot(me.x, me.z) > far);
 });
 
+test('катание: сбитого отбрасывает, а не везёт перед собой', () => {
+  const { s, me, hero } = duel(1);
+  s.place(me, -8, 0); s.place(hero, 0, 0);
+  s.ai.attack(me, 'stump.roll', { x: 0, z: 0 });
+  assert.equal(hits(run(s, 2.2, {}, immortal(s)), 'stump.roll'), 1);
+  assert.ok(me.x > 6, `дед укатился только до ${me.x}`);
+  assert.ok(hypot(hero.x, hero.z) < 3.5, `героя увезло на ${hypot(hero.x, hero.z)} м`);
+});
+
 test('катание: шаг за край линии спасает', () => {
   const { s, me, hero } = duel(1);
   windup(s, me, 'stump.roll');

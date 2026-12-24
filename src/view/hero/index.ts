@@ -4,7 +4,9 @@ import type { Actor, Crowd } from '../render/crowd.ts';
 import type { Model } from '../render/model.ts';
 import { write } from '../anim/skeleton.ts';
 import { quat } from '../anim/vec.ts';
+import { Body } from '../anim/chain.ts';
 import { guard, type Guard } from './avoid.ts';
+import { hatOf } from './hat.ts';
 import { Hero, RIG, SWAP, type Held, type HeroInput } from './body.ts';
 import { take } from './holds.ts';
 import { Bow, strung } from './bow.ts';
@@ -68,6 +70,7 @@ export function createHero(view: View, models: HeroModels): HeroView {
     // прежняя вещь убирается вместе со своей толпой, если её модель больше никто не носит (два кинжала это одна толпа)
     if (old) { delete parts[k]; old.crowd.remove(old.actor); if (!KINDS.some((n) => parts[n]?.crowd === old.crowd)) view.removeCrowd(old.crowd); }
     if (k === 'weapon') { hero.weaponGuard = m && guardOf(m); flail = m && chained(m) ? new Flail() : null; }
+    if (k === 'body') { const hat = m && hatOf(m); hero.hat = hat ? new Body(hat) : null; }
     if (k === 'lantern') hero.lanternGuard = m && guardOf(m);
     if (k === 'offhand') { hero.offhandGuard = m && guardOf(m); bow = m && strung(m) ? new Bow() : null; }
     if (k === 'item') hero.itemGuard = m && guardOf(m);

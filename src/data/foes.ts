@@ -28,7 +28,7 @@ export const foes = byId<FoeDef>([
 
   foe('snezhnik', 'Снежник', 'pass', 'normal', 85, 10, 2.8, ['ball', 'wall'], 'Лепит стенку и кидает ледяные комья.', 'Обойди стенку.', { near: 5, far: 9 }),
   foe('ledorub', 'Ледоруб', 'pass', 'normal', 75, 13, 4.8, ['lunge', 'second'], 'Два выпада подряд.', 'Бей после второго.'),
-  foe('vyuga', 'Вьюга', 'pass', 'normal', 70, 5, 3, ['field'], 'Плывёт к тебе в поле холода.', 'Бей издали или грейся у жаровни.', { drift: 0.5 }),
+  foe('vyuga', 'Вьюга', 'pass', 'normal', 70, 4, 3, ['field'], 'Плывёт к тебе в поле холода.', 'Бей издали или грейся у жаровни.', { drift: 0.5 }),
 
   foe('ten', 'Тень', 'city', 'normal', 75, 12, 4.6, ['strike'], 'Повторяет твой перекат и бьёт.', 'В свете окна замирает.', { delay: 0.3 }),
   foe('maneken', 'Манекен', 'city', 'heavy', 190, 20, 5.2, ['slam'], 'Идёт, пока на него не смотришь.', 'Смотри на него.', { view: deg(100) }),
@@ -59,7 +59,7 @@ export const foeAttacks: AttackDef[] = [
   attack('snezhnik.wall', 0, 0.6, { seat: 'free', numbers: { length: 3, time: 8, every: 10 } }),
   attack('ledorub.lunge', 13, 0.45, { tail: 0, warn: line(5, 1), numbers: { dash: 0.2 } }),
   attack('ledorub.second', 13, 0.35, { warn: line(5, 1), numbers: { dash: 0.2, follow: 1 } }),
-  attack('vyuga.field', 5, 0.7, { seat: 'free', element: 'cold', warn: circle(4), numbers: { every: 1, stacks: 1 } }),
+  attack('vyuga.field', 4, 0.7, { seat: 'free', element: 'cold', warn: circle(4), numbers: { every: 1, stacks: 1 } }),
   attack('ten.strike', 12, 0.45, { warn: sector(2, 100) }),
   attack('maneken.slam', 20, 0.7, { tail: 0.6, heavy: true, warn: sector(2.4, 110) }),
   attack('fonarnik.strike', 8, 0.5, { warn: sector(1.8, 90) }),

@@ -7,12 +7,13 @@ import { ARM } from './rig.ts';
 import { dent, dentBall, dentOf, Room, type Guard } from './avoid.ts';
 import { SHAPES } from './hands.ts';
 import { HOOK, HOOK_DIR, Lamp } from './lamp.ts';
+import { HAT } from './hat.ts';
 import { plan } from './plan.ts';
 import type { Over } from './gestures.ts';
 import { C, type State } from './track.ts';
 
-/** Номера капсул тела (CAPSULES в body.ts) битами. Последняя капсула это фонарь. */
-export const BIT = { hard: 0b00111001111111, trunk: 0b1111, head: 0b1000, /** Голени и стопы. */ shins: 0b110001100000, left: 0b110000000, right: 0b11000000000000, lamp: 1 << 14 } as const;
+/** Номера капсул тела (CAPSULES в body.ts) битами. Дальше фонарь и шляпа. */
+export const BIT = { hard: 0b00111001111111, trunk: 0b1111, head: 0b1000, /** Голени и стопы. */ shins: 0b110001100000, left: 0b110000000, right: 0b11000000000000, lamp: 1 << 14, hat: 0b1111 << 15 } as const;
 const ARM_R = 12, ARM_L = 7, LAMP = 14, GAP = 0.012, FIST = 0.105, /** До земли: раскрытые пальцы длиннее кулака. */ OPEN_FIST = 0.125, ROUNDS = 24, UPPER_R = 0.105, FORE_R = 0.095;
 /** Корпус фонаря под ладонью: отрезок и радиус. */
 export const LAMP_BODY = [0.36, 0.7, 0.17] as const;
@@ -39,7 +40,9 @@ class Fix {
 }
 export class Arms {
   readonly right: Arm = arm(-1); readonly left: Arm = arm(1);
-  readonly room = new Room(15);
+  readonly room = new Room(15 + HAT);
+  /** На голове шляпа: вещи обходят и её. */
+  hat = false;
   /** Поворот оружия: место его это right.palm. */
   readonly turn = quat();
   /** Фонарь: точка дужки и поворот. */
@@ -106,7 +109,7 @@ export class Arms {
     const around = (BIT.hard | BIT.right) & ~(fling > 0 || s[C.free] > 0 ? 0 : BIT.shins);
     copy(FROM, l.palm); copy(WAS, l.y);
     fix.R.add(r, keep); fix.L.add(l, keep * (1 - go));
-    const level = dot(l.y, UP) * (1 - held), hanging = hung ? BIT.lamp : 0;
+    const level = dot(l.y, UP) * (1 - held), hanging = (hung ? BIT.lamp : 0) | (this.hat ? BIT.hat : 0);
     if (hung) lampBody(room, this.hookAt, this.lampTurn);
     // сбит с ног: тело кружится вокруг руки с фонарём, и поиск забредает за спину. Рука далеко ушла: ищем ещё раз от самого движения и берём ближнее
     let was = 0;

@@ -99,6 +99,8 @@ export function makeHeals() {
     const sum = recent.reduce((v, h) => ({ hit: v.hit + h.hit, all: v.all + h.all }), { hit: 0, all: 0 });
     if (sum.all > CAP.heal * 1.001) return `за секунду вылечено ${(sum.all * 100).toFixed(1)}% здоровья, предел ${CAP.heal * 100}%`;
     if (sum.hit > CAP.hitHeal * 1.001) return `ударами за секунду вылечено ${(sum.hit * 100).toFixed(1)}%, предел ${CAP.hitHeal * 100}%`;
+    // «Дверь маяка»: смертельный удар оставляет одно здоровье.
+    if (events.some((e) => e.type === 'cue' && e.id === 'legend.beacon-door' && e.actor === me.id)) return hp === 1 ? '' : `«Дверь маяка» оставила ${hp.toFixed(2)} здоровья, а не 1`;
     if (top !== maxHp || back) return '';
     return Math.abs(hp - (was + gain - hurt)) > maxHp * 1e-5 ? `было ${was.toFixed(2)}, вылечено ${gain.toFixed(2)}, ранено ${hurt.toFixed(2)}, стало ${hp.toFixed(2)}` : '';
   }

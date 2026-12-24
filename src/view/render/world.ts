@@ -163,7 +163,7 @@ export class ScatterField {
           size *= Math.min(1, left / 0.12) * (1.35 - 0.35 * keep); // пучок у порога усыхает, а не пропадает разом
         }
         while (d >= near[k]) k++;
-        const b = batches[k], o = b.count++ * 4;
+        const b = batches[k], o = b.take() * 4;
         for (let q = 0; q < 4; q++) { b.pos.array[o + q] = P[j + q]; b.rot.array[o + q] = this.#rot[j + q]; b.col.array[o + q] = this.#col[j + q]; }
         b.pos.array[o + 3] = size;
       }
@@ -175,25 +175,37 @@ export class ScatterField {
 /** Геометрия с копиями: атрибуты расстановки поверх общей модели. */
 export class Batch {
   readonly geometry = new THREE.InstancedBufferGeometry();
-  readonly pos: THREE.InstancedBufferAttribute;
-  readonly rot: THREE.InstancedBufferAttribute;
-  readonly col: THREE.InstancedBufferAttribute;
+  pos!: THREE.InstancedBufferAttribute;
+  rot!: THREE.InstancedBufferAttribute;
+  col!: THREE.InstancedBufferAttribute;
   count = 0;
+  #room = 0;
 
+  /** Видна малая часть карты, поэтому место под копии растёт по надобности: на всю траву оно весило бы 100 МБ. */
   constructor(base: THREE.BufferGeometry, capacity: number) {
     for (const [k, a] of Object.entries(base.attributes)) this.geometry.setAttribute(k, a);
     this.geometry.setIndex(base.index);
-    this.pos = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
-    this.rot = new THREE.InstancedBufferAttribute(new Int16Array(capacity * 4), 4, true);
-    this.col = new THREE.InstancedBufferAttribute(new Uint8Array(capacity * 4), 4, true);
-    for (const a of [this.pos, this.rot, this.col]) a.setUsage(THREE.DynamicDrawUsage);
-    this.geometry.setAttribute('iPos', this.pos).setAttribute('iRot', this.rot).setAttribute('iCol', this.col);
+    this.#grow(Math.min(capacity, 512));
     this.geometry.instanceCount = 0;
   }
+  #grow(room: number): void {
+    const old = this.#room ? [this.pos.array, this.rot.array, this.col.array] : [];
+    this.#room = room;
+    this.pos = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4);
+    this.rot = new THREE.InstancedBufferAttribute(new Int16Array(room * 4), 4, true);
+    this.col = new THREE.InstancedBufferAttribute(new Uint8Array(room * 4), 4, true);
+    [this.pos, this.rot, this.col].forEach((a, i) => { a.setUsage(THREE.DynamicDrawUsage); if (old[i]) a.array.set(old[i]); });
+    // прежние буферы видеокарты Three освобождает только вместе с геометрией, предел числа копий он тоже запомнил
+    if (old.length) this.geometry.dispose();
+    this.geometry.setAttribute('iPos', this.pos).setAttribute('iRot', this.rot).setAttribute('iCol', this.col);
+    delete (this.geometry as { _maxInstanceCount?: number })._maxInstanceCount;
+  }
+  /** Место под ещё одну строку, ответ её номер. */
+  take(): number { if (this.count === this.#room) this.#grow(this.#room * 2); return this.count++; }
 
   /** Одна строка прямо из расстановки, для прозрачных преград. */
   put(items: Float32Array, row: number): void {
-    const a = row * ITEM, o = this.count++ * 4;
+    const a = row * ITEM, o = this.take() * 4;
     for (let k = 0; k < 4; k++) { this.pos.array[o + k] = items[a + k]; this.rot.array[o + k] = Math.round(items[a + 4 + k] * 32767); }
     for (let k = 0; k < 3; k++) this.col.array[o + k] = Math.min(255, Math.round(items[a + 8 + k] * 127.5));
   }

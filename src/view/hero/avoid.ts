@@ -65,12 +65,13 @@ export class Room {
   readonly up = new Float64Array(4);
   constructor(count: number) { this.count = count; this.caps = new Float64Array(count * 7); }
   /** Перенести капсулы тела (в осях героя) в оси кости chest. floor: высота пола в осях героя. */
-  load(body: Body, w: World, chest: number, rest: Float32Array, floor: number): void {
+  load(body: Body, w: World, chest: number, rest: Float32Array, floor: number, /** с какого номера класть */ first = 0): void {
     const t = chest * 12, r = chest * 3, c = this.caps;
     for (let i = 0; i < body.list.length; i++) for (let e = 0; e < 2; e++) {
+      const o = (first + i) * 7;
       const p = e ? body.to[i] : body.at[i], x = p[0] - w[t + 3], y = p[1] - w[t + 7], z = p[2] - w[t + 11];
-      for (let k = 0; k < 3; k++) c[i * 7 + e * 3 + k] = w[t + k] * x + w[t + 4 + k] * y + w[t + 8 + k] * z + rest[r + k];
-      c[i * 7 + 6] = body.list[i].r;
+      for (let k = 0; k < 3; k++) c[o + e * 3 + k] = w[t + k] * x + w[t + 4 + k] * y + w[t + 8 + k] * z + rest[r + k];
+      c[o + 6] = body.list[i].r;
     }
     const u = this.up;
     for (let k = 0; k < 3; k++) u[k] = w[t + 4 + k];

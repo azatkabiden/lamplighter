@@ -3,8 +3,8 @@
 // Тень фонаря: одна развёртка вокруг него, один вызов на каждую группу предметов.
 import * as THREE from 'three';
 
-const depthTarget = (w: number, h: number): THREE.WebGLRenderTarget => {
-  const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+const depthTarget = (w: number, h: number, type: THREE.TextureDataType = THREE.UnsignedIntType): THREE.WebGLRenderTarget => {
+  const depthTexture = new THREE.DepthTexture(w, h, type);
   depthTexture.compareFunction = THREE.LessEqualCompare;
   depthTexture.minFilter = depthTexture.magFilter = THREE.LinearFilter;
   return new THREE.WebGLRenderTarget(w, h, { depthTexture, format: THREE.RedFormat, type: THREE.UnsignedByteType, generateMipmaps: false });
@@ -61,10 +61,14 @@ export class SunShadow {
     if (size === this.size) return;
     this.dispose();
     this.size = size;
-    const sheet = (): Sheet => ({ rt: depthTarget(size, size), matrix: new THREE.Matrix4(), camera: new THREE.OrthographicCamera(-REACH, REACH, REACH, -REACH, 1, 90), ready: false });
+    // 16 бит на глубину: на 89 м света это шаг 1,4 мм, а весит карта вдвое меньше
+    const type = THREE.UnsignedShortType, sheet = (): Sheet => ({ rt: depthTarget(size, size, type), matrix: new THREE.Matrix4(), camera: new THREE.OrthographicCamera(-REACH, REACH, REACH, -REACH, 1, 90), ready: false });
     this.#front = sheet();
     this.#back = sheet();
-    this.#live = depthTarget(size / 2, size / 2);
+    // цвет карте теней не нужен, но без него цель не собрать: на две карты хватит одного
+    this.#back.rt.texture.dispose();
+    this.#back.rt.texture = this.#front.rt.texture;
+    this.#live = depthTarget(size / 2, size / 2, type);
     this.map.value = this.oldMap.value = this.#front.rt.depthTexture;
     this.mix.value.x = 1;
     this.liveMap.value = this.#live.depthTexture;

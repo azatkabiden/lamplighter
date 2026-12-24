@@ -66,13 +66,14 @@ export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
     return { dir, roll };
   }
 
-  /** К точке: прямо или по дороге. */
-  function toward(x: number, z: number): number {
+  /** К точке: прямо или по дороге. foe — нужно место, откуда врага достать: рядом, но за стеной, не считается. */
+  function toward(x: number, z: number, foe = false): number {
     const me = s.hero.actor(), { road } = eyes;
     if (road.open(me.x, me.z, x, z)) return road.steer(me.x, me.z, x - me.x, z - me.z);
     if (s.w.time - wayAt > 0.7) {
       wayAt = s.w.time;
-      const c = road.flood(me, 30) ? road.cell(x, z, 2.5) : -1;
+      let c = road.flood(me, 30) ? road.cell(x, z, 2.5) : -1;
+      if (foe && c >= 0) { const at = road.at(c); if (!road.clear(at.x, at.z, x, z, true)) c = -1; }
       way = c < 0 ? [] : road.path(c, me);
       if (c < 0) lost.set(target, s.w.time + 8);
     }
@@ -128,9 +129,9 @@ export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
       } else if (live(shielded, a.id)) {
         // Щит держат лицом: заходим сбоку и за спину.
         const bx = cos(a.face), bz = sin(a.face), behind = bx * (me.x - a.x) + bz * (me.z - a.z) < -0.2 * d, far = a.r + reach * 0.6;
-        want = behind && edge < reach * 0.8 ? STAY : behind ? toward(a.x, a.z) : eyes.road.steer(me.x, me.z, a.x - bx * far - me.x - side * bz * far * 0.9, a.z - bz * far - me.z + side * bx * far * 0.9);
+        want = behind && edge < reach * 0.8 ? STAY : behind ? toward(a.x, a.z, true) : eyes.road.steer(me.x, me.z, a.x - bx * far - me.x - side * bz * far * 0.9, a.z - bz * far - me.z + side * bx * far * 0.9);
         if (want === STAY && !behind) side = -side;
-      } else if (edge > reach * 0.75 || !clear) want = toward(a.x, a.z);
+      } else if (edge > reach * 0.75 || !clear) want = toward(a.x, a.z, true);
 
       const step = dodge(want);
       // Пока бьёт лук или бомба, враг должен быть на линии; удар по таким же правилам.

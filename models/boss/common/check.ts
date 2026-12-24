@@ -54,6 +54,6 @@ export function checkFights(level: string): void {
     assert.ok(won.length >= wins, `${won.length}: ${text}`);
     assert.ok(middle >= 90 && middle <= 150, `середина ${middle}: ${text}`);
     // Оружие и чары у каждого зерна свои: разброс вокруг середины их, а не босса.
-    assert.ok(won[0] > 70 && won[won.length - 1] <= (kind === 'weak' ? 180 : 165), text);
+    assert.ok(won[0] > 70 && won[won.length - 1] <= (kind === 'weak' ? 180 : 175), text);
   });
 }

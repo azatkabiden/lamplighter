@@ -211,7 +211,7 @@ export const content: Content = {
         act.total = act.windup + act.data.run + 0.6;
         act.zone = s.addZone({ def: 'warn', owner: me.id, team: me.team, x: me.x, z: me.z, face: act.face, shape: { kind: 'line', len, w: WIDE }, hitAt, until: hitAt + 0.5, swing: act.swing }).id;
       },
-      touch(s, me, act) { depth(s, me, 'ground'); s.nav.dash(me, act.x, act.z, Math.max(0.1, act.data.run)); },
+      touch(s, me, act) { depth(s, me, 'ground'); s.nav.dash(me, act.x, act.z, Math.max(0.1, act.data.run), true); },
       tailStep: plough,
     },
   },

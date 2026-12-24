@@ -2,13 +2,14 @@ import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 import { data } from '../../data/index.ts';
 import { addContent } from '../../audio/content.ts';
-import { createMixer, prepare } from '../../audio/core/mixer.ts';
+import { createMixer } from '../../audio/core/mixer.ts';
 import { createMusic, prepareMusic, type Intensity, type Stage, type Theme } from '../../audio/music/index.ts';
 import { bpm } from '../../audio/music/score.ts';
 import type { Resident } from '../../audio/worlds/sound.ts';
 import { catalog } from '../../audio/sfx/catalog.ts';
 import type { Bus } from '../../ui/menu/index.ts';
 import { sounds } from '../../view/stage/index.ts';
+import { makeVoices } from './voices.ts';
 
 /** Чем звенит удар по врагу своего мира. */
 const MATERIAL: Record<string, string> = { forest: 'bark', swamp: 'bark', mines: 'stone', pass: 'ice', city: 'cloth' };
@@ -40,10 +41,9 @@ export function makeSound(seed: number) {
     if (ctx) return;
     off.abort();
     const c = (ctx = new AudioContext());
-    // звуки готовятся порциями по кадру: нажатие не должно подвесить игру
     void (async () => {
-      const buffers = await soon(c);
-      mixer = createMixer(c, buffers);
+      const voices = makeVoices(c);
+      mixer = createMixer(c, voices.buffers, voices.played);
       for (const b of Object.keys(gains) as Bus[]) mixer.buses[b].gain.value = gains[b];
       const bank = await prepareMusic(c);
       music = createMusic(c, mixer.buses, bank, seed);
@@ -146,14 +146,3 @@ export function makeSound(seed: number) {
   };
 }
 export type Sound = ReturnType<typeof makeSound>;
-
-/** Заготовить звуки, не занимая кадр целиком: prepare делает весь каталог разом, поэтому идём по частям. */
-async function soon(c: AudioContext): Promise<Map<string, AudioBuffer[]>> {
-  const out = new Map<string, AudioBuffer[]>(), all = [...catalog];
-  let from = performance.now();
-  for (const one of all) {
-    for (const [id, b] of prepare(c, [one])) out.set(id, b);
-    if (performance.now() - from > 5) { await new Promise((ok) => setTimeout(ok)); from = performance.now(); }
-  }
-  return out;
-}

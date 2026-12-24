@@ -1,0 +1,188 @@
+// node tools/bot/campaign.ts [--seeds 5] [--threads 3] [--until 9] [--diff dusk] [--bot medium]
+// Кампания подряд одним профилем: уровни с лагерем между ними. Таблица роста против docs/BALANCE.md в .cache/campaign/report.md.
+// Что вещи и угольки не пропадают, сверяет сторож; здесь ещё и сохранение на каждом переходе. Заготовка T92.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import { parseArgs } from 'node:util';
+import { capture, resume } from '../../src/app/save/world.ts';
+import type { Body } from '../../src/app/save/world.ts';
+import type { Sim } from '../../src/core/api.ts';
+import { expectedLevel, incomePerRun } from '../../src/data/formulas.ts';
+import { makePlay } from './play.ts';
+import type { Result } from './play.ts';
+import type { Found } from './guard.ts';
+import { options, readPlan } from './scene.ts';
+import type { Plan } from './scene.ts';
+
+const OUT = '.cache/campaign';
+
+/** Уровень и лагерь после него. */
+interface Row {
+  level: string; need: number; tries: number; minutes: number; deaths: number;
+  /** На входе в уровень. */
+  power: number;
+  /** Перед выходом из лагеря. */
+  hero: number; embers: number; stage: number; people: string[];
+  items: { common: number; rare: number; legendary: number; stronger: number };
+  /** Угольки: откуда пришли и куда ушли. */
+  got: Record<string, number>; spent: Record<string, number>;
+}
+export interface Trace { seed: number; rows: Row[]; result: Result; found: Found[]; saves: string[]; charms: { picked: number; levels: number } }
+
+const people = (s: Sim): string[] => s.w.profile.unlocked.filter((id) => id.startsWith('person:')).map((id) => id.slice(7));
+const owned = (s: Sim): string[] => [...s.w.profile.bag, ...s.w.profile.chest, ...s.w.profile.wagon].map((it) => it.uid);
+const blank = (s: Sim): Row => ({ level: s.w.run.level, need: s.w.run.power, tries: 0, minutes: 0, deaths: 0, power: s.hero.power(), hero: 0, embers: 0, stage: 0, people: [], items: { common: 0, rare: 0, legendary: 0, stronger: 0 }, got: {}, spent: {} });
+
+/** Закрыл игру на переходе и открыл снова: мир и прогресс те же. */
+function saved(s: Sim): string {
+  const back = resume(JSON.parse(capture(s)) as Body, options()).sim;
+  if (!back) return 'вылазка не продолжилась';
+  // После загрузки герою дают пару секунд защиты: это не потеря.
+  const plain = (it: Sim): string => it.save().replace(/"wardUntil":[\d.]+/g, '');
+  if (plain(back) === plain(s)) return '';
+  const a = s.w.profile as unknown as Record<string, unknown>, b = back.w.profile as unknown as Record<string, unknown>;
+  const lost = Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+  return `после загрузки отличается ${lost.join(', ') || 'мир'}`;
+}
+
+export function trace(plan: Plan): Trace {
+  const found: Found[] = [], play = makePlay(plan, null, '', found), rows: Row[] = [], saves: string[] = [];
+  let row: Row | null = null, before = { items: [] as string[], beacons: 0, level: 1 };
+  const shut = (): void => {
+    if (!row) return;
+    const s = play.game.s;
+    Object.assign(row, { hero: s.w.profile.level, embers: s.w.profile.embers, stage: s.w.mod.campaign.stage, people: people(s) });
+    rows.push(row);
+    row = null;
+  };
+  // Первая вылазка начинается без перехода.
+  if (play.game.s.w.run.kind === 'campaign') row = blank(play.game.s);
+  let worlds = play.game.worlds;
+  while (play.step()) {
+    const s = play.game.s;
+    for (const e of play.game.events) {
+      if (e.type === 'travel' && e.spec.kind === 'campaign') {
+        // Тот же уровень ещё раз: вылазка не удалась, строка продолжается.
+        if (row?.level !== e.spec.level) { if (row) rows.push(row); row = blank(s); }
+      }
+      if (!row) continue;
+      if (e.type === 'embers') { const to = e.amount > 0 ? row.got : row.spent; to[e.why] = (to[e.why] ?? 0) + Math.abs(e.amount); }
+      if (e.type === 'pickup' && e.item) {
+        const worn = s.loot.find(s.w.profile.worn[e.item.slot]);
+        row.items[e.item.rarity]++;
+        if (worn && e.item.power > worn.power) row.items.stronger++;
+      }
+      if (e.type === 'runOver' && s.w.run.kind === 'campaign') {
+        const run = play.result.runs.at(-1)!;
+        row.tries++;
+        row.minutes += run.seconds / 60;
+        row.deaths += run.deaths;
+      }
+      // Лагерь после уровня: что в нём стало и чего в нём не стало.
+      if (e.type === 'travel' && e.spec.kind === 'camp') { row.hero = s.w.profile.level; row.embers = s.w.profile.embers; }
+    }
+    if (s.w.run.kind === 'camp') { if (row) Object.assign(row, { hero: s.w.profile.level, embers: s.w.profile.embers, stage: s.w.mod.campaign.stage, people: people(s) }); }
+    if (play.game.worlds !== worlds) {
+      worlds = play.game.worlds;
+      const now = { items: owned(s), beacons: s.w.profile.beacons[plan.diff], level: s.w.profile.level };
+      const gone = before.items.filter((id) => !now.items.includes(id));
+      if (gone.length || now.beacons < before.beacons || now.level < before.level) saves.push(`переход в ${s.w.run.level}: пропало ${gone.length} вещей, маяков ${before.beacons} → ${now.beacons}`);
+      const bad = saved(s);
+      if (bad) saves.push(`переход в ${s.w.run.level}: ${bad}`);
+    }
+    before = { items: owned(s), beacons: s.w.profile.beacons[plan.diff], level: s.w.profile.level };
+  }
+  if (row && play.game.s.w.run.kind === 'camp') shut(); else if (row) rows.push(row);
+  const p = play.game.s.w.profile, worn = Object.values(p.worn).map((uid) => play.game.s.loot.find(uid)).flatMap((it) => it?.charms ?? []);
+  if (play.result.found) found.push(play.result.found);
+  return { seed: plan.seed, rows, result: play.result, found, saves, charms: { picked: worn.filter((c) => c.pick >= 0).length, levels: worn.reduce((v, c) => v + c.level, 0) } };
+}
+
+const mid = (list: number[]): number => (list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] : 0);
+const sum = (o: Record<string, number>): number => Object.values(o).reduce((a, b) => a + b, 0);
+const range = (list: number[]): string => (Math.min(...list) === Math.max(...list) ? `${Math.round(list[0])}` : `${Math.round(Math.min(...list))}–${Math.round(Math.max(...list))}`);
+const SPEND = ['upgrade', 'shop', 'refresh', 'recut', 'transfer', 'decor'];
+
+export function table(traces: Trace[]): string {
+  const levels = [...new Set(traces.flatMap((t) => t.rows.map((r) => r.level)))].sort();
+  const lines = [
+    '| Уровень | С нужная | С на входе | Вылазок | Мин. за уровень | Гибелей | Уровень героя (ждём) | Вещей: об./редк./лег. (сильнее) | Угольки: пришло / Д | Потрачено | На руках / Д | Этап лагеря |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|',
+  ];
+  const off: string[] = [];
+  for (const level of levels) {
+    // За последним уровнем лагеря нет: покупок и запаса там не меряют.
+    const end = level === levels.at(-1);
+    const list = traces.flatMap((t) => t.rows.filter((r) => r.level === level)), need = list[0].need, d = incomePerRun(need);
+    const per = (f: (r: Row) => number): number => mid(list.map(f)), tries = list.reduce((v, r) => v + r.tries, 0);
+    const items = (k: keyof Row['items']): number => list.reduce((v, r) => v + r.items[k], 0) / Math.max(1, tries);
+    const got = per((r) => sum(r.got) / Math.max(1, r.tries)), found = items('common') + items('rare') + items('legendary');
+    lines.push(`| ${level} | ${need} | ${range(list.map((r) => r.power))} | ${(tries / list.length).toFixed(1)} | ${per((r) => r.minutes).toFixed(1)} | ${(list.reduce((v, r) => v + r.deaths, 0) / list.length).toFixed(1)} | ${range(list.map((r) => r.hero))} (${expectedLevel(need).toFixed(0)}) | ${items('common').toFixed(1)}/${items('rare').toFixed(1)}/${items('legendary').toFixed(1)} (${items('stronger').toFixed(1)}) | ${Math.round(got)} / ${Math.round(d)} | ${end ? '—' : Math.round(per((r) => sum(r.spent)))} | ${end ? '—' : (per((r) => r.embers) / d).toFixed(1)} | ${range(list.map((r) => r.stage))} |`);
+    if (per((r) => r.power) < need) off.push(`${level}: Сила на входе ${per((r) => r.power).toFixed(0)} ниже нужной ${need}`);
+    if (found < 6 || found > 9) off.push(`${level}: вещей за вылазку ${found.toFixed(1)}, в документе 6–9`);
+    if (items('stronger') < 2 || items('stronger') > 3) off.push(`${level}: сильнее надетой ${items('stronger').toFixed(1)}, в документе 2–3`);
+    if (Math.abs(got - d) > d * 0.3) off.push(`${level}: угольков за вылазку ${Math.round(got)}, доход Д = ${Math.round(d)}`);
+    const most = Math.max(...list.map((r) => r.embers));
+    if (!end && most > 4 * d) off.push(`${level}: запас до ${(most / d).toFixed(1)} доходов, в документе не больше 4`);
+    const time = per((r) => r.minutes / Math.max(1, r.tries));
+    if (time < 8 || time > 12) off.push(`${level}: вылазка ${time.toFixed(1)} мин, в документе 8–12`);
+  }
+  for (const t of traces) {
+    let dry = 0;
+    for (const r of t.rows.slice(0, -1)) { dry = r.embers ? 0 : dry + 1; if (dry === 3) off.push(`зерно ${t.seed}: на нуле три уровня подряд, по ${r.level}`); }
+  }
+  const all = traces.flatMap((t) => t.rows), total = (k: keyof Row['items']): number => all.reduce((v, r) => v + r.items[k], 0);
+  const found = total('common') + total('rare') + total('legendary'), pct = (n: number): string => `${Math.round((100 * n) / Math.max(1, found))}%`;
+  const spent = SPEND.map((why) => [why, all.reduce((v, r) => v + (r.spent[why] ?? 0), 0)] as const);
+  const came: Record<string, number> = {};
+  for (const r of all) for (const [k, v] of Object.entries(r.got)) came[k] = (came[k] ?? 0) + v;
+  const whole = sum(came), paid = spent.reduce((v, [, n]) => v + n, 0);
+  const seeds = traces.map((t) => {
+    const last = t.rows.at(-1)!;
+    return `| ${t.seed} | ${t.result.win ? 'да' : 'нет'} | ${(t.result.seconds / 3600).toFixed(2)} | ${t.rows.reduce((v, r) => v + r.tries, 0)} | ${last.hero} | ${last.people.join(', ')} | ${last.stage} | ${t.charms.picked} / ${t.charms.levels} | ${t.saves.length ? t.saves.join('; ') : 'цело'} |`;
+  });
+  return `${lines.join('\n')}
+
+Числа в строке: середина по зёрнам, «пришло» на одну вылазку. Д = 1000 × 1,03^С.
+
+Редкость всего найденного: обычных ${pct(total('common'))}, редких ${pct(total('rare'))}, легендарных ${pct(total('legendary'))} (${found} вещей).
+Угольки пришли: ${Object.entries(came).map(([k, v]) => `${k} ${Math.round((100 * v) / whole)}%`).join(', ')}.
+Потрачены (${Math.round((100 * paid) / whole)}% пришедшего): ${spent.map(([k, v]) => `${k} ${Math.round((100 * v) / Math.max(1, paid))}%`).join(', ')}.
+
+| Зерно | Дошёл | Часов | Вылазок | Уровень | Жители | Этап | Чары надетого: выбрано / ступеней | Сохранение |
+|---|---|---|---|---|---|---|---|---|
+${seeds.join('\n')}
+
+## Вне чисел docs/BALANCE.md
+
+${off.length ? off.map((o) => `- ${o}`).join('\n') : 'нет'}`;
+}
+
+if (!isMainThread && parentPort) {
+  const port = parentPort;
+  port.on('message', (plan: Plan) => port.postMessage(trace(plan)));
+}
+
+if (isMainThread && import.meta.main) {
+  const { values: o } = parseArgs({ options: { seeds: { type: 'string', default: '5' }, threads: { type: 'string', default: '3' }, until: { type: 'string', default: '9' }, diff: { type: 'string', default: 'dusk' }, bot: { type: 'string', default: 'medium' } } });
+  const plans = Array.from({ length: Number(o.seeds) }, (_, i) => readPlan(['scene=campaign', `diff=${o.diff}`, `bot=${o.bot}`, `seed=${i + 1}`, `until=${o.until}`]));
+  const traces: Trace[] = [];
+  let at = 0;
+  const line = (): Promise<void> => new Promise((ok, fail) => {
+    const w = new Worker(new URL(import.meta.url));
+    const next = (): void => { if (at < plans.length) w.postMessage(plans[at++]); else { ok(); void w.terminate(); } };
+    w.on('message', (t: Trace) => { traces.push(t); next(); });
+    w.on('error', fail);
+    next();
+  });
+  await Promise.all(Array.from({ length: Math.min(Number(o.threads), plans.length) }, line));
+  traces.sort((a, b) => a.seed - b.seed);
+  // run.ts в потоке сам слушает задания, поэтому берётся только здесь.
+  const { faultsOf } = await import('./run.ts');
+  const bad = traces.flatMap((t) => t.found.map((f): Result => ({ ...t.result, found: f, steps: f.step })));
+  const text = `# Кампания подряд: ${o.bot}, ${o.diff}, ${o.until} маяков, зёрна 1–${o.seeds}\n\n${table(traces)}\n\n## Ошибки\n\n${faultsOf(bad) || 'нет'}\n`;
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/report.md`, text);
+  console.log(text);
+  process.exitCode = bad.length || traces.some((t) => t.saves.length) ? 1 : 0;
+}

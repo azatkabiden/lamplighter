@@ -162,7 +162,7 @@ test('волна кончилась, а враги не вышли: находк
 test('старую угрозу, которая ещё жива, бот не забывает', () => {
   const { s, eyes } = meet(30, 0), me = s.hero.actor();
   const zone = (life: number): unknown => s.addZone({ def: 'warn', owner: 0, team: 'foe', x: me.x, z: me.z, shape: { r: 1 }, hitAt: s.w.time + life, until: s.w.time + life });
-  zone(1000);
+  for (let i = 0; i < 9; i++) zone(1000);
   eyes.look();
   s.w.time += 21;
   for (let i = 0; i < 450; i++) zone(1000);
@@ -181,8 +181,8 @@ test('«Дверь маяка» и «Лунный серп»: сторож зн�
 
   const sickle = hold('moon-sickle'), hero = sickle.hero.actor(), { speed, max } = data.legends['moon-sickle'].numbers, total = data.melee.scythe.hits[0].time / (1 + speed);
   const swing = (cue: boolean): GameEvent[] => [{ type: 'swing', actor: hero.id, id: 'scythe', step: 0, windup: 0.1, total, face: 0 }, ...(cue ? [{ type: 'cue', id: 'legend.moon-sickle', actor: hero.id, x: 0, z: 0, value: speed / max } as GameEvent] : [])];
-  assert.equal(makeMotion().tempo(sickle, swing(true)), '');
-  assert.match(makeMotion().tempo(sickle, swing(false)), /по данным/);
+  assert.equal(makeMotion().beats(sickle, swing(true)), '');
+  assert.match(makeMotion().beats(sickle, swing(false)), /по данным/);
 });
 
 test('враг рядом, но за стеной: бот не ждёт его у стены', () => {
@@ -195,4 +195,8 @@ test('враг рядом, но за стеной: бот не ждёт его �
   eyes.road.clear = () => false; eyes.road.open = () => false; eyes.road.cell = (x, z, near) => (eyes.road.flood(me), at(x, z, near));
   fight.act([foe]);
   assert.ok(!fight.foes().includes(foe));
+  // Стена пропала, и он вплотную: снова бой.
+  eyes.road.clear = () => true;
+  s.place(foe, me.x + 1.2, me.z);
+  assert.ok(fight.foes().includes(foe));
 });

@@ -5,10 +5,10 @@ import type { Finding, Row } from './probe.ts';
 import { num } from './probe.ts';
 import type { Report } from './report.ts';
 
-/** Графики отчёта: SVG рядом с ним, в самом отчёте картинками. Полоса границы серая, внутри неё точка синяя, снаружи красная. */
-const W = 860, LEFT = 330, RIGHT = 70, LINE = 22, TOP = 54, INK = '#26323d', DIM = '#6b7884', IN = '#2f6fb3', OUT = '#c8402f', BAND = '#dfe5ea';
+/** Графики отчёта: SVG рядом с ним, в самом отчёте картинками. Полоса границы серая, точка красная, когда вся погрешность снаружи. */
+const W = 860, LEFT = 390, RIGHT = 70, LINE = 22, TOP = 54, INK = '#26323d', DIM = '#6b7884', IN = '#2f6fb3', OUT = '#c8402f', BAND = '#dfe5ea';
 const esc = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const cut = (t: string, n = 46): string => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+const cut = (t: string, n = 58): string => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 const text = (x: number, y: number, t: string, o = ''): string => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" ${o}>${esc(t)}</text>`;
 /** Круглый шаг оси, чтобы делений было около пяти. */
 function step(range: number): number { const p = 10 ** Math.floor(Math.log10(range / 5)), k = range / 5 / p; return p * (k > 5 ? 10 : k > 2 ? 5 : k > 1 ? 2 : 1); }
@@ -21,7 +21,7 @@ export function dots(title: string, about: string, list: readonly Dot[]): string
   const x = (v: number): number => LEFT + ((Math.min(b, Math.max(a, v)) - a) / (b - a)) * (W - LEFT - RIGHT), H = TOP + list.length * LINE + 30, s = step(b - a), out: string[] = [];
   for (let v = Math.ceil(a / s) * s; v <= b; v += s) out.push(`<path d="M${x(v).toFixed(1)} ${TOP - 6}V${H - 24}" stroke="#eef1f4"/>`, text(x(v), H - 8, num(v, s < 0.1 ? 2 : s < 1 ? 1 : 0), `fill="${DIM}" text-anchor="middle"`));
   list.forEach((d, i) => {
-    const y = TOP + i * LINE + LINE / 2, bad = (has(d.lo) && d.v < d.lo) || (has(d.hi) && d.v > d.hi), c = bad ? OUT : IN;
+    const y = TOP + i * LINE + LINE / 2, bad = (has(d.lo) && d.v + d.err < d.lo) || (has(d.hi) && d.v - d.err > d.hi), c = bad ? OUT : IN;
     if (has(d.lo) || has(d.hi)) out.push(`<rect x="${x(has(d.lo) ? d.lo : a).toFixed(1)}" y="${y - 7}" width="${Math.max(2, x(has(d.hi) ? d.hi : b) - x(has(d.lo) ? d.lo : a)).toFixed(1)}" height="14" fill="${BAND}"/>`);
     out.push(`<path d="M${x(d.v - d.err).toFixed(1)} ${y}H${x(d.v + d.err).toFixed(1)}" stroke="${c}" stroke-width="2"/>`, `<circle cx="${x(d.v).toFixed(1)}" cy="${y}" r="4.5" fill="${c}"/>`, text(LEFT - 10, y + 4, cut(d.name), `text-anchor="end" fill="${INK}"`), text(W - RIGHT + 8, y + 4, num(d.v), `fill="${c}" font-weight="600"`));
   });
@@ -41,14 +41,15 @@ export function cloud(title: string, about: string, axes: readonly [string, stri
 }
 const page = (h: number, title: string, about: string, body: string[]): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" font-family="system-ui, sans-serif" font-size="12"><rect width="100%" height="100%" fill="#fff"/>${text(14, 20, title, `font-size="15" font-weight="700" fill="${INK}"`)}${text(14, 37, about, `fill="${DIM}"`)}${body.join('')}</svg>\n`;
 
+const about = (f: Finding): string => { const n = f.id.split('+').map(nameOf).join(' + '); return n === f.id ? f.title : `${n}: ${f.title}`; };
 /** Что рисовать из готового отчёта: [файл, подпись, картинка]. */
 export function charts(r: Report): [string, string, string][] {
   const out: [string, string, string][] = [], put = (id: string, title: string, about: string, l: Dot[]): void => { if (l.length) out.push([id, title, dots(title, about, l)]); }, dot = (x: Row, name = nameOf(x.id)): Dot => ({ name, v: x.v, err: x.err, lo: x.lo, hi: x.hi }), by = (a: Dot, b: Dot): number => b.v - a.v;
   const rows = r.rows.filter((x) => Number.isFinite(x.v) && Number.isFinite(x.err)), pick = (rx: RegExp): Row[] => rows.filter((x) => rx.test(x.what));
   // Находки в разных мерах, поэтому рисуется отход от ближней границы.
   const far = [...r.findings].filter((f) => f.level !== 'edge' && f.got && Number.isFinite(f.off)).sort((a, b) => Math.abs(b.off) - Math.abs(a.off)).slice(0, 30);
-  put('findings', 'Выбросы: во сколько раз мимо границы', 'Единица это сама граница. Правее сильнее нужного, левее слабее.', far.map((f: Finding) => ({ name: `${f.id.split('+').map(nameOf).join(' + ')}: ${f.title}`, v: Math.min(4, 1 + f.off), err: 0, lo: f.off > 0 ? undefined : 1, hi: f.off > 0 ? 1 : undefined })));
-  put('families', 'Семейства: доля меча', 'Серая полоса это граница BALANCE.', pick(/, доля меча/).map((x) => dot(x, `${nameOf(x.id)}: ${x.what.split(', доля')[0]}`)));
+  put('findings', 'Выбросы: во сколько раз мимо границы', 'Единица это сама граница. Правее сильнее нужного, левее слабее.', far.map((f: Finding) => ({ name: about(f), v: Math.min(4, 1 + f.off), err: 0, lo: f.off > 0 ? undefined : 1, hi: f.off > 0 ? 1 : undefined })));
+  put('families', 'Семейства: доля меча', 'Серая полоса это граница BALANCE.', pick(/, доля меча/).sort((a, b) => a.what.localeCompare(b.what) || b.v - a.v).map((x) => dot(x, `${nameOf(x.id)}: ${x.what.split(', доля')[0]}`)));
   put('charms', 'Чары третьей ступени на лучшем стенде', 'Во сколько раз герой сильнее с чарой, чем без неё.', pick(/^чара III/).map((x) => dot(x)).sort(by));
   put('legends', 'Легендарные против обычной вещи того же семейства', 'Лучший стенд каждой.', best(pick(/против своего семейства/)).map((x) => dot(x)).sort(by));
   put('single', 'Артефакты, линзы, зелья против пустого места', 'Лучший стенд каждой вещи.', best(pick(/против пустого места/)).map((x) => dot(x)).sort(by));

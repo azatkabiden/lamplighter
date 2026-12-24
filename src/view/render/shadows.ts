@@ -106,20 +106,8 @@ export class SunShadow {
       this.rebuilds++;
     }
     const clear = renderer.autoClear;
-    if (this.#step >= 0) {
-      // первый раз показывать нечего, поэтому рисуем сразу всё
-      const parts = this.#front.ready ? SPREAD : 1, list = still.children;
-      for (let i = 0; i < list.length; i++) list[i].visible = i % parts === this.#step;
-      renderer.autoClear = this.#step === 0;
-      renderer.setRenderTarget(this.#back.rt);
-      renderer.render(still, this.#back.camera);
-      if (++this.#step >= parts) {
-        [this.#front, this.#back] = [this.#back, this.#front];
-        if (this.#back.ready && this.#turned) mix.x = 0; // после обмена это прежняя карта
-        this.#front.ready = true;
-        this.#step = -1;
-      }
-    }
+    // первый раз показывать нечего, поэтому все части идут в одном кадре
+    if (this.#step >= 0) do this.#part(renderer, still); while (this.#step >= 0 && !this.#front.ready);
     renderer.autoClear = true;
     if (this.#fresh) { this.#fresh = false; renderer.setRenderTarget(this.#live); renderer.clear(); } // пустую текстуру глубины видеокарта читать откажется
     this.map.value = this.#front.rt.depthTexture;
@@ -135,6 +123,22 @@ export class SunShadow {
       renderer.render(live, this.#camera);
     }
     renderer.autoClear = clear;
+  }
+
+  /** Одна часть неподвижного. Весь лес одним проходом видеокарта складывает в запас на 130 МБ и назад его не отдаёт. */
+  #part(renderer: THREE.WebGLRenderer, still: THREE.Scene): void {
+    const list = still.children;
+    for (let i = 0; i < list.length; i++) list[i].visible = i % SPREAD === this.#step;
+    renderer.autoClear = this.#step === 0;
+    renderer.setRenderTarget(this.#back.rt);
+    renderer.render(still, this.#back.camera);
+    // чужая цель между частями: иначе видеокарта склеит их обратно в один проход
+    if (!this.#front.ready) { renderer.setRenderTarget(this.#live); renderer.clear(); }
+    if (++this.#step < SPREAD) return;
+    [this.#front, this.#back] = [this.#back, this.#front];
+    if (this.#back.ready && this.#turned) this.mix.value.x = 0; // после обмена это прежняя карта
+    this.#front.ready = true;
+    this.#step = -1;
   }
 
   /** Черновой показ материалов: карта живых всё равно перерисуется в этом же кадре. */

@@ -85,10 +85,12 @@ export const flags = (k: number): Defined => define({ kind: 'prop', size: [k > 1
   const R = rng(k + 1381), big = k > 1 ? 1.75 : 1, c = [['#a79c9e', '#b5a8a2', '#978d98'], ['#b0a3a0', '#a0949c', '#bbaea6'], ['#6f6985', '#7d7690', '#625d7a']][k];
   return Array.from({ length: k > 1 ? 5 : 4 }, (_, i): Part => { const q = i * 2.2 + k, r = i ? 0.52 * big : 0.05, s = R.r(0.29, 0.4) * big; return { name: 'плита', mesh: plate(M.euler([Math.cos(q) * r, 0, Math.sin(q) * r * 0.85], [R.r(-0.02, 0.02), R.r(0, 3), R.r(-0.02, 0.02)]), s, R.r(0.04, 0.06), s * R.r(0.75, 0.95), R, lod + 1), mat: 'stone', moss: 0, col: linear(c[i % 3]), loose: true }; });
 } });
-/** Кромка обрыва: бледные сколотые плиты нависают над пустотой, по ним край видно в темноте. */
-export const brink = (k: number): Defined => define({ kind: 'prop', size: [1.3, 0.3, 1.1], slack: 0.8, tris: 420, lods: 2, options: { ground: -0.6 }, parts(lod) {
-  const R = rng(k + 1391), c = ['#8b8092', '#7a7088', '#988c96'];
-  return Array.from({ length: 4 }, (_, i): Part => { const q = i * 1.7 + k, r = i ? 0.4 : 0, s = R.r(0.3, 0.44); return { name: 'кромка', mesh: plate(M.euler([Math.cos(q) * r, R.r(0, 0.05), Math.sin(q) * r * 0.8], [R.r(-0.09, 0.09), R.r(0, 3), R.r(-0.09, 0.09)]), s, R.r(0.08, 0.12), s * R.r(0.7, 0.9), R, lod + 1), mat: 'stone', moss: 0, col: linear(c[i % 3]), loose: true }; });
+/** Кромка обрыва: бледные сколотые плиты нависают над пустотой, по ним край видно в темноте. 0 и 1 горсть плит, 2 большая треснувшая, 3 крошка. */
+export const brink = (k: number): Defined => define({ kind: 'prop', size: [[1.3, 0.3, 1.1], [1.3, 0.3, 1.1], [2.2, 0.5, 1.4], [0.9, 0.2, 0.8]][k] as V3, slack: 0.9, tris: 620, lods: 2, options: { ground: -0.6 }, parts(lod) {
+  const R = rng(k + 1391), c = ['#8b8092', '#7a7088', '#988c96'], put = (i: number, x: number, y: number, z: number, r: V3, w: number, h: number, d: number): Part => ({ name: 'кромка', mesh: plate(M.euler([x, y, z], r), w, h, d, R, lod + 1), mat: 'stone', moss: 0, col: linear(c[i % 3]), loose: true });
+  if (k === 2) return [put(0, -0.42, 0.08, 0, [0.05, 0.4, -0.04], 0.72, 0.15, 0.56), put(2, 0.62, 0.02, 0.1, [-0.12, 1.3, 0.14], 0.48, 0.13, 0.44), put(1, -0.5, 0.24, -0.16, [0.03, 1.9, 0.08], 0.42, 0.09, 0.34), put(1, 0.98, -0.02, -0.4, [0.3, 0.6, -0.2], 0.2, 0.09, 0.16)];
+  if (k === 3) return Array.from({ length: lod ? 4 : 6 }, (_, i) => { const q = i * 2.4, r = 0.4 * Math.sqrt(R()), w = R.r(0.06, 0.17); return put(i, Math.cos(q) * r, w * 0.2, Math.sin(q) * r, [R.r(-0.4, 0.4), R.r(0, 3), R.r(-0.4, 0.4)], w, w * 0.45, w * 0.8); });
+  return Array.from({ length: 4 }, (_, i) => { const q = i * 1.7 + k, r = i ? 0.4 : 0, w = R.r(0.22, 0.46); return put(i, Math.cos(q) * r, R.r(0, 0.07), Math.sin(q) * r * 0.8, [R.r(-0.12, 0.12), R.r(0, 3), R.r(-0.12, 0.12)], w, R.r(0.07, 0.14), w * R.r(0.65, 0.9)); });
 } });
 /** Столб до потолка: за краем карты стоит вместо деревьев. */
 export const spire = (k: number): Defined => define({

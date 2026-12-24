@@ -43,7 +43,7 @@ function claw(m: Mesh, x: number, z: number, h: number, r: number, dir: number, 
 function heap(m: Mesh, x: number, z: number, r: number, h: number, R: Rng, lod: number): void { horn(m, [[x, -0.15, z], [x + R.r(-0.05, 0.05), h * 0.5, z], [x + R.r(-0.14, 0.14), h, z + R.r(-0.1, 0.1)]], [r, r * R.r(0.88, 1), r * R.r(0.45, 0.62)], [7, 6, 5][lod], 0.86, R.r(0.1, 0.35)); }
 
 /** Шестигранный фонарь: основание в нуле, рост h. Стёкла битые, внутри может тлеть душа. */
-function lantern(X: Frame, h: number, o: { glow?: boolean; lod?: number; seed?: number } = {}): Part[] {
+export function lantern(X: Frame, h: number, o: { glow?: boolean; lod?: number; seed?: number } = {}): Part[] {
   const R = rng(o.seed ?? 5), r = h * 0.3, iron = empty(), light = empty(), put = (P: V3[], q: number[], n = 4): void => { horn(iron, P.map((p) => M.pt(X, p) as unknown as V3), q, n, 1, 0); };
   const S = o.lod ?? 0, disc = (y0: number, y1: number, a: number, b: number): void => put([[0, y0, 0], [0, y1, 0]], [a, b], 6);
   disc(0, h * 0.09, r * 1.18, r * 1.1); disc(h * 0.64, h * 0.7, r * 1.12, r * 1.28); put([[0, h * 0.7, 0], [0, h * 0.8, 0], [0, h * 0.93, 0]], [r * 1.22, r * 0.62, r * 0.18], 6);

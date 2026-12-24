@@ -87,6 +87,8 @@ function unlock(s: Sim, p: Prop, state: string): void {
   s.level.setProp(p, state);
   for (const id of s.w.mod.level.rooms[p.data.room].doors) s.level.dropWall(id);
 }
+/** Молот лежит в первом же сундуке 1-1, какой бы ни открыли. */
+export const owesHammer = (s: Sim): boolean => s.w.run.kind === 'campaign' && s.w.run.level === '1-1' && !s.w.profile.parts.loot?.hammer;
 const idle = (_s: Sim, p: Prop): boolean => p.state === 'idle';
 
 export const props: Record<string, PropBehaviour> = {
@@ -97,7 +99,7 @@ export const props: Record<string, PropBehaviour> = {
       s.level.setProp(p, 'open');
       s.w.run.opened.push(p.spot);
       embers(s, p);
-      if (s.map.spots.find((it) => it.id === p.spot)?.tags.includes('item')) s.loot.drop('item', p.x, p.z, { item: s.loot.rollItem(s.w.run.power, 'plain') });
+      if (owesHammer(s) || s.map.spots.find((it) => it.id === p.spot)?.tags.includes('item')) s.loot.drop('item', p.x, p.z, { item: s.loot.rollItem(s.w.run.power, 'plain') });
     },
   },
   note: {

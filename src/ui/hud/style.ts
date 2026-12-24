@@ -160,6 +160,7 @@ export const hudCss = `
 .pulse{position:absolute;inset:0;opacity:0;background:radial-gradient(75% 75% at 50% 50%,#a8331f00 60%,#a8331fb0)}
 .pulse.on{animation:hud-pulse 1.4s ease-in-out infinite}
 .fallen{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(60% 60% at 50% 50%,#130c1199,#130c11e6);animation:hud-dim .5s ease-out}
+body:has(.fallen:not([hidden])) .aim-cursor{visibility:hidden}
 .fallen .scroll{display:grid;justify-items:center;gap:var(--s4);text-align:center;margin-top:-6rem}
 .fallen h2{font-size:var(--t-xxl);line-height:1.05;font-weight:800;color:var(--brass-light);text-shadow:0 .3rem 0 var(--night),0 0 3rem #ff9d3a88}
 .fallen.last h2{color:var(--straw);text-shadow:0 .3rem 0 var(--night)}
@@ -184,6 +185,14 @@ export const hudCss = `
 .panel.results.lost h2,.panel.results.left h2{color:var(--straw)}
 .columns{display:grid;grid-template-columns:29rem minmax(0,1fr) 36rem;grid-template-rows:auto 1fr;gap:var(--s3) var(--s4);align-items:start}
 .columns .side{grid-column:3;grid-row:1/3}
+/* Вещей нет: числа слева, совет и новости справа, без пустой середины. */
+.panel.results.bare{width:86rem}
+.bare .columns{grid-template-columns:32rem minmax(0,1fr)}
+.bare .columns .finds{grid-column:2;grid-row:1}
+.bare .columns .side{grid-column:2;grid-row:2}
+.bare .finds .list>p.empty{padding:.4rem 0 0;text-align:left}
+.bare .columns .facts{grid-row:1/3}
+.bare .columns .fresh-news{grid-column:1/-1;grid-row:3}
 .finds h3,.fresh-news h3{font-size:var(--t-m);color:var(--brass-light);margin-bottom:.2rem}
 .finds .list{max-height:32rem}
 .columns:has(.fresh-news) .finds .list{max-height:21rem}

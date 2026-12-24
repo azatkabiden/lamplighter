@@ -28,6 +28,7 @@
 import { edges, type Around, type Frame, type LampLook, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
 import { noise } from '../../stage/plan.ts';
 import { peep, shiver } from '../forest/index.ts';
+import { ends } from '../forest/shared.ts';
 import { book, sounds } from './fx.ts';
 
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -46,8 +47,16 @@ const lip = (a: Around): number => (a.pit || a.deck || a.road < 1 || a.water > 0
 const SPIRE = { until: [13, 26, 75], height: 5.4, shadow: true, sink: 0.1 } as const;
 const gleam = (every: number, color: string, y: number): NonNullable<ScatterLook['lamp']> => ({ every, at: [0, y, 0.45], color, power: 9, range: 5.5, warm: 0.7 });
 
-/** Кромка обрыва: полоса у самой пропасти, не на настиле. */
-const brink = (a: Around): number => (a.pit && !a.deck && a.wall > 0.2 && a.water > 0.16 && a.water < 0.5 ? 1 : 0);
+/** Кромка обрыва: рваная полоса у самой пропасти, не на настиле. wide: где край осыпался широко, где его почти нет. */
+const brink = (a: Around, from: number, to: number): number => (a.pit && !a.deck && a.wall > 0.2 && a.water > from && a.water < to ? 1 : 0);
+const wide = (a: Around): number => noise(a.x / 2.6, a.z / 2.6, 77);
+const EDGE = { until: [22, 60], shadow: true, tint: 0.16 } as const;
+/** Край пропасти: большие плиты редко, между ними горсти, проплешины с крошкой. Та же кромка у Бездны. */
+export const ledge: ScatterLook[] = [
+  { model: 'mines/brink-2', per: 60, thick: (a) => brink(a, 0.25, 0.75) * (wide(a) > 0.5 ? 1 : 0.12), size: [0.7, 1.25], apart: 2.3, height: 0.6, ...EDGE },
+  { model: ['mines/brink-0', 'mines/brink-1'], per: 420, thick: (a) => brink(a, 0.14, 0.24 + 0.7 * wide(a)) * (wide(a) > 0.4 ? 1 : 0.22), size: [0.45, 1.2], apart: 0.72, height: 0.4, ...EDGE },
+  { model: 'mines/brink-3', per: 170, thick: (a) => brink(a, 0.1, 1.5) * (1 - 0.7 * ramp(0.4, 1.5, a.water)), size: [0.7, 1.5], apart: 0.5, height: 0.2, ...EDGE, until: [16, 40], shadow: false },
+];
 /** Дно обрыва. */
 const chasm = (a: Around): number => (a.pit && !a.deck && a.water < -1.5 ? 1 : 0);
 
@@ -55,7 +64,7 @@ const scatter: ScatterLook[] = [
   // путь вымощен светлыми плитами, по полу пятнами лежат тёмные
   { model: ['mines/flags-0', 'mines/flags-1'], per: 75, thick: (a) => (a.deck || a.pit || a.water < 0.4 || a.road > 0.8 ? 0 : 1), size: [0.75, 1.1], apart: 1.05, until: [20, 60], height: 0.2, tint: 0.14 },
   { model: 'mines/flags-2', per: 14, thick: (a) => (dry(a) && a.road > 2 && a.wall > 0.8 && a.outside <= 0 ? isle(a, 4.6, 71, 0.45) : 0), size: [0.8, 1.35], apart: 2.3, until: [20, 60], height: 0.2, tint: 0.2 },
-  { model: ['mines/brink-0', 'mines/brink-1'], per: 900, thick: brink, size: [0.8, 1.15], apart: 0.62, until: [22, 60], height: 0.4, shadow: true, tint: 0.12 },
+  ...ledge,
   // со дна светят большие друзы: видно, что внизу пусто и глубоко
   { model: 'mines/crystal-lit', per: 5, thick: chasm, size: [0.9, 1.7], apart: 3.2, until: [60], height: 2, lamp: { every: 5, at: [0, 2, 0.6], color: '#7a6cff', power: 26, range: 9, warm: 0.8 } },
   { model: ['mines/spire-0', 'mines/spire-1'], per: 7, thick: (a) => deep(a) * (a.patch < 0.75 ? 1 : 0.4), size: [0.8, 1.2], tint: 0.12, apart: 2.4, ...SPIRE },
@@ -112,6 +121,7 @@ export const look: ViewContent = {
     },
   },
   props: {
+    'beacon@mines': ends('mines').beacon,
     'stash@mines': { model: 'mines/stash' },
     'mines.crystal': { parts: [{ model: 'mines/crystal-big', states: ['idle'] }, { model: 'mines/crystal-lit', states: ['lit', 'open'], move: ring }], lamp: { idle: { at: [0, 1, 0.7], color: '#8a6cff', power: 3, range: 4 }, lit: gem('#a48cff', 1.4, 24, 10), open: gem('#a48cff', 1.4, 24, 10) } },
     'mines.singer.0': singer(0), 'mines.singer.1': singer(1), 'mines.singer.2': singer(2), 'mines.singer.3': singer(3),
@@ -133,6 +143,7 @@ export const look: ViewContent = {
   },
   zones: { 'bush@mines': { model: 'mines/thicket', fit: 'radius', size: 1, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] } },
   decor: {
+    'start@mines': ends('mines').start,
     'mines.winch': { model: 'mines/winch', parts: [{ model: 'mines/drum', at: [0, 0.95, 0], move: reel }] },
     'mines.rail-curve': still('mines/rail-curve'), 'mines.buffer': still('mines/buffer'), 'mines.cart-tipped': still('mines/cart-tipped'), 'mines.shaft': still('mines/shaft'),
     'mines.portal': { ...still('mines/portal', 2.6), lamp: warm([0.6, 2.1, 0.35]) }, 'mines.ladder': still('mines/ladder', 2.4), 'mines.barrel-lamp': { ...still('mines/barrel-lamp'), lamp: warm([0, 1.3, 0.45]) }, 'mines.crates': still('forest/crates'), 'mines.barrel': still('forest/barrel'),

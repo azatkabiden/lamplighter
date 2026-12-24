@@ -4,8 +4,9 @@
 // node tools/balance/run.ts pair frost venom
 // node tools/balance/run.ts build "scythe+sharp3+tempo3 bow+aim3 shell bell drum heat"
 // node tools/balance/run.ts champ maneken:light-shield,fast | rules | economy | levels | boss stump | proof heal cap (--full: каждая порча на всех вещах)
+// node tools/balance/run.ts again --full    перерисовать последний полный отчёт, ничего не считая
 // Ещё: --seed 1 --threads 3 --times 4 (вылазок бота на уровень) --set 'melee.scythe.hits.*.damage=*0.95' --plant raw --part solo,pairs,search,champs,bosses,levels
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { data } from '../../src/data/index.ts';
 import { base, format, nameBuild, parse } from './build.ts';
@@ -19,7 +20,7 @@ import { kit, pairs } from './pairs.ts';
 import { plants } from './plant.ts';
 import { makeDesk, num } from './probe.ts';
 import type { Desk, Finding } from './probe.ts';
-import { line, order, table, write } from './report.ts';
+import { line, order, pack, table, unpack, write } from './report.ts';
 import type { Report } from './report.ts';
 import { FULL, ladder, QUICK, search } from './search.ts';
 import { rules, shadowed, solo } from './solo.ts';
@@ -53,7 +54,7 @@ async function everything(deep: boolean, setup?: { set: string[]; plant: string 
   const tick = setInterval(() => say(`замеров ${m.done}, в очереди ${m.left}`), 60_000);
   try {
     // Части по очереди: отчёт прерванного прогона всё равно полезен, он пишется после каждой.
-    const keep = async (): Promise<void> => { report.runs = m.done; report.minutes = (performance.now() - from) / 60_000; if (!setup) { const name = deep ? 'full' : 'quick'; save(`${name}.md`, write(report) + draw(OUT, name, report)); save(`${name}.tsv`, table(d.rows)); } };
+    const keep = async (): Promise<void> => { report.runs = m.done; report.minutes = (performance.now() - from) / 60_000; if (!setup) { const name = deep ? 'full' : 'quick'; save(`${name}.md`, write(report) + draw(OUT, name, report)); save(`${name}.tsv`, table(d.rows)); save(`${name}.json`, pack(report)); } };
     await part('solo', 'вещи по одной и правила', true, async () => { await Promise.all([solo(m, d, [], deep), shadowed(m, d, [], deep), rules(m, d, deep)]); }); await keep();
     await part('pairs', deep ? 'все пары' : 'пары чар одного оружия', true, async () => { report.pairs = await pairs(m, d, [], !deep); }); await keep();
     await part('search', deep ? 'поиск сборок с боями' : 'поиск сборок', true, async () => { report.found = await search(m, d, deep ? FULL : QUICK, seed, say); const best = [...report.found.rows].sort((a, b) => b.boss - a.boss)[0].build; report.steps = { build: best, rows: await ladder(m, best, deep ? 6 : 3) }; }); await keep();
@@ -94,6 +95,7 @@ async function proof(): Promise<void> {
 
 if (what === '' || what === 'full') { const r = await everything(full || what === 'full'); console.log(write(r)); console.log(`Полная таблица: ${join('.cache/balance', full ? 'full.tsv' : 'quick.tsv')}`); }
 else if (what === 'proof') await proof();
+else if (what === 'again') { const name = full ? 'full' : 'quick', r = unpack(readFileSync(join(OUT, `${name}.json`), 'utf8')); save(`${name}.md`, write(r) + draw(OUT, name, r)); }
 else {
   const { m, d } = open();
   try {

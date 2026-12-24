@@ -37,7 +37,8 @@ export const wall = (n: number): Defined => define({ kind: 'prop', size: [[2.75,
   }
   if (lod < 2) for (const s of [1, -1]) { const E = mul(X([0, 0, 0], [0, s * Q, 0]), X([0, gab ? 1.12 : h * 0.72, w])); win(k, E, 0.2, 0.25, trim, lod); if (gab || lod) continue; k.wood.add(mul(E, X([0, h * 0.28 + 0.02, 0.0])), d * 0.98, 0.04, 0.03, trim).add(mul(E, X([0, h * 0.28 + 0.35, 0.0])), 0.045, 0.32, 0.025, trim); }
   if (lod < 2) { chimney(k, X([gab ? 0.62 : 0.72, gab ? 1.9 : top - 0.42, gab ? -0.4 : 0.28]), 0.62, R, lod); if (n === 2) k.metal.add(X([-0.6, top + 0.25, 0]), 0.012, 0.28, 0.012, IRONY).add(X([-0.6, top + 0.42, 0]), 0.14, 0.01, 0.01, IRONY); }
-  return [...partsOf(k), ...(blooming ? [flowers.part({ name: 'цветы', mat: 'moss', group: undefined, sway: undefined })] : [])];
+  // в погасшем городе фонарик горит только у дома с щипцом
+  return [...partsOf(k).map((q) => (n !== 1 && q.glow === 'lantern' ? { ...q, glow: 'window' as const } : q)), ...(blooming ? [flowers.part({ name: 'цветы', mat: 'moss', group: undefined, sway: undefined })] : [])];
 } });
 /** Башенка за краем, круглая: окна кругом. k 0 с колпаком 5,4 м, 1 пониже с медным куполом, 2 длинная труба-дымоход. */
 export const turret = (n: number): Defined => define({ kind: 'tree', size: [[2.9, 5.9, 2.9], [3.1, 4.7, 3.1], [2.7, 6.9, 2.7]][n] as V3, slack: 0.9, tris: 2400, lods: 3, options: { ground: 0, ao: 1.4 }, parts(lod) {

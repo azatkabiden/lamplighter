@@ -24,7 +24,8 @@ export function makeLand(plan: Plan, shores: Shores, grounds: readonly { kind: s
     let y = bed + (noise(x * 0.35, z * 0.35, 1) + 0.6 * noise(x * 0.9, z * 0.9, 2) - 0.8) * bumps * 1.6 * flat + smooth(1, 14, out) * (noise(x * 0.09, z * 0.09, 3) * 1.6 - 0.2);
     for (const g of pits) {
       const c = Math.cos(g.face), s = Math.sin(g.face), dx = x - g.x, dz = z - g.z, inside = Math.min(g.hw - Math.abs(dx * c + dz * s), g.hd - Math.abs(dz * c - dx * s));
-      if (inside > -0.3) y = Math.min(y, PIT * smooth(-0.25, 0.7, inside + (hash(i, j, 4) - 0.5) * 0.3));
+      // край обрывается там, где кончается ходьба: раньше ноги стоящих у края висели бы в воздухе
+      if (inside > 0) y = Math.min(y, PIT * smooth(0, 0.9, inside + (hash(i, j, 4) - 0.6) * 0.25));
     }
     high[k] = y;
     if (ice) stand[k] = Math.max(y, wet && plan.water[k] < 1 ? shores.stand(x, z) : y);

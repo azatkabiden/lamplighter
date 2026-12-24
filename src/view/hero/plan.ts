@@ -34,7 +34,7 @@ function price(o: Arm, grip: Vec, head: Vec, psi: number, phi: number): number {
   c += (flex / 28) ** 2 + (side > 0 ? side / 30 : side / 16) ** 2 + (twist / 60) ** 2 + 1.2 * (1 - Math.cos(phi));
   c += 0.6 * (over(flex, LIMITS.flex - m) + over(side, 90 - LIMITS.rest[0] - m) + over(-side, LIMITS.radial - m) + over(twist, LIMITS.twist - m) + over(elbow, LIMITS.elbow[1] - 3) + over(LIMITS.elbow[0] + m, elbow));
   // рука не лежит на лице, локоть не заходит в грудь
-  for (const p of [E, W]) { const h = 0.4 - Math.hypot(p[0] - head[0], p[1] - head[1], p[2] - head[2]); if (h > 0) c += 900 * h * h + 20 * h; }
+  for (let i = 0; i < 2; i++) { const p = i ? W : E; const h = 0.4 - Math.hypot(p[0] - head[0], p[1] - head[1], p[2] - head[2]); if (h > 0) c += 900 * h * h + 20 * h; }
   return c + 900 * Math.max(0, 0.02 - o.side * (E[0] - S[0]) - 0.06) + 500 * Math.max(0, 0.2 - Math.hypot(E[0], E[2] * 1.2)) * (E[1] > 0.6 && E[1] < 1.15 ? 1 : 0);
 }
 const seen = new Map<string, { plan: Plan; arm: Arm }>();

@@ -43,7 +43,7 @@ export const DIFFICULTY: Record<Difficulty, { name: string; elites: [number, num
   dark: { name: 'Тьма', elites: [7, 8], traits: [2, 2], big: 2, windup: 0.85, minWindup: 0.35 },
 };
 /** WORLDS, «Как строится уровень». */
-export const LEVEL = { pieces: [9, 12], secrets: [1, 3], chests: [5, 7], rests: [2, 3], foes: { small: 70, normal: 35, heavy: 6 }, fight: [6, 12], waves: [2, 3], passage: 3, beaconWalk: 60, warmTime: 4, arena: 20 };
+export const LEVEL = { pieces: [9, 12], secrets: [1, 3], chests: [5, 7], rests: [2, 3], foes: { small: 70, normal: 35, heavy: 6 }, fight: [6, 12], waves: [2, 3], passage: 3, beaconWalk: 60, beaconSafe: 3, warmTime: 4, arena: 20 };
 
 /** BALANCE, «Лут». chance: обычная, редкая, легендарная. power: разброс Силы от Р. */
 export const LOOT = {
@@ -62,6 +62,8 @@ export const START: { power: number; gear: Record<Slot, string>; potion: string;
   power: 1, gear: { melee: 'sword', ranged: 'bow', armor: 'cloak' }, potion: 'resin', lens: 'plain',
   firstChest: { slot: 'melee', family: 'hammer', rarity: 'rare', power: 3 },
 };
+/** Самая первая 1-1, до первого маяка: врагов сразу не больше alive, в кусках до lessons включительно не больше few и без тяжёлых; weak бьют на долю damage. */
+export const FIRST_RUN = { alive: 5, few: 3, lessons: 3, instead: 'plevun', weak: ['rogach', 'schitnik', 'kosolap'], damage: 0.6, trait: { 'elite.fire-trail': 'elite.light-shield' } as Record<string, string> };
 export const STORAGE = { bag: 60, chest: 120, wagon: 20 };
 export const SHOP = { items: 3, artifacts: 1, power: [-1, 3], rare: 0.4, refreshes: 1 };
 

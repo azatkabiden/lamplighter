@@ -45,10 +45,21 @@ export function write(r: Report): string {
     block('Долгие бои с одним врагом', '', r.trips.long.map((x) => `- ${x}`));
     block('Прогоны, прерванные сторожем', 'В счёт не вошли.', r.trips.broken.slice(0, 8).map((x) => `- ${x}`));
   }
+  // Вещь с тем же числом, что и пустое место: стенды её не видят, и имбу в ней тоже не увидели бы.
+  const alone = r.rows.filter((x) => /против (своего семейства|пустого места)/.test(x.what)), blind = [...new Set(alone.map((x) => x.id))].filter((id) => alone.every((x) => x.id !== id || Math.abs(x.v - 1) < 0.003));
+  block('Не видно на стендах', 'Числа те же, что без вещи: её дело в беге, перекате, выстрелах или особом случае. Имбы здесь не исключены, судить по боям ботов и руками.', blind.length ? [`- ${blind.map(nameOf).join(', ')}.`] : []);
   block('Чего ещё нет в игре', 'Не измерено, это не ноль.', r.waiting.map((x) => `- ${x}.`));
   block('Не считалось в этом прогоне', '', r.skipped.map((x) => `- ${x}`));
   const noisy = [...r.rows].filter((x) => x.cv > 0.01 && Number.isFinite(x.cv)).sort((a, b) => b.cv - a.cv), pick = noisy.filter((x, i) => noisy.findIndex((y) => y.what.split(':')[0].split(',')[0] === x.what.split(':')[0].split(',')[0]) === i).slice(0, 6);
   block('Сколько прогонов нужно', 'Чтобы отличие в 5% не было шумом. Самые шумные мерки, остальным хватает меньше.', pick.map((x) => `- ${x.what.slice(0, 90)}: разброс прогона ${num(x.cv * 100, 0)}%, нужно ${needed(x.cv)}, было ${x.n}`));
   return `${out.join('\n').trimEnd()}\n`;
+}
+/** Отчёт туда и обратно: перерисовать готовый прогон, не считая его заново. */
+export const pack = (r: Report): string => JSON.stringify(r);
+export function unpack(text: string): Report {
+  const r = JSON.parse(text) as Report;
+  // Нет границы: в JSON бесконечность становится null.
+  for (const x of [...r.rows, ...r.findings]) { x.lo ??= -Infinity; x.hi ??= Infinity; }
+  return r;
 }
 export const table = (rows: Row[]): string => ['что\tзамер\tзначение\tпогрешность\tпрогонов\tразброс\tот\tдо\tнужно для 5%', ...rows.map((r) => [r.id, r.what, r.v.toFixed(4), r.err.toFixed(4), r.n, r.cv.toFixed(4), Number.isFinite(r.lo ?? NaN) ? r.lo.toFixed(3) : '', Number.isFinite(r.hi ?? NaN) ? r.hi.toFixed(3) : '', r.cv ? needed(r.cv) : 1].join('\t'))].join('\n');

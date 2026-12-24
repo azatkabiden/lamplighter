@@ -31,7 +31,12 @@ export function makeRooms() {
       for (const id of rooms[room ?? -1]?.doors ?? []) opened.set(id, e.def);
     }
     // Волна вышла вся: враги на местах или ещё ждут очереди.
-    for (const e of events) { const a = e.type === 'spawn' ? s.actor(e.actor) : null; if (a && !a.master && a.ai.group >= 10) out.set(a.ai.group - 10, (out.get(a.ai.group - 10) ?? 0) + 1); }
+    for (const e of events) {
+      if (e.type !== 'spawn') continue;
+      // Погибшего в тот же шаг (вышел под взрыв) в мире уже нет: кусок по месту.
+      const a = s.actor(e.actor), room = a ? (a.master ? -1 : a.ai.group - 10) : s.map.pieces.findIndex((p) => within(p, e.x, e.z));
+      if (room >= 0) out.set(room, (out.get(room) ?? 0) + 1);
+    }
     for (const e of events) {
       // Маяк горит: по правилу sim начатый бой кончается на тех, кто уже вышел.
       if (e.type !== 'wave' || e.state !== 'clear' || run.done) continue;

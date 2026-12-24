@@ -106,6 +106,9 @@ export const metaCss = `
 /* Бездна */
 .panel.abyss>.body{display:grid;gap:var(--s3);align-content:start}
 .abyss .warning{margin:0}
+.abyss .facts{gap:.3rem}
+.panel.abyss>.body{gap:.9rem}
+.abyss .conditions.wide{margin-top:.4rem;gap:.6rem 1.6rem}
 .abyss .halls{display:grid;grid-template-columns:32rem minmax(0,1fr) 34rem;gap:var(--s4);align-items:start}
 .abyss h3{margin-bottom:.6rem}
 .abyss .starts{display:grid;gap:.6rem;max-height:24.6rem;padding:.2rem}
@@ -120,10 +123,10 @@ export const metaCss = `
 .abyss .verdict{display:flex;gap:.8rem;align-items:center;margin-top:var(--s2);font-weight:700}
 .abyss .verdict.ok{color:var(--good-ink)}
 .abyss .verdict.hard{color:var(--bad-ink)}
-.abyss .medals{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1rem}
+.abyss .medals{display:grid;grid-template-columns:1fr 1fr;gap:.3rem 1rem}
 .abyss .medal{display:flex;align-items:center;gap:.8rem;line-height:1.15;min-width:0}
-.abyss .medal .nest{width:5rem;height:5rem}
-.abyss .medal .nest .picture{width:3.4rem;height:3.4rem}
+.abyss .medal .nest{width:4.4rem;height:4.4rem}
+.abyss .medal .nest .picture{width:3.2rem;height:3.2rem}
 .abyss .medal small{display:block;color:var(--straw)}
 .abyss .medal.none .nest{filter:saturate(.3) brightness(.8)}
 .abyss .medal.none b{color:var(--faint);font-weight:500}

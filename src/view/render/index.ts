@@ -33,6 +33,9 @@ type Meshed = THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial>;
 /** Всё, что вид завёл под одну вещь: снимается разом. */
 type Undo = { mesh: <T extends THREE.Object3D>(o: T) => T; own: <T extends { dispose: () => void }>(d: T) => T; also: (f: () => void) => void; remove: () => void };
 
+/** Столько треугольников у одного дерева в карте теней. */
+const SHADE_TRIANGLES = 1200;
+
 export function createView(canvas: HTMLCanvasElement, start: { quality: Quality | Level; cold: Mood; warm: Mood; /** точек в слое росписи, обычно 512 */ paint?: number }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   renderer.info.autoReset = false;
@@ -197,8 +200,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       undo.also(() => forget(host));
     }
     if (s.shadow) {
-      // в тень идёт средний уровень: силуэт тот же, вершин вчетверо меньше
-      const g = bases[Math.min(1, bases.length - 1)];
+      // в тень идёт упрощённый уровень: силуэт тот же, а лес целиком иначе полтора миллиона треугольников за проход
+      const easy = s.lods.findIndex((l, i) => i > 0 && l.group.index.length / 3 <= SHADE_TRIANGLES), g = bases[easy < 0 ? bases.length - 1 : easy];
       f.shadow = batch(g, still, sunInst);
       f.near = batch(g, around, lanInst);
     }

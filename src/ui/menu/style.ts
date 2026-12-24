@@ -60,7 +60,7 @@ export const menuCss = `
 .saves .fact .glyph{width:2rem;height:2rem}
 .saves .mark{display:flex;gap:.8rem;align-items:center;padding:.5rem .9rem;border-radius:.8rem;background:#130c1199;line-height:1.2}
 .saves .deeds{display:grid;flex:none;gap:.6rem}
-@container (max-height:70rem){.saves .place .view{display:none}}
+@container (max-height:70rem){.saves .place .view{display:none}.saves .place .rest{display:flex;flex-direction:column}.saves .place .rest>*{flex:none}.saves .place .rest>.mark{order:-1}}
 @container (max-width:98rem){.saves .slots{gap:.8rem}.saves .place{padding:.6rem .6rem .8rem}.ui .saves .deeds .button{padding:.1rem .2rem .2rem}}
 
 /* Настройки: высота одна на все вкладки, чтобы щит не прыгал */
@@ -125,8 +125,8 @@ export const menuCss = `
 .world .power .word>span:first-child{width:1.8rem;height:1.8rem;flex:none}
 .world .power.up .word{color:var(--good-ink)}
 .world .power.down .word{color:var(--bad-ink)}
-.world .gifts{padding-top:.7rem;border-top:.2rem dashed var(--ink-soft)}
-.world .gifts ul{display:grid;gap:.5rem}
+.world .gifts{padding-top:.5rem;border-top:.2rem dashed var(--ink-soft)}
+.world .gifts ul{display:grid;gap:.35rem}
 .world .gifts .picture{width:2.8rem;height:2.8rem;flex:none}
 .world .gifts .gift{display:flex;align-items:center;gap:.8rem}
 .world .gifts .gift>span:last-child{display:grid;line-height:1.15}

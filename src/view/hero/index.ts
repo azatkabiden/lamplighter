@@ -7,6 +7,7 @@ import { quat } from '../anim/vec.ts';
 import { Body } from '../anim/chain.ts';
 import { guard, type Guard } from './avoid.ts';
 import { hatOf } from './hat.ts';
+import { makeShade } from './shade.ts';
 import { Hero, RIG, SWAP, type Held, type HeroInput } from './body.ts';
 import { take } from './holds.ts';
 import { Bow, strung } from './bow.ts';
@@ -48,6 +49,8 @@ export type HeroView = {
   item(model: Model | null): void;
   /** Вспышка попадания 0…1 и видимость. */
   flash(v: number): void; show(v: boolean): void;
+  /** Силуэт сквозь преграду: включать, когда рядом кто-то выше героя. */
+  through(v: boolean): void;
   /** Убрать героя со сцены совсем: дальше им пользоваться нельзя. */
   free(): void;
 };
@@ -59,7 +62,7 @@ const FACE = quat();
 const guards = new WeakMap<Model, Guard>(), guardOf = (m: Model): Guard => { let g = guards.get(m); if (!g) guards.set(m, (g = guard(m))); return g; };
 export function createHero(view: View, models: HeroModels): HeroView {
   type Part = { crowd: Crowd; actor: Actor; model: Model };
-  const hero = new Hero(), parts: Partial<Record<keyof HeroModels, Part>> = {}, fire = [0.5, 0.5, 0.5];
+  const hero = new Hero(), shade = makeShade(view), parts: Partial<Record<keyof HeroModels, Part>> = {}, fire = [0.5, 0.5, 0.5];
   let seen = true, flail: Flail | null = null, bow: Bow | null = null;
   const shown = (k: keyof HeroModels): boolean => seen && (k === 'offhand' ? hero.armed : k === 'weapon' ? hero.loaded || !thrown : k !== 'item' || hero.holding);
   /** Вещь, которую бросают целиком: пока она летит, ладонь пуста. */
@@ -68,7 +71,7 @@ export function createHero(view: View, models: HeroModels): HeroView {
     const old = parts[k];
     if (old?.model === m) return;
     // прежняя вещь убирается вместе со своей толпой, если её модель больше никто не носит (два кинжала это одна толпа)
-    if (old) { delete parts[k]; old.crowd.remove(old.actor); if (!KINDS.some((n) => parts[n]?.crowd === old.crowd)) view.removeCrowd(old.crowd); }
+    if (old) { delete parts[k]; old.crowd.remove(old.actor); if (!KINDS.some((n) => parts[n]?.crowd === old.crowd)) { shade.remove(old.crowd); view.removeCrowd(old.crowd); } }
     if (k === 'weapon') { hero.weaponGuard = m && guardOf(m); flail = m && chained(m) ? new Flail() : null; }
     if (k === 'body') { const hat = m && hatOf(m); hero.hat = hat ? new Body(hat) : null; }
     if (k === 'lantern') hero.lanternGuard = m && guardOf(m);
@@ -77,7 +80,7 @@ export function createHero(view: View, models: HeroModels): HeroView {
     if (!m) return;
     let c: Crowd | undefined;
     for (const n of KINDS) if (parts[n]?.model === m) c = parts[n].crowd;
-    c ??= view.addCrowd(m, 'hero', 2);
+    if (!c) shade.add((c = view.addCrowd(m, 'hero', 2)));
     parts[k] = { crowd: c, actor: c.add(), model: m };
     parts[k].actor.visible = shown(k);
   };
@@ -109,6 +112,7 @@ export function createHero(view: View, models: HeroModels): HeroView {
     item(m) { wear('item', m); },
     flash(v) { for (let i = 0; i < KINDS.length; i++) { const p = parts[KINDS[i]]; if (p) p.actor.flash = v; } },
     show(v) { seen = v; for (const k of KINDS) { const p = parts[k]; if (p) p.actor.visible = shown(k); } },
-    free() { for (const k of KINDS) wear(k, null); },
+    through: shade.show,
+    free() { for (const k of KINDS) wear(k, null); shade.free(); },
   };
 }

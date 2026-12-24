@@ -8,6 +8,7 @@ import { tag } from '../../data/worlds/format.ts';
 import { ROOM } from '../../data/worlds/norms.ts';
 import { within } from '../../data/worlds/place.ts';
 import { bar } from '../../data/worlds/survey.ts';
+import { crowdOf, foeOf, isFirst, traitsOf } from './first.ts';
 import { roomOf } from './furnish.ts';
 
 /** asleep — враги ещё не стоят; ready — первый бой ждёт героя; fight; clear. */
@@ -52,13 +53,15 @@ export const groupOf = (room: number): number => 10 + room;
 /** Выпустить врагов, пока живых меньше предела. Рядом с героем не появляться: берётся другое место того же боя. */
 function release(s: Sim, room: number, r: RoomState): void {
   const me = s.hero.actor(), far = (p: Spot): boolean => hypot(p.x - me.x, p.z - me.z) >= ROOM.away;
-  while (r.queue.length && s.ai.alive() < FOES.alive) {
+  const first = isFirst(s), group = groupOf(room);
+  while (r.queue.length && (first ? s.ai.alive(group) < crowdOf(room) : s.ai.alive() < FOES.alive)) {
     const p = spotOf(s.map, r.queue.shift()!), all = planOf(s.map)[room].waves.flat().map((id) => spotOf(s.map, id));
     const at = far(p) ? p : (all.filter(far)[s.w.nextId % Math.max(1, all.filter(far).length)] ?? p);
     const free = at === p ? p : s.nav.nearest(at.x, at.z, data.foes[p.tags[1]]?.r ?? 0.5);
     const [least, most] = DIFFICULTY[s.w.run.difficulty].traits;
-    const a = s.ai.spawn(p.tags[1], free.x, free.z, { group: groupOf(room), face: p.face, elite: p.tags.includes('elite') ? s.elite.roll(int(s.w.rng.level, least, most), 'elite') : undefined });
-    if (r.wave > 1) a.ai.state = 'chase';
+    const roll = p.tags.includes('elite') ? s.elite.roll(int(s.w.rng.level, least, most), 'elite') : undefined;
+    const a = s.ai.spawn(first ? foeOf(p.tags[1], room) : p.tags[1], free.x, free.z, { group, face: p.face, elite: first && roll ? traitsOf(roll) : roll });
+    if (r.wave > 1 || (first && r.state === 'fight')) a.ai.state = 'chase';
   }
 }
 

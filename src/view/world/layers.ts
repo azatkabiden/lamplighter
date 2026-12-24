@@ -25,7 +25,7 @@ const many4 = (n: number): THREE.IUniform<THREE.Vector4[]> => ({ value: Array.fr
 export const makeValues = () => ({
   uT: { value: 0 }, uSpan: { value: SPAN }, uHero: v4(), uCenter: v3(), uDrift: v3(), uDust: v3(), uCloud: v4(), uSlide: v4(),
   uLevel: { value: 0 }, uSoaked: { value: 0 }, uDeep: v3(), uShallow: v3(), uFoam: v3(), uGlint: v3(), uFlow: v4(), uWeed: { value: 0 }, uMirror: { value: 1 }, uWet: v4(),
-  uAmount: { value: new THREE.Vector2() }, uFall: v3(), uKind: v4(), uWind: v3(),
+  uAmount: { value: new THREE.Vector2() }, uPits: { value: Array.from({ length: SRC.PITS }, () => new THREE.Vector4()) }, uPitTurn: { value: Array.from({ length: SRC.PITS }, () => new THREE.Vector2()) }, uPitCount: { value: 0 }, uFall: v3(), uKind: v4(), uWind: v3(),
   uLeafA: v3(), uLeafB: v3(), uLeaf: { value: new THREE.Vector2(0, 1) }, uBreeze: v3(),
   uMoteA: v3(), uMoteB: v3(), uMotes: { value: 0 }, uWave: v4(), uCrest: { value: 0 }, uFlash: { value: 0 },
   uMistCol: v3(), uMist: v4(), uWay: { value: new THREE.Vector2(1, 0) },

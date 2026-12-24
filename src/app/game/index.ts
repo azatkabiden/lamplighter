@@ -330,6 +330,8 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     if (!live) { hall?.sim.step(idle(hall.sim)); return; }
     if (pending) return;
     const { sim } = live;
+    // камера смотрит на маяк: герой ждёт, нажатое за это время пропадает
+    if (rig.away) { input.read(); sim.step(idle(sim)); live?.stage.step(); return; }
     if (!bot) { sim.step(input.read()); live?.stage.step(); return; }
     if (performance.now() < botRest) return;
     const t = bot.turn(sim, sim.events);

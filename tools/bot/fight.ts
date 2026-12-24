@@ -33,6 +33,12 @@ export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
     return !!gun && s.w.hero.ammo >= 1 && !live(mirrors, a.id) && near(a) < gun.range * 0.85 && eyes.road.clear(me.x, me.z, a.x, a.z, true);
   }
 
+  /** Уже под рукой: стена, из-за которой его бросили, могла пропасть. */
+  function atHand(a: Actor): boolean {
+    const me = s.hero.actor(), blade = data.melee[s.hero.weapon('melee')?.family ?? ''];
+    return !!blade && near(a) < blade.hits[0].reach && eyes.road.clear(me.x, me.z, a.x, a.z, true);
+  }
+
   function choose(foes: readonly Actor[]): Actor | null {
     const me = s.hero.actor();
     let out: Actor | null = null, low = 1e9;
@@ -90,7 +96,7 @@ export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
     },
     dodge, toward,
     /** Кого сейчас стоит бить: кто близко или уже занят героем. */
-    foes: (): Actor[] => eyes.live.filter((a) => (near(a) < NEAR || !!a.action) && (!live(lost, a.id) || shot(a))),
+    foes: (): Actor[] => eyes.live.filter((a) => (near(a) < NEAR || !!a.action) && (!live(lost, a.id) || shot(a) || atHand(a))),
     /** Здоровье главного врага не убывает: бить бесполезно, пора искать другой способ. */
     stalled(): boolean {
       const big = eyes.live.find((a) => a.rank === 'boss' || a.rank === 'guard');

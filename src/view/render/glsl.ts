@@ -71,6 +71,13 @@ mat4x3 bone(float b){int y=int(iBone),x=int(b*255.+.5)*3;vec4 a=texelFetch(tBone
 #ifdef SWAY
 uniform vec4 uPush;uniform vec3 uSwing;
 #endif
+#if FADE==2||FADE==4
+#ifndef SWAY
+uniform vec4 uPush;
+#endif
+// Размытие берёт глубину кадра. Прозрачное перед самой камерой ложится у ближнего края резкости, иначе за ним мутнеют герой и враги.
+void sharpen(){float d=gl_Position.w,n=-(viewMatrix*vec4(uPush.xyz,1.)).z-6.5;if(uPush.w>0.&&d>.1&&d<n){float k=n+(d-n)*.01;gl_Position.z=(projectionMatrix[3].z/k-projectionMatrix[2].z)*d;}}
+#endif
 #if FADE==4
 in float iBone;out float vFade;void fade(vec2 at){vFade=iBone;}
 #elif FADE>0
@@ -109,7 +116,14 @@ void main(){
   vTint=iCol*vec4(2.,2.,2.,1.);
   #endif
   vLamp=lamps(vWp,vNor)*smoothstep(.15,.75,aBake.x);vBake.w=vBake.w+floor(aCol.a*255.+.5)*2.;
+  #ifdef NEARER
+  gl_Position=projectionMatrix*viewMatrix*vec4(vWp+normalize(uEye-vWp)*NEARER,1.);
+  #else
   gl_Position=projectionMatrix*viewMatrix*vec4(vWp,1.);
+  #endif
+  #if FADE==2||FADE==4
+  sharpen();
+  #endif
   #if FADE>0
   #ifdef INST
   fade(iPos.xz);
@@ -280,6 +294,9 @@ void main(){
   if(abs(v)<m&&dot(d,d)>0.)p+=s*(v<0.?abs(v)-m:m-v);
   #endif
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);vFog=f;
+  #if FADE==2||FADE==4
+  sharpen();
+  #endif
   #if FADE>0
   fade(iPos.xz);
   #endif

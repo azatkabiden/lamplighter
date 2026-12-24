@@ -2,7 +2,7 @@
 import { edges, type Around, type Frame, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
 import { noise } from '../../stage/plan.ts';
 import { book, sounds } from './fx.ts';
-import { fire, flicker } from './shared.ts';
+import { ends, fire, flicker } from './shared.ts';
 
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Лес стоит в толще стен и за краем карты, не ближе полосы дороги. */
@@ -83,6 +83,7 @@ export const look: ViewContent = {
     },
   },
   props: {
+    'beacon@forest': ends('forest').beacon,
     'stash@forest': { model: 'forest/stash' }, 'track@forest': { model: 'forest/tracks' }, 'target@forest': { model: 'forest/target' }, 'trunk@forest': { model: 'forest/trunk' },
     'crack@forest': { move(out) { out.visible = false; } },
     'thicket@forest': { parts: [-1, 1].map((s) => ({ model: 'forest/hedge', at: [s, 0, 0] as const, move(out, t, f) { const k = t.state === 'open' ? Math.min(1, (f.time - t.since) / 0.5) : 0; out.scale = 1 - 0.55 * k; out.x = s * 0.7 * k; out.roll = rustle(t, f.clock); } })) },
@@ -104,6 +105,7 @@ export const look: ViewContent = {
     'spores@forest': { parts: [[-1.3, 0.5, 1], [0.9, 1.2, 0.8], [1.2, -0.9, 1.1], [-0.5, -1.4, 0.7]].map(([x, z, k], i) => ({ model: 'forest/mush-1', at: [x, 0, z] as const, move(out: Pose3, t: Thing, f: Frame) { out.yaw = i * 2; out.scale = k * (1 + (t.data.lit ? 0.07 * Math.sin(f.clock * 5 + i) : 0)); } })), lamp: cyan(8, [0, 0.9, 0]) },
   },
   decor: {
+    'start@forest': ends('forest').start,
     'forest.shrooms': green('forest/patch-shrooms', cyan(12, [0.2, 0.7, 0.4])), 'forest.ferns': green('forest/patch-ferns'), 'forest.flowers': green('forest/patch-flowers'), 'forest.reeds': green('forest/patch-reeds'), 'forest.lily': green('forest/patch-lily'),
     'forest.oak': green('forest/oak'), 'forest.web': green('forest/web', { at: [0, 1.1, 0.5], color: '#8fb8ff', power: 4, range: 3.5, warm: 0 }),
     'forest.roots': still('forest/roots'), 'forest.log': still('forest/log'), 'forest.log-bridge': still('forest/log-bridge'), 'forest.stump': still(['forest/stump-0', 'forest/stump-1']), 'forest.bridge': still('forest/bridge'), 'forest.stepstones': { parts: [-1.4, -0.45, 0.5, 1.45].map((z, i) => ({ model: 'forest/step', at: [i % 2 ? 0.28 : -0.25, 0.02, z] as const })) },

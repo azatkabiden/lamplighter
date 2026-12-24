@@ -22,7 +22,7 @@
 import { edges, type Around, type Frame, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
 import { noise } from '../../stage/plan.ts';
 import { peep, shiver } from '../forest/index.ts';
-import { fire } from '../forest/shared.ts';
+import { ends, fire } from '../forest/shared.ts';
 import { book, sounds } from './fx.ts';
 
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -95,6 +95,7 @@ export const look: ViewContent = {
     },
   },
   props: {
+    'beacon@swamp': ends('swamp').beacon,
     'stash@swamp': { model: 'swamp/stash' },
     'swamp.rescue': { model: 'swamp/rescue', move: slip, lamp: warm([-1, 1.3, 0.3]) },
     'swamp.bell': { model: 'swamp/bell-frame', parts: [{ model: 'swamp/bell', at: [0, 2.12, 0], move: swing }, { model: 'common/fire', at: [0, 0.02, 0.62], states: ['ring', 'low', 'high'] }], lamp: { ring: fire([0, 0.8, 0.7], 16, 8), low: fire([0, 0.8, 0.7], 12, 7), high: fire([0, 0.8, 0.7], 12, 7) } },
@@ -113,6 +114,7 @@ export const look: ViewContent = {
     'bush@swamp': { model: ['swamp/sallow-0', 'swamp/sallow-1'], fit: 'radius', size: 0.85, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] },
   },
   decor: {
+    'start@swamp': ends('swamp').start,
     'swamp.idol': { model: 'swamp/idol', lamp: lime(4, [0, 1.4, 0.9]) },
     'swamp.boat': { model: 'swamp/boat-0', move: bob(1) }, 'swamp.boat-lamp': { model: 'swamp/boat-1', move: bob(1), lamp: warm([1.1, 1.3, 0.3]) }, 'swamp.boat-sunk': still('swamp/boat-sunk'), 'swamp.float': { model: 'swamp/float', move: bob(1.2), lamp: warm([0, 0.7, 0.2], 8, 5.5) },
     'swamp.piles': still(['swamp/piles-0', 'swamp/piles-1']), 'swamp.pile-lamp': { ...still('swamp/pile-lamp'), lamp: warm([0.46, 1.8, 0.2], 13, 7.5) },

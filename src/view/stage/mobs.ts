@@ -76,6 +76,13 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
   }
   const frozen = (a: Foe): boolean => { for (const s of a.statuses) if (s.id === 'frozen') return true; return false; };
 
+  /** По правилам до края пропасти доходит середина тела. Широкого рисуем чуть дальше от края, чтобы ноги стояли на земле. */
+  function inland(b: Body, a: Foe): void {
+    const r = a.r * 1.1, hole = (dx: number, dz: number): number => Math.min(1, Math.max(0, -1.6 - o.walk(b.x + dx * r, b.z + dz * r, 0)) / 2);
+    const x = hole(-1, 0) - hole(1, 0), z = hole(0, -1) - hole(0, 1);
+    b.x += x * r * 0.7; b.z += z * r * 0.7;
+  }
+
   function draw(b: Body, a: Foe, f: Frame, near: boolean, gone: number): void {
     const L = b.look, born = f.time - a.bornAt, rise = f.time > 1 && born < SPAWN && !b.mob?.kind.clips.spawn && a.layer !== 'air' ? Math.min(1, born / (SPAWN * 0.6)) : 1;
     const { recoil } = b;
@@ -85,6 +92,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
     const down = a.layer === 'under' && L.under !== 'show' ? 1 : 0;
     b.under += Math.sign(down - b.under) * Math.min(Math.abs(down - b.under), f.dt / DIG);
     b.air += ((a.layer === 'air' ? (L.air ?? 1.5) : 0) - b.air) * (1 - Math.exp(-9 * f.dt));
+    if (gone < 0 && a.weight === 'heavy' && a.rank !== 'boss' && !a.platform && a.layer === 'ground') inland(b, a);
     const tall = L.tall ?? TALL[a.weight], floor = o.walk(b.x, b.z, a.platform), hidden = a.hidden && gone < 0;
     b.y = floor + (L.fly ?? 0) + b.air - b.under * tall * b.scale;
     const shown = near && !hidden && b.under < 0.999;

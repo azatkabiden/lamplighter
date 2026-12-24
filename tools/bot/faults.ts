@@ -41,6 +41,9 @@ export const faults: Record<string, Fault> = {
   save: (s, first) => { if (first) marked.add(s); if (marked.has(s)) s.hero.actor().hp -= 0.001; },
 };
 
+/** Стен на одного врага: без предела щитник за ними непобедим, и бой вечен. */
+const WALLS = 6;
+
 /** Не ошибки, а случаи, до которых обычная игра не доходит: сторож молчит, пока sim с ними справляется. */
 export const cases: Record<string, Fault> = {
   /** Между врагом в замахе и героем вырастает стена: удар обязан в неё упереться. */
@@ -48,8 +51,9 @@ export const cases: Record<string, Fault> = {
     const me = s.hero.actor(), hits = (id: string): boolean => { const a = s.reg.attacks[id]; return !!a?.blow && !a.touch && !a.ground && !a.atTarget; };
     for (const a of s.w.actors) {
       const dx = me.x - a.x, dz = me.z - a.z, d = hypot(dx, dz);
-      if (a.team !== 'foe' || a.action?.phase !== 'windup' || !hits(a.action.id) || a.action.data.walled || d < 1.4 || d > 5) continue;
+      if (a.team !== 'foe' || a.action?.phase !== 'windup' || !hits(a.action.id) || a.action.data.walled || (a.data.walls ?? 0) >= WALLS || d < 1.4 || d > 5) continue;
       a.action.data.walled = 1;
+      a.data.walls = (a.data.walls ?? 0) + 1;
       const x = (me.x + a.x) / 2, z = (me.z + a.z) / 2, kx = (-dz / d) * 2, kz = (dx / d) * 2;
       s.level.wall({ def: 'case.wall', x: x - kx, z: z - kz, x2: x + kx, z2: z + kz, r: 0.15, owner: a.id, until: s.w.time + 2 });
     }

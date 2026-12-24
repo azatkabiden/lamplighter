@@ -65,7 +65,7 @@ export const SPOILS: Spoil[] = [
   ['53 вспышка не бьёт', 'enchants/lenses.ts', 's.combat.strike(shape({ r }), me.x, me.z, 0, b, by(s, me)); } });', 'void b; void r; } });'],
   ['54 привал не лечит', 'hero/index.ts', "s.combat.heal(me, me.maxHp, 'rest');", ''],
   ['55 огонь не гаснет', 'combat/statuses.ts', 'const until = s.w.time + time;', "const until = s.w.time + (id === 'fire' ? 1e5 : time);", 'story,dark'],
-  ['56 враги бьют без замаха', 'ai/attack.ts', 'return w * (1 + me.mods.windup);', "return me.rank === 'plain' ? 0.02 : w * (1 + me.mods.windup);"],
+  ['56 враги бьют без замаха', 'ai/attack.ts', 'return (own ? ', "return me.rank === 'plain' ? 0.02 : (own ? "],
   ['57 герой бежит вдвое быстрее', 'hero/index.ts', 'speed: HERO.run,', 'speed: 2 * HERO.run,'],
   ['58 артефакт стража не выпадает', 'loot/index.ts', "s.loot.drop('artifact', e.x, e.z, { ref: plan.artifact }); plan.artifact = '';", "plan.artifact = '';"],
   ['59 записка не засчитана', 'loot/index.ts', 'if (!list.includes(d.ref)) list.push(d.ref);', "if (d.kind !== 'note' && !list.includes(d.ref)) list.push(d.ref);"],

@@ -91,7 +91,8 @@ export const crates = define({ kind: 'prop', size: [1.8, 1.2, 1.2], slack: 0.5, 
 export const pigeon = define({ kind: 'prop', size: [0.2, 0.28, 0.4], slack: 0.3, tris: 420, options: { ground: 0 }, parts: () => free([{ name: 'голубь', n: U(0.03, at(ell(0.08, 0.075, 0.13), [0, 0.13, -0.02], [-0.25, 0, 0]), at(ell(0.045, 0.05, 0.05), [0, 0.24, 0.09]), at(box(0.04, 0.012, 0.09, 0.01), [0, 0.11, -0.18])), mat: 'fur', col: (_x, y, z) => hex(y > 0.17 && z > 0.03 && y < 0.22 ? '#5fae98' : z < -0.1 ? '#4a5068' : '#8a94b0') as unknown as V3, h: 0.026, tris: 260 }, { name: 'клюв', mesh: lathe([[0.016, 0, 1], [0.001, 0.05, 1]], 4, X([0, 0.235, 0.135], [Q, 0, 0])), mat: 'horn', col: '#e8a04a' }, ...[-1, 1].map((s) => batten([s * 0.03, 0, 0], [s * 0.03, 0.08, 0], 0.008, 0.008, { mat: 'horn', col: '#e8704a' }))]) });
 /** Лист кровли 8×4 м, почти плоский: ряды черепицы вдоль X, по нему ходят. Цвета как у крыш домов. */
 export const roof = (n: number): Defined => define({ kind: 'prop', size: [8.1, 0.12, 4.1], slack: 0.5, tris: 2200, lods: 2, options: { ground: -1 }, parts(lod) {
-  const k = kitOf(), R = rng(861 + n), T = TILES[n], rows = 9, cols = lod ? 6 : 15, st = 4 / rows;
+  // под ногами кровля глуше, чем на домах: красное оставлено для предупреждений об ударе
+  const k = kitOf(), R = rng(861 + n), T = [['#66506e', '#735b7a', '#5a4662'], ['#8a5c4a', '#986a54', '#7a5044'], ['#476476', '#547384', '#3c5668']][n], rows = 9, cols = lod ? 6 : 15, st = 4 / rows;
   k.tile.add(X([0, 0.01, 0]), 4, 0.02, 2, V.mul(hex(T[2]), 0.6) as unknown as V3);
   for (let r = 0; r < rows; r++) for (let i = 0; i < cols; i++) { const c = 4 / cols, off = (r % 2 ? 0.3 : -0.3) * c * (i && i < cols - 1 ? 1 : 0); k.tile.add(X([-4 + (2 * i + 1) * c + off, 0.045 + R.r(-0.004, 0.004), -2 + (r + 0.5) * st], [0.05, lod ? 0 : R.r(-0.025, 0.025), 0]), c - 0.01, 0.02, st * 0.52, V.mul(hex(R.pick(T)), R.r(0.84, 1.14)) as unknown as V3); }
   return free(partsOf(k));

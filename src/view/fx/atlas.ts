@@ -11,11 +11,12 @@ const TAU = Math.PI * 2;
 const clamp = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const step = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hash = (x: number, y: number): number => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const wrap = (n: number, period: number): number => (period ? ((n % period) + period) % period : n);
 /** Гладкий шум; period сворачивает его в плитку. */
 function noise(x: number, y: number, period = 0): number {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  const wrap = (n: number): number => (period ? ((n % period) + period) % period : n);
-  const a = hash(wrap(ix), wrap(iy)), b = hash(wrap(ix + 1), wrap(iy)), c = hash(wrap(ix), wrap(iy + 1)), d = hash(wrap(ix + 1), wrap(iy + 1));
+  const l = wrap(ix, period), r = wrap(ix + 1, period), t = wrap(iy, period), m = wrap(iy + 1, period);
+  const a = hash(l, t), b = hash(r, t), c = hash(l, m), d = hash(r, m);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 const fbm = (x: number, y: number, period = 0): number => noise(x, y, period) * 0.55 + noise(x * 2, y * 2, period * 2) * 0.3 + noise(x * 4, y * 4, period * 4) * 0.15;

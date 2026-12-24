@@ -8,7 +8,7 @@ import { createView, type Lamp, type View } from '../render/index.ts';
 import type { Mood } from '../render/mood.ts';
 import { QUALITY, type Level, type Quality } from '../render/quality.ts';
 import { makeSlots, type Slots } from './bright.ts';
-import { BOX, BRIGHTS, FLOW_PERIOD, MIST_PACE, MIST_PERIOD, PACE, PRISMS } from './glsl.ts';
+import { BOX, BRIGHTS, FLOW_PERIOD, MIST_PACE, MIST_PERIOD, PACE, PITS, PRISMS, SPAN } from './glsl.ts';
 import { DETAIL, CLOUDS, makeLayers, makeValues, RINGS, share, type Layers } from './layers.ts';
 import { PLACES, type Place } from './moods.ts';
 import { levelY, makeShores, type Shores } from './shores.ts';
@@ -256,6 +256,19 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     apply();
   }
 
+  const pits = o.map.grounds.filter((g) => g.kind === 'pit' || g.kind === 'lava');
+  /** Пропасти рядом: брызг дождя над ними нет. */
+  function dry(): void {
+    const V = values, c = V.uCenter.value;
+    let n = 0;
+    for (const g of pits) {
+      if (n === PITS || Math.abs(g.x - c.x) > SPAN + g.hw + g.hd || Math.abs(g.z - c.z) > SPAN + g.hw + g.hd) continue;
+      V.uPits.value[n].set(g.x, g.z, g.hw, g.hd);
+      V.uPitTurn.value[n++].set(Math.cos(g.face), Math.sin(g.face));
+    }
+    V.uPitCount.value = n;
+  }
+
   function apply(): void {
     if (!started) return;
     const V = values, L = layers;
@@ -267,6 +280,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     share(L.fall, V.uKind.value.x);
     share(L.leaves, V.uLeaf.value.x);
     L.splash.visible = V.uAmount.value.x > 0.01;
+    if (L.splash.visible) dry();
     L.leaves.visible = V.uLeaf.value.x > 0.01;
     L.motes.visible = V.uMotes.value > 0.01 || V.uCrest.value > 0;
     L.mist.visible = V.uMist.value.x > 0.02;

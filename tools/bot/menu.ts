@@ -90,9 +90,9 @@ export function errand(s: Sim, skill: Skill, rng: RngState, done: Set<string>): 
     if (!shop.refreshed && p.embers > shop.refresh * 12 && once('refresh')) return { type: 'refreshShop' };
   }
   // Перековка раньше улучшений: иначе на неё никогда не останется угольков.
-  if (s.campaign.unlocked('service:recut') && once('recut') && chance(rng, 0.3)) {
+  if (s.campaign.unlocked('service:recut') && once('recut') && chance(rng, 0.5)) {
     const it = s.loot.find(p.worn[pick(rng, SLOTS)]);
-    if (it?.charms.length && p.embers > recutCost(it.power) * 4) return { type: 'recut', uid: it.uid, place: int(rng, 0, it.charms.length - 1) };
+    if (it?.charms.length && p.embers > recutCost(it.power) * 2) return { type: 'recut', uid: it.uid, place: int(rng, 0, it.charms.length - 1) };
   }
   if (s.campaign.unlocked('service:upgrade')) {
     const worn = SLOTS.map((slot) => s.loot.find(p.worn[slot])).filter((it) => !!it && it.upgrades < MAX_UPGRADES && upgradeCost(it.power, it.upgrades) <= p.embers) as Item[];

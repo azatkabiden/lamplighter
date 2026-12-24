@@ -139,18 +139,20 @@ export function table(traces: Trace[]): string {
   const whole = sum(came), paid = spent.reduce((v, [, n]) => v + n, 0);
   const seeds = traces.map((t) => {
     const last = t.rows.at(-1)!;
-    return `| ${t.seed} | ${t.result.win ? 'да' : 'нет'} | ${(t.result.seconds / 3600).toFixed(2)} | ${t.rows.reduce((v, r) => v + r.tries, 0)} | ${last.hero} | ${last.people.join(', ')} | ${last.stage} | ${t.charms.picked} / ${t.charms.levels} | ${t.saves.length ? t.saves.join('; ') : 'цело'} |`;
+    const slow = t.rows.reduce((a, b) => (b.minutes > a.minutes ? b : a));
+    return `| ${t.seed} | ${t.result.win ? 'да' : 'нет'} | ${(t.result.seconds / 3600).toFixed(2)} | ${slow.level}: ${slow.minutes.toFixed(0)} | ${t.rows.reduce((v, r) => v + r.tries, 0)} | ${last.hero} | ${last.people.join(', ')} | ${last.stage} | ${t.charms.picked} / ${t.charms.levels} | ${t.saves.length ? t.saves.join('; ') : 'цело'} |`;
   });
   return `${lines.join('\n')}
 
 Числа в строке: середина по зёрнам, «пришло» на одну вылазку. Д = 1000 × 1,03^С.
 
-Редкость всего найденного: обычных ${pct(total('common'))}, редких ${pct(total('rare'))}, легендарных ${pct(total('legendary'))} (${found} вещей).
+С первой попытки пройдено ${Math.round((100 * all.filter((r) => r.tries === 1).length) / all.length)}% уровней (в документе у среднего бота на Сумерках 80–90%).
+Редкость всего найденного: обычных ${pct(total('common'))}, редких ${pct(total('rare'))}, легендарных ${pct(total('legendary'))} (${found} вещей). У элитных и стражей редкая выпадает в 9 случаях из 10, поэтому доля обычных меньше табличных 70%.
 Угольки пришли: ${Object.entries(came).map(([k, v]) => `${k} ${Math.round((100 * v) / whole)}%`).join(', ')}.
 Потрачены (${Math.round((100 * paid) / whole)}% пришедшего): ${spent.map(([k, v]) => `${k} ${Math.round((100 * v) / Math.max(1, paid))}%`).join(', ')}.
 
-| Зерно | Дошёл | Часов | Вылазок | Уровень | Жители | Этап | Чары надетого: выбрано / ступеней | Сохранение |
-|---|---|---|---|---|---|---|---|---|
+| Зерно | Дошёл | Часов | Дольше всего, мин | Вылазок | Уровень | Жители | Этап | Чары надетого: выбрано / ступеней | Сохранение |
+|---|---|---|---|---|---|---|---|---|---|
 ${seeds.join('\n')}
 
 ## Вне чисел docs/BALANCE.md

@@ -3,7 +3,7 @@ import type { Item } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { scrapValue, xpToNext } from '../../data/formulas.ts';
 import { STORAGE } from '../../data/rules.ts';
-import { bar, button, clock, count, el, icons, itemCard, itemName, itemTile, list, num, panel, roll, svg, WORDS } from '../kit/index.ts';
+import { bar, button, clock, count, el, icons, itemCard, itemName, itemTile, list, nests, num, panel, roll, svg, WORDS } from '../kit/index.ts';
 import type { Kit } from './host.ts';
 import { difficultyName, newsLine, placeName } from './words.ts';
 
@@ -37,7 +37,7 @@ export function openResults(s: Sim, { host, screens, notices }: Kit): void {
   const xp = bar('lamp', 'Опыт до следующего уровня');
   xp.set(p.xp / xpToNext(p.level), `Уровень ${num(p.level)}`);
   const facts = el('div', 'facts paper', ...(sum ? [
-    fact('clock', 'Время', clock(sum.seconds)), fact('skull', 'Рассыпано', num(sum.kills)), fact('secret', 'Секреты', secrets ? `${num(sum.secrets)} из ${num(secrets)}` : num(sum.secrets)),
+    fact('clock', 'Время', clock(sum.seconds)), fact('skull', 'Врагов рассыпано', num(sum.kills)), fact('secret', 'Секреты', secrets ? `${num(sum.secrets)} из ${num(secrets)}` : num(sum.secrets)),
     fact('ember', 'Угольки', `+${num(sum.embers)}`), fact('xp', 'Опыт', `+${num(sum.xp)}`), xp.root,
     grown > 0 && el('p', 'grown', `+${count(grown, WORDS.level)}, +${count(grown, WORDS.point)} чар`),
   ] : [el('p', '', 'Итоги не сохранились. Опыт, угольки и вещи на месте.')]));
@@ -113,9 +113,10 @@ export function openResults(s: Sim, { host, screens, notices }: Kit): void {
   const level = sum && run.kind !== 'trial' && data.levels[sum.level] ? `${data.levels[sum.level].name} · ${difficultyName(sum.difficulty)}` : placeName(run);
   const result = sum?.result ?? (run.over || 'left') as Result;
   const root = panel({
-    title: result === 'left' && firstRun ? 'Тропа подождёт' : run.kind === 'trial' ? TRIAL[result] : result === 'win' && (run.kind === 'abyss' || !data.levels[sum?.level ?? run.level]) ? 'Добыча твоя' : TITLE[result], note: level, cls: `results ${result}`,
-    body: [el('div', 'columns', facts, el('div', 'finds', el('h3', '', 'Находки ', items.length > 0 && el('small', '', num(items.length))), roll(grid.root), gone > 0 && items.length > 0 && el('p', 'missing', missing)), el('div', 'side', detail), news)], foot: [warn || el('span'), go, acts],
+    title: result === 'left' && firstRun ? 'Тропа подождёт' : run.kind === 'trial' ? TRIAL[result] : result === 'win' && (run.kind === 'abyss' || !data.levels[sum?.level ?? run.level]) ? 'Добыча твоя' : TITLE[result], note: level, cls: `results ${result}${items.length ? '' : ' bare'}`,
+    body: [el('div', 'columns', facts, el('div', 'finds', el('h3', '', 'Находки ', items.length > 0 && el('small', '', num(items.length))), grid.root, gone > 0 && items.length > 0 && el('p', 'missing', missing)), el('div', 'side', detail), news)], foot: [warn || el('span'), go, acts],
   });
+  nests(roll(grid.root));
   acts.append(wear, melt);
   paint();
   screens.show({

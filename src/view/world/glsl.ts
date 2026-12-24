@@ -5,6 +5,8 @@ import { BRINK, SINK, SURFACE } from './shores.ts';
 
 /** Полуширина места, где живёт погода: весь видимый кадр камеры игры, м. */
 export const SPAN = 26;
+/** Пропастей в кадре не больше. */
+export const PITS = 12;
 /** Коробки россыпи, м. */
 export const BOX = { fall: [SPAN * 1.55, 13, SPAN * 1.25], leaf: [SPAN * 1.5, 8, SPAN * 1.2], mote: [SPAN * 1.4, 3.4, SPAN * 1.15] } as const;
 /** Скорость частицы кратна 1/PACE: тогда накопленный снос можно сворачивать на PACE коробок, и ни одна частица не прыгнет. */
@@ -126,11 +128,12 @@ void main(){
   float n=texture(tNoise,vQ*.21+vK*.03+vP).r;s*=smoothstep(.3,.5,n)*pow(rest,1.3)*(.45+.4*vP);o=vec4(uFoam*(vLit*1.7+.16),.8)*min(s,1.);}
 `;
 export const SPLASH_VS = VS + `
-in vec3 position;in vec4 iRnd;uniform vec2 uAmount;out vec3 vQ;out float vK,vA;out vec3 vLit;
+in vec3 position;in vec4 iRnd;uniform vec2 uAmount;uniform vec4 uPits[${PITS}];uniform vec2 uPitTurn[${PITS}];uniform int uPitCount;out vec3 vQ;out float vK,vA;out vec3 vLit;
 void main(){
   float n=iRnd.w*7.+uT*(1.7+iRnd.z*.6),k=fract(n);n=mod(floor(n),61.);vec2 h=vec2(hash(iRnd.xy+n*.173),hash(iRnd.yx+n*.311));
   vec3 box=vec3(uSpan*1.6,1.,uSpan*1.3),p=spread(vec3(h.x,0.,h.y),box,vec3(0.));p.y=.06;
   vQ=position;vK=k;vA=step(iRnd.z,uAmount.x)*rim(p,box)*smoothstep(1.1,2.2,length(p.xz-uHero.xz));vLit=(ambient(vec3(0.,1.,0.))+uSunCol*.7+glowAt(p))*uAmount.y;
+  for(int i=0;i<uPitCount;i++){vec2 d=p.xz-uPits[i].xy,t=uPitTurn[i];if(abs(dot(d,t))<uPits[i].z&&abs(d.y*t.x-d.x*t.y)<uPits[i].w)vA=0.;} // над пропастью каплям не обо что разбиться
   float s=.085+.09*iRnd.z;
   if(position.y<.5)p.xz+=position.xz*s*(.4+k*1.3);else{p.xz+=vec2(position.x*s*(.5+k*.8),0.);p.y+=(position.z+1.)*s*.9*sin(min(k*2.2,1.)*3.1416);}
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);if(vA<=0.||(position.y>.5&&k>.45))gl_Position=vec4(2.,2.,2.,1.);}

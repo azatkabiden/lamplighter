@@ -114,9 +114,13 @@ export const kitCss = `
 .pips .full{background:var(--flame)}
 
 /* Прокрутка внутри экрана */
-[data-roll]{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--brass) transparent;--up:0rem;--low:0rem;-webkit-mask-image:linear-gradient(#0000,#000 var(--up),#000 calc(100% - var(--low)),#0000);mask-image:linear-gradient(#0000,#000 var(--up),#000 calc(100% - var(--low)),#0000)}
+[data-roll]{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--brass) transparent;--up:0rem;--low:0rem;--mark:0rem;mask:conic-gradient(from -45deg at 50% 100%,#000 90deg,#0000 0) 50% 100%/var(--mark) 1.1rem no-repeat padding-box,linear-gradient(#0000,#000 var(--up),#000 calc(100% - var(--low)),#0000)}
 [data-roll].more-above{--up:3rem}
-[data-roll].more-below{--low:3rem}
+[data-roll].more-below{--low:3rem;--mark:2.2rem}
+/* Стрелка под краем: ниже есть ещё. Вырез в маске той же формы, чтобы её не съело затухание. */
+[data-roll].more-below::after{content:'';position:sticky;bottom:calc(-1*var(--pad,0px));z-index:2;grid-column:1/-1;display:block;flex:none;width:2.2rem;height:1.1rem;margin:-1.1rem auto 0;background:var(--brass-light);clip-path:polygon(0 0,100% 0,50% 100%);pointer-events:none}
+.paper [data-roll].more-below::after,.paper[data-roll].more-below::after{background:var(--ink)}
+.places[data-roll].more-below::after{background:var(--flame)}
 
 /* Вкладки, списки, строки настроек */
 .tabs{display:flex;flex-wrap:wrap;gap:.4rem;padding:0 var(--s2);border-bottom:.4rem solid var(--plank)}
@@ -126,6 +130,7 @@ export const kitCss = `
 .badge{display:inline-block;min-width:2rem;margin-left:.7rem;padding:0 .5rem;text-align:center;font-size:var(--t-s);line-height:1.4;color:var(--cream);background:var(--hood);border-radius:1rem}
 .list{display:grid;gap:var(--s2)}
 .list.grid{grid-template-columns:repeat(auto-fill,6rem);gap:var(--s2);justify-content:start;padding:.6rem}
+.list>.hole{opacity:.55}
 .list>p.empty{grid-column:1/-1;padding:var(--s3) 0;color:var(--straw);text-align:center}
 .paper .list>p.empty{color:var(--ink-soft)}
 .ui .row{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:0 var(--s3);width:100%;min-height:4.4rem;padding:.4rem 1.2rem;background:#130c1166;border-radius:.8rem}

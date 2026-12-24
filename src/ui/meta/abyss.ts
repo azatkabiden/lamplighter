@@ -37,7 +37,7 @@ export function openAbyss(s: Sim, kit: Kit): void {
     const need = abyssPower(from), n = abyssConditions(from), boss = Math.ceil(from / ABYSS.bossEvery) * ABYSS.bossEvery;
     about.replaceChildren(
       el('h3', '', `С ${num(from)}-го этажа`),
-      el('div', 'facts', fact('level', 'Нужна Сила', num(need)), fact('person', 'Твоя Сила', num(mine)), fact('skull', 'Правила', DIFFICULTY[abyssRules(from)].name), fact('warn', 'Условий сразу', num(n)), fact('beacon', 'Ближайший босс', `${num(boss)}-й этаж`), fact('rest', 'Привал', `каждые ${count(ABYSS.restEvery, WORDS.floor)}`)),
+      el('div', 'facts', fact('level', 'Нужна Сила', num(need)), fact('person', 'Твоя Сила', num(mine)), fact('skull', 'Правила', DIFFICULTY[abyssRules(from)].name), fact('beacon', 'Ближайший босс', `${num(boss)}-й этаж`), fact('rest', 'Привал', `каждые ${count(ABYSS.restEvery, WORDS.floor)}`)),
       el('p', `verdict ${need <= mine ? 'ok' : 'hard'}`, svg(icons[need <= mine ? 'check' : 'warn'], 'glyph'), need <= mine ? 'По силам.' : `Силы меньше нужной на ${num(need - mine)}. Будет тяжело.`),
     );
   }
@@ -51,7 +51,7 @@ export function openAbyss(s: Sim, kit: Kit): void {
     body: [
       stop && warning(stop),
       el('div', 'halls', el('section', '', el('h3', '', 'Откуда начать'), list), about, el('section', '', el('h3', '', 'Рекорды оружия'), el('div', 'medals', ...medals))),
-      el('p', 'law', svg(icons.warn, 'glyph'), el('span', '', `На привале можно забрать всё или рискнуть. Погибнешь или уйдёшь между привалами: пропадёт ${percent(ABYSS.loss)} угольков и вещей спуска. Опыт останется.`)),
+      el('p', 'law', svg(icons.warn, 'glyph'), el('span', '', `На привале можно забрать всё. Погибнешь или уйдёшь раньше: пропадёт ${percent(ABYSS.loss)} угольков и вещей спуска. Опыт останется.`)),
       el('section', '', el('h3', '', 'Условия ', el('small', '', `с ${ABYSS.conditionFrom}-го этажа по одному каждые ${count(ABYSS.conditionEvery, WORDS.floor)}, вместе не больше ${num(ABYSS.conditionMax)}`)), el('ul', 'conditions wide', ...Object.keys(data.conditions).map(conditionLine))),
     ],
     foot: [closeButton(kit, ID), go],

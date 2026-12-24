@@ -230,12 +230,28 @@ export function choice<T extends string>(o: { label: string; items: { id: T; lab
 
 /** Вложенный список или лист с прокруткой: край тает, пока за ним есть ещё. Стрелки листают его сами, если дальше кнопок нет. Отдаёт тот же узел. */
 export function roll<T extends HTMLElement>(node: T): T {
-  const look = (): void => { node.classList.toggle('more-below', node.scrollTop + node.clientHeight < node.scrollHeight - 4); node.classList.toggle('more-above', node.scrollTop > 4); };
+  const look = (): void => { const below = node.scrollTop + node.clientHeight < node.scrollHeight - 4; if (below) node.style.setProperty('--pad', getComputedStyle(node).paddingBottom); node.classList.toggle('more-below', below); node.classList.toggle('more-above', node.scrollTop > 4); };
   node.dataset.roll = '';
   node.addEventListener('scroll', look, { passive: true });
   new ResizeObserver(look).observe(node);
   new MutationObserver(look).observe(node, { childList: true, subtree: true });
   return node;
+}
+
+/** Пустые гнёзда за вещами до низа полки: видно, что место есть. Прокрутки не добавляют и вещами не считаются. */
+export function nests(root: HTMLElement): void {
+  const holes: HTMLElement[] = [];
+  const fill = (): void => {
+    const css = getComputedStyle(root), wide = css.gridTemplateColumns.split(' ').filter((v) => parseFloat(v) > 0).length, tile = parseFloat(css.gridTemplateColumns), gap = parseFloat(css.rowGap) || 0;
+    if (!root.clientHeight || !(tile > 0)) return;
+    const things = root.querySelectorAll(':scope>.tile').length, room = root.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+    const need = things ? Math.max(Math.ceil(things / wide), Math.floor((room + gap) / (tile + gap))) * wide - things : 0;
+    while (holes.length > need) holes.pop()!.remove();
+    while (holes.length < need) { const hole = el('i', 'nest empty hole'); hole.setAttribute('aria-hidden', 'true'); holes.push(hole); }
+    if (need && (root.lastChild !== holes[need - 1] || holes[0].parentNode !== root)) root.append(...holes);
+  };
+  new ResizeObserver(fill).observe(root);
+  new MutationObserver(fill).observe(root, { childList: true });
 }
 
 /** Щит экрана: рама с заголовком, тело прокручивается, низ с кнопками стоит. */

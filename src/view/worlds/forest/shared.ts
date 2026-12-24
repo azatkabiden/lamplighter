@@ -19,6 +19,11 @@ const glint = (color: string, power: number): LampLook => ({ at: [0, 0.55, 0], c
 
 /** Рост маяка: башня в пять с половиной героев, дверь чуть выше героя. */
 const TOWER = 1.4;
+/** Начало и конец пути в мире: ворота с каменным кругом под героем и башня в здешнем наряде. Модели models/<мир>/start и beacon, форма в models/common/ends.ts. */
+export const ends = (w: string): { start: ThingLook; beacon: ThingLook } => ({
+  start: { model: `${w}/start`, south: true, lamp: { at: [0, 2.3, -1.9], color: '#ffa552', power: 24, range: 9, flicker: 0.08 } },
+  beacon: { ...props.beacon, model: undefined, parts: [{ model: 'common/beacon' }, { model: `${w}/beacon` }] },
+});
 const props: Readonly<Record<string, ThingLook>> = {
   chest: { model: 'common/chest', parts: [{ model: 'common/chest-lid', at: [0, 0.522, -0.32], move: lid }] },
   lantern: lantern('common/lamp-post'), deadlamp: lantern('common/lamp-old'),

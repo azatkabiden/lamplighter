@@ -28,6 +28,7 @@ import { edges, type Around, type Frame, type LampLook, type Pose3, type Scatter
 import { noise } from '../../stage/plan.ts';
 import { resident } from '../../camp/people.ts';
 import { peep, shiver } from '../forest/index.ts';
+import { ends } from '../forest/shared.ts';
 import { book, sounds } from './fx.ts';
 
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -41,18 +42,37 @@ const rim = (a: Around, wide = 1.5): number => (!dry(a) || a.road < 1.2 || a.out
 const walk = (a: Around): number => (!dry(a) || a.road < 1.5 || a.wall < 0.7 || a.outside > 0 ? 0 : (1 - ramp(1.6, 3.2, a.wall)) * ramp(1.2, 2.6, a.busy));
 const TALL = { until: [14, 28, 80], shadow: true } as const;
 
+/** Кварталы: дворы с клумбами, торговые ряды в кирпиче, старая улица в булыжнике. Меняются метров через двадцать. */
+const quarter = (a: Around): number => noise(a.x / 17, a.z / 17, 95);
+const yard = (a: Around): number => 1 - ramp(0.38, 0.46, quarter(a));
+const rows = (a: Around): number => ramp(0.54, 0.62, quarter(a));
+const old = (a: Around): number => Math.max(0, 1 - yard(a) - rows(a));
+/** Площадка вне дороги, где можно лежать пятну мостовой. */
+const open = (a: Around): number => (dry(a) && a.road > 1.3 && a.outside <= 0 ? 1 : 0);
+
 const scatter: ScatterLook[] = [
   { model: ['city/turret-0', 'city/turret-1', 'city/turret-2'], per: 7, thick: (a) => far(a) * (1 - 0.8 * isle(a, 6, 91, 0.52)), size: [0.85, 1.15], tint: 0.1, apart: 3, height: 7.5, ...TALL },
   { model: ['city/tree-0', 'city/tree-1'], per: 6, thick: (a) => far(a) * (0.2 + 0.8 * isle(a, 6, 91, 0.5)), size: [0.85, 1.25], tint: 0.14, apart: 2.4, height: 5, ...TALL },
-  { model: ['city/cobble-0', 'city/cobble-1'], per: 26, thick: (a) => (dry(a) && a.outside < 1 ? Math.max(1 - ramp(0.75, 1.15, a.road), 0.75 * isle(a, 5, 92, 0.46)) : 0), size: [0.9, 1.1], apart: 1.5, until: [16, 60], height: 0.1, tint: 0.1 },
-  { model: ['city/weed-0', 'city/weed-1'], per: 80, grass: true, thick: (a) => (dry(a) && a.road > 1.05 && a.outside <= 0 ? Math.max(edges(a) * 0.4, rim(a, 1.2)) : 0) * isle(a, 2.2, 93, 0.45), size: [0.8, 1.5], until: [14, 40], height: 0.35, tint: 0.2 },
-  { model: ['city/leaves-0', 'city/leaves-1'], per: 20, thick: (a) => (dry(a) && a.outside < 1 ? (0.25 + 0.75 * rim(a, 2.6)) * isle(a, 3.4, 94, 0.5) : 0), size: [0.7, 1.3], apart: 1, until: [40], height: 0.1, tint: 0.2 },
-  { model: ['city/tub', 'city/crates', 'city/bench'], per: 7, thick: walk, size: [0.95, 1.1], apart: 3.4, until: [45], height: 1.2, shadow: true, tint: 0.08 },
+  // путь: светлые плиты; остальная земля у каждого квартала своя
+  { model: ['city/setts-0', 'city/setts-1'], per: 95, thick: (a) => (a.deck || a.pit || a.water < 0.4 || a.road > 1.05 ? 0 : 1), size: [0.85, 1.2], apart: 0.98, until: [20, 60], height: 0.1, tint: 0.12 },
+  { model: ['city/cobble-0', 'city/cobble-1'], per: 26, thick: (a) => open(a) * old(a) * isle(a, 5, 92, 0.36), size: [0.9, 1.1], apart: 1.5, until: [16, 60], height: 0.1, tint: 0.1 },
+  { model: ['city/brickset-0', 'city/brickset-1'], per: 34, thick: (a) => open(a) * rows(a) * isle(a, 6, 96, 0.3), size: [0.95, 1.15], apart: 1.35, until: [16, 60], height: 0.1, tint: 0.12 },
+  { model: ['city/weed-0', 'city/weed-1'], per: 150, grass: true, thick: (a) => (dry(a) && a.road > 1.05 && a.outside <= 0 ? Math.max(Math.max(edges(a) * 0.4, rim(a, 1.2)) * isle(a, 2.2, 93, 0.45), yard(a) * isle(a, 3.4, 97, 0.4) * ramp(0.4, 1.4, a.busy)) : 0), size: [0.8, 1.6], until: [14, 40], height: 0.35, tint: 0.2 },
+  { model: ['city/bed-0', 'city/bed-1'], per: 6, thick: (a) => (dry(a) && a.road > 1.9 && a.wall > 0.9 && a.wall < 4 && a.outside <= 0 ? yard(a) * ramp(1.6, 2.8, a.busy) : 0), size: [0.9, 1.15], apart: 3.6, until: [18, 45], height: 0.6, shadow: true, tint: 0.1 },
+  { model: ['city/leaves-0', 'city/leaves-1'], per: 24, thick: (a) => (dry(a) && a.outside < 1 ? (0.25 + 0.75 * rim(a, 2.6)) * isle(a, 3.4, 94, 0.46) : 0), size: [0.7, 1.3], apart: 1, until: [40], height: 0.1, tint: 0.2 },
+  // на порогах погасших домов жгут свечи; после маяка они бледнеют рядом с окнами
+  { model: ['city/candles-0', 'city/candles-1'], per: 9, thick: (a) => (dry(a) && a.road > 1.2 && a.outside <= 0 && a.wall > 0.35 && a.wall < 0.85 ? 1 : 0), size: [1, 1.25], apart: 5, until: [18, 45], height: 0.5, lamp: { every: 2, at: [0, 0.6, 0.4], color: '#ffb35a', power: 9, range: 5, warm: 0.4, flicker: 0.14 } },
+  { model: 'city/lost-0', per: 0.7, thick: (a) => (open(a) && a.wall > 0.8 && a.busy > 2 ? 0.8 : 0), size: [0.95, 1.1], apart: 14, until: [40], height: 0.6, shadow: true },
+  { model: 'city/lost-1', per: 3.4, thick: (a) => (open(a) && a.wall > 0.8 ? 0.3 + 0.7 * rows(a) : 0), size: [0.95, 1.3], apart: 4, until: [40], height: 0.1 },
+  { model: ['city/crates', 'city/tub', 'city/crates'], per: 9, thick: (a) => walk(a) * rows(a), size: [0.95, 1.1], apart: 2.6, until: [45], height: 1.2, shadow: true, tint: 0.08 },
+  { model: ['city/tub', 'city/bench'], per: 6, thick: (a) => walk(a) * (1 - rows(a)), size: [0.95, 1.1], apart: 3.4, until: [45], height: 1.2, shadow: true, tint: 0.08 },
   { model: 'city/hatch', per: 1.6, thick: (a) => (dry(a) && a.wall > 1.5 && a.outside <= 0 ? 1 : 0), apart: 8, until: [40], height: 0.1 },
 ];
 
 const still = (model: string | readonly string[], tall?: number): ThingLook => ({ model, still: true, tall });
 const warm = (at: readonly [number, number, number], power = 13, range = 7.5): LampLook => ({ at, color: '#ffa552', power, range, flicker: 0.05 });
+/** Свет дома: пока город погас, у двери еле теплится один фонарик. */
+const home = (at: readonly [number, number, number], power = 14, range = 8): LampLook => ({ ...warm(at, power, range), cold: 0.3 });
 /** Окно или лампа вспыхнули: рывок света и лёгкий подскок. */
 const blink = (out: Pose3, t: Thing, f: Frame): void => { const s = f.time - t.since; if (t.state === 'idle') return; out.scale = 1 + 0.05 * Math.exp(-6 * s) * Math.cos(s * 26); out.flash = 0.7 * Math.exp(-5 * s); };
 const swing = (out: Pose3, t: Thing, f: Frame): void => { const w = 0.05 + 0.1 * Math.min(1.5, f.wind); out.pitch = w * Math.sin(f.clock * 1.9 + t.id) + w * 0.4 * Math.sin(f.clock * 3.1 + t.id * 2); };
@@ -88,6 +108,7 @@ export const look: ViewContent = {
     },
   },
   props: {
+    'beacon@city': ends('city').beacon,
     'stash@city': { model: 'city/stash' },
     'city.window': WINDOW, 'window@city': WINDOW,
     'city.lamp': LAMP, 'lamp@city': LAMP,
@@ -102,11 +123,12 @@ export const look: ViewContent = {
   walls: {
     'gate@city': { model: 'city/gate', fit: 'width', size: 2 }, 'city.tower-gate': { model: 'city/gate', fit: 'width', size: 2 }, 'secret.crack@city': { model: 'city/crack', fit: 'width', size: 4 }, 'secret.lever@city': { model: 'city/shutter', fit: 'width', size: 4 }, 'secret.lamp@city': { model: 'city/blind', fit: 'width', size: 4 },
     'city.chimney': still('city/stack', 2.8),
-    'city.house.0': { ...still('city/house-0', 5.2), lamp: warm([0.7, 1.7, 2.7], 14, 8) }, 'city.house.1': { ...still('city/house-1', 5.6), lamp: warm([0.7, 1.7, 2.7], 14, 8) }, 'city.house.2': { ...still('city/house-2', 6.4), lamp: warm([-0.2, 1.7, 2.7], 14, 8) }, 'city.shop': { ...still('city/shop', 4.8), lamp: warm([-0.8, 1.3, 3], 20, 9) },
-    'city.clocktower': { ...still('city/clocktower', 7.8), lamp: warm([0, 3.2, 3.4], 24, 11) }, 'city.fountain': { ...still('city/fountain', 2.9), lamp: { at: [0, 1.9, 0.8], color: '#6fc8e8', power: 9, range: 6 } }, 'city.stairs': { ...still('city/stairs', 4.1), lamp: warm([0, 3.4, 1.4], 14, 8) }, 'city.pillar': still('city/pillar', 2.7),
+    'city.house.0': { ...still('city/house-0', 5.2), lamp: home([0.7, 1.7, 2.7], 14, 8) }, 'city.house.1': { ...still('city/house-1', 5.6), lamp: home([0.7, 1.7, 2.7], 14, 8) }, 'city.house.2': { ...still('city/house-2', 6.4), lamp: home([-0.2, 1.7, 2.7], 14, 8) }, 'city.shop': { ...still('city/shop', 4.8), lamp: warm([-0.8, 1.3, 3], 20, 9) },
+    'city.clocktower': { ...still('city/clocktower', 7.8), lamp: home([0, 3.2, 3.4], 24, 11) }, 'city.fountain': { ...still('city/fountain', 2.9), lamp: { at: [0, 1.9, 0.8], color: '#6fc8e8', power: 9, range: 6 } }, 'city.stairs': { ...still('city/stairs', 4.1), lamp: warm([0, 3.4, 1.4], 14, 8) }, 'city.pillar': still('city/pillar', 2.7),
   },
   zones: { 'bush@city': { model: 'city/thicket', fit: 'radius', size: 1, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] } },
   decor: {
+    'start@city': ends('city').start,
     'city.roof.0': still('city/roof-0'), 'city.roof.1': still('city/roof-1'), 'city.roof.2': still('city/roof-2'),
     'city.plaza': still('city/plaza'), 'city.mosaic': still('city/mosaic'), 'city.rail-curve': still('city/rail-curve'), 'city.hatch': still('city/hatch'), 'city.cobble': still(['city/cobble-0', 'city/cobble-1']),
     'city.arch': { ...still('city/arch', 4.4), lamp: warm([0, 2.4, 0.5], 14, 8) }, 'city.stop': { ...still('city/stop', 2.6), lamp: warm([-0.3, 1.7, 0.5], 12, 7) }, 'city.laundry': { model: 'city/lines', parts: [{ model: 'city/linen-0', at: [0, 2.4, 0], move: swing }], tall: 2.5 },

@@ -1,11 +1,17 @@
 // Бездна: дно, куда опускаются погасшие огни. Светлый пепел, чёрное стекло когтями, кривые фонари вместо деревьев, над краем висят осколки,
 // в трещинах видно звёзды. Огоньки-души холодные, а после маяка янтарные: цвет GLOW 'spot' в src/view/world/moods.ts.
 //
-// Куски карт у Бездны чужие, поэтому своих имён нет: постройки, механика и украшения остаются из миров, будто провалились сюда.
+// Куски карт у Бездны чужие, поэтому своих имён нет: постройки, механика и украшения остаются из миров, будто провалились сюда,
+// а крупное (дома, деревья, крыши) обуглено: список FALLEN.
 // Здесь только земля, стены, поросль и общие имена с уточнением '@abyss'.
-import { edges, type Around, type Frame, type LampLook, type Looks, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
+import { edges, type Around, type Frame, type LampLook, type Looks, type ModelName, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
 import { noise } from '../../stage/plan.ts';
 import { look as forest, peep, shiver } from '../forest/index.ts';
+import { ends } from '../forest/shared.ts';
+import { look as swamp } from '../swamp/index.ts';
+import { ledge } from '../mines/index.ts';
+import { look as pass } from '../pass/index.ts';
+import { look as city } from '../city/index.ts';
 
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const isle = (a: Around, step: number, seed: number, edge: number): number => ramp(edge, edge + 0.09, noise(a.x / step, a.z / step, seed));
@@ -29,7 +35,7 @@ const scatter: ScatterLook[] = [
   // дорога: плиты вровень с пеплом, поэтому путь видно издалека
   { model: ['abyss/slabs-0', 'abyss/slabs-1'], per: 62, thick: (a) => (a.deck || a.water < 0.3 || a.road > 0.75 ? 0 : 1), size: [0.75, 1.1], apart: 1.05, until: [20, 60], height: 0.2, shadow: false, tint: 0.16 },
   // пропасть: бледная кромка, а на дне горят души
-  { model: ['mines/brink-0', 'mines/brink-1'], per: 900, thick: (a) => (a.pit && !a.deck && a.wall > 0.2 && a.water > 0.16 && a.water < 0.5 ? 1 : 0), size: [0.8, 1.15], apart: 0.62, until: [22, 60], height: 0.4, shadow: true, tint: 0.12 },
+  ...ledge,
   { model: 'abyss/wick-0', per: 12, thick: (a) => (a.pit && !a.deck && a.water < -1.3 ? 1 : 0), size: [2.2, 3.6], apart: 2, until: [60], height: 2, lamp: { ...soul(5, 2, 22, 8), warm: 0 } },
   { model: ['abyss/chips-0', 'abyss/chips-1'], per: 70, thick: (a) => (dry(a) ? Math.max(rim(a, 2.4), 0.5 * ramp(0.75, 0.95, a.road) * (1 - ramp(1.1, 1.8, a.road)), 0.25 * calm(a) * a.patch) : 0), size: [0.7, 1.6], until: [15, 34], height: 0.2, tint: 0.14 },
   { model: ['abyss/lost-0', 'abyss/lost-1'], per: 3, thick: (a) => (dry(a) && a.road > 1.4 && a.wall > 0.6 && a.outside <= 0 ? (1 - ramp(2, 4, a.wall)) * ramp(1.2, 2.6, a.busy) : 0), size: [0.85, 1.25], apart: 4, until: [18, 42], height: 0.6, shadow: true, lamp: soul(9, 0.5, 4, 4) },
@@ -40,6 +46,19 @@ const sway = (out: Pose3, t: Thing, f: Frame): void => { const k = t.moving ? 1 
 
 /** Записи леса 'имя@forest' под здешним местом. */
 const hosted = (of: Looks<ThingLook> = {}): Looks<ThingLook> => Object.fromEntries(Object.entries(of).filter(([k]) => k.endsWith('@forest')).map(([k, l]) => [k.replace('@forest', '@abyss'), l]));
+
+/** Крупные вещи миров здесь обуглены и в пепле: форма прежняя, краски из models/abyss/fallen.ts. */
+const FALLEN = ['forest/oak', ...['hut', 'roof-0', 'roof-1', 'belfry', 'willow-1'].map((n) => `swamp/${n}`), ...['hut', 'station', 'refuge', 'observatory', 'pylon', 'peak-0', 'peak-1', 'pine-0', 'pine-1', 'pine-2', 'tea'].map((n) => `pass/${n}`), ...['house-0', 'house-1', 'house-2', 'shop', 'clocktower', 'tree-0', 'tree-1', 'roof-0', 'roof-1', 'roof-2', 'stop', 'bay', 'bay-lit', 'stack'].map((n) => `city/${n}`)];
+const old = (m: string): string => (FALLEN.includes(m) ? `abyss/old-${m.replace('/', '-')}` : m);
+const model = <T extends { model?: ModelName }>(l: T): T => (l.model === undefined ? l : { ...l, model: typeof l.model === 'string' ? old(l.model) : l.model.map(old) });
+const sunk = (section: 'props' | 'walls' | 'decor'): Looks<ThingLook> => {
+  const out: Record<string, ThingLook> = {};
+  for (const w of [forest, swamp, pass, city]) for (const [k, l] of Object.entries(w[section] ?? {})) {
+    if (k.includes('@') || ![l, ...(l.parts ?? [])].some((p) => (typeof p.model === 'string' ? [p.model] : p.model ?? []).some((m) => FALLEN.includes(m)))) continue;
+    out[`${k}@abyss`] = { ...model(l), ...(l.parts ? { parts: l.parts.map(model) } : {}) };
+  }
+  return out;
+};
 
 export const look: ViewContent = {
   places: {
@@ -56,8 +75,9 @@ export const look: ViewContent = {
     },
   },
   // лесные вещи без имени мира: мишень, грибы, сторожевой костёр, ствол
-  props: hosted(forest.props),
+  props: { ...sunk('props'), ...hosted(forest.props) },
+  decor: { ...sunk('decor'), 'start@abyss': { ...ends('city').start, model: 'abyss/start' } },
   platforms: { 'raft@abyss': { model: 'swamp/raft', move: sway, lamp: warm([-1.3, 1.6, -1.6]) }, 'cage@abyss': { model: 'mines/cage', parts: [{ model: 'mines/cable', at: [0, 3.45, 0] }], lamp: warm([-1.6, 2.1, -1.5]) } },
-  walls: { 'gate@abyss': { model: 'abyss/gate', fit: 'width', size: 2 }, 'secret.crack@abyss': { model: 'mines/crack', fit: 'width', size: 4 }, 'secret.lever@abyss': { model: 'mines/shutter', fit: 'width', size: 4 }, 'secret.lamp@abyss': { model: 'mines/crystal-door', fit: 'width', size: 4 } },
+  walls: { ...sunk('walls'), 'gate@abyss': { model: 'abyss/gate', fit: 'width', size: 2 }, 'secret.crack@abyss': { model: 'mines/crack', fit: 'width', size: 4 }, 'secret.lever@abyss': { model: 'mines/shutter', fit: 'width', size: 4 }, 'secret.lamp@abyss': { model: 'mines/crystal-door', fit: 'width', size: 4 } },
   zones: { ...hosted(forest.zones), 'bush@abyss': { model: 'abyss/thicket', fit: 'radius', size: 1, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] } },
 };

@@ -28,11 +28,14 @@ export class Patch {
     return this.air(at, duration, 850, level*.68, .022, pulse)
   }
 
-  render(variation: number, peak: number) {
+  /** Отсчётов в готовом звуке. */
+  get size() { return Math.ceil(rate*Math.max(...this.layers.map(l => l.at+l.duration))) }
+
+  /** room: готовое место под звук, чтобы на полтысячи звуков подряд не заводить полтысячи массивов. */
+  render(variation: number, peak: number, room?: Float32Array<ArrayBuffer>) {
     let seed = 12683 + variation*757
     const pitch = pitches[variation]
-    const length = Math.ceil(rate*Math.max(...this.layers.map(l => l.at+l.duration)))
-    const data = new Float32Array(length)
+    const data = room ? room.subarray(0,this.size).fill(0) : new Float32Array(this.size)
     const delay = this.vary ? [.88,1,.95,.83][variation] : 1
     const grit = this.vary ? [1.14,.91,.79,1.04][variation] : 1
     for (const l of this.layers) {

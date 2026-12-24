@@ -4,6 +4,7 @@ import type { Prop } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
 import { LEVEL } from '../../data/rules.ts';
 import { build } from './build.ts';
+import { perks, soften } from './first.ts';
 import { furnish, props } from './furnish.ts';
 import { arenaWaves, blankRoom, resetBoss, stepRooms } from './rooms.ts';
 import type { RoomState } from './rooms.ts';
@@ -116,7 +117,8 @@ export const level: Module<'level'> = {
     },
   },
   on: {
+    spawn(s, e) { soften(s, e.actor); },
     beacon(s) { for (const p of s.w.props) if (p.def === 'beacon') { p.light = 20; s.level.setProp(p, 'lit'); } },
   },
-  content: { props },
+  content: { props, perks },
 };

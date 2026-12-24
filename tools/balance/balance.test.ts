@@ -13,6 +13,7 @@ import { BUILDS, FAMILIES, HEAL, KILL, LEVELS, PURSE, RANGED } from './norms.ts'
 import { bond, pairs } from './pairs.ts';
 import { plants } from './plant.ts';
 import { makeDesk, num } from './probe.ts';
+import { pack, unpack, write } from './report.ts';
 import { rules, solo } from './solo.ts';
 import { agree, costOf, est, needed, ratio, share } from './stats.ts';
 
@@ -90,4 +91,10 @@ test('графики: выброс красный, честный синий, т
     assert.equal(svg.match(/<circle[^>]*#2f6fb3/g)?.length, 2);
     assert.ok(svg.includes('&lt;b&gt;&amp;') && !svg.includes('<b>') && !svg.includes('NaN'));
   } finally { rmSync(dir, { recursive: true }); }
+});
+test('отчёт сохраняется и перерисовывается тем же, вещь без следа на стендах названа', () => {
+  const row = (id: string, v: number) => ({ id, what: 'босс против пустого места', v, err: 0.01, n: 6, cv: 0, lo: -Infinity, hi: 1.3 });
+  const r = { title: 'Т', version: 'в', seed: 1, minutes: 1, runs: 1, findings: [{ id: 'bell', level: 'note', title: 'т', got: est([2, 2]), text: '', lo: -Infinity, hi: 1.3, off: 0.5, repeat: 'item bell', advice: '' }], rows: [row('bell', 2), row('drum', 1)], pairs: 0, found: null, steps: null, trips: null, bosses: null, waiting: [], skipped: [] } as Parameters<typeof write>[0];
+  assert.equal(write(unpack(pack(r))), write(r));
+  assert.match(write(r), /Не видно на стендах[^]*- Барабан\./);
 });

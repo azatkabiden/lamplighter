@@ -34,12 +34,13 @@ const YARDS: readonly (readonly [number, number, number, number])[] = [
 ];
 /** Тропы между порогами: трава на них примята с первого дня. */
 const TRAILS: readonly (readonly [number, number, number, number])[] = [[18.2, 13, 17.4, 11.2], [17.4, 11.2, 19.3, 7.6], [17.4, 11.2, 11.5, 9.6], [8.2, 10, 7.9, 7], [22.6, 13.8, 30.6, 12.9], [23.6, 17, 29.8, 18.2], [17.2, 18.6, 15, 20.6], [15, 20.6, 9, 21.6], [9, 21.6, 6.2, 21.4]];
-/** Доля свободной земли: 0 посреди двора, 1 снаружи; край мягкий. */
+/** Доля свободной земли: 0 посреди двора, 1 снаружи; край мягкий. Зовётся сотни тысяч раз, поэтому строки разобраны по номерам: разбор в скобках оставлял полгигабайта мусора. */
 const open = (a: Around, rim: number): number => {
   const X = a.x + 20, Z = a.z + 15;
   let k = 1;
-  for (const [x, z, w, d] of YARDS) { const q = Math.hypot(Math.max(0, Math.abs(X - x) - w + 0.5), Math.max(0, Math.abs(Z - z) - d + 0.5)) - 0.5; k = Math.min(k, Math.max(0, q / rim)); }
-  for (const [x, z, x2, z2] of TRAILS) { const dx = x2 - x, dz = z2 - z, u = Math.min(1, Math.max(0, ((X - x) * dx + (Z - z) * dz) / (dx * dx + dz * dz))); k = Math.min(k, Math.max(0.2, (Math.hypot(X - x - dx * u, Z - z - dz * u) - 0.3) / 0.7)); }
+  for (let i = 0; i < YARDS.length && k > 0; i++) { const y = YARDS[i], x = y[0], z = y[1], w = y[2], d = y[3], q = Math.hypot(Math.max(0, Math.abs(X - x) - w + 0.5), Math.max(0, Math.abs(Z - z) - d + 0.5)) - 0.5; k = Math.min(k, Math.max(0, q / rim)); }
+  if (k <= 0) return 0;
+  for (let i = 0; i < TRAILS.length; i++) { const t = TRAILS[i], x = t[0], z = t[1], dx = t[2] - x, dz = t[3] - z, u = Math.min(1, Math.max(0, ((X - x) * dx + (Z - z) * dz) / (dx * dx + dz * dz))); k = Math.min(k, Math.max(0.2, (Math.hypot(X - x - dx * u, Z - z - dz * u) - 0.3) / 0.7)); }
   // площадь: трава только редко, между будущими плитами
   return Math.min(k, Math.max(0.16, Math.hypot(X - 20, Z - 16) - 3.7));
 };
@@ -49,7 +50,7 @@ const glade = (a: Around): number => (a.outside > 0 || a.water < 0.4 || a.deck ?
 const base = forest.places!.forest!;
 const tamed = (s: ScatterLook): ScatterLook => {
   const rim = s.grass ? 0.5 : (s.height ?? 1) > 1 ? 1.2 : 0.7;
-  return { ...s, thick: (a) => { const k = open(a, rim); return k > 0 ? s.thick(a) * Math.min(1, k) : 0; } };
+  return { ...s, thick: (a) => { const t = s.thick(a); return t > 0 ? t * Math.min(1, open(a, rim)) : 0; } };
 };
 
 /** Обжитая поляна: низкая ровная травка и клевер, где лес оставил голую землю. */

@@ -39,6 +39,12 @@ function flies(s: Sim, def: string): boolean {
   return false;
 }
 
+/** Перед героем стоит кто-то крупный: камера смотрит с юга, и он закрывает. */
+function behind(s: Sim, x: number, z: number): boolean {
+  for (const a of s.w.actors) if (a.team === 'foe' && !a.hidden && (a.weight === 'heavy' || a.rank !== 'plain') && a.z > z - 1 && a.z < z + 8 && Math.abs(a.x - x) < 5) return true;
+  return false;
+}
+
 export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
   const lost = HAND.filter((n) => !bank.has(n));
   if (lost.length) throw new Error(`Не загрузились модели героя: ${lost.join(', ')}`);
@@ -101,7 +107,8 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
       const gone = !!look?.away && flies(s, look.away);
       if (gone) hero.hero.loaded = false;
       hero.update(input, dt);
-      hero.show(me.layer !== 'under' && !(me.hidden && me.layer === 'air'));
+      const seen = me.layer !== 'under' && !(me.hidden && me.layer === 'air');
+      hero.show(seen); hero.through(seen && behind(s, x, z));
       flash = Math.max(0, flash - real / FLASH); hero.flash(flash * (lessFlashes() ? 0.35 : 1));
       // след за клинком: от касания с запасом на замах
       const act = me.action, t = look?.trail, cuts = !!act && !!t && act.t > act.windup - 0.09 && act.t < act.windup + 0.12;

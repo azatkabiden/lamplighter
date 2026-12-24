@@ -53,6 +53,7 @@ export function levelModels(s: Sim, place: Place): string[] {
   const { run, profile } = s.w, def = data.levels[run.level], all = place === 'abyss' || run.level === '5-3', out = new Set<string>(), camp = place === 'camp', worn = new Set(profile.artifactSlots);
   const tags = new Set(s.map.spots.filter((q) => q.kind === 'decor' || q.kind === 'npc').map((q) => q.tags.find((t) => !t.includes('=')) ?? ''));
   if (def?.rescue) tags.add(def.rescue);
+  tags.add('start');
   const put = (n: string | readonly string[] | undefined): void => { for (const m of typeof n === 'string' ? [n] : n ?? []) out.add(m); };
   const here = (key: string): string | null => { const i = key.indexOf('@'), name = i < 0 ? key : key.slice(0, i); return i >= 0 && key.slice(i + 1) !== place ? null : name.startsWith('camp.') !== camp && (camp || name.startsWith('camp.')) ? null : name.startsWith('artifact.') && !name.endsWith('*') && !worn.has(name.split('.')[1]) ? null : name; };
   for (const c of ALL) {

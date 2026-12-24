@@ -95,6 +95,9 @@ function beacon(s: Sim): void {
   sync(s);
   if (first) prize(s);
   calm(s);
+  // камера уходит к маяку: героя в это время ничто не тронет
+  const me = s.hero.actor();
+  me.wardUntil = Math.max(me.wardUntil, time + LEVEL.beaconSafe);
 }
 
 function over(s: Sim, result: Summary['result']): void {

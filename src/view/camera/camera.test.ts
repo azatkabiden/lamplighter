@@ -155,3 +155,21 @@ test('500 предметов и 12 целей: меньше 0,3 мс на кад
   console.log(`преграды ${best.toFixed(3)} мс`);
   assert.ok(best < 0.3, `${best} мс`);
 });
+
+test('показ маяка: камера мягко доходит до него, стоит и возвращается к герою за 3 с', () => {
+  const rig = makeRig(), at: number[] = [];
+  rig.update(hero(0, 0), 0);
+  rig.show(20, -10);
+  let held = 0, fast = 0;
+  for (let i = 0; i < 180; i++) {
+    if (rig.away) held++;
+    rig.update(hero(0, 0), 1 / 60);
+    if (i) fast = Math.max(fast, Math.abs(rig.focus.x - at[i - 1]));
+    at.push(rig.focus.x);
+  }
+  assert.ok(Math.abs(at[90] - 20) < 1e-6 && rig.focus.x === 0, `${at[90]}, ${rig.focus.x}`);
+  assert.ok(fast < 0.7, `рывок ${fast} м за кадр`);
+  assert.ok(Math.abs(held / 60 - 2) < 0.05, 'управление возвращается вместе с камерой');
+  rig.show(1, 1);
+  assert.equal(rig.away, false, 'маяк рядом и так виден');
+});

@@ -36,7 +36,7 @@ export function openTrials(s: Sim, kit: Kit, onClose: () => void): { refresh(): 
   let drawn = '';
 
   function card(t: Trial, i: number, day: TrialsDay, stop: string): HTMLElement {
-    const gear = data[t.slot][t.family], mine = Math.round(s.hero.power()), go = button({ label: t.done ? 'Пройти ещё раз' : 'Выйти', kind: t.done ? 'plain' : 'main', note: t.done ? 'без награды' : '', disabled: !!stop, onPress: () => launch(s, kit, go, { type: 'trialStart', index: i as 0 | 1 | 2, date: day.day }) });
+    const gear = data[t.slot][t.family], mine = Math.round(s.hero.power()), go = button({ label: t.done ? 'Пройти ещё раз' : 'В путь', kind: t.done ? 'plain' : 'main', note: t.done ? 'без награды' : '', disabled: !!stop, onPress: () => launch(s, kit, go, { type: 'trialStart', index: i as 0 | 1 | 2, date: day.day }) });
     go.dataset.trial = String(i);
     return el('article', `trial paper${t.done ? ' passed' : ''}`, roll(el('div', 'text',
       el('header', '', el('h3', '', TRIAL_WORD[i]), t.done && el('span', 'done', svg(icons.check, 'glyph'), 'Пройдено')),

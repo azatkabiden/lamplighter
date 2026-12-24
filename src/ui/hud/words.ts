@@ -31,11 +31,13 @@ const SERVICES: Record<string, [string, string]> = {
 };
 export interface Line { icon: HTMLElement; title: string; text: string }
 const sign = (id: string): HTMLElement => svg(icons[id], 'picture p48');
+/** Значки того, что открылось. Нет в списке: молоточек. */
+const SIGNS: Record<string, string> = { 'service:scrap': 'ember', 'service:transfer': 'level', 'service:shop': 'bag', 'service:potions': 'resin', 'shop:artifacts': 'artifact', 'service:recut': 'lens', 'service:trials': 'clock', 'service:abyss': 'skull', 'camp:map': 'world', 'camp:dummy': 'sword', 'slot:2': 'artifact', 'slot:3': 'artifact' };
 
 /** Строка «открылось» по ключу из campaign.news: 'person:zahar', 'lens:heat', 'achievement:dodger'. null: игроку такое не показывают. */
 export function newsLine(key: string): Line | null {
   const [kind, id] = key.split(':'), known = SERVICES[key];
-  if (known) return { icon: sign(kind === 'slot' ? 'artifact' : kind === 'camp' ? 'world' : 'tool'), title: known[0], text: known[1] };
+  if (known) return { icon: sign(SIGNS[key] ?? 'tool'), title: known[0], text: known[1] };
   switch (kind) {
     case 'person': return PEOPLE[id] ? { icon: picture('person', id, 48), title: PEOPLE[id][0], text: PEOPLE[id][1] } : null;
     case 'lens': return data.lenses[id] ? { icon: picture('lens', id, 48), title: `Линза «${data.lenses[id].name}»`, text: data.lenses[id].about } : null;

@@ -21,7 +21,7 @@ export function openPause(s: Sim, { host, screens, notices }: Kit): void {
   const { run } = s.w, away = leaving(s), close = (): void => { screens.sound('ui.back'); screens.close('pause'); };
   const secrets = s.map.spots.filter((p) => p.kind === 'secret').length;
   const fact = (icon: string, name: string, value: string): HTMLElement => el('div', 'fact', svg(icons[icon], 'glyph'), el('span', '', name), el('b', '', value));
-  const facts = run.kind === 'camp' ? null : el('div', 'facts paper', fact('clock', 'Время', clock(s.w.time - run.startedAt)), fact('skull', 'Рассыпано', num(run.kills)), fact('ember', 'Угольки', num(run.embers)), fact('bag', 'Находки', num(run.found.length)),
+  const facts = run.kind === 'camp' ? null : el('div', 'facts paper', fact('clock', 'Время', clock(s.w.time - run.startedAt)), fact('skull', 'Врагов рассыпано', num(run.kills)), fact('ember', 'Угольки', num(run.embers)), fact('bag', 'Находки', num(run.found.length)),
     secrets > 0 && fact('secret', 'Секреты', `${num(run.secrets)} из ${num(secrets)}`),
     !run.done && run.kind !== 'abyss' && el('div', 'fact tries', el('span', '', 'Попытки'), el('span', 'lamps', ...Array.from({ length: HERO.tries }, (_, i) => svg(icons[i < run.tries ? 'lamp' : 'lamp-off'], 'glyph')))));
   const quit = button({

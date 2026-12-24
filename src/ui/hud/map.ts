@@ -55,6 +55,13 @@ export function makeMap() {
   const c = canvas.getContext('2d')!, sheet = document.createElement('canvas');
   let map: GameMap | null = null, rooms = -1, size = 0, stale = true, x = NaN, z = NaN, face = 0, used = -1, k = 1;
 
+  /** Спрятанный холст (лагерь, экран поверх) меряется нулём: тогда размера ещё нет, его возьмёт первый показ. */
+  function measure(): void {
+    size = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio));
+    if (size) canvas.width = canvas.height = size;
+    stale = true;
+  }
+
   function redraw(s: Sim): void {
     const b = s.map.bounds, me = s.actor(s.w.hero.id)!, seen = s.w.mod.level.seen;
     k = size / 2 / REACH;
@@ -86,7 +93,7 @@ export function makeMap() {
 
   return {
     root,
-    resize(): void { size = Math.round(Math.max(1, canvas.clientWidth) * Math.min(2, devicePixelRatio)); canvas.width = canvas.height = size; stale = true; },
+    resize: measure,
     wake(): void { mapWake.poke(); purseWake.poke(); },
     update(s: Sim, text: string, dt: number): void {
       const me = s.actor(s.w.hero.id), level = s.w.mod.level;
@@ -96,7 +103,9 @@ export function makeMap() {
       say(text);
       const on = s.w.run.kind !== 'camp' && !!level && s.map.pieces.length > 0;
       show(on);
-      if (!on || !me || !size) return;
+      if (!on || !me) return;
+      if (!size) measure();
+      if (!size) return;
       let count = 0;
       for (const p of s.w.props) if (SIGNS[p.def] && (p.uses > 0 || p.state !== 'idle')) count++;
       if (!stale && map === s.map && rooms === level.seen.length && used === count && Math.abs(me.x - x) + Math.abs(me.z - z) < MOVE && Math.abs(Math.sin((me.face - face) / 2)) < 0.06) return;

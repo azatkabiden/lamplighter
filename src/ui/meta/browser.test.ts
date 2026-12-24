@@ -295,6 +295,8 @@ test('крупный масштаб: карточки открыты с нача
     if (id === 'trials-key') await press('Enter');
     else await press('ArrowRight', 'ArrowRight');
     const at = (): Promise<{ top: number; key: string; title: boolean; more: boolean }> => page.evaluate((q) => { const c = document.activeElement!.closest(q)!, t = c.querySelector('[data-roll]')!, h = c.querySelector('h3')!.getBoundingClientRect(), b = t.getBoundingClientRect(); return { top: t.scrollTop, key: document.activeElement!.textContent!, title: h.top >= b.top - 1 && h.bottom <= b.bottom + 1, more: t.classList.contains('more-below') }; }, card);
+    // Край тает со следующего кадра после раскладки: ждём его, а не ловим.
+    await page.waitForFunction((q) => document.activeElement!.closest(q)?.querySelector('[data-roll].more-below'), card, { timeout: 3000 });
     const was = await at();
     assert.deepEqual([was.top, was.title, was.more], [0, true, true], id);
     await press('ArrowDown');

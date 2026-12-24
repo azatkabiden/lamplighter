@@ -2,7 +2,7 @@ import type { Sim } from '../../core/api.ts';
 import type { Command } from '../../core/commands.ts';
 import type { Item, Rarity, Slot } from '../../core/types.ts';
 import { charmCost, scrapValue } from '../../data/formulas.ts';
-import { button, confirm, counter, count, el, icons, itemName, itemTile, list, num, panel, RARITY_WORD, relabel, replay, roll, SLOT_WORD, svg, tip, versus, WORDS } from '../kit/index.ts';
+import { button, confirm, counter, count, el, icons, itemName, itemTile, list, num, panel, RARITY_WORD, relabel, nests, replay, roll, SLOT_WORD, svg, tip, versus, WORDS } from '../kit/index.ts';
 import type { Child, IconName, MenuKey } from '../kit/index.ts';
 import type { Kit } from './host.ts';
 import { waits, whyScrap, worn } from './why.ts';
@@ -185,7 +185,7 @@ export function itemGrid(ctx: Ctx, o: GridOptions): { root: HTMLElement; set(ite
       return node;
     },
   });
-  roll(g.root);
+  nests(roll(g.root));
   return {
     root: g.root,
     set(items) {

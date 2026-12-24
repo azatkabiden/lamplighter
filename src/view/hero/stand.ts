@@ -24,7 +24,7 @@ function floor(): Group {
   return g;
 }
 /** Готовые модели вещей: 'melee/' + семейство или легенда. Сюда их дописывают тикеты оружия и брони, лишних запросов к серверу нет. */
-export const MODELS = new Set(['hero/body', ...['sword', 'daggers', 'hammer', 'spear', 'scythe', 'axe', 'censer', 'gloves'].flatMap((f) => [`melee/${f}`, `melee/${f}-rare`])]);
+export const MODELS = new Set(['hero/body', ...['sword', 'daggers', 'hammer', 'spear', 'scythe', 'axe', 'censer', 'gloves'].flatMap((f) => [`melee/${f}`, `melee/${f}-rare`]), ...['cloak', 'jacket', 'shell', 'chain', 'hunter', 'herbalist', 'miner', 'mantle'].flatMap((f) => [...(f === 'cloak' ? [] : [`armor/${f}`]), `armor/${f}-rare`])]);
 /** Первая готовая: у легенды своя, иначе вид семейства, иначе запасная. */
 const first = (names: readonly string[], root: string): Promise<Model | null> => { const n = names.find((x) => MODELS.has(x)); return n ? loadModel(n, root) : Promise.resolve(null); };
 
@@ -48,7 +48,7 @@ export function createStand(place: HTMLElement, s: Sim, o: { /** где папк
   const watch = new ResizeObserver(size); watch.observe(place);
   async function dress(): Promise<void> {
     const n = ++asked, melee = s.hero.weapon('melee'), armor = s.hero.weapon('armor'), family = melee && HOLDS[melee.family] ? melee.family : 'hammer';
-    const [head, lantern, hook, body, weapon] = await Promise.all([...['hero/head', 'hero/lantern', 'hero/hook'].map((m) => loadModel(m, root)), first(armor ? [`armor/${armor.legend}`, `armor/${armor.family}`, 'hero/body'] : ['hero/body'], root), first(melee ? [`melee/${melee.legend}`, ...(melee.rarity === 'common' ? [] : [`melee/${family}-rare`]), `melee/${family}`] : [], root)]);
+    const [head, lantern, hook, body, weapon] = await Promise.all([...['hero/head', 'hero/lantern', 'hero/hook'].map((m) => loadModel(m, root)), first(armor ? [`armor/${armor.legend}`, ...(armor.rarity === 'common' ? [] : [`armor/${armor.family}-rare`]), `armor/${armor.family}`, 'hero/body'] : ['hero/body'], root), first(melee ? [`melee/${melee.legend}`, ...(melee.rarity === 'common' ? [] : [`melee/${family}-rare`]), `melee/${family}`] : [], root)]);
     // пока грузилось, вещь сменили ещё раз или экран закрыли
     if (gone || n !== asked) return;
     if (!hero) { hero = createHero(view, { head: head!, body: body!, lantern: lantern!, hook: hook!, weapon: null }); canvas.style.opacity = '1'; }

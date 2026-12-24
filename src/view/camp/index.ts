@@ -28,12 +28,12 @@ const blaze = (out: Pose3, t: Thing, f: Frame): void => { flicker(out, t, f); ou
 /** Где не растёт ничего: середина и полуразмеры, клетки карты. Середина карты стоит в нуле мира. */
 const YARDS: readonly (readonly [number, number, number, number])[] = [
   [20, 16, 2.3, 2.1], [14.5, 21.8, 2.7, 2.6], [17.5, 22, 1, 0.8], [24.5, 11, 3.6, 1.7], [31, 8.6, 3.6, 3.2], [33, 11.4, 1.6, 1.1], [32.2, 18, 2.9, 3], [25, 24.5, 1, 0.9],
-  [5.3, 7, 3, 3.6], [8.5, 9, 3, 1.8], [19.5, 4.4, 3.6, 3.3], [36, 3.7, 2.4, 2.6], [36.5, 7, 1.6, 0.9], [36, 25, 3.7, 2.7], [6, 22, 3.2, 3.1],
+  [5.3, 7, 3, 3.6], [8.5, 9, 3, 1.8], [19.5, 4.4, 3.6, 3.3], [36, 3.7, 2.4, 2.6], [36.5, 7, 1.6, 0.9], [36, 25, 3.7, 2.7], [3.3, 22.4, 3.2, 3.1],
   // украшения с водой и землёй внутри
   [15, 26, 2, 1.5], [28, 14, 1.3, 1.3], [20, 26, 1.7, 1.7], [9, 26, 1.3, 1.3], [22, 22, 1.2, 0.6],
 ];
 /** Тропы между порогами: трава на них примята с первого дня. */
-const TRAILS: readonly (readonly [number, number, number, number])[] = [[18.2, 13, 17.4, 11.2], [17.4, 11.2, 19.3, 7.6], [17.4, 11.2, 11.5, 9.6], [8.2, 10, 7.9, 7], [22.6, 13.8, 30.6, 12.9], [23.6, 17, 29.8, 18.2], [17.2, 18.6, 15, 20.6], [15, 20.6, 9, 21.6]];
+const TRAILS: readonly (readonly [number, number, number, number])[] = [[18.2, 13, 17.4, 11.2], [17.4, 11.2, 19.3, 7.6], [17.4, 11.2, 11.5, 9.6], [8.2, 10, 7.9, 7], [22.6, 13.8, 30.6, 12.9], [23.6, 17, 29.8, 18.2], [17.2, 18.6, 15, 20.6], [15, 20.6, 9, 21.6], [9, 21.6, 6.2, 21.4]];
 /** Доля свободной земли: 0 посреди двора, 1 снаружи; край мягкий. */
 const open = (a: Around, rim: number): number => {
   const X = a.x + 20, Z = a.z + 15;
@@ -58,6 +58,13 @@ const lawn: readonly ScatterLook[] = [
   { model: ['forest/clover', 'forest/flower-0'], per: 75, thick: (a) => glade(a) * (1 - a.patch), size: [0.8, 1.25], until: [16, 48], height: 0.4 },
 ];
 
+// ───────────── Свет: чем больше зажжено маяков, тем теплее вечер
+const EVENING = [0.12, 0.34, 0.52, 0.68, 0.84, 1];
+/** Доля золотого заката. Сцена ставит свет мира на первом кадре, лагерь поправляет его после неё; в меню без маяков остаётся холод. */
+const evening = (share: number): ThingLook => ({
+  make(kit) { let frames = 0; return { update(_t, _at, f) { if (f.warm === 1 && frames++ === 1) kit.view.setWarm(share); }, free() {} }; },
+});
+
 // ───────────── Распорядок. Сдвиги от метки карты.
 const STRIKE = 0.36;
 const zahar: Habit = {
@@ -75,14 +82,14 @@ const PEOPLE: Readonly<Record<string, Habit>> = {
   galka: { home: { at: [0.75, 0.65], turn: W, y: 0.87 }, pace: 0.8, scale: 1.1, greet: 3.2, tasks: [{ act: 'work', time: 10.8 }, { act: 'idle', time: 8.8 }] },
   myata: { home: { at: [0, 0], turn: 0.3 }, pace: 1.35, greet: 3, tasks: [{ act: 'work', at: { at: [-0.75, 2.75], turn: W }, time: 15 }, { act: 'work', at: { at: [0.6, -1.7], turn: W }, time: 10 }, { act: 'idle', time: 4.6 }] },
   iskra: { home: { at: [0, 0.6], turn: 0 }, pace: 1.1, greet: 3, tasks: [{ act: 'work', time: 21 }, { act: 'idle', at: { at: [1.9, 0.5], turn: -0.5 }, time: 12 }] },
-  tihon: { home: { at: [0, 0], turn: 0 }, pace: 0.9, greet: 3, tasks: [{ act: 'work', at: { at: [-0.6, 0.9], turn: -0.5 }, time: 19.2 }, { act: 'idle', time: 10.8 }] },
-  ignat: { home: { at: [0, 0], turn: 0.4 }, pace: 1, greet: 3, tasks: [{ act: 'work', at: { at: [-1.6, 1.1], turn: W }, time: 21 }, { act: 'idle', time: 12.8 }] },
+  tihon: { home: { at: [0, 0], turn: 0 }, pace: 0.9, greet: 3, tasks: [{ act: 'work', at: { at: [-0.2, 1.3], turn: -0.5 }, time: 19.2 }, { act: 'idle', time: 10.8 }] },
+  ignat: { home: { at: [0, 0], turn: 0.4 }, pace: 1, greet: 3, tasks: [{ act: 'work', at: { at: [-0.5, 0.8], turn: -0.7 }, time: 21 }, { act: 'idle', time: 12.8 }] },
 };
 const CATS: Readonly<Record<string, Habit>> = {
   // греется у костра
   ugolyok: { home: { at: [-0.75, 0.35], turn: -0.5 }, pace: 0.7, tasks: [{ act: 'sleep', time: 34 }, { act: 'stretch', time: 3.4 }, { act: 'look', at: { at: [0.9, 1.6], turn: 0.4 }, time: 6.8 }, { act: 'wash', at: { at: [0.9, 1.6], turn: 0.4 }, time: 9 }] },
   // чистюля
-  penka: { home: { at: [0, 0], turn: 0.3 }, pace: 0.8, tasks: [{ act: 'wash', time: 15 }, { act: 'idle', time: 9 }, { act: 'look', at: { at: [0.4, -1.6], turn: 1 }, time: 6.8 }, { act: 'stretch', at: { at: [0.4, -1.6], turn: 1 }, time: 3.4 }] },
+  penka: { home: { at: [0, 0], turn: 0.3 }, pace: 0.8, tasks: [{ act: 'wash', time: 15 }, { act: 'idle', time: 9 }, { act: 'look', at: { at: [0.7, 1.4], turn: 0.6 }, time: 6.8 }, { act: 'stretch', at: { at: [0.7, 1.4], turn: 0.6 }, time: 3.4 }] },
   // большой и ленивый
   sugrob: { home: { at: [0, 0], turn: 0.5 }, pace: 0.55, scale: 1.2, tasks: [{ act: 'sleep', time: 46 }, { act: 'idle', time: 12 }, { act: 'stretch', time: 3.4 }] },
   // непоседа
@@ -107,7 +114,7 @@ export const look: ViewContent = {
   fx: [fx],
   places: { camp: { ...base, scatter: [...(base.scatter ?? []).filter((s) => !String(s.model).includes('dead')), ...lawn].map(tamed) } },
   props: {
-    'camp.fire': { model: 'camp/hearth', south: true, parts: [{ model: 'common/fire', at: [0, 0.12, 0], states: ['idle'], move: flicker }], lamp: { idle: { ...fire([0, 1.1, 0.1], 36, 14), under: 0.35 } } },
+    'camp.fire': { model: 'camp/hearth', south: true, parts: [{ model: 'common/fire', at: [0, 0.12, 0], states: ['idle'], move: flicker }], lamp: { idle: { ...fire([0, 1.7, 0.1], 58, 15), under: 0.12 } } },
     'camp.chest': { model: 'common/chest', south: true, parts: [{ model: 'common/chest-lid', at: [0, 0.522, -0.32] }] },
     'camp.board': south('camp/board', 2.4, { lamp: lamp([-1.0, 1.9, 0.6], 9, 5.5) }),
     'camp.anvil': south('camp/anvil', 0.95),
@@ -130,6 +137,7 @@ export const look: ViewContent = {
     'camp.hill': still('camp/hill', 2.6, { lamp: lamp([-0.6, 1.9, 2.2], 7, 6, '#ffc98a') }),
   },
   decor: {
+    ...Object.fromEntries(EVENING.map((k, i) => [`evening.${i}`, evening(k)])),
     // брёвна развёрнуты к огню
     logs: solid('camp/logs', undefined, (t) => (t.x < 0 ? 0.5 : -0.5)),
     lights: south('camp/lights', 3, { lamp: lamp([0, 2.6, 0.4], 14, 8, '#ffbe6a') }),

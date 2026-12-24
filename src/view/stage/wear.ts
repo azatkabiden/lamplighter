@@ -23,7 +23,7 @@ const BOWL = 0.14;
 export function weaponOf(it: Item, place: Place): WeaponLook | undefined {
   return (it.legend ? find('weapons', it.legend, place) : undefined) ?? (it.rarity !== 'common' ? find('weapons', `${it.family}.rare`, place) : undefined) ?? find('weapons', it.family, place);
 }
-const armorOf = (it: Item | null, place: Place): ArmorLook => (it ? ((it.legend ? find('armor', it.legend, place) : undefined) ?? need('armor', it.family, place)) : undefined) ?? { model: 'hero/body' };
+const armorOf = (it: Item | null, place: Place): ArmorLook => (it ? ((it.legend ? find('armor', it.legend, place) : undefined) ?? (it.rarity !== 'common' ? find('armor', `${it.family}.rare`, place) : undefined) ?? need('armor', it.family, place)) : undefined) ?? { model: 'hero/body' };
 /** Что загрузить для надетого и того, чем герой пользуется рукой. */
 export function gearModels(s: Sim, place: Place): string[] {
   const out: string[] = [...HERO_MODELS], armor = armorOf(s.hero.weapon('armor'), place);

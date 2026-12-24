@@ -35,10 +35,11 @@ export function quickSim(q: Quick, o: SimOptions): Sim {
   const lit = q.beacons >= 0 ? Math.min(15, q.beacons) : camp ? 1 : q.difficulty === 'dusk' ? def.number : 15;
   p.beacons.dusk = lit;
   if (power > 1) p.level = Math.max(1, Math.floor(expectedLevel(power)));
-  for (const name of q.gear) {
-    const legend = data.legends[name], slot = legend?.slot ?? (['melee', 'ranged', 'armor'] as Slot[]).find((k) => name in data[k]);
+  for (const text of q.gear) {
+    // 'mantle.rare': тот же вид, но редкий
+    const [name, rare] = text.split('.'), legend = data.legends[name], slot = legend?.slot ?? (['melee', 'ranged', 'armor'] as Slot[]).find((k) => name in data[k]);
     if (!slot) throw new Error(`Нет вещи «${name}»`);
-    const it = makeItem(p, slot, legend?.family ?? name, Math.max(1, power), legend ? 'legendary' : 'common', legend?.id ?? '');
+    const it = makeItem(p, slot, legend?.family ?? name, Math.max(1, power), legend ? 'legendary' : rare ? 'rare' : 'common', legend?.id ?? '');
     p.bag.push(it);
     p.worn[slot] = it.uid;
   }

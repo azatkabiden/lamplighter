@@ -115,19 +115,24 @@ export function makeMoment(fx: Engine, shelf: Shelf, height: (x: number, z: numb
       if (a.def === 'artifact.top') { pen.x = x; pen.y = y; pen.z = z; pen.size = 0.8; pen.alpha = 0.8; pen.turn = 0; pen.spin = 9; fx.decal('swirl', 'gold'); }
     }
   }
+  /** Свеча светит огнём, остальные жезлы молнией. */
+  function candle(a: Actor): boolean {
+    for (let i = 0; i < a.perks.length; i++) if (a.perks[i].id === 'legend.wick') return true;
+    return false;
+  }
   /** Луч жезла: из камня, где бы он ни был в этом кадре, к цели и ветки к двум соседям. */
   function wand(a: Actor): void {
-    const act = a.action!, { x, y, z } = body, c = Math.cos(act.face), n = Math.sin(act.face), fork = fx.tick * 30;
-    if (tip.on) { pen.x = tip.x; pen.y = tip.y; pen.z = tip.z; pen.size = 0.34; pen.turn = 0; fx.sprite('glow', 'shock'); } else { pen.x = x + c * 0.5; pen.y = y + 0.95; pen.z = z + n * 0.5; }
-    pen.x2 = act.x; pen.y2 = y + CHEST; pen.z2 = act.z; pen.width = 0.19; pen.grain = 0.3; fx.beam('beam', 'shock');
-    pen.width = 0.09; pen.grain = 0.7; fx.beam('bolt', 'gold');
+    const act = a.action!, { x, y, z } = body, c = Math.cos(act.face), n = Math.sin(act.face), fork = fx.tick * 30, warm = candle(a), ink = warm ? 'fire' : 'shock', end = effects[warm ? 'beam.end.fire' : 'beam.end'];
+    if (tip.on) { pen.x = tip.x; pen.y = tip.y; pen.z = tip.z; pen.size = 0.34; pen.turn = 0; fx.sprite('glow', ink); } else { pen.x = x + c * 0.5; pen.y = y + 0.95; pen.z = z + n * 0.5; }
+    pen.x2 = act.x; pen.y2 = y + CHEST; pen.z2 = act.z; pen.width = 0.19; pen.grain = 0.3; fx.beam('beam', ink);
+    pen.width = 0.09; pen.grain = 0.7; fx.beam('bolt', warm ? 'ember' : 'gold');
     for (let i = 0; i < 2; i++) {
       const id = i ? act.data.near2 : act.data.near1, b = id ? find(id) : undefined;
       if (!b) continue;
-      pen.x = act.x; pen.y = y + CHEST; pen.z = act.z; pen.x2 = b.x; pen.y2 = y + 0.7; pen.z2 = b.z; pen.width = 0.13; pen.grain = id * 0.13; fx.beam('bolt', 'shock');
-      fx.play(effects['beam.end'], fx.at(b.x, b.z, height(b.x, b.z)), fork * 0.5);
+      pen.x = act.x; pen.y = y + CHEST; pen.z = act.z; pen.x2 = b.x; pen.y2 = y + 0.7; pen.z2 = b.z; pen.width = 0.13; pen.grain = id * 0.13; fx.beam('bolt', ink);
+      fx.play(end, fx.at(b.x, b.z, height(b.x, b.z)), fork * 0.5);
     }
-    fx.play(effects['beam.end'], fx.at(act.x, act.z, height(act.x, act.z)), fork);
+    fx.play(end, fx.at(act.x, act.z, height(act.x, act.z)), fork);
   }
 
   function flights(alpha: number): void {

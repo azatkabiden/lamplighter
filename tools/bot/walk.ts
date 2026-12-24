@@ -14,8 +14,8 @@ interface Goal { key: string; id: Id; kind: 'use' | 'hit' | 'drop' | 'foe' | 'ed
 const PULL: Record<string, number> = { rest: 25, rescue: 12, 'forest.lift': 12, watchfire: 14, chest: 12, 'swamp.rescue': 12, 'mines.rescue': 12, 'swamp.bell': 8, 'mines.switch': 14, 'swamp.raft': 12, 'mines.cage': 12, 'pass.rescue': 12, 'pass.gondola': 12, 'pass.mirror': 14, 'pass.brazier': 8, 'city.portal.forest': 16, 'city.portal.swamp': 16, 'city.portal.mines': 16, 'city.portal.pass': 16, 'city.tram-light': 14, 'city.tram': 12, 'city.window': 6 };
 /** Без них дальше не пройти или житель не спасён: берут всегда, остальное по любопытству. */
 const MUST = new Set(['rest', 'rescue', 'forest.lift', 'swamp.rescue', 'mines.rescue', 'pass.rescue', 'watchfire']);
-/** Ими только играют в лагере и Бездне. */
-const SKIP = new Set(['descent']);
+/** Спуск Бездны: сначала находки поблизости, потом дальше вниз. */
+const DOWN = -15;
 
 const SINGER = 'mines.singer.';
 
@@ -72,11 +72,11 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
     };
     for (const t of things.values()) {
       const key = `${t.kind}${t.id}`;
-      if (SKIP.has(t.def) || (t.kind === 'use' && !MUST.has(t.def) && !t.def.startsWith(SINGER) && !wants(key))) continue;
+      if (t.kind === 'use' && t.def !== 'descent' && !MUST.has(t.def) && !t.def.startsWith(SINGER) && !wants(key)) continue;
       if (t.kind === 'hit' && t.r <= 0) continue;
       // Поющие кристаллы: следующая нота показанной мелодии.
       if (t.def.startsWith(SINGER) && !tuned(t.id, t.def)) continue;
-      offer({ key, id: t.id, kind: t.kind, x: t.x, z: t.z, r: t.r }, t.kind === 'drop' ? 1.2 : t.kind === 'ride' ? 0.6 : t.r + 1.2, t.kind === 'drop' ? 14 : (PULL[t.def] ?? 4));
+      offer({ key, id: t.id, kind: t.kind, x: t.x, z: t.z, r: t.r }, t.kind === 'drop' ? 1.2 : t.kind === 'ride' ? 0.6 : t.r + 1.2, t.kind === 'drop' ? 14 : t.def === 'descent' ? DOWN : (PULL[t.def] ?? 4));
     }
     if (s.w.run.done) return best;
     for (const m of foes.values()) offer({ key: `foe${m.id}`, id: m.id, kind: 'foe', x: m.x, z: m.z, r: m.r }, 2.5, 6);

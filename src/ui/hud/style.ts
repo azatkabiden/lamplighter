@@ -199,6 +199,8 @@ export const hudCss = `
 /* Крупный масштаб в маленьком окне: предупреждение своей строкой, панель плотнее. */
 ${SNUG}
 @container (max-height:60rem){.panel.results .wagon{grid-column:1/-1!important}.panel.results .foot{gap:1rem;padding-top:1rem}.panel.results .head{padding:0 0 .6rem}}
+/* Карточка находки самая высокая колонка: в невысоком окне гнездо меньше, иначе щит прокручивается уже при 110%. */
+@container (max-height:66rem){.panel.results .nest.big{width:8rem;height:8rem}.panel.results .nest.big .picture{width:6rem;height:6rem}.panel.results .card header{margin-bottom:var(--s2)}}
 .wagon{display:flex;align-items:center;gap:1rem;padding:.6rem 1.2rem!important;border-radius:.8rem;background:#130c1199}
 .fresh-news{grid-column:1/3;grid-row:2}
 .fresh-news .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(28rem,1fr));gap:.8rem 1.6rem}

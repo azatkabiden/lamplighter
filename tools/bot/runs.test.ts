@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hypot } from '../../src/core/math.ts';
 import { fingerprint } from '../../src/sim/sim.ts';
-import { covered } from './cover.ts';
+import { covered, written } from './cover.ts';
 import { goTo, open } from './follow.ts';
 import { makePlay, playAll } from './play.ts';
 import { readRecord } from './record.ts';
@@ -74,9 +74,11 @@ test('сводка называет то, что не встретилось', (
   assert.match(text, /артефакты: 1 из \d+, не было: /);
   assert.ok(!/артефакты:[^\n]*\bbell\b/.test(text));
   assert.match(text, /app: 1 из 4, не было: reload, hide, без доводки/);
-  // Чего в игре ещё нет, того боты и не могли встретить.
   assert.match(text, /команды: 0 из \d+, не было: equip,/);
-  assert.match(text, /легенды: [^\n]*в игре ещё нет: /);
+  // Чего в игре ещё нет, того боты и не могли встретить: легенду без поведения называют отдельно, а не в пропусках.
+  const bare = covered([], written().map((c) => c && { ...c, perks: Object.fromEntries(Object.entries(c.perks ?? {}).filter(([id]) => id !== 'legend.forge')) }));
+  assert.match(bare, /легенды: [^\n]*; в игре ещё нет: [^\n]*\bforge\b/);
+  assert.ok(!/легенды: [^\n;]*\bforge\b/.test(bare));
   assert.ok(!text.includes('сторож не знает'));
   assert.match(covered([{ met: { 'без таблицы': ['новый.удар'] } }]), /сторож не знает силы ударов: новый\.удар/);
 });

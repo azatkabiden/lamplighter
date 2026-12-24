@@ -52,9 +52,11 @@ export function makeCover() {
   };
 }
 
+/** Поведение, которое уже написано: по нему видно, чего из data в игре ещё нет. */
+export const written = () => [...content, ...(options().extra ?? []), ...modules.map((m) => m.content)];
+
 /** Всё, что в игре описано, и чего в ней пока нет: в data есть, а поведения ещё не написали. */
-function world(): { all: Record<string, string[]>; draft: Record<string, (id: string) => boolean> } {
-  const code = [...content, ...(options().extra ?? []), ...modules.map((m) => m.content)];
+function world(code: ReturnType<typeof written>): { all: Record<string, string[]>; draft: Record<string, (id: string) => boolean> } {
   const lacks = (kind: 'mobs' | 'attacks' | 'bosses' | 'perks', head = ''): ((id: string) => boolean) => { const has = new Set(code.flatMap((c) => Object.keys(c?.[kind] ?? {}))); return (id) => !has.has(head + id); };
   const mobs = lacks('mobs'), bosses = lacks('bosses'), orders = new Set(modules.flatMap((m) => Object.keys(m.commands ?? {})));
   return {
@@ -70,8 +72,8 @@ function world(): { all: Record<string, string[]>; draft: Record<string, (id: st
 }
 
 /** Итог набора: сколько встретилось, чего не было и чего в игре ещё нет. */
-export function covered(results: readonly { met: Met }[]): string {
-  const { all, draft } = world(), rows: string[] = [], seen = (group: string): Set<string> => new Set(results.flatMap((r) => r.met[group] ?? []));
+export function covered(results: readonly { met: Met }[], code = written()): string {
+  const { all, draft } = world(code), rows: string[] = [], seen = (group: string): Set<string> => new Set(results.flatMap((r) => r.met[group] ?? []));
   for (const [group, ids] of Object.entries(all)) {
     const met = seen(group), wait = ids.filter((id) => draft[group]?.(id)), real = ids.filter((id) => !wait.includes(id)), none = real.filter((id) => !met.has(id));
     rows.push(`  ${group}: ${real.length - none.length} из ${real.length}${none.length ? `, не было: ${none.join(', ')}` : ''}${wait.length ? `; в игре ещё нет: ${wait.join(', ')}` : ''}`);

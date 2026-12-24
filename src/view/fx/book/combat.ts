@@ -92,6 +92,7 @@ const shots: Record<string, Effect> = {
   },
   'end.spit.hit': { puffs: [bits('drop', 'teal', 8, 0.13, { dir: 'out', spin: 0, stretch: 0.1, y: [0.7, 1] })], marks: [{ shape: 'splash', ink: 'teal', size: [0.4, 0.6], life: 0.8, alpha: 0.6 }] },
   'beam.end': { puffs: [sparks('shock', 1.2, { dir: 'out', speed: [2, 5], y: [0.8, 1] }), { shape: 'mote', ink: 'gold', n: 0.4, size: [0.12, 0.05], life: [0.2, 0.4], speed: [0.5, 1.5], lift: 0.6, y: [0.8, 1] }] },
+  'beam.end.fire': { puffs: [sparks('fire', 1.2, { dir: 'out', speed: [2, 5], y: [0.8, 1] }), { shape: 'mote', ink: 'ember', n: 0.4, size: [0.14, 0.05], life: [0.25, 0.45], speed: [0.5, 1.5], lift: 0.8, y: [0.8, 1] }] },
 };
 shots['end.ricochet-bomb.landed'] = shots['end.sling.landed'];
 shots['end.spit.wall'] = shots['end.spit.range'] = shots['end.spit.hit'];

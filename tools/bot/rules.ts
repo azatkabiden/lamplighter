@@ -12,7 +12,7 @@ import { makeMotion } from './motion.ts';
 /** Правила боя по данным. Всё сверяется после каждого шага и мир не трогает. Здесь ресурсы, сроки и счёт живого, удары, лечение и движение рядом. */
 const CAP = COMBAT.caps, ROLL = HERO.dodge, EPS = 1e-6, STEP = 1 / 60;
 /** Зон, снарядов и таймеров на каждое живое тело и сверх того: по замерам чистых прогонов с запасом вдвое. */
-const CROWD = { each: 2, more: 16 };
+const CROWD = { each: 2, more: 16, /** Залп босса: дюжина перьев Совы, и каждое ещё и след на земле. Гаснут сами за пару секунд. */ boss: 14 };
 /** Огненный след одного элитного: огонь живёт 4 с, на бегу их копится чуть больше двадцати. След переживает хозяина, поэтому общий предел на двоих. */
 const TRAIL = 50;
 /** Зона дольше стольких секунд бывает только та, что стоит на карте. */
@@ -178,7 +178,7 @@ export function makeRules() {
     // «Каменное слово» держится до первого шага, «Волчья тень» до выстрела: срока у них нет по правилу.
     const long = w.zones.filter((z) => z.until > now + LONG && !held(z.follow) && !['legend.stone-word', 'legend.wolf-shadow'].includes(z.def)), own = s.map.spots.filter((p) => p.kind === 'zone').length;
     if (long.length > own) return `зон без срока ${long.length}, на карте их ${own}: ${long.at(-1)!.def}`;
-    const fire = w.zones.filter((z) => z.def === 'elite.fire').length, n = w.zones.length - long.length - fire + w.shots.length + w.timers.length, most = CROWD.more + CROWD.each * w.actors.length;
+    const fire = w.zones.filter((z) => z.def === 'elite.fire').length, n = w.zones.length - long.length - fire + w.shots.length + w.timers.length, most = CROWD.more + CROWD.each * w.actors.length + (w.actors.some((a) => a.rank === 'boss') ? CROWD.boss : 0);
     if (fire > TRAIL) return `огненный след из ${fire} огней: обычно не больше ${TRAIL}`;
     if (n > most) return `зон ${w.zones.length}, снарядов ${w.shots.length}, таймеров ${w.timers.length} на ${w.actors.length} живых: обычно не больше ${most}`;
     for (const p of s.hero.actor().perks) if (BUFFS[p.id] && p.data.until > now + BUFFS[p.id] + STEP) return `${p.id} ещё ${(p.data.until - now).toFixed(1)} с, по данным ${BUFFS[p.id]}`;

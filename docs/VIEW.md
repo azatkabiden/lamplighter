@@ -61,8 +61,9 @@ export const look: ViewContent = {
 | оглушён, заморожен | `stun`, круговое | покачивается |
 | в воздухе | `air`, круговое | `idle` на высоте `air` |
 | под землёй и обратно | `dig`, `out` | уходит вниз, выезжает вверх |
+| сигнал `cue` с этим врагом: `kustar.rustle` | имя после точки: `rustle`, `value` секунд (0: 0,6 с). Замах важнее | ничего |
 
-Один вид в пяти мирах: `{ shoroh: base, 'shoroh@swamp': { ...base, model: 'mobs/common/shoroh-swamp' } }`. Элитный растёт на 25% и получает цвет свойства сам, своя модель с узором: `elite`. Вещи без костей (щит, свеча): `parts` с условием `when`. Необычный (босс из кусков, рой): `make`, пример ниже.
+Один вид в пяти мирах: `{ shoroh: base, 'shoroh@swamp': { ...base, model: 'mobs/common/shoroh-swamp' } }`. Элитный растёт на 25% и получает цвет свойства сам, и со своей моделью с узором (`elite`) тоже. Вещи без костей (щит, свеча): `parts` с условием `when`. Необычный (босс из кусков, рой): `make`, пример ниже.
 
 ## Предмет, постройка, дверь, мелочь, платформа, зона, житель
 
@@ -76,7 +77,7 @@ export const look: ViewContent = {
       parts: [{ model: 'forest/chest-lid', at: [0, 0.5, -0.3], move(out, t, f) { out.pitch = t.state === 'open' ? -1.9 * Math.min(1, (f.time - t.since) / 0.35) : 0; } }],
     },
     brazier: { model: 'pass/brazier', lamp: { lit: { at: [0, 1.1, 0], color: '#ff9a4a', power: 14, range: 8, flicker: 0.12 } } },   // лампа только в состоянии lit
-    trunk: { model: ['forest/trunk-a', 'forest/trunk-b'], still: true, tall: 1.8 },   // не двигается: склеить; закрывает обзор: прозрачен
+    trunk: { model: ['forest/trunk-a', 'forest/trunk-b'], still: true, tall: 1.8 },   // не двигается: склеить
   },
   walls: { 'camp.forge': { model: 'camp/forge', still: true, tall: 4 }, 'secret.crack': { model: 'forest/crack', fit: 'width', size: 4 } },
   decor: { logs: { model: 'forest/logs', still: true } },
@@ -87,6 +88,8 @@ export const look: ViewContent = {
 ```
 
 - Скелет не нужен, пока хватает частей: `parts` крутятся вокруг `at` функцией `move`. С костями: `kind`, движение называется как состояние вещи (`open`), круговое идёт по кругу, обычное доходит до конца и держится.
+- Сигнал `cue` без существа (`actor` 0) достаётся вещи или зоне, что стоит в его точке: `t.cue` имя после точки (`rustle` у `forest.rustle`), `t.cueAt` когда. Дрожь в `move`: `out.roll = 0.05 * Math.exp(-5 * (f.time - t.cueAt)) * Math.sin(f.clock * 30)`.
+- Всё выше метра (вещь, стена, дерево, куст) само становится прозрачным перед героем и врагами рядом: силуэт сцена меряет по модели. Не гаснут только вещи с костями и `make`.
 - `still` кладёт в склейку: почти бесплатно, но сдвинуть нельзя. Исчезнуть может, это дороже: рядом перестраивается кусок.
 - Лампу предмету с `light > 0` сцена ставит сама. Своя: `lamp`, одна или по состояниям.
 - Дороги, заборы и дома-стены, что длиннее модели: `fit: 'width'`, `size` ширина модели.
@@ -105,7 +108,7 @@ export const look: ViewContent = { places: { forest: {
   },
   bridge: { model: 'forest/bridge', long: 2, deep: 3, high: 0.4 },
   scatter: [
-    { model: 'forest/pine', per: 9, apart: 1.7, until: [17, 25, 34, 70], height: 6, shadow: true, size: [0.8, 1.25], blocks: { r: 1.1, high: 5, cone: true },
+    { model: 'forest/pine', per: 9, apart: 1.7, until: [17, 25, 34, 70], height: 6, shadow: true, size: [0.8, 1.25],
       thick: (a) => (a.wall < 0.3 || a.outside > 0 ? 1 : 0) },                         // только в стенах и за краем
     { model: ['forest/grass-a', 'forest/grass-b'], per: 420, grass: true, until: [20, 45], height: 0.4, thick: edges },
     { model: 'forest/mushroom', per: 14, until: [24], height: 0.3, thick: (a) => edges(a) * (a.patch > 0.6 ? 1 : 0.1) },
@@ -157,3 +160,7 @@ mobs: { 'boss.toad': { model: 'boss/toad', uses: ['boss/toad-tongue'], make(kit,
 ```
 
 То же есть у вещей (`ThingLook.make`) и снарядов (`ShotLook.make`).
+
+## Сигналы экранам
+
+`cue` с этими именами открывает экран игры (`src/app/game/index.ts`): `camp.chest`, `camp.board`, `camp.trials`, `camp.abyss`, `camp.book`, `camp.decor` и `abyss.rest`, привал Бездны. Последний шлёт `src/sim/abyss`, когда этаж пройден и `s.w.mod.abyss` готов: `s.emit('cue', { id: 'abyss.rest', actor: 0, x, z, value: этаж })`. Бот экранов не открывает.

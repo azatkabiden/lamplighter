@@ -14,7 +14,6 @@ const road = (a: Around): number => (a.water < 0.35 ? 0 : 1 - ramp(0.7, 0.95, a.
 const shore = (a: Around): number => (a.water < 0.05 || a.deck ? 0 : 1 - ramp(0.5, 1.4, a.water));
 
 const TREE = { until: [9, 19.5, 30, 75], height: 5.5, shadow: true, sink: 0.05, apart: 1.55 } as const, SMALL = { until: [16, 48], height: 0.4 } as const;
-const firs = { r: 1, high: 4.6, cone: true } as const, leafy = { r: 1, high: 4.2 } as const;
 /** Травинки: густо у стен, пятнами на поляне, реже там, где дерутся. */
 const lawn = (a: Around): number => (a.road < 0.95 || a.water < 0.15 || a.deck ? 0 : Math.max(edges(a), ramp(0.95, 1.8, a.road) * (0.2 + 0.7 * ramp(0.4, 0.72, a.patch))));
 /** Островки: шум 0…1 с размером пятна около step м, у каждого вида свои. Выше edge пятно, ниже пусто. */
@@ -25,9 +24,9 @@ const bank = (a: Around): number => (a.water < 0.03 || a.deck || a.pit || a.road
 /** Под деревьями и у камней. */
 const nook = (a: Around): number => (a.water < 0.4 || a.road < 1.3 || a.deck ? 0 : a.outside > 0 ? 0.6 : 1 - ramp(0.2, 1.3, a.wall));
 const scatter: ScatterLook[] = [
-  { model: ['forest/fir', 'forest/fir-tall', 'forest/fir-wide'], per: 16, thick: (a) => deep(a) * (a.patch < 0.86 ? 1 : 0.25), size: [0.8, 1.25], blocks: firs, tint: 0.14, lean: 0.03, ...TREE },
-  { model: ['forest/birch', 'forest/alder', 'forest/aspen'], per: 5, thick: (a) => deep(a) * ramp(0.55, 0.9, a.patch), size: [0.85, 1.15], blocks: leafy, ...TREE },
-  { model: 'forest/fir-small', per: 9, thick: (a) => (a.outside > 0 || a.wall < 0.05 ? deep(a) : 0) + (a.wall < 0 && a.wall > -0.6 && a.road > 1.9 && a.water > 0.5 ? 0.5 : 0), size: [0.55, 1], blocks: { r: 0.7, high: 2.8, cone: true }, ...TREE, apart: 1.2 },
+  { model: ['forest/fir', 'forest/fir-tall', 'forest/fir-wide'], per: 16, thick: (a) => deep(a) * (a.patch < 0.86 ? 1 : 0.25), size: [0.8, 1.25], tint: 0.14, lean: 0.03, ...TREE },
+  { model: ['forest/birch', 'forest/alder', 'forest/aspen'], per: 5, thick: (a) => deep(a) * ramp(0.55, 0.9, a.patch), size: [0.85, 1.15], ...TREE },
+  { model: 'forest/fir-small', per: 9, thick: (a) => (a.outside > 0 || a.wall < 0.05 ? deep(a) : 0) + (a.wall < 0 && a.wall > -0.6 && a.road > 1.9 && a.water > 0.5 ? 0.5 : 0), size: [0.55, 1], ...TREE, apart: 1.2 },
   { model: ['forest/dead-0', 'forest/dead-1'], per: 0.9, thick: deep, size: [0.8, 1.1], ...TREE, until: [18, 27, 75] },
   { model: ['forest/bush-0', 'forest/bush-1', 'forest/bush-2'], per: 10, thick: (a) => (a.wall < 0.15 || a.outside > 0 ? rim(a) * (0.3 + a.patch) : 0), size: [0.4, 0.8], apart: 1, until: [15, 23, 60], height: 1.3, shadow: true, tint: 0.15 },
   { model: ['forest/rock-0', 'forest/rock-1', 'forest/rock-2', 'forest/rock-3'], per: 12, thick: (a) => Math.max(rim(a) * 0.7, shore(a) * 0.5), size: [0.14, 0.42], apart: 0.6, until: [19, 28, 60], height: 0.8, sink: 0.12 },
@@ -59,7 +58,7 @@ const green = (model: string, lamp?: ThingLook['lamp']): ThingLook => ({ model, 
 const rustle = (t: Thing, clock: number): number => 0.02 * Math.sin(clock * 1.7 + t.id) + 0.012 * Math.sin(clock * 5.3 + t.id * 2);
 /** Куст, где кто-то есть, дрожит рывками. Глаза прячутся в листве, пока на куст не упал свет. */
 const shiver = (t: Thing, clock: number): number => (t.data.stir ? 0.035 * Math.sin(clock * 31 + t.id) * Math.max(0, Math.sin(clock * 2.3 + t.id)) : 0);
-const peep = (out: Pose3, t: Thing, f: Frame): void => { const blink = (f.clock * 0.9 + t.id * 0.37) % 3.1; out.visible = !!t.data.eyes && blink > 0.16; out.x = 0.05 * Math.sin(f.clock * 0.8 + t.id); };
+const peep = (out: Pose3, t: Thing, f: Frame): void => { const blink = (f.clock * 0.9 + t.id * 0.37) % 3.1; out.visible = !!t.data.eyes && blink > 0.16; out.scale = 0.8; out.x = 0.05 * Math.sin(f.clock * 0.8 + t.id); };
 /** Телега: k 0 лежит на боку, 1 стоит на колёсах. Под конец чуть перелетает. */
 const heave = (out: Pose3, t: Thing, f: Frame): void => {
   const s = f.time - t.since, k = t.state === 'open' ? 1 : (t.data.k ?? 0) * 0.8, u = t.state === 'open' && s < 0.5 ? 0.8 + 0.2 * (s / 0.5) : k;
@@ -99,7 +98,7 @@ export const look: ViewContent = {
     'forest.cart': still('forest/cart', 1.7), 'forest.wagon': { ...still('forest/wagon', 2.8), lamp: { at: [1.9, 1.75, 0.4], color: '#ffa552', power: 10, range: 6.5, flicker: 0.08 } }, 'forest.hut': still('forest/hut', 4.3),
   },
   zones: {
-    'bush@forest': { model: ['forest/bush-0', 'forest/bush-1', 'forest/bush-2'], fit: 'radius', size: 1.05, south: true, move(out, t, f) { out.roll = rustle(t, f.clock) + shiver(t, f.clock); out.pitch = rustle(t, f.clock + 9) + shiver(t, f.clock + 3); }, parts: [{ model: 'forest/eyes', at: [0, 0.62, 0.98], move: peep }] },
+    'bush@forest': { model: ['forest/bush-0', 'forest/bush-1', 'forest/bush-2'], fit: 'radius', size: 1.05, south: true, move(out, t, f) { out.roll = rustle(t, f.clock) + shiver(t, f.clock); out.pitch = rustle(t, f.clock + 9) + shiver(t, f.clock + 3); }, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] },
     'spores@forest': { parts: [[-1.3, 0.5, 1], [0.9, 1.2, 0.8], [1.2, -0.9, 1.1], [-0.5, -1.4, 0.7]].map(([x, z, k], i) => ({ model: 'forest/mush-1', at: [x, 0, z] as const, move(out: Pose3, t: Thing, f: Frame) { out.yaw = i * 2; out.scale = k * (1 + (t.data.lit ? 0.07 * Math.sin(f.clock * 5 + i) : 0)); } })), lamp: cyan(8, [0, 0.9, 0]) },
   },
   decor: {

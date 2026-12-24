@@ -39,7 +39,7 @@ test('деревья не растут на дороге, в воде и пос�
       const rows = scatter(plan, l, 1 + n * 31, 1);
       for (let i = 0; i < rows.length; i += ROW) {
         const x = rows[i], z = rows[i + 1];
-        if (l.blocks) {
+        if ((l.height ?? 1) > 3) {
           assert.ok(plan.at(plan.road, x, z) > 1.2 && plan.at(plan.water, x, z) > 0, `дерево на дороге или в воде: ${x} ${z}`);
           assert.ok(plan.at(plan.wall, x, z) < 0.3 || plan.at(plan.outside, x, z) > 0, `дерево на поляне: ${x} ${z}`);
         }

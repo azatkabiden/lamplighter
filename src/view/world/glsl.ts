@@ -60,7 +60,7 @@ float caustic(vec2 p){float a=tap(p*.34+vec2(uT*.012,-uT*.009),vec2(.34)).r,b=ta
 export const WATER_FS = COMMON + MIRROR + `
 in vec3 vWp,vLamp;in vec4 vW;` + OUT + `
 void main(){
-  vec2 p=vWp.xz;float dp=vW.x;gx=dFdx(p);gy=dFdy(p);
+  vec2 p=vWp.xz;float dp=vW.x;gx=dFdx(p);gy=dFdy(p);float steep=smoothstep(.05,.15,length(vec2(dFdx(dp),dFdy(dp)))/max(length(gx),1e-4)); // у ровного дна прибоя нет
   float damp=smoothstep(0.,.05,vW.w)*(1.-smoothstep(-.02,.02,dp));
   vec2 al=vec2(dot(p,uFlow.xy)-uFlow.w,dot(p,vec2(-uFlow.y,uFlow.x)));
   vec4 a=texture(tNoise,vec2(al.x*.13,al.y*.34)+.2),b=texture(tNoise,vec2(al.x*.19,al.y*.47)+vec2(uT*.004,0.));
@@ -69,10 +69,10 @@ void main(){
   vec3 V=normalize(uEye-vWp),N=normalize(vec3((b.r-.5)*.34,1.,(a.r-.5)*.42)),up=vec3(0.,1.,0.);
   vec3 c=mix(uShallow,uDeep,smoothstep(.03,.5,dp+(a.g-.5)*.12+(b.r-.5)*.2))*mix(.78,1.24,smoothstep(.3,.7,a.r));
   // мазки вдоль течения
-  st=smoothstep(.58,.66,st)*smoothstep(.1,.3,dp);c=mix(c,mix(uShallow,uFoam,.2),st*.2);
-  c+=uShallow*caustic(p)*ebb(.05,.5,dp)*.9;
+  st=smoothstep(.58,.66,st)*smoothstep(.1,.3,dp);c=mix(c,mix(uShallow,uFoam,.2),st*.09);
+  c+=uShallow*caustic(p)*ebb(.05,.42,dp)*mix(.5,.22,uWarm);
   // пена: кромка дышит, вторая тонкая линия поодаль рвётся
-  float lap=sin(uT*.9+b.r*14.)*.012,fo=ebb(.035,.07,dp+lap+(b.r-.5)*.1)+ebb(.009,.024,abs(dp-.15+lap*2.+(b.r-.5)*.13))*.8*smoothstep(.4,.6,a.r);fo=clamp(fo,0.,1.)*smoothstep(-.01,.012,dp);
+  float lap=sin(uT*.9+b.r*14.)*.012,fo=ebb(.035,.07,dp+lap+(b.r-.5)*.1)+ebb(.009,.024,abs(dp-.15+lap*2.+(b.r-.5)*.13))*.8*smoothstep(.4,.6,a.r)*steep;fo=clamp(fo,0.,1.)*smoothstep(-.01,.012,dp);
   float al2=mix(.8,.97,smoothstep(0.,.35,dp)),shine=1.;
   if(uWeed>0.){vec4 w=tap(p*.085+uCloud.zw,vec2(.085)),s=tap(p*.55,vec2(.55));
     float k=smoothstep(.5,.535,w.r+(s.b-.5)*.09+(s.r-.5)*.08+ebb(.05,.5,dp)*.05-(1.-uWeed)*.2)*smoothstep(.02,.08,dp);

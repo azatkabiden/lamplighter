@@ -24,32 +24,32 @@ const bank = (a: Around): number => (a.water < 0.03 || a.deck || a.pit || a.road
 /** Под деревьями и у камней. */
 const nook = (a: Around): number => (a.water < 0.4 || a.road < 1.3 || a.deck ? 0 : a.outside > 0 ? 0.6 : 1 - ramp(0.2, 1.3, a.wall));
 const scatter: ScatterLook[] = [
-  { model: ['forest/fir', 'forest/fir-tall', 'forest/fir-wide'], per: 16, thick: (a) => deep(a) * (a.patch < 0.86 ? 1 : 0.25), size: [0.8, 1.25], tint: 0.14, lean: 0.03, ...TREE },
-  { model: ['forest/birch', 'forest/alder', 'forest/aspen'], per: 5, thick: (a) => deep(a) * ramp(0.55, 0.9, a.patch), size: [0.85, 1.15], ...TREE },
+  { model: ['forest/fir-tall', 'forest/fir-wide'], per: 16, thick: (a) => deep(a) * (a.patch < 0.86 ? 1 : 0.25), size: [0.8, 1.25], tint: 0.14, lean: 0.03, ...TREE },
+  { model: ['forest/birch', 'forest/aspen'], per: 5, thick: (a) => deep(a) * ramp(0.55, 0.9, a.patch), size: [0.85, 1.15], ...TREE },
   { model: 'forest/fir-small', per: 9, thick: (a) => (a.outside > 0 || a.wall < 0.05 ? deep(a) : 0) + (a.wall < 0 && a.wall > -0.6 && a.road > 1.9 && a.water > 0.5 ? 0.5 : 0), size: [0.55, 1], ...TREE, apart: 1.2 },
-  { model: ['forest/dead-0', 'forest/dead-1'], per: 0.9, thick: deep, size: [0.8, 1.1], ...TREE, until: [18, 27, 75] },
-  { model: ['forest/bush-0', 'forest/bush-1', 'forest/bush-2'], per: 10, thick: (a) => (a.wall < 0.15 || a.outside > 0 ? rim(a) * (0.3 + a.patch) : 0), size: [0.4, 0.8], apart: 1, until: [15, 23, 60], height: 1.3, shadow: true, tint: 0.15 },
-  { model: ['forest/rock-0', 'forest/rock-1', 'forest/rock-2', 'forest/rock-3'], per: 12, thick: (a) => Math.max(rim(a) * 0.7, shore(a) * 0.5), size: [0.14, 0.42], apart: 0.6, until: [19, 28, 60], height: 0.8, sink: 0.12 },
+  { model: 'forest/dead-0', per: 0.9, thick: deep, size: [0.8, 1.1], ...TREE, until: [18, 27, 75] },
+  { model: 'forest/bush-0', per: 10, thick: (a) => (a.wall < 0.15 || a.outside > 0 ? rim(a) * (0.3 + a.patch) : 0), size: [0.4, 0.8], apart: 1, until: [15, 60], height: 1.3, shadow: true, tint: 0.15 },
+  { model: ['forest/rock-0', 'forest/rock-1'], per: 12, thick: (a) => Math.max(rim(a) * 0.7, shore(a) * 0.5), size: [0.14, 0.42], apart: 0.6, until: [19, 28, 60], height: 0.8, sink: 0.12 },
   { model: ['forest/grass-0', 'forest/grass-1', 'forest/grass-2'], per: 1250, grass: true, thick: lawn, size: [0.85, 1.6], until: [13, 22, 60], height: 0.5, lean: 0.12, tint: 0.16 },
   // высокие островки и осока у воды
   { model: ['forest/grass-1', 'forest/grass-2'], per: 900, grass: true, thick: (a) => Math.max(calm(a) * isle(a, 2.1, 21, 0.62), bank(a) * isle(a, 1.7, 22, 0.42) * 0.8), size: [1.5, 2.3], until: [13, 23.5, 60], height: 0.6, lean: 0.14, tint: 0.2 },
-  { model: ['forest/fern-0', 'forest/fern-1'], per: 95, thick: (a) => Math.max(rim(a) * (0.12 + 0.35 * a.patch), 0.8 * Math.max(nook(a), calm(a) * 0.55) * isle(a, 2.6, 23, 0.66)), size: [0.65, 1.2], apart: 0.42, tint: 0.14, ...SMALL, height: 0.6 },
+  { model: 'forest/fern-0', per: 95, thick: (a) => Math.max(rim(a) * (0.12 + 0.35 * a.patch), 0.8 * Math.max(nook(a), calm(a) * 0.55) * isle(a, 2.6, 23, 0.66)), size: [0.65, 1.2], apart: 0.42, tint: 0.14, ...SMALL, height: 0.6 },
   // цветы кучками, у каждой пары свои места
   { model: ['forest/flower-0', 'forest/bells-0'], per: 330, thick: (a) => calm(a) * isle(a, 1.8, 24, 0.7), size: [0.8, 1.35], ...SMALL },
-  { model: ['forest/flower-1', 'forest/flower-3'], per: 330, thick: (a) => calm(a) * isle(a, 1.7, 25, 0.72), size: [0.8, 1.35], ...SMALL },
+  { model: 'forest/flower-1', per: 330, thick: (a) => calm(a) * isle(a, 1.7, 25, 0.72), size: [0.8, 1.35], ...SMALL },
   { model: 'forest/flower-2', per: 300, thick: (a) => calm(a) * isle(a, 1.6, 26, 0.74), size: [0.8, 1.35], ...SMALL },
-  { model: ['forest/clover', 'forest/dock-0'], per: 90, thick: (a) => lawn(a) * (1 - 0.5 * a.patch), size: [0.8, 1.4], ...SMALL },
+  { model: 'forest/clover', per: 90, thick: (a) => lawn(a) * (1 - 0.5 * a.patch), size: [0.8, 1.4], ...SMALL },
   { model: 'forest/berry', per: 9, thick: (a) => rim(a) * a.patch, size: [0.8, 1.2], ...SMALL },
-  { model: ['forest/shroom-0', 'forest/shroom-2'], per: 60, thick: (a) => Math.max(rim(a) * 0.3, nook(a) * isle(a, 1.5, 27, 0.62)), size: [0.9, 1.7], ...SMALL },
+  { model: 'forest/shroom-0', per: 60, thick: (a) => Math.max(rim(a) * 0.3, nook(a) * isle(a, 1.5, 27, 0.62)), size: [0.9, 1.7], ...SMALL },
   // бирюзовые семьи у стен и под деревьями: крупный и мелочь вокруг
-  { model: ['forest/mush-0', 'forest/mush-1'], per: 26, thick: (a) => nook(a) * isle(a, 2.9, 28, 0.59), size: [0.55, 1.25], apart: 0.75, until: [27, 70], height: 0.9, shadow: true, lamp: { every: 6, at: [0, 0.75, 0.35], color: '#38d6c8', power: 7, range: 4.5, warm: 0 } },
+  { model: ['forest/mush-0', 'forest/mush-1'], per: 26, thick: (a) => nook(a) * isle(a, 2.9, 28, 0.59), size: [0.55, 1.25], apart: 0.75, until: [27, 70], height: 0.9, lamp: { every: 6, at: [0, 0.75, 0.35], color: '#38d6c8', power: 7, range: 4.5, warm: 0 } },
   { model: 'forest/mush-0', per: 190, thick: (a) => nook(a) * isle(a, 2.9, 28, 0.55), size: [0.14, 0.34], apart: 0.22, until: [21, 60], height: 0.6 },
-  { model: ['forest/root-0', 'forest/stump-0', 'forest/log'], per: 5, thick: (a) => (a.wall < 0.35 || a.outside > 0 ? rim(a) : 0), size: [0.75, 1.1], apart: 1.4, until: [40], height: 0.6, shadow: true },
-  { model: ['forest/paver-0', 'forest/paver-1', 'forest/paver-2', 'forest/paver-3'], per: 190, thick: road, size: [0.2, 0.34], apart: 0.56, until: [22, 60], height: 0.3, tint: 0.1, lean: 0.03 },
+  { model: ['forest/root-0', 'forest/log'], per: 5, thick: (a) => (a.wall < 0.35 || a.outside > 0 ? rim(a) : 0), size: [0.75, 1.1], apart: 1.4, until: [40], height: 0.6, shadow: true },
+  { model: ['forest/paver-0', 'forest/paver-1'], per: 190, thick: road, size: [0.2, 0.34], apart: 0.56, until: [22, 60], height: 0.3, tint: 0.1, lean: 0.03 },
   { model: 'forest/pebbles-0', per: 85, thick: (a) => Math.max(shore(a), a.water < 0.3 || a.deck ? 0 : Math.max(0.5 * ramp(0.7, 0.95, a.road) * (1 - ramp(1.1, 1.7, a.road)), 0.3 * calm(a) * isle(a, 2.3, 29, 0.6), 0.4 * nook(a))), size: [0.7, 1.4], until: [34], height: 0.2 },
-  { model: ['forest/leaf', 'forest/leaf', 'forest/twig', 'forest/cone'], per: 150, thick: (a) => (a.water < 0.3 || a.deck ? 0 : 0.3 + 0.7 * rim(a)), size: [0.8, 1.5], until: [30], height: 0.1, tint: 0.3 },
-  { model: ['forest/reed-0', 'forest/reed-1'], per: 420, thick: (a) => (a.pit || a.deck || a.road < 1.2 || a.water > 0.3 || a.water < -0.5 ? 0 : isle(a, 2.2, 30, 0.6)), size: [0.75, 1.15], ...SMALL, height: 1.3 },
-  { model: ['forest/lily-0', 'forest/lily-1', 'forest/lily-1'], per: 130, float: true, thick: (a) => (a.pit || a.water > -0.5 || a.water < -3 ? 0 : isle(a, 2.4, 31, 0.64)), size: [1, 1.9], apart: 0.5, until: [45], height: 0.2 },
+  { model: 'forest/leaf', per: 150, thick: (a) => (a.water < 0.3 || a.deck ? 0 : 0.3 + 0.7 * rim(a)), size: [0.8, 1.5], until: [30], height: 0.1, tint: 0.3 },
+  { model: 'forest/reed-0', per: 420, thick: (a) => (a.pit || a.deck || a.road < 1.2 || a.water > 0.3 || a.water < -0.5 ? 0 : isle(a, 2.2, 30, 0.6)), size: [0.75, 1.15], ...SMALL, height: 1.3 },
+  { model: 'forest/lily-1', per: 130, float: true, thick: (a) => (a.pit || a.water > -0.5 || a.water < -3 ? 0 : isle(a, 2.4, 31, 0.64)), size: [1, 1.9], apart: 0.5, until: [45], height: 0.2 },
 ];
 
 const still = (model: string | readonly string[], tall?: number): ThingLook => ({ model, still: true, tall });

@@ -146,7 +146,8 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
       }
       for (const b of all.values()) {
         if (b.seen === tick) continue;
-        // ушёл из мира: погиб или рассеялся
+        // ушёл из мира: погиб или рассеялся. Снимок свой: sim отдаёт объект следующему врагу
+        if (!b.dead && b.last) b.last = { ...b.last, dead: true };
         b.dead += f.dt;
         const time = b.own ? (b.own.death ?? 0.5) : (b.look.death ?? 0.7);
         if (!b.last || b.dead > (b.killed ? time : 0.22) || !near(b.x, b.z)) { close(b); continue; }

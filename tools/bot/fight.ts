@@ -16,13 +16,16 @@ const ARTIFACTS: Button[] = ['art1', 'art2', 'art3'];
 /** Дальше этого враг ещё не бой, если сам не занят героем, м. */
 const NEAR = 11;
 
+/** Поле, что ходит за врагом: столько секунд ждёт за краем, пока погаснет. Не погасло: столько бьёт внутри. */
+const AURA = { wait: 6, brave: 4, /** Отступ от края, м. */ rim: 0.4 };
+
 /** Бой по общим признакам: где враг, куда смотрит, что нарисовано на земле. Имён врагов здесь нет. */
 export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
   /** До какого времени: щит держит удар в лоб; возвращает снаряды; удары не проходят совсем; до врага не дойти. */
   const shielded = new Map<Id, number>(), mirrors = new Map<Id, number>(), immune = new Map<Id, number>(), lost = new Map<Id, number>();
   /** Тянут к своим нити и ставят поля без удара: лечат и прикрывают, их бьют первыми. */
   const helpers = new Set<Id>();
-  let target: Id = 0, fleeUntil = 0, fleeAgain = 0, side = 1, best = 0, bestAt = 0, chaseFrom = 0, close = 1e9, way: Vec[] = [], wayAt = -9;
+  let target: Id = 0, fleeUntil = 0, fleeAgain = 0, side = 1, best = 0, bestAt = 0, chaseFrom = 0, close = 1e9, way: Vec[] = [], wayAt = -9, auraFrom = 0, auraAt = -9, brave: Id = 0;
 
   const live = (list: Map<Id, number>, id: Id): boolean => (list.get(id) ?? 0) > s.w.time;
   const near = (a: Actor): number => { const me = s.hero.actor(); return hypot(a.x - me.x, a.z - me.z) - a.r; };
@@ -61,7 +64,7 @@ export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
       const d = DIRS[dir], far = roll ? HERO.dodge.distance : 0.8;
       if (dir !== STAY && !eyes.road.open(me.x, me.z, me.x + d.x * far, me.z + d.z * far)) return 1e9;
       const like = want === STAY ? (dir === STAY ? 0 : 0.03) : 0.05 * (1 - d.x * DIRS[want].x - d.z * DIRS[want].z);
-      return eyes.pain({ x: d.x, z: d.z, roll, speed: dir === STAY ? 0 : walk }) + like;
+      return eyes.pain({ x: d.x, z: d.z, roll, speed: dir === STAY ? 0 : walk }, brave) + like;
     };
     let dir = want, low = at(want, false);
     if (low < 0.12) return { dir, roll: false };
@@ -117,6 +120,18 @@ export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
       if (edge < reach) chaseFrom = now;
       if (now - chaseFrom > 12) { lost.set(a.id, now + 15); chaseFrom = now; }
 
+      // Поле вокруг врага: ждёт за краем и стреляет, погасло — входит и бьёт. Держится слишком долго: входит всё равно.
+      const aura = s.w.zones.find((z) => !z.dead && !!z.blow && z.team === 'foe' && z.follow === a.id && z.shape.kind === 'circle' && z.hitAt <= now && z.def !== 'warn');
+      if (!aura) brave = 0;
+      else {
+        if (now - auraAt > 1) auraFrom = now;
+        auraAt = now;
+        if (now - auraFrom > AURA.wait + AURA.brave) auraFrom = now;
+        brave = now - auraFrom > AURA.wait ? aura.id : 0;
+      }
+      const outside = aura && !brave ? aura.shape.r + me.r + AURA.rim : 0;
+      if (outside) chaseFrom = now;
+
       const held: Button[] = [], pressed: Button[] = [], crowd = foes.filter((f) => near(f) < FLASH.radius).length, big = a.rank !== 'plain' && edge < FLASH.radius;
       const hp = me.hp / me.maxHp;
       if (hp < skill.potion && s.ready('potion')) pressed.push('potion');
@@ -132,6 +147,8 @@ export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
         for (const f of foes) { const k = 1 / Math.max(0.5, near(f)) / Math.max(0.5, hypot(f.x - me.x, f.z - me.z)); x += (me.x - f.x) * k; z += (me.z - f.z) * k; }
         want = eyes.road.steer(me.x, me.z, x + side * z * 0.5, z - side * x * 0.5, 1);
         if (want === STAY) side = -side;
+      } else if (outside) {
+        if (d < outside) { want = eyes.road.steer(me.x, me.z, me.x - a.x + side * (me.z - a.z) * 0.4, me.z - a.z - side * (me.x - a.x) * 0.4, 1); if (want === STAY) side = -side; } else if (d > outside + 1 || !clear) want = toward(a.x, a.z, true);
       } else if (live(shielded, a.id)) {
         // Щит держат лицом: заходим сбоку и за спину.
         const bx = cos(a.face), bz = sin(a.face), behind = bx * (me.x - a.x) + bz * (me.z - a.z) < -0.2 * d, far = a.r + reach * 0.6;
@@ -141,7 +158,7 @@ export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
 
       const step = dodge(want);
       // Пока бьёт лук или бомба, враг должен быть на линии; удар по таким же правилам.
-      const shoot = edge > reach + 0.5 && shot(a);
+      const shoot = (edge > reach + 0.5 || (!!outside && edge > reach * 0.92)) && shot(a);
       if (shoot) chaseFrom = now;
       if (edge < reach * 0.92 && clear) held.push('melee');
       else if (shoot) held.push('ranged');

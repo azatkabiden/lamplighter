@@ -612,7 +612,8 @@ test('вылазку не продолжить: Бездна — «забрат�
   const s = broken(a.s, o);
   assert.deepEqual([s.w.run.kind, s.w.profile.embers, s.w.profile.counters.runs, s.w.mod.campaign.summary!.result], ['camp', 500, 1, 'win']);
   // «Забрать» завершает вылазку: новый завоз и счёт до обещанной легендарной.
-  assert.deepEqual([s.w.profile.parts.loot!.shop?.power, s.w.profile.parts.loot!.dry], [68, 1]);
+  // Товар с разбросом до +3 не выше потолка Бездны после Сумерек, 60.
+  assert.deepEqual([s.w.profile.parts.loot!.shop?.power, s.w.profile.parts.loot!.dry], [57, 1]);
 
   const rich = start(spec, at(15));
   rich.s.w.profile.parts.loot!.dry = 6;

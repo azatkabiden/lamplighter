@@ -112,7 +112,7 @@ function seated(s: Sim, me: Actor, seat: Seat): boolean {
 
 // ───────────── Атака
 
-/** Тьма: замах короче на 15%, но не ниже 0,35 с. */
+/** Ночь и Тьма: замах короче, но не ниже minWindup. */
 function windupOf(s: Sim, me: Actor, a: AttackBehaviour): number {
   const { windup: k, minWindup } = DIFFICULTY[s.difficulty.rules()], own = me.team === 'foe' && me.rank !== 'boss';
   return (own ? Math.max(Math.min(a.windup, minWindup), a.windup * k) : a.windup) * (1 + me.mods.windup);
@@ -155,6 +155,8 @@ function warn(s: Sim, me: Actor, a: AttackBehaviour, act: Action): void {
   if (a.warn) {
     const p = a.atTarget ? act : me, hitAt = s.w.time + act.windup;
     act.zone = s.addZone({ def: 'warn', owner: me.id, team: me.team, x: p.x, z: p.z, face: act.face, shape: a.warn, hitAt, until: hitAt + 0.5, swing: act.swing }).id;
+    // Картинке: за стеной эту зону не рисовать. Полосу рывка бьёт само тело, её обрежет только конец рывка.
+    if (!a.ground && (a.blow || a.warn.kind !== 'line')) s.zone(act.zone)!.data.shade = 1;
   }
   s.emit('windup', { actor: me.id, def: me.def, id: act.id, time: act.windup, x: me.x, z: me.z });
 }
@@ -172,18 +174,6 @@ function followZone(s: Sim, me: Actor, act: Action, a: AttackBehaviour, rate: nu
   if (zone) { zone.x = me.x; zone.z = me.z; zone.face = act.face; }
 }
 
-/** Закрыт ли стеной от середины удара: не видно ни середины тела, ни боков. Низкая стена тоже держит. Так же бьёт герой (sim/melee). */
-function walled(s: Sim, x: number, z: number, o: Actor): boolean {
-  const dx = o.x - x, dz = o.z - z, d = hypot(dx, dz), k = d > 0 ? (0.8 * o.r) / d : 0;
-  return ![0, k, -k].some((n) => s.nav.ray(x, z, o.x - dz * n, o.z + dx * n, true) === 1);
-}
-/** Кого зона накрыла, но стена закрыла: могла вырасти уже во время замаха. */
-function covered(s: Sim, me: Actor, zone: Zone): Id[] {
-  const list: Id[] = [];
-  for (const o of s.near(zone.x, zone.z, Math.max(zone.shape.r, zone.shape.len) + zone.shape.w)) if (o.team !== me.team && walled(s, zone.x, zone.z, o)) list.push(o.id);
-  return list;
-}
-
 /** Полоса рывка живёт вместе с ним, даже если его замедлили. */
 function keepLane(s: Sim, me: Actor, act: Action): void {
   const zone = s.zone(act.zone);
@@ -199,7 +189,7 @@ function land(s: Sim, me: Actor, a: AttackBehaviour, act: Action): void {
   let targets = 0;
   const { drive } = me;
   if (a.touch) a.touch(s, me, act);
-  else if (a.blow && zone) targets = s.combat.strike(zone.shape, zone.x, zone.z, zone.face, a.blow, { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, mul: act.power, hits: a.ground ? null : covered(s, me, zone) });
+  else if (a.blow && zone) targets = s.combat.strike(zone.shape, zone.x, zone.z, zone.face, a.blow, { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, mul: act.power });
   // Удар начал рывок: полоса лежит, пока он опасен.
   if (zone && me.drive?.mode === 'dash' && me.drive !== drive) zone.data.run = 1; else if (zone) zone.dead = true;
   act.data.targets = targets;

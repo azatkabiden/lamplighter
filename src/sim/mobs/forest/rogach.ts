@@ -3,7 +3,7 @@ import { blow, status } from '../../../core/make.ts';
 import { cos, sin } from '../../../core/math.ts';
 import type { Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
-import { sweep } from '../../ai/lane.ts';
+import { sweep } from '../../../core/lane.ts';
 
 const row = data.attacks['rogach.charge'], hurt = blow({ tag: row.id, base: row.damage, heavy: row.heavy, push: 1.5 });
 const roar = data.attacks['kosolap.roar'];

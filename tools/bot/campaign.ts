@@ -1,5 +1,6 @@
-// node tools/bot/campaign.ts [--seeds 5] [--threads 3] [--until 9] [--diff dusk] [--bot medium] [--scene campaign|abyss|trial] [--save папка] [--keep папка] [--out папка]
+// node tools/bot/campaign.ts [--seeds 5] [--threads 3] [--until 9] [--diff dusk] [--bot medium] [--scene campaign|abyss|trial] [--save папка] [--keep папка] [--heroes папка] [--out папка]
 // --keep: сложить прогресс дошедших в папку; --save: начать с прогресса из неё, зерно к зерну. Бездна и испытания без --save не начнутся.
+// --heroes: герои на входе в каждый уровень, папка/уровень-сложность/зерно.json, для tools/balance/climb.ts heroes=папка.
 // Кампания подряд одним профилем: уровни с лагерем между ними. Таблица роста против docs/BALANCE.md в .cache/campaign/report.md.
 // Что вещи и угольки не пропадают, сверяет сторож; здесь ещё и сохранение на каждом переходе. Заготовка T92.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -32,7 +33,7 @@ interface Row {
   /** Угольки: откуда пришли и куда ушли. */
   got: Record<string, number>; spent: Record<string, number>;
 }
-export interface Trace { seed: number; rows: Row[]; result: Result; found: Found[]; saves: string[]; charms: { picked: number; levels: number }; /** Прогресс в конце, текстом. */ profile: string }
+export interface Trace { seed: number; rows: Row[]; result: Result; found: Found[]; saves: string[]; charms: { picked: number; levels: number }; /** Прогресс в конце, текстом. */ profile: string; /** Каким герой вышел из лагеря на каждый уровень, текстом. */ heroes: Record<string, string> }
 
 const people = (s: Sim): string[] => s.w.profile.unlocked.filter((id) => id.startsWith('person:')).map((id) => id.slice(7));
 /** Без тех, что ждут разбора: в дороге они расплавятся по праву. */
@@ -53,7 +54,7 @@ function saved(s: Sim): string {
 
 export function trace(plan: Plan): Trace {
   readSave(plan.save);
-  const found: Found[] = [], play = makePlay(plan, null, '', found), rows: Row[] = [], saves: string[] = [];
+  const found: Found[] = [], play = makePlay(plan, null, '', found), rows: Row[] = [], saves: string[] = [], heroes: Record<string, string> = {};
   let row: Row | null = null, before = { items: [] as string[], beacons: 0, level: 1 };
   const shut = (): void => {
     if (!row) return;
@@ -71,7 +72,7 @@ export function trace(plan: Plan): Trace {
       if (e.type === 'beacon' && e.level === '5-3' && e.first) last = e;
       if (e.type === 'travel' && e.spec.kind === 'campaign') {
         // Тот же уровень ещё раз: вылазка не удалась, строка продолжается.
-        if (row?.level !== e.spec.level) { if (row) rows.push(row); row = blank(s); }
+        if (row?.level !== e.spec.level) { if (row) rows.push(row); row = blank(s); heroes[row.level] = JSON.stringify(s.w.profile); }
       }
       if (!row) continue;
       if (e.type === 'embers') { const to = e.amount > 0 ? row.got : row.spent; to[e.why] = (to[e.why] ?? 0) + Math.abs(e.amount); }
@@ -112,7 +113,7 @@ export function trace(plan: Plan): Trace {
   }
   const p = play.game.s.w.profile, worn = Object.values(p.worn).map((uid) => play.game.s.loot.find(uid)).flatMap((it) => it?.charms ?? []);
   if (play.result.found) found.push(play.result.found);
-  return { seed: plan.seed, rows, result: play.result, found, saves, charms: { picked: worn.filter((c) => c.pick >= 0).length, levels: worn.reduce((v, c) => v + c.level, 0) }, profile: JSON.stringify(p) };
+  return { seed: plan.seed, rows, result: play.result, found, saves, charms: { picked: worn.filter((c) => c.pick >= 0).length, levels: worn.reduce((v, c) => v + c.level, 0) }, profile: JSON.stringify(p), heroes };
 }
 
 const mid = (list: number[]): number => (list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] : 0);
@@ -188,14 +189,14 @@ if (!isMainThread && parentPort) {
 }
 
 if (isMainThread && import.meta.main) {
-  const { values: o } = parseArgs({ options: { seeds: { type: 'string', default: '5' }, threads: { type: 'string', default: '3' }, until: { type: 'string', default: '9' }, diff: { type: 'string', default: 'dusk' }, bot: { type: 'string', default: 'medium' }, scene: { type: 'string', default: 'campaign' }, save: { type: 'string', default: '' }, keep: { type: 'string', default: '' }, out: { type: 'string', default: '.cache/campaign' } } });
+  const { values: o } = parseArgs({ options: { seeds: { type: 'string', default: '5' }, threads: { type: 'string', default: '3' }, until: { type: 'string', default: '9' }, diff: { type: 'string', default: 'dusk' }, bot: { type: 'string', default: 'medium' }, scene: { type: 'string', default: 'campaign' }, save: { type: 'string', default: '' }, heroes: { type: 'string', default: '' }, keep: { type: 'string', default: '' }, out: { type: 'string', default: '.cache/campaign' } } });
   const plans = Array.from({ length: Number(o.seeds) }, (_, i) => readPlan([`scene=${o.scene}`, ...(o.save ? [`save=${o.save}/${i + 1}.json`] : []), `diff=${o.diff}`, `bot=${o.bot}`, `seed=${i + 1}`, `until=${o.until}`])).filter((p) => !p.save || existsSync(p.save) || void console.log(`зерно ${p.seed}: нет ${p.save}`));
   const traces: Trace[] = [];
   let at = 0;
   const line = (): Promise<void> => new Promise((ok, fail) => {
     const w = new Worker(new URL(import.meta.url));
     const next = (): void => { if (at < plans.length) w.postMessage(plans[at++]); else { ok(); void w.terminate(); } };
-    w.on('message', (t: Trace) => { traces.push(t); if (o.keep && t.result.win) writeFileSync(`${o.keep}/${t.seed}.json`, t.profile); console.log(`зерно ${t.seed}: ${t.result.win ? 'дошёл' : 'нет'}, ${(t.result.seconds / 3600).toFixed(2)} ч, находок ${t.found.length}, сохранений с ошибкой ${t.saves.length}`); next(); });
+    w.on('message', (t: Trace) => { traces.push(t); if (o.keep && t.result.win) writeFileSync(`${o.keep}/${t.seed}.json`, t.profile); if (o.heroes) for (const [level, hero] of Object.entries(t.heroes)) { const dir = `${o.heroes}/${level}-${o.diff}`; mkdirSync(dir, { recursive: true }); writeFileSync(`${dir}/${t.seed}.json`, hero); } console.log(`зерно ${t.seed}: ${t.result.win ? 'дошёл' : 'нет'}, ${(t.result.seconds / 3600).toFixed(2)} ч, находок ${t.found.length}, сохранений с ошибкой ${t.saves.length}`); next(); });
     w.on('error', fail);
     next();
   });
@@ -209,7 +210,7 @@ if (isMainThread && import.meta.main) {
   mkdirSync(o.out, { recursive: true });
   writeFileSync(`${o.out}/report.md`, text);
   // Сводка прогона машине: по ней собирают отчёт.
-  writeFileSync(`${o.out}/runs.json`, JSON.stringify(traces.map(({ profile: _, ...t }) => ({ ...t, result: { ...t.result, record: '', met: {} } }))));
+  writeFileSync(`${o.out}/runs.json`, JSON.stringify(traces.map(({ profile: _, heroes: __, ...t }) => ({ ...t, result: { ...t.result, record: '', met: {} } }))));
   console.log(text);
   process.exitCode = bad.length || traces.some((t) => t.saves.length) ? 1 : 0;
 }

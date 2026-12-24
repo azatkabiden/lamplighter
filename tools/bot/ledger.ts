@@ -3,7 +3,7 @@ import type { Command } from '../../src/core/commands.ts';
 import type { GameEvent } from '../../src/core/events.ts';
 import type { Charm, Item, Slot } from '../../src/core/types.ts';
 import { data } from '../../src/data/index.ts';
-import { charmCost, embersPerWeight, INCOME, incomePerRun, MAX_UPGRADES, recutCost, scrapValue, transferCost, upgradeCost, WEIGHT, xpPerWeight, xpToNext, achievementReward } from '../../src/data/formulas.ts';
+import { charmCost, embersPerWeight, incomeOf, incomePerRun, MAX_UPGRADES, recutCost, scrapValue, transferCost, upgradeCost, WEIGHT, xpPerWeight, xpToNext, achievementReward } from '../../src/data/formulas.ts';
 import { ABYSS, ARTIFACT_GIFTS, HERO, SHOP, STORAGE, TRIALS } from '../../src/data/rules.ts';
 import type { Deed } from './game.ts';
 import type { Kind } from './guard.ts';
@@ -85,7 +85,7 @@ function dueOf(s: Sim, c: Command, was: Book): Due {
     due.gone = [c.from];
     due.edits.set(c.legend, { power: from.power, upgrades: from.upgrades, invested: from.invested });
   } else if (c.type === 'buy') {
-    const ware = c.index === SHOP.items ? was.shop?.artifact : was.shop?.items[c.index];
+    const ware = c.index === SHOP.items && (was.shop?.items.length ?? 0) <= SHOP.items ? was.shop?.artifact : was.shop?.items[c.index];
     if (!ware) return bad(`куплено место ${c.index}, а там пусто`);
     due.pay = ware.price;
     if ('uid' in ware) due.born = [ware.uid];
@@ -130,11 +130,11 @@ function earned(s: Sim, events: readonly GameEvent[], was: Book): { embers: numb
     }
     if ((e.type === 'prop' && e.def === 'chest' && e.state === 'open') || e.type === 'secret') {
       const n = spots.filter((p) => p.kind === 'chest' || p.kind === 'secret' || p.kind === 'rescue').length;
-      out.embers += Math.max(1, Math.floor((incomePerRun(run.power) * INCOME.chests * (run.kind === 'abyss' ? ABYSS.share : 1)) / Math.max(1, n))) * bonus;
+      out.embers += Math.max(1, Math.floor((incomePerRun(run.power) * incomeOf(run).chests * (run.kind === 'abyss' ? ABYSS.share : 1)) / Math.max(1, n))) * bonus;
       if (e.type === 'prop' && spots.some((p) => p.id === s.prop(e.prop)?.spot && p.tags.includes('item'))) out.items++;
       say(e.type === 'secret' ? 'тайник' : 'сундук');
     }
-    if (e.type === 'beacon' && !was.done) { out.embers += incomePerRun(run.power) * INCOME.beacon * bonus; say('маяк'); }
+    if (e.type === 'beacon' && !was.done) { out.embers += incomePerRun(run.power) * incomeOf(run).beacon * bonus; say('маяк'); }
   }
   return out;
 }
@@ -165,17 +165,19 @@ export function makeLedger() {
     // Вещи: каждая пришедшая и ушедшая названа по uid.
     const picked = events.flatMap((e) => (e.type === 'pickup' && e.item ? [e.item.uid] : [])), swapped = events.flatMap((e) => (e.type === 'equipped' ? [e.uid] : []));
     const lasts = (uid: string): boolean => !Object.values(p.worn).includes(uid) && uid !== old.recut?.uid;
-    // Срок разбора вышел сам: на шаге или при отъезде.
-    const melted = !c && old.waiting.length && !now.waiting.length ? old.waiting.filter(lasts) : due.gone.filter((uid) => old.waiting.includes(uid) ? lasts(uid) : true);
+    // Срок разбора вышел сам: на шаге, при отъезде, а в Бездне ещё при спуске и конце вылазки.
+    const melted = (!c || c.type === 'goHome' || c.type === 'abyssChoice') && old.waiting.length && !now.waiting.length ? old.waiting.filter(lasts) : due.gone.filter((uid) => old.waiting.includes(uid) ? lasts(uid) : true);
     const born = new Set([...due.born, ...picked]), gone = new Set(melted);
     // Спуск сорвался: пропадает ровно обещанная доля угольков и находок этого спуска, остальное цело.
     let sunk = 0;
     const stolen = new Set<string>();
     if (old.stake && events.some((e) => e.type === 'runOver' && e.result !== 'win')) {
-      const mine = [...old.stake.found, ...picked].filter((uid) => old.items.has(uid) || picked.includes(uid)), lost = mine.filter((uid) => !now.items.has(uid)), most = Math.floor(mine.length * ABYSS.loss);
+      const mine = [...old.stake.found, ...picked].filter((uid) => (old.items.has(uid) || picked.includes(uid)) && !melted.includes(uid)), lost = mine.filter((uid) => !now.items.has(uid)), most = Math.floor(mine.length * ABYSS.loss);
       if (lost.length !== most) return items(`Бездна забрала ${lost.length} находок из ${mine.length}, а должна ${most}`);
       for (const uid of lost) { gone.add(uid); born.delete(uid); stolen.add(uid); }
-      sunk = Math.floor((old.stake.embers + events.reduce((v, e) => v + (e.type === 'pickup' && e.kind === 'embers' ? e.amount : 0), 0)) * ABYSS.loss);
+      // Разобранное в этот же миг уже угольки, и они тоже на кону.
+      const fused = melted.filter((uid) => old.stake!.found.includes(uid)).reduce((v, uid) => v + scrapValue({ ...old.items.get(uid)!, starter: old.items.get(uid)!.starter || undefined }), 0);
+      sunk = Math.floor((old.stake.embers + fused + events.reduce((v, e) => v + (e.type === 'pickup' && e.kind === 'embers' ? e.amount : 0), 0)) * ABYSS.loss);
     }
     for (const uid of now.items.keys()) if (!old.items.has(uid) && !born.has(uid) && !(swapped.includes(uid) && (now.items.get(uid)!.starter || now.items.get(uid)!.temporary))) return items(`вещь ${uid} появилась из ничего`);
     for (const uid of born) if (!now.items.has(uid)) return items(`вещь ${uid} получена, а её нет`);

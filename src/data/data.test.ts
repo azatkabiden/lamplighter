@@ -173,6 +173,13 @@ test('купить, улучшить и разобрать всегда в уб�
   }
 });
 
+test('разбор: до Силы 45 полная цена, выше не дорожает, пока не станет половиной', () => {
+  const part = (power: number): number => scrapValue({ power, rarity: 'legendary', invested: 0 }) / (130 * coin(power));
+  for (let power = 1; power <= 45; power++) near(part(power), 1, 0.03, `${power}`);
+  for (const power of [46, 55, 68]) near(scrapValue({ power, rarity: 'legendary', invested: 0 }), 130 * coin(45), 1, `${power}`);
+  for (const power of [70, 100, 130]) near(part(power), 0.5, 0.01, `${power}`);
+});
+
 test('переплавка не дарит угольков ни при каких Силах, редкостях и вложениях', () => {
   const spent = (power: number, done: number): number => { let sum = 0; for (let i = 0; i < done; i++) sum += upgradeCost(power - done + i, i); return sum; };
   for (let from = 1; from <= MAX_POWER; from++) for (let power = 1; power <= MAX_POWER; power++) for (const rarity of RARITIES) for (const done of [0, 1, MAX_UPGRADES]) {

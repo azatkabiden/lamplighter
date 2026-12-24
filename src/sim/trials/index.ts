@@ -12,6 +12,8 @@ interface Trial {
   embers: number;
   /** Награда за эту дату уже выдана. */
   done: boolean;
+  /** Сегодня его уже начинали: до победы только награда дня, без находок и опыта. */
+  tried?: boolean;
 }
 interface Chest { day: string; choice: Item[] }
 interface Part {
@@ -20,10 +22,12 @@ interface Part {
   at: number; played: number;
   /** Что награждено: 'дата:номер'. Отсюда ничего не убирают, поэтому перевод часов второй награды не даёт. */
   paid: string[];
+  /** Что начинали, по тому же ключу: Сила и правила закреплены первым входом. Старые записи раздела не знают. */
+  begun?: Record<string, Pick<Trial, 'power' | 'difficulty'>>;
   /** Открытые сундуки по порядку: первый ждёт выбора. За один день он бывает один. */
   chests: Chest[]; keys: string[];
   /** Идущее испытание. */
-  run: { day: string; index: number; seed: number; trial: Trial } | null;
+  run: { day: string; index: number; seed: number; trial: Trial; /** Повторный заход. */ again?: boolean } | null;
 }
 interface State {
   date: string; now: number;
@@ -47,7 +51,8 @@ const SLOTS: Slot[] = ['melee', 'ranged', 'armor'];
 const blank = (): State => ({ date: '', now: 0 });
 const part = (s: Sim): Part => (s.w.profile.parts.trials ??= { day: '', list: [], at: 0, played: 0, paid: [], chests: [], keys: [], run: null });
 const played = (s: Sim): number => s.w.profile.playSeconds + s.w.time;
-const paid = (p: Part, day: string, index: number): boolean => p.paid.includes(`${day}:${index}`);
+const keyOf = (day: string, index: number): string => `${day}:${index}`;
+const paid = (p: Part, day: string, index: number): boolean => p.paid.includes(keyOf(day, index));
 
 // ───────────── Три вылазки дня
 
@@ -70,10 +75,12 @@ function conditionsOf(rng: RngState, count: number): string[] {
   return out;
 }
 
-/** Р и награда по нынешней Силе героя, остальное решила дата. */
-function fit(s: Sim, t: Trial, index: number): void {
-  t.power = Math.max(1, Math.floor(strength(s) + TRIALS.power[index] + 0.5));
-  t.difficulty = trialRules(t.power, openTo(s));
+/** Р и награда по нынешней Силе героя, пока испытание не начинали. Остальное решила дата. */
+function fit(s: Sim, t: Trial, day: string, index: number): void {
+  const fixed = part(s).begun?.[keyOf(day, index)];
+  t.tried = !!fixed;
+  t.power = fixed?.power ?? Math.max(1, Math.floor(strength(s) + TRIALS.power[index] + 0.5));
+  t.difficulty = fixed?.difficulty ?? trialRules(t.power, openTo(s));
   t.embers = Math.floor(incomePerRun(t.power) * INCOME.scrap);
 }
 
@@ -85,7 +92,7 @@ function draw(s: Sim, day: string): Trial[] {
     const level = pick(rng, levels), slot = pick(rng, ['melee', 'ranged'] as const);
     levels = levels.length > 1 ? levels.filter((id) => id !== level) : all;
     const t: Trial = { level, difficulty: 'dusk', power: 1, conditions: conditionsOf(rng, count), slot, family: pick(rng, Object.keys(data[slot])), embers: 0, done: paid(p, day, index) };
-    fit(s, t, index);
+    fit(s, t, day, index);
     return t;
   });
 }
@@ -119,7 +126,7 @@ function tick(s: Sim): void {
   if (m.date && s.campaign.unlocked('service:trials') && s.w.profile.beacons.dusk > 0) {
     const p = part(s);
     if (!p.day || (m.date !== p.day && wait(s, p) <= 0 && (m.date > p.day || m.now < p.at))) Object.assign(p, { day: m.date, at: m.now, played: played(s), list: draw(s, m.date) });
-    else if (s.w.run.kind === 'camp') p.list.forEach((t, i) => { if (!t.done) fit(s, t, i); });
+    else if (s.w.run.kind === 'camp') p.list.forEach((t, i) => { if (!t.done) fit(s, t, p.day, i); });
   }
   tell(s);
 }
@@ -135,7 +142,7 @@ function hand(s: Sim, item: Item): void {
 function reward(s: Sim): void {
   const p = part(s), { run } = p;
   if (!run || paid(p, run.day, run.index)) return;
-  p.paid.push(`${run.day}:${run.index}`);
+  p.paid.push(keyOf(run.day, run.index));
   const { power, embers } = run.trial;
   // За время вылазки день мог смениться: тогда на доске уже другие.
   if (p.day === run.day) Object.assign(p.list[run.index], { power, embers, done: true });
@@ -150,6 +157,13 @@ function reward(s: Sim): void {
     p.chests.push({ day: run.day, choice: SLOTS.slice(0, TRIALS.choice).map((slot) => s.loot.rollItem(power, 'boss', undefined, slot)) });
   }
   tell(s);
+}
+
+/** Первый вход закрепляет Силу и правила. true: сегодня сюда уже входили. */
+function begin(p: Part, { day, index, trial: { power, difficulty } }: Pick<NonNullable<Part['run']>, 'day' | 'index' | 'trial'>): boolean {
+  const begun = (p.begun ??= {}), key = keyOf(day, index), again = key in begun;
+  if (!again) begun[key] = { power, difficulty };
+  return again;
 }
 
 /** Идёт испытание с доски, а не мир, собранный мимо неё. */
@@ -169,13 +183,20 @@ export const trials: Module<'trials'> = {
     s.w.mod.trials = blank();
     tell(s);
     if (!live(s)) return;
-    const p = part(s), { day, index, trial: t } = p.run!;
-    s.w.mod.loot.barren = paid(p, day, index);
+    const p = part(s), { day, index, trial: t, again } = p.run!;
+    // Повтор после ухода или гибели тоже пуст: иначе первые сундуки собирали бы сколько угодно раз.
+    s.w.mod.loot.barren = !!again || paid(p, day, index);
     // Сила вещи как у героя: добавка трудного испытания и поблажка лёгкого остаются на врагах.
     s.loot.lend(t.slot, t.family, Math.max(1, t.power - TRIALS.power[index]));
   },
   // После загрузки списки в мире и в прогрессе это уже разные объекты.
-  resume(s) { s.w.mod.trials ??= blank(); tell(s); },
+  resume(s) {
+    s.w.mod.trials ??= blank();
+    const { run } = s.w.profile.parts.trials ?? {};
+    // Испытание из записи, где начатое ещё не помнили.
+    if (run) begin(part(s), run);
+    tell(s);
+  },
   steps: {
     settle(s) {
       const { run, mod, time } = s.w;
@@ -201,7 +222,9 @@ export const trials: Module<'trials'> = {
       if (profile.wagon.filter((it) => !scrap.includes(it.uid)).length > STORAGE.wagon) return s.emit('denied', { what: 'wagon' });
       if (mod.campaign.away) return;
       const seed = hashText(`${p.day}:${c.index}`);
-      p.run = { day: p.day, index: c.index, seed, trial: { ...t } };
+      const again = begin(p, { day: p.day, index: c.index, trial: t });
+      p.run = { day: p.day, index: c.index, seed, trial: { ...t }, ...(again ? { again } : {}) };
+      t.tried = true;
       mod.campaign.away = true;
       s.emit('travel', { spec: { kind: 'trial', level: t.level, difficulty: t.difficulty, power: t.power, seed, conditions: [...t.conditions] } });
     },

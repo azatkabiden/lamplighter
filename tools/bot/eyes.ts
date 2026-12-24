@@ -105,13 +105,14 @@ export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | n
       if (noticed.size > 400) { const here = new Set([...s.w.zones, ...s.w.shots].map((o) => o.id)); for (const id of noticed.keys()) if (!here.has(id)) noticed.delete(id); }
     },
     threatened: (): boolean => zones.length + shots.length > 0,
-    /** Сколько ударов бот ждёт на этом пути в ближайшую секунду. */
-    pain(way: Way): number {
+    /** Сколько ударов бот ждёт на этом пути в ближайшую секунду. brave — в эту зону идёт нарочно. */
+    pain(way: Way, brave: Id = 0): number {
       const me = s.hero.actor(), now = s.w.time;
       const at = (t: number): number => (way.roll ? (t < ROLL.time ? (ROLL.distance * t) / ROLL.time : ROLL.distance + (t - ROLL.time) * way.speed) : t * way.speed);
       const safe = way.roll ? ROLL.safe - 0.02 : Math.max(0, me.safeUntil - now);
       let sum = 0;
       for (const z of zones) {
+        if (z.id === brave) continue;
         const err = noticed.get(z.id)!.err;
         if (z.hitAt > now) {
           const t = Math.max(0, z.hitAt - now + err), d = at(t);

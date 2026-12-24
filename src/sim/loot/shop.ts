@@ -1,13 +1,15 @@
 import type { Sim } from '../../core/api.ts';
 import type { CommandMap } from '../../core/commands.ts';
+import { round } from '../../core/math.ts';
 import { chance, pick } from '../../core/rng.ts';
-import type { Profile } from '../../core/types.ts';
+import type { Profile, Run } from '../../core/types.ts';
 import { artifactCost, refreshCost, shopCost } from '../../data/formulas.ts';
+import { data } from '../../data/index.ts';
 import { SHOP } from '../../data/rules.ts';
 import { room, store } from './bag.ts';
 import { memoryOf, named, remember, roll } from './roll.ts';
 import { spend } from './smith.ts';
-import { inCamp, lists, missing, parts } from './state.ts';
+import { inCamp, limitOf, lists, missing, parts } from './state.ts';
 
 /** Сила героя по лучшим вещам: снять их или сходить на лёгкий уровень ради дешёвого артефакта нельзя. */
 function best(p: Profile): number {
@@ -20,10 +22,16 @@ function artifact(s: Sim, power: number): { id: string; price: number } | null {
   return list.length ? { id: pick(s.w.rng.shop, list), price: artifactCost(Math.max(power, best(p))) } : null;
 }
 
-/** Новый завоз. power: Р последней завершённой вылазки. */
+/** Сила завоза после вылазки: её Р, а на Ночи и Тьме не меньше средней Силы вещей героя: с разбросом товара выходит чуть сильнее надетого, иначе там покупать нечего. Потолок Бездны действует и здесь. */
+export function wares(s: Sim, run: Pick<Run, 'power' | 'difficulty' | 'kind'>): number {
+  const own = run.difficulty === 'dusk' ? 0 : round(best(s.w.profile));
+  return Math.min(Math.max(run.power, own), limitOf(s, run.kind) - SHOP.power[1]);
+}
+
+/** Новый завоз Силы power. Артефактов больше не осталось: на их полке ещё одна вещь. */
 export function restock(s: Sim, power: number, refreshed = false): void {
-  const p = s.w.profile, rng = s.w.rng.shop, m = memoryOf(p);
-  const items = Array.from({ length: SHOP.items }, () => {
+  const p = s.w.profile, rng = s.w.rng.shop, m = memoryOf(p), full = Object.keys(data.artifacts).every((id) => p.artifacts.includes(id));
+  const items = Array.from({ length: SHOP.items + (full ? SHOP.artifacts : 0) }, () => {
     const item = named(p, roll(rng, p, m, { power, rank: 'plain', from: 'dusk', rarity: chance(rng, SHOP.rare) ? 'rare' : 'common', spread: SHOP.power }));
     remember(m, item);
     return { item, price: shopCost(item.power) };
@@ -37,11 +45,11 @@ export function reshelve(s: Sim): void {
   if (shop?.artifact && s.w.profile.artifacts.includes(shop.artifact.id)) shop.artifact = artifact(s, shop.power);
 }
 
-/** index 0–2 вещи, 3 артефакт. */
+/** index 0–2 вещи, 3 артефакт или четвёртая вещь. */
 export function buy(s: Sim, c: CommandMap['buy']): void {
   const p = s.w.profile, { shop } = parts(p), no = (): void => s.emit('denied', { what: 'buy' });
   if (!shop || !inCamp(s, 'service:shop')) return no();
-  if (c.index === SHOP.items) {
+  if (c.index === SHOP.items && shop.items.length <= SHOP.items) {
     const ware = shop.artifact;
     if (!ware || !s.campaign.unlocked('shop:artifacts') || p.artifacts.includes(ware.id) || !spend(s, ware.price, 'shop')) return no();
     shop.artifact = null;

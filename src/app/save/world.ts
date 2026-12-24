@@ -3,6 +3,7 @@ import type { Input } from '../../core/commands.ts';
 import { blankActor, blankShot, blankZone, buttons } from '../../core/make.ts';
 import { hashText } from '../../core/rng.ts';
 import type { Drop, Profile, Run, World } from '../../core/types.ts';
+import { scrapEnded } from '../../sim/loot/index.ts';
 import { SAVE_VERSION, loadSim, newProfile } from '../../sim/sim.ts';
 import type { SimOptions } from '../../sim/sim.ts';
 import type { Card } from './format.ts';
@@ -101,7 +102,10 @@ export function resume(body: Body, o: SimOptions = {}): Loaded {
   } catch (e) {
     const code = (e as Error).message, why: EndReason = code === 'map' ? 'generator' : code === 'version' ? 'version' : 'content';
     if (why === 'content') console.info(`Вылазка не продолжилась: ${String(e)}`);
-    return { sim: null, profile: aged(w), ended: w.run.kind === 'camp' ? null : endOf(w, why) };
+    const ended = w.run.kind === 'camp' ? null : endOf(w, why);
+    // Мира нет, а разбор ещё ждал: его угольки принадлежат той вылазке, а не лагерю.
+    if (ended) scrapEnded(w.profile, ended.run);
+    return { sim: null, profile: aged(w), ended };
   }
 }
 

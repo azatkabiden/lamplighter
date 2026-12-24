@@ -83,6 +83,7 @@ export const states: State[] = [
   { id: 'trials-worst', name: 'Испытания: повозка полна, самое длинное', set(x) {
     day(x); progress(x, 15); wear(x, 120); crowd(x, 27);
     (x.s.w.mod.trials as unknown as TrialsDay).list = [trial('2-3', 115, ['black-ice'], 'melee', 'censer', 29_960, false, 'dark'), trial('2-2', 120, ['hunger', 'silence'], 'ranged', 'sling', 34_710, false, 'dark'), trial('3-3', 125, ['long-night', 'hunger', 'swap'], 'melee', 'gloves', 40_240, false, 'dark')];
+    for (const t of (x.s.w.mod.trials as unknown as TrialsDay).list) t.tried = true;
     x.meta.trials();
   } },
 

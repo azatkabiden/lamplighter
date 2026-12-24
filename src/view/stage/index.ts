@@ -67,7 +67,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     const walk = (x: number, z: number, platform = 0): number => (platform ? float(x, z) + DECK : land.walk(x, z));
     // эффекты лежат на воде, если она выше земли
     const height = (x: number, z: number): number => (plan.at(plan.water, x, z) < 0 && shores.depth(x, z, w.env.water) > 0 ? shores.surface(x, z, w.env.water) : land.walk(x, z));
-    const fx = createFx(view, { quality: o.quality, height, lessFlashes: o.lessFlashes, lessMotion: o.calm, scheme: o.scheme, numbers: o.numbers });
+    const fx = createFx(view, { quality: o.quality, height, lessFlashes: o.lessFlashes, lessMotion: o.calm, scheme: o.scheme, numbers: o.numbers, walls: map.walls });
     for (const b of books) fx.add(b);
     fx.add(feelBook);
     if (map.world !== 'camp') fx.world(map.world);
@@ -124,7 +124,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
         eye.copy(camera.position); at.set(rig.focus.x, rig.focus.y, rig.focus.z);
         mut.time = shown.time - (1 - k) / 60; mut.clock += dt; mut.dt = dt; mut.real = i.still ? 0 : i.dt; mut.warm = shown.env.warm; mut.wind = world.wind.gust; f.hero.x = x; f.hero.z = z;
         const y = walk(x, z, me.platform);
-        things.frame(shown, f, k, near); mobs.frame(shown, f, k, near); shots.frame(shown, f, k); wearer.frame(past, x, z, y, f);
+        things.frame(shown, f, k, near); mobs.frame(shown, f, k, near); shots.frame(shown, f, k); wearer.frame(past, x, z, y, f, eye, mobs);
         // купили украшение: ставим сразу
         if (w.profile.decor.length !== owned) { owned = w.profile.decor.length; things.settle(w.mod.campaign.stage, w.profile); }
         relamp(); closeBy(x, z); things.seen(); mobs.seen();

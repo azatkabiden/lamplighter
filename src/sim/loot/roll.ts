@@ -54,7 +54,7 @@ export function remember(m: Memory, it: Item): void {
   if (!m.seen.includes(bookId(it))) m.seen.push(bookId(it));
 }
 
-export interface Wish { power: number; rank: Rank; from: Difficulty; rarity?: Rarity; slot?: Slot; /** Разброс Силы вместо обычного для rank. */ spread?: readonly number[] }
+export interface Wish { power: number; rank: Rank; from: Difficulty; rarity?: Rarity; slot?: Slot; /** Разброс Силы вместо обычного для rank. */ spread?: readonly number[]; /** Потолок ниже общего. */ limit?: number }
 /** Вещь без номера. */
 export function roll(rng: RngState, p: Profile, m: Memory, o: Wish): Item {
   const slot = o.slot ?? pick(rng, SLOTS), rarity = o.rarity ?? RARITIES[weighted(rng, RARITIES.map((r) => LOOT.chance[o.rank][r]))];
@@ -67,6 +67,6 @@ export function roll(rng: RngState, p: Profile, m: Memory, o: Wish): Item {
     const list = Object.keys(data[slot]);
     family = list[weighted(rng, list.map(rare))];
   }
-  const [lo, hi] = o.spread ?? LOOT.power[o.rank];
-  return addCharms(rng, blank(slot, family, Math.max(1, Math.min(capOf(p), round(o.power + int(rng, lo, hi)))), rarity, legend));
+  const [lo, hi] = o.spread ?? LOOT.power[o.rank], cap = Math.min(capOf(p), o.limit ?? Infinity);
+  return addCharms(rng, blank(slot, family, Math.max(1, Math.min(cap, round(Math.min(o.power, cap) + int(rng, lo, hi)))), rarity, legend));
 }

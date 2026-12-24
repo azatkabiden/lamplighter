@@ -1,7 +1,7 @@
 // Кадило: рука водит ручкой коротко, а бьёт чаша на цепи. Путь чаши (SWINGS) опережает или догоняет руку, третий удар раскручивает её сбоку через верх и роняет перед собой.
 import { SWINGS } from './flail.ts';
 import { HOLDS } from './holds.ts';
-import { addMoves } from './moves.ts';
+import { addMoves, like } from './moves.ts';
 
 const B = HOLDS.censer.base, STEP = { L: [0.2, 0.26, 0.15], R: [-0.24, -0.24, -0.65] } as const, DOWN = -Math.PI / 2;
 addMoves(B, {
@@ -35,10 +35,12 @@ addMoves(B, {
     { at: 0.65, hips: [0, -0.06, 0.03], hipTurn: [0.05, -0.06, 0], lean: [0.12, -0.08, 0], head: [-0.14, 0.14, 0], right: { at: [-0.563, 0.997, 0.544], dir: [-0.018, 0.876, 0.481], face: [0.95, 0, -0.32] }, hit: 0 },
     { ...B, at: 1 },
   ] },
+  // кувырок: кисть у бедра и сбоку, не у щеки, ручка смотрит наружу и вниз, чаша летит рядом
+  'censer.dodge': like('dodge', B, { 0: { right: { at: [-0.56, 0.8, 0.4], dir: [-0.62, 0.3, 0.72], face: [0.3, 0.95, 0] } }, 1: { right: { at: [-0.56, 0.5, 0.42], dir: [-0.8, 0.1, 0.6], face: [0, 1, 0] } }, 4: { right: { at: [-0.52, 0.62, 0.36], dir: [-0.6, 0.2, 0.77], face: [0, 1, 0] } } }),
 }, HOLDS.censer.second);
 
 SWINGS['censer.0'] = [{ at: -1, yaw: -1.2, up: DOWN, pull: 0.2 }, { at: -0.5, yaw: -2, up: -0.7, pull: 0.7 }, { at: -0.25, yaw: -1.35, up: -0.2, pull: 1 }, { at: 0, yaw: 0, up: -0.12, pull: 1 }, { at: 0.12, yaw: 0.6, up: 0, pull: 0.8 }, { at: 0.3, yaw: 1, up: 0.3, pull: 0 }, { at: 1, yaw: 1, up: 0.3, pull: 0 }];
 SWINGS['censer.1'] = [{ at: -1, yaw: 0.6, up: -0.6, pull: 0.3 }, { at: -0.5, yaw: 0.75, up: 0.7, pull: 0.8 }, { at: -0.25, yaw: 0.6, up: 0.75, pull: 1 }, { at: 0, yaw: 0, up: -0.15, pull: 1 }, { at: 0.12, yaw: -0.5, up: -0.5, pull: 0.8 }, { at: 0.3, yaw: -1.2, up: -0.6, pull: 0 }, { at: 1, yaw: -1.2, up: -0.6, pull: 0 }];
 SWINGS['censer.2'] = [{ at: -1, yaw: 0.35, up: DOWN, pull: 0.2 }, { at: -0.6, yaw: 0.5, up: -2.7, pull: 0.8 }, { at: -0.3, yaw: 0.35, up: -4.4, pull: 1 }, { at: 0, yaw: 0, up: -6.98, pull: 1 }, { at: 0.12, yaw: 0, up: -7.02, pull: 1 }, { at: 0.3, yaw: 0, up: -6.9, pull: 0 }, { at: 1, yaw: 0, up: -6.9, pull: 0 }];
-// в кувырке чашу относит вбок от тела, туда же, куда вытянута рука
-SWINGS.dodge = [{ at: -1, yaw: -1.3, up: -0.9, pull: 0.3 }, { at: -0.75, yaw: -1.57, up: -0.2, pull: 0.8 }, { at: 0.5, yaw: -1.57, up: -0.1, pull: 0.8 }, { at: 1, yaw: -1.2, up: -1, pull: 0 }];
+// в кувырке чаша летит сбоку от тела и всё время ниже кисти: цепь висит под весом, а не торчит в сторону
+SWINGS.dodge = [{ at: -1, yaw: -1.3, up: -0.9, pull: 0.3 }, { at: -0.75, yaw: -0.9, up: -0.6, pull: 0.8 }, { at: 0.5, yaw: -1.57, up: -0.5, pull: 0.5 }, { at: 1, yaw: -1.2, up: -1, pull: 0 }];

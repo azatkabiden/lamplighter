@@ -8,7 +8,8 @@ import { checkModel } from './check-models.ts';
 import { encode, fingerprint, readBaked, ROOT, sources, targetOf } from './store.ts';
 
 const spec = async (f: string): Promise<ReturnType<typeof define>> => ((await import(`${ROOT}/${f}`)) as { default: ReturnType<typeof define> }).default;
-const LIMIT: Record<string, number> = { hero: 5, armor: 5, melee: 3, ranged: 3, mobs: 10 };
+/** МБ на папку: доли из docs/ARCHITECTURE.md. */
+const LIMIT: Record<string, number> = { hero: 5, armor: 5, melee: 3, ranged: 3, mobs: 16 };
 test('каждая модель испечена из нынешних исходников и без проблем', async () => {
   const size: Record<string, number> = {};
   assert.ok(sources().length >= 8);

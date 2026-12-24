@@ -98,6 +98,7 @@ export const states: State[] = [
   { id: 'shop', name: 'Лавка: обычно', spec: CAMP, profile: lights(4), set(x) { rich(x); stocked(x); x.items.open('shop'); } },
   { id: 'shop-early', name: 'Лавка: артефактов ещё нет, угольков мало', spec: CAMP, profile: lights(2), set(x) { rich(x); stocked(x, { dear: true, refreshed: true }); x.items.open('shop'); } },
   { id: 'shop-sold', name: 'Лавка: всё куплено', spec: CAMP, profile: lights(15), set(x) { rich(x); x.p.artifacts = Object.keys(data.artifacts); stocked(x, { bought: [0, 1, 2], artifact: null, refreshed: true }); x.items.open('shop'); } },
+  { id: 'shop-four', name: 'Лавка: артефакты кончились, четвёртая вещь', spec: CAMP, profile: lights(15), set(x) { rich(x); x.p.artifacts = Object.keys(data.artifacts); stocked(x, { artifact: null }); x.p.parts.loot!.shop!.items.push({ item: make(x, 'melee', 'axe', 33, 'rare'), price: 2122 }); x.items.open('shop'); } },
   { id: 'shop-full', name: 'Лавка: некуда класть', spec: CAMP, profile: lights(15), set(x) { huge(x); while (x.p.bag.length < 60) x.p.bag.push(make(x, 'melee', 'axe', 90)); stocked(x); x.p.parts.loot!.shop!.items[0]!.price = 37_402; x.items.open('shop'); } },
   { id: 'shop-none', name: 'Лавка: товара ещё нет', spec: CAMP, profile: lights(2), set(x) { rich(x); x.items.open('shop'); } },
   // ─── Травница

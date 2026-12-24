@@ -99,7 +99,7 @@ export function whyRecut(s: Sim, it: Item): Why {
 export function whyBuy(s: Sim, index: number): Why {
   const p = s.w.profile, shop = p.parts.loot?.shop, no = service(s, 'service:shop', 'Галка');
   if (no || !shop) return no || 'Прилавок пуст';
-  if (index === SHOP.items) return !s.campaign.unlocked('shop:artifacts') ? 'Ещё не привезли' : shop.artifact ? short(s, shop.artifact.price) : 'Продано';
+  if (index === SHOP.items && shop.items.length <= SHOP.items) return !s.campaign.unlocked('shop:artifacts') ? 'Ещё не привезли' : shop.artifact ? short(s, shop.artifact.price) : 'Продано';
   const ware = shop.items[index];
   if (!ware) return 'Продано';
   return room(p, 'bag') > 0 || room(p, 'chest') > 0 ? short(s, ware.price) : 'Сумка и сундук полны';

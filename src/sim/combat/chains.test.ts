@@ -68,7 +68,7 @@ test('вторичный удар: крючки видят признак, но�
 test('взрыв за убийство не взрывает дальше, а предсмертные взрывы идут цепочкой до последнего', () => {
   const boom = (o: Partial<Blow>): Blow => plain({ base: 1e4, area: false, ...o });
   const row = (perk: PerkBehaviour, own: boolean): number => {
-    const s = arena({ extra: [{ perks: { boom: perk } }] }), list = Array.from({ length: 30 }, (_, i) => dummy(s, i, 5));
+    const s = arena({ extra: [{ perks: { boom: perk } }] }), list = Array.from({ length: 30 }, (_, i) => dummy(s, i - 15, 5));
     for (const a of own ? [s.hero.actor()] : list) s.addPerk(a, 'boom');
     s.combat.hit(list[0], boom({}), mine(s));
     return list.filter((a) => a.dead).length;

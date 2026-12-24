@@ -7,6 +7,7 @@ import { Recoil, type Comfort } from '../feel/index.ts';
 import { faceOf } from '../hero/drive.ts';
 import type { WorldLamp } from '../world/index.ts';
 import type { Bank } from './bank.ts';
+import { inFront, type Bulk } from './cover.ts';
 import { need, warn } from './book.ts';
 import type { Copy, Foe, Frame, Kit, MobLook, Own } from './types.ts';
 
@@ -20,7 +21,7 @@ export const TINT: Record<string, readonly [number, number, number]> = {
 const OTHER = [0.95, 1.4, 1.5] as const;
 
 type Body = {
-  id: number; def: string; look: MobLook; mob: Mob | null; copy: Copy | null; own: Own<Foe> | null; parts: (Copy | null)[]; lamp: WorldLamp | null;
+  id: number; def: string; r: number; /** Верх тела в мире, м; спрятанного нет. */ top: number; look: MobLook; mob: Mob | null; copy: Copy | null; own: Own<Foe> | null; parts: (Copy | null)[]; lamp: WorldLamp | null;
   x: number; y: number; z: number; turn: number; scale: number; seen: number; recoil: Recoil; act: MobAct;
   /** Глубина под землёй 0…1 и когда сменился слой. */
   under: number; layer: string; layerAt: number;
@@ -34,7 +35,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
 
   function open(a: Foe): Body {
     const look = need('mobs', a.def, place) ?? UNKNOWN, elite = a.rank === 'elite' && look.elite ? look.elite : look.model;
-    const b: Body = { id: a.id, def: a.def, look, mob: null, copy: null, own: null, parts: (look.parts ?? []).map(() => null), lamp: null, x: a.x, y: 0, z: a.z, turn: faceOf(a.face), scale: (look.scale ?? 1) * (a.rank === 'elite' ? SWELL : 1) * (a.data.shard ? 0.6 : 1), seen: 0, recoil: new Recoil(a.weight), act: { id: '', t: 0, touch: 1, total: 1 }, under: a.layer === 'under' ? 1 : 0, cue: '', cueAt: 0, cueFor: 0, layer: a.layer, layerAt: -9, dead: 0, last: null, killed: false, air: 0 };
+    const b: Body = { id: a.id, def: a.def, r: a.r, top: 0, look, mob: null, copy: null, own: null, parts: (look.parts ?? []).map(() => null), lamp: null, x: a.x, y: 0, z: a.z, turn: faceOf(a.face), scale: (look.scale ?? 1) * (a.rank === 'elite' ? SWELL : 1) * (a.data.shard ? 0.6 : 1), seen: 0, recoil: new Recoil(a.weight), act: { id: '', t: 0, touch: 1, total: 1 }, under: a.layer === 'under' ? 1 : 0, cue: '', cueAt: 0, cueFor: 0, layer: a.layer, layerAt: -9, dead: 0, last: null, killed: false, air: 0 };
     if (look.make) b.own = look.make(kit, a);
     else {
       const model = bank.get(elite, '@foe');
@@ -96,6 +97,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
     const tall = L.tall ?? TALL[a.weight], floor = o.walk(b.x, b.z, a.platform), hidden = a.hidden && gone < 0;
     b.y = floor + (L.fly ?? 0) + b.air - b.under * tall * b.scale;
     const shown = near && !hidden && b.under < 0.999;
+    b.top = shown && gone < 0 ? b.y + tall * b.scale : -Infinity;
     if (b.lamp) { const [x, y, z] = L.lamp!.at ?? HEAD; b.lamp.at[0] = b.x + x * Math.cos(b.turn) + z * Math.sin(b.turn); b.lamp.at[1] = b.y + y; b.lamp.at[2] = b.z + z * Math.cos(b.turn) - x * Math.sin(b.turn); b.lamp.cold = shown && gone < 0 ? (L.lamp!.cold ?? 1) : 0; b.lamp.warm = shown && gone < 0 ? (L.lamp!.warm ?? 1) : 0; }
     if (b.own) { at.x = b.x + recoil.x; at.y = b.y + recoil.y; at.z = b.z + recoil.z; at.turn = b.turn; at.flash = recoil.flash; b.own.update(a, at, f); return; }
     const c = b.copy!, act = c.actor;
@@ -165,6 +167,12 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
     },
     /** Высота и место врага в кадре: полоски здоровья, цифры, контур. */
     place: (id: number): { readonly x: number; readonly y: number; readonly z: number } | undefined => all.get(id),
+    /** Кто нарисован между камерой и этим местом и может его закрыть: сами тела, без копий. */
+    before(x: number, y: number, z: number, out: Bulk[]): number {
+      let n = 0;
+      for (const b of all.values()) if (b.top > b.y && inFront(b, x, y, z)) out[n++] = b;
+      return n;
+    },
     count: (): number => all.size,
     dispose(): void { for (const b of [...all.values()]) close(b); },
   };

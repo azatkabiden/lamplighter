@@ -48,7 +48,7 @@ export const fight: Content = {
     'elite.light-shield': {
       // Целый щит не обновляется, а время до нового идёт от поломки: поэтому его пробивает и слабое оружие.
       step(s, me, p) {
-        if (p.data.on && me.shield <= 0) { p.data.on = 0; p.data.at = s.w.time + light.every; }
+        if (p.data.on && me.shield <= 0) { p.data.on = 0; p.data.at = s.w.time + (isBig(me) ? light.bossEvery : light.every); }
         if (p.data.on || (p.data.at ?? 0) > s.w.time || !foeOf(s, me)) return;
         p.data.on = 1;
         s.combat.shield(me, me.maxHp * (isBig(me) ? light.bossShield : light.shield), 1e6);

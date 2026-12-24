@@ -9,6 +9,8 @@ import { HERO } from '../../data/rules.ts';
 const ROLL = HERO.dodge;
 /** Поворот, рад/с; до предмета под E, м от края до края. */
 const TURN = 18, USE_REACH = 1.2;
+/** Перекат короче этого, м, не состоялся. */
+const ROLL_MISS = 0.3;
 
 export function halt(me: Actor): void {
   me.move.mode = 'stay';
@@ -54,6 +56,7 @@ export function dodge(s: Sim, me: Actor, i: Input): void {
   h.dodge.refillAt ||= s.w.time + refillTime(me);
   s.melee.cancel('dodge');
   s.ranged.cancel();
+  me.data.rollSafe = me.safeUntil;
   s.nav.dash(me, me.x + dx * ROLL.distance, me.z + dz * ROLL.distance, ROLL.time, true);
   me.safeUntil = Math.max(me.safeUntil, s.w.time + ROLL.safe);
   // Пара dodgeStart и dodgeEnd держится на этой метке: drive могут забрать стена, крюк, гибель.
@@ -77,7 +80,14 @@ export function rolled(s: Sim, me: Actor): void {
     d.passed.push(a.id);
     s.fire(me, 'dodgePass', a);
   }
-  if (d?.mode !== 'dash' || d.t >= d.time) endRoll(s, me);
+  if (d?.mode !== 'dash' || d.t >= d.time) {
+    // Упёрся в стену, не сдвинувшись: перекат не состоялся. Вместе с зарядом уходит и защита, иначе у стены герой был бы неуязвим даром.
+    if (d?.hitWall && hypot(me.x - d.x0, me.z - d.z0) < ROLL_MISS) {
+      s.w.hero.dodge.charges = Math.min(dodgeMax(me), s.w.hero.dodge.charges + 1);
+      if (me.safeUntil <= s.w.time + ROLL.safe) me.safeUntil = Math.max(me.data.rollSafe, 0);
+    }
+    endRoll(s, me);
+  }
 }
 
 /** Нет ли стены между героем и предметом. Стена, в которой стоит сам предмет, со стороны героя не мешает. */

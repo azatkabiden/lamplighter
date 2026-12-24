@@ -1,6 +1,7 @@
 import type { Sim } from '../../core/api.ts';
 import type { Difficulty, Item, Profile, Rank, Rarity, Run, Slot } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
+import { abyssLoot } from '../../data/formulas.ts';
 import { ARTIFACT_GIFTS, LOOT } from '../../data/rules.ts';
 
 /** Лут вылазки, решённый зерном. Сундуки и элитные берут по порядку: какой раньше, того и первая вещь. */
@@ -54,6 +55,8 @@ declare module '../../core/api.ts' {
     rollItem(power: number, rank: Rank, rarity?: Rarity, slot?: Slot): Item;
     /** Что возьмёт «разобрать всё обычное». */
     junk(): Item[];
+    /** Завершить отложенный разбор сейчас. */
+    settleScrap(): void;
     /** Выдать и надеть вещь на время испытания. */
     lend(slot: Slot, family: string, power: number): Item;
     /** Забрать вещи (потеря в Бездне). На место надетой встаёт сильнейшая. */
@@ -83,6 +86,8 @@ export const atHome = (s: Sim): boolean => s.w.run.kind === 'camp' || s.w.run.ov
 export const inCamp = (s: Sim, service: string): boolean => s.w.run.kind === 'camp' && s.campaign.unlocked(service);
 
 export const capOf = (p: Profile): number => LOOT.cap[p.beacons.night >= 15 ? 2 : p.beacons.dusk >= 15 ? 1 : 0];
+/** Потолок Силы находок этой вылазки: у Бездны он свой, иначе глубокий спуск обгонял бы кампанию. */
+export const limitOf = (s: Sim, kind = s.w.run.kind): number => (kind === 'abyss' ? abyssLoot(s.w.profile.beacons) : Infinity);
 /** С какой сложности брать легендарные. */
 export const lootFrom = (s: Sim): Difficulty => (s.w.run.kind !== 'abyss' ? s.w.run.difficulty : s.campaign.unlocked('difficulty:dark') ? 'dark' : 'night');
 /** Ненайденные артефакты. Обещанный уровнем не выпадет раньше него. */

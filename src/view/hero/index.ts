@@ -7,7 +7,7 @@ import { quat } from '../anim/vec.ts';
 import { Body } from '../anim/chain.ts';
 import { guard, type Guard } from './avoid.ts';
 import { hatOf } from './hat.ts';
-import { makeShade } from './shade.ts';
+import { makeShade, type Shade } from './shade.ts';
 import { Hero, RIG, SWAP, type Held, type HeroInput } from './body.ts';
 import { take } from './holds.ts';
 import { Bow, strung } from './bow.ts';
@@ -49,8 +49,8 @@ export type HeroView = {
   item(model: Model | null): void;
   /** Вспышка попадания 0…1 и видимость. */
   flash(v: number): void; show(v: boolean): void;
-  /** Силуэт сквозь преграду: включать, когда рядом кто-то выше героя. */
-  through(v: boolean): void;
+  /** Силуэт сквозь врагов, которые закрыли героя: сила 0…1, место героя и первые n врагов рядом. */
+  through: Shade['show'];
   /** Убрать героя со сцены совсем: дальше им пользоваться нельзя. */
   free(): void;
 };

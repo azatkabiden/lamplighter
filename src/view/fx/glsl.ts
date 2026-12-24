@@ -1,6 +1,7 @@
 // Шейдеры слоёв. Общее смешение: цвет уже умножен на плотность, свечение не гасит то, что под ним. Без discard.
 import { GLYPHS } from './atlas.ts';
 import { INK_NAMES } from './inks.ts';
+import { RAYS } from './shade.ts';
 
 /** Скольких тел могут держаться эффекты сразу: герой и 63 врага, больше живых на экране не бывает. */
 export const ANCHORS = 64;
@@ -67,11 +68,11 @@ export const MARK_FS = PUFF_FS;
 
 /** Полоса из 64 частей, одна на зоны, мазки и лучи: x вдоль 0…1, y поперёк 0…1. */
 export const ZONE_VS = VS + `
-in vec4 iA,iB,iC,iD; // место, угол | вид, r, r0 или 0, угол или ширина | заполнение, сила, рисунок, вспышка | внутри, контур, вид контура, зерно
-out vec2 vP,vW;flat out vec4 vB,vC,vD,vEdge,vDim;
+in vec4 iA,iB,iC,iD; // место, угол | вид, r, r0 или 0, угол или ширина | заполнение, сила, рисунок, вспышка | внутри, контур, вид контура, строка тени от стен + 1
+out vec2 vP,vW;flat out vec2 vMid;flat out vec4 vB,vC,vD,vEdge,vDim;
 const float M=.16;
 void main(){
-  ink(iD.x);int k=int(iD.y+.5);vEdge=uHot[k];vDim=uCool[k];vB=iB;vC=iC;vD=iD;vec2 q=position.xy;
+  ink(iD.x);int k=int(iD.y+.5);vEdge=uHot[k];vDim=uCool[k];vB=iB;vC=iC;vD=iD;vMid=iA.xz;vec2 q=position.xy;
   if(iB.x>3.5)vP=vec2(mix(-M-iB.w*.5,iB.y+M+iB.w*.5,q.x),(q.y-.5)*(iB.w+2.*M));
   else if(iB.x>2.5)vP=vec2(mix(-M,iB.y+M,q.x),(q.y-.5)*(iB.w+2.*M));
   else{float full=step(6.27,iB.w),r0=max(iB.z-M,0.),r1=iB.y+M,e=full>.5?0.:min(M/max(iB.y*.5,.3),.6),a=mix(-iB.w*.5-e,iB.w*.5+e,q.x),r=mix(r0,r1,q.y);vP=vec2(cos(a),sin(a))*r;
@@ -80,7 +81,20 @@ void main(){
   gl_Position=near(vec3(vW.x,iA.y+.06,vW.y),.42);
 }`;
 export const ZONE_FS = FS + `
-in vec2 vP,vW;flat in vec4 vB,vC,vD,vEdge,vDim;
+uniform sampler2D tShade;
+in vec2 vP,vW;flat in vec2 vMid;flat in vec4 vB,vC,vD,vEdge,vDim;
+// докуда зоне открыто: до стены вдоль луча и до края тени вбок, чтобы контур шёл и там
+float ray(int i,int row){i=vB.x>2.5?clamp(i,0,${RAYS - 1}):i&${RAYS - 1};return min(texelFetch(tShade,ivec2(i,row),0).r,99.);}
+float open(float sd){
+  int row=int(vD.w-.5);float s,far,step1;vec2 d=vW-vMid;
+  if(vB.x>2.5){s=vP.y/vB.w+.5;far=vP.x;step1=vB.w/${RAYS}.;}else{s=atan(d.y,d.x)/6.2831853+1.;far=length(d);step1=far*6.2831853/${RAYS}.;}
+  float at=s*${RAYS}.-.5,k=fract(at),a=ray(int(floor(at)),row),b=ray(int(floor(at))+1,row),slope=(b-a)/max(vB.x>2.5?step1:min(a,b)*6.2831853/${RAYS}.,1e-3);
+  // ровная стена между лучами прямая, а край тени обрывается сразу; расстояние до стены по нормали, чтобы контур не тонул вскользь; щель тоньше ладони не рисуем
+  if(abs(b-a)<.6){float v=mix(a,b,k)-far;sd=min(sd,v<0.?v:v/sqrt(1.+slope*slope));}else sd=min(sd,(k<.5?a:b)-far);
+  int leap=max(1,int(ceil(.05/max(step1,1e-4))));
+  for(int j=-4;j<=4;j++){float d1=ray(int(floor(at+.5))+j*leap,row);if(j!=0&&d1<far-.3)sd=min(sd,(abs(float(j))-.5)*float(leap)*step1-.03);}
+  return sd;
+}
 void over(inout vec4 b,vec3 c,float a,float add){a=clamp(a,0.,1.);b=b*(1.-a*(1.-add))+vec4(c*a,a*(1.-add));}
 void main(){
   float sd,t,along,r=vB.y,span;
@@ -88,7 +102,8 @@ void main(){
   else if(vB.x>2.5){sd=min(vB.w*.5-abs(vP.y),min(vP.x,r-vP.x));t=vP.x/r;along=vP.x+vP.y;span=r;}
   else{float p=length(vP),h=atan(vP.y,vP.x);sd=r-p;if(vB.z>0.)sd=min(sd,p-vB.z);if(vB.w<6.27)sd=min(sd,p*sin(clamp(vB.w*.5-abs(h),-1.57,1.57)));span=r-vB.z;t=(p-vB.z)/span;along=h*r;}
   vec4 g=texture(tGrain,vW*.22),g2=texture(tGrain,vW*.5+vec2(uTime*.03,-uTime*.05));
-  float w=sd+(g.r-.5)*.045-(vD.z>3.5?.075:0.),aa=max(fwidth(sd),.004),in1=smoothstep(-aa,aa,w),k=vC.z,p=vC.x,edge=exp(-max(w,0.)*3.2);
+  float aa=max(fwidth(sd),.004);if(vD.w>.5)sd=open(sd);
+  float w=sd+(g.r-.5)*.045-(vD.z>3.5?.075:0.),in1=smoothstep(-aa,aa,w),k=vC.z,p=vC.x,edge=exp(-max(w,0.)*3.2);
   vec4 b=vec4(0.);
   if(vD.z>2.5&&vD.z<3.5){ // общий контур дорожки: ложится под все её тела сразу
     over(b,vDim.rgb*.12,smoothstep(-.055-aa,-.055+aa,w)*.82,0.);over(b,vEdge.rgb*(.8+.35*g.r),in1,0.);o=b*vC.y;return;

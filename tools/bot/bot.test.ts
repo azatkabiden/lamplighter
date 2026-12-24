@@ -18,6 +18,7 @@ import type { Actor } from '../../src/core/types.ts';
 import { HERO } from '../../src/data/rules.ts';
 import type { Eyes } from './eyes.ts';
 import { makeFight } from './fight.ts';
+import { parse, world } from '../balance/build.ts';
 
 const plan = (text: string): ReturnType<typeof readPlan> => readPlan(text.split(' '));
 
@@ -171,4 +172,30 @@ test('клеть после боёв: бот помнит о ней, но спе
   };
   assert.equal(goal(1, false), `ride${deck.id}`);
   assert.equal(goal(1, true), 'drop9999');
+});
+
+test('Вьюга: ждёт за краем поля, в окно входит и бьёт; любым из восьми семейств достаёт', () => {
+  for (const family of Object.keys(data.melee)) {
+    const s = world(parse(`${family} bow cloak`), { power: 57, diff: 'night', rarity: 'rare', seed: 3, walls: true }), me = s.hero.actor(), bot = makeBot('medium', 3, { diff: 'night', until: 15 });
+    const at = s.nav.nearest(8, 0, 0.8), foe = s.ai.spawn('vyuga', at.x, at.z);
+    foe.maxHp = foe.hp = foe.maxHp * 3;
+    foe.ai.state = 'chase';
+    let lost = 0, swings = 0, hits = 0, n = 0, events: Sim['events'] = [];
+    for (; n < 90 * 60 && !foe.dead; n++) {
+      // Стрел нет: иначе половину боя стоит за краем и стреляет.
+      s.w.hero.ammo = 0;
+      s.step(bot.turn(s, events).input);
+      events = [...s.events];
+      for (const e of events) {
+        if (e.type === 'hit' && e.target === me.id) { lost += e.amount / me.maxHp; me.hp = me.maxHp; }
+        if (e.type === 'hit' && e.target === foe.id && e.tag === family) hits++;
+        if (e.type === 'touch' && e.actor === me.id && e.id === family) swings++;
+      }
+    }
+    const say = `${family}: ${(n / 60).toFixed(0)} с, потерял ${lost.toFixed(2)}, попал ${hits} из ${swings}`;
+    assert.ok(foe.dead, say);
+    // Поле висит 3,5 с из 6,7 и снимает по 4% в секунду: стоящему в нём бой стоит больше 2% за секунду.
+    assert.ok(lost / (n / 60) < 0.012, say);
+    assert.ok(swings >= 5 && hits / swings > 0.85, say);
+  }
 });

@@ -123,13 +123,44 @@ test('два заряда, каждый возвращается за 2,5 с п�
   assert.equal(h.dodge.charges, 2);
 });
 
-test('память ввода 0,15 с: ранний перекат срабатывает, старый забыт', () => {
-  for (const [early, works] of [[8, true], [11, false]] as const) {
+test('нажатое в любой миг переката срабатывает, как только он кончился: удар, выстрел, вспышка, второй перекат', () => {
+  for (const [button, type] of [['melee', 'swing'], ['ranged', 'shot'], ['flash', 'flash'], ['dodge', 'dodge']] as const) for (const at of [1, 8, 15, 22]) {
     const s = arena();
-    run(s, 24 - early, { pressed: ['dodge'] });
-    const seen = run(s, 30, { pressed: ['dodge'], aimX: -9 });
-    assert.equal(seen.some((e) => e.type === 'dodge'), works, `за ${early} шагов`);
+    s.w.hero.flash = 100;
+    run(s, at, { pressed: ['dodge'] });
+    const early = run(s, 24 - at, { pressed: [button], aimX: -9 }).filter((e) => e.type === type).length, seen = run(s, 2, { aimX: -9 }).filter((e) => e.type === type).length;
+    assert.equal(early + seen, 1, `${button} на шаге ${at}: ${early}, ${seen}`);
   }
+});
+
+test('помнится одно последнее нажатие, и только пока идёт действие и 0,15 с после', () => {
+  const s = arena();
+  run(s, 2, { pressed: ['dodge'] });
+  run(s, 2, { pressed: ['melee'] });
+  const seen = [...run(s, 1, { pressed: ['ranged'] }), ...run(s, 40)];
+  assert.deepEqual(['shot', 'swing'].map((t) => seen.filter((e) => e.type === t).length), [1, 0]);
+  // Второй перекат без заряда: ждёт конца первого и ещё 0,15 с, а не до самого возврата заряда.
+  const t = arena();
+  t.w.hero.dodge.charges = 1;
+  run(t, 3, { pressed: ['dodge'] });
+  assert.equal([...run(t, 1, { pressed: ['dodge'], aimX: -9 }), ...run(t, 200)].filter((e) => e.type === 'dodge').length, 0);
+});
+
+test('перекат в стену: ближе 25° к прямому гаснет и возвращает заряд вместе с защитой, под углом едет вдоль неё не меньше 60%', () => {
+  const roll = (deg: number, x = 0.8): { far: number; charges: number; safe: boolean; steps: number } => {
+    const s = arena(), me = s.hero.actor(), a = (deg / 180) * PI;
+    s.map.walls.push({ x: 1.5, z: -9, x2: 1.5, z2: 9, r: 0.3, low: false });
+    s.w.navVersion++;
+    s.place(me, x, 0);
+    let steps = 0;
+    const move = { moveX: Math.cos(a), moveZ: Math.sin(a) };
+    run(s, 1, { pressed: ['dodge'], ...move });
+    while (me.data.roll && steps++ < 40) run(s, 1, move);
+    return { far: Math.hypot(me.x - x, me.z), charges: s.w.hero.dodge.charges, safe: me.safeUntil > s.w.time, steps };
+  };
+  for (const deg of [0, 10, 20]) { const r = roll(deg); assert.ok(r.far < 0.3 && r.charges === 2 && !r.safe, `${deg}°: ${JSON.stringify(r)}`); }
+  for (const deg of [30, 45, 60, 80]) { const r = roll(deg); assert.ok(r.far > 2.4 && r.charges === 1, `${deg}°: ${JSON.stringify(r)}`); }
+  assert.equal(roll(0, -1).charges, 1, 'докатился до стены: перекат был');
 });
 
 test('нажатие в последний кадр переката: следующий начинается без паузы', () => {

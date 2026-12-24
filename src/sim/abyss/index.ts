@@ -97,6 +97,8 @@ function passed(s: Sim): boolean {
 function down(s: Sim): void {
   const { run, hero: h, mod, time } = s.w, m = mod.abyss, me = s.hero.actor(), floor = depth(s) + 1;
   if (mod.campaign.away) return;
+  // Отложенный разбор до счёта: иначе угольки за находки легли бы мимо того, что на кону.
+  s.loot.settleScrap();
   part(s).next = {
     seed: m.seed, from: m.from, floor, bonus: m.bonus, risks: m.risks,
     kills: run.kills, secrets: run.secrets, xp: run.xp, embers: run.embers, found: [...run.found],

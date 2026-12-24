@@ -8,7 +8,7 @@ const elite = (id: string, name: string, from: EliteDef['from'], about: string, 
 export const elites = byId<EliteDef>([
   elite('fast', 'Быстрый', 'dusk', 'Скорость и темп +25%.', { rate: 0.25 }),
   elite('fire-trail', 'Огненный след', 'dusk', 'Оставляет горящую полосу на 4 с.', { time: 4, damage: 4, width: 1 }),
-  elite('light-shield', 'Щит светом', 'dusk', 'Щит 25% здоровья, вспышка ломает. Новый через 15 с после поломки.', { shield: 0.25, bossShield: 0.05, every: 15 }, ['vampire']),
+  elite('light-shield', 'Щит светом', 'dusk', 'Щит 25% здоровья, вспышка ломает. Новый через 15 с после поломки.', { shield: 0.25, bossShield: 0.02, every: 15, bossEvery: 25 }, ['vampire']),
   elite('twin', 'Двойник', 'dusk', 'На половине здоровья делится на двух.', { at: 0.5, share: 0.25 }, ['last-breath'], false),
   elite('thrower', 'Метатель', 'dusk', 'Раз в 6 с кидает ком, круг виден.', { every: 6, radius: 3, damage: 12, windup: 0.8 }),
   elite('leader', 'Вожак', 'dusk', 'Соседи бьют на 20% сильнее, пока он жив.', { damage: 0.2, radius: 8 }),

@@ -106,7 +106,7 @@ test('«вниз» не прыгает на вещь, спрятанную пр�
 
 test('итоги по числам, сравнение и стрелка', async () => {
   await go('state=results-full');
-  assert.match((await page.locator('.facts .fact b').allTextContents()).map(flat).join(' | '), /^1:07:05 \| 12 460 \| 1 из [1-9] \| \+130 982 \| \+1 402 300$/);
+  assert.match((await page.locator('.facts .fact b').allTextContents()).map(flat).join(' | '), /^1:07:05 \| 12 460 \| 1 из [1-9] \| \+134 857 \| \+1 402 300$/);
   await go('state=results-lost');
   assert.match(flat(await page.locator('.facts .fact b').nth(2).textContent()), /^0 из [1-9]/);
   await go('state=results-full');

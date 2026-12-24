@@ -21,7 +21,7 @@ export const hardest = (p: Sim['w']['profile']): Difficulty => [...ORDER].revers
 
 /** Какой Силы вещи лежат на уровне: те же границы и потолок, что у броска добычи, от худшей обычной до лучшей с элитных, стража и босса. */
 export function finds(p: Sim['w']['profile'], need: number): [low: number, high: number] {
-  const cap = LOOT.cap[p.beacons.night >= 15 ? 2 : p.beacons.dusk >= 15 ? 1 : 0], edges = Object.values(LOOT.power).flat(), at = (more: number): number => Math.max(1, Math.min(cap, round(need + more)));
+  const cap = LOOT.cap[p.beacons.night >= 15 ? 2 : p.beacons.dusk >= 15 ? 1 : 0], edges = Object.values(LOOT.power).flat(), at = (more: number): number => Math.max(1, Math.min(cap, round(Math.min(need, cap) + more)));
   return [at(Math.min(...edges)), at(Math.max(...edges))];
 }
 

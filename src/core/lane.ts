@@ -1,7 +1,7 @@
-import type { Sim } from '../../core/api.ts';
-import { shape } from '../../core/make.ts';
-import { cos, sin } from '../../core/math.ts';
-import type { Action, Actor, Blow } from '../../core/types.ts';
+import type { Sim } from './api.ts';
+import { shape } from './make.ts';
+import { cos, sin } from './math.ts';
+import type { Action, Actor, Blow } from './types.ts';
 
 /** Удар идёт чуть впереди тела, иначе оно толкало бы героя перед собой, не раня. */
 const FRONT = 0.4;

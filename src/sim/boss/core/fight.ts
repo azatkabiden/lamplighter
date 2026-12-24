@@ -4,7 +4,7 @@ import { FOREVER } from '../../../core/types.ts';
 import { blankActor } from '../../../core/make.ts';
 import { range } from '../../../core/rng.ts';
 import { data } from '../../../data/index.ts';
-import { foeHealth } from '../../../data/formulas.ts';
+import { foeHealth, foeLead } from '../../../data/formulas.ts';
 import { FOES } from '../../../data/rules.ts';
 import { within } from '../../../data/worlds/place.ts';
 
@@ -61,15 +61,15 @@ export function bounds(s: Sim, a: Actor): void {
 }
 
 const FRESH = blankActor();
-/** Размер, скорость и здоровье из таблиц. Что mobs.<страж>.spawn поставил сам, остаётся. */
-export function fit(a: Actor): void {
+/** Размер, скорость и здоровье из таблиц. Прибавка Ночи и Тьмы у босса только в уроне: с ней бой длился бы больше трёх минут. Что mobs.<страж>.spawn поставил сам, остаётся. */
+export function fit(s: Sim, a: Actor): void {
   const guard = data.guards[a.def], row = guard ?? data.bosses[a.def];
   const base = guard ? data.foes[guard.base].speed : 4;
   a.weight = 'heavy';
   if (a.r === FRESH.r) a.r = row?.r ?? 1.5;
   if (a.speed === FRESH.speed) a.speed = Math.max(3, Math.min(4.5, base));
   const own = a.maxHp !== FRESH.maxHp ? a.maxHp : a.hp !== FRESH.hp ? a.hp : 0;
-  a.hp = a.maxHp = own || (row?.hp ?? 3800) * foeHealth(a.power);
+  a.hp = a.maxHp = own || (row?.hp ?? 3800) * foeHealth(a.power - (guard ? 0 : foeLead(s.w.run)));
 }
 
 /** Настройки поворота и чутья из spawn переживают начало заново, остальное в data нажито боем. */
@@ -109,13 +109,13 @@ export function start(s: Sim, def: string, x: number, z: number): Actor {
   if (!again) met.push(def);
   if (!active(s)) remember(s);
   const group = groupAt(s, x, z), a = s.ai.spawn(def, x, z, { rank, group });
-  fit(a);
+  fit(s, a);
   const props = (s.w.mod.boss.props[def] ??= s.elite.roll(-1, rank));
   s.elite.make(a, props);
   const crowd = [a];
   for (let i = 1; i < (guard?.numbers.bodies ?? 1); i++) {
     const at = s.nav.nearest(x + (i % 2 ? 3 : -3), z, 1), b = s.ai.spawn(def, at.x, at.z, { rank, group });
-    fit(b);
+    fit(s, b);
     b.body = a.id;
     // Щит, ком и магнит только у главного: втроём их было бы втрое больше.
     s.elite.make(b, props.filter((p) => ['elite.fast', 'elite.fire-trail', 'elite.vampire', 'elite.mirror'].includes(p)));

@@ -45,7 +45,7 @@ test('смена вещей и уход героя не оставляют то�
   h.arm('hammer', models.weapon); assert.equal(on(sword), 0); assert.equal(count(), 5);
   const armor = { ...models.body }; for (let k = 0; k < 20; k++) h.dress(k % 2 ? models.body : armor);
   assert.equal(count(), 5); assert.equal(on(armor), 0);
-  h.free(); assert.equal(count(), 0);
+  h.free(); assert.equal(count(), 0); assert.equal(view.layers.size, 0, 'слой силуэта убран');
 });
 test('герой в кадре: стоит и повёрнут за героем, прячется целиком, вспыхивает, свет у фонаря', () => {
   type Seen = { visible: boolean; flash: number; position: { x: number; y: number; z: number }; turn: { x: number; y: number; z: number; w: number } };

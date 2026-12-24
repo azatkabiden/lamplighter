@@ -36,6 +36,9 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
   }
   const sameGoal = (i: number, j: number): boolean => hypot(c.gx[j] - c.gx[i], c.gz[j] - c.gz[i]) < SAME;
 
+  /** Вокруг стража и босса место есть всегда: за его спиной не ждут, а обходят. */
+  const giant = (j: number): boolean => list[j].rank === 'boss' || list[j].rank === 'guard';
+
   /** Кто рядом стоит или сам застрял: путь ляжет вокруг них. */
   function standing(i: number): number[] {
     const out: number[] = [];
@@ -140,7 +143,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
         }
         route(i, a, ag, dist);
         // Разным радиусам путь разный, поэтому долго упёршийся сравнивает длину с запасом. Ненадолго: иначе двое ждали бы друг друга.
-        if ((ag.rest === QUEUED || ag.gain < 0.25 * speed) && mustQueue(c, i, ag.dx, ag.dz, ahead, m.stuck > 2 * JAM ? 4 : 0, (j) => (list[j].action ? TAKEN : Math.min(TAKEN, m.stop + a.r)))) { stop(QUEUED); return; }
+        if ((ag.rest === QUEUED || ag.gain < 0.25 * speed) && mustQueue(c, i, ag.dx, ag.dz, ahead, m.stuck > 2 * JAM ? 4 : 0, (j) => (list[j].action && !giant(j) ? TAKEN : Math.min(TAKEN, m.stop + a.r)))) { stop(QUEUED); return; }
         if (ag.path.length) left = 1e9; else if (left < 1) speed = Math.min(speed, Math.max(0.3, left * 6));
       }
       if (!speed || (!ag.dx && !ag.dz)) { stop(GOING); return; }

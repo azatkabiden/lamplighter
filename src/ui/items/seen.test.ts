@@ -170,9 +170,9 @@ export function wrong(v: Seen): string[] {
       const cost = (n: number): object => ({ cost: SPACE(n), dear: n > p.embers, lack: n > p.embers ? `не хватает ${SPACE(n - p.embers)}` : '' }), at = v.wares.findIndex((x) => x.picked), art = v.artifactsOpen ? shop.artifact : null;
       const rows = [...shop.items.map((w: any) => (w ? { name: named(w.item), small: `${RARE[w.item.rarity as Item['rarity']]} · ${PLACE[w.item.slot as Slot].toLowerCase()} · Сила ${w.item.power} · ${GIVES[w.item.slot as Slot].toLowerCase()} ${SPACE(gives(w.item))}`, versus: versus(w.item, wornAt(w.item)), ...cost(w.price) } : { name: 'Продано', small: 'Новое будет после вылазки', versus: '', cost: '', dear: false, lack: '' })), art ? { name: data.artifacts[art.id].name, small: `Артефакт · Перезарядка ${data.artifacts[art.id].cooldown} с`, versus: '', ...cost(art.price) } : null];
       v.wares.forEach((x, i) => { if (rows[i]) is(`строка ${i}`, { name: x.name, small: x.small, versus: x.versus, cost: x.cost, dear: x.dear, lack: x.lack }, rows[i]); });
-      const w = shop.items[at], price = at === SHOP.items ? art?.price : w?.price;
+      const w = shop.items[at], price = w ? w.price : at === SHOP.items ? art?.price : undefined;
       if (w) sheet(w.item); else if (at === SHOP.items && art) is('артефакт', [side.name, side.force, side.about[0]], [data.artifacts[art.id].name, `Перезарядка ${data.artifacts[art.id].cooldown} с`, data.artifacts[art.id].about]);
-      if (price) is('купить', deeds['Купить'], at < SHOP.items && !roomy ? { note: 'Сумка и сундук полны', off: true } : { note: pay(price), off: price > p.embers });
+      if (price) is('купить', deeds['Купить'], !!w && !roomy ? { note: 'Сумка и сундук полны', off: true } : { note: pay(price), off: price > p.embers });
       is('обновить', deeds['Обновить товар'], shop.refreshed ? { note: 'До новой вылазки всё', off: true } : shop.refresh > p.embers ? { note: lack(shop.refresh), off: true } : { note: `${embers(shop.refresh)}, один раз`, off: false });
     }
   } else if (v.id === 'herbs') {

@@ -43,6 +43,9 @@ test('удержание Ввода и клавиши дела срабатыв�
   await hold('Enter');
   assert.equal((await held()).power, 35);
   await hold('KeyE');
+  assert.equal((await held()).power, 35, 'второе платное улучшение сразу за первым не проходит');
+  await page.waitForTimeout(450);
+  await hold('KeyE');
   assert.equal((await held()).power, 36);
   assert.equal((await prof()).embers, 12_400 - upgradeCost(34, 3) - upgradeCost(35, 4));
   await go('bag');

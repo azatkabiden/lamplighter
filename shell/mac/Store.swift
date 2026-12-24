@@ -15,6 +15,19 @@ final class Store: @unchecked Sendable {
 
     init(dir: String) { self.dir = dir }
 
+    /// mine: папка наша, taken: ею занята другая игра, shut: её не создать или в неё не записать, внутри причина от системы.
+    enum Lock: Equatable { case mine, taken, shut(String) }
+
+    /// Занять папку. Замок держится, пока жив процесс.
+    func lock() -> Lock {
+        do {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: nil)
+        } catch { return .shut(error.localizedDescription) }
+        guard open(dir + "/.lock", O_RDWR | O_CREAT | O_EXLOCK | O_NONBLOCK, 0o644) < 0 else { return .mine }
+        let e = errno
+        return e == EWOULDBLOCK ? .taken : .shut(String(cString: strerror(e)))
+    }
+
     func path(_ key: String, _ n: Int = 0) throws -> String {
         let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-".utf8)
         guard (1...32).contains(key.utf8.count), key.utf8.allSatisfy({ allowed.contains($0) }),

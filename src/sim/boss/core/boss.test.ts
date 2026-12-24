@@ -106,7 +106,7 @@ test('пробный босс проходит от начала до конца
   }
 });
 
-test('каждая пара свойств на боссе и страже: бой кончается, щит 5%', () => {
+test('каждая пара свойств на боссе и страже: бой кончается, щит 2%', () => {
   const worst = { boss: 0, guard: 0 };
   for (const [n, pair] of pairs(true).entries()) for (const def of ['try', 'kosolap']) {
     const s = quiet(o, { difficulty: 'dusk', seed: n + 1 }), i = emptyInput(), a = s.boss.start(def, 8, 0);
@@ -116,7 +116,7 @@ test('каждая пара свойств на боссе и страже: бо
     for (; ticks < 300 * 60 && s.boss.active(); ticks++) {
       immortal(s)();
       s.step(smart(s, i));
-      assert.ok(a.dead || a.shield <= a.maxHp * 0.05 + 1e-6);
+      assert.ok(a.dead || a.shield <= a.maxHp * 0.02 + 1e-6);
     }
     assert.ok(!s.boss.active(), `${def} ${pair}: не кончился`);
     worst[a.rank as 'boss' | 'guard'] = Math.max(worst[a.rank as 'boss' | 'guard'], ticks / 60);

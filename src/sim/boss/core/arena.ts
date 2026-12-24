@@ -2,7 +2,7 @@ import type { Sim } from '../../../core/api.ts';
 import { shape, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU } from '../../../core/math.ts';
 import type { Action, Actor, Blow, Prop, Vec } from '../../../core/types.ts';
-import { sweep } from '../../ai/lane.ts';
+import { sweep } from '../../../core/lane.ts';
 import { TIME } from './fight.ts';
 
 /** Поставить count предметов кольцом вокруг середины арены: стволы, колокола, жаровни. */

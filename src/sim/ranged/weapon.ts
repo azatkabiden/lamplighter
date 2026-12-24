@@ -198,7 +198,7 @@ export function shoot(s: Sim, dt: number): void {
   const pressed = live(s, 'ranged'), enough = h.ammo >= costOf(f) - EPS;
   if (act) {
     // Выстрел ждёт конца удара. Кнопку удара держат: серия уступит один шаг, иначе нажатие пропало бы.
-    if (pressed && enough && me.restUntil <= now) me.restUntil = st.turn = now + DT * 1.5;
+    if (pressed && enough && (me.restUntil <= now || me.restUntil === st.turn)) me.restUntil = st.turn = now + DT * 1.5;
     return;
   }
   if ((!pressed && !h.held.ranged) || !s.ready(KEY) || (me.restUntil > now && me.restUntil !== st.turn)) return;

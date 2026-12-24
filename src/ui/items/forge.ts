@@ -6,6 +6,9 @@ import { action, ask, CHANGED, emptyWords, filters, itemGrid, openShell, purse, 
 import type { Ctx } from './common.ts';
 import { everything, priceUpgrade, waits, whyScrap, whyTransfer, whyUpgrade, worn } from './why.ts';
 
+/** Второе нажатие раньше этого, мс, случайное: улучшение не отменить. */
+const AGAIN = 400;
+
 export type ForgeTab = 'upgrade' | 'transfer' | 'scrap';
 
 /** Было и станет: крупно, стрелкой. */
@@ -19,9 +22,11 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
   const none = 'Вещей нет. Принеси что-нибудь с тропы.';
 
   // ─── Улучшить. Ввод на вещи ставит выбор на кнопку: угольки не тратятся с одного нажатия.
+  let forged = -Infinity;
   const upgrade = action(ctx, { label: 'Улучшить', code: 'KeyE', kind: 'main', icon: 'tool', run: () => {
+    if (performance.now() - forged < AGAIN) return;
     const it = find(picked), was = it?.power ?? 0;
-    if (it) ctx.send({ type: 'upgrade', uid: it.uid }, whyUpgrade(s, it), () => it.power > was);
+    if (it && ctx.send({ type: 'upgrade', uid: it.uid }, whyUpgrade(s, it), () => it.power > was)) forged = performance.now();
   } });
   const upGrid = itemGrid(ctx, { label: 'Вещи', empty: none, picked: () => picked, pick: (it) => { if (picked !== it.uid) { picked = it.uid; ctx.update(); } }, use: () => { if (upgrade.off()) upgrade.press(); else upgrade.root.focus(); } });
   const upSide = sideSheet();

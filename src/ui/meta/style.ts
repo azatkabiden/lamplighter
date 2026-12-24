@@ -95,6 +95,7 @@ export const metaCss = `
 .trial .lent .nest{width:5rem;height:5rem}
 .trial .lent .nest .picture{width:3.4rem;height:3.4rem}
 .trial .lent small,.trial .lent b,.trial .prize small,.trial .prize b{display:block;line-height:1.2}
+.trial .again{margin:.2rem 0 0;font-size:1.4rem;line-height:1.2}
 .trial .conditions{border-top:.2rem dashed var(--ink-soft);padding-top:var(--s2)}
 .trial .button{color:var(--cream)}
 .meta .trial .button small{color:var(--straw)}

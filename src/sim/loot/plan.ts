@@ -5,12 +5,12 @@ import type { Difficulty, Item, Profile, Rank } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { ARTIFACT_GIFTS, DIFFICULTY, LOOT, START } from '../../data/rules.ts';
 import { addCharms, blank, memoryOf, remember, roll } from './roll.ts';
-import { lootFrom, missing, parts, state } from './state.ts';
+import { limitOf, lootFrom, missing, parts, state } from './state.ts';
 import type { Plan } from './state.ts';
 
 /** Откуда на уровне берутся находки. */
 export interface Sources {
-  power: number; from: Difficulty;
+  power: number; from: Difficulty; limit?: number;
   /** Сколько вещей за вылазку. */
   count: readonly [number, number];
   bonus: number;
@@ -29,7 +29,7 @@ export function sourcesOf(s: Sim): Sources {
   const boxes = spots.filter((p) => p.kind === 'chest' || (p.kind === 'rescue' && (run.kind !== 'campaign' || !level?.rescue || profile.beacons.dusk > level.number)));
   const foes = spots.filter((p) => p.kind === 'foe'), floor = run.kind === 'abyss';
   return {
-    power: run.power, from: lootFrom(s), count: floor ? FLOOR : [LOOT.perRun[0], LOOT.perRun[1]], bonus: state(s).bonus,
+    power: run.power, from: lootFrom(s), limit: limitOf(s), count: floor ? FLOOR : [LOOT.perRun[0], LOOT.perRun[1]], bonus: state(s).bonus,
     items: boxes.filter((p) => p.tags.includes('item')).length, chests: boxes.length,
     // На пробной арене мест для врагов нет.
     elites: foes.length ? foes.filter((p) => p.tags.includes('elite')).length : DIFFICULTY[run.difficulty].elites[1],
@@ -40,7 +40,7 @@ export function sourcesOf(s: Sim): Sources {
 
 export function makePlan(rng: RngState, p: Profile, o: Sources): Plan {
   const m = memoryOf(p), mine = parts(p);
-  const find = (rank: Rank, rarity?: Item['rarity']): Item => { const it = roll(rng, p, m, { power: o.power, rank, from: o.from, rarity }); remember(m, it); return it; };
+  const find = (rank: Rank, rarity?: Item['rarity']): Item => { const it = roll(rng, p, m, { power: o.power, rank, from: o.from, rarity, limit: o.limit }); remember(m, it); return it; };
   const plan: Plan = { chests: [], elites: Array.from({ length: o.elites }, () => []), final: [], boxes: [], artifact: '', hammer: false };
 
   const total = Math.floor(int(rng, o.count[0], o.count[1]) * (1 + o.bonus) + next(rng));

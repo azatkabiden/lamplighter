@@ -236,7 +236,7 @@ test('ENEMIES: враги', () => {
     letuchka: a('letuchka.dive'),
     snezhnik: a('snezhnik.ball'),
     ledorub: `${a('ledorub.lunge', 'warn/len')}|${a('ledorub.second', 'warn/len')} ${a('ledorub.lunge')} ${a('ledorub.second')}`,
-    vyuga: `${a('vyuga.field', 'warn/r')} ${a('vyuga.field', 'numbers/stacks')}|${a('vyuga.field', 'numbers/every')} ${a('vyuga.field')}`,
+    vyuga: `${a('vyuga.field', 'warn/r')} ${a('vyuga.field', 'numbers/stacks')}|${a('vyuga.field', 'numbers/every')} ${a('vyuga.field', 'numbers/time')} ${a('vyuga.field', 'numbers/rest')} ${a('vyuga.field')}`,
     ten: `delay ${a('ten.strike')}`,
     maneken: `view ${a('maneken.slam')}`,
     fonarnik: `${a('fonarnik.snuff')} damage`,
@@ -299,7 +299,7 @@ test('ENEMIES: элитные', () => {
   });
   is('elites/twin/numbers/at', 0.5);
   is('elites/fire-trail/numbers/damage', 4);
-  read('elites', part(ENEMIES, '**У стража и босса**', ', свойства'), 'light-shield/numbers/bossShield vampire/numbers/bossHeal');
+  read('elites', part(ENEMIES, '**У стража и босса**', ', свойства'), 'light-shield/numbers/bossShield light-shield/numbers/bossEvery vampire/numbers/bossHeal');
   const pairs = part(ENEMIES, 'Несовместимы: ', '.').split(', ').map((p) => p.split(' + ').map((n) => idOf('elites', n === 'Щит' ? 'Щит светом' : n)).sort().join(' '));
   assert.deepEqual(Object.values(data.elites).flatMap((e) => e.forbids.map((f) => [e.id, f].sort().join(' '))).sort(), [...pairs, ...pairs].sort());
 });
@@ -437,7 +437,7 @@ test('GAME: герой, сложности, Бездна, испытания, л
   is('CHARGE', { small: 3, normal: 6, heavy: 10, elite: 25 });
   is('COMBAT/interrupt', { small: 0.6, normal: 25, every: 3 });
   is('DIFFICULTY', {
-    dusk: { elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0 }, night: { elites: [5, 6], traits: [1, 2], big: 1, windup: 0.9, minWindup: 0.35 }, dark: { elites: [6, 7], traits: [2, 2], big: 2, windup: 0.9, minWindup: 0.35 },
+    dusk: { elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0, above: 0 }, night: { elites: [5, 6], traits: [1, 2], big: 1, windup: 0.9, minWindup: 0.35, above: 7 }, dark: { elites: [6, 7], traits: [2, 2], big: 2, windup: 0.8, minWindup: 0.35, above: 9 },
   });
   is('FOES/boss', { darkRest: 1 - numbers(part(GAME, 'передышки на', 'короче'))[0][0], reviveHeal: 0.15 });
   is('LEVEL', { beaconWalk: 60, warmTime: 4, beaconSafe: 3 });
@@ -447,7 +447,8 @@ test('GAME: герой, сложности, Бездна, испытания, л
   is('START', { power: 1, gear: { melee: 'sword', ranged: 'bow', armor: 'cloak' }, potion: 'resin', lens: 'plain', firstChest: { slot: 'melee', family: 'hammer', rarity: 'rare', power: 3 } });
   is('STORAGE', { bag: 60, chest: 120, wagon: 20 });
   is('SHOP', { items: 3, artifacts: 1, power: [-1, 3], rare: 0.4, refreshes: 1 });
-  is('ABYSS', { restEvery: 3, share: 1 / 3, elites: 2, risk: 0.25, riskMax: 1, loss: 0.75, bossEvery: 10, bossTraits: 1, shadowFloor: 50, shadowTraits: 2, pieces: [3, 5], checkpoint: 10, conditionEvery: 5, conditionFrom: 6, conditionMax: 3 });
+  is('ABYSS', { restEvery: 3, share: 1 / 3, elites: 2, risk: 0.25, riskMax: 1, loss: 0.75, bossEvery: 10, bossTraits: 1, shadowFloor: 50, shadowTraits: 2, pieces: [3, 5], checkpoint: 10, conditionEvery: 5, conditionFrom: 6, conditionMax: 3, lootCap: [60, 95] });
+  read('ABYSS/lootCap', part(GAME, 'Сила находок в Бездне', 'после Тьмы'), '0 1');
   is('TRIALS', { power: [-5, 0, 5], conditions: [1, 2, 3], resetHours: 20, choice: 3, decorInstead: 2000 });
   assert.deepEqual(R.ARTIFACT_GIFTS, { '1-1': 'top', '1-3': 'bell', '2-1': 'thunder-jar' });
 });
@@ -491,6 +492,9 @@ test('ENEMIES и BALANCE: поведение, потолки, лут', () => {
   read('', part(BALANCE, '- Разбор: ', 'вложенного'), '/SCRAP/common /SCRAP/rare /SCRAP/legendary - /REFUND');
   read('', part(BALANCE, '- Улучшать не больше', '.'), '/MAX_UPGRADES');
   is('INCOME', { foes: 0.45, chests: 0.2, scrap: 0.25, beacon: 0.1 });
+  const night = numbers(part(BALANCE, '**На Ночи и Тьме** сундуки дают', '.')).map(([v]) => v);
+  for (const [i, want] of [F.NIGHT_INCOME.chests, F.NIGHT_INCOME.beacon].entries()) assert.ok(Math.abs(night[i] - want) < 1e-9, `доли Ночи: ${night[i]} и ${want}`);
+  assert.deepEqual(F.FADE, { from: 45, least: 0.5 });
 });
 
 test('BALANCE: формулы и цены', () => {
@@ -520,7 +524,7 @@ test('BALANCE: формулы и цены', () => {
   }
   assert.equal(F.transferCost(100, 0), F.transferCost(0, 100));
   assert.equal(F.upgradeCost(0, 11), Math.ceil(220 * 1.12 ** 11));
-  assert.equal(F.scrapValue({ power: 100, rarity: 'legendary', invested: 1000 }), Math.floor(130 * 1.03 ** 100 + 350));
+  assert.equal(F.scrapValue({ power: 100, rarity: 'legendary', invested: 1000 }), Math.floor((130 * 1.03 ** 100 + 350) / 2));
   assert.equal(F.scrapValue({ power: 0, rarity: 'common', invested: 0 }), 15);
   assert.equal(F.scrapValue({ power: 50, rarity: 'legendary', invested: 9999, starter: true }), 0, 'стартовая замена');
   assert.equal(F.achievementReward(0), 80);

@@ -1,5 +1,5 @@
 import type { Sim } from '../../core/api.ts';
-import { abyssConditions, abyssPower, abyssRules } from '../../data/formulas.ts';
+import { abyssConditions, abyssLoot, abyssPower, abyssRules } from '../../data/formulas.ts';
 import { shadow } from '../../data/bosses.ts';
 import { data } from '../../data/index.ts';
 import { ABYSS, DIFFICULTY, STORAGE } from '../../data/rules.ts';
@@ -43,6 +43,7 @@ export function openAbyss(s: Sim, kit: Kit): void {
     );
   }
   paint();
+  const top = abyssLoot(p.beacons), next = p.beacons.night >= 15 ? 'Тьму' : 'Ночь';
   const list = roll(el('div', 'starts', ...rows));
   list.setAttribute('role', 'radiogroup');
   list.setAttribute('aria-label', 'Откуда начать');
@@ -52,7 +53,7 @@ export function openAbyss(s: Sim, kit: Kit): void {
     body: [
       stop && warning(stop),
       el('div', 'halls', el('section', '', el('h3', '', 'Откуда начать'), list), about, el('section', '', el('h3', '', 'Рекорды оружия'), el('div', 'medals', ...medals))),
-      el('p', 'law', svg(icons.warn, 'glyph'), el('span', '', `На привале можно забрать всё. Погибнешь или уйдёшь раньше: пропадёт ${percent(ABYSS.loss)} угольков и вещей спуска. Опыт останется.`)),
+      el('p', 'law', svg(icons.warn, 'glyph'), el('span', '', `На привале можно забрать всё. Погибнешь или уйдёшь раньше: пропадёт ${percent(ABYSS.loss)} угольков и вещей спуска. Опыт останется.${top < Infinity ? ` Вещи здесь не сильнее ${num(top)}, пока не пройдёшь ${next}.` : ''}`)),
       el('section', '', el('h3', '', 'Условия ', el('small', '', `с ${ABYSS.conditionFrom}-го этажа по одному каждые ${count(ABYSS.conditionEvery, WORDS.floor)}, вместе не больше ${num(ABYSS.conditionMax)}`)), el('ul', 'conditions wide', ...Object.keys(data.conditions).map(conditionLine))),
     ],
     foot: [closeButton(kit, ID), go],

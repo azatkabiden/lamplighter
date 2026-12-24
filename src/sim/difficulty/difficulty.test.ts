@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Content } from '../../core/api.ts';
 import { buttons } from '../../core/make.ts';
 import type { Difficulty, RunSpec } from '../../core/types.ts';
-import { abyssPower, trialRules } from '../../data/formulas.ts';
+import { abyssPower, foeHealth, trialRules } from '../../data/formulas.ts';
 import { data } from '../../data/index.ts';
 import { DIFFICULTY } from '../../data/rules.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
@@ -50,7 +50,7 @@ test('награда: сложнее, больше Р, и легендарные
 });
 
 /** Самый короткий и самый обычный замах настоящих врагов: в игре, а не в таблице. */
-test('темп: замах врага на Тьме короче на 15%, но не ниже 0,35 с; Ночь его не меняет', () => {
+test('темп: замах врага на Ночи короче на 10%, на Тьме на 20%, но не ниже 0,35 с', () => {
   const windup = (difficulty: Difficulty, def: string): number => {
     let time = 0;
     const s = quiet({ listeners: [(e) => { if (e.type === 'windup') time ||= e.time; }] }, { difficulty });
@@ -63,6 +63,16 @@ test('темп: замах врага на Тьме короче на 15%, но 
     const own = data.attacks[data.foes[def].attacks[0]].windup;
     near(windup('dusk', def), own);
     for (const d of ['night', 'dark'] as const) near(windup(d, def), Math.max(DIFFICULTY[d].minWindup, own * DIFFICULTY[d].windup));
+  }
+});
+
+test('на Ночи и Тьме кампании враги сильнее Р, в испытании ровно по Р; у босса прибавка только в уроне', () => {
+  for (const difficulty of ALL) for (const kind of ['campaign', 'trial'] as const) {
+    const s = quiet({}, { kind, level: 'test', difficulty, power: 60 }), want = 60 + (kind === 'campaign' ? DIFFICULTY[difficulty].above : 0);
+    assert.equal(s.ai.spawn('shoroh', 6, 0).power, want);
+    const boss = s.boss.start('stump', 0, 0);
+    assert.equal(boss.power, want);
+    assert.ok(Math.abs(boss.maxHp / (data.bosses.stump.hp * foeHealth(60)) - 1) < 1e-9);
   }
 });
 

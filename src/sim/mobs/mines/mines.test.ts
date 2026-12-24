@@ -154,6 +154,18 @@ test('Хор: три тела с общим здоровьем бьют по о�
   assert.equal(['hor.low', 'hor.mid', 'hor.high'].map((n) => cues(p, n).length).join(), '1,1,1');
 });
 
+test('Хор за стеной: вторые голоса перепрыгивают её и бьют из своего круга, а не издали', () => {
+  const p = field(), a = guard(p, 'hor', 4);
+  own(p, a, 'hor.beat');
+  wall(p, 2.6, -9, 2.6, 9);
+  const far: number[] = [];
+  run(p, 2.4, () => {
+    p.me.safeUntil = 0;
+    for (const e of p.s.events) if (e.type === 'hit' && e.tag === 'hor.beat' && e.target === p.me.id) { const b = p.s.actor(e.source)!; far.push(b.x); }
+  });
+  assert.ok(far.length >= 1 && far.every((x) => x < 2.6), far.join());
+});
+
 test('Хор: запевалу оглушили, и остальные не бьют; погибнув, Хор на малых не распадается', () => {
   const p = field(), a = guard(p, 'hor', 4);
   own(p, a, 'hor.beat');

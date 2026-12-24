@@ -4,17 +4,18 @@ import { chance } from '../../core/rng.ts';
 import type { Drop, Rank, Rarity, Run, Slot } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import { embersPerWeight, INCOME, incomePerRun, WEIGHT, xpPerWeight, xpToNext } from '../../data/formulas.ts';
+import { embersPerWeight, incomeOf, incomePerRun, WEIGHT, xpPerWeight, xpToNext } from '../../data/formulas.ts';
 import { HERO } from '../../data/rules.ts';
 import { give, lend, lock, lose, seen, take, unlend } from './bag.ts';
 import { settleDrops } from './ground.ts';
 import { planOf } from './plan.ts';
 import { memoryOf, named, roll } from './roll.ts';
-import { buy, refreshShop, reshelve, restock } from './shop.ts';
+import { buy, refreshShop, reshelve, restock, wares } from './shop.ts';
 import { earn, junk, keep, scrap, scrapCommit, scrapUndo, spend, transfer, upgrade } from './smith.ts';
-import { find, freshState, lootFrom, parts, state } from './state.ts';
+import { find, freshState, limitOf, lootFrom, parts, state } from './state.ts';
 
 export { makeItem, starter } from './roll.ts';
+export { scrapEnded } from './smith.ts';
 
 /** Подбор: как близко и через сколько секунд после выпадения, чтобы вещь успела вылететь. */
 const REACH = 1.5, POP = 0.4;
@@ -73,7 +74,7 @@ const api = (s: Sim): LootApi => ({
     const { run, profile, rng } = s.w, plan = rank === 'plain' && !rarity && !slot && power === run.power ? planOf(s) : null;
     const next = plan?.chests.shift();
     if (next && plan!.hammer) { plan!.hammer = false; parts(profile).hammer = true; }
-    return named(profile, next ?? roll(rng.loot, profile, memoryOf(profile), { power, rank, rarity, slot, from: lootFrom(s) }));
+    return named(profile, next ?? roll(rng.loot, profile, memoryOf(profile), { power, rank, rarity, slot, from: lootFrom(s), limit: limitOf(s) }));
   },
   give: (item) => give(s, item),
   embers(amount, why) {
@@ -85,6 +86,7 @@ const api = (s: Sim): LootApi => ({
   xp: (amount) => { if (amount > 0) xp(s, amount); },
   find: (uid) => find(s.w.profile, uid),
   junk: () => junk(s),
+  settleScrap: () => scrapCommit(s),
   lend: (slot, family, power) => lend(s, slot, family, power),
   lose: (uids) => lose(s, uids),
   complete: (run) => { complete(s, run); },
@@ -108,7 +110,7 @@ function complete(s: Sim, run: Run): boolean {
   const lucky = mine.legend === run.kind || run.found.some((uid) => find(p, uid)?.rarity === 'legendary') || s.w.drops.some((d) => !d.dead && d.item?.rarity === 'legendary');
   mine.dry = lucky ? 0 : mine.dry + 1;
   mine.legend = '';
-  restock(s, run.power);
+  restock(s, wares(s, run));
   return true;
 }
 
@@ -158,7 +160,7 @@ export const loot: Module<'loot'> = {
     beacon(s) {
       if (!complete(s, s.w.run)) return;
       const me = s.hero.actor();
-      s.loot.drop('embers', me.x, me.z, { amount: incomePerRun(s.w.run.power) * INCOME.beacon });
+      s.loot.drop('embers', me.x, me.z, { amount: incomePerRun(s.w.run.power) * incomeOf(s.w.run).beacon });
     },
     runOver(s, e) {
       // Что выпало, то найдено: забывать на земле нечего.

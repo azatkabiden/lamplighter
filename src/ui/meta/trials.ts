@@ -38,7 +38,7 @@ export function openTrials(s: Sim, kit: Kit, onClose: () => void): { refresh(): 
   let drawn = '';
 
   function card(t: Trial, i: number, day: TrialsDay, stop: string): HTMLElement {
-    const gear = data[t.slot][t.family], mine = Math.round(s.hero.power()), go = button({ label: t.done ? 'Пройти ещё раз' : 'В путь', kind: t.done ? 'plain' : 'main', note: t.done ? 'без награды' : '', disabled: !!stop, onPress: () => launch(s, kit, go, { type: 'trialStart', index: i as 0 | 1 | 2, date: day.day }) });
+    const gear = data[t.slot][t.family], mine = Math.round(s.hero.power()), go = button({ label: t.done ? 'Пройти ещё раз' : 'В путь', kind: t.done ? 'plain' : 'main', note: t.done ? 'без награды' : t.tried ? 'без находок' : '', disabled: !!stop, onPress: () => launch(s, kit, go, { type: 'trialStart', index: i as 0 | 1 | 2, date: day.day }) });
     go.dataset.trial = String(i);
     return el('article', `trial paper${t.done ? ' passed' : ''}`, roll(el('div', 'text',
       el('header', '', el('h3', '', TRIAL_WORD[i]), t.done && el('span', 'done', svg(icons.check, 'glyph'), 'Пройдено')),
@@ -46,7 +46,7 @@ export function openTrials(s: Sim, kit: Kit, onClose: () => void): { refresh(): 
       el('div', 'facts', fact('level', 'Нужна Сила', num(t.power)), verdict(t.power, mine)),
       el('div', 'lent', el('span', 'nest', picture('item', t.family, 48)), el('span', '', el('small', '', 'Оружие', el('span', '', ' на время')), el('b', '', gear?.name ?? 'Неизвестная вещь'))),
       el('ul', 'conditions', ...t.conditions.map(conditionLine)),
-      el('div', 'prize', el('small', '', t.done ? 'Награда получена' : 'Награда'), el('b', '', `${count(t.embers, WORDS.ember)} и редкая вещь`)))), go);
+      el('div', 'prize', el('small', '', t.done ? 'Награда получена' : 'Награда'), el('b', '', `${count(t.embers, WORDS.ember)} и редкая вещь`), t.tried && !t.done && el('p', 'again', 'Повтор: до победы без находок и опыта')))), go);
   }
   function chest(day: TrialsDay): void {
     const done = day.list.filter((t) => t.done).length;

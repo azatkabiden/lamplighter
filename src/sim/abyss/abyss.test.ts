@@ -8,7 +8,8 @@ import { blow } from '../../core/make.ts';
 import { data } from '../../data/index.ts';
 import { sampleOf } from '../../data/worlds/sample/index.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
-import { starter } from '../loot/index.ts';
+import { scrapValue } from '../../data/formulas.ts';
+import { scrapEnded, starter } from '../loot/index.ts';
 import { createSim, fingerprint, loadSim, newProfile } from '../sim.ts';
 import { glow } from './conditions.ts';
 import { bossAt, conditionsAt, floorSpec, lossOf, lostItems, restAfter, startsFor } from './rules.ts';
@@ -211,6 +212,58 @@ test('гибель и уход: пропадает 75% добытого в сп�
     assert.equal(uids.filter((u) => s.loot.find(u)).length, 1, how);
     assert.deepEqual([p.bag.length, p.embers, s.w.run.embers, s.w.mod.campaign.summary!.embers, s.w.run.xp], [before - 3, had - 750, 250, 250, 50], how);
   }
+});
+test('потерю не уменьшить: разбор до спуска, после него, перед гибелью, уходом и через загрузку', () => {
+  // Восемь находок: разобранное ложится на кон целиком, и при любом порядке пропадает 75%.
+  const orders = ['сразу', 'с ожиданием', 'и спуск', 'и загрузка', 'и спуск с загрузкой', 'без разбора'];
+  for (const how of ['lost', 'left'] as const) for (const order of orders) {
+    let g = dive();
+    const { s } = g, had = s.w.profile.embers, uids: string[] = [];
+    for (let i = 0; i < 8; i++) { const it = s.loot.rollItem(50, 'elite', 'legendary'); s.loot.give(it); uids.push(it.uid); }
+    const price = uids.reduce((v, u) => v + scrapValue(s.loot.find(u)!), 0), said = (): boolean => denied(g, 'scrap');
+    s.w.hero.combatUntil = 0;
+    if (order !== 'без разбора') { s.command({ type: 'scrap', uids }); steps(g, 1); assert.ok(!said() && s.w.profile.parts.loot!.scrap); }
+    if (order === 'с ожиданием') { clear(g); steps(g, 660); }
+    if (order.includes('спуск')) { descend(g); g = go(g); }
+    if (order.includes('загрузк')) { g.s = loadSim(g.s.save(), { listeners: [g.hear], resume: true }); }
+    const waits = g.s.w.profile.parts.loot!.scrap ? price : 0, before = g.s.w.profile.embers + waits, stake = g.s.w.run.embers + waits;
+    g.s.campaign.over(how);
+    steps(g, 1);
+    const p = g.s.w.profile, items = uids.filter((u) => g.s.loot.find(u));
+    if (order === 'без разбора') { assert.equal(items.length, 2); continue; }
+    assert.deepEqual([items.length, before - p.embers, g.s.w.run.embers, g.s.w.mod.campaign.summary!.embers], [0, Math.floor(stake * 0.75), Math.ceil(stake * 0.25), Math.ceil(stake * 0.25)], `${how}: ${order}`);
+    assert.ok(stake >= price && before - had >= stake);
+  }
+});
+test('вылазку не продолжить, а разбор ещё ждал: его угольки остаются на кону', () => {
+  const { g, uids } = loaded(), { s } = g;
+  s.w.hero.combatUntil = 0;
+  const worth = uids.reduce((v, u) => v + scrapValue(s.loot.find(u)!), 0), had = s.w.profile.embers;
+  s.command({ type: 'scrap', uids });
+  const p = JSON.parse(JSON.stringify(s.w.profile)) as Profile, run = JSON.parse(JSON.stringify(s.w.run));
+  scrapEnded(p, run);
+  const home = game(CAMP, p);
+  home.s.abyss.ended!(run, 'lost');
+  assert.equal(home.s.w.profile.embers, had + worth - Math.floor((1000 + worth) * 0.75));
+});
+test('потолок находок: 60 после Сумерек, 95 после Ночи, после Тьмы общий; угольки и редкость прежние', () => {
+  const best = (night: number, dark: number): number => {
+    const p = { ...veteran(), beacons: { dusk: 15, night, dark } };
+    let top = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const { s } = game(floorSpec(seed, 30), p);
+      s.step(emptyInput());
+      const { chests, elites, final } = s.w.mod.loot.plan!;
+      for (const it of [...chests, ...elites.flat(), ...final, ...Array.from({ length: 10 }, () => s.loot.rollItem(s.w.run.power, 'elite', 'rare'))]) top = Math.max(top, it.power);
+      assert.ok(s.w.run.power > 120);
+      s.campaign.over('win');
+      s.step(emptyInput());
+      for (const it of s.w.profile.parts.loot!.shop!.items) top = Math.max(top, it!.item.power);
+    }
+    return top;
+  };
+  assert.deepEqual([best(0, 0), best(15, 0)], [60, 95]);
+  assert.ok(best(15, 15) > 120);
 });
 test('у костра терять нечего: гибель и уход как «забрать»', () => {
   const g = toRest(), { s } = g;

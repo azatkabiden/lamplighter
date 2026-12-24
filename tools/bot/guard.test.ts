@@ -298,6 +298,31 @@ test('стена, выросшая на герое, выталкивает ег�
   assert.match(pass(true), /сквозь стену/);
 });
 
+test('луч при полном запасе: удар вернул больше, чем потрачено, сторож молчит, а даром ловит и говорит один раз', () => {
+  const said = (swings: number, left: number): string[] => {
+    const s = begin(plan('scene=test'), options()), h = s.w.hero, bow = s.hero.weapon('ranged')!, out: string[] = [];
+    bow.family = 'wand';
+    s.hero.refresh();
+    h.ammo = left;
+    const rules = makeRules();
+    for (let n = 0; n < 40; n++) {
+      s.step(emptyInput());
+      h.ammo = left; h.ammoRefillAt = left < h.ammoMax ? s.w.time + 1 : 0;
+      if (!n) { rules.enter(s, false); continue; }
+      // Выстрел каждый шаг: запас стоит на месте.
+      const shot = { type: 'shot', shot: 1e6 + n, owner: h.id, def: 'wand', x: 0, z: 0 } as unknown as GameEvent, touch = { type: 'touch', actor: h.id, targets: 1 } as unknown as GameEvent;
+      const it = rules.after(s, [shot, ...Array.from({ length: swings }, () => touch)]);
+      if (it?.what.includes('даром')) out.push(it.what);
+    }
+    return out;
+  };
+  const max = data.ranged.wand.ammo;
+  assert.equal(data.ranged.wand.mode, 'beam');
+  assert.deepEqual(said(2, max), []);
+  const free = said(0, max);
+  assert.ok(free.length > 0 && free.length < 15, `${free.length}`);
+});
+
 test('враг не идёт к герою, до которого не дойти: это не медленная ходьба', () => {
   for (const [cut, found] of [[true, false], [false, true]] as const) {
     const { s, foe } = meet(6, 0), motion = makeMotion(), far = s.nav.distance;
@@ -361,4 +386,36 @@ test('облако погибшего рядом с Вожаком и болт �
   };
   assert.equal(bolt(true), '');
   assert.match(bolt(false), /по формуле/);
+});
+
+test('перекат, упёршийся в стену, заряд возвращает по праву, а просто лишний заряд нет', () => {
+  const roll = (walled: boolean): string => {
+    const { s } = meet(30, 0), rules = makeRules(), me = s.hero.actor(), i = emptyInput();
+    if (walled) s.level.wall({ x: me.x + 0.7, z: me.z - 3, x2: me.x + 0.7, z2: me.z + 3, r: 0.3, low: false, def: 'test', until: 1e9 });
+    s.step(i);
+    rules.enter(s);
+    let bad = '';
+    for (let k = 0; k < 12 && !bad; k++) {
+      s.step({ ...i, moveX: 1, pressed: k ? [] : ['dodge'] });
+      if (!walled && k === 5) s.w.hero.dodge.charges++;
+      bad = rules.after(s, s.events)?.what ?? '';
+    }
+    return bad;
+  };
+  assert.equal(roll(true), '');
+  assert.match(roll(false), /перекатов было/);
+});
+
+test('упал в том же шаге, где надел броню крепче: десятая часть от нового здоровья по праву, без смены брони нет', () => {
+  const fall = (dressed: boolean): string => {
+    const { s } = meet(30, 0), me = s.hero.actor(), blows = makeBlows();
+    blows.enter(s);
+    if (dressed) s.w.profile.worn.armor = 'другая';
+    me.maxHp *= 1.24;
+    me.hp = me.maxHp * 0.9;
+    const hit = { type: 'hit', source: 0, target: me.id, targetDef: 'hero', tag: 'fall', kind: 'hazard', amount: me.maxHp * 0.1, absorbed: 0, crit: false, secondary: true, last: false, x: me.x, z: me.z, dirX: 0, dirZ: 0 } as never;
+    return blows.check(s, [hit]);
+  };
+  assert.equal(fall(true), '');
+  assert.match(fall(false), /fall по hero .* не больше/);
 });

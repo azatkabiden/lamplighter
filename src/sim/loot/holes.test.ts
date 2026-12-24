@@ -9,7 +9,7 @@ import { chance, int, makeRng, next, pick } from '../../core/rng.ts';
 import type { RngState } from '../../core/rng.ts';
 import type { Difficulty, Item, Profile, RunSpec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import { charmCost, embersPerWeight, INCOME, incomePerRun, scrapValue, WEIGHT } from '../../data/formulas.ts';
+import { charmCost, embersPerWeight, incomeOf, incomePerRun, scrapValue, WEIGHT } from '../../data/formulas.ts';
 import { createSim, fingerprint, loadSim, newProfile } from '../sim.ts';
 import { makeItem, starter } from './index.ts';
 import { all, idle, open, slay } from './lab.ts';
@@ -158,8 +158,8 @@ class Game {
     let sum = 0, points = 0, prize = 0, owed = 0;
     for (const e of this.seen) {
       if (e.type === 'kill' && e.reward > 0) { const w = e.rank === 'plain' ? WEIGHT[e.weight] : WEIGHT[e.rank]; points += w; this.due += w * embersPerWeight(run.power); }
-      if (e.type === 'beacon') this.due += incomePerRun(run.power) * INCOME.beacon;
-      if (e.type === 'prop' && e.def === 'chest' && e.state === 'open') this.due += incomePerRun(run.power) * INCOME.chests;
+      if (e.type === 'beacon') this.due += incomePerRun(run.power) * incomeOf(run).beacon;
+      if (e.type === 'prop' && e.def === 'chest' && e.state === 'open') this.due += incomePerRun(run.power) * incomeOf(run).chests;
       if (e.type === 'achievement') { assert.ok(!this.won.has(e.id), `достижение ${e.id} дважды`); this.won.add(e.id); owed++; }
       if (e.type === 'embers') { sum += e.amount; if (e.why === 'drop') this.got += e.amount; else if (e.why === 'achievement') assert.ok(owed-- > 0, 'угольки без достижения'); else assert.equal(e.why, 'scrap'); }
       if (e.type === 'beacon' && e.first && LEVELS.find((l) => l.id === e.level)!.boss) prize++;

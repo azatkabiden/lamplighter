@@ -1,6 +1,7 @@
 import type { HeroApi, Module, Sim } from '../../core/api.ts';
 import type { Input } from '../../core/commands.ts';
 import { takePress } from '../../core/make.ts';
+import type { Actor, Button } from '../../core/types.ts';
 import { BUTTONS } from '../../core/types.ts';
 import { HERO } from '../../data/rules.ts';
 import { equip, flashMax, health, refresh, SLOTS } from './gear.ts';
@@ -8,7 +9,30 @@ import { kits } from './kits.ts';
 import { dead, onHit, resume, watch } from './life.ts';
 import { dodge, dodgeMax, dropUse, halt, refill, rolled, use, walk } from './move.ts';
 
+declare module '../../core/types.ts' {
+  interface ModuleState {
+    /** Последнее нажатие, которому пока нельзя: какая кнопка и когда нажата. */
+    hero: { wait: Button | null; at: number };
+  }
+}
+
 const ARTIFACTS = ['art1', 'art2', 'art3'] as const;
+
+/** Удар, выстрел, вспышка и перекат, нажатые посреди переката или удара, ждут его конца, сколько бы он ни длился: одно последнее нажатие. Перекату и вспышке удар не помеха. */
+const WAITS: readonly Button[] = ['melee', 'ranged', 'flash', 'dodge'];
+function hold(s: Sim, me: Actor, pressed: readonly Button[]): void {
+  const h = s.w.hero, st = (s.w.mod.hero ??= { wait: null, at: 0 }), now = s.w.time;
+  for (const b of pressed) if (WAITS.includes(b)) {
+    // Прежнее доживает свой обычный срок от самого нажатия.
+    if (st.wait && st.wait !== b && h.buffered[st.wait] >= 0) h.buffered[st.wait] = st.at;
+    st.wait = b;
+    st.at = now;
+  }
+  if (!st.wait) return;
+  if (h.buffered[st.wait] < 0) { st.wait = null; return; }
+  const rolling = me.drive !== null && me.drive.t < me.drive.time, swings = st.wait === 'melee' || st.wait === 'ranged';
+  if (rolling || (swings && s.melee.busy())) h.buffered[st.wait] = now;
+}
 
 function act(s: Sim, dt: number, i: Input): void {
   const h = s.w.hero, me = s.hero.actor(), now = s.w.time;
@@ -20,6 +44,7 @@ function act(s: Sim, dt: number, i: Input): void {
   if (dead(s, me)) return;
   // Сбит с ног или заморожен: нажатия ждут в памяти.
   if (h.downUntil > now || me.tempo === 0) { halt(me); dropUse(s); return; }
+  hold(s, me, i.pressed);
   dodge(s, me, i);
   walk(s, me, i, dt);
   if (!me.data.roll && takePress(h, 'flash', now)) s.enchants.flash();

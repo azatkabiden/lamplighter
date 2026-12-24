@@ -157,13 +157,18 @@ export function makeBlows() {
     return { list, low: Math.min(...list) };
   }
 
+  /** Надетая броня на конец прошлого шага. */
+  let armor: string | undefined;
+
   /** Готовые числа: доля урона, который только что нанесли сами враги, и доля здоровья. */
   function ready(s: Sim, e: Hit, to: Body, events: readonly GameEvent[]): number | null {
-    if (e.tag === 'fall') return (e.target === s.w.hero.id ? HERO.fallDamage : to.rank === 'plain' ? COMBAT.fall.normal : COMBAT.fall.elite) * to.maxHp;
-    if (e.tag === 'toad.mouth') return 0.06 * to.maxHp;
+    // Броню сменили командой между шагами, события шага о ней молчат: доля идёт уже от нового здоровья.
+    const dressed = e.target === s.w.hero.id && s.w.profile.worn.armor !== armor, whole = dressed ? Math.max(to.maxHp, s.hero.actor().maxHp) : to.maxHp;
+    if (e.tag === 'fall') return (e.target === s.w.hero.id ? HERO.fallDamage : to.rank === 'plain' ? COMBAT.fall.normal : COMBAT.fall.elite) * whole;
+    if (e.tag === 'toad.mouth') return 0.06 * whole;
     if (e.tag === 'cart') {
       const n = data.worlds.mines.numbers;
-      return (e.target === s.w.hero.id ? n.cartHero : to.rank === 'guard' || to.rank === 'boss' ? n.cartBig : to.rank === 'elite' ? n.cartElite : n.cartFoe) * to.maxHp;
+      return (e.target === s.w.hero.id ? n.cartHero : to.rank === 'guard' || to.rank === 'boss' ? n.cartBig : to.rank === 'elite' ? n.cartElite : n.cartFoe) * whole;
     }
     const share = e.tag === 'charm.thorns' ? Math.max(...data.charms.thorns.levels.share) : e.tag === 'artifact.mirror' ? ART.mirror.numbers.melee / (1 - ART.mirror.numbers.melee) : 0;
     return share ? share * events.reduce((v, h) => v + (h.type === 'hit' && h.target === s.w.hero.id && h.kind === 'melee' ? h.amount + h.absorbed : 0), 0) : null;
@@ -254,6 +259,7 @@ export function makeBlows() {
   /** fresh: только новые лица, прежние помнятся такими, какими были до шага. */
   function look(s: Sim, fresh = false): void {
     const seen = new Set<Id>();
+    if (!fresh) armor = s.w.profile.worn.armor;
     for (const a of s.w.actors) {
       seen.add(a.id);
       if (fresh && bodies.has(a.id)) { bodies.get(a.id)!.boosts.add(a.mods.damage); continue; }

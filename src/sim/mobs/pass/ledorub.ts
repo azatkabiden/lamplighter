@@ -4,7 +4,7 @@ import { atan2, cos, sin } from '../../../core/math.ts';
 import type { Action, Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import type { AttackDef } from '../../../data/types.ts';
-import { sweep } from '../../ai/lane.ts';
+import { sweep } from '../../../core/lane.ts';
 
 const one = data.attacks['ledorub.lunge'], two = data.attacks['ledorub.second'], run = data.attacks['konduktor.run'];
 const ram = blow({ tag: run.id, base: run.damage, heavy: run.heavy, push: 1.5 });

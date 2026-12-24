@@ -3,7 +3,7 @@ import { hypot } from '../../core/math.ts';
 import type { Prop, Spot } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import { incomePerRun, INCOME } from '../../data/formulas.ts';
+import { incomeOf, incomePerRun } from '../../data/formulas.ts';
 import { ABYSS } from '../../data/rules.ts';
 import { tag } from '../../data/worlds/format.ts';
 import { BUILD, SECRET } from '../../data/worlds/norms.ts';
@@ -72,7 +72,7 @@ export function furnish(s: Sim): void {
 function embers(s: Sim, p: Prop): void {
   const n = s.map.spots.filter((it) => it.kind === 'chest' || it.kind === 'secret' || it.kind === 'rescue').length;
   const part = s.w.run.kind === 'abyss' ? ABYSS.share : 1;
-  s.loot.drop('embers', p.x, p.z, { amount: Math.max(1, Math.floor((incomePerRun(s.w.run.power) * INCOME.chests * part) / Math.max(1, n))) });
+  s.loot.drop('embers', p.x, p.z, { amount: Math.max(1, Math.floor((incomePerRun(s.w.run.power) * incomeOf(s.w.run).chests * part) / Math.max(1, n))) });
 }
 
 function found(s: Sim, p: Prop): void {

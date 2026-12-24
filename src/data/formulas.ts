@@ -1,6 +1,6 @@
-import type { Difficulty, Rarity } from '../core/types.ts';
+import type { Difficulty, Rarity, Run } from '../core/types.ts';
 import { pow, round } from '../core/math.ts';
-import { ABYSS } from './rules.ts';
+import { ABYSS, DIFFICULTY } from './rules.ts';
 
 /** Формулы BALANCE. */
 export const growth = (power: number): number => pow(2, power / 20);
@@ -13,6 +13,8 @@ export const CHARMED = { health: 0.45, damage: 0.12 };
 export const charmFactor = (power: number): number => 1 + CHARMED.health * charmShare(power);
 export const foeHealth = (power: number): number => growth(power) * charmFactor(power);
 export const foeDamage = (power: number): number => growth(power) * (1 + CHARMED.damage * charmShare(power));
+/** На сколько Сила врагов вылазки выше Р. */
+export const foeLead = (run: { kind: string; difficulty: Difficulty }): number => (run.kind === 'campaign' ? DIFFICULTY[run.difficulty].above : 0);
 
 export const xpToNext = (level: number): number => 100 * pow(1.16, level - 1);
 export const WEIGHT = { small: 1, normal: 3, heavy: 6, elite: 15, guard: 40, boss: 80 };
@@ -32,11 +34,17 @@ const price = (v: number): number => Math.floor(v) + (v > Math.floor(v) ? 1 : 0)
 
 export const SCRAP: Record<Rarity, number> = { common: 15, rare: 35, legendary: 130 };
 export const REFUND = 0.35;
+/** Выше Силы from разбор не дорожает, пока не станет стоить least от полной цены: на Ночи находок больше, и разбор кормил бы сильнее боя. */
+export const FADE = { from: 45, least: 0.5 };
+export const scrapFade = (power: number): number => Math.max(FADE.least, 1 / coin(Math.max(0, power - FADE.from)));
 export const MAX_UPGRADES = 12;
 
 export const incomePerRun = (power: number): number => 1000 * coin(power);
 /** Доли дохода вылазки. */
 export const INCOME = { foes: 0.45, chests: 0.2, scrap: 0.25, beacon: 0.1 };
+/** На Ночи и Тьме сундуки и маяк богаче: они возмещают подешевевший разбор. В Бездне доли прежние. */
+export const NIGHT_INCOME = { ...INCOME, chests: 0.35, beacon: 0.25 };
+export const incomeOf = (run: Pick<Run, 'kind' | 'difficulty'>): typeof INCOME => (run.kind === 'abyss' || run.difficulty === 'dusk' ? INCOME : NIGHT_INCOME);
 export const embersPerWeight = (power: number): number => (incomePerRun(power) * INCOME.foes) / FULL_WEIGHT;
 
 export const upgradeCost = (power: number, done: number): number => price(220 * coin(power) * pow(1.12, done));
@@ -48,7 +56,7 @@ export const recutCost = (power: number): number => price(450 * coin(power));
 /** С здесь большая из двух Сил: иначе слабая легендарная дёшево получала бы дорогой разбор. */
 export const transferCost = (legend: number, given: number): number => price(600 * coin(Math.max(legend, given)));
 /** Стартовая замена пропавшей вещи ничего не стоит. */
-export const scrapValue = (item: { power: number; rarity: Rarity; invested: number; starter?: true }): number => item.starter ? 0 : Math.floor(SCRAP[item.rarity] * coin(item.power) + REFUND * item.invested);
+export const scrapValue = (item: { power: number; rarity: Rarity; invested: number; starter?: true }): number => item.starter ? 0 : Math.floor((SCRAP[item.rarity] * coin(item.power) + REFUND * item.invested) * scrapFade(item.power));
 export const achievementReward = (power: number): number => round(80 * coin(power));
 
 // ───────────── Вылазки
@@ -58,6 +66,8 @@ export const abyssPower = (floor: number): number => {
   const { first, step, until, then } = ABYSS.climb;
   return first + step * (Math.min(floor, until) - 1) + then * Math.max(0, floor - until);
 };
+/** Потолок Силы находок Бездны: его поднимает последняя пройденная сложность. */
+export const abyssLoot = (lit: Record<Difficulty, number>): number => (lit.dark >= 15 ? Infinity : ABYSS.lootCap[lit.night >= 15 ? 1 : 0]);
 export const abyssRules = (floor: number): Difficulty => (abyssPower(floor) <= 80 ? 'night' : 'dark');
 /** Условия добавляются на 6, 11, 16…, действуют последние три. */
 export const abyssConditions = (floor: number): number => Math.max(0, Math.min(3, Math.floor((floor - 1) / 5)));

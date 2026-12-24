@@ -5,10 +5,10 @@ import type { Actor, Zone } from '../../../core/types.ts';
 import { FOREVER } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
-const row = data.attacks['vyuga.field'], r = row.warn!.r!, { every, stacks } = row.numbers;
+const row = data.attacks['vyuga.field'], r = row.warn!.r!, { every, stacks, time, rest } = row.numbers;
 const frost = blow({ tag: row.id, kind: 'zone', element: row.element, base: row.damage, statuses: [status({ id: 'cold', stacks })] });
-/** Раскрывает поле, когда до героя столько метров. Сбитое поле не вернётся столько секунд. Отстала на столько метров: гасит сама. Ближе STOP не подходит, а плывёт вокруг: иначе закрывает героя от своих. */
-const OPEN = 6.5, LOST = 2.5, FAR = 13, STOP = 3.2;
+/** Раскрывает поле, когда до героя столько метров. Отстала на столько метров: гасит сама. Ближе STOP не подходит, а плывёт вокруг: иначе закрывает героя от своих. */
+const OPEN = 6.5, FAR = 13, STOP = 3.2;
 
 const fieldOf = (s: Sim, me: Actor): Zone | null => (me.data.field ? s.zone(me.data.field) : null);
 function calm(s: Sim, me: Actor): void {
@@ -16,14 +16,17 @@ function calm(s: Sim, me: Actor): void {
   me.data.field = 0;
   if (!z || z.dead) return;
   z.dead = true;
-  me.data.openAt = s.w.time + LOST;
+  me.data.openAt = s.w.time + rest;
   s.emit('cue', { id: 'vyuga.calm', actor: 0, x: me.x, z: me.z, value: r });
 }
 
 /** Героя уже морозит поле постарше: холод один, сколько бы Вьюг ни слетелось. */
 const covered = (s: Sim, z: Zone): boolean => { const h = s.hero.actor(); return s.w.zones.some((o) => o.def === row.id && !o.dead && o.id < z.id && hypot(o.x - h.x, o.z - h.z) <= r + h.r); };
 
-/** Вьюга: раскрывает поле холода и медленно плывёт к герою. Оглушение и заморозка поле гасят. */
+/** Поле соседки: рядом дышат вместе, иначе окна одной закрывала бы другая. */
+const mate = (s: Sim, me: Actor): Zone | undefined => s.w.zones.find((o) => o.def === row.id && !o.dead && o.owner !== me.id && hypot(o.x - me.x, o.z - me.z) <= 2 * r);
+
+/** Вьюга: раскрывает поле холода на time секунд и медленно плывёт к герою, потом rest секунд отдыхает: это окно для удара. Оглушение и заморозка гасят поле раньше. */
 export const vyuga: Content = {
   mobs: {
     vyuga: {
@@ -38,7 +41,10 @@ export const vyuga: Content = {
           if (d <= STOP && me.move.stuck > 0.4) { me.data.side = -side; me.move.stuck = 0; }
           if (d > STOP) Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop: STOP - 0.2, speed });
           else Object.assign(me.move, { mode: 'dir', x: ((me.z - t.z) / d) * side, z: ((t.x - me.x) / d) * side, stop: 0, speed });
-        } else if (d <= OPEN && s.w.time >= (me.data.openAt ?? 0) && s.nav.sees(me, t)) s.ai.attack(me, row.id);
+        } else if (s.w.time < (me.data.openAt ?? 0)) {
+          // Выдохлась: рядом с героем стоит, иначе удар с места по ней не попадёт.
+          if (d <= STOP) me.move.mode = 'stay';
+        } else if (d <= OPEN && s.nav.sees(me, t) && (mate(s, me)?.data.end ?? FOREVER) > s.w.time + time / 2) s.ai.attack(me, row.id);
       },
       died: calm,
     },
@@ -48,7 +54,8 @@ export const vyuga: Content = {
       windup: row.windup, tail: row.tail, seat: 'free', warn: row.warn!,
       touch(s, me, act) {
         calm(s, me);
-        me.data.field = s.addZone({ def: row.id, owner: me.id, team: me.team, x: me.x, z: me.z, follow: me.id, shape: shape({ r }), every, nextTick: s.w.time, until: FOREVER, blow: frost, mul: act.power }).id;
+        const end = mate(s, me)?.data.end ?? s.w.time + time;
+        me.data.field = s.addZone({ def: row.id, owner: me.id, team: me.team, x: me.x, z: me.z, follow: me.id, shape: shape({ r }), every, nextTick: s.w.time, until: FOREVER, blow: frost, mul: act.power, data: { end } }).id;
       },
     },
   },
@@ -57,7 +64,7 @@ export const vyuga: Content = {
       step(s, z) {
         const me = s.actor(z.owner);
         if (!me || me.dead) z.dead = true;
-        else if (me.tempo === 0 || me.ai.state === 'home' || me.ai.state === 'scatter') calm(s, me);
+        else if (me.tempo === 0 || s.w.time >= z.data.end || me.ai.state === 'home' || me.ai.state === 'scatter') calm(s, me);
         else if (covered(s, z)) z.nextTick = s.w.time + every;
       },
     },

@@ -1,3 +1,4 @@
+import { hypot } from '../../src/core/math.ts';
 import type { Sim } from '../../src/core/api.ts';
 import type { GameEvent } from '../../src/core/events.ts';
 import { FOREVER } from '../../src/core/types.ts';
@@ -112,9 +113,11 @@ export function makeRules() {
   function rolls(s: Sim, events: readonly GameEvent[]): string {
     const { charges, refillAt } = s.w.hero.dodge, me = s.hero.actor(), now = s.w.time, most = ROLL.charges + me.mods.dodgeFlat, was = dodge, time = ROLL.refill / (1 + me.mods.dodgeRate);
     const rolled = events.some((e) => e.type === 'dodge' && e.actor === me.id), back = was.refillAt > 0 && now >= was.refillAt - EPS ? 1 : 0, free = me.perks.some((p) => p.id === 'artifact.owl-feather') || events.some((e) => e.type === 'artifact' && e.id === 'owl-feather');
+    // Упёрся в стену, не сдвинувшись: перекат не в счёт.
+    const d = me.drive, missed = d?.mode === 'dash' && d.hitWall && hypot(me.x - d.x0, me.z - d.z0) < 0.3 ? 1 : 0;
     dodge = { charges, refillAt, wait: charges < most && !refillAt ? was.wait + 1 : 0 };
     if (charges < 0 || charges > most + EPS) return `перекатов ${charges}, предел ${most}`;
-    if (!free && charges > was.charges - (rolled ? 1 : 0) + back) return `перекатов было ${was.charges}, стало ${charges}, вернулось ${back}, потрачено ${rolled ? 1 : 0}`;
+    if (!free && charges > was.charges - (rolled ? 1 : 0) + back + missed) return `перекатов было ${was.charges}, стало ${charges}, вернулось ${back}, потрачено ${rolled ? 1 : 0}`;
     if (refillAt > 0 && refillAt < now - 0.05) return `перекат не вернулся в срок: ждали в ${refillAt.toFixed(1)}, сейчас ${now.toFixed(1)}`;
     if (refillAt > 0 && refillAt !== was.refillAt && Math.abs(refillAt - now - time) > 1e-4) return `перекат вернётся через ${(refillAt - now).toFixed(2)} с, по данным ${time.toFixed(2)}`;
     if (dodge.wait > 3) return `перекатов ${charges} из ${most}, а возврат не идёт`;
@@ -136,8 +139,12 @@ export function makeRules() {
       const shot = events.some((e) => { const o = e.type === 'shot' && e.owner === h.id && e.def === family ? s.w.shots.find((it) => it.id === e.shot) : null; return o === undefined || (!!o && !o.blow.secondary && !o.chain && o.data.second !== 1); });
       const cost = shot ? (gun.mode === 'beam' ? gun.time : 1 / gun.burst) : 0;
       // Очередь платит вся сразу за первый болт.
-      ammo.owed = Math.max(-1, was.owed + cost - (Math.min(h.ammoMax, was.left + gain) - h.ammo));
-      if (ammo.owed > (gun.mode === 'beam' ? 3 * gun.time : 1.2)) return `выстрелы даром: не заплачено ${ammo.owed.toFixed(1)}, ${tale}`;
+      // Возврат сверх полного запаса пропал или покрыл выстрел этого же шага: порядок не виден, поэтому верим цене, но не больше излишка.
+      const least = Math.min(h.ammoMax, was.left + gain) - h.ammo, most = was.left + gain - h.ammo, owes = Math.max(-1, was.owed + cost - Math.max(least, Math.min(most, cost)));
+      const free = owes > (gun.mode === 'beam' ? 3 * gun.time : 1.2);
+      // Об одном долге говорим один раз.
+      ammo.owed = free ? 0 : owes;
+      if (free) return `выстрелы даром: не заплачено ${owes.toFixed(1)}, ${tale}`;
       ammo.wait = h.ammo < h.ammoMax - EPS && !h.ammoRefillAt ? was.wait + 1 : 0;
     } else ammo.wait = 0;
     if (h.ammoRefillAt > 0 && h.ammoRefillAt < now - 0.05) return `заряд не вернулся в срок: ждали в ${h.ammoRefillAt.toFixed(1)}, сейчас ${now.toFixed(1)}`;

@@ -3,6 +3,7 @@ import { blow as makeBlow, emptyMods, inside } from '../../core/make.ts';
 import { hypot } from '../../core/math.ts';
 import type { Actor, Blow, Hit, Id, Shape, Shot } from '../../core/types.ts';
 import { COMBAT, HERO } from '../../data/rules.ts';
+import { walled } from './cover.ts';
 import { addCrit, addOf, measure, out, scaleOf } from './damage.ts';
 import { forget, ghostOf, haunt } from './ghosts.ts';
 import { healActor, stepHeal } from './heal.ts';
@@ -219,7 +220,9 @@ function api(s: Sim): CombatApi {
       try {
         s.near(x, z, reach(shape), list);
         let n = 0;
-        for (const a of list) if (it.canHit(from.team, a, blow) && !from.hits?.includes(a.id) && inside(shape, x, z, face, a.x, a.z, a.r)) list[n++] = a;
+        // Удары героя проверяет его оружие. Подземному удару (ground) стена не помеха.
+        const act = s.actor(from.source)?.action, through = from.team === 'hero' || (!!act && !!s.reg.attacks[act.id]?.ground);
+        for (const a of list) if (it.canHit(from.team, a, blow) && !from.hits?.includes(a.id) && inside(shape, x, z, face, a.x, a.z, a.r) && (through || !walled(s, shape, x, z, face, a))) list[n++] = a;
         list.length = n;
         eye.x = from.x;
         eye.z = from.z;

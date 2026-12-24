@@ -87,25 +87,30 @@ test('Огненный след: полоса 4 с, внахлёст жжёт 4 
   assert.ok(!s.w.zones.some((z) => z.def === 'elite.fire'));
 });
 
-test('Щит светом: 25%, у стража 5%, вспышка ломает, новый через 15 с после поломки', () => {
+test('Щит светом: 25%, у стража 2% и новый через 25 с, вспышка ломает, новый через 15 с после поломки', () => {
   const s = field(), a = put(s, ['light-shield']), g = s.ai.spawn('dummy', -6, 0, { rank: 'guard' });
   g.hp = g.maxHp = 900;
   g.ai.state = 'chase';
   s.elite.make(g, ['elite.light-shield']);
   run(s, 1 / 60);
   near(a.shield, a.maxHp * 0.25);
-  near(g.shield, 45);
+  near(g.shield, 18);
   // Начатый щит не чинится, сколько ни жди.
   hurt(s, a, a.maxHp * 0.1);
   run(s, 20);
   near(a.shield, a.maxHp * 0.15);
   hurt(s, a, 30, 'flash');
-  assert.equal(a.shield, 0);
+  hurt(s, g, 30, 'flash');
+  assert.equal(a.shield + g.shield, 0);
   const broken = s.w.time;
   run(s, 14.8 - (s.w.time - broken));
   assert.equal(a.shield, 0);
   run(s, 0.4);
   near(a.shield, a.maxHp * 0.25);
+  run(s, 24.8 - (s.w.time - broken));
+  assert.equal(g.shield, 0);
+  run(s, 0.4);
+  near(g.shield, g.maxHp * 0.02);
 });
 
 test('Щит светом: слабое оружие, 1% здоровья в секунду, всё равно добивает', () => {

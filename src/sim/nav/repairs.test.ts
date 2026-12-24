@@ -116,6 +116,31 @@ test('герой: разгон об стену рядом с водой не р�
   assert.ok(falls === 0 && far > 2.5 && boss.x > 2.5, `стоит у края: ${boss.x}`);
 });
 
+test('ветер у пропасти роняет героя не чаще раза в 1,2 с: и стоящего, и идущего поперёк, и рвущегося в воду', () => {
+  for (const [x, z] of [[0, 0], [0, 1], [0.7, 0.7], [0.35, 0.35], [0.3, -0.3], [1, 0], [-0.3, 0.9], [0.2, 0.4]]) for (let q = 0; q < 6; q++) {
+    const s = start(mapOf(40, 40, [], [water(5 + q * 0.007, 0, 2, 19, { kind: 'pit' })])), h = s.hero.actor(), at: number[] = [];
+    s.place(h, 2.4, 0);
+    h.maxHp = h.hp = 1e9;
+    s.w.zones.push(Object.assign(blankZone(), { id: s.newId(), x: 0, z: 0, shape: shape({ r: 60 }), windX: 1.4, windZ: 1.4, until: FOREVER }));
+    walk(h, x, z);
+    run(s, 420, () => { if (s.events.some((e) => e.type === 'fall')) at.push(s.w.time); if (Math.abs(h.z) > 15) s.place(h, 2.4, 0); });
+    assert.ok(at.every((t, k) => !k || t - at[k - 1] > 1.19), `ход ${x}, ${z}: ${at.map((t) => t.toFixed(2))}`);
+    if (x === 1) assert.ok(at.length > 2, 'сам шагнуть в пропасть он волен');
+  }
+});
+
+test('враг не ждёт за спиной бьющего босса, а обходит его', () => {
+  const s = start(mapOf(40, 40)), h = s.hero.actor();
+  h.layer = 'ground';
+  s.place(h, 0, 0);
+  const boss = put(s, 0.6, 2.6, { r: 1.8, rank: 'boss', speed: 0 }), a = put(s, 1.2, 4.95, { r: 0.4 });
+  boss.move.mode = 'stay';
+  boss.action = { id: 'x' } as Actor['action'];
+  Object.assign(a.move, { mode: 'to', x: 0, z: 0, stop: 1.2 });
+  run(s, 240, () => { a.move.mode = 'to'; });
+  assert.ok(hypot(a.x, a.z) < 1.5, `(${a.x}, ${a.z})`);
+});
+
 test('ветер ведёт босса вдоль берега, а не упирает', () => {
   const s = start(mapOf(30, 30, [], [water(5, 0, 2, 12)]));
   aside(s);

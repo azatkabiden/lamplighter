@@ -57,7 +57,8 @@ export function makeMotion() {
         const dx = e.x - o.x, dz = e.z - o.z, d = hypot(dx, dz), k = d > 0 ? (0.8 * HERO.radius) / d : 0;
         return [0, k, -k].some((n) => grid.ray(o.x, o.z, e.x - dz * n, e.z + dx * n, true, N) === 1);
       };
-      if (!seen(a) && !seen(drawn.get(a.id) ?? a)) return `${e.tag} из (${a.x.toFixed(1)}, ${a.z.toFixed(1)}) в (${e.x.toFixed(1)}, ${e.z.toFixed(1)}) сквозь стену`;
+      // Круг может лежать отдельно от тела: Хор прыгает в него, и бьёт он из своей середины.
+      if (!seen(a) && !seen(drawn.get(a.id) ?? a) && !s.w.zones.some((z) => z.owner === a.id && z.blow?.tag === e.tag && seen(z))) return `${e.tag} из (${a.x.toFixed(1)}, ${a.z.toFixed(1)}) в (${e.x.toFixed(1)}, ${e.z.toFixed(1)}) сквозь стену`;
     }
     drawn.clear();
     for (const a of s.w.actors) { const z = a.action?.phase === 'windup' ? s.zone(a.action.zone) : null; if (z) drawn.set(a.id, { x: z.x, z: z.z }); }

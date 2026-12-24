@@ -272,3 +272,13 @@ test('победа: буран стих, жаровни горят, зеркал
   s.boss.start('owl', 0, 0);
   assert.ok(bed[0].dead);
 });
+
+test('Сова подлетает не быстрее 5,85 м/с, даже «Быстрая»', () => {
+  for (const fast of [false, true]) {
+    const { s, me, hero } = duel(0, 'night', 9);
+    if (fast) s.addPerk(me, 'elite.fast');
+    let most = 0;
+    for (let k = 0; k < 90; k++) { me.restUntil = s.w.time + 1; s.place(hero, -9, 0); run(s, 1 / 60); most = Math.max(most, hypot(me.vx, me.vz)); }
+    assert.ok(most > 5 && most < 5.86, `${fast}: ${most}`);
+  }
+});

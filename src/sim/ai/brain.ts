@@ -132,8 +132,11 @@ function approach(s: Sim, me: Actor, m: Mind, target: Actor, stop: number): void
 const berth = (s: Sim, me: Actor, m: Mind): number => ringOf(s, me, m) + (m.struckAt - jam.since > SATED.by ? SATED.far : 0);
 
 /** Войти в кадр. По прямой направлением, а не к точке: иначе встал бы в хвост за теми, кто уже стоит на краю. */
-function enter(s: Sim, me: Actor): void {
+function enter(s: Sim, me: Actor, m: Mind, target: Actor): void {
   const p = intoView(s, me);
+  // К краю кадра здесь не пройти или он внутри стены: идёт к самой цели, так в кадр попадёт наверняка.
+  if (me.move.stuck > 1 || !s.nav.free(p.x, p.z, me.r)) m.way = { x: short(target.x), z: short(target.z), until: short(s.w.time + 2), next: short(s.w.time + 2), home: false };
+  if (m.way && m.way.until > s.w.time) return approach(s, me, m, target, 1);
   // Луч тонкий: плечо может упереться, поэтому шаг вперёд проверяется телом.
   const k = 0.5 / (hypot(p.x - me.x, p.z - me.z) || 1), clear = s.nav.free(me.x + (p.x - me.x) * k, me.z + (p.z - me.z) * k, me.r) && s.nav.ray(me.x, me.z, p.x, p.z, true) === 1;
   if (me.move.stuck < 0.4 && clear) dir(me, p.x - me.x, p.z - me.z, 1);
@@ -144,7 +147,7 @@ function enter(s: Sim, me: Actor): void {
 function keepRange(s: Sim, me: Actor, m: Mind, target: Actor, near: number, far: number, d: number): void {
   if (!m.sees) return approach(s, me, m, target, 1);
   if (d > far - 0.3) return approach(s, me, m, target, far - 1);
-  if (!inView(s, me.x, me.z)) { return enter(s, me); }
+  if (!inView(s, me.x, me.z)) { return enter(s, me, m, target); }
   const k = 1.2 / (d || 1), x = me.x + (me.x - target.x) * k, z = me.z + (me.z - target.z) * k;
   if (d < near && s.nav.free(x, z, me.r) && inView(s, x, z)) return dir(me, me.x - target.x, me.z - target.z, clever(s) ? 1 : 0.7);
   // Зажат в углу: назад некуда, значит, только вбок. Тяга наружу держала бы его у стены столбом.
@@ -164,7 +167,7 @@ function fight(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, far: number,
   if (far) return keepRange(s, me, m, target, Math.min(me.data.near ?? kit.near, far - 1), far, d);
   if (mine && next) {
     // Достаёт, но стоит за краем кадра: оттуда бить нельзя, а место он занимал бы вечно.
-    if (reached && !visible) return enter(s, me);
+    if (reached && !visible) return enter(s, me, m, target);
     const stop = m.sees ? (next.reach + target.r) * 0.75 : 0.5;
     // Дошёл, а трое ещё бьют: ждёт на ходу, вплотную.
     if (m.sees && d <= next.reach + target.r + 0.3 && full(s, me, next.seat)) return circle(s, me, m, target, stop, 0.55);
@@ -174,7 +177,7 @@ function fight(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, far: number,
   }
   const ring = berth(s, me, m);
   if (!m.sees || d > Math.max(RING, ring + 0.6) || (m.way && m.way.until > s.w.time)) return approach(s, me, m, target, m.sees ? ring : 0.5);
-  if (reached && !visible) { return enter(s, me); }
+  if (reached && !visible) { return enter(s, me, m, target); }
   circle(s, me, m, target, ring, ring > RING ? 0.9 : 0.55);
 }
 

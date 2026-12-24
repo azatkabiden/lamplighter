@@ -75,10 +75,34 @@ test('Вьюга раскрывает поле и плывёт вполовин�
   assert.ok(until(p, () => p.s.w.zones.some((z) => z.def === 'vyuga.field'), 6));
   const n = hits(p, 'vyuga.field').length;
   let v = 0;
-  run(p, 5, () => { v = Math.max(v, hypot(a.vx, a.vz)); });
+  run(p, 3, () => { v = Math.max(v, hypot(a.vx, a.vz)); });
   near(v, data.foes.vyuga.speed * data.foes.vyuga.numbers.drift, 0.1);
-  assert.ok(Math.abs(hits(p, 'vyuga.field').length - n - 4.5) <= 1.5, `${hits(p, 'vyuga.field').length - n}`);
+  assert.ok(Math.abs(hits(p, 'vyuga.field').length - n - 2.5) <= 1, `${hits(p, 'vyuga.field').length - n}`);
   assert.ok(p.s.combat.has(p.me, 'cold') || p.s.combat.has(p.me, 'frozen') || p.s.combat.has(p.me, 'chill-immune'));
+});
+
+test('поле Вьюги гаснет само и даёт окно: стоит рядом с героем и не морозит, потом раскрывает снова', () => {
+  const p = field(), a = foe(p, 'vyuga', 3, 0), { time, rest } = data.attacks['vyuga.field'].numbers, open = (): boolean => p.s.w.zones.some((z) => z.def === 'vyuga.field' && !z.dead);
+  assert.ok(until(p, open, 6));
+  const from = p.s.w.time;
+  assert.ok(until(p, () => !open(), 6));
+  near(p.s.w.time - from, time, 0.05);
+  const n = hits(p, 'vyuga.field').length, off = p.s.w.time;
+  run(p, 0.4);
+  run(p, rest - 0.5, () => assert.ok(!open() && hypot(a.vx, a.vz) < 0.1));
+  assert.equal(hits(p, 'vyuga.field').length, n);
+  assert.ok(until(p, open, 3));
+  assert.ok(p.s.w.time - off >= rest + data.attacks['vyuga.field'].windup - 0.05);
+});
+
+test('две Вьюги рядом дышат вместе: поля гаснут разом, и окно есть и у пары', () => {
+  const p = field();
+  foe(p, 'vyuga', 3, 0);
+  run(p, 2);
+  foe(p, 'vyuga', -3, 0);
+  let dark = 0, most = 0;
+  run(p, 25, () => { dark = p.s.w.zones.some((z) => z.def === 'vyuga.field' && !z.dead) ? 0 : dark + 1 / 60; if (p.s.w.time > 8) most = Math.max(most, dark); });
+  assert.ok(most >= data.attacks['vyuga.field'].numbers.rest, `${most}`);
 });
 
 test('поле Вьюги гаснет от оглушения и гибели', () => {
@@ -144,9 +168,9 @@ test('поля нескольких Вьюг не складываются: уд
   const p = field();
   for (const [x, z] of [[3, 0], [-3, 0], [0, 3]]) foe(p, 'vyuga', x, z);
   assert.ok(until(p, () => p.s.w.zones.filter((z) => z.def === 'vyuga.field' && !z.dead).length === 3, 6));
-  run(p, 1);
-  const n = hits(p, 'vyuga.field').length;
-  run(p, 5);
-  const more = hits(p, 'vyuga.field').length - n;
-  assert.ok(more >= 4 && more <= 6, `${more} за 5 с`);
+  const from = p.log.length;
+  run(p, 14);
+  const at = p.log.slice(from).filter((l) => l.e.type === 'hit' && l.e.tag === 'vyuga.field').map((l) => l.t);
+  assert.ok(at.length >= 6, `${at.length} за 14 с`);
+  at.slice(1).forEach((t, i) => assert.ok(t - at[i] > 0.9, `через ${t - at[i]}`));
 });

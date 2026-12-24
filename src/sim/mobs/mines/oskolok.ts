@@ -83,7 +83,9 @@ export const oskolok: Content = {
     },
     'hor.jump'(s, t) {
       const b = s.actor(t.owner);
-      if (b && s.actor(t.target)?.action?.swing === t.data.swing) s.nav.dash(b, t.x, t.z, 0.25, true);
+      if (!b || s.actor(t.target)?.action?.swing !== t.data.swing) return;
+      // За стеной рывок упёрся бы, и круг у героя ударил бы без тела: туда перепрыгивает.
+      if (s.nav.ray(b.x, b.z, t.x, t.z, true) < 1) s.nav.leap(b, t.x, t.z, 0.25); else s.nav.dash(b, t.x, t.z, 0.25, true);
     },
   },
 };

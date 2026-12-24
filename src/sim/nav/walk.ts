@@ -15,8 +15,10 @@ import type { Agent, Paths } from './paths.ts';
 const FADE = 8;
 /** Возврат после падения не ближе этого к воде. */
 const INLAND = 0.5, SLANT = 0.35;
-/** Столько секунд сверх сухих шагов после падения героя не сносит в яму чужая сила. */
-const SPARED = 1.4;
+/** Столько секунд после возврата на берег герой не упадёт снова, что бы его ни вело, и ещё столько не упадёт от чужой силы. */
+const DRY = 1.2, SPARED = 0.8;
+/** Перекат: ближе 25° к прямому удару гаснет о стену, иначе едет вдоль неё не медленнее этой доли. */
+const HEAD_ON = -0.906, SKID = 0.65;
 const MASS = { small: 1, normal: 2, heavy: 6 };
 
 /** Болотные в мелкой воде не вязнут. */
@@ -99,15 +101,25 @@ export function makeWalk(s: Sim, paths: Paths) {
     const k = d.time > 0 ? d.t / d.time : 1, dx = d.x - d.x0, dz = d.z - d.z0;
     if (d.mode === 'leap') { a.x = d.x0 + dx * k; a.z = d.z0 + dz * k; return; }
     let x = dx * (k - before), z = dz * (k - before);
-    if (d.mode === 'dash' && a.id !== s.w.hero.id) {
+    const hero = a.id === s.w.hero.id, dry = hero && paths.state().dry > s.w.time;
+    if (dry && d.mode === 'dash') { shore(a, x, z); x = go.x; z = go.z; }
+    if (d.mode === 'dash' && !hero) {
       if (shore(a, x, z)) { d.t = d.time; return; }
       // Камень или тело сдвинули вбок: возвращается на свою прямую, по ней нарисована полоса.
       const len = hypot(dx, dz) || 1, off = ((a.x - d.x0) * dz - (a.z - d.z0) * dx) / len, max = hypot(x, z) / 2, back = Math.max(-max, Math.min(max, off)) / len;
       x -= dz * back; z += dx * back;
     }
-    (a.id === s.w.hero.id ? slide : tread)(a, x, z);
+    const x0 = a.x, z0 = a.z;
+    (hero && !dry ? slide : tread)(a, x, z);
     // Вскользь едет вдоль стены, в лоб останавливается.
-    if (P.jammed || (P.hit && P.nx * dx + P.nz * dz < -0.64 * hypot(dx, dz))) { d.hitWall = true; d.t = d.time; }
+    if (P.jammed || (P.hit && P.nx * dx + P.nz * dz < (hero ? HEAD_ON : -0.64) * hypot(dx, dz))) { d.hitWall = true; d.t = d.time; return; }
+    if (hero && P.hit && d.mode === 'dash') skid(a, x, z, x0, z0, dry);
+  }
+  /** Стена съела почти весь сдвиг: добрать вдоль неё, иначе перекат под углом стоял бы на месте. */
+  function skid(a: Actor, x: number, z: number, x0: number, z0: number, dry: boolean): void {
+    const side = z * P.nx - x * P.nz < 0 ? -1 : 1, tx = -P.nz * side, tz = P.nx * side;
+    const more = SKID * hypot(x, z) - ((a.x - x0) * tx + (a.z - z0) * tz);
+    if (more > 0) (dry ? tread : slide)(a, tx * more, tz * more);
   }
   /** Прыжок кончился, сорван или отнят: существо не должно остаться в воздухе. */
   function land(a: Actor): void {
@@ -157,8 +169,8 @@ export function makeWalk(s: Sim, paths: Paths) {
     if (!hero || paths.state().dry > s.w.time) shore(a, go.x, go.z);
     if (s.w.platforms.length && !a.platform) { const p = deck(a.x + go.x, a.z + go.z); if (p?.closed && p.moving) go.x = go.z = 0; }
     let ox = a.fx * dt + a.kx * reach, oz = a.fz * dt + a.kz * reach;
-    // Вернувшегося из ямы ветер и толчок не сбросят в ту же яму: иначе он падал бы снова и снова.
-    if ((ox || oz) && (big(a) || (hero && paths.state().dry > 0 && paths.state().dry + SPARED > s.w.time))) { const px = go.x, pz = go.z; shore(a, ox, oz); ox = go.x; oz = go.z; go.x = px; go.z = pz; }
+    // Вернувшегося из ямы ветер и толчок не сбросят в ту же яму: иначе он падал бы снова и снова. Шаг и снос по отдельности могут быть сухими, а вместе нет.
+    if ((ox || oz) && (big(a) || (hero && paths.state().dry > 0 && paths.state().dry + SPARED > s.w.time)) && !deadlyAt(x + go.x, z + go.z)) { shore(a, go.x + ox, go.z + oz); ox = oz = 0; }
     // Стоящего тоже проверить: стена могла вырасти на нём, предмет наехать.
     if (go.x || go.z || ox || oz || g.busy() || g.clear[g.cellAt(x, z)] < a.r + 0.4) {
       (hero && paths.state().dry <= s.w.time ? slide : tread)(a, go.x + ox, go.z + oz);
@@ -254,7 +266,7 @@ export function makeWalk(s: Sim, paths: Paths) {
     // Хозяин рывка должен увидеть его конец.
     if (d) { d.t = d.time; a.drive = d; }
     if (ag) ag.path = [];
-    if (a.id === s.w.hero.id) paths.state().dry = s.w.time + 0.6;
+    if (a.id === s.w.hero.id) paths.state().dry = s.w.time + DRY;
     if (big(a)) return;
     s.emit('fall', { actor: a.id, ground: kind, x, z });
     const share = a.id === s.w.hero.id ? HERO.fallDamage : a.rank === 'elite' ? COMBAT.fall.elite : COMBAT.fall[a.weight];

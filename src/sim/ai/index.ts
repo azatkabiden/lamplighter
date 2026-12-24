@@ -2,7 +2,7 @@ import type { AiApi, Module, Sim } from '../../core/api.ts';
 import { hypot } from '../../core/math.ts';
 import type { Actor } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import { foeHealth } from '../../data/formulas.ts';
+import { foeHealth, foeLead } from '../../data/formulas.ts';
 import { attack, drop, flinch, interrupt, repeat } from './attack.ts';
 import { alarm, step } from './brain.ts';
 import './mind.ts';
@@ -53,7 +53,7 @@ function api(s: Sim): AiApi {
   const it: AiApi = {
     spawn(def, x, z, o = {}) {
       const foe = data.foes[def], a = s.addActor(def, x, z);
-      const power = o.power ?? s.w.run.power;
+      const power = o.power ?? s.w.run.power + foeLead(s.w.run);
       if (foe) Object.assign(a, { weight: foe.weight, r: foe.r, speed: foe.speed, hp: foe.hp * foeHealth(power) });
       a.maxHp = a.hp;
       Object.assign(a, { power, team: o.team ?? 'foe', rank: o.rank ?? 'plain', master: o.master ?? 0, face: o.face ?? 0, layer: o.layer ?? 'ground' });

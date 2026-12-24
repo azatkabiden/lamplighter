@@ -1,6 +1,6 @@
 import type { Sim } from '../../core/api.ts';
 import type { CommandMap } from '../../core/commands.ts';
-import type { Item } from '../../core/types.ts';
+import type { Item, Profile, Run } from '../../core/types.ts';
 import { MAX_UPGRADES, scrapValue, transferCost, upgradeCost } from '../../data/formulas.ts';
 import { atHome, find, inCamp, isPending, isRecut, isWorn, lists, parts } from './state.ts';
 
@@ -40,16 +40,26 @@ export function scrapUndo(s: Sim): void {
   const mine = parts(s.w.profile);
   if (mine.scrap) mine.scrap = null; else s.emit('denied', { what: 'scrapUndo' });
 }
-export function scrapCommit(s: Sim): void {
-  const p = s.w.profile, mine = parts(p), { found } = s.w.run;
-  if (!mine.scrap) return;
-  const gone = lists(p).flat().filter((it) => mine.scrap!.uids.includes(it.uid) && !isWorn(p, it) && !isRecut(p, it.uid));
-  mine.scrap = null;
-  if (!gone.length) return;
+/** Убрать ждущие разбора вещи. sum: угольков за все, counted: за находки этой вылазки. */
+function melt(p: Profile, found: readonly string[]): { sum: number; counted: number } | null {
+  const wait = p.parts.loot?.scrap;
+  if (!wait) return null;
+  const gone = lists(p).flat().filter((it) => wait.uids.includes(it.uid) && !isWorn(p, it) && !isRecut(p, it.uid));
+  p.parts.loot!.scrap = null;
+  if (!gone.length) return null;
   for (const list of lists(p)) list.splice(0, list.length, ...list.filter((it) => !gone.includes(it)));
   const sum = (items: Item[]): number => items.reduce((v, it) => v + worth(it), 0);
   // Разобранная находка остаётся добычей вылазки: иначе разбор спасал бы её от потери в Бездне.
-  earn(s, sum(gone), 'scrap', sum(gone.filter((it) => found.includes(it.uid))));
+  return { sum: sum(gone), counted: sum(gone.filter((it) => found.includes(it.uid))) };
+}
+export function scrapCommit(s: Sim): void {
+  const got = melt(s.w.profile, s.w.run.found);
+  if (got) earn(s, got.sum, 'scrap', got.counted);
+}
+/** То же для вылазки, мира которой уже нет: угольки идут в её счёт, а не в счёт нового места. */
+export function scrapEnded(p: Profile, run: Run): void {
+  const got = melt(p, run.found);
+  if (got) { p.embers += got.sum; run.embers += got.counted; }
 }
 /** Надетая из ждущих разбора остаётся. */
 export function keep(s: Sim, uid: string): void {

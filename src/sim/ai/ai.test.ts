@@ -437,10 +437,38 @@ test('стена, выросшая в замахе, закрывает от уд
   }
 });
 
+test('зона со своим ударом сквозь стену не бьёт: трещина, облако лопнувшего Споровика, поле Вьюги', () => {
+  const hurt = (def: string, shut: boolean): boolean => {
+    const p = probe({}, { difficulty: 'dusk' });
+    p.s.map.walls.length = 0;
+    p.s.w.navVersion++;
+    // Стенка чуть сбоку от середины: луч трещины проходит мимо, а героя она закрывает.
+    const crack = def === 'kamenschik', a = foe(p, def, crack ? 5 : 2, 0);
+    a.face = Math.PI;
+    if (def === 'sporovik') p.s.combat.kill(a, p.me.id, 'x'); else assert.ok(p.s.ai.attack(a, def === 'vyuga' ? 'vyuga.field' : 'kamenschik.slam'));
+    if (crack) p.s.place(p.me, 0, 0.7);
+    if (shut) wall(p, crack ? 2 : 1, crack ? 0.45 : -4, crack ? 2 : 1, 5);
+    a.restUntil = 1e9;
+    run(p, 1.6, () => { p.s.place(a, crack ? 5 : 2, 0); });
+    return of(p, 'hit').some((e) => e.target === p.me.id && e.amount > 0);
+  };
+  for (const def of ['kamenschik', 'sporovik', 'vyuga']) assert.deepEqual([hurt(def, false), hurt(def, true)], [true, false], def);
+});
+
+test('стрелок за краем кадра, которому туда не пройти, идёт к герою, а не стоит', () => {
+  const p = probe();
+  // Место на краю кадра в щели между столбами: луч проходит, тело нет.
+  wall(p, -4, 5.5, -0.7, 5.5); wall(p, 0.7, 5.5, 4, 5.5);
+  const a = foe(p, 'plevun', 0, 7.2);
+  let still = 0, most = 0, x = a.x, z = a.z;
+  run(p, 8, () => { if (a.action || a.restUntil > p.s.w.time || hypot(a.x - x, a.z - z) > 0.15) { still = 0; x = a.x; z = a.z; } else most = Math.max(most, still += 1 / 60); });
+  assert.ok(most < 2.5 && of(p, 'shot').length > 0, `стоял ${most}, место ${a.x} ${a.z}`);
+});
+
 // ───────────── Сложность
 
-test('Тьма: замах короче на 10%, но не ниже 0,35 с', () => {
-  for (const [def, dusk, dark] of [['schitnik', 0.7, 0.63], ['golovastik', 0.35, 0.35], ['plevun', 0.6, 0.54]] as const) {
+test('Тьма: замах короче на 20%, но не ниже 0,35 с', () => {
+  for (const [def, dusk, dark] of [['schitnik', 0.7, 0.56], ['golovastik', 0.35, 0.35], ['plevun', 0.6, 0.48]] as const) {
     assert.ok(near(winding(probe({}, { difficulty: 'dusk' }), def).action!.windup, dusk, 1e-6));
     assert.ok(near(winding(probe({}, { difficulty: 'dark' }), def).action!.windup, dark, 1e-6));
   }

@@ -170,14 +170,18 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     /// Две игры с одной папкой затирали бы прогресс друг друга. Замок общий с serve.py.
     func lockSaves() {
-        try? FileManager.default.createDirectory(atPath: store.dir, withIntermediateDirectories: true, attributes: nil)
-        let fd = open(store.dir + "/.lock", O_RDWR | O_CREAT | O_EXLOCK | O_NONBLOCK, 0o644)
-        // Файл остаётся открытым до конца работы: вместе с ним держится замок.
-        if fd < 0 && errno == EWOULDBLOCK {
+        // Файл замка остаётся открытым до конца работы: вместе с ним держится замок.
+        switch store.lock() {
+        case .mine: return
+        case .taken:
             if bot != nil { exit(1) }
             tell("Фонарщик уже открыт", "Закройте другое окно игры и запустите её снова.")
-            exit(0)
+        case .shut(let why):
+            // Без замка вторая копия затёрла бы прогресс, а сохранить его всё равно некуда.
+            if bot != nil { FileHandle.standardError.write(Data("Папка сохранений недоступна: \(why)\n".utf8)); exit(1) }
+            tell("Не открывается папка сохранений", "Игра не запустилась, чтобы не потерять прогресс. Проверьте, что в эту папку можно записывать и на диске есть место, затем запустите игру снова.\n\n\(store.dir)\n\(why)")
         }
+        exit(0)
     }
 
     func makeView() {
@@ -584,6 +588,15 @@ func selftest() -> Int32 {
     check("чужой ключ", code { try store.save("../x", "") } == "badkey")
     check("слишком большой", code { try store.save("slot2", String(repeating: "a", count: Store.limit + 1)) } == "toobig")
     check("удаление", code { try store.remove("slot1") } == "" && text(0) == "нет" && count() == 0)
+    check("замок взят", store.lock() == .mine)
+    check("вторая копия видит замок", Store(dir: dir).lock() == .taken)
+    // На месте папки файл: её не создать и не открыть.
+    let wall = dir + "/wall"
+    FileManager.default.createFile(atPath: wall, contents: nil)
+    if case .shut(let why) = Store(dir: wall).lock() { check("папка недоступна, причина есть", !why.isEmpty) } else { check("папка недоступна, причина есть", false) }
+    let shut = dir + "/shut"
+    try? FileManager.default.createDirectory(atPath: shut, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o500])
+    if case .shut = Store(dir: shut).lock() { check("папка без права записи", true) } else { check("папка без права записи", getuid() == 0) }
     // gzip от «фонарь»
     let packed = Data(base64Encoded: "H4sIAAAAAAACA7vYcmHfhb0XNlxsuNgDANnf9eIMAAAA") ?? Data()
     check("распаковка gzip", Site.gunzip(packed) == Data("фонарь".utf8))

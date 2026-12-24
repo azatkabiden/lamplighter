@@ -20,8 +20,8 @@ const T = {
   peak: 1.9,
   /** На земле ходит вразвалку. Дальше arm крылом не достать: вместо него перья. */
   walk: 0.55, stop: 2.6, rim: row.arena / 2 - 0.8, arm: 5.6,
-  /** Дальше этого не топает, а подлетает низом. Быстрее 5,85 м/с боссу нельзя, а своя скорость у него 4. */
-  fly: 5, flit: 1.45,
+  /** Дальше этого не топает, а подлетает низом, но не быстрее top м/с: своя скорость у неё 4, а «Быстрой» и такой подлёт давал 6,7. */
+  fly: 5, flit: 1.45, top: 5.85,
   /** После связки переводит дух дольше обычного: миг для ударов. Секунд по фазам. */
   puff: [2.2, 2.6, 2.6],
   brazierAt: 9.6, brazierR: 0.7,
@@ -178,7 +178,7 @@ export const content: Content = {
         if (me.action) { d.busy = 1; return; }
         if (d.busy && !d.comboAt) { d.busy = 0; me.restUntil += T.puff[phase]; }
         const hx = t.x - me.ai.homeX, hz = t.z - me.ai.homeZ, k = Math.min(1, (T.rim - me.r) / (hypot(hx, hz) || 1));
-        Object.assign(me.move, { mode: 'to', x: me.ai.homeX + hx * k, z: me.ai.homeZ + hz * k, stop: k < 1 ? 0.3 : T.stop, speed: hypot(t.x - me.x, t.z - me.z) > T.fly ? T.flit : T.walk });
+        Object.assign(me.move, { mode: 'to', x: me.ai.homeX + hx * k, z: me.ai.homeZ + hz * k, stop: k < 1 ? 0.3 : T.stop, speed: hypot(t.x - me.x, t.z - me.z) > T.fly ? Math.min(T.flit, T.top / (me.speed * Math.max(1, 1 + me.mods.move))) : T.walk });
         if (me.restUntil > now) return;
         const lit = things(s, BRAZIER).filter((p) => p.state === 'lit');
         // Огню дают погреть: гасит не раньше, чем прошло snuff с прошлого раза и с розжига.

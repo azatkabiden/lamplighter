@@ -1,5 +1,5 @@
-// Трудность мест: node tools/balance/climb.ts scene=1-1,1-2 diff=dusk bot=weak,medium times=8 [at=1 power=0 seed=1 threads=3 out=файл.jsonl] [set=путь=число …]
-// scene=all все уровни, abyss спуск с этажа at, trial испытание номер at (0–2). Сводка без сторожа, поэтому быстрее tools/bot/run.ts. show=a.jsonl,b.jsonl только показать записанное.
+// Трудность мест: node tools/balance/climb.ts scene=1-1,1-2 diff=dusk bot=weak,medium times=8 [heroes=папка lead=-5 at=1 power=0 seed=1 threads=3 out=файл.jsonl] [set=путь=число …]
+// heroes: герои настоящей кампании из tools/bot/campaign.ts --heroes, иначе собираются по BALANCE. scene=all все уровни, abyss спуск с этажа at, trial испытание номер at (0–2). Сводка без сторожа, поэтому быстрее tools/bot/run.ts. show=a.jsonl,b.jsonl только показать записанное.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import type { Difficulty } from '../../src/core/types.ts';
@@ -39,7 +39,7 @@ if (isMainThread && import.meta.main) {
   else {
     const set = process.argv.slice(2).filter((a) => a.startsWith('set=')).map((a) => a.slice(4)), out = word('out', ''), times = Number(word('times', '8')), first = Number(word('seed', '1')), scenes = word('scene', 'all') === 'all' ? Object.keys(data.levels) : word('scene', '').split(',');
     // Зерно снаружи: прерванный прогон уже покрыл всё понемногу.
-    const jobs: Climb[] = Array.from({ length: times }, (_, i) => word('diff', 'dusk').split(',').flatMap((diff) => word('bot', 'medium').split(',').flatMap((bot) => scenes.map((scene) => ({ scene, diff: diff as Difficulty, bot, seed: first + i, at: Number(word('at', scene === 'abyss' ? '1' : '0')), power: Number(word('power', '0')) }))))).flat();
+    const jobs: Climb[] = Array.from({ length: times }, (_, i) => word('diff', 'dusk').split(',').flatMap((diff) => word('bot', 'medium').split(',').flatMap((bot) => scenes.map((scene) => ({ scene, diff: diff as Difficulty, bot, seed: first + i, at: Number(word('at', scene === 'abyss' ? '1' : '0')), power: Number(word('power', '0')), heroes: word('heroes', ''), ...(word('lead', '') ? { lead: Number(word('lead', '')) } : {}) }))))).flat();
     const done: Ascent[] = [];
     let at = 0;
     await Promise.all(Array.from({ length: Math.min(3, Number(word('threads', '3')), jobs.length) }, () => new Promise<void>((ok, fail) => {

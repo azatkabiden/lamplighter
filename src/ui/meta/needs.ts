@@ -39,6 +39,8 @@ export interface Trial {
   embers: number;
   /** Награда за эту дату уже выдана. */
   done: boolean;
+  /** Сегодня его уже начинали: находок и опыта в пути не будет, только награда за победу. */
+  tried?: boolean;
 }
 /** mod.trials, рядом с date и now. */
 export interface TrialsDay {

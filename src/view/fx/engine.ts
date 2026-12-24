@@ -6,11 +6,12 @@ import * as SRC from './glsl.ts';
 import { fillInks, INK, INK_NAMES, lampColor, type Ink, type Scheme } from './inks.ts';
 import { Layer, Ring } from './layer.ts';
 import type { Drip, Effect, Glow, Mark, Puff, Ray, RayStyle, Slash } from './look.ts';
+import { RAYS, ROWS } from './shade.ts';
 
 /** Где и как сыграть. Объект один на всех: engine.at(x, z) возвращает его чистым. */
 export interface Place { x: number; y: number; z: number; face: number; r: number; arc: number; tx: number; ty: number; tz: number; /** Якорь хозяина, −1 нет. */ anchor: number; dir: number; scale: number; /** Пол под ногами: на нём кольца и гарь. */ floor: number; /** Через сколько секунд начать. */ wait: number }
 /** Чем рисуют на один кадр: сначала поля, потом sprite, decal, beam, zone или digit. Числа с точкой через поля, а не доводами: иначе каждое ложится в мусор. */
-export interface Pen { x: number; y: number; z: number; x2: number; y2: number; z2: number; size: number; turn: number; alpha: number; spin: number; width: number; grain: number; face: number; r: number; r0: number; /** Угол сектора и дуги, ширина полосы. */ w: number; fill: number; strike: number; pattern: number; priority: number; ox: number; oy: number; lean: number; k: number }
+export interface Pen { x: number; y: number; z: number; x2: number; y2: number; z2: number; size: number; turn: number; alpha: number; spin: number; width: number; grain: number; face: number; r: number; r0: number; /** Угол сектора и дуги, ширина полосы. */ w: number; fill: number; strike: number; pattern: number; priority: number; ox: number; oy: number; lean: number; k: number; /** Строка тени от стен + 1, 0: зона открыта вся. */ shade: number }
 export interface Tuning { density: number; calm: boolean; still: boolean; scheme: Scheme; bold: boolean }
 
 const RAY: Record<RayStyle, number> = { beam: 0, bolt: 1, thread: 2, pillar: 3, god: 4, rope: 5, tail: 6 };
@@ -59,13 +60,16 @@ export function createEngine(view: View) {
     return t;
   };
   const atlas = texture((atlasPixels ??= paintAtlas()), ATLAS, THREE.ClampToEdgeWrapping), grain = texture((grainPixels ??= paintGrain()), GRAIN, THREE.RepeatWrapping), numerals = drawDigits();
+  /** Расстояния до стен по лучам каждой зоны, см. shade.ts. */
+  const shadeMap = new THREE.DataTexture(new Float32Array(RAYS * ROWS), RAYS, ROWS, THREE.RedFormat, THREE.FloatType);
+  shadeMap.needsUpdate = true;
   const hot = new Float32Array(INK_NAMES.length * 4), cool = new Float32Array(INK_NAMES.length * 4), anchors = new Float32Array(SRC.ANCHORS * 4);
   const uniforms = {
     uTime: { value: 0 }, uLit: { value: 1 }, uCalm: { value: 0 }, uBold: { value: 0 }, uEye: { value: new THREE.Vector3() },
-    uHot: { value: hot }, uCool: { value: cool }, uAnchor: { value: anchors }, tAtlas: { value: atlas }, tGrain: { value: grain }, tDigits: { value: numerals },
+    uHot: { value: hot }, uCool: { value: cool }, uAnchor: { value: anchors }, tAtlas: { value: atlas }, tGrain: { value: grain }, tDigits: { value: numerals }, tShade: { value: shadeMap },
   };
   fillInks(hot, cool, 'plain');
-  const meshes: Mesh[] = [], owned: { dispose(): void }[] = [atlas, grain, numerals];
+  const meshes: Mesh[] = [], owned: { dispose(): void }[] = [atlas, grain, numerals, shadeMap];
   const material = (vertexShader: string, fragmentShader: string, o: THREE.ShaderMaterialParameters = {}): THREE.RawShaderMaterial => {
     const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, ...o });
     owned.push(m);
@@ -169,7 +173,7 @@ export function createEngine(view: View) {
   }
 
   // ---------- мазки ----------
-  const pen: Pen = { x: 0.5, y: 0.5, z: 0.5, x2: 0.5, y2: 0.5, z2: 0.5, size: 0.5, turn: 0.5, alpha: 0.5, spin: 0.5, width: 0.5, grain: 0.5, face: 0.5, r: 0.5, r0: 0.5, w: 0.5, fill: 0.5, strike: 0.5, pattern: 0.5, priority: 0.5, ox: 0.5, oy: 0.5, lean: 0.5, k: 0.5 };
+  const pen: Pen = { x: 0.5, y: 0.5, z: 0.5, x2: 0.5, y2: 0.5, z2: 0.5, size: 0.5, turn: 0.5, alpha: 0.5, spin: 0.5, width: 0.5, grain: 0.5, face: 0.5, r: 0.5, r0: 0.5, w: 0.5, fill: 0.5, strike: 0.5, pattern: 0.5, priority: 0.5, ox: 0.5, oy: 0.5, lean: 0.5, k: 0.5, shade: 0 };
   const here: Place = { x: 0, y: 0, z: 0, face: 0, r: 1, arc: 2, tx: 0, ty: 0, tz: 0, anchor: -1, dir: 1, scale: 1, floor: 0, wait: 0 };
   // Поля сразу дробные: целые потом меняли бы вид объекта.
   for (const k of ['x', 'y', 'z', 'face', 'r', 'arc', 'tx', 'ty', 'tz', 'scale', 'floor', 'wait'] as const) here[k] = 0.5;
@@ -261,7 +265,7 @@ export function createEngine(view: View) {
     for (; i > 0 && rank[order[i - 1]] > value; i--) order[i] = order[i - 1];
     order[i] = slotAt;
     const o = slotAt * Z, d = zoneData;
-    d[o] = pen.x; d[o + 1] = pen.y; d[o + 2] = pen.z; d[o + 3] = pen.face; d[o + 4] = kind; d[o + 5] = pen.r; d[o + 6] = pen.r0; d[o + 7] = pen.w; d[o + 8] = pen.fill; d[o + 9] = pen.alpha; d[o + 10] = pen.pattern; d[o + 11] = pen.strike * (tuning.calm ? 0.3 : 1); d[o + 12] = INK[ink]; d[o + 13] = INK[edgeInk]; d[o + 14] = edge; d[o + 15] = 0;
+    d[o] = pen.x; d[o + 1] = pen.y; d[o + 2] = pen.z; d[o + 3] = pen.face; d[o + 4] = kind; d[o + 5] = pen.r; d[o + 6] = pen.r0; d[o + 7] = pen.w; d[o + 8] = pen.fill; d[o + 9] = pen.alpha; d[o + 10] = pen.pattern; d[o + 11] = pen.strike * (tuning.calm ? 0.3 : 1); d[o + 12] = INK[ink]; d[o + 13] = INK[edgeInk]; d[o + 14] = edge; d[o + 15] = pen.shade;
   }
   function layZones(): void {
     const { data } = zones;
@@ -274,7 +278,7 @@ export function createEngine(view: View) {
   const engine = {
     /** Для замеров. */
     meshes: meshes as readonly Mesh[],
-    tuning, at, here, pen, puff, drip, mark, slash, ray, lamp, hold, zone, anchor, rnd, some, lamps: lamps as readonly Lamp[],
+    tuning, shadeMap, at, here, pen, puff, drip, mark, slash, ray, lamp, hold, zone, anchor, rnd, some, lamps: lamps as readonly Lamp[],
     get now() { return now; },
     /** Секунд в этом кадре. */
     get tick() { return tick; },

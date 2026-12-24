@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import type { Command } from '../../src/core/commands.ts';
 import type { GameEvent } from '../../src/core/events.ts';
 import { makeRng, pick } from '../../src/core/rng.ts';
@@ -13,8 +14,8 @@ import { createSim } from '../../src/sim/sim.ts';
 import { makeBot } from '../bot/bot.ts';
 import { equipped, fillWorlds, options } from '../bot/scene.ts';
 
-/** scene: '1-1' … '5-3', 'abyss' или 'trial'. at: первый этаж спуска или номер испытания. power: Сила вещей, 0 значит рекомендованная. */
-export interface Climb { scene: string; diff: Difficulty; bot: string; seed: number; at: number; power: number }
+/** scene: '1-1' … '5-3', 'abyss' или 'trial'. at: первый этаж спуска или номер испытания. power: Сила вещей, 0 значит рекомендованная. heroes: папка с героями настоящей кампании, '' значит собрать по BALANCE. lead: надетое ровно на столько выше Р. */
+export interface Climb { scene: string; diff: Difficulty; bot: string; seed: number; at: number; power: number; heroes?: string; lead?: number }
 /** falls: гибелей. fights: бои со стражем и боссом, самый долгий без перерыва. hurt: чем ранили, в здоровьях героя. floor: до какого этажа дошёл. */
 export interface Ascent { climb: Climb; level: string; win: boolean; falls: number; seconds: number; fights: { def: string; seconds: number; won: boolean }[]; hurt: Record<string, number>; killers: string[]; floor: number; late: boolean }
 
@@ -53,7 +54,10 @@ export function climb(c: Climb): Ascent {
   const events: GameEvent[] = [], o = { ...options(), listeners: [(e: GameEvent): void => { events.push(e); }] };
   const abyss = c.scene === 'abyss', trial = c.scene === 'trial', row = data.levels[c.scene];
   const power = c.power || (row ? row.power[c.diff] : { dusk: 45, night: 80, dark: 115 }[c.diff]);
-  const profile = ready(power, row?.number ?? 14, c.diff, c.seed);
+  const real = c.heroes ? `${c.heroes}/${c.scene}-${c.diff}/${c.seed}.json` : '';
+  if (real && !existsSync(real)) throw new Error(`Нет героя ${real}`);
+  const profile = real ? JSON.parse(readFileSync(real, 'utf8')) as Profile : ready(power, row?.number ?? 14, c.diff, c.seed);
+  if (c.lead !== undefined) for (const it of profile.bag) if (Object.values(profile.worn).includes(it.uid)) it.power = Math.max(1, Math.round(power + c.lead));
   let spec: RunSpec = row ? { ...levelRun(c.scene, c.diff, c.seed) } : abyss ? { ...floorSpec(c.seed, c.at), seed: c.seed } : homeRun(profile, { difficulty: c.diff, power }, c.seed);
   if (abyss) { profile.parts.abyss = { records: {}, starts: [c.at], next: null }; profile.level = Math.floor(expectedLevel(Math.max(power, abyssPower(c.at)))); }
   let s = createSim(spec, profile, o), bot = makeBot(c.bot, c.seed, { diff: c.diff, until: 15 }), now: GameEvent[] = [], steps = 0, blow = '', fight: { def: string; from: number; seconds: number; won: boolean } | null = null;

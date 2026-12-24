@@ -109,6 +109,8 @@ function over(s: Sim, result: Summary['result']): void {
     else if (run.kind === 'abyss') s.meta.count('runs', 1);
     run.done = true;
   }
+  // Разбор до счёта потерь и до итогов: на кону то, что есть у героя.
+  if (run.kind === 'abyss') s.loot.settleScrap();
   // Маяк уже горит: что бы ни случилось потом, это победа.
   run.over = run.done ? 'win' : result;
   s.w.profile.parts.campaign = { closed: run.over };

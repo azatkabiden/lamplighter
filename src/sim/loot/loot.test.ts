@@ -8,6 +8,7 @@ import { data } from '../../data/index.ts';
 import { artifactCost, embersPerWeight, incomePerRun, refreshCost, scrapValue, shopCost, transferCost, upgradeCost, xpPerWeight, xpToNext } from '../../data/formulas.ts';
 import { createSim, fingerprint, loadSim, newProfile } from '../sim.ts';
 import { makeItem, starter } from './index.ts';
+import { restock, wares } from './shop.ts';
 import { all, CAMP, idle, of, open, slay, spec } from './lab.ts';
 
 type Lab = { s: Sim; seen: GameEvent[] };
@@ -112,7 +113,7 @@ test('уровни до 60, потом Дар огня: редкая вещь з
   assert.equal(of(seen, 'cue').filter((e) => e.id === 'loot.gift').length, 2);
 });
 
-test('маяк: десятая часть дохода один раз; за первую победу над боссом ровно одна вещь и линза', () => {
+test('маяк: десятая часть дохода, на Ночи четверть, один раз; за первую победу над боссом ровно одна вещь и линза', () => {
   for (const [difficulty, level, rarity] of [['dusk', '2-3', 'rare'], ['night', '2-3', 'legendary'], ['dusk', '2-2', '']] as const) for (const first of [true, false]) {
     const p = starter(newProfile()), number = data.levels[level].number + (first ? 0 : 1);
     p.beacons = difficulty === 'night' ? { dusk: 15, night: number, dark: 0 } : { dusk: number, night: 0, dark: 0 };
@@ -122,7 +123,7 @@ test('маяк: десятая часть дохода один раз; за п�
     s.campaign.beacon();
     s.step(idle());
     const items = s.w.run.found.map((uid) => s.loot.find(uid)!.rarity);
-    assert.deepEqual(s.w.drops.map((d) => d.amount), [Math.floor(incomePerRun(14) * 0.1)]);
+    assert.deepEqual(s.w.drops.map((d) => d.amount), [Math.floor(incomePerRun(14) * (difficulty === 'night' ? 0.25 : 0.1))]);
     assert.deepEqual(items, first && rarity ? [rarity] : [], `${difficulty} ${level} ${first}`);
     assert.equal(p.lenses.length - lenses, first && difficulty === 'dusk' && rarity ? 1 : 0);
   }
@@ -584,6 +585,22 @@ test('артефакт с прилавка нашёлся сам: там дру�
     assert.ok(p.artifacts.includes(id) && p.parts.loot!.shop!.artifact?.id !== id);
   }
   assert.equal(p.artifacts.length, 14);
+});
+
+test('артефакты кончились: на их полке четвёртая вещь, купленная не возвращается', () => {
+  const l = camp((p) => { p.artifacts = Object.keys(data.artifacts); }), { s } = l, p = s.w.profile, shop = () => p.parts.loot!.shop!;
+  restock(s, 20);
+  assert.deepEqual([shop().items.length, shop().artifact], [4, null]);
+  const ware = shop().items[3]!, had = p.embers;
+  s.command({ type: 'buy', index: 3 });
+  assert.deepEqual([had - p.embers, p.bag.at(-1)!.uid, shop().items[3]], [ware.price, ware.item.uid, null]);
+  refused(l, { type: 'buy', index: 3 }, 'продано');
+});
+
+test('товар на Ночи и Тьме не слабее вещей героя, на Сумерках по уровню', () => {
+  const { s } = camp((p) => { p.beacons.dusk = 15; for (const slot of ['melee', 'ranged', 'armor'] as const) put(p, slot, 60); });
+  const power = (difficulty: 'dusk' | 'night' | 'dark', kind: 'campaign' | 'abyss' = 'campaign', need = 50): number => wares(s, { power: need, difficulty, kind });
+  assert.deepEqual([power('dusk'), power('night'), power('dark'), power('night', 'campaign', 70), power('night', 'abyss')], [50, 60, 60, 70, 57]);
 });
 
 // ───────────── Выданное и потерянное

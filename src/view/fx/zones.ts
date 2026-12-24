@@ -3,6 +3,7 @@ import { DT, type WorldView } from '../../core/types.ts';
 import type { Engine } from './engine.ts';
 import type { Ink } from './inks.ts';
 import type { ZoneKind, ZoneLook } from './look.ts';
+import { makeShade, shades, type Segment } from './shade.ts';
 
 type Zone = WorldView['zones'][number];
 export const PATTERN: Record<ZoneKind, number> = { warn: 0, fire: 1, poison: 2, cold: 3, light: 4, tar: 5, pull: 6, dark: 7, wind: 8, plain: 9 };
@@ -16,8 +17,10 @@ type Track = {
   gaps: readonly number[]; from: number; hitAt: number; hits: boolean; fill: number; born: number; struckAt: number; goneAt: number; tick: number; seen: number; flew: boolean;
   /** Сколько ждать начала было при рождении, и ждёт ли ещё. */
   wait: number; waits: boolean; /** Полоса идущего рывка: горит, пока он не кончился. */ runs: boolean; def: string;
+  /** Держат ли её стены, строка тени (−1: стен рядом нет) и для какого места она посчитана. */
+  shady: boolean; row: number; fitX: number; fitZ: number; fitFace: number; fitSize: number; fitWalls: number;
 };
-const blank = (): Track => ({ id: 0, owner: 0, look: { kind: 'plain' }, edge: 0, priority: 0, x: 0.5, z: 0.5, y: 0.5, face: 0.5, pface: 0.5, nface: 0.5, r: 0.5, r0: 0.5, arc: 0.5, len: 0.5, w: 0.5, kind: 0, gaps: [], from: 0.5, hitAt: 0.5, hits: false, fill: 0.5, born: 0.5, struckAt: 0.5, goneAt: 0.5, tick: 0, seen: 0, flew: false, wait: 0.5, waits: false, runs: false, def: '' });
+const blank = (): Track => ({ id: 0, owner: 0, look: { kind: 'plain' }, edge: 0, priority: 0, x: 0.5, z: 0.5, y: 0.5, face: 0.5, pface: 0.5, nface: 0.5, r: 0.5, r0: 0.5, arc: 0.5, len: 0.5, w: 0.5, kind: 0, gaps: [], from: 0.5, hitAt: 0.5, hits: false, fill: 0.5, born: 0.5, struckAt: 0.5, goneAt: 0.5, tick: 0, seen: 0, flew: false, wait: 0.5, waits: false, runs: false, def: '', shady: false, row: -1, fitX: 0.5, fitZ: 0.5, fitFace: 0.5, fitSize: 0.5, fitWalls: 0 });
 
 /** Заполнение: 0 в начале замаха, ровно 1 в миг удара. Ход зоны (tempo) мир уже вложил в from и hitAt. */
 export const fillAt = (time: number, from: number, hitAt: number): number => (hitAt <= from ? 1 : Math.min(1, Math.max(0, (time - from) / (hitAt - from))));
@@ -53,7 +56,10 @@ export function arcsOf(gaps: readonly number[], out: number[]): number {
   return count;
 }
 
-export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (name: string, x: number, z: number, face: number, r: number) => void, height: (x: number, z: number) => number) {
+export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (name: string, x: number, z: number, face: number, r: number) => void, height: (x: number, z: number) => number, walls: readonly Segment[] = []) {
+  const shade = makeShade(walls, fx.shadeMap.image.data as Float32Array);
+  /** Меняется, когда выросла или пропала временная стена. */
+  let grown = 0;
   const live = new Map<number, Track>(), list: Track[] = [], dying: Track[] = [], pool: Track[] = [], guessed: Record<string, ZoneLook> = {}, arcs: number[] = [], landed: number[] = [], broken: number[] = [], { pen } = fx;
   let frame = 0;
   /** Условие «Тишина»: предупреждений на земле нет, видно только сам удар и то, что осталось лежать. */
@@ -74,14 +80,25 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
   function take(z: Zone, time: number): Track {
     const t = pool.pop() ?? blank();
     t.id = z.id; t.owner = z.owner; dress(t, z, time);
-    t.born = fx.now; t.struckAt = t.goneAt = -1; t.tick = -1; t.face = t.pface = t.nface = z.face; t.hits = false; t.hitAt = 0; t.from = z.from; t.fill = 1; t.flew = false; t.waits = t.runs = false; t.wait = z.from - time;
+    t.born = fx.now; t.struckAt = t.goneAt = -1; t.tick = -1; t.face = t.pface = t.nface = z.face; t.hits = false; t.hitAt = 0; t.from = z.from; t.fill = 1; t.flew = false; t.waits = t.runs = false; t.wait = z.from - time; t.shady = false; t.row = -1; t.fitWalls = -1;
     live.set(z.id, t); list.push(t);
     return t;
   }
   const area = (t: Track): number => (t.kind === 3 ? t.len * t.w : (t.arc / 2) * (t.r * t.r - t.r0 * t.r0));
 
+  function drop(t: Track): void { shade.free(t.row); t.row = -1; pool.push(t); }
+  /** Тень от стен: заново, только когда зона сдвинулась, повернулась, сменила размер или рядом могла вырасти стена. Волна посчитана сразу на весь путь. */
+  function fit(t: Track, z: Zone, w: WorldView): void {
+    t.shady ||= shades(z);
+    if (!t.shady) return;
+    const line = t.kind === 3, size = line ? t.len + t.w : z.grow > 0 ? 0 : t.r;
+    if (t.fitWalls === grown && Math.abs(t.x - t.fitX) + Math.abs(t.z - t.fitZ) < 0.03 && Math.abs(size - t.fitSize) < 0.01 && (!line || Math.abs(t.face - t.fitFace) < 0.005)) return;
+    t.fitX = t.x; t.fitZ = t.z; t.fitFace = t.face; t.fitSize = size; t.fitWalls = grown;
+    t.row = shade.fit(w, z, t.x, t.z, t.face, t.row);
+  }
   /** Плотность и вспышка уже у пера. */
-  function draw(t: Track): void {
+  function draw(t: Track): void { pen.shade = t.row + 1; paint(t); pen.shade = 0; }
+  function paint(t: Track): void {
     if (quiet && t.edge === 0 && (t.waits || (t.hits && t.struckAt < 0))) return;
     const { look, edge } = t, plain = look.kind === 'plain', ink = edge === 1 && plain ? 'warm' : edge === 0 && plain ? 'danger' : INSIDE[look.kind], edgeInk: Ink = edge === 1 ? 'safe' : 'danger';
     pen.x = t.x; pen.y = t.y; pen.z = t.z; pen.face = t.face; pen.fill = t.fill;
@@ -103,10 +120,11 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
   function burst(t: Track, name: string): void {
     if (name !== 'zone.strike') { play(name, t.x, t.z, t.face, t.kind === 3 ? t.len / 2 : t.r); return; }
     const n = Math.min(26, Math.ceil(area(t) * 1.5));
-    for (let i = 0; i < n; i++) { spot(t); play(name, at.x, at.z, t.face, 1); }
+    for (let i = 0; i < n; i++) if (spot(t)) play(name, at.x, at.z, t.face, 1);
   }
   const at = { x: 0.5, z: 0.5 };
-  function spot(t: Track): void {
+  /** Случайная точка зоны в at. false: она за стеной. */
+  function spot(t: Track): boolean {
     let x: number, z: number;
     if (t.kind === 3) { x = fx.rnd() * t.len; z = (fx.rnd() - 0.5) * t.w; } else {
       const r = Math.sqrt(t.r0 * t.r0 + fx.rnd() * (t.r * t.r - t.r0 * t.r0)), a = (fx.rnd() - 0.5) * (t.kind === 1 ? t.arc : TAU);
@@ -114,6 +132,7 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
     }
     const c = Math.cos(t.face), s = Math.sin(t.face);
     at.x = t.x + x * c - z * s; at.z = t.z + x * s + z * c;
+    return t.kind === 3 ? shade.lit(t.row, true, t.w, x, z) : shade.lit(t.row, false, 0, at.x - t.x, at.z - t.z);
   }
   function drips(t: Track): void {
     const every = t.look.every!, { density } = fx.tuning;
@@ -121,7 +140,7 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
       const d = every[i], whole = !!d.puff.wide || d.puff.dir === 'in', n = Math.floor(d.rate * (d.perArea && !whole ? area(t) : 1) * fx.tick * density + fx.rnd());
       for (let k = 0; k < n; k++) {
         let p;
-        if (whole) { p = fx.at(t.x, t.z, t.y); p.r = t.r; } else { spot(t); p = fx.at(at.x, at.z, height(at.x, at.z)); }
+        if (whole) { p = fx.at(t.x, t.z, t.y); p.r = t.r; } else if (!spot(t)) continue; else { p = fx.at(at.x, at.z, height(at.x, at.z)); }
         p.face = t.face; fx.puff(d.puff, p, 1, 1);
       }
     }
@@ -131,6 +150,8 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
     frame(w: WorldView, alpha: number): void {
       frame++; quiet = w.run.conditions.includes('silence');
       const back = DT * (1 - alpha), time = w.time - back, { now } = fx;
+      grown = 0;
+      for (let i = 0; i < w.walls.length; i++) if (!w.walls[i].dead) grown = (grown * 31 + w.walls[i].id) % 1e9;
       for (let i = 0; i < w.zones.length; i++) {
         const z = w.zones[i];
         if (z.dead) continue;
@@ -151,6 +172,7 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
         t.face = t.pface + turn * alpha;
         t.kind = s.kind === 'line' ? 3 : s.kind === 'ring' ? 2 : s.kind === 'sector' ? 1 : 0;
         t.r = Math.max(0.05, s.r - z.grow * back); t.r0 = s.kind === 'ring' ? Math.max(0, s.r0 - z.grow * back) : s.r0; t.arc = t.kind === 1 ? s.arc : TAU; t.len = s.len; t.w = s.w; t.gaps = s.gaps;
+        fit(t, z, w);
         if (z.hitAt > 0) { t.hits = true; t.hitAt = z.hitAt; t.from = z.from; }
         if (t.waits) {
           // брошенное ещё летит: саму вещь рисует её модель (src/view/artifacts)
@@ -180,15 +202,16 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
         else if (t.struckAt < 0) { t.goneAt = now; if (t.look.end) play(t.look.end, t.x, t.z, t.face, t.kind === 3 ? t.len / 2 : t.r); }
         // Рывок кончился: полоса гаснет, а не вспыхивает второй раз.
         if (t.runs) { t.struckAt = -1; t.goneAt = now; }
-        if (t.look.hide || t.flew || (t.goneAt < 0 && !(t.look.kind === 'warn' || t.look.strike))) { pool.push(t); continue; }
+        if (t.look.hide || t.flew || (t.goneAt < 0 && !(t.look.kind === 'warn' || t.look.strike))) { drop(t); continue; }
         dying.push(t);
       }
       if (landed.length) landed.length = 0;
       if (broken.length) broken.length = 0;
       for (let i = dying.length - 1; i >= 0; i--) {
         const t = dying[i], q = t.struckAt >= 0 ? (now - t.struckAt) / FLASH : (now - t.goneAt) / CANCEL;
-        if (q >= 1) { dying[i] = dying[dying.length - 1]; dying.length--; pool.push(t); } else if (t.struckAt >= 0) { pen.alpha = 1 - q * q; pen.strike = 1 - q; draw(t); } else { pen.alpha = (t.look.alpha ?? 1) * (1 - q); pen.strike = 0; draw(t); }
+        if (q >= 1) { dying[i] = dying[dying.length - 1]; dying.length--; drop(t); } else if (t.struckAt >= 0) { pen.alpha = 1 - q * q; pen.strike = 1 - q; draw(t); } else { pen.alpha = (t.look.alpha ?? 1) * (1 - q); pen.strike = 0; draw(t); }
       }
+      if (shade.changed()) fx.shadeMap.needsUpdate = true;
     },
     /** Враг довёл удар: зона, что исчезла в этом кадре, сработала, а не сорвана. */
     touched(owner: number): void { landed.push(owner); },
@@ -196,6 +219,6 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
     stopped(owner: number): void { broken.push(owner); },
     /** Для проверок: заполнение нарисованной зоны. */
     fill(id: number): number { return live.get(id)?.fill ?? -1; },
-    clear(): void { pool.push(...list, ...dying); live.clear(); list.length = dying.length = landed.length = broken.length = 0; },
+    clear(): void { shade.clear(); pool.push(...list, ...dying); live.clear(); list.length = dying.length = landed.length = broken.length = 0; },
   };
 }

@@ -18,6 +18,7 @@ import type { Ink, Scheme } from './inks.ts';
 import type { Book, Effect, Matter, ZoneLook } from './look.ts';
 import { kindOf, makeMoment, sizeOf, type Shelf } from './moment.ts';
 import { makeNumbers } from './numbers.ts';
+import type { Segment } from './shade.ts';
 import { makeZones } from './zones.ts';
 
 export type * from './look.ts';
@@ -33,6 +34,8 @@ export interface FxOptions {
   lessFlashes?: boolean; lessMotion?: boolean; /** жирный край опасных зон */ bold?: boolean; scheme?: Scheme; numbers?: boolean;
   /** Высота земли и высота огня маяка над его основанием. */
   height?: (x: number, z: number) => number; lamp?: number;
+  /** Стены уровня: за ними опасная зона не рисуется, туда она и не бьёт. */
+  walls?: readonly Segment[];
 }
 type Actor = WorldView['actors'][number];
 type How = Partial<Pick<Place, 'y' | 'face' | 'r' | 'arc' | 'tx' | 'ty' | 'tz' | 'anchor' | 'dir' | 'scale' | 'wait'>>;
@@ -88,7 +91,7 @@ export function createFx(view: View, o: FxOptions = {}) {
     if (how) { const { y, ...rest } = how; Object.assign(here, rest); if (y !== undefined) here.y += y; if (how.tx !== undefined) here.ty = here.floor; }
     return go(effects[name], times, value);
   }
-  const zones = makeZones(fx, looks, (name, x, z, face, r) => { if (!effects[name]) return; at(x, z); here.face = face; here.r = r; go(effects[name]); }, height);
+  const zones = makeZones(fx, looks, (name, x, z, face, r) => { if (!effects[name]) return; at(x, z); here.face = face; here.r = r; go(effects[name]); }, height, o.walls);
 
   // ───────────── События
 

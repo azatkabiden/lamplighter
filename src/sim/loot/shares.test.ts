@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { makeRng, next } from '../../core/rng.ts';
 import type { Item, Profile, Rank, Slot } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
-import { embersPerWeight, FULL_WEIGHT, incomePerRun, INCOME, scrapValue, shopCost, upgradeCost } from '../../data/formulas.ts';
+import { embersPerWeight, FULL_WEIGHT, incomePerRun, INCOME, scrapFade, scrapValue, shopCost, upgradeCost } from '../../data/formulas.ts';
 import { ARTIFACT_GIFTS, LOOT } from '../../data/rules.ts';
 import { createSim, newProfile } from '../sim.ts';
 import { starter } from './index.ts';
@@ -113,7 +113,10 @@ test('угольки: доли дохода сходятся с BALANCE', () => 
     p.beacons.dusk = p.beacons.night = 15;
     let sum = 0;
     for (let n = 0; n < 5000; n++) { const plan = makePlan(makeRng(n, 't'), p, from({ power, from: 'dark' })); for (const it of [...plan.chests, ...plan.elites.flat(), ...plan.final]) sum += scrapValue(it); }
-    assert.ok(sum / 5000 / income > 0.15 && sum / 5000 / income < 0.4, `разбор ${(sum / 5000 / income).toFixed(3)} при Р ${power}`);
+    const share = sum / 5000 / income, full = share / scrapFade(power);
+    assert.ok(full > 0.15 && full < 0.4, `разбор по полной цене ${full.toFixed(3)} при Р ${power}`);
+    // На Ночи и Тьме к находкам добавляется возврат за улучшения: сами они не больше пятой части.
+    assert.ok(power < 80 || share < 0.2, `разбор ${share.toFixed(3)} при Р ${power}`);
   }
   assert.ok(Math.abs(INCOME.foes + INCOME.chests + INCOME.scrap + INCOME.beacon - 1) < 1e-9);
 });

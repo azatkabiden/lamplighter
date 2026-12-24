@@ -90,6 +90,13 @@ test('кузница с клавиатуры: Ввод не тратит уго�
   let p = await prof();
   assert.equal(p.bag.find((it) => it.uid === p.worn.melee)!.power, 35);
   assert.equal(p.embers, 12_400 - 845);
+  // Второе нажатие сразу за первым угольков не тратит, спустя 0,4 с улучшает снова.
+  await press('KeyE');
+  assert.equal((await prof()).embers, 12_400 - 845);
+  await page.waitForTimeout(450);
+  await press('KeyE');
+  p = await prof();
+  assert.equal(p.bag.find((it) => it.uid === p.worn.melee)!.power, 36);
   await go('melt');
   await press('KeyE');
   assert.equal(await top(), 'items-ask');

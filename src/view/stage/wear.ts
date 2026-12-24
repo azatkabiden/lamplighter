@@ -9,6 +9,8 @@ import type { Model } from '../render/model.ts';
 import type { Lamp } from '../render/index.ts';
 import type { Bank } from './bank.ts';
 import { artifactModels, find, need, warn } from './book.ts';
+import { Cover, covered, type Bulk } from './cover.ts';
+import type { Pack } from './mobs.ts';
 import type { ArmorLook, Frame, Kit, Place, V3, WeaponLook } from './types.ts';
 
 const HAND = ['hero/head', 'hero/body', 'hero/lantern', 'hero/hook'] as const;
@@ -39,12 +41,6 @@ function flies(s: Sim, def: string): boolean {
   return false;
 }
 
-/** Перед героем стоит кто-то крупный: камера смотрит с юга, и он закрывает. */
-function behind(s: Sim, x: number, z: number): boolean {
-  for (const a of s.w.actors) if (a.team === 'foe' && !a.hidden && (a.weight === 'heavy' || a.rank !== 'plain') && a.z > z - 1 && a.z < z + 8 && Math.abs(a.x - x) < 5) return true;
-  return false;
-}
-
 export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
   const lost = HAND.filter((n) => !bank.has(n));
   if (lost.length) throw new Error(`Не загрузились модели героя: ${lost.join(', ')}`);
@@ -53,6 +49,8 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
   let worn = '', held = '\0', look: WeaponLook | null = null, flash = 0, ribbon: Ribbon | null = null, loading = '', gem: readonly number[] | null = null;
   /** Артефакты в слотах: новый грузится, как только его надели, а не при первом жесте. */
   const slots = ['', '', ''], tip = [0, 0, 0];
+  /** Кто рядом может закрыть героя от камеры. */
+  const cover = new Cover(), bulks: Bulk[] = [], spotAt = { x: 0, y: 0, z: 0 };
   const lamp: Lamp = { at: [0, 0, 0], color: '#fff', power: 0, range: 1 }, q = new THREE.Quaternion(), a = new THREE.Vector3(), b = new THREE.Vector3();
   const spot = (v: THREE.Vector3, p: V3): THREE.Vector3 => { const h = look!.model === null ? hero.hero.offhand : hero.hero.weapon; return v.fromArray(p).applyQuaternion(q.fromArray(h.turn)).add(V.fromArray(h.at)); };
 
@@ -99,7 +97,7 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
     get tip(): readonly number[] | null { return gem && tip; },
     hear(e: GameEvent, s: Sim): void { drive.hear(e, s); if (e.type === 'hit' && e.target === s.w.hero.id && e.kind !== 'status' && e.amount > 0) flash = 1; },
     /** x, z: место в кадре. */
-    frame(s: Sim, x: number, z: number, y: number, { dt, real }: Frame): void {
+    frame(s: Sim, x: number, z: number, y: number, { dt, real }: Frame, eye: THREE.Vector3, mobs: Pick<Pack, 'before'>): void {
       const me = s.hero.actor();
       dress(s);
       const input = drive.step(s, dt, x, z);
@@ -108,7 +106,9 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
       if (gone) hero.hero.loaded = false;
       hero.update(input, dt);
       const seen = me.layer !== 'under' && !(me.hidden && me.layer === 'air');
-      hero.show(seen); hero.through(seen && behind(s, x, z));
+      hero.show(seen);
+      spotAt.x = x; spotAt.y = y; spotAt.z = z;
+      const n = seen ? mobs.before(x, y, z, bulks) : 0; hero.through(seen ? cover.step(covered(spotAt, eye, bulks, n), real) : 0, spotAt, bulks, n);
       flash = Math.max(0, flash - real / FLASH); hero.flash(flash * (lessFlashes() ? 0.35 : 1));
       // след за клинком: от касания с запасом на замах
       const act = me.action, t = look?.trail, cuts = !!act && !!t && act.t > act.windup - 0.09 && act.t < act.windup + 0.12;

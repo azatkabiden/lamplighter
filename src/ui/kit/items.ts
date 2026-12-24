@@ -10,7 +10,8 @@ export const SLOT_WORD: Record<Slot, string> = { melee: 'Ближний бой',
 const familyOf = (it: Item) => (it.slot === 'melee' ? data.melee : it.slot === 'ranged' ? data.ranged : data.armor)[it.family];
 export const familyName = (it: Item): string => familyOf(it)?.name ?? 'Неизвестная вещь';
 export const itemName = (it: Item): string => data.legends[it.legend]?.name ?? familyName(it);
-export const itemPicture = (it: Item, size: 48 | 96): HTMLElement => picture('item', it.legend || it.family, size, icons[it.family] ? it.family : 'bag');
+/** У редкой вещи свой силуэт. */
+export const itemPicture = (it: Item, size: 48 | 96): HTMLElement => picture('item', it.legend || (it.rarity === 'common' ? it.family : `${it.family}.rare`), size, icons[it.family] ? it.family : 'bag');
 
 /** «Урон +{damage}» → «Урон +10%». Все числа чар в таблице доли. */
 export function charmText(id: string, level: number): string {

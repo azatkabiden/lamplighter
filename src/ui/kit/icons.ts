@@ -1,7 +1,8 @@
+import shots from './pictures.json' with { type: 'json' };
 import { color } from './tokens.ts';
 
 /**
- * Рисунки 48 × 48: пока нет картинок с моделей (T41), они стоят на месте вещей, а знаки интерфейса останутся.
+ * Рисунки 48 × 48: знаки интерфейса и запасные картинки там, где снимка с модели нет (снимает tools/icons).
  * Краска: w дерево, m металл, l светлый металл, g латунь, f огонь, r красное, b холод, p зелёное, k тёмная щель, + лучше и ! хуже по цветовой схеме. Контур у всех один.
  * Свой знак экран рисует так же: draw(['w', 'M4 5h40v5H4z'], ['-', 'M8 8v9']), ведущий минус значит линию без заливки. Чтобы его
  * находили button, counter и picture, положи в icons['мой-знак'] до первого показа.
@@ -100,8 +101,10 @@ export const icons: Record<string, string> = { ...drawn, ...same };
 /** Вид картинки: вещь по семейству или легенде, остальное по id. */
 export type PictureKind = 'item' | 'artifact' | 'lens' | 'potion' | 'foe' | 'person' | 'decor';
 type Finder = (kind: PictureKind, id: string, size: 48 | 96) => string | null;
-const source: { find: Finder } = { find: () => null };
-/** T41 отдаёт сюда адреса снимков с моделей, null: снимка нет, останется рисунок. */
+const photos: Readonly<Record<string, readonly string[] | undefined>> = shots;
+/** Снимки с моделей, список пишет tools/icons. Один файл на оба размера. */
+const source: { find: Finder } = { find: (kind, id) => (photos[kind]?.includes(id) ? `./icons/${kind}/${id}.webp` : null) };
+/** Свой источник картинок вместо снимков, null: картинки нет, останется рисунок. */
 export const setPictures = (find: Finder): void => { source.find = find; };
 export function picture(kind: PictureKind, id: string, size: 48 | 96, fallback = id): HTMLElement {
   const url = source.find(kind, id, size), box = document.createElement('span');

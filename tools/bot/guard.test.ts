@@ -20,6 +20,7 @@ import type { Actor } from '../../src/core/types.ts';
 import type { Eyes } from './eyes.ts';
 import { makeGuard } from './guard.ts';
 import { makeMotion } from './motion.ts';
+import { makeRooms } from './rooms.ts';
 import { emptyInput, quiet } from '../../src/sim/examples/fight.ts';
 import { makeBlows } from './blows.ts';
 
@@ -144,4 +145,12 @@ test('шестая и дальше цели одного удара получа
   assert.equal(clean.said, '');
   assert.ok(clean.amounts.length >= 7 && clean.amounts[5] < clean.amounts[0], clean.amounts.join());
   assert.match(cloud((hits) => { hits[0].amount *= 0.85; }).said, /слабее возможного/);
+});
+
+test('волна кончилась, а враги не вышли: находка, но не после маяка', () => {
+  const s = begin(plan('scene=1-1'), options()), room = s.map.spots.find((p) => p.kind === 'foe')!.tags.find((t) => t.startsWith('room='))!.slice(5);
+  const clear: GameEvent[] = [{ type: 'wave', room, wave: 9, state: 'clear' }];
+  assert.match(makeRooms().after(s, clear)!.what, /а из \d+ врагов вышло 0/);
+  s.w.run.done = true;
+  assert.equal(makeRooms().after(s, clear), null);
 });

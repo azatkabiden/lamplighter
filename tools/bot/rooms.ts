@@ -33,7 +33,8 @@ export function makeRooms() {
     // Волна вышла вся: враги на местах или ещё ждут очереди.
     for (const e of events) { const a = e.type === 'spawn' ? s.actor(e.actor) : null; if (a && !a.master && a.ai.group >= 10) out.set(a.ai.group - 10, (out.get(a.ai.group - 10) ?? 0) + 1); }
     for (const e of events) {
-      if (e.type !== 'wave' || e.state !== 'clear') continue;
+      // Маяк горит: по правилу sim начатый бой кончается на тех, кто уже вышел.
+      if (e.type !== 'wave' || e.state !== 'clear' || run.done) continue;
       const room = Number(e.room), planned = s.map.spots.filter((p) => p.kind === 'foe' && p.tags.includes(`room=${room}`) && Number(p.tags.find((t) => t.startsWith('wave='))?.slice(5) ?? 1) <= e.wave).length;
       if (planned > (out.get(room) ?? 0)) return `бой ${e.wave} в куске ${room} кончен, а из ${planned} врагов вышло ${out.get(room) ?? 0}`;
     }

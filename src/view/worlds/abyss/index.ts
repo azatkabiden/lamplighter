@@ -48,7 +48,7 @@ const sway = (out: Pose3, t: Thing, f: Frame): void => { const k = t.moving ? 1 
 const hosted = (of: Looks<ThingLook> = {}): Looks<ThingLook> => Object.fromEntries(Object.entries(of).filter(([k]) => k.endsWith('@forest')).map(([k, l]) => [k.replace('@forest', '@abyss'), l]));
 
 /** Крупные вещи миров здесь обуглены и в пепле: форма прежняя, краски из models/abyss/fallen.ts. */
-const FALLEN = ['forest/oak', 'forest/patch-ferns', 'forest/patch-flowers', 'forest/patch-reeds', ...['hut', 'roof-0', 'roof-1', 'belfry', 'willow-1'].map((n) => `swamp/${n}`), ...['hut', 'station', 'refuge', 'observatory', 'pylon', 'peak-0', 'peak-1', 'pine-0', 'pine-1', 'pine-2', 'tea'].map((n) => `pass/${n}`), ...['house-0', 'house-1', 'house-2', 'shop', 'clocktower', 'tree-0', 'tree-1', 'roof-0', 'roof-1', 'roof-2', 'stop', 'bay', 'bay-lit', 'stack'].map((n) => `city/${n}`)];
+const FALLEN = ['forest/oak', 'forest/patch-ferns', 'forest/patch-flowers', 'forest/patch-reeds', ...['hut', 'roof-0', 'roof-1', 'belfry', 'willow-1', 'cattail-0', 'cattail-1'].map((n) => `swamp/${n}`), ...['hut', 'station', 'refuge', 'observatory', 'pylon', 'peak-0', 'peak-1', 'pine-0', 'pine-1', 'pine-2', 'tea'].map((n) => `pass/${n}`), ...['house-0', 'house-1', 'house-2', 'shop', 'clocktower', 'tree-0', 'tree-1', 'roof-0', 'roof-1', 'roof-2', 'stop', 'bay', 'bay-lit', 'stack'].map((n) => `city/${n}`)];
 const old = (m: string): string => (FALLEN.includes(m) ? `abyss/old-${m.replace('/', '-')}` : m);
 const model = <T extends { model?: ModelName }>(l: T): T => (l.model === undefined ? l : { ...l, model: typeof l.model === 'string' ? old(l.model) : l.model.map(old) });
 const sunk = (section: 'props' | 'walls' | 'decor'): Looks<ThingLook> => {

@@ -164,7 +164,8 @@ const hero: Record<string, Effect> = {
   'potion.long-tea': { puffs: [rising('puff', 'warm', 8, 0.3, { to: 'stay', size: [0.2, 0.5], life: [1, 1.8] }), rising('leaf', 'heal', 6, 0.15, { to: 'stay', life: [1, 1.8] })], marks: [{ shape: 'medal', ink: 'warm', size: [0.5, 1], life: 1.6, stay: true, alpha: 0.42 }] },
   'potion.broken': { puffs: [bits('chip', 'ice', 8, 0.11, { dir: 'out', y: [0.8, 1] }), bits('drop', 'warm', 7, 0.12, { dir: 'out', spin: 0, y: [0.8, 1] })], marks: [{ shape: 'splash', ink: 'warm', size: [0.4, 0.6], life: 0.9 }] },
   heal: { puffs: [rising('mote', 'heal', 3, 0.13, { to: 'stay' }), rising('leaf', 'heal', 1.5, 0.13, { to: 'stay', spin: 0.3 })] },
-  'fall.deep': { puffs: [bits('drop', 'ice', 22, 0.2, { dir: 'out', speed: [2, 5.5], lift: 0.8, spin: 0, stretch: 0.1 }), { shape: 'puff', ink: 'mist', n: 7, size: [0.4, 0.9], life: [0.4, 0.8], speed: [0.6, 1.6] }], marks: [{ shape: 'ring', ink: 'ice', size: [0.3, 1.8], life: 0.8, band: 0.12 }, { shape: 'ring', ink: 'mist', size: [0.2, 1.4], life: 0.9, delay: 0.15, band: 0.12 }] },
+  // тонкие струи кольцом: крупные белые капли из одной точки слипались в ком снега
+  'fall.deep': { puffs: [bits('drop', 'ice', 22, 0.085, { dir: 'out', speed: [2.6, 5.5], lift: 0.8, spin: 0, stretch: 0.16, from: 0.45 }), { shape: 'puff', ink: 'ward', n: 3, size: [0.16, 0.36], life: [0.3, 0.55], speed: [1, 2], from: 0.5 }], marks: [{ shape: 'ring', ink: 'ice', size: [0.3, 1.8], life: 0.8, band: 0.12 }, { shape: 'ring', ink: 'mist', size: [0.2, 1.4], life: 0.9, delay: 0.15, band: 0.12 }] },
   fall: { puffs: [dust(10, 0.5, { speed: [1, 3] })] },
 };
 

@@ -8,9 +8,9 @@ import { caps, FLAGS } from './snow.ts';
 
 const free = (p: Part[]): Part[] => p.map((q) => ({ ...q, loose: true }));
 
-/** Пятно вереска: лиловые и ржавые свечки торчат из снега. */
+/** Пятно сухого вереска: охристые и серо-бурые свечки. Красного нет: на снегу он похож на кровь и спорит с зонами ударов. */
 export const heather = (k: number): Defined => define({ kind: 'prop', size: [1.3, 0.42, 1.2], slack: 0.6, tris: 620, lods: 3, options: { ground: -0.3 }, parts(lod) {
-  const R = rng(k + 141), b = new Bunch(), C = [['#b0486a', '#c86a86', '#8a3a62'], ['#c0602e', '#d88a42', '#9a4a2c']][k];
+  const R = rng(k + 141), b = new Bunch(), C = [['#8f7f6c', '#a4937a', '#75695f'], ['#a98b52', '#bfa368', '#8a7350']][k];
   for (let i = 0; i < [64, 30, 14][lod]; i++) { const a = i * 2.4, r = 0.58 * Math.sqrt(R()), x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9, h = R.r(0.18, 0.4) * (1.15 - r), l = R.r(0.03, 0.14), c = hex(R.pick(C)); b.add(ribbon([[x, -0.03, z], [x + Math.cos(a) * l * 0.5, h * 0.55, z + Math.sin(a) * l * 0.5], [x + Math.cos(a) * l, h, z + Math.sin(a) * l]], [0.045, 0.062, 0.09][lod], [Math.cos(a), 0.4, Math.sin(a)], { prof: (t) => [0.4, 1, 0.1][Math.round(t * 2)], nor: [0, 1, 0], nk: 0.7, ao: 0.55 }), shade(hex('#4a3a34'), 1), shade(c, R.r(0.85, 1.2))); }
   return [b.part({ name: 'вереск' })];
 } });

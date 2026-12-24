@@ -48,6 +48,8 @@ const heath = (a: Around): number => ramp(0.5, 0.6, land(a));
 const deepSnow = (a: Around): number => 1 - ramp(0.34, 0.46, land(a));
 /** Обочина: по ней идут вехи и лежит натоптанный камень. */
 const side = (a: Around): number => (dry(a) && a.outside <= 0 && a.road > 1.25 && a.road < 1.9 && a.wall > 0.6 && a.busy > 1.6 ? 1 : 0);
+/** Простор, где дерутся: чем дальше от стен, тем реже поросль. */
+const fight = (a: Around): number => (a.outside > 0 ? 1 : 1 - 0.85 * ramp(2.2, 4.5, a.wall));
 const LOW = { shadow: true, tint: 0.14 } as const;
 
 const scatter: ScatterLook[] = [
@@ -63,8 +65,8 @@ const scatter: ScatterLook[] = [
   { model: ['pass/post-0', 'pass/post-1'], per: 9, thick: side, size: [0.92, 1.05], apart: 8.5, until: [18, 50], height: 2.3, shadow: true, lean: 0.05, lamp: { every: 2, at: [0.36, 1.6, 0.2], color: '#ffa552', power: 9, range: 6, flicker: 0.08 } },
   // пустошь: вереск, можжевельник, плитняк с лишайником
   { model: ['pass/scree-0', 'pass/scree-1'], per: 11, thick: (a) => (dry(a) && a.road > 1.2 && a.outside < 4 ? heath(a) * isle(a, 4.2, 89, 0.42) : 0), size: [0.75, 1.3], apart: 1.7, until: [20, 55], height: 0.3, ...LOW },
-  { model: 'pass/heather-0', per: 46, thick: (a) => (dry(a) && a.road > 1.1 && a.outside < 3 ? heath(a) * isle(a, 3.2, 90, 0.44) * (0.35 + 0.65 * Math.max(rim(a, 3), calm(a))) : 0), size: [0.75, 1.4], apart: 0.8, until: [14, 26, 60], height: 0.45, ...LOW, shadow: false },
-  { model: 'pass/heather-1', per: 30, thick: (a) => (dry(a) && a.road > 1.05 && a.outside < 3 ? Math.max(heath(a) * isle(a, 2.8, 91, 0.5), 0.8 * rim(a, 2) * isle(a, 3.1, 92, 0.55)) : 0), size: [0.7, 1.3], apart: 0.8, until: [14, 26, 60], height: 0.45, ...LOW, shadow: false },
+  { model: 'pass/heather-0', per: 46, thick: (a) => (dry(a) && a.road > 1.1 && a.outside < 3 ? heath(a) * fight(a) * isle(a, 3.2, 90, 0.44) * (0.35 + 0.65 * Math.max(rim(a, 3), calm(a))) : 0), size: [0.75, 1.4], apart: 0.8, until: [14, 26, 60], height: 0.45, ...LOW, shadow: false },
+  { model: 'pass/heather-1', per: 30, thick: (a) => (dry(a) && a.road > 1.05 && a.outside < 3 ? Math.max(heath(a) * fight(a) * isle(a, 2.8, 91, 0.5), 0.8 * rim(a, 2) * isle(a, 3.1, 92, 0.55)) : 0), size: [0.7, 1.3], apart: 0.8, until: [14, 26, 60], height: 0.45, ...LOW, shadow: false },
   { model: 'pass/juniper', per: 16, thick: (a) => Math.max(rim(a, 2.4) * (0.3 + 0.7 * heath(a)), 0.25 * heath(a) * calm(a)) * isle(a, 3.6, 93, 0.42), size: [0.7, 1.3], apart: 1.2, until: [14, 26, 60], height: 0.8, ...LOW },
   { model: ['pass/straw-0', 'pass/straw-1'], per: 130, grass: true, thick: (a) => (dry(a) && a.road > 1.05 ? Math.max(rim(a, 2.6), calm(a) * 0.6) : 0) * isle(a, 2.3, 84, 0.56), size: [0.8, 1.4], until: [13, 22, 45], height: 0.6, tint: 0.15 },
   { model: 'pass/rowan', per: 9, thick: (a) => rim(a, 2) * isle(a, 5, 85, 0.42), size: [0.85, 1.3], apart: 1.8, until: [15, 26, 60], height: 1.4, shadow: true },

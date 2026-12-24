@@ -1,15 +1,16 @@
 // Восемь ламп зала. Горящую гасит Гасильщик, погасшую зажигает герой: удержанием E, вспышкой или огнём.
 import type { PropBehaviour, Sim } from '../../../core/api.ts';
-import type { Actor, Prop } from '../../../core/types.ts';
+import type { Actor, Hit, Prop } from '../../../core/types.ts';
 import { FOREVER } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
-import { kindles } from '../../worlds/common/fire.ts';
 import { restock, things } from '../core/arena.ts';
 
 const row = data.bosses.snuffer, N = row.numbers;
 export const LAMP = 'city.lamp';
 const T = { at: 10.2, r: 0.6 };
 
+/** Чем лампу можно зажечь без рук: вспышка и огонь. */
+export const kindles = ({ blow: b }: Hit): boolean => b.kind === 'flash' || b.element === 'fire' || b.statuses.some((it) => it.id === 'fire');
 export const night = (s: Sim): boolean => s.difficulty.has('night');
 export const lit = (s: Sim): Prop[] => things(s, LAMP).filter((p) => p.state === 'lit');
 /** Зажечь. Пока зал тёмен, света хватает ненадолго. */

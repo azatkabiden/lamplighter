@@ -1,6 +1,6 @@
 // Конец боя. Гасильщик опускает гасило и ждёт. Герой подносит фонарь, маска трескается, лампы зажигаются одна за другой, и под маской Игнат.
 import type { Content, PropBehaviour, Sim } from '../../../core/api.ts';
-import { hypot } from '../../../core/math.ts';
+import { atan2, hypot } from '../../../core/math.ts';
 import type { Actor } from '../../../core/types.ts';
 import { FOREVER } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
@@ -26,7 +26,7 @@ export function ask(s: Sim, me: Actor): void {
   for (const a of s.w.actors) if (a.master === me.id && !a.dead) s.combat.kill(a, 0, OFFER);
   peace(s);
   const h = s.hero.actor();
-  me.face = Math.atan2(h.z - me.z, h.x - me.x);
+  me.face = atan2(h.z - me.z, h.x - me.x);
   // Отступает на середину зала, на мозаику: там его видно со всех сторон.
   s.nav.leap(me, me.ai.homeX, me.ai.homeZ, HOME);
   const to = me.drive ?? me;

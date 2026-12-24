@@ -23,7 +23,7 @@ const CRITS = { of: 200, most: 0.62 };
 /** Тиков одной метки по одной цели за секунду: четыре светлячка жгут дважды, ещё запас. */
 const TICKS = 13;
 const FALL = [1, 2, 3, 4, 5, 6].map((n) => Math.max(COMBAT.area.min, 1 - COMBAT.area.falloff * (n - 1)));
-/** Чего нет в data.attacks: набросок Гасильщика в sim/examples, волна, лужа и газ Жабы. Урон одного удара или тика. */
+/** Чего нет в data.attacks: тень Гасильщика во Тьме, волна, лужа и газ Жабы. Урон одного удара или тика. */
 const DRAFTS: Record<string, number> = { 'snuffer.echo': 8.4, 'toad.wave': 14, 'toad.puddle': 2, 'toad.gas': 14, gas: 14 };
 const EVERY = 0.5;
 /** Гасильщик: второй и третий взмах серии слабее первого, выстрел слабее взмаха, а по выдохшемуся и по освещённому герой бьёт сильнее. */
@@ -179,7 +179,7 @@ export function makeBlows() {
     const lit = to.lit || !!target?.statuses.some((st) => st.id === 'light') || events.some((x) => x.type === 'status' && x.target === e.target && x.status === 'light') ? 1 + data.statuses.light.power : 1;
     // Порог фазы, гибель и чужой удар в том же шаге срезают число снизу.
     const cut = !target || target.dead || target.hp <= Math.max(0, target.hpFloor) + EPS || to.hp - events.reduce((v, x) => v + (x.type === 'hit' && x.target === e.target ? x.amount : 0), 0) <= Math.max(0, to.floor) + to.maxHp * 1e-6, bent = !hero && !!target?.perks.some((p) => s.reg.perks[p.id]?.taking), say = `${e.tag} по ${to.def}`;
-    if (e.kind === 'status') return states.tick(s, e, got / armor, lit);
+    if (e.kind === 'status') return states.tick(s, e, got / armor, lit * (hero ? 1 : (OPEN[to.def] ?? 1)));
     // Горящий след пережил своего элитного: сколько у того было здоровья и силы, уже не спросить.
     if (e.tag === 'elite.fire-trail' && !s.actor(e.source)) return '';
 

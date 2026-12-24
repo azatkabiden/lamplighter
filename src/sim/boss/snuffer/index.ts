@@ -4,10 +4,9 @@ import { blow, shape, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../../core/math.ts';
 import type { Action, Actor, Prop } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
-import { kindles } from '../../worlds/common/fire.ts';
 import { change, combo, prowl, ram, things, wake } from '../core/arena.ts';
 import { ask, offer, OFFER, part } from './finale.ts';
-import { hall, LAMP, lamp, light, lit, night, snuff } from './lamps.ts';
+import { hall, kindles, LAMP, lamp, light, lit, night, snuff } from './lamps.ts';
 
 const row = data.bosses.snuffer, N = row.numbers, swing = data.attacks['snuffer.combo'], bolt = data.attacks['snuffer.bolt'], cap = data.attacks['snuffer.snuff'];
 const roots = data.attacks['snuffer.roots'], jump = data.attacks['snuffer.jump'], burrow = data.attacks['snuffer.burrow'], dive = data.attacks['snuffer.dive'];

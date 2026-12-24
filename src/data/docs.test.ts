@@ -437,7 +437,7 @@ test('GAME: герой, сложности, Бездна, испытания, л
   is('CHARGE', { small: 3, normal: 6, heavy: 10, elite: 25 });
   is('COMBAT/interrupt', { small: 0.6, normal: 25, every: 3 });
   is('DIFFICULTY', {
-    dusk: { elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0, above: 0 }, night: { elites: [5, 6], traits: [1, 2], big: 1, windup: 0.9, minWindup: 0.35, above: 7 }, dark: { elites: [6, 7], traits: [2, 2], big: 2, windup: 0.8, minWindup: 0.35, above: 9 },
+    dusk: { elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0, above: 0 }, night: { elites: [5, 6], traits: [1, 2], big: 1, windup: 0.9, minWindup: 0.35, above: 7 }, dark: { elites: [6, 7], traits: [2, 2], big: 2, windup: 0.8, minWindup: 0.35, above: 7 },
   });
   is('FOES/boss', { darkRest: 1 - numbers(part(GAME, 'передышки на', 'короче'))[0][0], reviveHeal: 0.15 });
   is('LEVEL', { beaconWalk: 60, warmTime: 4, beaconSafe: 3 });

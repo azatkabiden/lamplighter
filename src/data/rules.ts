@@ -40,7 +40,7 @@ export const FOES = {
 export const DIFFICULTY: Record<Difficulty, { name: string; elites: [number, number]; traits: [number, number]; big: number; windup: number; minWindup: number; /** В кампании Сила врагов выше Р на столько. */ above: number }> = {
   dusk: { name: 'Сумерки', elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0, above: 0 },
   night: { name: 'Ночь', elites: [5, 6], traits: [1, 2], big: 1, windup: 0.9, minWindup: 0.35, above: 7 },
-  dark: { name: 'Тьма', elites: [6, 7], traits: [2, 2], big: 2, windup: 0.8, minWindup: 0.35, above: 9 },
+  dark: { name: 'Тьма', elites: [6, 7], traits: [2, 2], big: 2, windup: 0.8, minWindup: 0.35, above: 7 },
 };
 /** WORLDS, «Как строится уровень». */
 export const LEVEL = { pieces: [9, 12], secrets: [1, 3], chests: [5, 7], rests: [2, 3], foes: { small: 70, normal: 35, heavy: 6 }, fight: [6, 12], waves: [2, 3], passage: 3, beaconWalk: 60, beaconSafe: 3, warmTime: 4, arena: 20 };

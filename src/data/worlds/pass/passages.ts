@@ -68,7 +68,6 @@ export const passages = [
       'prop 6,23 pass.brazier solid r=0.7',
       'prop 8,12 pass.vane r=0.3',
       'decor 9.5,13 14.5,13 9.5,21 14.5,21 pass.pennant',
-      'decor 3,17 20,17 pass.ice',
       'decor 18,4 pass.cairn',
       'decor 4,27@60 pass.sled',
       'decor 9,29 pass.rowan',

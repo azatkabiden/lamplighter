@@ -49,6 +49,7 @@ export function equip(s: Sim, c: CommandMap['equip']): void {
   if (item.slot === 'ranged') s.ranged.cancel();
   const h = s.w.hero, had = h.ammo;
   worn[item.slot] = item.uid;
+  item.fresh = false;
   refresh(s);
   // Иначе перекладывание через оружие с малым запасом ускоряло бы возврат зарядов.
   if (item.slot === 'ranged' && s.hero.inCombat()) h.ammo = Math.min(h.ammo, had);

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hypot } from '../../src/core/math.ts';
 import { fingerprint } from '../../src/sim/sim.ts';
+import { table, trace } from './campaign.ts';
 import { covered, written } from './cover.ts';
+import type { Found } from './guard.ts';
 import { goTo, open } from './follow.ts';
 import { makePlay, playAll } from './play.ts';
 import { readRecord } from './record.ts';
@@ -34,6 +36,18 @@ test('кампания: два маяка через лагерь, вещи на
   assert.ok(p.result.win && !p.result.found, JSON.stringify(p.result.found));
   assert.ok(profile.beacons.dusk === 3 && p.result.runs.at(-1)!.power > 5);
   assert.ok(used.has('upgrade'), [...used].join());
+});
+
+test('кампания подряд: строка на уровень, сохранение на переходах цело, находка не обрывает прогон', () => {
+  const t = trace(plan('scene=campaign seed=2 until=2'));
+  assert.deepEqual([t.rows.map((r) => r.level), t.saves, t.found], [['1-1', '1-2'], [], []]);
+  assert.ok(t.rows.every((r) => r.tries >= 1 && r.minutes > 1 && r.items.common + r.items.rare + r.items.legendary > 0));
+  assert.match(table([t]), /\| 1-2 \| 4 \|/);
+  // Подложенные угольки сторож замечает, а прогон идёт до конца.
+  const found: Found[] = [], p = makePlay(plan('scene=1-1 seed=1 min=20 fault=embers:100'), null, '', found);
+  while (p.step());
+  assert.ok(p.result.win && !p.result.found);
+  assert.deepEqual(found.map((f) => f.kind), ['embers']);
 });
 
 test('лагерь: обычный бот доходит до жителей ногами, хулиган ставит паузу и крутит часы', () => {

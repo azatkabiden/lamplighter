@@ -224,7 +224,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
   /** Можно звать снова: добавит новых. Житель приходит в лагерь после спасения, украшение после покупки, кот приходит сам. */
   function settle(stage: number, { unlocked, decor }: { unlocked: readonly string[]; decor: readonly string[] }): void {
     for (const s of o.spots) {
-      if (stood.has(s) || (s.kind !== 'decor' && s.kind !== 'npc' && s.kind !== 'start') || size(s, 'stage', 0) > stage) continue;
+      if (stood.has(s) || (s.kind !== 'decor' && s.kind !== 'npc' && s.kind !== 'start') || size(s, 'stage', 0) > stage || size(s, 'till', 99) < stage) continue;
       // у входа в мир свой вид: decor 'start@мир'
       if (s.kind === 'start' && !find('decor', 'start', place)) continue;
       const name = s.kind === 'start' ? 'start' : s.tags.find((t) => !t.includes('=')) ?? '', t = live(--id, name);

@@ -34,7 +34,8 @@ export function remember(part: StoryPart, who: Who, key: string): void {
 export interface News { id: string; who: Who; text: string }
 /** Что жители ещё не рассказали: ключ 'open.<открытие>.<кто>', плюс слово Игната о повторе Гасильщика. */
 export function news(p: Profile, part: StoryPart): News[] {
-  const ids = p.unlocked.map((id) => `open.${id}`);
+  // сперва житель здоровается, потом говорит о делах
+  const hello = (id: string): number => (id.startsWith('person:') ? 0 : 1), ids = [...p.unlocked].sort((a, b) => hello(a) - hello(b)).map((id) => `open.${id}`);
   if (p.beacons.night === 14) ids.push('dream.night');
   if (p.beacons.dark === 14) ids.push('dream.dark');
   if ((p.counters['abyss.best'] ?? 0) >= 40) ids.push('dream.abyss');

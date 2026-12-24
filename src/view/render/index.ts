@@ -5,7 +5,7 @@ import { UNIT, type Group, type Model } from './model.ts';
 import { makeEnvironment, makePaint, materialTable, type Paint } from './paint.ts';
 import { makePost } from './post.ts';
 import { chooseLevel, QUALITY, type Level, type Quality } from './quality.ts';
-import { LanternShadow, SunShadow } from './shadows.ts';
+import { LanternShadow, LIVE_REACH, SunShadow } from './shadows.ts';
 import { Batch, bound, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter } from './world.ts';
 import { BoneTexture, Crowd, footOf, Spots, THRONG } from './crowd.ts';
 import { skyLight, type Mood } from './mood.ts';
@@ -121,7 +121,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   const feet = new Spots(), feetMesh = mesh(scene, feet.geometry, foot, false, 5.03);
   const chunks: Chunk[] = [];
   const fields: Field[] = [];
-  const crowds: { crowd: Crowd; mob: boolean; undo: Undo; ghosts: Meshed[] }[] = [];
+  const crowds: { crowd: Crowd; mob: boolean; undo: Undo; ghosts: Meshed[]; /** сетки теней: солнце и фонарь */ sun: Meshed[]; lan: Meshed[] }[] = [];
   const disposables = new Set<{ dispose: () => void }>();
   const spots = new Map<number, Spot[]>(), thinned = new Set<Host>();
   let fades: readonly Fade[] = [];
@@ -255,7 +255,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
 
   /** Живые и подвижное: один вызов на ступень модели. Ступени берутся из model.lods, в тень идёт вторая. */
   function addCrowd(model: Model, kind: Kind, capacity: number, o: CrowdOptions = {}): Crowd {
-    const undo = undoer(), boned = kind !== 'prop', names = boned ? (['solid', 'glass'] as const) : (['solid', 'leaf', 'glass'] as const);
+    const undo = undoer(), sunny: Meshed[] = [], lit: Meshed[] = [], boned = kind !== 'prop', names = boned ? (['solid', 'glass'] as const) : (['solid', 'leaf', 'glass'] as const);
     const lods = model.lods.map((lod) => names.filter((n) => lod[n]).map((n) => ({ n, g: geometryOf(lod[n]!) })));
     const shade = lods[Math.min(1, lods.length - 1)].filter((x) => x.n !== 'glass').map((x) => x.g);
     const crowd = new Crowd(lods.map((l) => l.map((x) => x.g)), bones, model.radius, capacity, { shade, ghosts: boned ? undefined : lods[0].filter((x) => x.n !== 'glass').map((x) => x.g), foot: (model.bones?.length ?? 0) > 5 ? footOf(model.lods[model.lods.length - 1].solid?.position ?? [], UNIT) : 0, until: o.until ?? (kind === 'hero' ? [Infinity] : undefined), boned });
@@ -263,14 +263,14 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       undo.own(g);
       const part = lods[i]?.[k].n;
       if (part) undo.mesh(mesh(scene, g, part === 'solid' ? M[kind] : part === 'leaf' ? M.leaf : boned ? M.glassLive : M.glassProp, false, part === 'glass' ? 6 : 0));
-      else { undo.mesh(mesh(live, g, boned ? sunSkin : sunInst, false)); undo.mesh(mesh(around, g, boned ? lanSkin : lanInst, false)); }
+      else { sunny.push(undo.mesh(mesh(live, g, boned ? sunSkin : sunInst, false))); lit.push(undo.mesh(mesh(around, g, boned ? lanSkin : lanInst, false))); }
     }));
     const pale = boned ? [] : lods[0].filter((x) => x.n !== 'glass').flatMap((x, k) => {
       const g = undo.own(crowd.ghosts!.geometries[k]);
       return thin[x.n as 'solid' | 'leaf'].map((m, i) => undo.mesh(mesh(scene, g, m, false, i ? 8.4 : 8.2)));
     });
     for (const o of pale) o.visible = false;
-    crowds.push({ crowd, mob: kind === 'mob', undo, ghosts: pale });
+    crowds.push({ crowd, mob: kind === 'mob', undo, ghosts: pale, sun: sunny, lan: lit });
     return crowd;
   }
   function removeCrowd(c: Crowd): void {
@@ -479,6 +479,12 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     for (const s of soil) { const d = s.box.distanceToPoint(camera.position); s.mesh.visible = d >= s.from * quality.lod && d < s.until * quality.lod; }
     feet.clear();
     for (const c of crowds) { c.crowd.update(seen, camera.position, quality.lod * throng, feet); for (const o of c.ghosts) o.visible = c.crowd.ghosts!.count > 0; }
+    // каждая вещь это по вызову на солнце и на фонарь, а в карту попадают только ближние
+    for (const c of crowds) {
+      const s = c.crowd.within(focus, LIVE_REACH * 1.5), l = c.crowd.within(ball.center.set(U.uLan.value.x, U.uLan.value.y, U.uLan.value.z), U.uLan.value.w);
+      for (const o of c.sun) o.visible = s;
+      for (const o of c.lan) o.visible = l;
+    }
     feet.flush();
     feetMesh.visible = feet.count > 0;
     bones.upload(renderer);

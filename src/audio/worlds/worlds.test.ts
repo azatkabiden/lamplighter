@@ -100,9 +100,9 @@ test('У Гасильщика три ноты города, низкий отв�
     assert.ok(song[40+i*2].filter(n=>n.voice===voice).length>=4)
 })
 
-test('Титры открывают четыре такта клавиш, на пятом вступает лагерь',()=>{
+test('Титры открывают четыре такта арфы, на пятом вступает лагерь',()=>{
   const song=bars({...base,theme:'credits'})
-  assert.ok(song.slice(0,4).flat().every(n=>n.voice==='keys'))
+  assert.ok(song.slice(0,4).flat().every(n=>n.voice==='harp'))
   assert.ok(song[4].some(n=>n.voice==='guitar'))
 })
 

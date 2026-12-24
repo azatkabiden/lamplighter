@@ -8,7 +8,7 @@ import { FOREVER } from '../../core/types.ts';
 import type { Actor, Prop, RunSpec, Spot, World5 } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { incomePerRun, INCOME } from '../../data/formulas.ts';
-import { DIFFICULTY, FOES } from '../../data/rules.ts';
+import { DIFFICULTY, FIRST_RUN, FOES } from '../../data/rules.ts';
 import { tag } from '../../data/worlds/format.ts';
 import { ROOM } from '../../data/worlds/norms.ts';
 import { within } from '../../data/worlds/place.ts';
@@ -24,9 +24,11 @@ const real = { ...data.pieces }, swap = (pieces: typeof data.pieces): void => { 
 swap(byId((['forest', 'swamp', 'mines'] as World5[]).flatMap(sampleOf)));
 after(() => swap(real));
 
+/** Первый маяк уже горит: 1-1 идёт по обычным правилам. */
+const played = (): ReturnType<typeof newProfile> => { const p = starter(newProfile()); p.beacons.dusk = 1; return p; };
 const log: GameEvent[] = [];
 const listeners = [(e: GameEvent): void => { log.push({ ...e }); }];
-function level(seed = 1, o: Partial<RunSpec> = {}, extra: Module['content'][] = [], profile = starter(newProfile())): Sim {
+function level(seed = 1, o: Partial<RunSpec> = {}, extra: Module['content'][] = [], profile = played()): Sim {
   log.length = 0;
   return createSim({ kind: 'campaign', level: '1-1', difficulty: 'dusk', power: 1, seed, conditions: [], ...o }, profile, { listeners, extra });
 }
@@ -99,6 +101,31 @@ function atDoor(s: Sim, room: number, deep: number): void {
   const door = spots(s, 'exit', room).find((p) => p.tags.includes('in'))!;
   s.place(s.hero.actor(), door.x - cos(door.face) * deep, door.z - sin(door.face) * deep);
 }
+
+test('самая первая 1-1: врагов разом меньше, в первых кусках без тяжёлых, без огненного следа, тяжёлые бьют слабее', () => {
+  const ids = new Set<number>(), s = level(1, {}, [], starter(newProfile())), rooms = s.map.pieces.map((_, i) => i).filter((i) => spots(s, 'foe', i).length);
+  for (const room of rooms) {
+    const all = spots(s, 'foe', room).length, limit = room <= FIRST_RUN.lessons ? FIRST_RUN.few : FIRST_RUN.alive;
+    let out = 0;
+    for (let n = 0; n < 60 && s.w.mod.level.rooms[room].state !== 'clear'; n++) {
+      enter(s, room);
+      go(s, 0.7);
+      assert.ok(alive(s, room) <= limit, `кусок ${room}: ${alive(s, room)} разом`);
+      for (const a of s.w.actors) {
+        if (a.team !== 'foe' || ids.has(a.id)) continue;
+        ids.add(a.id); out++;
+        assert.ok(room > FIRST_RUN.lessons || a.weight !== 'heavy', `${a.def} в куске ${room}`);
+        assert.ok(!a.perks.some((p) => p.id === 'elite.fire-trail'));
+        assert.equal(a.perks.some((p) => p.id === 'level.soft'), FIRST_RUN.weak.includes(a.def), a.def);
+      }
+      kill(s);
+    }
+    assert.equal(s.w.mod.level.rooms[room].state, 'clear', `кусок ${room}`);
+    assert.ok(out >= all, `кусок ${room}: вышло ${out} из ${all}`);
+  }
+  const hurt = (profile: ReturnType<typeof newProfile>): number => { const t = level(1, {}, [], profile), a = t.ai.spawn('rogach', 0, 0), me = t.hero.actor(); t.step(emptyInput()); const was = me.hp; t.combat.hit(me, blow({ tag: 'x', base: 20 }), { source: a.id, team: 'foe', x: 0, z: 0 }); return was - me.hp; };
+  assert.ok(Math.abs(hurt(starter(newProfile())) / hurt(played()) - FIRST_RUN.damage) < 0.06);
+});
 
 test('дверь-ловушка закрывается, когда герой прошёл вглубь, и открывается после боя', () => {
   const { s, room } = trapped();

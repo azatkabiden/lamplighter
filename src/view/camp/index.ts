@@ -77,6 +77,11 @@ const zahar: Habit = {
     if (f.dt > 0 && Math.floor(f.clock * 1.6) !== Math.floor((f.clock - f.dt) * 1.6)) kit.fx.play('camp.smoke', t.x - 0.75, t.z - 3.25);
   },
 };
+/** Пока в лагере только костёр (место с меткой till): Захар греет в нём заготовку, Галка сидит на бревне. */
+const EARLY: Readonly<Record<string, Habit>> = {
+  zahar: { home: { at: [0, 0], turn: -0.75 }, pace: 1.05, scale: 1.1, greet: 2.4, tasks: [{ act: 'heat', time: 27 }, { act: 'idle', time: 5.2 }] },
+  galka: { home: { at: [0, 0], turn: -1.2, y: 0.5 }, pace: 0.8, scale: 1.1, greet: 2.6, tasks: [{ act: 'idle', time: 17.6 }, { act: 'work', time: 5.4 }] },
+};
 const PEOPLE: Readonly<Record<string, Habit>> = {
   zahar,
   // прыгает по прилавку: ростом с ведро, а глаза на уровне покупателя
@@ -95,6 +100,11 @@ const CATS: Readonly<Record<string, Habit>> = {
   sugrob: { home: { at: [0, 0], turn: 0.5 }, pace: 0.55, scale: 1.2, greet: 3, tasks: [{ act: 'sleep', time: 46 }, { act: 'idle', time: 12 }, { act: 'stretch', time: 3.4 }] },
   // непоседа
   svechka: { home: { at: [0, 0], turn: 0.5 }, pace: 0.95, scale: 0.95, greet: 3, tasks: [{ act: 'look', time: 6.8 }, { act: 'look', at: { at: [2.2, -0.9], turn: 1.2 }, time: 6.8 }, { act: 'idle', at: { at: [1.6, 1.3], turn: 1.4 }, time: 9 }, { act: 'wash', time: 9 }] },
+};
+/** Своё место появилось: живёт там, до этого у костра. */
+const housed = (who: string, habit: Habit): ThingLook => {
+  const late = resident(who, habit), early = EARLY[who] && resident(who, EARLY[who]);
+  return { uses: late.uses, make: (kit, t) => (early && t.tags.includes('till=0') ? early : late).make!(kit, t) };
 };
 const cats = Object.fromEntries(Object.entries(CATS).map(([k, h]) => [k, resident(k, h, true)]));
 /** Вид 'cat' один на всех, имя кота в метках места. */
@@ -149,5 +159,5 @@ export const look: ViewContent = {
     paths: { model: 'camp/paths', south: true, parts: [{ model: 'camp/paths-east', at: [10, 0, 4] }, { model: 'camp/paths-west', at: [-9, 0, -2] }] },
     square: solid('camp/square', lamp([4.2, 2.9, -3], 18, 9, '#ffc070')),
   },
-  people: { ...Object.fromEntries(Object.entries(PEOPLE).map(([k, h]) => [k, resident(k, h)])), cat },
+  people: { ...Object.fromEntries(Object.entries(PEOPLE).map(([k, h]) => [k, housed(k, h)])), cat },
 };

@@ -30,7 +30,7 @@ import {lines} from './lines.ts'
 
 export const tempos={marsh:70,mine:82,pass:66,city:88,abyss:92,toad:98,drill:112,owl:106,snuffer:96,finale:72,credits:72}
 type Piece=keyof typeof lines
-const tonic={marsh:60,mine:59,pass:62,city:57,abyss:60,toad:60,drill:59,owl:62,snuffer:57}
+export const tonic={marsh:60,mine:59,pass:62,city:57,abyss:60,toad:60,drill:59,owl:62,snuffer:57}
 const solos:Record<Piece,Instrument>={
   marsh:'bell',mine:'crystal',pass:'strings',city:'keys',abyss:'keys',
   toad:'reed',drill:'cello',owl:'flute',snuffer:'keys'

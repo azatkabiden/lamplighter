@@ -7,16 +7,21 @@ export type {Theme,Stage,Intensity} from './score.ts'
 
 type Buses = {music:GainNode,ambient:GainNode,voices?:GainNode}
 
+/** Боссы вступают почти сразу: ждать тишины в бою некогда. */
+const brisk={stump:1,toad:1,drill:1,owl:1,snuffer:1}
+
 export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:number) {
   const wanted:State={theme:'forest',intensity:'calm',stage:0,warm:false}
   let last:State|undefined
   let bar=0, boundary=Infinity, ready=0
   let timer:ReturnType<typeof setInterval>|undefined
   const active=new Set<AudioBufferSourceNode>()
+  /** Ноты отдельно от постелей: при смене темы замолкают только они. */
+  const singing=new Set<AudioBufferSourceNode>()
   const beds=new Map<Instrument,GainNode>()
-  const master=ctx.createGain()
+  const master=ctx.createGain(), song=ctx.createGain(), talk=ctx.createGain()
   const low=ctx.createGain()
-  low.connect(master)
+  low.connect(song).connect(talk).connect(master)
   let duckUntil=0
   function duck(seconds:number) {
     if(!Number.isFinite(seconds)||seconds<=0) return
@@ -25,6 +30,16 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     low.gain.cancelScheduledValues(now)
     low.gain.setTargetAtTime(wanted.theme==='drill'?.55:.75,now,.012)
     low.gain.setTargetAtTime(1,duckUntil,.075)
+  }
+  /** Говорят: мелодия отходит назад и возвращается, когда договорили. */
+  let hushUntil=0
+  function hush(seconds:number) {
+    if(!Number.isFinite(seconds)||seconds<=0) return
+    const now=ctx.currentTime
+    hushUntil=Math.max(hushUntil,now+seconds)
+    talk.gain.cancelScheduledValues(now)
+    talk.gain.setTargetAtTime(.42,now,.09)
+    talk.gain.setTargetAtTime(1,hushUntil,.5)
   }
   master.connect(buses.music)
   // Два ранних отражения и дальний ответ с разными сторонами.
@@ -41,7 +56,7 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     s.buffer=buffer
     s.playbackRate.value=rate
     active.add(s)
-    s.onended=()=>active.delete(s)
+    s.onended=()=>{ active.delete(s); singing.delete(s); s.disconnect() }
     return s
   }
   function play(start:number,n:Note,bus?:GainNode) {
@@ -53,7 +68,10 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     gain.gain.setValueAtTime(n.gain,end)
     gain.gain.linearRampToValueAtTime(0,end+release)
     side.pan.value=n.pan
-    s.connect(gain).connect(side).connect(bus??(n.voice==='bass'||n.voice==='kick'?low:master))
+    s.connect(gain).connect(side).connect(bus??(n.voice==='bass'||n.voice==='kick'?low:song))
+    if(!bus) singing.add(s)
+    const free=s.onended
+    s.onended=e=>{ free?.call(s,e); gain.disconnect(); side.disconnect() }
     s.start(at)
     s.stop(end+release+.01)
   }
@@ -72,9 +90,16 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     for(const [voice,node] of beds)
       node.gain.setTargetAtTime(voice===bed ? .095:voice==='tape' ? .012:0,at,.36)
   }
-  function tick() {
+  /** Свёрнутому окну таймер приходит раз в секунду: тогда и заглядываем дальше. */
+  let asked=0
+  function clock() {
+    const now=ctx.currentTime, gap=now-asked
+    asked=now
+    tick(Math.min(2.5,Math.max(.12,gap*1.6)))
+  }
+  function tick(horizon=.12) {
     const now=ctx.currentTime
-    if(boundary>now+.12) return
+    if(boundary>now+horizon) return
     if(boundary<now) boundary=now+.025
     if(last?.theme!==wanted.theme) bar=0
     if(!bar||last?.warm!==wanted.warm) ambience(boundary)
@@ -82,13 +107,28 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     last={...wanted}
     bar++
     boundary+=barLength(last.theme)
+    // Круг пройден: слышно только место, потом песня начинается заново.
+    if(bar%64===0&&last.intensity==='calm'&&wanted.theme!=='credits'&&wanted.theme!=='finale') boundary+=7
+  }
+  const FADE=.9
+  /** Прежняя тема дотаивает, потом вдох тишины и новая с первого такта. */
+  function leave() {
+    const now=ctx.currentTime, start=now+FADE+(wanted.theme in brisk?.25:1.3)
+    song.gain.cancelScheduledValues(now)
+    song.gain.setTargetAtTime(0,now,.2)
+    song.gain.setValueAtTime(1,start-.01)
+    for(const s of singing) s.stop(now+FADE)
+    singing.clear()
+    boundary=start
   }
   function setTheme(theme:Theme) {
+    const same=theme===wanted.theme
     wanted.theme=theme
+    if(last&&!same) leave()
     if(last || timer!==undefined) return
     boundary=Math.max(ctx.currentTime+.04,ready)
     tick()
-    if (!('startRendering' in ctx)) timer=setInterval(tick,32)
+    if (!('startRendering' in ctx)) timer=setInterval(clock,32)
   }
   function stop() {
     clearInterval(timer)
@@ -100,7 +140,10 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     }
     for(const s of active) s.stop(at+.18)
     active.clear()
+    singing.clear()
     beds.clear()
+    song.gain.cancelScheduledValues(at)
+    song.gain.setValueAtTime(1,at+.18)
     duckUntil=0
     low.gain.cancelScheduledValues(at)
     low.gain.setTargetAtTime(1,at,.025)
@@ -113,14 +156,15 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     const pitches=kind==='danger'?[50,45,38]:wanted.theme==='camp'?[67,74,78,79]:[62,69,73,74]
     pitches.forEach((pitch,i)=>play(Math.max(ctx.currentTime+.01,ready),{
       voice:kind==='danger'?'strings':'bell',pitch,time:i*.16,length:1.24,gain:.112,pan:i*.12-.2
-    }))
+    },master))
   }
   let phrase=seed
   function speak(who:Resident) {
+    hush(2.4)
     for(const n of syllables(who,phrase++)) play(ctx.currentTime+.01,n,buses.voices)
   }
   return {speak,setAbyssFloor:(floor:number)=>{wanted.floor=Math.max(1,Math.floor(floor))},
     setTheme,setIntensity:(level:Intensity)=>{wanted.intensity=level},
     setWarm:(warm:boolean)=>{wanted.warm=warm},setCampStage:(stage:Stage)=>{wanted.stage=stage},
-    setBossPhase:(phase?:1|2|3)=>{wanted.bossPhase=phase},stinger,duck,stop,tick}
+    setBossPhase:(phase?:1|2|3)=>{wanted.bossPhase=phase},stinger,duck,hush,stop,tick}
 }

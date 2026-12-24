@@ -184,3 +184,15 @@ test('маяк леса: насквозь не пройти, но дойти м�
   }
 });
 
+
+test('самая первая 1-1: в первом куске всегда есть сундук, и в нём молот', () => {
+  for (let seed = 1; seed <= 25; seed++) {
+    const s = createSim({ kind: 'campaign', level: '1-1', difficulty: 'dusk', power: 1, seed, conditions: [] }, starter(newProfile()));
+    s.step(emptyInput());
+    const chest = s.w.props.find((p) => p.def === 'chest' && p.data.room === 0);
+    assert.ok(chest, `зерно ${seed}: сундука нет`);
+    s.reg.props.chest.use!(s, chest, s.hero.actor());
+    const it = s.w.drops.find((d) => d.kind === 'item');
+    assert.equal(it?.item?.family, 'hammer', `зерно ${seed}`);
+  }
+});

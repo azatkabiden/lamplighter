@@ -17,12 +17,14 @@ const BY_BOARD = [['camp.book', -2.2], ['camp.decor', 2.4]] as const;
 
 /** Жители и коты стоят на своих местах карты, разговор и глажка это предмет у их ног. */
 function start(s: Sim): void {
+  const { stage } = s.w.mod.campaign;
   for (const spot of s.level.spot('npc')) {
+    if (tag(spot.tags, 'stage', 0) > stage || tag(spot.tags, 'till', 99) < stage) continue;
     const who = PEOPLE.find((p) => spot.tags.includes(p));
     if (who && s.campaign.unlocked(`person:${who}`)) s.level.prop(`camp.talk.${who}`, spot.x, spot.z, { r: 0.4, solid: true });
     const cat = CATS.find((c) => spot.tags.includes(c));
     // не solid: кот бродит, а невидимый столбик на его месте мешал бы ходить
-    if (cat && tag(spot.tags, 'stage', 0) <= s.w.mod.campaign.stage) s.level.prop(`camp.cat.${cat}`, spot.x, spot.z, { r: 0.4 });
+    if (cat) s.level.prop(`camp.cat.${cat}`, spot.x, spot.z, { r: 0.4 });
   }
   const board = s.w.props.find((p) => p.def === 'camp.board');
   if (board) for (const [def, dx] of BY_BOARD) s.level.prop(def, board.x + dx, board.z, { r: 0.4, solid: true, face: board.face });

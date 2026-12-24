@@ -1,6 +1,6 @@
 import type { Item } from '../../core/types.ts';
 import { MAX_UPGRADES, scrapValue, transferCost } from '../../data/formulas.ts';
-import { count, el, icons, itemCard, itemName, itemPicture, num, svg, tabs, WORDS } from '../kit/index.ts';
+import { count, el, icons, itemCard, itemName, itemPicture, num, pair, svg, tabs, WORDS, worth } from '../kit/index.ts';
 import { remark } from './bag.ts';
 import { action, ask, CHANGED, emptyWords, filters, itemGrid, openShell, purse, repick, sift, swap, total, wornOf, sideSheet } from './common.ts';
 import type { Ctx } from './common.ts';
@@ -74,7 +74,7 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
         const it = find(picked), cost = it ? priceUpgrade(s, it) : 0, top = !!it && it.upgrades >= MAX_UPGRADES;
         upSide.replaceChildren(...(it ? [
           itemCard({ ...it, charms: [] } as Item, { worn: wornOf(s, it), on: worn(p, it) }),
-          el('div', 'work-order', top ? el('p', 'change', 'Улучшена до предела') : change('Сила', num(it.power), num(it.power + 1)),
+          el('div', 'work-order', top ? el('p', 'change', 'Улучшена до предела') : change('Сила', num(it.power), num(it.power + 1)), !top && change(worth(it).name, ...pair(worth(it).value, worth(it, it.power + 1).value)),
             el('div', 'pegs', ...Array.from({ length: MAX_UPGRADES }, (_, i) => el('i', i < it.upgrades ? 'full' : ''))), el('p', 'kind', `Улучшено ${num(it.upgrades)} из ${num(MAX_UPGRADES)}`),
             !top && price(ctx, cost, 'первый раз бесплатно')),
           remark(ctx, it) ?? '',
@@ -90,7 +90,7 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
         donors.set(fit);
         donors.root.querySelector('.empty')?.replaceChildren(to ? 'Для этого места нет вещи сильнее.' : 'Сначала нужна легендарная.');
         const from = find(given), cost = to && from ? transferCost(to.power, from.power) : 0;
-        deal.replaceChildren(...(to && from ? [el('h3', '', itemName(to)), change('Сила', num(to.power), num(from.power)), change('Улучшено', num(to.upgrades), num(from.upgrades), from.upgrades > to.upgrades), el('p', 'about', 'Имя, свойство и чары останутся.'),
+        deal.replaceChildren(...(to && from ? [el('h3', '', itemName(to)), change('Сила', num(to.power), num(from.power)), change(worth(to).name, ...pair(worth(to).value, worth(to, from.power).value)), change('Улучшено', num(to.upgrades), num(from.upgrades), from.upgrades > to.upgrades), el('p', 'about', 'Имя, свойство и чары останутся.'),
           el('p', 'remark', svg(icons.warn, 'glyph'), `«${itemName(from)}» исчезнет навсегда. Очки чар вернутся.`), price(ctx, cost)]
           : [el('h3', '', 'Переплавка'), el('p', 'about', 'Легендарная вещь забирает Силу другой вещи того же вида. Та исчезает, а любимая живёт дальше.'), el('p', 'empty', !to ? 'Легендарных вещей пока нет.' : `«${itemName(to)}» пока сильнее всех своего вида.`)]));
         melt.set({ hide: !to || !from, why: to && from ? whyTransfer(s, to, from) : '', note: count(cost, WORDS.ember) });

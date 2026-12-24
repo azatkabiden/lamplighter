@@ -122,7 +122,7 @@ test('новый мир закрывает разговор; увиденное 
   t.story.talk('zahar');
   chat()!.seen(0);
   const [first] = chat()!.lines, after = t.wait(20);
-  assert.equal(first, TEXT['open.camp:map.zahar']);
+  assert.equal(first, TEXT['open.person:zahar.zahar'], 'сперва здоровается');
   assert.ok(after.length && !after.includes(first), after.join('|'));
   assert.ok(chat());
   t.story.world(t.s);

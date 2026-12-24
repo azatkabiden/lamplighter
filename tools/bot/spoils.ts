@@ -37,7 +37,7 @@ export const SPOILS: Spoil[] = [
   ['26 страж и босс стоят', 'boss/core/fight.ts', 'if (s.ai.target(me)) b.think(', 'if (s.w.time < 0) b.think(', 'boss,final'],
   ['27 страж не появляется', 'level/rooms.ts', "if (r.state !== 'fight' && me.hp > 0 && plan.boss.tags", 'if (s.w.time < 0 && plan.boss.tags'],
   ['28 нет награды за первую победу над боссом', 'campaign/index.ts', 'if (first) prize(s);', '', 'final,dark'],
-  ['29 сундуки пустые', 'level/furnish.ts', 'embers(s, p);\n      if (s.map', 'if (s.w.time < 0 && s.map'],
+  ['29 сундуки пустые', 'level/furnish.ts', 'embers(s, p);\n      if (owesHammer(s) || s.map', 'if (s.w.time < 0 && s.map'],
   ['30 нет опыта', 'loot/index.ts', 'p.xp += amount;', ''],
   ['31 погасшие зоны не убираются', 'sim.ts', 'sweep(w.zones, spare.zones);', ''],
   ['32 сработавшие таймеры не убираются', 'sim.ts', 'sweep(w.timers, null);', '', 'boss,chaos'],

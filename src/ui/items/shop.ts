@@ -1,7 +1,7 @@
 import type { Item } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { SHOP } from '../../data/rules.ts';
-import { count, el, icons, itemName, itemPicture, num, picture, RARITY_WORD, roll, SLOT_WORD, svg, versus, WORDS } from '../kit/index.ts';
+import { count, el, icons, itemName, itemPicture, num, picture, RARITY_WORD, roll, SLOT_WORD, svg, versus, WORDS, worth } from '../kit/index.ts';
 import { sheet } from './bag.ts';
 import { action, openShell, purse, shelf as makeShelf, wornOf, sideSheet } from './common.ts';
 import type { Ctx } from './common.ts';
@@ -33,7 +33,7 @@ export function openShop(ctx: Ctx): void {
   } });
   const cost = (v: number): HTMLElement => el('span', `cost${v > p.embers ? ' dear' : ''}`, svg(icons.ember, 'glyph'), el('b', '', num(v)), v > p.embers && el('small', '', `не хватает ${num(v - p.embers)}`));
   const toBuy = (): void => { if (buy.off()) buy.press(); else buy.root.focus(); };
-  const good = (it: Item, price: number, i: number): HTMLElement => ware(it.rarity, pick(i), toBuy, el('span', `nest ${it.rarity}`, itemPicture(it, 48)), el('span', 'what', el('b', '', itemName(it)), el('small', '', `${RARITY_WORD[it.rarity]} · ${SLOT_WORD[it.slot]} · Сила ${num(it.power)}`), versus(it, wornOf(s, it))), cost(price));
+  const good = (it: Item, price: number, i: number): HTMLElement => ware(it.rarity, pick(i), toBuy, el('span', `nest ${it.rarity}`, itemPicture(it, 48)), el('span', 'what', el('b', '', itemName(it)), el('small', '', `${RARITY_WORD[it.rarity]} · ${SLOT_WORD[it.slot]} · Сила ${num(it.power)} · ${worth(it).name.toLowerCase()} ${num(worth(it).value)}`), versus(it, wornOf(s, it))), cost(price));
   const gap = (i: number, title: string, text: string): HTMLElement => ware('sold', pick(i), () => buy.press(), el('span', 'nest empty'), el('span', 'what', el('b', '', title), el('small', '', text)));
 
   openShell(ctx, {

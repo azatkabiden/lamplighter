@@ -1,10 +1,21 @@
-import { Patch } from './synth.ts'
+import { Patch, type Span } from './synth.ts'
 
 export type Bus = 'music' | 'combat' | 'ambient' | 'ui' | 'voices'
 type Sound = { patch: Patch, peak: number, bus: Bus, priority: number }
 /** Звуки одной папки: имя вида 'kustar.windup' и заготовка из synth.ts. Обычно peak .22, bus 'combat', priority 1 (замах 3). */
 export type SoundContent = Readonly<Record<string, Pick<Sound,'patch'> & Partial<Sound>>>
 export const catalog = new Map<string, Sound>()
+/**
+ * Кому сколько громкости. Предупреждения врагов всегда громче ударов, шорохи и шаги всегда тише.
+ * Внутри коридора звук остаётся таким, каким его задал peak.
+ */
+export function spanOf(id: string, {bus,priority}: Pick<Sound,'bus'|'priority'>): Span {
+  if (bus==='ui') return [-36,-24]
+  if (priority>=3) return bus==='voices' ? [-25.5,-20.5] : [-21.5,-18.5]
+  if (priority===0) return [-36.5,-29]
+  if (id.startsWith('hit.')) return id.endsWith('.crit') ? [-24.5,-23] : id.endsWith('.heavy') ? [-26.5,-24.5] : [-29.5,-27]
+  return bus==='voices' ? [-31,-25] : bus==='ambient' ? [-34,-24] : [-35,-23.5]
+}
 function add(id: string, patch: Patch, peak = .22, bus: Bus = 'combat', priority = 1) {
   catalog.set(id, {patch, peak, bus, priority})
 }
@@ -18,21 +29,25 @@ function contact(p: Patch, material: string) {
   switch (material) {
     case 'bark':
       p.air(0,.034,1570,3.8).tone(0,.052,465,.71,310)
-        .air(.041,.045,1260,3.8).tone(.041,.055,372,.75,288)
+        .air(.041,.045,1260,3.8).tone(.041,.055,372,.75,288).tone(0,.15,236,1.1,188)
       break
     case 'stone':
       for(const [at,hz,level] of [[0,567,1],[.066,715,.69],[.095,526,.51]])
         p.air(at,.055,1220,2.4*level).tone(at,.073,hz,.69*level,hz*.92)
+      // Крошка сыплется следом.
+      for(const [at,level] of [[.15,1],[.185,.6],[.21,.8],[.26,.45],[.29,.35]]) p.air(at,.03,1500,2.6*level).tone(at,.03,880,.3*level,760)
       break
     case 'ice':
       for(const [at,hz] of [[0,2390],[.027,2150],[.048,1980],[.071,1830],[.095,1670]])
         p.air(at,.038,1640,1.04).tone(at,.059,hz,.29,hz*.994,.001)
+      // Осколки звенят дольше самого удара.
+      p.tone(.01,.42,1318,.42).tone(.03,.36,1976,.24).tone(.075,.3,1661,.26)
       break
     case 'cloth':
-      p.air(0,.24,670,3.9,.027).air(.034,.18,1080,1.7,.04)
+      p.air(0,.26,420,6.5,.02).air(.034,.18,760,2.4,.04).tone(0,.17,150,1.5,84,.008)
       break
     case 'metal':
-      p.air(0,.051,1620,2.4).tone(0,.274,928,.76).tone(0,.21,1489,.55)
+      p.air(0,.051,1620,2.4).tone(0,.5,928,.8).tone(0,.38,1489,.55)
         .tone(0,.112,2168,.32)
   }
 }
@@ -88,7 +103,7 @@ for (const [weapon,[body,time]] of Object.entries(weapons)) {
         // Длинный бас молота и скрежет цепи сильнее маскируют второй акцент.
         const lift = weapon==='hammer' ? 1.52 : ['axe','censer','gloves'].includes(weapon) ? 1.18 : weapon==='sword' ? 1.09 : 1
         const at = weapon==='daggers' ? .184 : weapon==='censer' ? .171 : .144
-        const level = lift*(material==='metal' ? 1.08 : 1)
+        const level = lift*({metal:1.3,ice:1.16,cloth:1.66,bark:1.15}[material] ?? 1.05)
         hit.tone(at,.169,1020,1.14*level,1180,.011)
           .tone(at,.123,1530,.31*level,1770,.013)
           .air(at,.072,1030,1.45*level,.006)
@@ -129,7 +144,10 @@ for (const [name,hz] of Object.entries({grass:870,wood:340,stone:1370,snow:1650,
   step.vary = true
   if (name === 'wood') step.tone(.005,.15,381,.33).tone(.013,.09,842,.18).air(0,.041,1250,1.2)
   if (name === 'mud') step.air(.027,.106,1130,1.68).tone(.064,.066,367,.24,703)
+  if (name === 'water') step.air(.03,.2,1500,1.5,.05).tone(.06,.07,420,.4,900,.006).tone(.12,.06,560,.28,1150,.006)
   if (name === 'water' || name === 'mud') step.tone(.04,.09,hz*.34,.18,hz*.75)
+  if (name === 'stone') step.tone(0,.035,1050,.3,820,.001)
+  if (name === 'grass') step.air(.02,.17,1500,.55,.06,23)
   if (name === 'snow') step.air(.03,.16,980,1.8,.03,51)
   add('step.'+name,step,.104,'ambient',0)
 }
@@ -166,8 +184,9 @@ function motif(notes: number[], interval: number, tail: number) {
   const p = sound()
   notes.forEach((f,i)=>{
     const at = i*interval
-    p.tone(at,tail,f,.62,f,.009).tone(at,tail*.48,f*2.003,.14)
-      .tone(at+.018,tail*.91,f*.997,.24,f*.997,.035).air(at,.072,830,.36)
+    // Щипок, а не писк: обертоны гаснут раньше основы, в начале стук ногтя по струне.
+    p.tone(at,tail,f,.6,f,.005).tone(at,tail*.55,f*2.003,.27,f*2.003,.003).tone(at,tail*.32,f*3.008,.15,f*3.008,.002)
+      .tone(at,tail*.2,f*4.02,.09,f*4.02,.002).tone(at+.018,tail*.91,f*.997,.2,f*.997,.035).air(at,.045,1350,1.1,.001)
   })
   return p
 }

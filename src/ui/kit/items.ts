@@ -1,5 +1,7 @@
 import type { Charm, Item, Slot } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
+import { growth, RARITY } from '../../data/formulas.ts';
+import { HERO } from '../../data/rules.ts';
 import { el, svg } from './dom.ts';
 import { num, percent, signed } from './format.ts';
 import { icons, picture } from './icons.ts';
@@ -17,6 +19,20 @@ export const itemPicture = (it: Item, size: 48 | 96): HTMLElement => picture('it
 export function charmText(id: string, level: number): string {
   const c = data.charms[id];
   return c ? c.about.replace(/\{(\w+)\}/g, (_, k: string) => percent(c.levels[k]?.[Math.max(1, level) - 1] ?? 0)) : 'Чара неизвестна';
+}
+
+/** Что даёт Сила вещи: урон обычного удара (у ближнего боя средний по серии) или здоровье, без чар. */
+export function worth(it: Item, power = it.power): { name: string; value: number } {
+  const k = growth(power) * RARITY[it.rarity], hits = data.melee[it.family]?.hits;
+  if (it.slot === 'armor') return { name: 'Здоровье', value: HERO.health * (data.armor[it.family]?.health ?? 1) * k };
+  return { name: it.slot === 'melee' ? 'Урон удара' : 'Урон выстрела', value: (it.slot === 'melee' ? (hits ?? []).reduce((v, h) => v + h.damage, 0) / (hits?.length || 1) : (data.ranged[it.family]?.damage ?? 0)) * k };
+}
+/** Два числа рядом. Одинаковые на вид пишутся с десятыми. */
+export const pair = (a: number, b: number): [string, string] => { const n = Math.round(a) === Math.round(b) ? 1 : 0; return [num(a, n), num(b, n)]; };
+/** «Урон удара 21 → 24»: с надетой того же рода, иначе одно число. */
+function worthLine(it: Item, worn: Item | null | undefined): HTMLElement {
+  const w = worth(it), old = worn && worn !== it && (it.slot === 'armor' || worn.family === it.family) ? worth(worn).value : null, [a, b] = old === null ? ['', num(w.value)] : pair(old, w.value);
+  return el('p', 'worth', `${w.name} `, old !== null && a !== b && el('span', '', `${a} → `), el('b', old === null || a === b ? '' : w.value > old ? 'up' : 'down', b));
 }
 
 /** Сильнее, слабее или вровень с надетой: стрелка, слово и число, цвет только в помощь. */
@@ -68,7 +84,7 @@ export function itemCard(it: Item, o: { worn?: Item | null; on?: boolean } = {})
   const legend = data.legends[it.legend];
   return el('article', `card ${it.rarity}`,
     el('header', '', el('span', `nest big ${it.rarity}`, itemPicture(it, 96)), el('div', '', el('h3', '', itemName(it)), el('p', 'kind', `${RARITY_WORD[it.rarity]} · ${legend ? familyName(it) : SLOT_WORD[it.slot].toLowerCase()}`),
-      el('p', 'force', 'Сила ', el('b', '', num(it.power)), it.upgrades > 0 && el('small', '', ` улучшена ${signed(it.upgrades)}`)), o.on ? el('span', 'versus same', svg(icons.check), 'надета') : versus(it, o.worn))),
+      el('p', 'force', 'Сила ', el('b', '', num(it.power)), it.upgrades > 0 && el('small', '', ` улучшена ${signed(it.upgrades)}`)), familyOf(it) && worthLine(it, o.on ? null : o.worn), o.on ? el('span', 'versus same', svg(icons.check), 'надета') : versus(it, o.worn))),
     legend && el('p', 'about legend', legend.about),
     el('p', 'about', familyOf(it)?.about ?? 'Эта вещь из другой версии игры.'),
     it.charms.length > 0 && el('ul', 'charms', ...it.charms.map(charmRow)),

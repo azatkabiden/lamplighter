@@ -1,4 +1,5 @@
 import { catalog, type SoundContent } from './sfx/catalog.ts'
+import { sounds as places } from './sfx/places.ts'
 import { sounds as mobsCommon } from './mobs/common/index.ts'
 import { sounds as mobsForest } from './mobs/forest/index.ts'
 import { sounds as mobsSwamp } from './mobs/swamp/index.ts'
@@ -15,7 +16,8 @@ import { sounds as legendRanged } from './legend/ranged/index.ts'
 import { sounds as legendArmor } from './legend/armor/index.ts'
 
 /** Звуки содержимого. Пустые папки ждут своих тикетов, список менять не нужно. Позвать до createMixer: он готовит всё, что есть в каталоге. */
-export const content: readonly SoundContent[] = [mobsCommon, mobsForest, mobsSwamp, mobsMines, mobsPass, mobsCity, bossStump, bossToad, bossDrill, bossOwl, bossSnuffer, legendMelee, legendRanged, legendArmor]
+export const content: readonly SoundContent[] = [places, mobsCommon, mobsForest, mobsSwamp, mobsMines, mobsPass, mobsCity, bossStump, bossToad, bossDrill, bossOwl, bossSnuffer, legendMelee, legendRanged, legendArmor]
 export function addContent(): void {
-  for (const list of content) for (const [id, s] of Object.entries(list)) catalog.set(id, { peak: .22, bus: 'combat', priority: 1, ...s })
+  // Легенды в руках героя громкие, но не опасность: предупреждения врагов главнее.
+  for (const list of content) for (const [id, s] of Object.entries(list)) catalog.set(id, { peak: .22, bus: 'combat', priority: 1, ...s, ...(id.startsWith('legend.') && { priority: Math.min(2, s.priority ?? 1) }) })
 }

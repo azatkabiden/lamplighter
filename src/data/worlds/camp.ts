@@ -1,6 +1,6 @@
 import { piece } from './format.ts';
 
-/** Поляна лагеря 40 × 30. Метка stage: с какого этапа место существует. */
+/** Поляна лагеря 40 × 30. Метка stage: с какого этапа место существует, till: по какой. Пока нет кузницы и повозки, их хозяева сидят у костра. */
 export const camp = piece('forest', {
   id: 'camp', role: 'special', size: [40, 30], exits: '',
   map: [
@@ -24,8 +24,8 @@ export const camp = piece('forest', {
   spots: [
     'start 20,20@-90', 'prop 20,16 camp.fire solid r=0.8 light=10', 'decor 17,17.5 logs', 'decor 23,17.5 logs',
     'block 14.5,21.5@90 camp.tent w=4 d=3', 'prop 17.5,22 camp.chest solid r=0.6', 'prop 24.5,12 camp.board solid r=0.6', 'block 24.5,10.6@90 camp.shelter w=4 d=1',
-    'block 31,8@90 camp.forge w=6 d=4 stage=1', 'npc 30,11.5 zahar', 'prop 33,11.5 camp.anvil solid r=0.5 stage=1',
-    'block 33.5,18@0 camp.wagon w=5 d=3 stage=1', 'npc 31,18 galka',
+    'block 31,8@90 camp.forge w=6 d=4 stage=1', 'npc 21.4,14.4 zahar till=0', 'npc 30,11.5 zahar stage=1', 'prop 33,11.5 camp.anvil solid r=0.5 stage=1',
+    'block 33.5,18@0 camp.wagon w=5 d=3 stage=1', 'npc 23,17.3 galka till=0', 'npc 31,18 galka stage=1',
     'prop 25,24.5 camp.dummy solid r=0.5 stage=1', 'npc 22.5,18.5 cat stage=1 ugolyok',
     'block 5,7@0 camp.greenhouse w=6 d=4 stage=2', 'npc 8,8 myata', 'npc 16.9,7.2 cat stage=2 penka', 'decor 11,10.5 bridge stage=2',
     'block 19.5,3.5@90 camp.workshop w=6 d=4 stage=3', 'npc 19.5,7 iskra',

@@ -1,6 +1,10 @@
 export const rate = 22050
 const sine = Float32Array.from({length: 16384}, (_,i) => Math.sin(i*2*Math.PI/16384))
 export const pitches = [.94, .98, 1.02, 1.06]
+/** Коридор громкости звука, дБ по К-взвешиванию за 0,4 с: тише нижней черты поднимаем, громче верхней опускаем. */
+export type Span = readonly [low: number, high: number]
+/** Выше этого пика выравнивание громкости не поднимает. */
+const CEILING = .63
 type Layer = {
   at: number, duration: number, hz: number, end: number, level: number,
   attack: number, noise: boolean, pulse: number
@@ -32,7 +36,7 @@ export class Patch {
   get size() { return Math.ceil(rate*Math.max(...this.layers.map(l => l.at+l.duration))) }
 
   /** room: готовое место под звук, чтобы на полтысячи звуков подряд не заводить полтысячи массивов. */
-  render(variation: number, peak: number, room?: Float32Array<ArrayBuffer>) {
+  render(variation: number, peak: number, room?: Float32Array<ArrayBuffer>, span?: Span) {
     let seed = 12683 + variation*757
     const pitch = pitches[variation]
     const data = room ? room.subarray(0,this.size).fill(0) : new Float32Array(this.size)
@@ -70,10 +74,43 @@ export class Patch {
         data[start+i] += l.level*env*sample
       }
     }
+    if (span) cut(data,62)
     peak *= this.accents?.[variation] ?? 1
     let max = 0
     for (let i=0; i<data.length; i++) max = Math.max(max, Math.abs(data[i]))
-    for (let i=0; i<data.length; i++) data[i] *= peak/max
+    let gain = peak/max
+    if (span) {
+      const loud = heard(data)+20*Math.log10(gain), want = Math.min(span[1],Math.max(span[0],loud))
+      gain = Math.min(gain*10**((want-loud)/20),Math.max(gain,CEILING/max))
+    }
+    for (let i=0; i<data.length; i++) data[i] *= gain
     return data
   }
+}
+
+/** Срез низа: гул под 60 Гц динамик не играет, а запас громкости он съедает. */
+function cut(x: Float32Array, hz: number) {
+  const w = 2*Math.PI*hz/rate, alpha = Math.sin(w)/Math.SQRT2, c = Math.cos(w), a0 = 1+alpha
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0
+  for (let i=0; i<x.length; i++) {
+    const v = x[i], y = ((1+c)/2*(v-2*x1+x2)+2*c*y1-(1-alpha)*y2)/a0
+    x2 = x1; x1 = v; y2 = y1; y1 = y
+    x[i] = y
+  }
+}
+/** Самые громкие 0,4 секунды по К-взвешиванию (BS.1770). */
+function heard(x: Float32Array) {
+  const n = Math.round(.4*rate), sums = new Float64Array(x.length+1)
+  const f = Math.tan(Math.PI*1681.97/rate), q = .7072, v = 1.58486, b = 1.2587, a0 = 1+f/q+f*f
+  const h = Math.tan(Math.PI*38.135/rate), p = .5003, c0 = 1+h/p+h*h
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0, best = 0
+  for (let i=0; i<x.length; i++) {
+    const s = x[i]
+    const y = ((v+b*f/q+f*f)*s+2*(f*f-v)*x1+(v-b*f/q+f*f)*x2-2*(f*f-1)*y1-(1-f/q+f*f)*y2)/a0
+    const z = y-2*y1+y2-(2*(h*h-1)*z1+(1-h/p+h*h)*z2)/c0
+    x2 = x1; x1 = s; y2 = y1; y1 = y; z2 = z1; z1 = z
+    sums[i+1] = sums[i]+z*z
+    best = Math.max(best,sums[i+1]-sums[Math.max(0,i+1-n)])
+  }
+  return -.691+10*Math.log10(best/n+1e-12)
 }

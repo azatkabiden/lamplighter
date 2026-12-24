@@ -18,7 +18,7 @@ const ring = (p: Patch, at: number, hz: number, long: number, level: number) => 
 /** Удар кувалды по камню: бас, треск, звон железа. */
 const slam = (p: Patch, at: number, level: number) => p.tone(at,.42,96,1.2*level,38).air(at,.09,900,3.6*level).air(at,.3,420,2.6*level).tone(at,.16,740,.3*level,720)
 /** Свисток: два тона рядом бьются, горошина трещит. */
-const pea = (p: Patch, at: number, long: number, level: number) => p.tone(at,long,1980,level,2020,.01,31).tone(at,long,2090,level*.8,2110,.01,31).air(at,long,2300,level*1.4,.02,31)
+const pea = (p: Patch, at: number, long: number, level: number) => p.tone(at,long,1480,level,1510,.01,31).tone(at,long,1570,level*.8,1585,.01,31).air(at,long,1500,level*1.6,.02,31)
 /** Певчий тянет «о»: основной тон, октава и квинта чуть мимо строя. */
 const sing = (p: Patch, at: number, hz: number, long: number, level: number) => p.tone(at,long,hz,level,hz*1.01,.07,5.5).tone(at,long,hz*2,level*.5,hz*2.02,.09,5.5).tone(at,long,hz*3.02,level*.22,hz*3,.1,6).air(at,long,hz*3,level*.5,.08)
 
@@ -36,11 +36,11 @@ export const sounds: SoundContent = {
   'kamenschik.voice': voice(rubble(sound().voice(0,.46,92,70,.6,12),.1,4,.4,340),.17),
   'kamenschik.death': death(rubble(slam(sound().voice(0,.6,120,48,.5,11),.42,.8),.5,8,.6,330),.32),
 
-  'letuchka.windup': windup([0,.07,.13,.18].reduce((p,at,i) => p.tone(at,.06,1500+i*170,.6,1900+i*190,.004,43),sound().air(.18,.3,800,2.4,.12)).tone(.24,.24,1700,.4,2300,.08,37),.22),
+  'letuchka.windup': windup([0,.07,.13,.18].reduce((p,at,i) => p.tone(at,.06,1020+i*115,.6,1290+i*130,.004,43),sound().air(.18,.3,800,2.4,.12)).tone(.24,.24,1160,.4,1560,.08,37),.22),
   'letuchka.dive': touch(sound().air(0,.18,1100,3,.012).tone(0,.09,1800,.5,820).air(0,.03,2300,2.4),.23),
-  'letuchka.panic': touch([0,.09,.16,.27,.34,.46,.55,.68].reduce((p,at,i) => p.tone(at,.07,[2100,1700,2300,1500][i%4],.6,[1500,2200,1600,2100][i%4],.003,47),sound().air(0,.7,900,1.4,.02,19)),.2),
-  'letuchka.voice': voice(sound().tone(0,.05,1700,.5,2100).tone(.07,.05,1900,.5,1500).air(0,.12,900,.8,.01,24),.1),
-  'letuchka.death': death(sound().tone(0,.26,2200,.7,600,.003,39).air(.02,.2,900,1.6).tone(.24,.1,190,.8,90).air(.24,.12,620,2),.17),
+  'letuchka.panic': touch([0,.09,.16,.27,.34,.46,.55,.68].reduce((p,at,i) => p.tone(at,.07,[1430,1160,1560,1020][i%4],.6,[1020,1500,1090,1430][i%4],.003,47),sound().air(0,.7,900,1.4,.02,19)),.2),
+  'letuchka.voice': voice(sound().tone(0,.05,1160,.5,1430).tone(.07,.05,1290,.5,1020).air(0,.12,900,.8,.01,24),.1),
+  'letuchka.death': death(sound().tone(0,.26,1500,.7,480,.003,39).air(.02,.2,900,1.6).tone(.24,.1,190,.8,90).air(.24,.12,620,2),.17),
 
   'prikazchik.windup': windup(sound().voice(0,.44,96,148,.5,14).air(.06,.52,620,2.4,.3),.33),
   // набирает воздух всей грудью, пуговицы скрипят

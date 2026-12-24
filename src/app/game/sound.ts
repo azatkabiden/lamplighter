@@ -2,7 +2,7 @@ import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 import { data } from '../../data/index.ts';
 import { addContent } from '../../audio/content.ts';
-import { createMixer } from '../../audio/core/mixer.ts';
+import { createMixer, type Room } from '../../audio/core/mixer.ts';
 import { createMusic, prepareMusic, type Intensity, type Stage, type Theme } from '../../audio/music/index.ts';
 import { bpm } from '../../audio/music/score.ts';
 import type { Resident } from '../../audio/worlds/sound.ts';
@@ -18,9 +18,13 @@ const THEME: Record<Sim['map']['world'], Theme> = { camp: 'camp', forest: 'fores
 const GROUND: Record<string, string> = { forest: 'grass', swamp: 'mud', mines: 'stone', pass: 'snow', city: 'stone', camp: 'grass' };
 /** Голос похожего врага, пока у содержимого нет своего. */
 const VOICE: Record<string, string> = { shoroh: 'rustle', plevun: 'spitter', schitnik: 'shield', svechkoduv: 'snuffer' };
-const PROP: Record<string, string> = { 'chest.open': 'chest', 'lantern.lit': 'lantern', 'deadlamp.lit': 'lantern', 'stash.open': 'salvage', 'mound.open': 'salvage', 'thicket.open': 'step.grass', 'lever.on': 'door', 'rescue.free': 'upgrade' };
+/** Как место отвечает эхом. */
+const ROOM: Record<string, Room> = { camp: 'camp', mines: 'cave', city: 'street' };
+const PROP: Record<string, string> = { 'chest.open': 'chest', 'lantern.lit': 'lantern', 'deadlamp.lit': 'lantern', 'stash.open': 'salvage', 'mound.open': 'salvage', 'thicket.open': 'step.grass', 'rescue.free': 'upgrade' };
 /** Метров между шагами. Дальше FAR не слышно. */
 const STEP = 1.35, FAR = 24;
+/** Угольки подряд звенят всё выше, по пентатонике. */
+const LADDER = [0, 2, 4, 7, 9, 12].map((n) => 2 ** (n / 12)), STREAK = 0.9;
 
 type Mixer = ReturnType<typeof createMixer>;
 type Music = ReturnType<typeof createMusic>;
@@ -32,15 +36,18 @@ type Music = ReturnType<typeof createMusic>;
 export function makeSound(seed: number) {
   addContent();
   const gains: Record<Bus, number> = { music: 1, combat: 1, ambient: 1, ui: 1, voices: 1 };
-  let ctx: AudioContext | null = null, mixer: Mixer | null = null, music: Music | null = null, s: Sim | null = null, theme: Theme = 'camp', boss = '', away = false, background = false, walked = 0, x = 0, z = 0, state = '', focus = { x: 0, z: 0 };
-  const off = new AbortController();
-
-  const hush = (): void => { if (!ctx) return; if (away && !background) void ctx.suspend(); else void ctx.resume(); };
-  const tune = (): void => { if (!music) return; if (theme === 'camp' && s) music.setCampStage(Math.min(5, s.w.mod.campaign?.stage ?? 0) as Stage); music.setTheme(theme); };
+  let ctx: AudioContext | null = null, mixer: Mixer | null = null, music: Music | null = null, s: Sim | null = null, theme: Theme = 'camp', boss = '', away = false, background = false, walked = 0, x = 0, z = 0, state = '', focus = { x: 0, z: 0 }, streak = 0, gathered = -9, wary = -9, looked = 0, clock = -1;
+  const quiet = (): boolean => away && !background;
+  const hush = (): void => { if (!ctx) return; void (quiet() ? ctx.suspend() : ctx.resume()).catch(() => {}); };
+  /** WebKit глушит звук сам: свернули окно, сменили наушники, позвонили. Возвращаем при первой возможности. */
+  const revive = (): void => { if (ctx && !quiet() && ctx.state !== 'running') hush(); };
+  const tune = (): void => { if (!music) return; if (theme === 'camp' && s) music.setCampStage(Math.min(5, s.w.mod.campaign?.stage ?? 0) as Stage); music.setTheme(theme); mixer?.setRoom(s ? (s.w.run.kind === 'abyss' ? 'abyss' : ROOM[s.map.world] ?? 'open') : 'camp'); };
   function wake(): void {
-    if (ctx) return;
-    off.abort();
+    if (ctx) { revive(); return; }
     const c = (ctx = new AudioContext());
+    c.addEventListener('statechange', revive);
+    document.addEventListener('visibilitychange', revive);
+    navigator.mediaDevices?.addEventListener('devicechange', () => { if (quiet()) return; void c.suspend().then(hush, hush); });
     void (async () => {
       const voices = makeVoices(c);
       mixer = createMixer(c, voices.buffers, voices.played);
@@ -50,18 +57,21 @@ export function makeSound(seed: number) {
       tune(); hush();
     })().catch((e: unknown) => console.error(e));
   }
-  for (const type of ['pointerdown', 'keydown']) addEventListener(type, wake, { signal: off.signal, capture: true });
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, wake, { capture: true, passive: true });
 
-  function play(id: string, at?: { x: number; z: number }, gain = 1): boolean {
-    if (!catalog.has(id)) return false;
+  function play(id: string, at?: { x: number; z: number }, gain = 1, rate = 1): boolean {
+    const kind = catalog.get(id);
+    if (!kind) return false;
     if (!mixer) return true;
-    if (!at) { mixer.play(id, { gain }); return true; }
+    if (!at) { mixer.play(id, { gain, rate }); return true; }
     const dx = at.x - focus.x, dz = at.z - focus.z, d = Math.hypot(dx, dz);
-    if (d < FAR) mixer.play(id, { pan: Math.max(-0.85, Math.min(0.85, dx / 14)), gain: (gain * (1 - d / FAR)) / (1 + (d / 14) ** 2) });
+    // Замах издалека слышно почти как вблизи: по нему уворачиваются.
+    const near = kind.priority === 3 ? Math.sqrt(Math.max(0, 1 - d / FAR)) : (1 - d / FAR) / (1 + (d / 14) ** 2);
+    if (d < FAR) mixer.play(id, { pan: Math.max(-0.85, Math.min(0.85, dx / 14)), gain: gain * near, rate });
     return true;
   }
-  /** Звук из содержимого по имени события. */
-  const own = (key: string, at?: { x: number; z: number }): boolean => { const id = sounds[key]; return id ? play(id, at) : false; };
+  /** Звук из содержимого по имени события: из таблицы вида или прямо из каталога. */
+  const own = (key: string, at?: { x: number; z: number }): boolean => play(sounds[key] ?? key, at);
   const family = (slot: 'melee' | 'ranged'): string => s?.hero.weapon(slot)?.family ?? '';
   const voice = (def: string): string => VOICE[def] ?? (data.bosses[def] || data.guards[def] ? 'boss' : data.foes[def]?.weight === 'heavy' ? 'heavy' : 'rustle');
   const material = (def: string): string => sounds[`hit.${def}`] ?? (def === 'schitnik' ? 'metal' : MATERIAL[s?.map.world ?? 'forest'] ?? 'bark');
@@ -80,25 +90,32 @@ export function makeSound(seed: number) {
         if (e.kind === 'ranged') play(`${family('ranged')}.impact`, e); else play(`hit.${family('melee')}.${material(e.targetDef)}.${strength}`, e, e.secondary ? 0.5 : 1);
         break;
       }
-      case 'blocked': if (e.why === 'shield') play(`hit.${family('melee')}.metal.light`, e, 0.8); break;
-      case 'windup': if (!own(`windup.${e.id}`, e)) play(catalog.has(`${e.def}.windup`) ? `${e.def}.windup` : `${voice(e.def)}.windup`, e); break;
+      case 'blocked': if (e.why === 'shield') play(`hit.${family('melee')}.metal.light`, e, 0.8); else if (e.why === 'mirror') own('parry', e); break;
+      case 'windup':
+        if (data.bosses[e.def] || data.guards[e.def] || data.foes[e.def]?.weight === 'heavy') music?.duck(e.time);
+        if (!own(`windup.${e.id}`, e)) play(catalog.has(`${e.def}.windup`) ? `${e.def}.windup` : `${voice(e.def)}.windup`, e); break;
       case 'kill': if (!own(`kill.${e.def}`, e)) play(catalog.has(`${e.def}.death`) ? `${e.def}.death` : `${voice(e.def)}.death`, e); break;
-      case 'noticed': { const a = s.actor(e.actor); if (a && !own(`voice.${a.def}`, a)) play(`${voice(a.def)}.voice`, a); break; }
-      case 'shot': if (!own(`shot.${e.def}`, e) && e.owner === me) play(`${family('ranged')}.launch`); break;
-      case 'shotEnd': own(`end.${e.def}`, e); break;
-      case 'status': { const a = e.on && s.actor(e.target); if (a) play(e.status === 'fire' ? 'fire' : e.status === 'cold' || e.status === 'frozen' ? 'ice' : e.status === 'poison' ? 'poison' : '', a, 0.6); break; }
+      case 'noticed': { const a = s.actor(e.actor); wary = s.w.time; if (a && !own(`voice.${a.def}`, a)) play(`${voice(a.def)}.voice`, a); break; }
+      case 'shot': if (!own(`shot.${e.def}`, e) && e.owner === me) { play(`${family('ranged')}.launch`); play(`${family('ranged')}.flight`); } break;
+      case 'shotEnd': own(e.why === 'parried' ? 'parry' : `end.${e.def}`, e); break;
+      case 'shield': { const a = s.actor(e.target); if (a) own(e.broken ? 'shield.broken' : 'shield.on', a); break; }
+      case 'interrupted': { const a = s.actor(e.actor); if (a) own('stun', a); break; }
+      case 'zone': own(`zone.${e.def}`, e); break;
+      case 'wave': own(`wave.${e.state}`); break;
+      case 'runOver': if (e.result === 'lost') own('lost'); break;
+      case 'status': { const a = e.on && s.actor(e.target); if (a) play(e.status === 'fire' ? 'fire' : e.status === 'cold' || e.status === 'frozen' ? 'ice' : e.status === 'poison' ? 'poison' : e.status === 'stun' ? 'stun' : '', a, 0.6); break; }
       case 'dodge': if (e.actor === me) play('roll'); break;
       case 'flash': case 'potion': play(e.type); break;
       case 'artifact': if (!own(`artifact.${e.id}`)) play('lantern'); break;
       case 'denied': play('ui.error'); break;
       case 'prop': if (!own(`prop.${e.def}.${e.state}`, e)) play(PROP[`${e.def}.${e.state}`] ?? '', e); break;
-      case 'cue': own(`cue.${e.id}`, e); break;
+      case 'cue': own(`cue.${e.id}`, e); if (e.id.startsWith('camp.cat.')) play('meow', e); break;
       case 'platform': { const p = s.platform(e.platform); if (p) own(`platform.${p.def}`, p); break; }
       case 'wall': if (e.def === 'gate' || e.def.startsWith('secret')) play('door'); break;
       case 'water': play('water'); break;
       case 'fall': play(e.ground === 'water' || e.ground === 'deep' ? 'water' : 'roll', e); break;
       case 'drop': { const it = s.w.drops.find((d) => d.id === e.drop)?.item; if (it) play(`loot.${it.rarity}`, e); break; }
-      case 'pickup': if (e.kind === 'embers') play('embers', undefined, 0.8); else if (e.kind !== 'spark') play('ui.accept'); break;
+      case 'pickup': if (e.kind === 'embers') { streak = s.w.time - gathered < STREAK ? streak + 1 : 0; gathered = s.w.time; play('embers', undefined, 0.8, LADDER[Math.min(streak, LADDER.length - 1)]); } else if (e.kind !== 'spark') play('ui.accept'); break;
       case 'embers': if (e.why === 'scrap') play('salvage'); break;
       case 'levelUp': play('level'); break;
       case 'achievement': case 'secret': play('upgrade'); break;
@@ -118,24 +135,26 @@ export function makeSound(seed: number) {
     wake,
     ui: (id: string): void => pick([id]),
     /** null: меню. */
-    world(next: Sim | null): void { s = next; boss = ''; theme = next ? home(next) : 'camp'; music?.setBossPhase(undefined); if (next?.w.run.kind === 'abyss') music?.setAbyssFloor(Number(next.w.run.level.replace(/\D/g, '')) || 1); const me = next?.hero.actor(); if (me) { x = me.x; z = me.z; } tune(); },
+    world(next: Sim | null): void { s = next; boss = ''; theme = next ? home(next) : 'camp'; gathered = wary = -9; music?.setBossPhase(undefined); if (next?.w.run.kind === 'abyss') music?.setAbyssFloor(Number(next.w.run.level.replace(/\D/g, '')) || 1); const me = next?.hero.actor(); if (me) { x = me.x; z = me.z; } tune(); },
     /** Своя музыка поверх места: титры. null вернёт музыку места. */
     song(t: Theme | null): void { theme = t ?? (s ? home(s) : 'camp'); tune(); },
     /** at: куда смотрит камера. */
     frame(at: { x: number; z: number }, still: boolean): void {
       focus = at;
-      if (!mixer) return;
+      if (!mixer || !ctx) return;
+      // Часы звука встали, а WebKit говорит «играю»: так бывает после смены наушников.
+      if (++looked % 120 === 0) { if (ctx.state === 'running' && ctx.currentTime === clock) void ctx.suspend().then(hush, hush); clock = ctx.currentTime; }
       const me = s?.hero.actor(), w = s?.w, low = !!me && me.hp > 0 && me.hp / me.maxHp < 0.3, now = `${still}${!s}${low}`;
       if (now !== state) { state = now; mixer.setState({ paused: still && !!s, menu: !s, lowHealth: low }); }
       if (!me || !w || !s) return;
-      const fight = w.hero.combatUntil > w.time, mood: Intensity = boss ? 'boss' : fight ? 'combat' : 'calm';
+      const fight = w.hero.combatUntil > w.time, mood: Intensity = boss ? 'boss' : fight ? 'combat' : w.time - wary < 6 ? 'alert' : 'calm';
       music?.setIntensity(mood); music?.setWarm(w.env.warm > 0.5);
       const d = Math.hypot(me.x - x, me.z - z);
       x = me.x; z = me.z;
       // бросок и возврат к привалу шагов не дают
       if (still || d > 1.5 || me.data.roll) return;
       walked += d;
-      if (walked > STEP) { walked = 0; play(me.platform ? 'step.wood' : `step.${GROUND[s.map.world] ?? 'grass'}`, undefined, 0.8); }
+      if (walked > STEP) { walked = 0; play(me.platform ? 'step.wood' : s.nav.ground(x, z) === 'shallow' ? 'step.water' : `step.${GROUND[s.map.world] ?? 'grass'}`, undefined, 0.8); }
     },
     volume(bus: Bus, gain: number): void { gains[bus] = gain; if (mixer && ctx) mixer.buses[bus].gain.setTargetAtTime(gain, ctx.currentTime, 0.03); },
     background(on: boolean): void { background = on; hush(); },

@@ -1,4 +1,4 @@
-import {arrange,tempos,ending} from '../worlds/arrange.ts'
+import {arrange,tempos,tonic,ending} from '../worlds/arrange.ts'
 import {makeRng,next,pick} from '../../core/rng.ts'
 import type {Instrument} from './bank.ts'
 
@@ -23,9 +23,9 @@ const camp = [
 const forest = [
   ['05530260','4-.2-17- 5---.24- 5-7-9--7 8-5--... 4-.2-17- 6---4-2- 3-1--6-1 0----...'],
   ['35062040','5-8--75- 2---.12- 4--7-9-8 6---3-1- 2-469--6 7-4--..2 1--4-6-8 7----...'],
-  ['32156040','3--5-8-a 9--6-4.. 5-31--35 7---..97 6-3--1-3 4-7--4-2 1---4-68 7----.42'],
-  ['20365140','9--6-42- 4---7--8 a-8-5--3 6---..34 5-7-9--c a-8--5-3 4--6-8-6 7----...'],
-  ['53026140','2---.57- 8--5-3-1 2-4--..7 9-6-4-2- 3--61--3 5---.83- 4-8--6-4 2----...'],
+  ['32356040','3--5-8-a 9--6-4.. 5-31--35 7---..97 6-3--1-3 4-7--4-2 1---4-68 7----.42'],
+  ['20365340','9--6-42- 4---7--8 a-8-5--3 6---..34 5-7-9--c a-8--5-3 4--6-8-6 7----...'],
+  ['53026340','2---.57- 8--5-3-1 2-4--..7 9-6-4-2- 3--61--3 5---.83- 4-8--6-4 2----...'],
   ['35620340','a--8-53- 7-9--c-a 8-6--3.. 4-2-6--9 b---9-74 5-8--5-3 1--46--8 7----...'],
   ['05635060','4-.2-17- 9---.75- 6-8-a--8 5-3--... 2-.5-79- 7---4-2- 1--3-6-1 0----...'],
   ['23560340','6--49--7 8--a-8-5 7---52-- 3-6--..1 2-4--7-9 8-5--3-1 4---.61- 0-------']
@@ -34,20 +34,53 @@ const forest = [
 const stump = [
   ['00530640','44.2-17- 0--v-... 5--7-95- 3---.... 4-.2--10 3--1-.6- 4-v--.1- 0----...'],
   ['50362040','9--7-5-2 0--.44.. a--8-5-3 6---3... 2-46--9- 7--4-2.. 1--4--v- 0---.04-'],
-  ['30561040','3-..35-8 7--4--2- 5-2--v.. 1---.... 3--5-8-5 4-2-0--4 6--4-1-v 0---..2-'],
-  ['23065140','9-6--4-2 a-8-5--3 b--97-44 6---.... 9-7-55-2 8-5--3-1 4-6-88-6 7---..44'],
+  ['30563040','3-..35-8 7--4--2- 5-2--v.. 1---.... 3--5-8-5 4-2-0--4 6--4-1-v 0---..2-'],
+  ['23065640','9-6--4-2 a-8-5--3 b--97-44 6---.... 9-7-55-2 8-5--3-1 4-6-88-6 7---..44'],
   ['06052340','7--42-10 6-3--1-v 0-4-7--b 9--5.... 6-2-46-9 a--8-53- 1-4--6-8 7----...'],
-  ['53601040','55-7-9-c a-5--3-5 6-1-3-66 4---.... 8--5-3-1 2-4-77-9 8-6-4--1 0--v..04'],
+  ['53606040','55-7-9-c a-5--3-5 6-1-3-66 4---.... 8--5-3-1 2-4-77-9 8-6-4--1 0--v..04'],
   ['05635060','4-.2-17- 55-.77-9 a-8-66-3 5--3-1.. 22-5-79- 77-.44-2 1-3-66-1 0----...'],
   ['03605040','44-7-9-b a--5-8-3 6--3-1-6 7---.... 5-97--52 4--21-0- v---.14- 0-------']
 ]
 const songs={camp,forest,stump}
 export const barLength=(theme:Theme)=>(theme==='city'?180:240)/bpm[theme]
 
+/** Второй голос своего цвета у каждой темы. Бездна пустеет с глубиной, ему там не место. */
+const second:Partial<Record<Theme,Instrument>>={camp:'strings',forest:'cello',marsh:'flute',mine:'flute',pass:'bell',city:'cello'}
+/**
+ * Форма из восьми частей: вступление, рассказ, подпевка, тишина, подпевка, рассказ, тишина, все вместе.
+ * В тихих частях остаются мелодия, аккорды и один бас, поэтому круг не звучит ровной лентой. В бою форма не трогает ритм.
+ */
+function form(notes:Note[],bar:number,state:State,previous:State):Note[] {
+  const {theme}=state,part=Math.floor(bar/8)%8,voice=second[theme]
+  if(!voice) return notes
+  const calm=state.intensity==='calm'&&previous.intensity==='calm'
+  if(part===3||part===6)
+    return calm?notes.filter(n=>n.melody||n.voice==='harp'||n.voice==='keys'||n.voice==='guitar'||(n.voice==='bass'&&n.time===0)):notes
+  if((part===2||part===4||part===7)&&(theme!=='camp'||state.stage>=4)) {
+    const long=barLength(theme)*.22, warm=theme==='camp'||state.warm
+    for(const n of notes.filter(n=>n.melody&&n.length>=long)) {
+      const base=TONIC[theme]??60, scale=warm?MAJOR:MINOR, step=scale.indexOf(((n.pitch-base)%12+12)%12)
+      if(step<0) continue
+      // Терция вниз по ладу: голоса сходятся, а не спорят.
+      const under=step>=2?scale[step-2]-scale[step]:scale[step+5]-12-scale[step]
+      notes.push({voice,pitch:n.pitch+under-(voice==='cello'?12:0),time:n.time+.018,length:n.length*.92,gain:n.gain*(voice==='bell' ? .34:.46),pan:-n.pan-.22})
+    }
+  }
+  return notes.sort((a,b)=>a.time-b.time)
+}
+const MAJOR=[0,2,4,5,7,9,11],MINOR=[0,2,3,5,7,8,10]
+const TONIC:Partial<Record<Theme,number>>={camp:55,forest:62,...tonic}
+
 export function score(seed:number,bar:number,state:State,previous=state):Note[] {
+  const notes=form(compose(seed,bar,state,previous),bar,state,previous)
+  // Пианино стоит только в Городе. Везде ещё его партию щиплют на арфе.
+  if(state.theme!=='city'&&state.theme!=='snuffer') for(const n of notes) if(n.voice==='keys') n.voice='harp'
+  return notes
+}
+function compose(seed:number,bar:number,state:State,previous:State):Note[] {
   const {theme,warm,stage}=state
   if(theme==='credits'||theme==='finale')
-    return ending(score(seed,bar,{...state,theme:'camp',stage:5}),theme,bar)
+    return ending(compose(seed,bar,{...state,theme:'camp',stage:5},{...state,theme:'camp',stage:5}),theme,bar)
   if(theme!=='camp'&&theme!=='forest'&&theme!=='stump')
     return arrange(seed,bar,theme,state,previous)
   const home=theme==='camp', boss=theme==='stump'

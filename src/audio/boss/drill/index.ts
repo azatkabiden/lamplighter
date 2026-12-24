@@ -16,7 +16,7 @@ const dig = (p: Patch, at: number, dur: number, k = 1, rate = 9) => p.air(at,dur
 /** Глыба оземь и крошка вслед. */
 const slam = (p: Patch, at: number, k = 1) => p.air(at,.16,480,3.6*k,.003).tone(at,.38,104,1.5*k,36).air(at+.05,.5,1700,1.1*k,.02,23)
 /** Колокол: основной тон и негармоничные призвуки. */
-const bell = (p: Patch, at: number, hz: number, dur: number, k = 1) => p.tone(at,dur,hz,k,undefined,.003).tone(at,dur*.8,hz*2.02,k*.5,undefined,.003).tone(at,dur*.55,hz*2.74,k*.35,undefined,.003).tone(at,dur*.3,hz*5.1,k*.2,undefined,.002).air(at,.05,3200,k*1.4,.002)
+const bell = (p: Patch, at: number, hz: number, dur: number, k = 1) => p.tone(at,dur,hz,k,undefined,.003).tone(at,dur*.8,hz*2.02,k*.5,undefined,.003).tone(at,dur*.55,hz*2.74,k*.35,undefined,.003).tone(at,dur*.3,hz*5.1,k*.2,undefined,.002).air(at,.05,2000,k*2.2,.002)
 /** Кристаллы: звонкая россыпь. */
 function glass(p: Patch, at: number, count: number, step: number, k: number) {
   for (let i=0;i<count;i++) p.tone(at+i*step,.12,1300+(i*7%5)*310,k*(.4+i%3*.25),undefined,.002)
@@ -25,7 +25,7 @@ function glass(p: Patch, at: number, count: number, step: number, k: number) {
 
 export const sounds: SoundContent = {
   // гул под полом, вылетел, шлёпнулся; «Ш-ш-ш!»
-  'drill.wake': voice(slam(dig(sound(),0,.92,1.1,7),.95,1.1).air(1.7,.95,4200,3.4,.12).air(1.75,.85,2600,1.4,.2),.48),
+  'drill.wake': voice(slam(dig(sound(),0,.92,1.1,7),.95,1.1).air(1.7,.95,2100,3.4,.12).air(1.75,.85,1500,1.4,.2),.48),
   'drill.voice': voice(sniff(sound(),0,.8).voice(.34,.2,112,96,.5,14),.2),
   'drill.call': voice(grumble([0,.28,.56].reduce((p,at) => p.tone(at,.12,190,1.4,90,.002).air(at,.07,1200,1.8,.003),sound()),.75,.4,104,.7),.36),
   'drill.hark': voice(sniff(sound(),0,1.2).voice(.34,.28,130,230,1,9),.36),

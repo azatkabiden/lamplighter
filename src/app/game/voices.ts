@@ -1,5 +1,5 @@
 import { variant } from '../../audio/core/mixer.ts';
-import { catalog } from '../../audio/sfx/catalog.ts';
+import { catalog, spanOf } from '../../audio/sfx/catalog.ts';
 import { pitches, rate } from '../../audio/sfx/synth.ts';
 import type { Order, Voice, Wish } from './voices.worker.ts';
 
@@ -24,7 +24,7 @@ export function makeVoices(c: AudioContext): { buffers: Map<string, AudioBuffer[
     let from = performance.now();
     for (const [key, { id, index }] of waiting) {
       waiting.delete(key);
-      put(id, variant(c, catalog.get(id)!, index));
+      put(id, variant(c, catalog.get(id)!, index, spanOf(id, catalog.get(id)!)));
       if (performance.now() - from > 5) { await new Promise((ok) => setTimeout(ok)); from = performance.now(); }
     }
     busy = false;

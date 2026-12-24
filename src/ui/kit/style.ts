@@ -100,9 +100,12 @@ export const kitCss = `
 .versus.down{color:var(--bad)}
 .paper .versus.up{color:var(--good-ink)}
 .paper .versus.down{color:var(--bad-ink)}
-.card header{display:flex;gap:var(--s4);align-items:center;margin-bottom:var(--s3)}
+.card header{display:flex;gap:var(--s4);align-items:center;margin-bottom:var(--s2)}
 .card h3{font-size:var(--t-l);line-height:1.15;overflow-wrap:anywhere}
 .card .force b{font-size:var(--t-xl);line-height:1}
+.card .worth{line-height:1.1}
+.card .worth .up{color:var(--good-ink)}
+.card .worth .down{color:var(--bad-ink)}
 .card .about{margin-top:var(--s2)}
 .card .about.legend{font-weight:700}
 .card .joke{margin-top:var(--s2);font-style:italic}

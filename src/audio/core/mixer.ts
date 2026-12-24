@@ -1,17 +1,17 @@
-import { catalog, type Bus } from '../sfx/catalog.ts'
-import { pitches, rate, type Patch } from '../sfx/synth.ts'
+import { catalog, spanOf, type Bus } from '../sfx/catalog.ts'
+import { pitches, rate, type Patch, type Span } from '../sfx/synth.ts'
 
 /** sounds: часть каталога, чтобы готовить его порциями и не держать кадр. */
-export function prepare(context: BaseAudioContext, sounds: Iterable<[string, { patch: Patch, peak: number }]> = catalog) {
+export function prepare(context: BaseAudioContext, sounds: Iterable<[string, { patch: Patch, peak: number, bus: Bus, priority: number }]> = catalog) {
   const buffers = new Map<string, AudioBuffer[]>()
   for (const [id,s] of sounds) {
-    buffers.set(id,pitches.map((_,i)=>variant(context,s,i)))
+    buffers.set(id,pitches.map((_,i)=>variant(context,s,i,spanOf(id,s))))
   }
   return buffers
 }
 /** Один вариант звука. Все варианты всего каталога весят 140 МБ, поэтому игра готовит первый, а прочие когда звук уже прозвучал. */
-export function variant(context: BaseAudioContext, s: { patch: Patch, peak: number }, index: number) {
-  const data = s.patch.render(index,s.peak)
+export function variant(context: BaseAudioContext, s: { patch: Patch, peak: number }, index: number, span?: Span) {
+  const data = s.patch.render(index,s.peak,undefined,span)
   const buffer = context.createBuffer(1,data.length,rate)
   buffer.copyToChannel(data,0)
   return buffer
@@ -22,26 +22,61 @@ export function choose(previous = -1, requested = Math.floor(Math.random()*4)) {
   return index === previous ? (index+1+Math.floor(Math.random()*3))%4 : index
 }
 
-type Options = {pan?: number, gain?: number, variation?: number, at?: number}
+type Options = {pan?: number, gain?: number, variation?: number, at?: number, rate?: number}
 type Played = (id: string) => void
 type Voice = { volume: GainNode, base: number, sector: number, source: AudioBufferSourceNode, priority: number, start: number, end: number, id: string }
 
+const HEADROOM = 2.5
+/** Отзвук места: четыре отражения и затухающий круг. У удара появляется хвост, пещера слышна сразу. */
+export type Room = 'open'|'camp'|'street'|'cave'|'abyss'
+const ROOMS: Record<Room,[wet:number,tail:number,bright:number]> = {open:[.2,.16,1500],camp:[.16,.1,1700],street:[.34,.38,2100],cave:[.46,.56,1700],abyss:[.5,.62,1100]}
+function makeRoom(context: BaseAudioContext, out: AudioNode) {
+  const input = context.createGain(), tone = context.createBiquadFilter(), thin = context.createBiquadFilter(), again = context.createGain()
+  tone.type = 'lowpass'
+  thin.type = 'highpass'
+  thin.frequency.value = 160
+  input.connect(thin).connect(tone)
+  for (const [seconds,pan,level] of [[.019,-.55,.6],[.031,.6,.5],[.053,-.3,.4],[.079,.35,.34]]) {
+    const delay = context.createDelay(), side = context.createStereoPanner(), gain = context.createGain()
+    delay.delayTime.value = seconds
+    side.pan.value = pan
+    gain.gain.value = level
+    tone.connect(delay).connect(side).connect(gain).connect(out)
+  }
+  const loop = context.createDelay()
+  loop.delayTime.value = .113
+  tone.connect(loop).connect(again).connect(tone)
+  function set(kind: Room) {
+    const [wet,tail,bright] = ROOMS[kind], at = context.currentTime
+    input.gain.setTargetAtTime(wet,at,.2)
+    again.gain.setTargetAtTime(tail,at,.2)
+    tone.frequency.setTargetAtTime(bright,at,.2)
+  }
+  set('open')
+  return {input,set}
+}
+
 export function createMixer(context: BaseAudioContext, buffers = prepare(context), played?: Played) {
-  const limiter = context.createWaveShaper()
-  limiter.curve = Float32Array.from({length:8193},(_,i)=>.88*Math.tanh((i-4096)/3604))
-  limiter.connect(context.destination)
+  // Мягкий потолок −1,1 дБ. Кривая знает входы до 2,5: выше единицы голая WaveShaper резала бы волну плоско.
+  const limiter = context.createWaveShaper(), entry = context.createGain()
+  entry.gain.value = 1/HEADROOM
+  limiter.curve = Float32Array.from({length:8193},(_,i)=>.88*Math.tanh((i-4096)/4096*HEADROOM/.88))
+  entry.connect(limiter).connect(context.destination)
+  const room = makeRoom(context,entry)
   const buses = {} as Record<Bus,GainNode>
   const duck = {} as Record<Bus,GainNode>
   const names: Bus[] = ['music','combat','ambient','ui','voices']
   for (const name of names) {
     buses[name] = context.createGain()
     duck[name] = context.createGain()
-    buses[name].connect(duck[name]).connect(limiter)
+    buses[name].connect(duck[name]).connect(entry)
   }
+  duck.combat.connect(room.input)
+  duck.voices.connect(room.input)
   const last = new Map<string,number>()
   let focusTime = -Infinity
   const voices = new Set<Voice>()
-  function play(id: string, {pan=0,gain=1,variation,at=context.currentTime}: Options = {}) {
+  function play(id: string, {pan=0,gain=1,variation,at=context.currentTime,rate:speed=1}: Options = {}) {
     const sound = catalog.get(id)
     const variants = buffers.get(id)
     if (!sound || !variants || gain<=0 || at<0 || ![gain,pan,at].every(Number.isFinite)) return
@@ -49,7 +84,9 @@ export function createMixer(context: BaseAudioContext, buffers = prepare(context
     at = Math.max(at,now)
     played?.(id)
     const index = choose(last.get(id),variation)%variants.length
-    const end = at+variants[index].duration
+    // Четыре варианта у частых звуков ухо узнаёт. Небольшой сдвиг высоты прячет повтор.
+    if (sound.priority<3 && sound.bus!=='ui') speed *= 1+(Math.random()-.5)*.09
+    const end = at+variants[index].duration/speed
     if (end<=at) return
     const overlaps: Voice[] = []
     const sector = pan<-.33 ? -1 : pan>.33 ? 1 : 0
@@ -90,6 +127,7 @@ export function createMixer(context: BaseAudioContext, buffers = prepare(context
     }
     const source = context.createBufferSource()
     source.buffer = variants[index]
+    source.playbackRate.value = speed
     const volume = context.createGain()
     const density = sound.priority<2 ? background*.19 : 0
     volume.gain.value = Math.min(1,gain)*(rapid ? .708 : 1)/((1+coincident)*Math.sqrt(1+similar+density))
@@ -97,7 +135,7 @@ export function createMixer(context: BaseAudioContext, buffers = prepare(context
     stereo.pan.value = Math.min(1,Math.max(-1,pan))
     source.connect(volume).connect(stereo).connect(buses[sound.bus])
     const voice = {volume,base:volume.gain.value,sector,source,id,priority:sound.priority,start:at,end}
-    source.onended = ()=>voices.delete(voice)
+    source.onended = ()=>{ voices.delete(voice); source.disconnect(); volume.disconnect(); stereo.disconnect() }
     source.start(at)
     for (const [v,time] of cuts) {
       v.source.stop(time)
@@ -128,7 +166,7 @@ export function createMixer(context: BaseAudioContext, buffers = prepare(context
       duck[name].gain.setTargetAtTime(level,context.currentTime,.035)
     }
   }
-  return {play,setState,buses,get active(){
+  return {play,setState,buses,setRoom:room.set,get active(){
     const now = context.currentTime
     let count = 0
     for (const v of voices) if (v.start<=now && now<v.end) count++

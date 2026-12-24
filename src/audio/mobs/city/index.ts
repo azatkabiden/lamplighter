@@ -35,7 +35,7 @@ export const sounds: SoundContent = {
   'ten.death': death(whisper(sound().tone(0,.6,460,.6,80,.01,11).tone(.02,.56,230,.5,50,.01,7),0,.7,900,1,.06),.22),
 
   'maneken.windup': windup(creak(creak(knock(sound(),0,420,.6),.04,.3,190,.9),.34,.32,240,1,1.7),.33),
-  'maneken.slam': touch(knock(knock(sound().tone(0,.36,90,1.2,40).air(0,.24,460,3.2),.01,340,1),.06,280,.7),.43),
+  'maneken.slam': touch(knock(knock(sound().tone(0,.36,118,1.2,62).air(0,.24,460,3.2),.01,340,1),.06,280,.7),.43),
   // замер: два сухих щелчка
   'maneken.freeze': touch(knock(knock(sound(),0,520,.8),.09,430,.8),.24),
   'maneken.wake': touch(knock(creak(sound(),0,.26,210,.8,.7),.24,380,.6),.22),
@@ -59,7 +59,7 @@ export const sounds: SoundContent = {
   'bliznetsy.windup': windup(steel(tune(sound(),0,[1047,1175,1319],.13,.5),.02,900,.4,.44),.28),
   // ножницы раскрываются: нота ползёт вверх
   'bliznetsy.open': windup(tune(steel(sound().tone(.02,.84,620,.4,1240,.5,9).air(.02,.84,1700,2.4,.6,21),0,1100,.5,.4),.1,[1319,1047,1319,1568],.18,.4),.31),
-  'bliznetsy.snip': touch(steel(steel(sound().air(0,.06,2300,3.6),0,1480,1,.34),.05,1960,.9,.42),.38),
+  'bliznetsy.snip': touch(steel(steel(sound().air(0,.06,1700,3.6),0,1120,1,.34),.05,1480,.9,.42),.38),
   'bliznetsy.voice': voice(tune(sound(),0,[1319,1047,1175,784],.12,.5),.13),
   'bliznetsy.death': death(steel(tune(sound().voice(0,.5,330,120,.4,17),.1,[1319,1175,1047,880,784,587],.14,.5),1.0,700,.7,.5).tone(1.0,.25,110,.8,48),.3),
 }

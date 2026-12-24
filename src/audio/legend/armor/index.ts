@@ -5,7 +5,7 @@ import type { SoundContent } from '../../sfx/catalog.ts'
 const sound = () => new Patch()
 const add = (patch: Patch, peak = .2, priority = 2): SoundContent[string] => ({patch, peak, priority})
 /** Ноты одна за другой через gap секунд: вверх хорошо, вниз потеря. */
-const notes = (p: Patch, at: number, hz: readonly number[], gap: number, dur: number, level: number) => { for (const [i,h] of hz.entries()) p.tone(at+i*gap,dur,h,level/(1+i*.2),h,.006); return p }
+const notes = (p: Patch, at: number, hz: readonly number[], gap: number, dur: number, level: number) => { for (const [i,h] of hz.entries()) p.tone(at+i*gap,dur,h,level/(1+i*.2),h,.006).tone(at+i*gap,dur*.5,h*2.01,level*.36/(1+i*.2),h*2,.004).tone(at+i*gap,dur*.25,h*3.02,level*.2/(1+i*.2),h*3,.002).air(at+i*gap,.03,1200,level*1.3,.001); return p }
 /** Колокол: основной тон и его неровные призвуки. */
 const bell = (p: Patch, at: number, hz: number, dur: number, k = 1) => p.tone(at,dur,hz,1.1*k,hz*.995,.003).tone(at,dur*.7,hz*2.02,.5*k,hz*2,.003).tone(at,dur*.45,hz*2.76,.28*k,hz*2.74,.002).air(at,.05,1500,2.4*k)
 const wind = (p: Patch, at: number, dur: number, k = 1) => p.air(at,dur,620,3*k,dur*.18,11).air(at+.03,dur*.8,1250,1.6*k,dur*.25,7)

@@ -90,7 +90,7 @@ export const hudCss = `
 .purse b{-webkit-text-stroke:.4rem var(--night);paint-order:stroke fill}
 .purse .glyph{width:2rem;height:2rem;filter:drop-shadow(0 0 .1rem var(--night)) drop-shadow(0 .1rem .1rem var(--night))}
 .nomap .purse{margin-top:0}
-.corner .note{margin-top:.5rem;width:max-content;justify-self:end;font-size:var(--t-s);font-weight:700;color:var(--brass-light);text-shadow:var(--rim)}
+.corner .note{margin-top:.5rem;width:max-content;justify-self:end;font-size:var(--t-s);font-weight:700;color:var(--brass-light);text-shadow:var(--rim);padding:.35rem .9rem;border-radius:1rem;background:#130c11a8}
 .corner .note:empty{display:none}
 
 /* Метки */

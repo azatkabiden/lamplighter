@@ -12,10 +12,10 @@ import { BIG_SLOW } from './statuses.ts';
 const doc = (name: string): string => readFileSync(join(import.meta.dirname, '../../docs', `${name}.md`), 'utf8');
 const ITEMS = doc('ITEMS'), ENEMIES = doc('ENEMIES'), WORLDS = doc('WORLDS'), GAME = doc('GAME'), BALANCE = doc('BALANCE');
 
-const { HERO, FLASH, AMMO, COMBAT, FOES, DIFFICULTY, LEVEL, LOOT, START, STORAGE, SHOP, ABYSS, TRIALS } = R;
+const { HERO, FLASH, AMMO, COMBAT, FOES, DIFFICULTY, LEVEL, LOOT, START, FIRST_RUN, STORAGE, SHOP, ABYSS, TRIALS } = R;
 const { RARITY, WEIGHT, FULL_WEIGHT, CHARGE, SCRAP, REFUND, MAX_UPGRADES, INCOME } = F;
 const { pieces: _p, text: _t, unlocks: _u, ...tables } = data;
-const root = { ...tables, HERO, FLASH, AMMO, COMBAT, FOES, DIFFICULTY, LEVEL, LOOT, START, STORAGE, SHOP, ABYSS, TRIALS, RARITY, WEIGHT, FULL_WEIGHT, CHARGE, SCRAP, REFUND, MAX_UPGRADES, INCOME, BIG_SLOW };
+const root = { ...tables, HERO, FLASH, AMMO, COMBAT, FOES, DIFFICULTY, LEVEL, LOOT, START, FIRST_RUN, STORAGE, SHOP, ABYSS, TRIALS, RARITY, WEIGHT, FULL_WEIGHT, CHARGE, SCRAP, REFUND, MAX_UPGRADES, INCOME, BIG_SLOW };
 
 // ───────────── Сверка
 
@@ -439,7 +439,8 @@ test('GAME: герой, сложности, Бездна, испытания, л
     dusk: { elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0 }, night: { elites: [5, 6], traits: [1, 2], big: 1, windup: 1, minWindup: 0 }, dark: { elites: [7, 8], traits: [2, 2], big: 2, windup: 0.85, minWindup: 0.35 },
   });
   is('FOES/boss', { darkRest: 1 - numbers(part(GAME, 'передышки на', 'короче'))[0][0], reviveHeal: 0.15 });
-  is('LEVEL', { beaconWalk: 60, warmTime: 4 });
+  is('LEVEL', { beaconWalk: 60, warmTime: 4, beaconSafe: 3 });
+  is('FIRST_RUN', { alive: 5, few: 3, lessons: 3, damage: 0.6 });
   is('START', { power: 1, gear: { melee: 'sword', ranged: 'bow', armor: 'cloak' }, potion: 'resin', lens: 'plain', firstChest: { slot: 'melee', family: 'hammer', rarity: 'rare', power: 3 } });
   is('STORAGE', { bag: 60, chest: 120, wagon: 20 });
   is('SHOP', { items: 3, artifacts: 1, power: [-1, 3], rare: 0.4, refreshes: 1 });

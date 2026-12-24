@@ -28,54 +28,60 @@ export function* paint(ctx:BaseAudioContext,name:keyof typeof extra,base:number,
   const rng=makeRng(base,name)
   const freq=440*2**((base-69)/12)
   let low=0,mid=0,pop=0,age=0,tone=0
-  for(let i=0;i<pcm.length;i++) {
-    const t=i/hz,noise=next(rng)*2-1
-    low+=.032*(noise-low)
-    mid+=.27*(noise-mid)
-    if(next(rng)<.00015) {
-      pop=next(rng)
-      age=0
-      tone=220*2**(Math.floor(4*next(rng))/2)
-    }
-    age+=1/hz
-    const swell=.77+.28*sin(1.46*t+.6*sin(3*t))+.17*sin(2.94*t)
-    const glint=pop*sin(tau*tone*age)*exp(-4*age)*min(1,age*70)
-    let x=0
-    switch(name) {
-      case 'reeds': case 'pond':
-        x=low*swell+mid*.12+pop*.21*sin(tau*age*(tone+420*age))*exp(-13*age)
-        if(name==='pond') x+=.046*sin(64*t)**8*sin(6100*t+4*sin(40*t))
-        break
-      case 'shaft': case 'vein':
-        x=low*.72+.043*sin(342*t+sin(t))*swell+glint*(name==='vein'?.16:.054)
-        break
-      case 'snow': case 'air':
-        x=(low+mid*.18+.035*sin(1220*t+28*sin(1.46*t)))*swell*swell
-        if(name==='air') x+=glint*.11
-        break
-      case 'rain': case 'street':
-        x=low*.68+mid*(name==='rain'?.29:.12)+noise*pop*exp(-48*age)*.34
-        if(name==='street') x+=glint*.09
-        break
-      case 'void': case 'embers':
-        x=low*swell+.056*sin(410*t+sin(2*t))*sin(.97*t)
-        if(name==='embers') x+=pop*mid*.7
-        break
-      case 'gust': x=(low+mid*.34)*sin(Math.PI*t/seconds)**2; break
-      case "crystal": {
-        const p=t*tau*freq
-        x=(sin(p)+.42*sin(2.003*p)*exp(-2*t)+.21*sin(3.017*p)*exp(-5*t)+.24*sin(1.006*p))*exp(-1.78*t)
-        break
+  // счёт в обычной функции: внутри генератора каждый отсчёт оставлял мусор
+  const fill=(from:number,to:number)=>{
+    for(let i=from;i<to;i++) {
+      const t=i/hz,noise=next(rng)*2-1
+      low+=.032*(noise-low)
+      mid+=.27*(noise-mid)
+      if(next(rng)<.00015) {
+        pop=next(rng)
+        age=0
+        tone=220*2**(Math.floor(4*next(rng))/2)
       }
-      case 'drop': x=sin(tau*t*(335+660*t))*exp(-14*t); break
-      case 'steel': x=(mid+sin(1950*t)+.47*sin(4970*t))*exp(-20*t); break
-      case 'reed': {
-        const p=tau*t*freq+1.6*exp(-19*t)+.16*sin(t*31)
-        x=(sin(p)+.44*sin(2*p)+.53*sin(3*p+.63*sin(p))+.19*sin(5*p))*exp(-1.6*t)*min(1,t*28)
+      age+=1/hz
+      const swell=.77+.28*sin(1.46*t+.6*sin(3*t))+.17*sin(2.94*t)
+      const glint=pop*sin(tau*tone*age)*exp(-4*age)*min(1,age*70)
+      let x=0
+      switch(name) {
+        case 'reeds': case 'pond':
+          x=low*swell+mid*.12+pop*.21*sin(tau*age*(tone+420*age))*exp(-13*age)
+          if(name==='pond') x+=.046*sin(64*t)**8*sin(6100*t+4*sin(40*t))
+          break
+        case 'shaft': case 'vein':
+          x=low*.72+.043*sin(342*t+sin(t))*swell+glint*(name==='vein'?.16:.054)
+          break
+        case 'snow': case 'air':
+          x=(low+mid*.18+.035*sin(1220*t+28*sin(1.46*t)))*swell*swell
+          if(name==='air') x+=glint*.11
+          break
+        case 'rain': case 'street':
+          x=low*.68+mid*(name==='rain'?.29:.12)+noise*pop*exp(-48*age)*.34
+          if(name==='street') x+=glint*.09
+          break
+        case 'void': case 'embers':
+          x=low*swell+.056*sin(410*t+sin(2*t))*sin(.97*t)
+          if(name==='embers') x+=pop*mid*.7
+          break
+        case 'gust': x=(low+mid*.34)*sin(Math.PI*t/seconds)**2; break
+        case "crystal": {
+          const p=t*tau*freq
+          x=(sin(p)+.42*sin(2.003*p)*exp(-2*t)+.21*sin(3.017*p)*exp(-5*t)+.24*sin(1.006*p))*exp(-1.78*t)
+          break
+        }
+        case 'drop': x=sin(tau*t*(335+660*t))*exp(-14*t); break
+        case 'steel': x=(mid+sin(1950*t)+.47*sin(4970*t))*exp(-20*t); break
+        case 'reed': {
+          const p=tau*t*freq+1.6*exp(-19*t)+.16*sin(t*31)
+          x=(sin(p)+.44*sin(2*p)+.53*sin(3*p+.63*sin(p))+.19*sin(5*p))*exp(-1.6*t)*min(1,t*28)
+        }
       }
+      pcm[i]=x*min(1,t*250,(seconds-t)*20)
     }
-    pcm[i]=x*min(1,t*250,(seconds-t)*20)
-    if(i%8192===8191) yield
+  }
+  for(let i=0;i<pcm.length;i+=8192) {
+    fill(i,min(pcm.length,i+8192))
+    yield
   }
   return buffer
 }

@@ -15,6 +15,6 @@ test('звуки брони: не хрипят, не звенят, начина�
   }
 })
 test('счёт артефактов у Созвездия лиса слышен: с каждым применением на ноту больше', () => {
-  const count = (id: string) => sounds['legend.fox-stars'+id].patch.layers.filter(l => !l.noise).length
+  const count = (id: string) => new Set(sounds['legend.fox-stars'+id].patch.layers.filter(l => !l.noise).map(l => l.at)).size
   assert.deepEqual([count('.1'),count('.2'),count('')],[1,2,4])
 })

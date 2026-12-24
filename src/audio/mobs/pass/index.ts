@@ -16,7 +16,7 @@ function creak(p: Patch, at: number, count: number, gap: number, level: number, 
 /** Мягкий глухой шлепок снегом. */
 const thud = (p: Patch, at: number, level: number) => p.tone(at,.2,130,1.1*level,52).air(at,.16,520,3*level).air(at,.05,1500,1.8*level)
 /** Лёд звенит тонко и ломко. */
-const ice = (p: Patch, at: number, hz: number, level: number) => p.tone(at,.26,hz,.5*level,hz*.995,.002).tone(at,.14,hz*2.41,.3*level,hz*2.4,.002).air(at,.03,2300,2.6*level)
+const ice = (p: Patch, at: number, hz: number, level: number) => p.tone(at,.26,hz,.5*level,hz*.995,.002).tone(at,.14,hz*2.41,.17*level,hz*2.4,.002).air(at,.03,1900,2.6*level)
 /** Ветер поднимается и спадает. */
 const gust = (p: Patch, at: number, long: number, hz: number, level: number, rise = .4) => p.air(at,long,hz,3*level,long*rise,5).air(at,long,hz*2.1,1.3*level,long*rise,7)
 /** Поездной звонок: две чашки по очереди. */
@@ -36,9 +36,9 @@ export const sounds: SoundContent = {
   'snezhnik.death': death(creak(thud(sound().voice(0,.36,180,70,.6,12),.3,.9),.36,5,.07,.6),.24),
 
   'ledorub.windup': windup(ice(sound().voice(0,.36,170,260,.4,24).air(.04,.36,1300,2.2,.26),.02,1900,.5),.26),
-  'ledorub.lunge': touch(ice(ice(sound().air(0,.12,1700,3.4,.006).tone(0,.1,360,.6,160),.01,1640,.8),.05,2210,.4),.28),
+  'ledorub.lunge': touch(ice(ice(sound().air(0,.12,1700,3.4,.006).tone(0,.1,360,.6,160),.01,1320,.8),.05,1760,.4),.28),
   // второй выпад слышно сразу: лязг клюва о клюв
-  'ledorub.second': windup(ice(ice(sound().air(.03,.3,1500,2.4,.2),0,2480,.8),.07,2790,.6),.27),
+  'ledorub.second': windup(ice(ice(sound().air(.03,.3,1500,2.4,.2),0,1660,.8),.07,1870,.6),.27),
   'ledorub.strike': touch(ice(ice(thud(sound(),0,.7),.01,1420,.9),.06,1870,.5),.31),
   'ledorub.voice': voice(ice(sound().voice(0,.12,240,300,.5,28).voice(.14,.12,280,210,.5,28),.04,2500,.2),.13),
   'ledorub.death': death(ice(ice(ice(sound().voice(0,.34,300,110,.5,22),.12,1900,.5),.22,1500,.5),.34,1150,.5),.22),
@@ -59,7 +59,7 @@ export const sounds: SoundContent = {
 
   'lavinschik.windup': windup(creak(sound().voice(0,.5,84,132,.6,10).tone(0,.5,70,.5,104,.2),.02,5,.1,.6,1000),.33),
   // гора дрожит всё сильнее
-  'lavinschik.rumble': windup([0,.16,.31,.45,.58,.7,.8,.89,.97].reduce((p,at,i) => p.tone(at,.14,72+i*3,.5+i*.06,50).air(at,.12,340+i*30,1.2+i*.2),sound().tone(0,1.08,46,.8,74,.7,9).air(0,1.08,260,2.6,.8,13)),.38),
+  'lavinschik.rumble': windup([0,.16,.31,.45,.58,.7,.8,.89,.97].reduce((p,at,i) => p.tone(at,.14,96+i*4,.5+i*.06,70).air(at,.12,340+i*30,1.2+i*.2),sound().tone(0,1.08,72,.8,98,.7,9).air(0,1.08,260,2.6,.8,13)),.38),
   'lavinschik.heave': touch(creak(thud(thud(sound().voice(0,.4,150,80,.6,12),0,1.2),.09,.9),.16,4,.07,.5,1000),.42),
   'lavinschik.roll': touch([0,.13,.26,.39,.52,.65,.78,.91,1.04,1.17].reduce((p,at,i) => p.tone(at,.13,88-i,.7*(1-i*.07),52).air(at,.1,600,1.5*(1-i*.07)),sound().air(0,1.4,300,3.4,.06,8).tone(0,1.4,58,.8,48,.05,8)),.36),
   'lavinschik.burst': touch(creak(ice(ice(thud(thud(sound().air(0,.4,700,3.6),0,1.4),.06,1),.04,1100,.6),.12,1500,.4),.15,7,.07,.7,1100),.42),

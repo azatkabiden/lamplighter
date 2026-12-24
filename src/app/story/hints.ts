@@ -30,6 +30,8 @@ interface Hint {
   learned?(s: Sim, e: Eyes): boolean;
   /** Сколько раз на одном месте, если не PATIENCE.perPlace. */
   times?: number;
+  /** Сколько раз за всю игру, если не PATIENCE.total. */
+  total?: number;
   /** Научился, когда открыл один из этих экранов. */
   screens?: string[];
 }
@@ -78,7 +80,7 @@ export const HINTS: readonly Hint[] = [
     at: (s, { calm, camp }) => (calm && !camp && s.w.profile.bag.some((it) => it.fresh && s.w.profile.worn[it.slot] !== it.uid && it.power > (s.hero.weapon(it.slot)?.power ?? 0)) ? hero : null),
   },
   {
-    id: 'slot', wait: 1, at: (s, { calm }) => { const p = s.w.profile; return calm && p.artifacts.length && !p.artifactSlots.some(Boolean) ? hero : null; },
+    id: 'slot', wait: 1, times: 1, total: 2, at: (s, { calm }) => { const p = s.w.profile; return calm && p.artifacts.length && !p.artifactSlots.some(Boolean) ? hero : null; },
     learned: (s) => s.w.profile.artifactSlots.some(Boolean),
   },
   {
@@ -88,7 +90,7 @@ export const HINTS: readonly Hint[] = [
   { id: 'map', wait: 2, times: 1, screens: ['level-map', 'world'], at: (s, { calm, camp }) => (calm && !camp && !s.w.run.done && s.w.time > 90 && (s.w.mod.level?.seen.length ?? 0) >= 4 ? hero : null) },
   {
     id: 'forge', wait: 1, did: (_s, e) => e.type === 'cue' && e.id === 'loot.upgrade',
-    at(s, { camp }) { const p = camp && s.campaign.unlocked('service:upgrade') ? s.map.spots.find((it) => it.kind === 'npc' && it.tags.includes('zahar')) : null; return p ? { on: 'point', x: p.x, z: p.z } : null; },
+    at(s, { camp }) { const p = camp && s.campaign.unlocked('service:upgrade') ? s.map.spots.find((it) => it.kind === 'npc' && it.tags.includes(s.w.mod.campaign.stage ? 'stage=1' : 'till=0') && it.tags.includes('zahar')) : null; return p ? { on: 'point', x: p.x, z: p.z } : null; },
   },
   {
     id: 'road', wait: 4, did: (s, e) => e.type === 'travel' && s.w.run.kind === 'camp',
@@ -132,7 +134,7 @@ export function makeHints(s: Sim, part: StoryPart) {
       if (!spot) { since.delete(h.id); continue; }
       if (!since.has(h.id)) since.set(h.id, clock);
       const n = times.get(h.id) ?? 0;
-      if (clock - since.get(h.id)! < h.wait || (rest.get(h.id) ?? 0) > clock || n >= (h.times ?? PATIENCE.perPlace) || (part.shown[h.id] ?? 0) >= PATIENCE.total) continue;
+      if (clock - since.get(h.id)! < h.wait || (rest.get(h.id) ?? 0) > clock || n >= (h.times ?? PATIENCE.perPlace) || (part.shown[h.id] ?? 0) >= (h.total ?? PATIENCE.total)) continue;
       if (now && (now.praise > 0 || now.t < LEAST || HINTS.indexOf(h) > HINTS.indexOf(now.hint))) continue;
       hide(2);
       now = { hint: h, spot, t: 0, lost: 0, praise: 0 };

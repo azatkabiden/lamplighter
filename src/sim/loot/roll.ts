@@ -23,6 +23,7 @@ const FIRST: Record<Slot, [string, string]> = { melee: ['sharp', 'coal'], ranged
 export function basic(profile: Profile, slot: Slot): Item {
   const item = makeItem(profile, slot, START.gear[slot], START.power);
   item.charms.push({ options: [...FIRST[slot]], pick: -1, level: 0 });
+  item.fresh = false; // своё, не находка
   return item;
 }
 /** Стартовый набор новой игры. */

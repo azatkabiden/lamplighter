@@ -33,7 +33,7 @@ test('Жители добавляют партии в порядке прихо�
     added.push([...voices].filter(v=>!heard.has(v)).sort())
     for(const v of voices) heard.add(v)
   }
-  assert.deepEqual(added,[['keys'],['bass','brush'],['flute'],['bell'],['strings'],['guitar']])
+  assert.deepEqual(added,[['harp'],['bass','brush'],['flute'],['bell'],['strings'],['guitar']])
 })
 test('Маяк поднимает терцию, сохраняет ритм и добавляет гитару',()=>{
   const cold=score(5,0,base), warm=score(5,0,{...base,warm:true})

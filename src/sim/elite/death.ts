@@ -14,6 +14,8 @@ function split(s: Sim, me: Actor, p: Perk): void {
   s.ai.interrupt(me);
   me.hpFloor = 0;
   me.hp = me.maxHp = hp;
+  // щит считан от прежнего здоровья и делится вместе с ним
+  me.shield *= twin.share;
   const at = s.nav.nearest(me.x - sin(me.face) * me.r * 2.5, me.z + cos(me.face) * me.r * 2.5, me.r);
   const b = s.ai.spawn(me.def, at.x, at.z, { rank: 'elite', power: me.power, team: me.team, face: me.face, group: me.ai.group, elite: me.perks.filter((it) => it.id.startsWith('elite.')).map((it) => it.id) });
   Object.assign(b, { hp, maxHp: hp, hpFloor: 0, r: me.r, master: me.master, reward: me.reward, charge: me.charge, target: me.target, lure: me.lure, lureUntil: me.lureUntil });

@@ -135,6 +135,15 @@ test('Двойник: ровно на половине делится на дв�
   assert.deepEqual(w.dead.map((e) => [e.target, e.reward, e.charge]), [[two[1].id, 0, 0], [two[0].id, 1, 1]]);
 });
 
+test('Двойник со щитом: щит делится вместе со здоровьем', () => {
+  const s = field(), a = put(s, ['twin']), full = a.maxHp;
+  s.combat.shield(a, full * 0.2, 60);
+  a.hp = full / 2;
+  run(s, 1 / 60);
+  near(a.maxHp, full / 4);
+  near(a.shield, full * 0.05);
+});
+
 test('Двойник: обе половины одним ударом дают одну награду, мелкий при делении свиты не зовёт', () => {
   const w = witness(), s = field('dusk', w), a = put(s, ['twin'], 6, 0, 'shoroh');
   hurt(s, a, 1e4);

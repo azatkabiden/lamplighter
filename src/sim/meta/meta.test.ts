@@ -132,7 +132,10 @@ function secret(had: number): Play {
     return g.step();
   }
 }
-const floor = (n: number): Play => new Play(lit(15), floorSpec(3, n));
+/** Пришёл сверху: старт сразу с глубины рекорда не даёт. */
+const floor = (n: number): Play => new Play({ ...lit(15), parts: { abyss: { records: {}, starts: [1], next: {
+  seed: 3, from: 1, floor: n, bonus: 0, risks: 0, kills: 0, secrets: 0, xp: 0, embers: 0, found: [], seconds: 0, levelFrom: 1, news: [], hp: 1, ammo: 1, flash: 0, cooldowns: {},
+} } } }, floorSpec(3, n));
 function trial(patch: Partial<Profile>, list: (0 | 1 | 2)[]): Play {
   const g = new Play({ ...lit(12), ...patch }, CAMP);
   for (const index of list) {
@@ -177,6 +180,11 @@ test('без последнего шага не даётся', () => {
   a.reward = 0;
   called.s.combat.kill(a, 0, 'gas');
   assert.equal(called.step().has('others-hands'), false);
+  // И в «Тысячу» тоже, хотя в итогах вылазки он есть. Настоящий призыв, а не нулевая награда руками.
+  const horde = new Play(counters({ kills: 999, 'elite.quick': 0 })), chief = horde.foe('schitnik', 6);
+  for (let i = 0; i < 5; i++) horde.hit(horde.foe('shoroh', 2, 0, { master: chief.id, rank: i ? 'plain' : 'elite' }));
+  assert.deepEqual([horde.s.w.run.kills, horde.p.counters.kills, horde.p.counters['elite.quick'], horde.has('thousand')], [5, 999, 0, false]);
+  assert.equal(horde.hit(horde.foe()).has('thousand'), true);
 });
 
 test('награда: 80 × 1,03^С угольков, со звездой ещё украшение', () => {
@@ -193,16 +201,16 @@ test('награда: 80 × 1,03^С угольков, со звездой ещё
 });
 
 test('украшения: подарок раньше угольков, дважды не купить, даром не взять', () => {
-  const g = new Play({ ...lit(3), embers: 5000 }, CAMP), denied = (): number => g.seen.filter((e) => e.type === 'denied' && e.what === 'decor').length;
+  const g = new Play({ ...lit(3), embers: 19000 }, CAMP), denied = (): number => g.seen.filter((e) => e.type === 'denied' && e.what === 'decor').length;
   g.p.parts.meta = { free: 1, cats: [], due: [] };
   g.send({ type: 'decor', id: 'statue' });
-  assert.deepEqual([g.p.decor.includes('statue'), g.p.embers, g.p.parts.meta.free], [true, 5000, 0]);
+  assert.deepEqual([g.p.decor.includes('statue'), g.p.embers, g.p.parts.meta.free], [true, 19000, 0]);
   g.send({ type: 'decor', id: 'birdhouse' });
-  assert.deepEqual([g.p.decor.includes('birdhouse'), g.p.embers], [true, 4200]);
+  assert.deepEqual([g.p.decor.includes('birdhouse'), g.p.embers], [true, 18200]);
   assert.equal(denied(), 0);
   for (const id of ['birdhouse', 'flags', 'нет', 'fountain', 'fountain', 'pond']) g.send({ type: 'decor', id });
   assert.deepEqual([denied(), g.p.embers], [5, 200]);
-  const run = new Play({ embers: 5000 });
+  const run = new Play({ embers: 50000 });
   run.send({ type: 'decor', id: 'statue' });
   assert.ok(!run.p.decor.includes('statue'));
 });

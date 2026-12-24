@@ -68,8 +68,8 @@ export const decor = byId<DecorDef>([
   { id: 'snowman', name: 'Снеговик', price: 1200, about: 'Не тает.' },
   { id: 'swing', name: 'Качели', price: 1500, about: 'Слегка скрипят.' },
   { id: 'kite', name: 'Воздушный змей', price: 2000, about: 'Летает над лагерем.' },
-  { id: 'garland', name: 'Большая гирлянда', price: 2500, about: 'Огни над всей поляной.' },
-  { id: 'pond', name: 'Пруд с кувшинками', price: 3000, about: 'С одной лягушкой.' },
-  { id: 'fountain', name: 'Фонтан', price: 4000, about: 'Вода светится.' },
-  { id: 'statue', name: 'Статуя героя', price: 5000, about: 'Почти похожа.' },
+  { id: 'garland', name: 'Большая гирлянда', price: 8000, about: 'Огни над всей поляной.' },
+  { id: 'pond', name: 'Пруд с кувшинками', price: 12000, about: 'С одной лягушкой.' },
+  { id: 'fountain', name: 'Фонтан', price: 18000, about: 'Вода светится.' },
+  { id: 'statue', name: 'Статуя героя', price: 25000, about: 'Почти похожа.' },
 ]);

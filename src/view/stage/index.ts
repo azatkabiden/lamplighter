@@ -20,6 +20,7 @@ import { makeBank } from './bank.ts';
 import { aim, books, levelModels, placeOf, sounds } from './book.ts';
 import { fillMap, placeModels } from './fill.ts';
 import { makeMobs } from './mobs.ts';
+import { makeMuzzle } from './muzzle.ts';
 import { makeShots } from './shots.ts';
 import { makeThings } from './things.ts';
 import type { Frame, Kit, Place } from './types.ts';
@@ -72,9 +73,12 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     fx.add(feelBook);
     if (map.world !== 'camp') fx.world(map.world);
     const kit: Kit = { view, fx, place, model: (n) => bank.get(n), copy: (n, k) => bank.copy(n, k), height: land.height }, kinds = new Map<string, MobKind>();
-    const things = makeThings(kit, bank, { spots: map.spots, float, kinds, rescue: def?.rescue ?? '', arena: def?.boss || def?.guard || '' }), mobs = makeMobs(kit, bank, { kinds, walk, comfort: () => ({ calm: !!o.calm, lessFlashes: !!o.lessFlashes }) }), shots = makeShots(kit, bank), wearer = makeWearer(kit, bank, () => !!o.lessFlashes);
+    const things = makeThings(kit, bank, { spots: map.spots, float, kinds, rescue: def?.rescue ?? '', arena: def?.boss || def?.guard || '' }), mobs = makeMobs(kit, bank, { kinds, walk, comfort: () => ({ calm: !!o.calm, lessFlashes: !!o.lessFlashes }) }), muzzle = makeMuzzle(land.height), shots = makeShots(kit, bank, muzzle.leads), wearer = makeWearer(kit, bank, () => !!o.lessFlashes);
+    /** Вспышка выстрела героя ждёт, пока рука встанет: она у конца вещи, а не у груди. */
+    const fired: GameEvent[] = [];
+    fx.lead(muzzle.leads);
     /** Картинка смотрит на мир через feel.world: при ударе он ненадолго отстаёт от sim. */
-    const feel = makeFeel(w, { shake: rig.shake, moves: () => rig.shaking && !o.calm, play: (e) => { if (e.type === 'beacon' && !o.calm) { const b = map.spots.find((p) => p.kind === 'beacon'); if (b) rig.show(b.x, b.z); } fx.on(e); mobs.on(e); things.on(e); wearer.hear(e, past); } }), shown = feel.world;
+    const feel = makeFeel(w, { shake: rig.shake, moves: () => rig.shaking && !o.calm, play: (e) => { if (e.type === 'beacon' && !o.calm) { const b = map.spots.find((p) => p.kind === 'beacon'); if (b) rig.show(b.x, b.z); } if (muzzle.hear(e, heroNow(), s.hero.weapon('ranged')?.family)) fired.push(e); else fx.on(e); mobs.on(e); things.on(e); wearer.hear(e, past); } }), shown = feel.world;
     const heroNow = (): Actor => { for (const a of shown.actors) if (a.id === shown.hero.id) return a as Actor; return s.hero.actor(); };
     const past: Sim = Object.create(s, { w: { value: shown }, hero: { value: Object.create(s.hero, { actor: { value: heroNow } }) } });
     let owned = w.profile.decor.length;
@@ -124,7 +128,9 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
         eye.copy(camera.position); at.set(rig.focus.x, rig.focus.y, rig.focus.z);
         mut.time = shown.time - (1 - k) / 60; mut.clock += dt; mut.dt = dt; mut.real = i.still ? 0 : i.dt; mut.warm = shown.env.warm; mut.wind = world.wind.gust; f.hero.x = x; f.hero.z = z;
         const y = walk(x, z, me.platform);
-        things.frame(shown, f, k, near); mobs.frame(shown, f, k, near); shots.frame(shown, f, k); wearer.frame(past, x, z, y, f, eye, mobs);
+        things.frame(shown, f, k, near); mobs.frame(shown, f, k, near); wearer.frame(past, x, z, y, f, eye, mobs);
+        muzzle.frame(shown, k, mut.time, wearer.muzzle); shots.frame(shown, f, k);
+        for (const e of fired) fx.on(e); fired.length = 0;
         // купили украшение: ставим сразу
         if (w.profile.decor.length !== owned) { owned = w.profile.decor.length; things.settle(w.mod.campaign.stage, w.profile); }
         relamp(); closeBy(x, z); things.seen(); mobs.seen();

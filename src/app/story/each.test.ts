@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cases, DT, item, stage, story, tick, until, view } from './cases.test.ts';
 import type { Stage } from './cases.test.ts';
+import { emptyInput } from '../../sim/examples/fight.ts';
 import { HINTS, PATIENCE } from './hints.ts';
 
 test('у каждой подсказки есть своя проверка', () => { assert.deepEqual(Object.keys(cases).sort(), HINTS.map((h) => h.id).sort()); });
@@ -61,6 +62,10 @@ const forget = (id: string) => (x: Stage): void => { const { done } = x.p.parts.
 const chests = (f: (p: Stage['s']['w']['props'][number]) => void) => (x: Stage): void => void x.keep.push(() => x.s.w.props.forEach(f));
 const no: Record<string, Record<string, (x: Stage) => void>> = {
   potion: { 'здоров больше чем наполовину': (x) => void x.keep.push(() => { x.me.hp = x.me.maxHp * 0.51; }), 'зелье ещё не готово': cooling('potion') },
+  shelter: {
+    'лавина уже сошла': (x) => { x.s.w.props.find((p) => p.def === 'pass.avalanche')!.data.done = 1; }, 'лавины здесь нет': (x) => { x.s.w.props.length = 0; },
+    'уже за укрытием': (x) => void x.keep.push(() => { x.s.map.spots.find((p) => p.tags.includes('pass.refuge'))!.x = x.me.x - 1; }), 'укрытие далеко': (x) => void x.keep.push(() => { x.s.map.spots.find((p) => p.tags.includes('pass.refuge'))!.x = x.me.x + 17; }),
+  },
   dodge: {
     ...unseen, 'перекатов не осталось': (x) => void x.keep.push(() => { x.s.w.hero.dodge.charges = 0; }), 'бить ещё не учили': forget('melee'),
     'замах давно прошёл': (x) => { const hide = (): void => { for (const a of foes(x)) a.hidden = x.s.w.time < 2.5; }; x.keep.push(hide); },
@@ -138,4 +143,23 @@ test('артефакт: клавиша и гнездо того, который 
   const [key] = view.seen.hint!.parts;
   assert.equal(typeof key === 'string' ? key : typeof key.key === 'string' ? key.key : key.key(), 'art2');
   assert.deepEqual(view.seen.spot, { on: 'slot', slot: 'art2' });
+});
+
+test('новая механика: у каждой своя подсказка, хотя E давно знакома', () => {
+  const known = HINTS.map((o) => o.id), x = stage('use', cases.use, [...known]);
+  for (const [n, def] of ['watchfire', 'swamp.bell', 'mines.switch'].entries()) {
+    x.s.w.props.length = 0;
+    x.s.level.prop(def, x.me.x + 5, x.me.z);
+    assert.ok(until(x, `to.${def}`, 3) >= 0, def);
+    assert.equal(x.p.parts.story!.done.filter((id) => id.startsWith('to.')).length, n, 'прежние усвоены, эта ещё нет');
+    const [p] = x.s.w.props, input = { ...emptyInput(), held: { ...emptyInput().held, use: true } };
+    x.me.x = x.me.px = p.x - 1.1; tick(x);
+    tick(x, { ...input, pressed: ['use'] });
+    for (let t = 0; t < 1.2; t += DT) tick(x, input);
+    assert.ok(x.p.parts.story!.done.includes(`to.${def}`), `${def} усвоена`);
+    until(x, '-', 1.5);
+  }
+  // Второй такой же: клавиша уже знакома.
+  x.s.level.prop('swamp.bell', x.me.x + 5, x.me.z);
+  assert.equal(until(x, 'to.swamp.bell', 4), -1);
 });

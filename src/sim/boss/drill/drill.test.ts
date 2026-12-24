@@ -7,6 +7,7 @@ import { hypot } from '../../../core/math.ts';
 import type { Actor, Difficulty, Prop } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import { foeDamage } from '../../../data/formulas.ts';
+import { FOES } from '../../../data/rules.ts';
 import { field, hurt, immortal, run } from '../../elite/probe.test.ts';
 
 const { drill } = data.bosses, BELL = 'mines.bell';
@@ -248,4 +249,19 @@ test('победа: спит на месте, наверху; новый бой 
   s.boss.start('drill', 0, 0);
   assert.ok(bed[0].dead);
   assert.deepEqual(bells(s).map((o) => [o.uses, o.light, o.state]), Array.from({ length: drill.numbers.bells }, () => [0, 0, 'idle']));
+});
+
+test('малые Осколки тоже призванные: вместе не больше шести, а гибель Бура убирает и их', () => {
+  const s = field(), me = s.boss.start('drill', 0, 0), kids = (): Actor[] => s.w.actors.filter((a) => a.def === 'oskolok' && !a.dead), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 12, 0); };
+  let most = 0;
+  run(s, 3.05, {}, each);
+  hurt(s, me, 1e7);
+  run(s, 3.4, {}, each);
+  // Крупных добивают сразу, малых никто не трогает.
+  run(s, 70, {}, () => { each(); for (const a of kids()) if (!a.data.shard && s.w.time - a.bornAt > 1) s.combat.kill(a, 0, 'test'); most = Math.max(most, kids().length); });
+  assert.equal(most, FOES.summoned);
+  assert.ok(kids().every((a) => a.master === me.id));
+  for (let i = 0; i < 4 && s.boss.active(); i++) { hurt(s, me, 1e7); run(s, 3.4, {}, each); }
+  assert.equal(s.boss.active(), null);
+  assert.equal(kids().length, 0);
 });

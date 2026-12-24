@@ -36,11 +36,11 @@ export function burst(s: Sim, z: Zone): void {
   for (const a of s.near(z.x, z.z, wide)) if (s.nav.ray(z.x, z.z, a.x, a.z, true) < 1) hits.push(a.id);
   s.combat.strike(z.shape, z.x, z.z, z.face, z.blow, { source: z.owner, team: z.team, x: z.x, z: z.z, via: z.id, swing: z.swing, mul: z.mul, hits, grown: z.grown, add: z.add });
 }
-/** Зона бьёт раз в data.every, первый раз в hitAt. */
+/** Зона бьёт раз в data.every, первый раз в hitAt, последний вместе с концом. */
 export function beat(s: Sim, z: Zone): void {
   burst(s, z);
   const next = s.w.time + z.data.every;
-  if (z.data.every > 0 && next < z.until) z.hitAt = next;
+  if (z.data.every > 0 && next <= z.until + 1e-6) z.hitAt = next;
 }
 
 export const mine = (s: Sim, me: Actor, id: string): Zone[] => s.w.zones.filter((z) => z.def === name(id) && z.owner === me.id && !z.dead);

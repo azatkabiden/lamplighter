@@ -447,7 +447,7 @@ test('GAME: герой, сложности, Бездна, испытания, л
   is('START', { power: 1, gear: { melee: 'sword', ranged: 'bow', armor: 'cloak' }, potion: 'resin', lens: 'plain', firstChest: { slot: 'melee', family: 'hammer', rarity: 'rare', power: 3 } });
   is('STORAGE', { bag: 60, chest: 120, wagon: 20 });
   is('SHOP', { items: 3, artifacts: 1, power: [-1, 3], rare: 0.4, refreshes: 1 });
-  is('ABYSS', { restEvery: 3, share: 1 / 3, elites: 2, risk: 0.25, riskMax: 1, loss: 0.75, bossEvery: 10, bossTraits: 1, shadowFloor: 50, shadowTraits: 2, pieces: [3, 5], checkpoint: 10, conditionEvery: 5, conditionFrom: 6, conditionMax: 3, lootCap: [60, 95] });
+  is('ABYSS', { restEvery: 3, share: 1 / 3, elites: 2, risk: 0.25, riskMax: 1, loss: 0.75, bossEvery: 10, bossTraits: 1, shadowFloor: 50, shadowTraits: 2, pieces: [3, 5], checkpoint: 10, conditionEvery: 5, conditionFrom: 6, conditionMax: 3, lootCap: [60, 95], opens: [11, 21] });
   read('ABYSS/lootCap', part(GAME, 'Сила находок в Бездне', 'после Тьмы'), '0 1');
   is('TRIALS', { power: [-5, 0, 5], conditions: [1, 2, 3], resetHours: 20, choice: 3, decorInstead: 2000 });
   assert.deepEqual(R.ARTIFACT_GIFTS, { '1-1': 'top', '1-3': 'bell', '2-1': 'thunder-jar' });
@@ -465,8 +465,8 @@ test('GAME: достижения, украшения, ход кампании', 
   for (const [id, goal] of Object.entries(goals)) is(`achievements/${id}/goal`, goal);
   assert.deepEqual(Object.values(data.achievements).filter((a) => a.star).map((a) => a.id), ['all-night', 'all-dark', 'clean-boss', 'all-kits', 'secrets-50', 'all-cats', 'all-pieces', 'floor-30', 'floor-50', 'trials-30']);
   // Крайние цены из BALANCE, остальные между ними.
-  is('decor', { flags: { price: 0 }, bench: { price: 0 }, flowerbed: { price: 500 }, statue: { price: 5000 } });
-  for (const d of Object.values(data.decor)) assert.ok(d.price === 0 || (d.price >= 500 && d.price <= 5000), d.id);
+  is('decor', { flags: { price: 0 }, bench: { price: 0 }, flowerbed: { price: 500 }, garland: { price: 8000 }, pond: { price: 12000 }, fountain: { price: 18000 }, statue: { price: 25000 } });
+  for (const d of Object.values(data.decor)) assert.ok(d.price === 0 || (d.price >= 500 && d.price <= 25000), d.id);
 
   const doc = [...rows(GAME, 'После').keys()].map((k) => (/\((\d-\d)\)/.exec(k)?.[1] ?? '5-3') + (k.endsWith('на Ночи') ? ' night' : ' dusk'));
   assert.deepEqual(data.unlocks.map((u) => `${u.level} ${u.difficulty}`), doc);
@@ -568,7 +568,7 @@ attacks/stump.ring/numbers:gap,radius,width attacks/stump.roll/numbers:dash atta
 attacks/toad.inhale/numbers:pull,radius attacks/toad.jump/numbers:waveSpeed attacks/toad.spit/numbers:radius,time attacks/toad.tongue/numbers:pull attacks/toad.tongue/warn:w
 attacks/utopets.grab/warn:w attacks/zvonar.bell/numbers:gap,radius,speed
 bosses/owl/numbers:light bosses/snuffer/numbers:light bosses/toad/numbers:summon
-decor/birdhouse:price decor/fountain:price decor/garland:price decor/kite:price decor/pond:price decor/scarecrow:price decor/snowman:price decor/swing:price
+decor/birdhouse:price decor/kite:price decor/scarecrow:price decor/snowman:price decor/swing:price
 elites/fire-trail/numbers:width elites/icy/numbers:stacks elites/leader/numbers:radius elites/magnet/numbers:pull,radius elites/teleport/numbers:distance
 foes/fonarnik/numbers:dark foes/gnilushka/numbers:far,near foes/schitnik/numbers:arc foes/snezhnik/numbers:far,near foes/sporovik/numbers:near foes/svechkoduv/numbers:radius,targets,time
 foes/vyuga/numbers:drift

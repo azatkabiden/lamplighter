@@ -32,7 +32,7 @@ export function novice(seed: number): Set<string> {
     const long = c.to - c.from;
     if (long > PATIENCE.show + 1) bad.push(`${c.id} висит ${long.toFixed(1)} с`);
     // Клавишу у предмета вплотную перенимает экран боя.
-    if (!c.done && !c.cut && c.id !== 'use' && c.id !== 'hold' && long < 1) bad.push(`${c.id} мигнула на ${long.toFixed(1)} с`);
+    if (!c.done && !c.cut && c.id !== 'use' && c.id !== 'hold' && !c.id.startsWith('to.') && long < 1) bad.push(`${c.id} мигнула на ${long.toFixed(1)} с`);
   }
   for (const id of new Set(list.filter((c) => c.done).map((c) => c.id))) if (!list.filter((c) => c.id === id).at(-1)!.done) bad.push(`${id} вернулась после дела`);
   for (const id of ['walk', 'melee', 'dodge', 'ranged', 'use', 'wear', 'charm', 'forge', 'road']) if ((id !== 'use' && !met.has(id)) || !done.includes(id)) bad.push(`${id} не показана или не усвоена`);

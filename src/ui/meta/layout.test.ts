@@ -40,6 +40,15 @@ test('все состояния: ничего не вылезло, не обре
   assert.deepEqual(problems, []);
 });
 
+test('испытания крупно и тесно: Сила, оружие и условия видны без прокрутки', async () => {
+  for (const id of ['trials-new', 'trials-worst', 'trials-part']) {
+    await go(id); await shape(page, SHAPES['1280-large']);
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.trial')].flatMap((card, i) => { const low = card.querySelector('.text')!.getBoundingClientRect().bottom; return ['.facts', '.lent', '.names'].filter((q) => { const n = card.querySelector(q); return !!n && n.getBoundingClientRect().bottom > low + 1; }).map((q) => `${i}${q}`); }));
+    assert.deepEqual(cut, [], id);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
 test('масштаб только увеличивает: ни одна надпись не мельче прежней', async () => {
   for (const id of ['book-foes', 'trials-new', 'trials-chest', 'abyss-some', 'rest-worst', 'decor-some']) {
     await go(id);

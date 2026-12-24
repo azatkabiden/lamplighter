@@ -46,7 +46,7 @@ test('тексты: длина, клавиши, голос', () => {
   assert.equal(keysOf('hint.').length, HINTS.length);
   // Подсказка «подойди» называет предмет: каждый, которым пользуются на тропе.
   const used = Object.entries(createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [] }, starter(newProfile())).reg.props).filter(([id, b]) => b.use && !/^(camp|owl|snuffer)\.|^(offer|city\.lamp)$/.test(id)).map(([id]) => id);
-  assert.deepEqual(used.filter((id) => !textOf(`to.${id}`)), []);
+  assert.deepEqual(used.filter((id) => !textOf(`to.${id.replace(/\.\d$/, '')}`)), []);
 });
 
 test('тексты полные: записки, спасения, боссы, открытия, жители', () => {

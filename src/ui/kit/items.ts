@@ -57,7 +57,7 @@ export function itemTile(it: Item, o: TileOptions = {}): HTMLButtonElement {
   const node = el('button', `tile nest ${it.rarity}${o.size === 96 ? ' big' : ''}`, itemPicture(it, o.size ?? 48), el('b', 'power', num(it.power)),
     it.fresh && el('i', 'fresh'), it.locked && svg(icons.lock, 'locked'), o.on && svg(icons.check, 'on'), d !== 0 && svg(icons[d > 0 ? 'up' : 'down'], 'trend'));
   node.type = 'button';
-  const trend = o.on ? 'надета' : !o.worn ? '' : d > 0 ? 'сильнее надетой' : d < 0 ? 'слабее надетой' : 'вровень с надетой';
+  const trend = o.on ? 'на тебе' : !o.worn ? '' : d > 0 ? 'сильнее надетой' : d < 0 ? 'слабее надетой' : 'вровень с надетой';
   node.setAttribute('aria-label', [itemName(it), RARITY_WORD[it.rarity].toLowerCase(), `Сила ${num(it.power)}`, trend, it.fresh && 'новая', it.locked && 'под замком'].filter(Boolean).join(', '));
   if (o.onPress) node.addEventListener('click', o.onPress);
   if (o.onPick) node.addEventListener('focus', o.onPick);
@@ -84,7 +84,7 @@ export function itemCard(it: Item, o: { worn?: Item | null; on?: boolean } = {})
   const legend = data.legends[it.legend];
   return el('article', `card ${it.rarity}`,
     el('header', '', el('span', `nest big ${it.rarity}`, itemPicture(it, 96)), el('div', '', el('h3', '', itemName(it)), el('p', 'kind', `${RARITY_WORD[it.rarity]} · ${legend ? familyName(it) : SLOT_WORD[it.slot].toLowerCase()}`),
-      el('p', 'force', 'Сила ', el('b', '', num(it.power)), it.upgrades > 0 && el('small', '', ` улучшена ${signed(it.upgrades)}`)), familyOf(it) && worthLine(it, o.on ? null : o.worn), o.on ? el('span', 'versus same', svg(icons.check), 'надета') : versus(it, o.worn))),
+      el('p', 'force', 'Сила ', el('b', '', num(it.power)), it.upgrades > 0 && el('small', '', ` улучшена ${signed(it.upgrades)}`)), familyOf(it) && worthLine(it, o.on ? null : o.worn), o.on ? el('span', 'versus same', svg(icons.check), 'на тебе') : versus(it, o.worn))),
     legend && el('p', 'about legend', legend.about),
     el('p', 'about', familyOf(it)?.about ?? 'Эта вещь из другой версии игры.'),
     it.charms.length > 0 && el('ul', 'charms', ...it.charms.map(charmRow)),

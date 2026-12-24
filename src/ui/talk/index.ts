@@ -38,7 +38,7 @@ export interface TalkKit { host: TalkHost; screens: Screens }
 /** Экран боя рисует гнёзда сам, подсказка встаёт над ними. */
 const SLOTS = { potion: '.life .slot', flash: '.dock .flash', art1: '.arts .slot:nth-child(1)', art2: '.arts .slot:nth-child(2)', art3: '.arts .slot:nth-child(3)' };
 /** Чего на экране боя подсказка не закрывает. */
-const HUD = '.compass,.purse,.boss,.herald,.find,.notice,.status,.edge>span,.prompt,.dodges';
+const HUD = '.compass,.purse,.boss,.order,.herald,.find,.notice,.status,.edge>span,.prompt,.dodges';
 /** Рост над землёй и полширины, м. Враг дальше NEAR подсказке уступает. */
 const HERO_TALL = 1.9, HERO_WIDE = 0.55, THING = 1.7, NEAR = 7;
 /** Раз в столько кадров перечитываем, где стоят части экрана боя. */

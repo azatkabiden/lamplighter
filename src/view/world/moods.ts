@@ -19,6 +19,8 @@ export type WaterLook = {
   mirror: number;
   /** Плёнка воды на мостовой, 0…1. */
   wet: Two<number>;
+  /** У кусков, в чьём имени есть это слово, посередине стоит лужа. */
+  pool?: string;
 };
 export type AirLook = {
   mist: Two<C3>;
@@ -35,7 +37,7 @@ export type AirLook = {
   /** Тени облаков, 0…1. */
   clouds: Two<number>;
 };
-export type PlaceLook = { /** Во сколько раз слабее светит фонарь героя: на снегу иначе всё выгорает. */ lantern: number; mood: { cold: Mood; warm: Mood }; water: WaterLook; air: AirLook; plan: { cold: Plan; warm: Plan } };
+export type PlaceLook = { /** Во сколько раз слабее светит фонарь героя: на снегу иначе всё выгорает. */ lantern: number; mood: { cold: Mood; warm: Mood }; water: WaterLook; air: AirLook; plan: { cold: Plan; warm: Plan }; /** Город: какая доля окон горит до маяка. Остальные зажигает его волна. */ panes?: number };
 
 type Soil = Mood['soil'];
 const F = FOREST, GLOW_WARM = F.warm.glow;
@@ -133,7 +135,7 @@ const pass: PlaceLook = {
 };
 
 const city: PlaceLook = {
-  lantern: 0.95,
+  lantern: 0.95, panes: 0.12,
   mood: {
     cold: mood(F.cold, { sun: { color: '#a9b6e0', power: 1.35, from: [-9, 15, -6], shade: 0.5 }, sky: '#6278b4', ground: '#2c2a44', hemi: 0.8, haze: '#283056', fog: 0.0145, exposure: 1.12, env: 0.36, grade: [0.98, 0.99, 1.04], soil: STREET,
       // погасшие окна отсвечивают небом: дома стоят слепыми

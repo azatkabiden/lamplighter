@@ -41,7 +41,8 @@ export function outfit(s: Sim, skill: Skill, rng: RngState): Command | null {
   for (const slot of SLOTS) {
     const now = s.loot.find(p.worn[slot]), all = [...p.bag, ...(home ? [...p.chest, ...p.wagon] : [])].filter((it) => it.slot === slot && !it.temporary && !wait.includes(it.uid));
     const best = all.reduce<Item | null>((a, it) => (!a || score(it, skill) > score(a, skill) ? it : a), null);
-    if (!best || best.uid === p.worn[slot] || (now && score(best, skill) <= score(now, skill))) continue;
+    // Выданное на испытание не сменить.
+    if (!best || now?.temporary || best.uid === p.worn[slot] || (now && score(best, skill) <= score(now, skill))) continue;
     if (p.bag.includes(best)) return { type: 'equip', uid: best.uid };
     if (p.bag.length < STORAGE.bag) return { type: 'take', uid: best.uid, from: p.chest.includes(best) ? 'chest' : 'wagon', to: 'bag' };
   }

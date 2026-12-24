@@ -268,7 +268,8 @@ test('спокойный кадр не трогает страницу, живо
   const { calm, hit } = await run((ui) => {
     const { sim, hud, stage } = ui, idle = stage.t.emptyInput(), log: string[] = [];
     for (const a of sim.w.actors) if (a.id !== sim.w.hero.id) a.hp = 0;
-    for (let i = 0; i < 300; i++) { sim.step(idle); hud.update(1 / 60); }
+    // Строка дела при входе висит 7 с и уходит сама.
+    for (let i = 0; i < 480; i++) { sim.step(idle); hud.update(1 / 60); }
     const o = new MutationObserver(() => {});
     o.observe(document.querySelector('.ui')!, { subtree: true, childList: true, attributes: true, characterData: true });
     for (let i = 0; i < 600; i++) { sim.step(idle); hud.update(1 / 60); }
@@ -407,6 +408,28 @@ test('метка маяка: ведёт к нему, после победы и 
   assert.equal((await edge('goal')).on, false, 'маяк уже горит');
 });
 
+test('дело уровня: строка при входе и после каждого шага, метка ведёт к ближнему огню, потом к маяку', async () => {
+  await go('state=fight-start');
+  const seen = await run((ui) => {
+    const { sim, hud } = ui, me = sim.hero.actor(), out: string[] = [], $ = (q: string): HTMLElement => document.querySelector(q)!;
+    const pass = (seconds: number): void => { for (let t = 0; t < seconds; t += 0.1) { sim.w.tick += 6; hud.update(0.1); } };
+    const say = (): void => { const o = $('.order'), g = $('.edge.goal'); out.push(`${o.hidden ? '' : o.textContent!.replaceAll('\u00a0', ' ')}|${g.hidden ? '' : g.getAttribute('aria-label')}`); };
+    sim.w.props.length = 0;
+    sim.level.prop('beacon', me.x - 60, me.z);
+    const fires = [40, 45, 50, 55].map((d) => sim.level.prop('watchfire', me.x + d, me.z));
+    hud.world(sim); pass(0.2); say();
+    pass(8); say();
+    fires[0].state = 'lit'; pass(0.2); say();
+    pass(6); say();
+    for (const f of fires) f.state = 'lit';
+    pass(0.2); say();
+    return out;
+  });
+  assert.equal(seen[0].split('|')[1], 'Сторожевой огонь');
+  assert.match(seen[0], /^Старая тропа/);
+  assert.deepEqual(seen.slice(1), ['|Сторожевой огонь', 'Огни: 1 из 4Шиповник закрыл поляну. Зажги сторожевые огни|Сторожевой огонь', '|Сторожевой огонь', 'Огни: 4 из 4Шиповник разошёлся, поляна открыта|Маяк']);
+});
+
 test('мало здоровья: красные края ровно с порога, у мёртвого нет', async () => {
   await go('state=fight-full');
   const pulse = (share: number): Promise<boolean> => run((ui, k) => { const me = ui.sim.hero.actor(); me.hp = me.maxHp * k; ui.hud.update(0); return document.querySelector('.pulse')!.classList.contains('on'); }, share);
@@ -445,7 +468,8 @@ test('мини-карта: знаки на своих местах, наконе
     const signs: [string, number, number][] = [], turns: number[] = [], draw = c.drawImage.bind(c) as any, turn = c.rotate.bind(c);
     (c as any).drawImage = (...a: any[]) => { if (a[0] instanceof HTMLImageElement) signs.push([a[0].src, (a[1] + a[3] / 2) / size - 0.5, (a[2] + a[3] / 2) / size - 0.5]); draw(...a); };
     c.rotate = (a) => { turns.push(a); turn(a); };
-    sim.w.props.length = 0;
+    // Дело прежнего места забыто: его перечитывают раз в шесть шагов.
+    sim.w.props.length = 0; sim.w.tick += 6;
     const room = sim.w.mod.level.seen[0], put = (def: string, dx: number, dz: number, o = {}): void => { const p = sim.level.prop(def, me.x + dx, me.z + dz); p.data.room = room; Object.assign(p, o); };
     put('beacon', 13, 0); put('rest', 0, -13); put('chest', -13, 0); put('chest', 0, 13, { uses: 1 }); put('descent', 60, 0); put('mound', 5, 5);
     const look = (face: number): number => { me.face = face; me.x += 1; for (const p of sim.w.props) p.x += 1; hud.update(0); return turns.at(-1)!; };

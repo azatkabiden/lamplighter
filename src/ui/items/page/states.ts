@@ -61,6 +61,7 @@ export const states: State[] = [
   { id: 'bag-empty', name: 'Инвентарь: пусто', spec: { level: '1-2' }, profile: lights(1), set(x) { x.p.bag.length = 0; Object.assign(x.p.worn, { melee: '', ranged: '', armor: '' }); x.items.open('bag'); } },
   { id: 'bag-full', name: 'Инвентарь: полно, худший случай', spec: CAMP, profile: lights(15), set(x) { huge(x); x.items.open('bag'); } },
   { id: 'bag-fight', name: 'Инвентарь: в бою', spec: { level: '1-2' }, profile: lights(1), set(x) { rich(x); const it = make(x, 'armor', 'shell', 47, 'legendary', 'stone-word', { fresh: true }); x.p.bag.push(it); fight(x); x.items.open('bag'); } },
+  { id: 'bag-trial', name: 'Инвентарь: оружие дано на испытание', spec: { kind: 'trial', level: '1-2' }, profile: lights(12), set(x) { rich(x); x.s.loot.lend('melee', 'scythe', 34); x.p.bag.push(make(x, 'melee', 'axe', 41, 'rare', '', { fresh: true })); x.items.open('bag'); } },
   { id: 'bag-scrap', name: 'Инвентарь: вещь ждёт разбора', spec: { level: '1-2' }, profile: lights(1), set(x) { rich(x); x.p.bag.push(make(x, 'armor', 'chain', 24, 'rare', '', { fresh: true })); x.items.open('bag'); clickText('Разобрать'); } },
   { id: 'bag-ask', name: 'Инвентарь: вопрос перед разбором', spec: CAMP, profile: lights(15), set(x) { huge(x); x.p.bag.find((it) => it.legend === longest.id)!.fresh = true; x.items.open('bag'); clickText('Разобрать'); } },
   // ─── Чары

@@ -18,11 +18,11 @@ test('инвентарь с клавиатуры: Tab открывает и за
   await press('Enter');
   assert.equal((await prof()).worn.melee, uid, 'Ввод надел');
   assert.ok((await sounds()).includes('ui.accept'));
-  assert.match(await focused(), /Сила 40, надета/, 'видно сразу, выбор на месте');
+  assert.match(await focused(), /Сила 40, на тебе/, 'видно сразу, выбор на месте');
   await press('KeyF');
   assert.equal((await prof()).bag.find((it) => it.uid === uid)!.locked, true);
   await press('KeyX');
-  assert.match(await text('.notice'), /надета|замк/i, 'отказ словами');
+  assert.match(await text('.notice'), /на тебе|замк/i, 'отказ словами');
   assert.ok((await sounds()).includes('ui.error'));
   assert.deepEqual(await kinds(), ['equip', 'lock'], 'отказ не слал команд');
   await press('KeyC');

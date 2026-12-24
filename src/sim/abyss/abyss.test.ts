@@ -288,6 +288,24 @@ test('рекорд по семейству и начала каждые 10 эт�
   assert.equal(dive(1, g.s.w.profile).s.w.profile.parts.abyss!.records[family], 11, 'рекорд вниз не идёт');
 });
 
+test('Ночь открывает старт с 11-го этажа, Тьма с 21-го, рекорд за сам старт не идёт', () => {
+  const after = (night: number, dark: number): Profile => { const p = veteran(); return { ...p, beacons: { dusk: 15, night, dark }, counters: { ...p.counters, 'abyss.best': 4 } }; };
+  for (const [night, dark, floor] of [[14, 0, 11], [15, 14, 21], [15, 15, 31]]) {
+    const g = game(CAMP, after(night, dark));
+    g.s.command({ type: 'abyssStart', floor });
+    assert.ok(denied(g, 'abyssStart') && !of(g, 'travel').length, `${night}/${dark}: ${floor}`);
+  }
+  for (const [dark, floor] of [[0, 11], [15, 21]]) {
+    let g = dive(floor, after(15, dark));
+    const { counters, parts } = g.s.w.profile, family = g.s.hero.weapon('melee')!.family;
+    assert.deepEqual([g.s.w.run.level, counters['abyss.best'], parts.abyss!.records[family], parts.abyss!.starts], [`floor-${floor}`, 4, undefined, [1]]);
+    descend(g);
+    g = go(g);
+    const p = g.s.w.profile;
+    assert.deepEqual([p.counters['abyss.best'], p.parts.abyss!.records[family], p.parts.abyss!.starts.at(-1)], [floor + 1, floor + 1, floor]);
+  }
+});
+
 test('Тень Игната: бой без просьбы взять фонарь', () => {
   const g = game(floorSpec(2, 50), veteran());
   assert.ok(g.s.abyss.memory());

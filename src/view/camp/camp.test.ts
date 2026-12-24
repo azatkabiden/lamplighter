@@ -27,6 +27,12 @@ test('у каждого места лагеря и каждого украшен
   assert.equal(spots.filter((s) => s.tags?.some((t) => t.startsWith('decor.'))).length, Object.keys(data.decor).length);
 });
 
+test('разметка до покупки стоит ровно на месте своего украшения', () => {
+  const lots = spots.filter((s) => s.tags?.includes('lot'));
+  assert.equal(lots.length, 2);
+  for (const l of lots) { const id = l.tags!.find((t) => t.startsWith('free='))!.slice(5), own = spots.find((s) => s.tags?.includes(`decor.${id}`)); assert.deepEqual([own?.x, own?.z], [l.x, l.z], id); }
+});
+
 test('жители и коты стоят на земле в любом движении и не теряют кости', () => {
   const cats = look.people!.cat.uses!, all = [...Object.keys(ACTS).map((k) => `people/${k}`), 'people/galka', ...cats];
   for (const name of all) {

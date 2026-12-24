@@ -27,8 +27,8 @@ export function openResults(s: Sim, { host, screens, notices }: Kit): void {
   const on = (it: Item): boolean => p.worn[it.slot] === it.uid, waits = (it: Item): boolean => !!p.parts.loot?.scrap?.uids.includes(it.uid);
   let picked: Item | null = items[0] ?? null;
   /** Почему кнопка погасла. '' значит можно. Решает всё равно sim. */
-  const noWear = (it: Item): string => (on(it) ? 'уже надета' : p.wagon.includes(it) ? 'ждёт в повозке Галки, надеть можно в лагере' : !p.bag.includes(it) ? 'лежит в сундуке' : it.slot === 'armor' && s.hero.inCombat() ? 'броню в бою не сменить' : '');
-  const noMelt = (it: Item): string => (!p.unlocked.includes('service:scrap') ? 'научит Захар' : on(it) ? 'надета' : it.temporary ? 'выдана на испытание' : it.locked ? 'под замком'
+  const noWear = (it: Item): string => (on(it) ? 'уже на тебе' : p.wagon.includes(it) ? 'ждёт в повозке Галки, надеть можно в лагере' : !p.bag.includes(it) ? 'лежит в сундуке' : it.slot === 'armor' && s.hero.inCombat() ? 'броню в бою не сменить' : '');
+  const noMelt = (it: Item): string => (!p.unlocked.includes('service:scrap') ? 'научит Захар' : on(it) ? 'на тебе' : it.temporary ? 'выдана на испытание' : it.locked ? 'под замком'
     : p.parts.loot?.lent[it.slot] === it.uid ? 'вернётся после испытания' : p.parts.enchants?.recut?.uid === it.uid ? 'Искра ждёт выбора чары' : s.hero.inCombat() ? 'сначала закончи бой' : '');
 
   // ─── Числа вылазки

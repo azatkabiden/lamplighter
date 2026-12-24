@@ -11,6 +11,8 @@ export interface Blocker {
   cone?: boolean;
   /** Силуэт: доля r на каждом этаже от y0 до y1. Важнее cone. */
   wide?: readonly number[];
+  /** До какой доли бледнеет. Нет: SEEN. Угрозе нужно больше, иначе её самой не видно. */
+  seen?: number;
 }
 /** Кого должно быть видно: y — высота груди, r — размах тела вокруг неё. */
 export interface Target { x: number; y: number; z: number; r?: number }
@@ -98,7 +100,7 @@ function hides(b: Blocker, targets: readonly Target[], eye: Target): boolean {
 
 /** Прозрачность преград. Уходят быстро, возвращаются медленнее и с задержкой, чтобы не мигать на краю. */
 export function makeFader() {
-  const live = new Map<number, Fade & { wait: number }>(), list: Fade[] = [];
+  const live = new Map<number, Fade & { wait: number; low: number }>(), list: Fade[] = [];
   return {
     /** Рендеру: только предметы, которые сейчас не полностью непрозрачны. Список переиспользуется. */
     list: list as readonly Fade[],
@@ -107,12 +109,13 @@ export function makeFader() {
       for (const b of blockers) {
         if (!hides(b, targets, eye)) continue;
         const f = live.get(b.id);
-        if (f) f.wait = WAIT; else live.set(b.id, { id: b.id, opacity: 1, wait: WAIT });
+        const low = b.seen ?? SEEN;
+        if (f) { f.wait = WAIT; f.low = low; } else live.set(b.id, { id: b.id, opacity: 1, wait: WAIT, low });
       }
       list.length = 0;
       for (const f of live.values()) {
-        const span = 1 - SEEN;
-        f.opacity = f.wait > 0 ? Math.max(SEEN, f.opacity - (span / HIDE) * dt) : Math.min(1, f.opacity + (span / SHOW) * dt);
+        const to = f.wait > 0 ? f.low : 1, span = 1 - SEEN;
+        f.opacity = f.opacity > to ? Math.max(to, f.opacity - (span / HIDE) * dt) : Math.min(to, f.opacity + (span / SHOW) * dt);
         if (f.wait <= 0 && f.opacity >= 1) live.delete(f.id); else list.push(f);
       }
       return list;

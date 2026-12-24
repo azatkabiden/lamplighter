@@ -186,6 +186,8 @@ export const trials: Module<'trials'> = {
     const p = part(s), { day, index, trial: t, again } = p.run!;
     // Повтор после ухода или гибели тоже пуст: иначе первые сундуки собирали бы сколько угодно раз.
     s.w.mod.loot.barren = !!again || paid(p, day, index);
+    // А вот в счёт вылазок идёт первая победа дня, с какого бы захода она ни была.
+    s.w.mod.loot.idle = paid(p, day, index);
     // Сила вещи как у героя: добавка трудного испытания и поблажка лёгкого остаются на врагах.
     s.loot.lend(t.slot, t.family, Math.max(1, t.power - TRIALS.power[index]));
   },
@@ -195,6 +197,9 @@ export const trials: Module<'trials'> = {
     const { run } = s.w.profile.parts.trials ?? {};
     // Испытание из записи, где начатое ещё не помнили.
     if (run) begin(part(s), run);
+    // Запись, где выданное успели снять: оно снова в руках.
+    const { bag, worn } = s.w.profile, given = live(s) ? bag.find((it) => it.temporary && worn[it.slot] !== it.uid) : null;
+    if (given) s.command({ type: 'equip', uid: given.uid });
     tell(s);
   },
   steps: {

@@ -180,7 +180,7 @@ export function itemGrid(ctx: Ctx, o: GridOptions): { root: HTMLElement; set(ite
       if (waits(p, it.uid)) { node.classList.add('waits'); node.setAttribute('aria-label', `${node.getAttribute('aria-label')}, ждёт разбора`); }
       if (o.marked) { node.setAttribute('aria-pressed', String(o.marked(it))); if (o.marked(it)) node.append(svg(icons.check, 'marked')); }
       // Выбранная вещь уже открыта рядом целиком.
-      tip(node, () => o.picked() !== it.uid && el('div', 'glance', el('b', '', itemName(it)), el('span', '', `${RARITY_WORD[it.rarity]} · Сила ${num(it.power)}`), worn(p, it) ? 'надета' : versus(it, wornOf(s, it))));
+      tip(node, () => o.picked() !== it.uid && el('div', 'glance', el('b', '', itemName(it)), el('span', '', `${RARITY_WORD[it.rarity]} · Сила ${num(it.power)}`), worn(p, it) ? 'на тебе' : versus(it, wornOf(s, it))));
       nodes.set(it.uid, node);
       return node;
     },

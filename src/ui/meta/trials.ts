@@ -20,7 +20,7 @@ const fact = (icon: string, name: string, value: string): HTMLElement => el('div
 const verdict = (need: number, mine: number): HTMLElement => el('p', `verdict ${need <= mine ? 'ok' : 'hard'}`, svg(icons[need <= mine ? 'check' : 'warn'], 'glyph'), `${need <= mine ? 'По силам' : need - mine >= 8 ? 'Очень тяжело' : 'Будет труднее'}: у тебя ${num(mine)}`);
 
 const CLOCK: Record<TrialsDay['clock'], (d: TrialsDay) => string> = {
-  ok: (d) => `Новые испытания ${soon(d.nextIn)}. Пропустишь день, ничего не пропадёт.`,
+  ok: (d) => `Новые испытания ${soon(d.nextIn)}.`,
   early: (d) => `Новый день на часах наступил слишком быстро. Новые испытания ${soon(d.nextIn)}.`,
   back: (d) => `Часы ушли назад, поэтому ждём по времени игры. Новые испытания ${soon(d.nextIn)}.`,
 };
@@ -45,6 +45,8 @@ export function openTrials(s: Sim, kit: Kit, onClose: () => void): { refresh(): 
       el('p', 'place', data.levels[t.level]?.name ?? 'Неизвестное место', el('small', '', ` ${DIFFICULTY[t.difficulty].name}`)),
       el('div', 'facts', fact('level', 'Нужна Сила', num(t.power)), verdict(t.power, mine)),
       el('div', 'lent', el('span', 'nest', picture('item', t.family, 48)), el('span', '', el('small', '', 'Оружие', el('span', '', ' на время')), el('b', '', gear?.name ?? 'Неизвестная вещь'))),
+      // В тесноте описания уходят под прокрутку, имена условий остаются на виду.
+      t.conditions.length > 0 && el('p', 'names', el('small', '', 'Условия '), el('b', '', t.conditions.map((id) => data.conditions[id]?.name ?? 'Неизвестное условие').join(', '))),
       el('ul', 'conditions', ...t.conditions.map(conditionLine)),
       el('div', 'prize', el('small', '', t.done ? 'Награда получена' : 'Награда'), el('b', '', `${count(t.embers, WORDS.ember)} и редкая вещь`), t.tried && !t.done && el('p', 'again', 'Повтор: до победы без находок и опыта')))), go);
   }
@@ -65,7 +67,7 @@ export function openTrials(s: Sim, kit: Kit, onClose: () => void): { refresh(): 
       body.replaceChildren(el('div', 'nothing', svg(icons.clock, 'picture p96'), el('p', '', open ? 'Тихон ещё чертит сегодняшние тропы. Загляни чуть позже.' : `Испытания найдёт проводник. Его давно не видели, искать стоит здесь: ${whereLevel(s.w.profile, '4-1')}.`)));
       return;
     }
-    note.textContent = `${dayName(day.day)} · ${CLOCK[day.clock](day)}`;
+    note.replaceChildren(`${dayName(day.day)} · ${CLOCK[day.clock](day)}`, day.clock === 'ok' ? el('span', 'extra', ' Пропустишь день, ничего не пропадёт.') : '');
     body.replaceChildren(...(stop ? [warning(stop)] : []), el('div', 'three', ...day.list.map((t, i) => card(t, i, day, stop))));
     chest(day);
     if (held) (body.querySelector<HTMLElement>(`[data-trial="${held}"]:not(:disabled)`) ?? root.querySelector<HTMLElement>('.foot button'))?.focus();

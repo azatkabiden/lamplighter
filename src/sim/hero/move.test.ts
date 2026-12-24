@@ -60,6 +60,28 @@ test('лицом по ходу вне боя, к курсору в бою; ст�
   assert.ok(Math.abs(me.face) > 3.1);
 });
 
+test('после удара и выстрела вне боя лицо держится прицела 0,6 с и пока зажата кнопка, потом плавно возвращается к бегу', () => {
+  for (const [slot, family] of [['ranged', 'crossbow'], ['ranged', 'bow'], ['melee', 'sword']] as const) for (const long of [false, true]) {
+    const s = arena(), me = s.hero.actor(), side = { moveZ: 1, aimX: 500, aimZ: 0 };
+    wear(s, slot, family);
+    run(s, 20, side);
+    near(me.face, PI / 2);
+    run(s, 1, { ...side, pressed: [slot], held: held(slot) });
+    // первый болт или замах мог уйти на следующем шаге
+    let idle = 0;
+    for (let k = 0; k < 60; k++) {
+      run(s, 1, { ...side, held: long ? held(slot) : held() });
+      if (k > 12) assert.ok(Math.abs(me.face) < 0.2, `${family}, шаг ${k}: лицо ушло на ${me.face.toFixed(2)}`);
+      idle = me.action || me.restUntil > s.w.time ? 0 : idle + 1;
+      if (!long && idle > 30) break;
+    }
+    let most = 0, last = me.face, n = 0;
+    for (; n < 120 && PI / 2 - me.face > 1e-6; n++) { run(s, 1, side); most = Math.max(most, Math.abs(me.face - last)); last = me.face; }
+    near(me.face, PI / 2);
+    assert.ok(most < 0.31, `${family}: за шаг повернулся на ${most.toFixed(2)}`);
+  }
+});
+
 test('перекат: 4 м за 0,38 с, по ходу, а без хода к курсору', () => {
   for (const i of [{ moveX: 0, moveZ: -1, aimX: 5, aimZ: 0 }, { aimX: 0, aimZ: -5 }]) {
     const s = arena(), me = s.hero.actor();
@@ -324,4 +346,19 @@ test('E: рычаг пропал через 3 шага удержания: то 
   lever.dead = true;
   run(s, 12, { held: held('use') });
   assert.deepEqual([s.w.hero.useProp, near.uses], [near.id, 0]);
+});
+
+test('перекат во внутренний угол: заряд цел, и даром неуязвимым он не делает', () => {
+  for (const deg of [30, 45, 60]) {
+    const s = arena(), me = s.hero.actor(), a = (deg / 180) * PI, move = { moveX: Math.cos(a), moveZ: Math.sin(a) };
+    s.map.walls.push({ x: 1.5, z: -9, x2: 1.5, z2: 1.5, r: 0.3, low: false }, { x: -9, z: 1.5, x2: 1.5, z2: 1.5, r: 0.3, low: false });
+    s.w.navVersion++;
+    s.place(me, 0.75, 0.75);
+    run(s, 1, { pressed: ['dodge'], ...move });
+    let steps = 0;
+    while (me.data.roll && steps++ < 40) run(s, 1, move);
+    assert.ok(Math.hypot(me.x - 0.75, me.z - 0.75) < 0.3, `${deg}°: ${me.x}, ${me.z}`);
+    assert.equal(s.w.hero.dodge.charges, 2, `${deg}°`);
+    assert.ok(steps < 8 && me.safeUntil <= s.w.time, `${deg}°: шагов ${steps}`);
+  }
 });

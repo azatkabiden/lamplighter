@@ -1,9 +1,9 @@
-import { hypot, PI } from '../../core/math.ts';
+import { atan2, hypot, PI } from '../../core/math.ts';
 import { int } from '../../core/rng.ts';
 import type { RngState } from '../../core/rng.ts';
 import type { GameMap, Placed, Spot, Vec, Wall, World5 } from '../../core/types.ts';
 import type { FoeDef, PieceDef } from '../../data/types.ts';
-import { BUILD } from '../../data/worlds/norms.ts';
+import { BUILD, SECRET_MIX } from '../../data/worlds/norms.ts';
 import { edges, faceOnMap, groundOnMap, toMap, wallOnMap } from '../../data/worlds/place.ts';
 import { drowned, flood, indexOf, pointOf, snap, snapAll, visible, ways } from '../../data/worlds/raster.ts';
 import type { Raster } from '../../data/worlds/raster.ts';
@@ -133,6 +133,42 @@ function detour(nodes: Node[], taken: (i: number) => Spots): number {
   return calm - danger;
 }
 
+const kindOf = (s: PieceSpot): string => s.tags?.find((t) => !t.includes('=')) ?? '';
+/** Тайник в нише: открывается так, как задумано в куске. Остальным способ выбирает генератор. */
+const fixed = (nodes: Node[], p: Prize): boolean => spotsOf(nodes[p.node]).some((s) => s.kind === 'door');
+const distinct = (kinds: string[]): boolean => new Set(kinds).size === kinds.length;
+
+/** Что поставить рядом с тайником: рычаг, фонарь или начало следов. null: свободного места нет. */
+function beside(n: Node, taken: Spots, spot: PieceSpot, posts: readonly Vec[], kind: string): Vec[] | null {
+  if (kind !== 'lever' && kind !== 'lamp' && kind !== 'tracks') return [];
+  if (kind === 'tracks' && spotsOf(n).some((p) => p.kind === 'track')) return [];
+  const { r, legs } = view(n, taken), busy = [...spotsOf(n).filter((p) => p.kind !== 'foe' && p.kind !== 'decor' && p.kind !== 'track'), ...posts];
+  const far = kind === 'tracks' ? 6 : 4;
+  let best: Vec[] | null = null, score = 3;
+  r.clear.forEach((c, k) => {
+    if (c < 1 || !(legs[0]?.left[k] >= 0)) return;
+    const at = pointOf(r, k), off = Math.abs(hypot(at.x - spot.x, at.z - spot.z) - far);
+    if (off >= score || busy.some((p) => hypot(p.x - at.x, p.z - at.z) < 2)) return;
+    // Следы идут цепочкой по свободной земле к самому тайнику.
+    const found = kind === 'tracks' ? [0, 0.35, 0.7].map((t) => ({ x: at.x + (spot.x - at.x) * t, z: at.z + (spot.z - at.z) * t })) : [at];
+    if (found.some((p) => !(r.clear[indexOf(r, p.x, p.z)] >= 0.3))) return;
+    best = found;
+    score = off;
+  });
+  return best;
+}
+
+/** Способ открыть тайник без ниши: по весам мира, не тот, что у других тайников карты. */
+function secretKind(rng: RngState, n: Node, used: Set<string>, place: (kind: string) => Vec[] | null): { kind: string; near: Vec[] } | null {
+  const open = Object.entries(SECRET_MIX[n.pose.piece.world] ?? {}).filter(([k]) => !used.has(k));
+  while (open.length) {
+    let roll = int(rng, 1, open.reduce((sum, [, w]) => sum + w, 0));
+    const i = open.findIndex(([, w]) => (roll -= w) <= 0), [[kind]] = open.splice(i, 1), near = place(kind);
+    if (near) return { kind, near };
+  }
+  return null;
+}
+
 /** Расстановки меняются, пока наград не хватит на норму. */
 function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; secrets: Prize[]; notes: Prize[] } | null {
   for (let n = 0; n < 60; n++) {
@@ -147,7 +183,8 @@ function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; sec
     const notes = choose(rng, all, ['note'], o.notes);
     const lure = nodes.some((it) => it.role === 'danger') && !bait;
     const spread = (i: number): Spots => (chests ?? []).filter((p) => p.node === i).map((p) => p.spot);
-    const calm = chests && secrets && notes && detour(nodes, spread) >= BUILD.detour && nodes.every((it, i) => {
+    // Две ниши с одним и тем же замком на карте не нужны.
+    const calm = chests && secrets && notes && distinct(secrets.filter((p) => fixed(nodes, p)).map((p) => kindOf(p.spot))) && detour(nodes, spread) >= BUILD.detour && nodes.every((it, i) => {
       const own = [...chests, ...secrets, ...notes].filter((p) => p.node === i);
       const boxes = own.filter((p) => p.kind !== 'note' && p.kind !== 'secret').map((p) => p.spot), { legs, dead } = view(it, boxes);
       // Сундук не должен ни перегородить дорогу, ни оставить за собой щель, куда врагам не дойти.
@@ -229,31 +266,39 @@ export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: F
   const traps = new Set(shuffle(rng, fights).slice(0, Math.max(0, o.traps - arena)));
 
   let rests = 0;
+  const used = new Set(secrets.filter((s) => fixed(nodes, s)).map((s) => kindOf(s.spot)));
   nodes.forEach((n, room) => {
-    const p = n.pose.piece, at = pieces[room], list = spotsOf(n), used = [...n.ins, ...n.outs];
-    const open = p.exits.filter((_, i) => used.includes(i));
+    const p = n.pose.piece, at = pieces[room], list = spotsOf(n), taken = [...n.ins, ...n.outs];
+    const open = p.exits.filter((_, i) => taken.includes(i));
     for (const w of [...p.walls, ...edges(p, open)]) walls.push(wallOnMap(at, w));
     p.exits.forEach((e, i) => {
       const face = { e: 0, s: PI / 2, w: PI, n: -PI / 2 }[e.side], out = n.outs.indexOf(i);
-      add('exit', room, e.x, e.z, face, [used.includes(i) ? (out >= 0 ? 'out' : 'in') : 'closed', `w=${e.width}`, ...(out >= 0 ? [`to=${n.next[out]}`] : [])]);
-      if (used.includes(i) && (traps.has(room) || n.role === 'arena')) add('gate', room, e.x, e.z, face, [`w=${e.width + 1}`]);
+      add('exit', room, e.x, e.z, face, [taken.includes(i) ? (out >= 0 ? 'out' : 'in') : 'closed', `w=${e.width}`, ...(out >= 0 ? [`to=${n.next[out]}`] : [])]);
+      if (taken.includes(i) && (traps.has(room) || n.role === 'arena')) add('gate', room, e.x, e.z, face, [`w=${e.width + 1}`]);
     });
     const secret = secrets.find((s) => s.node === room);
+    const solids = chests.filter((c) => c.node === room).map((c) => c.spot), posts = lamps(n, solids);
+    const chosen = secret && !fixed(nodes, secret) ? secretKind(rng, n, used, (kind) => beside(n, solids, secret.spot, posts, kind)) : null;
+    const how = secret ? chosen ?? { kind: kindOf(secret.spot), near: [] } : null;
+    if (how) used.add(how.kind);
     for (const s of list) {
       if (['prop', 'zone', 'platform', 'path', 'decor', 'lamp', 'block', 'npc'].includes(s.kind)) copy(room, s);
       else if (s.kind === 'start' && n.role === 'entry') copy(room, s);
       else if ((s.kind === 'rest' && n.role === 'rest') || (s.kind === 'rest' && n.role === 'calm' && o.extraRest && rests++ === 0)) copy(room, s);
       else if ((s.kind === 'boss' || s.kind === 'beacon') && n.role === 'arena') copy(room, s, s.kind === 'boss' && o.boss ? [o.boss] : []);
       else if (['door', 'lever', 'deadlamp', 'track'].includes(s.kind)) {
-        if (secret) copy(room, s, [secret.spot.tags!.find((t) => !t.includes('='))!]);
+        if (how && (s.kind !== 'track' || how.kind === 'tracks')) copy(room, s, [how.kind]);
         else if (s.kind === 'door') { const w = bar(s, DOOR); walls.push(wallOnMap(at, { at: [w.x, w.z, w.x2, w.z2, DOOR * 2] })); }
       }
     }
-    if (secret) copy(room, secret.spot);
+    if (secret && how) add('secret', room, secret.spot.x, secret.spot.z, secret.spot.face ?? 0, [...(secret.spot.tags ?? []).filter((t) => t.includes('=')), how.kind]);
+    for (const q of how?.near ?? []) {
+      const face = atan2(secret!.spot.z - q.z, secret!.spot.x - q.x);
+      add(how!.kind === 'lever' ? 'lever' : how!.kind === 'lamp' ? 'deadlamp' : 'track', room, q.x, q.z, face, [how!.kind]);
+    }
     for (const c of chests) if (c.node === room) copy(room, c.spot, [items.has(c) ? 'item' : 'embers'], c.kind);
     for (const c of notes) if (c.node === room) copy(room, c.spot);
-    const solids = chests.filter((c) => c.node === room).map((c) => c.spot);
-    for (const l of lamps(n, solids)) add('lamp', room, l.x, l.z, 0, ['lit', `light=${BUILD.lampLight}`]);
+    for (const l of posts) add('lamp', room, l.x, l.z, 0, ['lit', `light=${BUILD.lampLight}`]);
     stand(rng, n, solids, alive.filter((w) => w.room === room), foes, o.close ?? 0, (x, z, tags) => add('foe', room, x, z, 0, tags));
     if (o.end && room === nodes.length - 1) {
       const [e] = n.role === 'arena' ? list.filter((it) => it.kind === 'beacon') : goals(n);

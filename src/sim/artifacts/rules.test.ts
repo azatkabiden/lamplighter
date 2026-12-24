@@ -314,6 +314,14 @@ test('Смола горит от стрелы, огненной лужи и го
   assert.equal(lit((s) => { s.addZone({ def: 'fire', team: 'foe', x: 7, z: 1, shape: { r: 1 }, every: 0.2, blow: { ...bite, element: 'fire' }, until: s.w.time + 1 }); }), fire);
   assert.equal(lit((s, id) => s.combat.status(s.actor(id)!, status({ id: 'fire' }), 1, 10)), fire);
   assert.equal(lit((s, id) => { s.combat.hit(s.actor(id)!, bite, { source: 1, team: 'hero', x: 0, z: 0 }); }), 'artifact.tar');
+  // 5 с по два тика, чем бы ни подожгли.
+  for (const how of [(q: Sim, a: Id) => q.combat.status(q.actor(a)!, status({ id: 'fire' }), 1, 10), (q: Sim) => kindle(q, 3, 1.5)]) {
+    const q = field(), a = target(q, 'normal');
+    cast(q, 'tar', 4);
+    step(q, 1);
+    how(q, a.id);
+    assert.equal(step(q, 7).filter((e) => e.type === 'hit' && e.tag === 'artifact.tar').length, 10);
+  }
   const s = field(), me = s.hero.actor();
   cast(s, 'tar', 1);
   step(s, 7);

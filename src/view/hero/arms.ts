@@ -53,6 +53,8 @@ export class Arms {
   foreign = false;
   /** Кувырок или падение своё у семейства: левая рука ведёт своё оружие по его ключам. */
   led = false;
+  /** Вещь сменил удар или выстрел: рука идёт за фонарём прямо, не через грудь. */
+  rush = false;
   /** Падает от удара. */
   thrown = false;
   /** В ладони фонарь или на крюке. */
@@ -68,9 +70,15 @@ export class Arms {
 
   /** Прошлые поправки рук: поворот плечевой кости и четыре угла. Поиск начинается с них, и они сами затухают: вещь обходит тело с той же стороны, а не прыгает и не застревает. */
   readonly #fix = { R: new Fix(), L: new Fix() };
-  reset(): void { this.#was = false; this.lean = 0; this.off[0] = 9; this.tie[0] = this.#tuck[0] = 0; this.#tuck[1] = 1; this.#fix.R.clear(); this.#fix.L.clear(); }
+  reset(): void { this.#was = false; this.lean = 0; this.off[0] = 9; this.tie[0] = this.bound[0] = this.#tuck[0] = this.#go[0] = 0; this.#tuck[1] = 1; this.#fix.R.clear(); this.#fix.L.clear(); }
+  /** Оружие сменили выстрелом или ударом: фонарь летит на крюк сам, а рука сразу занята своим. */
+  toss(): void { copy(this.#tossAt, this.lampAt); for (let k = 0; k < 4; k++) this.#tossTurn[k] = this.lampTurn[k]; this.lamp.toss(); this.#tuck[0] = 0; this.shy = true; this.lean = 0; }
+  /** Обратно: рука идёт за фонарём прямо оттуда, где была. Прежней рукояти уже нет. */
+  fetch(): void { if (!this.#was) return; same(this.#left, this.#last); this.#go[0] = 1; this.tie[0] = 0; }
+  readonly #left: Arm = arm(1); readonly #go = new Float64Array(1); #fetching = false;
+  readonly #tossAt = vec(); readonly #tossTurn = quat();
   /** Фонарь шагает первым: по нему сгибаются пальцы и ставятся руки. */
-  step(want: boolean, stay: boolean, second: number, at: number, dt: number, quick = false): void {
+  step(want: boolean, stay: boolean, second: number, at: number, dt: number, quick = 1): void {
     // за фонарём, отклонённым далеко, рука не спешит: даёт ему повиснуть; но он может и опираться о ногу, поэтому ждёт недолго
     const l = this.lamp, w = this.#wait, leans = !want && l.hung && l.n[0] === 0 && Math.abs(this.lean) > 0.45; w[0] = leans ? w[0] + dt : 0;
     l.step(want || (leans && w[0] < WAIT), stay, this.off, this.#path, dt, quick);
@@ -78,11 +86,14 @@ export class Arms {
     if (second > 0 && this.tie[0] === 0) { const { right: r, left: a } = this; mad(T, r.palm, r.y, at); sub(N, T, a.shoulder); if (T[2] < 0.22 || len(N) > 0.68) second = 0; }
     // а посреди кувырка её не ищет: ждёт у груди, пока тело не встанет
     if (stay && this.tie[0] === 0) second = 0;
+    this.#fetching = l.hung && !want && !stay;
     // с рукояти рука уходит не рывком, даже если движение оборвано
-    this.tie[0] += clamp(second - this.tie[0], (stay ? -2 : -1) * LET * dt, LET * dt);
+    this.tie[0] += clamp(second - this.tie[0], (stay ? -2 : -1) * LET * dt, LET * dt); this.bound[0] += clamp(this.tie[0] - this.bound[0], (stay ? -2 : -1) * LET * dt, LET * dt);
   }
   /** Насколько обе руки заняты рукоятью: идёт за движением не быстрее LET. */
   readonly tie = new Float64Array(1);
+  /** То же для таза: рукоять из руки могут забрать сразу, а таз повернётся плавно. */
+  readonly bound = new Float64Array(1);
   /** Насколько левая рука на рукояти: только пока фонарь висит, а рука не у крюка. */
   both(): number { return this.lamp.hung ? Math.min(this.tie[0], 1 - this.lamp.n[0]) : 0; }
 
@@ -95,12 +106,15 @@ export class Arms {
     move(r, swayR); move(l, swayL);
     if (hung && this.tie[0] > 0.01) this.#toGrip(second, smooth(0, 1, this.tie[0])); else this.#gripWarm = false;
     // пустая рука держится у груди, подальше от висящего фонаря; своё оружие прижимается к ней только в кувырке и лёжа
-    const low = this.own && !this.foreign && (this.led || (fling < 0.05 && s[C.free] < 0.05)) ? 0 : 1, q = this.#tuck; q[0] = low ? Math.min(1, q[0] + (fling > 0 || s[C.free] > 0 ? 16 : 7) * dt) : Math.max(0, q[0] - 6 * dt); if (!this.own) q[0] = hung ? Math.min(1, q[0] + 7 * dt) : 1; // свою вещь только что убрали: рука идёт к груди, а не оказывается у неё
+    const low = this.own && !this.foreign && (this.led || (fling < 0.05 && s[C.free] < 0.05)) ? 0 : 1, q = this.#tuck; q[0] = low ? Math.min(1, q[0] + (fling > 0 || s[C.free] > 0 ? 16 : 7) * dt) : Math.max(0, q[0] - 6 * dt); if (!this.own) q[0] = !hung ? 1 : this.rush && !(fling > 0 || s[C.free] > 0) ? 0 : Math.min(1, q[0] + 7 * dt); // свою вещь только что убрали: рука идёт к груди, а не оказывается у неё
     const tuck = hung ? smooth(0, 1, q[0]) * (1 - both) : 0; q[1] = clamp(q[1] + (both > 0.02 || this.own ? -14 : 6) * dt);
     if (tuck > 0) { same(TUCK, CHEST); blend(TUCK, TUCKED, smooth(0, 1, q[1])); blend(l, TUCK, tuck); }
-    this.shy = over.arm[0] > 0.05 || (this.own && this.led && offhand !== null && (fling > 0 || s[C.free] > 0.05 || s[C.hit] > 0.02)); // удар и падение второй вещи тоже идут мимо фонаря
+    this.shy = over.arm[0] > 0.05 || (this.rush && hung) || (this.own && this.led && offhand !== null && (fling > 0 || s[C.free] > 0.05 || s[C.hit] > 0.02)); // удар и падение второй вещи тоже идут мимо фонаря
     // жест сильнее стойки, но слабее крюка: фонарь отдаётся первым
     if (over.arm[0] > 0) { GESTURE.thin[0] = l.thin[0]; read(GESTURE, over.state, C.left); blend(l, GESTURE, Math.min(1, over.arm[0])); }
+    // к крюку рука идёт одним путём, без чужих движений поверх; помешал перекат: плавно возвращается к его движению
+    const from = this.#go; from[0] = !hung ? 0 : this.#fetching ? from[0] : Math.max(0, from[0] - dt / LEAVE);
+    if (from[0] > 0) { copy(this.#left.shoulder, l.shoulder); blend(l, this.#left, smooth(0, 1, from[0])); }
     if (go > 0) this.#toHook(go); else { this.#warm = false; this.#path[0] = 0; }
     const fix = this.#fix, keep = Math.exp(-10 * dt); fix.R.start(r); fix.L.start(l);
     // вторая ладонь тянется к рукояти, чем ближе движение к двуручному, тем сильнее; у крюка фонарь держит отвес, а рука его слушается
@@ -235,7 +249,7 @@ export class Arms {
   /** Отклонение возвращается к отвесу. */
   #ease(dt: number): number { return this.lean > 0 ? Math.max(0, this.lean - BACK * dt) : Math.min(0, this.lean + BACK * dt); }
   /** За что фонарь подвешен: ладонь или крюк. Место и ось ручки. */
-  attach(): void { const h = this.lamp.hung; copy(this.lampAt, h ? this.hookAt : this.left.palm); copy(this.axis, h ? this.hookDir : this.left.y); }
+  attach(): void { const h = this.lamp.hung; copy(this.lampAt, h ? this.hookAt : this.left.palm); copy(this.axis, h ? this.hookDir : this.left.y); const f = smooth(0, 1, this.lamp.fly[0]); if (f > 0) { lerp(this.lampAt, this.lampAt, this.#tossAt, f); this.lampAt[0] += 4 * ARC * f * (1 - f); } }
   readonly axis = vec();
   /** Повернуть фонарь: висит по отвесу, качается и отклоняется от тела и земли ровно настолько, чтобы в них не войти. */
   setLamp(lamp: Guard | null, fling: number, swing: number, dt: number): void {
@@ -260,6 +274,7 @@ export class Arms {
       this.lean = a;
     } else this.lean = 0;
     this.hang(lampTurn, axis, swing + this.lean, fling);
+    const f = smooth(0, 1, this.lamp.fly[0]); if (f > 0) { const p = lampTurn, q = this.#tossTurn, sg = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] < 0 ? -1 : 1; let n = 0; for (let c = 0; c < 4; c++) { p[c] += (q[c] * sg - p[c]) * f; n += p[c] * p[c]; } n = Math.sqrt(n); for (let c = 0; c < 4; c++) p[c] /= n; }
     lampBody(room, lampAt, lampTurn);
   }
 }
@@ -315,6 +330,10 @@ function lampBody(room: Room, at: Vec, q: Vec): void {
 }
 /** Как быстро отклонённый фонарь возвращается к отвесу, рад/с. */
 const BACK = 7, /** и ладонь отпускает рукоять, долей в секунду. */ LET = 8, /** и сколько рука ждёт наклонённый фонарь, с. */ WAIT = 0.25;
+/** Фонарь летит к крюку дугой наружу, мимо локтя, м. */
+const ARC = 0.12;
+/** За сколько рука бросает путь к крюку, с. */
+const LEAVE = 0.18;
 /** Как быстро сглаженная рука догоняет жест, 1/с. */
 const SOFT = 36, SLOW = 18;
 /** Дальше этого поправка руки подозрительна, рад. */

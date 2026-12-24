@@ -419,3 +419,22 @@ test('упал в том же шаге, где надел броню крепч�
   assert.equal(fall(true), '');
   assert.match(fall(false), /fall по hero .* не больше/);
 });
+
+test('перекат, погасший у стены, защиты не даёт: сторож это знает, а раненого посреди переката ловит', () => {
+  const said = (blocked: boolean): string => {
+    let events: GameEvent[] = [];
+    const s = quiet({ listeners: [(e) => events.push({ ...e })] }), me = s.hero.actor(), blows = makeBlows(), foe = s.ai.spawn('shoroh', me.x - 6, me.z);
+    if (blocked) { s.map.walls.push({ x: me.x + 0.75, z: me.z - 9, x2: me.x + 0.75, z2: me.z + 9, r: 0.3, low: false }); s.w.navVersion++; }
+    blows.enter(s);
+    for (let i = 0; i < 8; i++) {
+      events = [];
+      s.step({ ...emptyInput(), moveX: 1, pressed: i ? [] : ['dodge'] });
+      if (i === 5) events.push({ type: 'hit', source: foe.id, target: me.id, targetDef: 'hero', tag: 'shoroh.bite', kind: 'melee', element: 'none', amount: 1, absorbed: 0, crit: false, heavy: false, secondary: true, last: false, x: me.x, z: me.z } as unknown as GameEvent);
+      const what = blows.check(s, events);
+      if (what) return what;
+    }
+    return '';
+  };
+  assert.match(said(false), /в перекате/);
+  assert.doesNotMatch(said(true), /в перекате/);
+});

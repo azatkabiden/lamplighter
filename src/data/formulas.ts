@@ -68,6 +68,9 @@ export const abyssPower = (floor: number): number => {
 };
 /** Потолок Силы находок Бездны: его поднимает последняя пройденная сложность. */
 export const abyssLoot = (lit: Record<Difficulty, number>): number => (lit.dark >= 15 ? Infinity : ABYSS.lootCap[lit.night >= 15 ? 1 : 0]);
+/** Откуда можно начать спуск: свои контрольные этажи и те, что открывают пройденные Ночь и Тьма. */
+export const abyssStarts = (own: number[], lit: Record<Difficulty, number>): number[] =>
+  [...new Set([...own, ...ABYSS.opens.slice(0, lit.dark >= 15 ? 2 : lit.night >= 15 ? 1 : 0)])].sort((a, b) => a - b);
 export const abyssRules = (floor: number): Difficulty => (abyssPower(floor) <= 80 ? 'night' : 'dark');
 /** Условия добавляются на 6, 11, 16…, действуют последние три. */
 export const abyssConditions = (floor: number): number => Math.max(0, Math.min(3, Math.floor((floor - 1) / 5)));

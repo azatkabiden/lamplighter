@@ -1,5 +1,6 @@
 import type { Sim } from '../../core/api.ts';
 import type { Difficulty, Item, Profile } from '../../core/types.ts';
+import { abyssStarts } from '../../data/formulas.ts';
 
 /**
  * Что экранам нужно от T88, T89 и T90. Имена и поля предложены здесь, исполняют их модули sim.
@@ -60,7 +61,10 @@ export interface TrialsDay {
 /** profile.parts.meta. */
 export interface MetaPart { /** Бесплатных украшений за достижения со звездой. */ free: number }
 
-export const abyssPart = (p: Profile): AbyssPart => ({ records: {}, starts: [1], ...(p.parts as { abyss?: Partial<AbyssPart> }).abyss });
+export const abyssPart = (p: Profile): AbyssPart => {
+  const own = (p.parts as { abyss?: Partial<AbyssPart> }).abyss;
+  return { records: own?.records ?? {}, starts: abyssStarts(own?.starts ?? [1], p.beacons) };
+};
 export const abyssRun = (s: Sim): AbyssRun | null => { const m = (s.w.mod as { abyss?: AbyssRun }).abyss; return m?.rest ? m : null; };
 export const trialsDay = (s: Sim): TrialsDay | null => { const m = (s.w.mod as { trials?: Partial<TrialsDay> }).trials; return m?.list?.length ? m as TrialsDay : null; };
 export const freeDecor = (p: Profile): number => (p.parts as { meta?: MetaPart }).meta?.free ?? 0;

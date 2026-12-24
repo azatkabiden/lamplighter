@@ -31,7 +31,7 @@ test('модели мира испечены, лишних нет, вес до 6
 });
 
 test('имена из шапки и записи мира совпадают', () => {
-  const head = readFileSync(`src/view/worlds/${W}/index.ts`, 'utf8').split('\nimport ')[0], own = [look.props, look.walls, look.decor].flatMap((r) => Object.keys(r ?? {})).filter((k) => k.startsWith(`${W}.`));
+  const head = readFileSync(`src/view/worlds/${W}/index.ts`, 'utf8').split('\nimport ')[0], own = [look.props, look.walls, look.decor].flatMap((r) => Object.keys(r ?? {})).filter((k) => k.startsWith(`${W}.`) && !k.includes('@'));
   const said = new Set(head.match(new RegExp(`\\b${W}\\.[a-z][\\w-]*(?:\\.[a-z0-9]+)*`, 'g')));
   assert.ok(own.length > 25);
   assert.deepEqual([...said].filter((k) => !own.includes(k)), []);

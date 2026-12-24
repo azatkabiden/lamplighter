@@ -4,6 +4,7 @@ import { atan2, cos, hypot, sin, TAU } from '../../../core/math.ts';
 import type { Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import { foeHealth } from '../../../data/formulas.ts';
+import { FOES } from '../../../data/rules.ts';
 
 const row = data.attacks['oskolok.lunge'], { shards, shardHp } = data.foes.oskolok.numbers;
 const beat = data.attacks['hor.beat'], ring = blow({ tag: beat.id, base: beat.damage, heavy: beat.heavy, area: true });
@@ -11,9 +12,11 @@ const beat = data.attacks['hor.beat'], ring = blow({ tag: beat.id, base: beat.da
 /** Погибший раскалывается: малые той же породы разлетаются в стороны, дальше они не делятся и наград не дают. */
 function split(s: Sim, me: Actor): void {
   if (me.data.shard) return;
-  for (let i = 0; i < shards; i++) {
+  // Малые от призванного тоже призванные: их видят и предел босса, и уборка после него.
+  const master = me.master || me.id, room = me.master ? FOES.summoned - s.w.actors.filter((a) => a.master === master && a !== me && !a.dead).length : shards, count = Math.max(0, Math.min(shards, room));
+  for (let i = 0; i < count; i++) {
     const turn = me.face + (i / shards + 0.25) * TAU, at = s.nav.nearest(me.x + cos(turn) * 0.8, me.z + sin(turn) * 0.8, 0.3);
-    const a = s.ai.spawn('oskolok', me.x, me.z, { master: me.id, group: me.ai.group, power: me.power, face: turn });
+    const a = s.ai.spawn('oskolok', me.x, me.z, { master, group: me.ai.group, power: me.power, face: turn });
     Object.assign(a, { weight: 'small', r: 0.3, hp: shardHp * foeHealth(me.power) });
     a.maxHp = a.hp;
     a.data.shard = 1;
@@ -21,7 +24,7 @@ function split(s: Sim, me: Actor): void {
     a.restUntil = s.w.time + 0.7;
     s.nav.dash(a, at.x + cos(turn) * 0.8, at.z + sin(turn) * 0.8, 0.3, true);
   }
-  s.emit('cue', { id: 'oskolok.split', actor: 0, x: me.x, z: me.z, value: shards });
+  s.emit('cue', { id: 'oskolok.split', actor: 0, x: me.x, z: me.z, value: count });
 }
 
 /** Каждый удар песни слышен своей нотой. */

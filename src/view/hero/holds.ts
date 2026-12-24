@@ -48,6 +48,7 @@ export function take(hero: Hero, family: string): void {
   const h = HOLDS[family];
   if (!h) throw new Error(`нет хвата «${family}», есть: ${Object.keys(HOLDS).join(', ')}`);
   if (hero.idle !== `${family}.idle`) hero.since = 0;
+  hero.rush = false;
   hero.idle = `${family}.idle`; hero.second = h.second ?? 0.3;
   hero.rightShape = SHAPES[h.right ?? 'grip']; hero.leftShape = SHAPES[h.left ?? 'bail'];
 }

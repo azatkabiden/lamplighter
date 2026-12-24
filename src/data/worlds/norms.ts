@@ -23,3 +23,12 @@ export const ROOM = {
 };
 /** Секреты: удержание E, ударов по трещине, слышимость, как близко видна тропа за кустами. */
 export const SECRET = { lamp: 1, dig: 1, crack: 3, hear: 12, every: 4, bush: 1.6 };
+/** Тайник без ниши («гудит» или «следы») генератор может закрыть иначе: вес говорит, насколько способ к месту в мире.
+ *  На перевале тайник лежит в сугробе («гудит»), в топях в кочке, в лесу в кустах, в штольнях и городе чаще за рычагом. */
+export const SECRET_MIX: Record<string, Readonly<Record<string, number>>> = {
+  forest: { bush: 7, sound: 8, tracks: 7, lamp: 6, lever: 7 },
+  swamp: { sound: 8, tracks: 8, lamp: 6, lever: 6 },
+  mines: { sound: 8, tracks: 8, lamp: 6, lever: 6 },
+  pass: { sound: 8, tracks: 8, lamp: 5, lever: 7 },
+  city: { sound: 8, tracks: 8, lamp: 7, lever: 7 },
+};

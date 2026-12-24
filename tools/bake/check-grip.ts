@@ -5,6 +5,8 @@ import { inside, type Angles } from '../../src/view/hero/arm.ts';
 import { LAMP_BODY } from '../../src/view/hero/arms.ts';
 import { guard, rigid, type Guard } from '../../src/view/hero/avoid.ts';
 import { CHAIN, chained, Flail } from '../../src/view/hero/flail.ts';
+import { SHOTS } from '../../src/view/hero/drive.ts';
+import { take } from '../../src/view/hero/holds.ts';
 import { HOOK } from '../../src/view/hero/lamp.ts';
 import { SHAPES } from '../../src/view/hero/hands.ts';
 import { ankle, type Foot } from '../../src/view/hero/feet.ts';
@@ -15,7 +17,7 @@ import { cloud, near, pose, type Cloud } from './skinned.ts';
 
 type P3 = readonly number[] | Float64Array;
 /** Одно задание: какие движения подряд и как герой при этом идёт. until: с какой секунды начинается следующее, раньше конца это перебивка. */
-export type Step = { act: string | null; touch: number; total: number; until?: number; vx?: number; vz?: number; turn?: number; dash?: number; /** Жест поверх движения и с какой секунды шага он начат; hurt: удар по герою в начале шага, [x, z, сила]. */ over?: string; at?: number; hurt?: readonly [number, number, number] };
+export type Step = { act: string | null; touch: number; total: number; until?: number; vx?: number; vz?: number; turn?: number; dash?: number; /** Жест поверх движения и с какой секунды шага он начат; hurt: удар по герою в начале шага, [x, z, сила]. */ over?: string; at?: number; hurt?: readonly [number, number, number]; /** В начале шага выстрел или удар сменил оружие: семейство и вещи. */ swap?: { family: string; things: Things } };
 export type Scene = { name: string; steps: Step[]; /** Кадров в секунду. */ fps?: number };
 export type Problem = { scene: string; act: string; time: number; what: string; size: number };
 export type Report = { frames: number; problems: Problem[]; /** Худшие числа по всем кадрам и где. */ worst: Record<string, number>; where: Record<string, string> };
@@ -108,19 +110,25 @@ function prepare(t: Things): { weapon: Float32Array; lantern: Float32Array; hang
   };
 }
 export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: Hero) => void = () => {}, /** Без ткани втрое быстрее: для подбора, не для сдачи. */ cloth = true): Report {
-  if (!kept.has(things)) kept.set(things, prepare(things));
-  const { weapon, lantern, hang, cape, top, over: above, sleeve, onSleeve, legs, arms, sheet, tail, hem: capeHem, edgeOf, solid, fingers, guards, offhand, offGuard, item, itemGuard } = kept.get(things)!, problems: Problem[] = [], worst: Record<string, number> = {}, where: Record<string, string> = {};
+  const known = (t: Things): ReturnType<typeof prepare> => { if (!kept.has(t)) kept.set(t, prepare(t)); return kept.get(t)!; }, first = things;
+  let { weapon, offhand, offGuard, guards } = known(things);
+  const { lantern, hang, cape, top, over: above, sleeve, onSleeve, legs, arms, sheet, tail, hem: capeHem, edgeOf, solid, fingers, item, itemGuard } = known(things), problems: Problem[] = [], worst: Record<string, number> = {}, where: Record<string, string> = {};
   let frames = 0;
   for (const sc of scenes) {
     const h = new Hero(), input: HeroInput = { x: 0, z: 0, face: 0, vx: 0, vz: 0, act: null }, dt = 1 / (sc.fps ?? 60), A = new Float64Array(3);
+    things = first; ({ weapon, offhand, offGuard, guards } = known(things));
     [h.weaponGuard, h.lanternGuard] = guards; h.offhandGuard = offGuard; h.itemGuard = itemGuard;
     setup(h);
-    const flail = things.weapon && chained(things.weapon) ? new Flail() : null; let bowlWas: number[] | null = null;
+    let toss = false, flail = things.weapon && chained(things.weapon) ? new Flail() : null; let bowlWas: number[] | null = null;
     for (let i = 0; i < 40; i++) { h.update(input, 1 / 60); flail?.update(h, input, 1 / 60); }
     let was = h.hung, spun = 0, met = 0, calm = 0, tilts = 0, hangs = 0; const last = { L: [0, 0, 0], R: [0, 0, 0], on: { L: false, R: false } }, trail: Record<string, number[][]> = {};
     let over: { id: string; from: number; touch: number; total: number } | null = null, clock = 0;
-    for (const st of sc.steps) for (let t = dt; t <= (st.until ?? st.total) + 1e-6; t += dt) {
+    for (const st of sc.steps) for (let t = dt, dressed = false; t <= (st.until ?? st.total) + 1e-6; t += dt) {
       clock += dt;
+      if (st.swap && !dressed) {
+        dressed = true; things = st.swap.things; ({ weapon, offhand, offGuard, guards } = known(things)); [h.weaponGuard] = guards; h.offhandGuard = offGuard; take(h, st.swap.family); h.rush = true; h.whole = st.swap.family === 'disc'; toss = !!st.act?.endsWith('.shoot');
+        flail = things.weapon && chained(things.weapon) ? new Flail() : null; bowlWas = null; delete trail['мир оружие'];
+      }
       // жест живёт своими часами: движение под ним может кончиться и смениться
       if (st.over && t >= (st.at ?? 0) && t < (st.at ?? 0) + dt - 1e-9) over = { id: st.over, from: clock - dt, ...heroTiming(st.over) };
       if (over && clock - over.from > over.total) over = null;
@@ -128,6 +136,7 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
       if (st.hurt && t === dt) h.hurt(...st.hurt);
       input.vx = st.vx ?? 0; input.vz = st.vz ?? 0; input.face += (st.turn ?? 0) * dt; input.x += input.vx * dt; input.z += input.vz * dt; input.dash = st.dash;
       input.act = st.act ? { id: st.act, t, touch: st.touch, total: st.total } : null;
+      { const ready = SHOTS[things.weapon ? st.act?.split('.')[0] ?? '' : '']?.ready; h.loaded = !(toss && ready && t <= ready); }
       h.update(input, dt); flail?.update(h, input, dt); frames++;
       const s = h.state, act = over ? `${st.act ?? 'покой'} + ${over.id}` : st.act ?? 'покой', at = (): string => `${sc.name}: ${act} ${t.toFixed(3)}`, say = (what: string, size: number): void => { problems.push({ scene: sc.name, act, time: +t.toFixed(3), what, size }); }, note = (k: string, v: number): void => { if (!(v <= (worst[k] ?? -Infinity))) { worst[k] = v; where[k] = at(); } };
       const hit = s[C.hit] > 0.02, second = h.arms.both(), hung = h.hung, free = s[C.free], cap = h.body, [rx, ry, rz, sin, cos] = h.root;
@@ -157,14 +166,14 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
       if (h.holding && (h.armed || !hung)) say('в левой руке две вещи сразу', 1);
       // ───── фонарь: в ладони или на крюке, в каждом кадре без исключений
       const hips = RIG.index.hips * 12, hookAt = [0, 4, 8].map((c) => [0, 1, 2].reduce((a, k) => a + h.world[hips + c + k] * (HOOK[k] - RIG.rest[RIG.index.hips * 3 + k]), h.world[hips + c + 3])), fist = along(left.palm, left.z, -SHAPES.bail.thin), apart = Math.hypot(...sub(L, hung ? hookAt : fist));
-      note('фонарь от ладони или крюка, мм', apart * 1000); if (apart > ALLOW.hold) say(`фонарь сам по себе: ${hung ? 'от крюка' : 'от ладони'} ${(apart * 1000).toFixed(0)} мм`, apart);
+      const flies = h.arms.lamp.fly[0] > 0; if (!flies) note('фонарь от ладони или крюка, мм', apart * 1000); if (apart > ALLOW.hold && !flies) say(`фонарь сам по себе: ${hung ? 'от крюка' : 'от ладони'} ${(apart * 1000).toFixed(0)} мм`, apart);
       // на крюке он висит: качнулся и затих, а не упёрся наискось. В кувырке и лёжа отвеса нет
       calm = !st.act && !over && !st.hurt && !st.turn && Math.hypot(input.vx, input.vz) === 0 ? calm + dt : 0;
       if (hung && !rolling) { const tilt = Math.acos(Math.min(1, axisY(h.lantern.turn)[1])) * DEG; tilts += tilt; hangs++; note('наклон фонаря на крюке, °', tilt); if (calm > 1) { note('наклон фонаря на крюке в покое, °', tilt); if (tilt > ALLOW.still) say(`фонарь на крюке наискось: в покое ${tilt.toFixed(0)}°`, tilt); } }
       if (Math.hypot(...sub(local(h.rack.at), hookAt)) > ALLOW.hold) say('крюк не на поясе', 1);
       // хозяин меняется между кадрами, и ладонь уже идёт дальше: место сверяется по кадру до этого
       const d0 = met; met = Math.hypot(...sub(fist, hookAt));
-      if (hung !== was) { const d = Math.min(d0, met); was = hung; note('ладонь от крюка, когда фонарь меняет хозяина, мм', d * 1000); if (d > 0.006) say(`фонарь сменил хозяина в ${(d * 1000).toFixed(0)} мм от крюка`, d); }
+      if (hung !== was) { const d = Math.min(d0, met); was = hung; if (!flies) note('ладонь от крюка, когда фонарь меняет хозяина, мм', d * 1000); if (d > 0.006 && !flies) say(`фонарь сменил хозяина в ${(d * 1000).toFixed(0)} мм от крюка`, d); }
       // ───── рывки в осях мира: поворот корпуса рывком в осях груди не виден
       // удар, ускоренный в полтора раза, и рвёт в квадрат раз сильнее
       const fast = st.act ? Math.max(1, heroTiming(st.act).total / st.total) : 1;
@@ -176,8 +185,8 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
           const j = Math.hypot(...[0, 1, 2].map((k) => T[2][k] - 2 * T[1][k] + T[0][k])) / Math.max(1, dt * 60) ** 2, lim = rolling ? ALLOW.tumble : top * fast ** 2 + (top === ALLOW.swing ? jolt : 0);
           note(`${n}: рывок в мире, мм`, j * 1000); if (j > lim) say(`${n}: рывок в мире ${(j * 1000).toFixed(0)} мм`, j);
         } }
-      if (onShaft) palm(left, 'левая', along(W, dirW, h.second), dirW, 0, 'рукояти');
-      if (onBail) palm(left, 'левая', L, way(axisX(h.lantern.turn)), SHAPES.bail.thin, 'дужке');
+      if (onShaft) palm(left, 'левая', along(W, dirW, h.hold), dirW, 0, 'рукояти');
+      if (onBail && !flies) palm(left, 'левая', L, way(axisX(h.lantern.turn)), SHAPES.bail.thin, 'дужке');
       // ───── пальцы в кадре: лежат на рукояти
       const touch = (n: 'L' | 'R', a: Hand, thin: number): void => {
         const c = along(a.palm, a.z, -thin), r = GRIP_R - thin;
@@ -219,14 +228,14 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
         for (let k = 0; k < CHAIN.links; k++) { const l = Math.abs(Math.hypot(...sub(o[k + 1], o[k])) - CHAIN.step); if (l > 1e-3) say(`звено растянуто на ${(l * 1000).toFixed(0)} мм`, l); }
         if (bowlWas) { const v = Math.hypot(...sub(o[n], bowlWas)) / dt; note('чаша, м/с', v); if (v > 40) say(`чаша прыгнула: ${v.toFixed(0)} м/с`, v); } bowlWas = o[n];
       }
-      thing('оружие', weapon, h.weapon.at, h.weapon.turn, 'R');
+      if (!h.whole || h.loaded) thing('оружие', weapon, h.weapon.at, h.weapon.turn, 'R');
       if (offhand && h.armed) thing('вещь в левой руке', offhand, h.offhand.at, h.offhand.turn, 'L');
       if (item && h.holding) thing('вещь жеста', item, h.offhand.at, h.offhand.turn, 'L');
       thing('фонарь', lantern, h.lantern.at, h.lantern.turn, !hung || h.arms.lamp.n[0] > 0.5 ? 'L' : '');
       { const d = axisY(h.lantern.turn), a = along(h.lantern.at, d, -LAMP_BODY[0]), b = along(h.lantern.at, d, -LAMP_BODY[1]), [x, y, z, w] = h.weapon.turn, O = h.weapon.at; let deep = 0;
         for (let i = 0; i < weapon.length; i += 3) { const X = weapon[i], Y = weapon[i + 1], Z = weapon[i + 2], e = 2 * (y * Z - z * Y), f = 2 * (z * X - x * Z), g = 2 * (x * Y - y * X), q = LAMP_BODY[2] - segment(O[0] + X + w * e + y * g - z * f, O[1] + Y + w * f + z * e - x * g, O[2] + Z + w * g + x * f - y * e, a, b); if (q > deep) deep = q; }
         note('оружие в фонаре, мм', deep * 1000); if (deep > ALLOW.body) say(`оружие в фонаре на ${(deep * 1000).toFixed(0)} мм`, deep); }
-      if (s[C.fling] < 0.01 && onBail && h.arms.lamp.n[0] === 0) { const tilt = Math.abs(Math.asin(axisX(h.lantern.turn)[1])) * DEG; note('наклон ручки фонаря, °', tilt); if (tilt > 3) say(`ручка фонаря наклонена на ${tilt.toFixed(1)}°`, tilt); }
+      if (s[C.fling] < 0.01 && onBail && !flies && h.arms.lamp.n[0] === 0) { const tilt = Math.abs(Math.asin(axisX(h.lantern.turn)[1])) * DEG; note('наклон ручки фонаря, °', tilt); if (tilt > 3) say(`ручка фонаря наклонена на ${tilt.toFixed(1)}°`, tilt); }
       // ───── стопы: опорная точка неподвижна, нога дотягивается
       for (const n of ['L', 'R'] as const) {
         const f: Foot = h.feet[n], on = !f.up && free < 0.02;

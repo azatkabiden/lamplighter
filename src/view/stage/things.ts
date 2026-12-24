@@ -132,6 +132,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
     if (fresh || moved || t.light !== s.light) {
       const { x, z } = s.base;
       at.turn = turn; root(s, y); relight(s); s.light = t.light;
+      if (fresh && L.pale) for (const b of s.blockers) b.seen = L.pale[t.state];
       if (moved && s.blockers.length) { for (const b of s.blockers) { b.x += s.base.x - x; b.z += s.base.z - z; b.x2! += s.base.x - x; b.z2! += s.base.z - z; } blockersChanged = true; }
     }
     // лампа остаётся, а двигать то, чего не видно, незачем
@@ -219,12 +220,15 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
   }
 
   // украшения и жители карты: стоят всегда
-  const fixed: Shown[] = [], stood = new Set<Spot>();
+  const fixed: Shown[] = [], stood = new Set<Spot>(), lots = new Map<Spot, Shown>();
   let id = -1e6;
   /** Можно звать снова: добавит новых. Житель приходит в лагерь после спасения, украшение после покупки, кот приходит сам. */
   function settle(stage: number, { unlocked, decor }: { unlocked: readonly string[]; decor: readonly string[] }): void {
     for (const s of o.spots) {
-      if (stood.has(s) || (s.kind !== 'decor' && s.kind !== 'npc' && s.kind !== 'start' && s.kind !== 'boss') || size(s, 'stage', 0) > stage || size(s, 'till', 99) < stage) continue;
+      // разметка 'free=pond' стоит, пока украшение не куплено
+      const free = s.tags.find((t) => t.startsWith('free=')), bought = !!free && decor.includes(free.slice(5)), lot = lots.get(s);
+      if (bought && lot) { close(lot.thing.id, lot); fixed.splice(fixed.indexOf(lot), 1); lots.delete(s); }
+      if (bought || stood.has(s) || (s.kind !== 'decor' && s.kind !== 'npc' && s.kind !== 'start' && s.kind !== 'boss') || size(s, 'stage', 0) > stage || size(s, 'till', 99) < stage) continue;
       // у входа в мир свой вид: decor 'start@мир'
       // у арены босса или стража свой: 'arena.<имя>'
       const own = s.kind === 'start' ? 'start' : s.kind === 'boss' ? `arena.${o.arena}` : '';
@@ -235,7 +239,9 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
       t.x = s.x; t.z = s.z; t.face = s.face; t.tags = s.tags; t.r = 0.5; t.state = 'idle';
       // вид кота или место украшения идёт за именем: 'cat ugolyok'
       const one = open(id, s.kind === 'npc' ? 'people' : 'decor', name, t, Math.PI / 2 - s.face, kit.height(s.x, s.z), true);
+      if (one.look.aloft) one.base.y = Math.max(0, one.base.y);
       fixed.push(one);
+      if (free) lots.set(s, one);
     }
   }
 

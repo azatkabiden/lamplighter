@@ -162,7 +162,7 @@ test('итоги с клавиатуры: первые полсекунды гл
   await press('KeyE');
   const now = await bag();
   assert.notEqual(now.worn, old.worn);
-  assert.match(await text('.acts'), /уже надета.*надета/, 'кнопки погасли и говорят почему');
+  assert.match(await text('.acts'), /уже на тебе.*на тебе/, 'кнопки погасли и говорят почему');
   await press('ArrowUp', 'ArrowRight');
   assert.ok(await run(() => document.activeElement!.closest('.finds')), await focused());
   await press('KeyX');

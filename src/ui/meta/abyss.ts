@@ -44,6 +44,8 @@ export function openAbyss(s: Sim, kit: Kit): void {
   }
   paint();
   const top = abyssLoot(p.beacons), next = p.beacons.night >= 15 ? 'Тьму' : 'Ночь';
+  // Чего ещё не открыли ни глубина, ни пройденная сложность.
+  const later = ABYSS.opens.map((f, i) => ({ f, by: ['Ночь', 'Тьму'][i] })).find((o) => !starts.includes(o.f));
   const list = roll(el('div', 'starts', ...rows));
   list.setAttribute('role', 'radiogroup');
   list.setAttribute('aria-label', 'Откуда начать');
@@ -52,7 +54,7 @@ export function openAbyss(s: Sim, kit: Kit): void {
     title: 'Бездна', note: best ? `Глубже всего: ${num(best)}-й этаж` : 'Внизу темно. Зато наверху есть кому подождать.', cls: 'meta abyss',
     body: [
       stop && warning(stop),
-      el('div', 'halls', el('section', '', el('h3', '', 'Откуда начать'), list), about, el('section', '', el('h3', '', 'Рекорды оружия'), el('div', 'medals', ...medals))),
+      el('div', 'halls', el('section', '', el('h3', '', 'Откуда начать'), list, later && el('small', 'later', `Пройдёшь ${later.by}: можно начать с ${num(later.f)}-го этажа.`)), about, el('section', '', el('h3', '', 'Рекорды оружия'), el('div', 'medals', ...medals))),
       el('p', 'law', svg(icons.warn, 'glyph'), el('span', '', `На привале можно забрать всё. Погибнешь или уйдёшь раньше: пропадёт ${percent(ABYSS.loss)} угольков и вещей спуска. Опыт останется.${top < Infinity ? ` Вещи здесь не сильнее ${num(top)}, пока не пройдёшь ${next}.` : ''}`)),
       el('section', '', el('h3', '', 'Условия ', el('small', '', `с ${ABYSS.conditionFrom}-го этажа по одному каждые ${count(ABYSS.conditionEvery, WORDS.floor)}, вместе не больше ${num(ABYSS.conditionMax)}`)), el('ul', 'conditions wide', ...Object.keys(data.conditions).map(conditionLine))),
     ],

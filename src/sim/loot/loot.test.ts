@@ -334,7 +334,7 @@ test('повтор испытания: ни угольков, ни опыта, �
   const { s, seen } = lab({ kind: 'trial', level: '1-2' });
   // Достижения платят один раз и сами по себе: здесь они уже получены.
   s.w.profile.achievements = Object.keys(data.achievements);
-  s.w.mod.loot.barren = true;
+  Object.assign(s.w.mod.loot, { barren: true, idle: true });
   steps(s, 1);
   slay(s, 'guard');
   slay(s, 'elite');
@@ -616,9 +616,9 @@ test('вещь испытания: ни разобрать, ни улучшит�
   Object.assign(temp.charms[0], { pick: 0, level: 2 });
   assert.equal(s.enchants.points(), 1);
   put(p, 'melee', 5, 'legendary', 'chest');
-  s.command({ type: 'equip', uid: was });
+  refused(l, { type: 'equip', uid: was });
   refused(l, { type: 'scrap', uids: [temp.uid] });
-  s.command({ type: 'equip', uid: temp.uid });
+  refused(l, { type: 'scrap', uids: [was] });
   s.campaign.over('win');
   s.step(idle());
   assert.deepEqual([p.worn.melee, s.loot.find(temp.uid), s.enchants.points()], [was, null, 4]);
@@ -720,7 +720,7 @@ test('лагерь и вылазка без наград завоза не да�
   home.loot.complete(home.w.run);
   assert.deepEqual(count(home), { dry: 0, shop: null });
   const a = lab({ kind: 'trial' }).s;
-  a.w.mod.loot.barren = true;
+  a.w.mod.loot.idle = true;
   steps(a, 1);
   const { s, run } = lost(a);
   s.loot.complete(run);

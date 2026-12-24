@@ -21,7 +21,7 @@
 // Платформа: cage (4×4) клеть подъёмника с фонарём и канатом.
 // Рельсы кладут сами себя: прямоугольник земли rail вдоль длинной стороны, ширина 1,7. Повороты и концы ставьте украшениями.
 // Украшения (decor):
-//   путь: mines.rail-curve (четверть круга, r 3, из −X в +Z), mines.buffer (тупик, лицом к −X), mines.cart-tipped, mines.shaft (сруб вокруг пропасти, внутри 4,1×4,1)
+//   путь: mines.rail-curve (четверть круга, r 1, из −X в +Z), mines.buffer (тупик, брус поперёк пути, отбойниками к −X), mines.cart-tipped, mines.shaft (сруб вокруг пропасти, внутри 4,1×4,1)
 //   крепь: mines.portal (ворота над тропой, проход 3,6), mines.ladder, mines.barrel-lamp, mines.crates, mines.barrel
 //   люди: mines.helmet, mines.picks, mines.canary, mines.candles, mines.powder, mines.desk (верстак инженера)
 //   порода: mines.gems, mines.stalagmites, mines.palecaps, mines.seam (жила в полу, 3 м), mines.spire
@@ -104,7 +104,7 @@ const NOTES = ['#9a6cff', '#4fc4ff', '#ff72c4', '#ffb648'] as const;
 const singer = (k: number): ThingLook => { const a = `mines/singer-${k}`, l = gem(NOTES[k], 1.3, 15, 7); return { parts: [{ model: a, states: ['idle', 'wrong'], move: ring }, { model: `${a}-lit`, states: ['lit', 'open'], move: ring }], lamp: { idle: { ...l, power: 2.5, range: 3.5, prism: false }, lit: l, open: l } }; };
 /** Фонарь на носу: в темноте едущую вагонетку видно издалека. */
 const beam = (power: number): NonNullable<ThingLook['lamp']> => ({ at: [1, 0.9, 0], color: '#ffb060', power, range: 8, flicker: 0.1 });
-const cart = (k: number): ThingLook => ({ model: `mines/cart-${k}`, move: shake, lamp: { ...(k === 2 ? { idle: gem('#9a7cff', 1.4, 6, 5) } : {}), hot: beam(9), run: beam(18) } as NonNullable<ThingLook['lamp']> });
+const cart = (k: number): ThingLook => ({ model: `mines/cart-${k}`, move: shake, pale: { hot: 0.78, run: 0.78 }, lamp: { ...(k === 2 ? { idle: gem('#9a7cff', 1.4, 6, 5) } : {}), hot: beam(9), run: beam(18) } as NonNullable<ThingLook['lamp']> });
 
 export const look: ViewContent = {
   places: {

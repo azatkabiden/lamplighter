@@ -4,6 +4,7 @@ import { blow, shape, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../../core/math.ts';
 import type { Action, Actor, Prop, Vec } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
+import { FOES } from '../../../data/rules.ts';
 import { change, combo, prowl, ram, rammed, restock, settle, things, wake } from '../core/arena.ts';
 
 const row = data.bosses.drill, N = row.numbers, surface = data.attacks['drill.surface'], claws = data.attacks['drill.claws'], rocks = data.attacks['drill.rocks'], rush = data.attacks['drill.rush'];
@@ -68,6 +69,11 @@ function crashed(s: Sim, me: Actor, p: Prop): void {
   // От такого звона глохнут и его Осколки.
   for (const a of s.w.actors) if (a === me || (a.master === me.id && !a.dead)) s.combat.status(a, status({ id: 'stun', time: N.stun, scripted: true }), me.id, 0);
 }
+/** Крупных Осколков не осталось, и новой стае есть место рядом с малыми. */
+function mayCall(s: Sim, me: Actor): boolean {
+  const kids = s.w.actors.filter((a) => a.master === me.id && !a.dead);
+  return kids.length + N.summon <= FOES.summoned && !kids.some((a) => a.def === 'oskolok' && !a.data.shard);
+}
 /** Слепой: своих Осколков под лапами не видит и давит. Замани его на них. */
 function trample(s: Sim, me: Actor, x: number, z: number, r: number): void {
   for (const a of s.w.actors) if (a.master === me.id && !a.dead && hypot(a.x - x, a.z - z) < r + a.r) s.combat.kill(a, 0, 'drill.trample');
@@ -131,7 +137,7 @@ export const content: Content = {
         const far = hypot(t.x - me.x, t.z - me.z) > T.arm;
         prowl(me, t, T.stop, far ? T.hurry : T.walk, T.sidle);
         if (me.restUntil > now) return;
-        if (phase === 1 && !d.comboAt && now >= (d.callAt ?? 0) && !s.w.actors.some((a) => a.master === me.id && a.def === 'oskolok' && !a.dead)) {
+        if (phase === 1 && !d.comboAt && now >= (d.callAt ?? 0) && mayCall(s, me)) {
           s.boss.summon(me, 'oskolok', N.summon);
           cue(s, me, 'drill.call');
           d.callAt = now + T.recall; me.restUntil = now + T.brood;

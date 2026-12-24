@@ -27,10 +27,10 @@
 //   зелень: city.tub (вазон), city.flower-cart, city.tree, city.table (столик под зонтом)
 //   башня и крыши: city.gatehouse (ворота, проход 4,4 по лицу; опоры ставят блоками city.unseen 2,9×2,9 в ±3,75), city.brazier (жаровня), city.below.0, city.below.1, city.below.2 (чужой двор на дне провала, 7×7), city.hall-floor (пол зала, r 14,8), city.rib (ребро фонарной комнаты, лицом в зал)
 //   живые: city.cat.sit, city.cat.sleep (на крыше: y задаёт кусок), city.pigeons
-import { edges, type Around, type Frame, type LampLook, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
+import { edges, type Around, type Frame, type LampLook, type PartLook, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
 import { noise } from '../../stage/plan.ts';
 import { peep, shiver } from '../forest/index.ts';
-import { ends } from '../forest/shared.ts';
+import { ends, HOOK } from '../forest/shared.ts';
 import { book, sounds } from './fx.ts';
 import { watcher } from './watcher.ts';
 
@@ -107,17 +107,26 @@ const towerScatter: ScatterLook[] = [
 ];
 /** Ребро зала: с дальней стороны целое, с ближней к камере обрубок, чтобы не закрывать бой. */
 const northern = (yes: boolean) => (out: Pose3, t: Thing): void => { out.visible = Math.sin(t.face) > 0.2 === yes; };
+/** Гирлянда наискось: флажки видны, как бы ни лёг кусок. */
+const slant = (s: number) => (out: Pose3): void => { out.yaw = -0.75 * s; };
 const BRAZIER: ThingLook = { model: 'pass/brazier-lit', parts: [{ model: 'common/fire', at: [0, 0.86, 0], move(out, t, f) { out.scale = 1 + 0.08 * Math.sin(f.clock * 9 + t.id) + 0.05 * Math.sin(f.clock * 17); out.yaw = f.clock * 0.7; } }], lamp: { ...warm([0, 1.7, 0.3], 26, 10), flicker: 0.16 } };
 const FLAGS: ThingLook = { model: 'city/lines', parts: [{ model: 'city/banners', at: [0, 2.4, 0], move: swing }], tall: 2.5 };
 const WORKS: ThingLook = { ...still('city/works', 4.2), lamp: warm([0, 2.6, 2.6], 14, 8) };
 
-/** На ночной площади 5-2 в домах не спят: их лампы горят и до маяка. На улицах 5-1 горят вполсилы. */
-const awake = (of: Record<string, ThingLook>): Record<string, ThingLook> => ({ ...of, ...Object.fromEntries([['5-1', 0.75], ['5-2', 1]].flatMap(([id, cold]) => Object.entries(of).filter(([k, l]) => !k.includes('@') && l.lamp && 'at' in l.lamp && (l.lamp as LampLook).cold).map(([k, l]) => [`${k}@city@${id}`, { ...l, lamp: { ...(l.lamp as LampLook), cold: cold as number } }]))) });
+
+// пол зала шире ±16 м склеенного куска, поэтому рисуется сам по себе (без still)
+/** Юбка чуть шире зала: прячет обрыв земли и выступает карнизом под парапетом. */
+const ledge = (out: Pose3): void => { out.scale = 1.04; };
+/** Рисунок арены лежит поверх общей мозаики и всегда смотрит на зрителя. */
+const emblem = (n: number): ThingLook => ({ model: `city/emblem-${n}`, still: true, south: true, offset: [0, 0.05, 0] });
+/** Труба, под которой топят: в горшках жар, по кирпичу и кровле тёплый отсвет. */
+const HEARTH: ThingLook = { ...still('city/stack', 2.8), parts: [[-0.36, 2.5, -0.3], [0, 2.6, 0.36]].map(([x, y, z]) => ({ model: 'common/fire', at: [x, y, z] as const, move(out, t, f) { out.scale = 0.34 + 0.04 * Math.sin(f.clock * 8 + t.id + x * 9); out.yaw = f.clock * 0.6; } })), lamp: { ...warm([0, 2.9, 0.9], 20, 8), flicker: 0.12 } };
+const CORNER: ThingLook = { ...still('city/pillar', 2.7), parts: [{ model: 'city/bench', at: [0, 0, 1.75] }, { model: 'city/tub', at: [-1.55, 0, 0.8] }, { model: 'city/tub', at: [-1.7, 0, -0.5] }, { model: 'common/lamp-post', at: [1.5, 0, 0.7] }, { model: 'common/lamp-lit', at: [1.5 + HOOK[0], HOOK[1], 0.7 + HOOK[2]] }], lamp: warm([1.9, 1.8, 1], 18, 8.5) };
 
 export const look: ViewContent = {
   places: {
     'city@5-3': {
-      ground: { bumps: 0.01, fall: (way) => CLIMB[0] + (CLIMB[1] - CLIMB[0]) * way },
+      ground: { bumps: 0.01, round: 15.6, fall: (way) => CLIMB[0] + (CLIMB[1] - CLIMB[0]) * way },
       walls: {
         high: [{ model: 'city/keep-0', long: 2.4, deep: 1.9, high: 3, weight: 2 }, { model: 'city/keep-1', long: 2.4, deep: 1.9, high: 3 }],
         low: [{ model: 'city/parapet-0', long: 2.4, deep: 0.6, high: 1.1 }, { model: 'city/parapet-1', long: 2.4, deep: 0.6, high: 1.1 }],
@@ -152,20 +161,23 @@ export const look: ViewContent = {
   },
   // raft: так трамвай зовут пробные куски
   platforms: { 'tram@city': TRAM, 'raft@city': TRAM, 'city.tram': TRAM },
-  walls: awake({
+  walls: {
     'gate@city': { model: 'city/gate', fit: 'width', size: 2 }, 'city.tower-gate': { model: 'city/gate', fit: 'width', size: 2 }, 'secret.crack@city': { model: 'city/crack', fit: 'width', size: 4 }, 'secret.lever@city': { model: 'city/shutter', fit: 'width', size: 4 }, 'secret.lamp@city': { model: 'city/blind', fit: 'width', size: 4 },
-    'city.unseen': {}, 'city.core': { ...still('city/core', 7), lamp: { ...warm([0, 7.4, 0.6], 30, 15), flicker: 0.14 } }, 'city.loft': { ...still('city/loft', 5.4), lamp: warm([0.75, 2.6, 2.4], 24, 9) }, 'city.skylight': { ...still('city/skylight', 2.4), lamp: warm([0, 2.6, 0], 24, 9) },
-    'city.tram-end': { model: 'city/tram', offset: [0, 0.5, 0], still: true, tall: 1.8, parts: [{ model: 'city/tram-lit' }], lamp: warm([0, 1.9, 1.6], 28, 11) }, 'city.house.warm': { ...still('city/house-1', 5.6), lamp: warm([0.4, 1.8, 3], 28, 11) },
+    'city.unseen': {}, 'city.core': { ...still('city/core', 7), lamp: { ...warm([0, 7.4, 0.6], 30, 15), flicker: 0.14 } }, 'city.loft': { ...still('city/loft', 5.4), parts: [-11, -3, 5, 13].map((x) => ({ model: 'city/ridge', at: [x, 0.04, -1] as const, airy: true } as PartLook)).concat([-1, 1].flatMap((s) => [{ model: 'city/lines', at: [s * 4.5, 0, -8.8], move: slant(s), airy: true }, { model: 'city/banners', at: [s * 4.5, 2.4, -8.8], move(out, t, f) { swing(out, t, f); slant(s)(out); }, airy: true }] as PartLook[])), lamp: warm([0.75, 2.6, 2.4], 24, 9) }, 'city.skylight': { ...still('city/skylight', 2.4), lamp: warm([0, 2.6, 0], 24, 9) },
+    'city.tram-end': { model: 'city/tram', offset: [0, 0.5, 0], still: true, tall: 1.8, parts: [{ model: 'city/tram-lit' }], lamp: warm([0, 1.9, 1.6], 28, 11) }, 'city.house.warm': { ...still('city/house-warm', 5.6), lamp: warm([0.4, 1.8, 3], 28, 11) },
     'city.pillar@city@5-3': { ...still('city/column', 2.8), lamp: warm([0, 2.9, 0.6], 14, 7) }, 'city.house.0@city@5-3': WORKS, 'city.house.1@city@5-3': WORKS, 'city.house.2@city@5-3': { ...WORKS, scale: 0.82 }, 'city.shop@city@5-3': WORKS,
-    'city.chimney': still('city/stack', 2.8),
+    'city.chimney': HEARTH,
     'city.house.0': { ...still('city/house-0', 5.2), lamp: home([0.7, 1.7, 2.7], 14, 8) }, 'city.house.1': { ...still('city/house-1', 5.6), lamp: home([0.7, 1.7, 2.7], 14, 8) }, 'city.house.2': { ...still('city/house-2', 6.4), lamp: home([-0.2, 1.7, 2.7], 14, 8) }, 'city.shop': { ...still('city/shop', 4.8), lamp: warm([-0.8, 1.3, 3], 20, 9) },
     'city.clocktower': { ...still('city/clocktower', 7.8), lamp: home([0, 3.2, 3.4], 24, 11) }, 'city.fountain': { ...still('city/fountain', 2.9), lamp: { at: [0, 1.9, 0.8], color: '#6fc8e8', power: 9, range: 6 } }, 'city.stairs': { ...still('city/stairs', 4.1), lamp: warm([0, 3.4, 1.4], 14, 8) }, 'city.pillar': still('city/pillar', 2.7),
-  }),
+    // на площадях 5-2 вещи стоят кучками: у тумбы скамья, вазон и фонарь, посередине пусто и мокро
+    'city.pillar@city@5-2': CORNER,
+  },
   zones: { 'bush@city': { model: 'city/thicket', fit: 'radius', size: 1, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] } },
   decor: {
     'start@city': ends('city').start,
     'city.gatehouse': { ...still('city/gatehouse', 7), lamp: warm([0, 2.6, 2.2], 30, 11) }, 'city.brazier': BRAZIER, 'city.below.0': still('city/below-0'), 'city.below.1': still('city/below-1'), 'city.below.2': still('city/below-2'),
-    'city.hall-floor': { ...still('city/hall-floor'), scale: 2 }, 'city.rib': { parts: [{ model: 'city/rib', move: northern(true) }, { model: 'city/rib-low', move: northern(false) }], lamp: warm([0, 3, 0.8], 7, 5) },
+    'city.hall-floor': { model: 'city/hall-floor', scale: 2, parts: [{ model: 'city/hall-skirt', airy: true, move: ledge }] },
+    'arena.dvornik@city': emblem(0), 'arena.bliznetsy@city': emblem(1), 'arena.snuffer@city': emblem(2), 'city.bench@city@5-2': {}, 'city.rib': { aloft: true, parts: [{ model: 'city/rib', move: northern(true) }, { model: 'city/rib-low', move: northern(false) }], lamp: warm([0, 3, 0.8], 7, 5) },
     'city.laundry@city@5-3': FLAGS, 'city.laundry.1@city@5-3': FLAGS, 'city.tree@city@5-3': BRAZIER, 'city.sign.boot@city@5-3': BRAZIER, 'city.sign.key@city@5-3': BRAZIER, 'city.sign.cup@city@5-3': BRAZIER, 'city.table@city@5-3': still('city/crates'), 'city.flower-cart@city@5-3': still('city/crates'), 'city.tub@city@5-3': still('city/candles-1'), 'city.pump@city@5-3': still('forest/barrel'), 'city.stop@city@5-3': FLAGS,
     'city.roof.0': still('city/roof-0'), 'city.roof.1': still('city/roof-1'), 'city.roof.2': still('city/roof-2'),
     'city.plaza': still('city/plaza'), 'city.mosaic': still('city/mosaic'), 'city.rail-curve': still('city/rail-curve'), 'city.hatch': still('city/hatch'), 'city.cobble': still(['city/cobble-0', 'city/cobble-1']),

@@ -45,11 +45,13 @@ export type HeroView = {
   dress(body: Model, head?: Model): void;
   /** Взять оружие семейства: стойка, хват и модели. У лука weapon пустой, сам он в левой руке. whole: бросают целиком, пока оно летит, рука пуста. */
   arm(family: string, weapon: Model | null, offhand?: Model | null, whole?: boolean): void;
+  /** Точка вылета в мире: конец вещи, полка лука, середина чаши пращи. null: у вещи её нет. */
+  readonly muzzle: ArrayLike<number> | null;
   /** Что достать на время жеста: видна сама, когда пальцы на ней сомкнуты. Ось Y вдоль ручки радиуса GRIP_R, ладонь в нуле. */
   item(model: Model | null): void;
   /** Вспышка попадания 0…1 и видимость. */
   flash(v: number): void; show(v: boolean): void;
-  /** Силуэт сквозь врагов, которые закрыли героя: сила 0…1, место героя и первые n врагов рядом. */
+  /** Силуэт сквозь врагов, которые закрыли героя: сила 0…1, место героя и толпы врагов. */
   through: Shade['show'];
   /** Убрать героя со сцены совсем: дальше им пользоваться нельзя. */
   free(): void;
@@ -63,10 +65,9 @@ const guards = new WeakMap<Model, Guard>(), guardOf = (m: Model): Guard => { let
 export function createHero(view: View, models: HeroModels): HeroView {
   type Part = { crowd: Crowd; actor: Actor; model: Model };
   const hero = new Hero(), shade = makeShade(view), parts: Partial<Record<keyof HeroModels, Part>> = {}, fire = [0.5, 0.5, 0.5];
-  let seen = true, flail: Flail | null = null, bow: Bow | null = null;
-  const shown = (k: keyof HeroModels): boolean => seen && (k === 'offhand' ? hero.armed : k === 'weapon' ? hero.loaded || !thrown : k !== 'item' || hero.holding);
-  /** Вещь, которую бросают целиком: пока она летит, ладонь пуста. */
-  let thrown = false;
+  const mouth = [0, 0, 0];
+  let seen = true, hasty = false, flail: Flail | null = null, bow: Bow | null = null;
+  const shown = (k: keyof HeroModels): boolean => seen && (k === 'offhand' ? hero.armed : k === 'weapon' ? hero.loaded || !hero.whole : k !== 'item' || hero.holding);
   const wear = (k: keyof HeroModels, m: Model | null): void => {
     const old = parts[k];
     if (old?.model === m) return;
@@ -89,15 +90,22 @@ export function createHero(view: View, models: HeroModels): HeroView {
   const place = (p: Part | undefined, h: Held): void => { if (!p) return; p.actor.position.fromArray(h.at); p.actor.turn.fromArray(h.turn); };
   return {
     hero, fire, get bowl() { return flail && flail.nodes[flail.nodes.length - 1]; },
+    get muzzle() {
+      if (flail) return flail.nodes[flail.nodes.length - 1];
+      const [p, h] = parts.weapon ? [parts.weapon, hero.weapon] : [parts.offhand, hero.offhand], o = p?.model.points?.hit; if (!o) return null;
+      const q = h.turn, a = 2 * (q[1] * o[2] - q[2] * o[1]), b = 2 * (q[2] * o[0] - q[0] * o[2]), c = 2 * (q[0] * o[1] - q[1] * o[0]);
+      mouth[0] = h.at[0] + o[0] + q[3] * a + q[1] * c - q[2] * b; mouth[1] = h.at[1] + o[1] + q[3] * b + q[2] * a - q[0] * c; mouth[2] = h.at[2] + o[2] + q[3] * c + q[0] * b - q[1] * a; return mouth;
+    },
     update(input, dt) {
+      hasty = hero.rush || (hasty && hero.since < SWAP);
       hero.update(input, dt);
       const x = hero.root[0], z = hero.root[2];
       FACE[1] = Math.sin(hero.face / 2); FACE[3] = Math.cos(hero.face / 2); cloth(parts.head); cloth(parts.body);
       place(parts.weapon, hero.weapon); place(parts.offhand, hero.offhand); place(parts.item, hero.offhand); place(parts.lantern, hero.lantern); place(parts.hook, hero.rack);
       if (flail && parts.weapon) { flail.update(hero, input, dt); flail.write(hero, parts.weapon.crowd.bones, parts.weapon.actor.row); }
       if (bow && parts.offhand) { bow.update(hero, input, dt); bow.write(parts.offhand.crowd.bones, parts.offhand.actor.row); }
-      // новая вещь не возникает целиком, а вырастает в кулаке
-      { const g = Math.min(1, 0.25 + (0.75 * hero.since) / (SWAP * 0.7)); if (parts.weapon) parts.weapon.actor.scale = g; if (parts.offhand) parts.offhand.actor.scale = g; }
+      // новая вещь не возникает целиком, а вырастает в кулаке; к выстрелу и удару почти сразу
+      { const g = Math.min(1, hasty ? 0.7 + (0.3 * hero.since) / 0.05 : 0.25 + (0.75 * hero.since) / (SWAP * 0.7)); if (parts.weapon) parts.weapon.actor.scale = g; if (parts.offhand) parts.offhand.actor.scale = g; }
       if (parts.weapon) parts.weapon.actor.visible = shown('weapon');
       if (parts.item) parts.item.actor.visible = shown('item');
       if (parts.offhand) parts.offhand.actor.visible = shown('offhand'); // вторая вещь появляется, когда рука уже отдала фонарь крюку
@@ -108,7 +116,7 @@ export function createHero(view: View, models: HeroModels): HeroView {
       fire[0] += (dx / l) * AWAY; fire[1] += 0.12; fire[2] += (dz / l) * AWAY;
     },
     dress(m, head) { wear('body', m); if (head) wear('head', head); },
-    arm(family, weapon, offhand = null, whole = family === 'disc') { take(hero, family); thrown = whole; hero.loaded = true; wear('weapon', weapon); wear('offhand', offhand); },
+    arm(family, weapon, offhand = null, whole = family === 'disc') { take(hero, family); hero.whole = whole; hero.loaded = true; wear('weapon', weapon); wear('offhand', offhand); },
     item(m) { wear('item', m); },
     flash(v) { for (let i = 0; i < KINDS.length; i++) { const p = parts[KINDS[i]]; if (p) p.actor.flash = v; } },
     show(v) { seen = v; for (const k of KINDS) { const p = parts[k]; if (p) p.actor.visible = shown(k); } },

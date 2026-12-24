@@ -114,12 +114,22 @@ function UNIT_GLSL(): string { return '0.000244140625'; }
 
 export const SOLID_VS = HEAD + LIGHT + PLACE + `
 in vec4 aCol,aUvw;
+uniform vec4 uPane;
 out vec3 vWp,vNor,vUvw,vCol,vLamp;out vec4 vBake;out vec4 vTint;out float vMat;
 void main(){
   place(vWp,vNor);vUvw=aUvw.xyz*${UNIT_GLSL()};vCol=aCol.rgb*aCol.rgb;vMat=floor(aBake.w*255.+.5);vBake=vec4(aBake.xyz,max(normal.w,0.));vTint=vec4(1.,1.,1.,0.);
   #ifdef INST
   vTint=iCol*vec4(2.,2.,2.,1.);
   #endif
+  // окна города: горят редкие, остальные вспыхивают, когда до дома дошла волна. Номер окна лежит в синем цвета стекла, белое волны ждёт всегда
+  if(uPane.w>0.&&vMat==24.&&floor(aBake.z*255.+.5)==2.){
+    #ifdef INST
+    vec2 home=iPos.xz;
+    #else
+    vec2 home=(modelMatrix*vec4(position.w*${UNIT_GLSL()},0.,aUvw.w*${UNIT_GLSL()},1.)).xz;
+    #endif
+    float id=floor((1.-aCol.b)*255.+.5),t=fract(sin(dot(vec3(floor(home*4.+.5),id),vec3(12.9898,78.233,37.719)))*43.7585),d=uPane.z-distance(home,uPane.xy)-5.*t;
+    vTint=vec4(id>0.&&t<uPane.w?1.:smoothstep(-1.,1.,d)*(1.+1.3*exp(-d*d*.06)),0.,0.,-1.);}
   vLamp=lamps(vWp,vNor)*smoothstep(.15,.75,aBake.x);vBake.w=vBake.w+floor(aCol.a*255.+.5)*2.;
   #ifdef NEARER
   gl_Position=projectionMatrix*viewMatrix*vec4(vWp+normalize(uEye-vWp)*NEARER,1.);
@@ -204,7 +214,7 @@ export const SOLID_FS = HEAD + LIGHT + PAINT + `
 #ifdef HERO
 ${CRAFT}
 #endif
-uniform vec4 uRim;uniform vec3 uGlow[8],uMoon;uniform float uDetail,uEnv;uniform samplerCube tEnv;
+uniform vec4 uRim;uniform vec3 uGlow[8],uPaneOff,uPaneOn,uMoon;uniform float uDetail,uEnv;uniform samplerCube tEnv;
 in vec3 vWp,vNor,vUvw,vCol,vLamp;in vec4 vBake;in vec4 vTint;in float vMat;
 out vec4 o;
 #if FADE==2||FADE==4
@@ -220,7 +230,7 @@ const float vFade=1.;
 void main(){
   vec3 V=uEye-vWp;float dist=length(V);V/=dist;float ao=vBake.x,ed=vBake.y,fog=fogOf(vWp);
   int vId=int(vMat+.5);
-  if(vId==24){int k=int(vBake.z*255.+.5);vec3 g=vCol*uGlow[k];
+  if(vId==24){int k=int(vBake.z*255.+.5);vec3 g=vCol*uGlow[k];if(vTint.w<-.5)g=vCol*mix(uPaneOff,uPaneOn,min(vTint.x,1.))*max(vTint.x,1.);
     #if defined(CHAR)&&!defined(HERO)
     if(k==0)g*=1.+.25*uRim.a; // глаза врага: по ним его находят в темноте
     #endif

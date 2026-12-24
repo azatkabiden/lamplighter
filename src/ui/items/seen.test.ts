@@ -72,13 +72,13 @@ export function wrong(v: Seen): string[] {
   const age = (it: Item): number => Number(it.uid.slice(1)), lack = (cost: number): string => `Не хватает ${embers(cost - p.embers)}`, pay = (cost: number): string => (cost > p.embers ? lack(cost) : embers(cost));
   const [kind = '', rarity = '', sort = ''] = v.filters, sorted = (list: Item[], by = sort): Item[] => [...list].sort((a, b) => (by === 'Сначала новые' ? age(b) - age(a) : by === 'Сначала редкие' ? RANK[b.rarity] - RANK[a.rarity] || b.power - a.power || age(b) - age(a) : b.power - a.power || RANK[b.rarity] - RANK[a.rarity] || age(b) - age(a)));
   const sift = (list: Item[]): Item[] => sorted(list.filter((it) => (kind === 'Все виды' || PLACE[it.slot] === kind) && (rarity === 'Любая редкость' || { Обычные: 'common', Редкие: 'rare', Легендарные: 'legendary' }[rarity] === it.rarity)));
-  const tile = (it: Item, dressed = on(it)): Omit<Tile, 'picked' | 'marked'> => { const w = wornAt(it), d = dressed || !w ? 0 : it.power - w.power; return { label: [named(it), RARE[it.rarity].toLowerCase(), `Сила ${it.power}`, dressed ? 'надета' : !w ? '' : d > 0 ? 'сильнее надетой' : d < 0 ? 'слабее надетой' : 'вровень с надетой', it.fresh && 'новая', it.locked && 'под замком', waits(it) && 'ждёт разбора'].filter(Boolean).join(', '), power: String(it.power), up: d > 0, down: d < 0, lock: it.locked, fresh: !!it.fresh, on: dressed, waits: waits(it) }; };
+  const tile = (it: Item, dressed = on(it)): Omit<Tile, 'picked' | 'marked'> => { const w = wornAt(it), d = dressed || !w ? 0 : it.power - w.power; return { label: [named(it), RARE[it.rarity].toLowerCase(), `Сила ${it.power}`, dressed ? 'на тебе' : !w ? '' : d > 0 ? 'сильнее надетой' : d < 0 ? 'слабее надетой' : 'вровень с надетой', it.fresh && 'новая', it.locked && 'под замком', waits(it) && 'ждёт разбора'].filter(Boolean).join(', '), power: String(it.power), up: d > 0, down: d < 0, lock: it.locked, fresh: !!it.fresh, on: dressed, waits: waits(it) }; };
   const plain = ({ picked: _, marked: __, ...rest }: Tile): unknown => rest;
   /** Сетка целиком и вещь под выбором. */
   const grid = (n: number, list: Item[]): Item | undefined => { is(`сетка ${n}`, v.lists[n]?.map(plain), list.map((it) => tile(it))); return list[v.lists[n]?.findIndex((t) => t.picked) ?? -1]; };
   const card = (it: Item, charms: boolean): void => {
     is('имя', side.name, named(it)); is('вид', side.kind, `${RARE[it.rarity]} · ${it.legend ? kin(it).name : PLACE[it.slot].toLowerCase()}`);
-    is('Сила', side.force, `Сила ${it.power}${it.upgrades ? ` улучшена +${it.upgrades}` : ''}`); is('сравнение', side.versus, on(it) ? 'надета' : versus(it, wornAt(it)));
+    is('Сила', side.force, `Сила ${it.power}${it.upgrades ? ` улучшена +${it.upgrades}` : ''}`); is('сравнение', side.versus, on(it) ? 'на тебе' : versus(it, wornAt(it)));
     is('свойства', side.about.slice(0, it.legend ? 2 : 1), [...(it.legend ? [data.legends[it.legend].about] : []), kin(it).about]); is('шутка', side.joke, it.legend ? data.legends[it.legend].joke : '');
     is('чары листа', side.charms, charms ? it.charms.map((c) => (c.pick < 0 ? { name: 'Чара не выбрана', text: c.options.map((o) => data.charms[o].name).join(' или '), pips: 0 } : { name: data.charms[chosen(c)].name, text: magic(chosen(c), c.level), pips: c.level })) : []);
   };
@@ -94,21 +94,21 @@ export function wrong(v: Seen): string[] {
 
   if (v.id === 'bag') {
     is('герой', v.facts, [String(p.level), tenth(v.power), SPACE(v.hp)]);
-    is('надетое', v.gear.map((t) => t.label), SLOTS.map((k) => { const it = find(p.worn[k]); return it ? tile(it, true).label : `${PLACE[k]}: пусто`; }));
+    is('надетое', v.gear.map((t) => t.label), SLOTS.map((k) => { const it = find(p.worn[k]); return it ? `${tile(it, true).label}${it.temporary ? ', дано на испытание' : ''}` : `${PLACE[k]}: пусто`; }));
     is('места', v.arts, p.artifactSlots.map((id, i) => (p.level < HERO.artifactSlotLevels[i] ? `Место ${i + 1}: откроется с ${HERO.artifactSlotLevels[i]}-го уровня` : `Место ${i + 1}: ${data.artifacts[id]?.name ?? 'пусто'}`)));
     const fresh = p.bag.filter((it) => it.fresh).length;
     is('вкладки', v.badges, [`Вещи ${fresh || ''}`.trim(), `Чары ${v.points > 0 ? v.points : ''}`.trim(), 'Артефакты и линза']);
     if (v.tab === 'Вещи') {
       is('место в сумке', [v.size, v.full], [`Сумка ${used(p.bag)} из ${STORAGE.bag}`, used(p.bag) >= STORAGE.bag]);
       const it = grid(0, sift(p.bag));
-      if (it) { sheet(it); common(it); is('надеть', deeds['Надеть']?.off, on(it) || (it.slot === 'armor' && v.combat)); } else if (p.bag.length === 0) is('пусто', side.empty, 'Здесь будет описание вещи.');
+      if (it) { sheet(it); common(it); is('надеть', deeds['Надеть']?.off, on(it) || (it.slot === 'armor' && v.combat) || p.bag.some((o) => o.temporary && o.slot === it.slot && o !== it)); } else if (p.bag.length === 0) is('пусто', side.empty, 'Здесь будет описание вещи.');
     } else if (v.tab === 'Чары') {
       is('свободно', [v.size, v.full], [`Свободно: ${points(Math.max(0, v.points))}`, false]);
       // Две одинаковые вещи различает метка на надетой.
       const it = all.filter((o) => on(o) === v.gear.some((g) => g.picked)).find((o) => named(o) === v.charm?.head && v.charm.under === `${RARE[o.rarity]} · Сила ${o.power}` && o.charms.length === v.charm.places.length && o.charms.every((c, i) => c.options.every((id, k) => v.charm!.places[i].options[k].name === data.charms[id].name)));
       if (!it) { bad.push(`чары не той вещи: ${JSON.stringify(v.charm)}`); return bad; }
       const w = wornAt(it), idle = all.filter((o) => !on(o) && !waits(o) && put(o) > 0), sum = idle.reduce((n, o) => n + put(o), 0);
-      is('про вещь', [v.charm!.state, v.charm!.works], waits(it) ? ['Вещь ждёт разбора: чары не тронуть.', false] : v.combat ? ['Идёт бой. Чару выбрать можно, очки вложишь после.', false] : on(it) ? ['Надета, чары действуют.', true] : [w && w.power > it.power ? `Слабее надетой на ${w.power - it.power}. Чары действуют только на надетой.` : 'Чары действуют только на надетой.', false]);
+      is('про вещь', [v.charm!.state, v.charm!.works], waits(it) ? ['Вещь ждёт разбора: чары не тронуть.', false] : v.combat ? ['Идёт бой. Чару выбрать можно, очки вложишь после.', false] : on(it) ? ['Вещь на тебе, чары действуют.', true] : [w && w.power > it.power ? `Слабее надетой на ${w.power - it.power}. Чары действуют только на надетой.` : 'Чары действуют только на надетой.', false]);
       it.charms.forEach((c, i) => {
         const shown = v.charm!.places[i], id = c.pick < 0 ? '' : chosen(c);
         is(`чара ${i}`, shown.options, c.options.map((o, k) => ({ name: data.charms[o].name, text: magic(o, c.pick === k ? c.level : 1), on: c.pick === k })));
@@ -136,7 +136,7 @@ export function wrong(v: Seen): string[] {
     if (p.wagon.length) is('вкладки', v.badges, [`Сундук ${used(p.chest)}/${STORAGE.chest}`, `Повозка ${p.wagon.length}`]); else is('сундук', v.heads[1].text, `Сундук ${used(p.chest)} из ${STORAGE.chest}`);
     is('тревога', v.alarm, over > 0 ? `До вылазки разбери ещё ${things(over)} из повозки` : p.wagon.length ? `В повозке ждёт ${things(p.wagon.length)}` : '');
     is('выбор один', !!near && !!far, false);
-    if (it) { sheet(it); common(it); is('переложить', deeds[near ? 'В сундук' : 'В сумку'], on(it) ? { note: 'Надета, сначала смени', off: true } : waits(it) ? { note: 'Ждёт разбора, сначала верни', off: true } : room ? { note: '', off: false } : { note: near ? 'Сундук полон' : 'Сумка полна', off: true }); }
+    if (it) { sheet(it); common(it); is('переложить', deeds[near ? 'В сундук' : 'В сумку'], on(it) ? { note: 'На тебе, сначала смени', off: true } : waits(it) ? { note: 'Ждёт разбора, сначала верни', off: true } : room ? { note: '', off: false } : { note: near ? 'Сундук полон' : 'Сумка полна', off: true }); }
   } else if (v.id === 'forge' && v.tab === 'Улучшить') {
     const it = grid(0, sift(all)), free = p.parts.loot?.freeUpgrade ?? true;
     if (it) {
@@ -149,14 +149,14 @@ export function wrong(v: Seen): string[] {
   } else if (v.id === 'forge' && v.tab === 'Переплавить') {
     const to = grid(0, sorted(all.filter((it) => it.rarity === 'legendary'), '')), from = to ? grid(1, sorted(all.filter((it) => it.slot === to.slot && it.power > to.power), '')) : undefined;
     if (to && from) {
-      const cost = transferCost(to.power, from.power), no = on(from) ? 'Надета, сначала смени' : from.locked ? 'Под замком' : '', closed = deeds['Переплавить'].note === 'Захар пока не умеет';
+      const cost = transferCost(to.power, from.power), no = on(from) ? 'На тебе, сначала смени' : from.locked ? 'Под замком' : '', closed = deeds['Переплавить'].note === 'Захар пока не умеет';
       is('станет', side.changes, [['Сила', String(to.power), String(from.power)], gain(to, from.power), ['Улучшено', String(to.upgrades), String(from.upgrades)]]); is('чья', side.name, named(to));
       is('исчезнет', side.remark, `«${named(from)}» исчезнет навсегда. Очки чар вернутся.`); is('цена', [side.price, side.dear], [embers(cost).replace(/ (?=у)/, ''), cost > p.embers]);
       if (!closed) is('переплавить', deeds['Переплавить'], { note: no || pay(cost), off: !!no || cost > p.embers });
     }
   } else if (v.id === 'forge') {
     const list = sift(all), it = grid(0, list), marked = list.filter((_, i) => v.lists[0][i].marked).sort((a, b) => scrapValue(b) - scrapValue(a)), sum = marked.reduce((n, o) => n + scrapValue(o), 0), plainLeft = v.junk.map(find).filter((o): o is Item => !!o && !marked.includes(o));
-    if (it) { const no = on(it) ? 'Надета, сначала смени' : it.locked ? 'Под замком' : waits(it) ? 'Уже ждёт разбора' : ''; is('под выбором', side.lines[0], [named(it), `Сила ${it.power}`, no || `+${SPACE(scrapValue(it))}`]); }
+    if (it) { const no = on(it) ? 'На тебе, сначала смени' : it.locked ? 'Под замком' : waits(it) ? 'Уже ждёт разбора' : ''; is('под выбором', side.lines[0], [named(it), `Сила ${it.power}`, no || `+${SPACE(scrapValue(it))}`]); }
     if (kind === 'Все виды' && rarity === 'Любая редкость') {
       is('сумма', side.sum, marked.length ? [`Отмечено: ${things(marked.length)}`, `+${SPACE(sum)}`] : ['Ничего не отмечено']);
       is('по одной', side.lines.slice(1).map((l) => l.at(-1)), marked.map((o) => `+${SPACE(scrapValue(o))}`));

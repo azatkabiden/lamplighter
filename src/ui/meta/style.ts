@@ -96,6 +96,7 @@ export const metaCss = `
 .trial .lent .nest .picture{width:3.4rem;height:3.4rem}
 .trial .lent small,.trial .lent b,.trial .prize small,.trial .prize b{display:block;line-height:1.2}
 .trial .again{margin:.2rem 0 0;font-size:1.4rem;line-height:1.2}
+.trial .names{display:none}
 .trial .conditions{border-top:.2rem dashed var(--ink-soft);padding-top:var(--s2)}
 .trial .button{color:var(--cream)}
 .meta .trial .button small{color:var(--straw)}
@@ -116,6 +117,7 @@ export const metaCss = `
 .abyss .halls{display:grid;grid-template-columns:32rem minmax(0,1fr) 34rem;gap:var(--s4);align-items:start}
 .abyss h3{margin-bottom:.6rem}
 .abyss .starts{display:grid;gap:.6rem;max-height:24.6rem;padding:.2rem}
+.abyss .later{display:block;margin-top:.6rem;color:var(--straw)}
 .ui .meta .row.start{grid-template-columns:2rem minmax(0,1fr) auto;text-align:left}
 .meta .start .label{font-weight:700;line-height:1.2}
 .meta .start,.meta .ware{scroll-margin:4rem}
@@ -208,5 +210,29 @@ export const metaCss = `
 .abyss .about-start h3{display:none}
 .abyss .starts{max-height:18.4rem}
 .panel.abyss>.head>p,.abyss .halls>:first-child h3{display:none}
+}
+/* Крупный масштаб с крупным текстом: Сила, оружие и условия видны без прокрутки, остальное ниже. */
+@container (max-height:56rem){
+/* Нижняя граница в rem: с ростом масштаба надпись не становится мельче. */
+.panel.trials>.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:0 var(--s4)}
+.panel.trials .head p{margin:0}
+.panel.trials .head .extra,.panel.trials:not(.bare) .foot .label b{display:none}
+.panel.trials>.foot{padding-top:var(--s2)}
+.panel.trials .reward{min-height:0;padding-block:.4rem}
+.panel.trials .foot .button,.trial .button{min-height:0}
+.trials .days{gap:var(--s2)}
+.trials .warning{padding-block:.2rem;font-size:max(var(--t-s),1.6rem)}
+.trial{gap:.3rem}
+.trial .button .label small{display:inline;margin-left:.8rem}
+.trial .text{position:relative;gap:0}
+.trial .text>:is(.place,.names,.lent),.trial .verdict{line-height:1.2}
+.meta .trial h3{font-size:max(var(--t-m),2rem)}
+.trial:not(.passed) .place small{position:absolute;top:0;right:0}
+.trial .facts{gap:0}
+.trial .fact{line-height:1.15}
+.trial .verdict{gap:.4rem;font-size:max(var(--t-s),1.6rem);letter-spacing:-.02em}
+.trial .verdict .glyph{width:2rem;height:2rem}
+.trial .names,.trial .lent{font-size:max(var(--t-s),1.6rem)}
+.trial .names{display:block}
 }
 `;

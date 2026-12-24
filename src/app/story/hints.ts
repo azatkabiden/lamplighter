@@ -1,10 +1,11 @@
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
-import { hypot } from '../../core/math.ts';
+import { cos, hypot, sin } from '../../core/math.ts';
 import type { Actor, Prop } from '../../core/types.ts';
 import { FLASH } from '../../data/rules.ts';
 import type { Spot } from '../../ui/talk/index.ts';
 import { add } from './part.ts';
+import { keysOf } from './texts.ts';
 import type { StoryPart } from './part.ts';
 
 /** Что подсказкам видно, кроме мира. */
@@ -19,6 +20,8 @@ interface Eyes {
   danger: number;
   /** Этой уже научили, её показали или срок вышел: следующую она не держит. */
   past(id: string): boolean;
+  /** Ближайший предмет, каким ещё не пользовались. */
+  thing: Prop | null;
 }
 interface Hint {
   id: string;
@@ -41,11 +44,11 @@ const hero: Spot = { on: 'hero' };
 const mine = (s: Sim, id: number): boolean => id === s.w.hero.id;
 const worn = (s: Sim) => (['melee', 'ranged', 'armor'] as const).flatMap((k) => s.hero.weapon(k) ?? []);
 const seen = (s: Sim, p: Prop): boolean => p.data.room === undefined || s.w.run.kind === 'camp' || (s.w.mod.level?.seen.includes(p.data.room) ?? true);
-function prop(s: Sim, { me }: Eyes): Prop | null {
+function prop(s: Sim, { me }: Eyes, ok: (p: Prop) => boolean = () => true): Prop | null {
   let best: Prop | null = null, d = NEAR;
   for (const p of s.w.props) {
     const b = s.reg.props[p.def], n = hypot(p.x - me.x, p.z - me.z);
-    if (!p.dead && b?.use && n < d && (!b.usable || b.usable(s, p)) && seen(s, p)) { d = n; best = p; }
+    if (!p.dead && b?.use && n < d && ok(p) && (!b.usable || b.usable(s, p)) && seen(s, p)) { d = n; best = p; }
   }
   return best;
 }
@@ -53,9 +56,19 @@ const slotOf = (s: Sim): number => s.w.profile.artifactSlots.findIndex((id) => i
 /** Клавиша в тексте {art}: место готового артефакта. */
 export const artKey = (s: Sim): 'art1' | 'art2' | 'art3' => (['art1', 'art2', 'art3'] as const)[Math.max(0, slotOf(s))];
 
+/** Укрытие от лавины рядом, пока она не сошла и герой не за ним. */
+function shelter(s: Sim, { me }: Eyes): Spot | null {
+  const top = s.w.props.find((p) => p.def === 'pass.avalanche' && !p.data.lead);
+  if (!top || top.data.done) return null;
+  // Звать надо на ту сторону, куда вал не достанет: ниже по склону.
+  const lee = 1.8, [near] = s.map.spots.filter((p) => p.tags.includes('pass.refuge')).map((p) => { const x = p.x + cos(top.face) * lee, z = p.z + sin(top.face) * lee; return { x, z, d: hypot(x - me.x, z - me.z) }; }).sort((a, b) => a.d - b.d);
+  return near && near.d > 1.6 && near.d < 16 ? { on: 'point', x: near.x, z: near.z } : null;
+}
+
 /** По важности: верхняя вытесняет нижнюю. */
 export const HINTS: readonly Hint[] = [
   { id: 'potion', wait: 0.5, at: (s, { me }) => (me.hp < me.maxHp * 0.5 && s.ready('potion') ? { on: 'slot', slot: 'potion' } : null), did: (_s, e) => e.type === 'potion' },
+  { id: 'shelter', wait: 0.2, total: 3, at: shelter, did: (_s, e) => e.type === 'cue' && e.id === 'pass.calm' },
   { id: 'dodge', wait: 0.1, at: (s, e) => (e.past('melee') && e.foes.length && s.w.time - e.danger < 2 && s.w.hero.dodge.charges > 0 ? hero : null), did: (s, e) => e.type === 'dodge' && mine(s, e.actor) },
   { id: 'flash', wait: 0.4, at: (s, { foes }) => (s.w.hero.flash >= FLASH.cost && foes.some(({ d }) => d < FLASH.radius) ? { on: 'slot', slot: 'flash' } : null), did: (_s, e) => e.type === 'flash' },
   { id: 'melee', wait: 0.8, at: (_s, { foes }) => (foes[0]?.d < 4.5 ? { on: 'actor', id: foes[0].a.id } : null), did: (s, e) => e.type === 'hit' && e.kind === 'melee' && mine(s, e.source) },
@@ -98,7 +111,15 @@ export const HINTS: readonly Hint[] = [
   },
 ];
 /** Этому учит первая тропа. */
-export const BASICS = HINTS.map((h) => h.id);
+export const BASICS = HINTS.map((h) => h.id).filter((id) => id !== 'shelter');
+/** У каждого вида предметов своя подсказка: огонь, колокол и зеркало встречаются через много уровней после первой E. */
+const kindOf = (p: Prop): string => `to.${p.def.replace(/\.\d$/, '')}`;
+const THINGS: Hint[] = keysOf('to.').map((id) => ({
+  id, wait: 0.4, times: 2, total: 3,
+  at: (_s, { thing }) => (thing && kindOf(thing) === id ? { on: 'prop', id: thing.id } : null),
+  did(s, e) { if ((e.type !== 'prop' && e.type !== 'rest') || e.prop !== s.w.hero.useProp) return false; const p = s.prop(e.prop); return !!p && kindOf(p) === id; },
+}));
+const ORDER = HINTS.flatMap((h) => (h.id === 'use' ? [h, ...THINGS] : [h]));
 
 /** Показали и не сделал: гаснет, напоминает всё реже и отстаёт. */
 export const PATIENCE = { show: 9, again: [20, 45, 90], perPlace: 3, total: 6 };
@@ -109,8 +130,8 @@ export interface HintNow { id: string; spot: Spot; /** Сделано: миг п
 
 /** Одна подсказка за раз. Всё, что игрок сделал сам, запоминается и при выключенных подсказках. */
 export function makeHints(s: Sim, part: StoryPart) {
-  const open = HINTS.filter((h) => !part.done.includes(h.id)), since = new Map<string, number>(), rest = new Map<string, number>(), times = new Map<string, number>();
-  const eyes: Eyes = { me: s.hero.actor(), foes: [], calm: true, camp: s.w.run.kind === 'camp', walked: 0, danger: -99, past: (id) => part.done.includes(id) || (part.shown[id] ?? 0) > 0 || clock > TURN };
+  const open = ORDER.filter((h) => !part.done.includes(h.id)), since = new Map<string, number>(), rest = new Map<string, number>(), times = new Map<string, number>();
+  const eyes: Eyes = { me: s.hero.actor(), foes: [], calm: true, camp: s.w.run.kind === 'camp', walked: 0, danger: -99, thing: null, past: (id) => part.done.includes(id) || (part.shown[id] ?? 0) > 0 || clock > TURN };
   let now: { hint: Hint; spot: Spot; t: number; lost: number; praise: number } | null = null, clock = 0, look = 0, x = eyes.me.x, z = eyes.me.z, screen = '';
 
   function done(h: Hint): void {
@@ -124,6 +145,7 @@ export function makeHints(s: Sim, part: StoryPart) {
     const { me } = eyes, { w } = s;
     eyes.calm = !s.hero.inCombat();
     eyes.foes = w.actors.filter((a) => a.team === 'foe' && !a.dead && !a.hidden && a.layer !== 'under').map((a) => ({ a, d: hypot(a.x - me.x, a.z - me.z) - a.r })).filter((f) => f.d < 14).sort((a, b) => a.d - b.d);
+    eyes.thing = part.done.includes('use') && eyes.calm && !eyes.camp && !w.hero.useProp ? prop(s, eyes, (p) => open.some((h) => h.id === kindOf(p))) : null;
     for (const h of [...open]) if (h.learned?.(s, eyes) || (screen && h.screens?.includes(screen))) done(h);
   }
 
@@ -135,7 +157,7 @@ export function makeHints(s: Sim, part: StoryPart) {
       if (!since.has(h.id)) since.set(h.id, clock);
       const n = times.get(h.id) ?? 0;
       if (clock - since.get(h.id)! < h.wait || (rest.get(h.id) ?? 0) > clock || n >= (h.times ?? PATIENCE.perPlace) || (part.shown[h.id] ?? 0) >= (h.total ?? PATIENCE.total)) continue;
-      if (now && (now.praise > 0 || now.t < LEAST || HINTS.indexOf(h) > HINTS.indexOf(now.hint))) continue;
+      if (now && (now.praise > 0 || now.t < LEAST || ORDER.indexOf(h) > ORDER.indexOf(now.hint))) continue;
       hide(2);
       now = { hint: h, spot, t: 0, lost: 0, praise: 0 };
       times.set(h.id, n + 1);
@@ -168,7 +190,7 @@ export function makeHints(s: Sim, part: StoryPart) {
         else if (now.t >= PATIENCE.show) { const n = times.get(now.hint.id) ?? 1; hide(PATIENCE.again[Math.min(n, PATIENCE.again.length) - 1]); }
         else if (now.lost > LOST && now.t >= LEAST) hide(3);
         // Клавишу у предмета показал экран боя: вторая не нужна.
-        else if (now.lost > 0 && (now.hint.id === 'use' || now.hint.id === 'hold')) hide(1);
+        else if (now.lost > 0 && (now.hint.id === 'use' || now.hint.id === 'hold' || now.hint.id.startsWith('to.'))) hide(1);
       }
       look -= dt;
       if (look > 0 || !open.length) return;

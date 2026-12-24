@@ -51,6 +51,8 @@ const ARMS_FADE = 0.24, EASE = 0.14;
 const COAST = 0.03;
 /** Быстрее таз заранее не садится, м/с. */
 const SIT = 1.6;
+/** Перекат сразу после спешной смены: руки собираются к телу за столько, с. Подобрано перебором: медленнее их застаёт земля, быстрее они срезают путь через голову. */
+const GATHER = 0.08;
 /** Руки переходят от вещи к вещи не быстрее, с. */
 export const SWAP = 0.18;
 export class Hero {
@@ -76,8 +78,12 @@ export class Hero {
   readonly over = new Over(); readonly sting = new Sting();
   /** Вторая точка хвата на рукояти, м от первой. */
   second = 0.3; #hold = 0.3;
+  /** Где ладонь на рукояти сейчас: к точке новой вещи она скользит. */
+  get hold(): number { return this.#hold; }
   /** Сколько прошло со смены оружия, с: новая вещь вырастает в кулаке, а руки идут к её хвату не рывком. */
   since = 9;
+  /** Вещь сменил выстрел или удар: рука берёт её в этом же кадре, фонарь перелетает сам. Ставит makeWearer после take. */
+  rush = false; #hasty = false; #gather = false;
   /** Крайние точки оружия и фонаря: по ним вещи обходят тело и землю. */
   weaponGuard: Guard | null = null; lanternGuard: Guard | null = null; offhandGuard: Guard | null = null; itemGuard: Guard | null = null;
   leftShape: Shape = SHAPES.bail; rightShape: Shape = SHAPES.grip;
@@ -101,6 +107,8 @@ export class Hero {
 
   /** Снаряд при оружии: бомба в праще, диск в ладони. Меняет Drive. */
   loaded = true;
+  /** Вещь бросают целиком: пока она летит, ладонь пуста и обходить тело нечему. */
+  whole = false;
   constructor(idle = 'hammer.idle') {
     this.idle = idle;
     this.#move = moveOf(idle);
@@ -163,7 +171,11 @@ export class Hero {
       this.#fade = this.#fresh ? 0.001 : i.act ? Math.min(this.#move.fade ?? 0.14, Math.max(0.05, i.act.touch * 0.55)) : i.over ? 0.18 : 0.26; // жест торопит уход из удара
     }
     // вещь только что сменилась: стойки у них разные, даже спешный выстрел даёт рукам дойти
-    if (turned && !this.#fresh && this.since < SWAP) this.#fade = Math.max(this.#fade, i.act && i.act.id !== 'shoot' && !i.act.id.endsWith('.shoot') ? Math.min(SWAP, i.act.touch * 0.8) : SWAP);
+    if (this.rush) this.#hasty = true;
+    // перекат сразу после смены: земля близко, руки собираются к телу в его темпе
+    if (turned) this.#gather = false; if (turned && this.#hasty && id.endsWith('dodge')) { this.#gather = true; this.#hasty = false; this.since = SWAP * 2; }
+    if (turned && this.#hasty) this.#fade = Math.max(this.#fade, SWAP);
+    else if (turned && !this.#fresh && this.since < SWAP) this.#fade = Math.max(this.#fade, i.act && i.act.id !== 'shoot' && !i.act.id.endsWith('.shoot') ? Math.min(SWAP, i.act.touch * 0.8) : SWAP);
     this.#still = begun;
     const a = i.act, u = a ? (a.t < a.touch ? a.t / Math.max(1e-3, a.touch) - 1 : (a.t - a.touch) / Math.max(1e-3, a.total - a.touch)) : 0;
     sample(this.#to, this.#move.track, clamp(u, -1, 1));
@@ -174,22 +186,24 @@ export class Hero {
     // из позы рядом с началом руки идут вместе с новым движением, иначе быстрый удар убегает от перехода и рука его догоняет рывком
     if (this.#near > 0) follow(this.#from, this.#to, this.#start, this.#near);
     if (this.#since < 0.3 && !this.#fresh) { const g = Math.exp(-this.#since / COAST) * dt; for (let c = 0; c < C.spin + 1; c++) this.#from[c] += this.#speed[c] * g; }
-    const k = smooth(0, 1, this.#since / this.#fade), arms = this.#fade < 0.01 ? k : smooth(0, 1, this.#since / Math.max(this.#fade, this.#move.arms ?? ARMS_FADE));
+    const k = smooth(0, 1, this.#since / this.#fade), arms = this.#fade < 0.01 ? k : smooth(0, 1, this.#since / (this.#hasty ? SWAP : this.#gather ? GATHER : Math.max(this.#fade, this.#move.arms ?? ARMS_FADE)));
     if (arms < 1 && !this.#fresh) mixState(s, this.#from, this.#to, k, arms, this.#again ? null : OPEN); else s.set(this.#to);
     { const v = this.#rate, p = this.#past; for (let c = 0; c <= C.spin; c++) { const d = s[c] - p[c]; v[c] = this.#fresh || Math.abs(d) > 0.6 ? 0 : d / dt; p[c] = s[c]; } }
     // ───── фонарь: у вида для двух рук он всегда на крюке, а в кувырке и при падении остаётся, где был
     const home = moveOf(this.idle).track.states[0][C.hook] > 0.5, lamp = x.lamp;
     if (this.#fresh) lamp.reset(home); x.own = home; if (turned) { const other = common(id, this.idle.slice(0, this.idle.indexOf('.'))); x.foreign = home && !this.#move.solo && other; x.led = home && !other; }
+    if (this.since > SWAP * 2) this.#hasty = false;
+    if (this.rush) { this.rush = false; const hook = home || this.#to[C.hook] > 0.5; if (!this.#fresh) { if (home) this.over.reset(); if (hook && !lamp.hung) x.toss(); else if (!hook && lamp.hung) x.fetch(); } }
     // ───── жест: левая рука свободна, если её не занял удар
     const v = this.over; this.#idle(i, dt);
     const g = i.over ?? (this.#look.t > 0 ? this.#look : null);
     v.step(g, i.act !== null && (home ? !this.#move.solo : !!this.#move.busy), i.act !== null, home, lamp.hung, lamp.n[0], dt); this.sting.step(dt);
     // у новой вещи вторая точка своя: рука, ещё не снятая с рукояти, скользит к ней
     this.#hold = x.tie[0] === 0 || this.#fresh ? this.second : this.#hold + clamp(this.second - this.#hold, -1.5 * dt, 1.5 * dt);
-    x.step(this.#move.keep || (this.#move.solo && !v.free) ? lamp.hung : home || v.free || this.#to[C.hook] > 0.5, !!this.#move.keep && this.#to[C.fling] > 0, v.arm[0] > 0.02 ? 0 : this.#to[C.second], this.#hold, dt, v.free);
+    x.step(this.#move.keep || (this.#move.solo && !v.free && !this.#hasty) ? lamp.hung : home || v.free || this.#to[C.hook] > 0.5, !!this.#move.keep && this.#to[C.fling] > 0, v.arm[0] > 0.02 ? 0 : this.#to[C.second], this.#hold, dt, v.free ? 4 : this.#hasty ? 2.5 : 1);
     // ───── место
     const thrown = id === 'fall' || id === 'down', dashing = i.dash === undefined ? 0 : thrown ? smooth(0, 0.12, this.#since) * (1 - smooth(0.2, 0.9, u)) : s[C.roll] !== 0 ? smooth(0, 0.08, this.#since) : 0, face = i.face + (dashing ? wrap(i.dash! - i.face + (id === 'down' ? Math.PI : 0)) * dashing : 0);
-    this.face = face; x.thrown = thrown; x.swap = 1 - smooth(0.8, 2, this.since / SWAP);
+    this.face = face; x.thrown = thrown; x.rush = this.#hasty; x.swap = this.#hasty ? 0 : 1 - smooth(0.8, 2, this.since / SWAP);
     this.root[0] = i.x; this.root[1] = i.y ?? 0; this.root[2] = i.z; this.root[3] = Math.sin(face); this.root[4] = Math.cos(face);
     const h = this.#home, st = C.stand; for (let c = 0; c < 6; c++) h[c] = s[st + c]; v.stand(h, 1 - this.feet.walk);
     step(this.feet, i.x, i.z, face, i.vx, i.vz, h, 0, dt);
@@ -212,7 +226,7 @@ export class Hero {
 
   /** Поверх дорожки: дыхание, шаг, наклон в бег. Ответ в #to. */
   #dress(s: State): void {
-    const o = this.#to, f = this.feet, calm = (1 - f.walk) * (1 - s[C.free]), go = f.walk * (1 - s[C.free]), t = this.#time, beat = f.phase * Math.PI * 4, sway = Math.sin(f.phase * Math.PI * 2), run = f.run, way = f.way, act = 1 - 0.6 * s[C.hit], yaw = f.hipYaw * (1 - Math.max(TW * this.arms.tie[0], s[C.fling])); // когда обе руки на рукояти, таз смотрит за корпусом: иначе он унёс бы фонарь под руки
+    const o = this.#to, f = this.feet, calm = (1 - f.walk) * (1 - s[C.free]), go = f.walk * (1 - s[C.free]), t = this.#time, beat = f.phase * Math.PI * 4, sway = Math.sin(f.phase * Math.PI * 2), run = f.run, way = f.way, act = 1 - 0.6 * s[C.hit], yaw = f.hipYaw * (1 - Math.max(TW * this.arms.bound[0], s[C.fling])); // когда обе руки на рукояти, таз смотрит за корпусом: иначе он унёс бы фонарь под руки
     o.set(s);
     const breath = Math.sin(t * 1.9);
     o[C.hips + 1] += calm * (breath * 0.005 - 0.004) + go * (mix(-0.012, -0.05, run) - Math.cos(beat - 0.7) * mix(0.012, 0.032, run));
@@ -341,7 +355,7 @@ export class Hero {
     direction(F, w, HIPS_BONE, HOOK_DIR); F[1] *= fling; norm(F); this.#inChest(x.hookDir, F, false); direction(F, w, HIPS_BONE, DOWN); this.#inChest(x.hipsDown, F, false);
     // висящий фонарь от рук не зависит: он встаёт первым, и руки с оружием обходят его уже на месте
     if (this.hung) this.#lamp(fling, dt);
-    x.solve(to, this.weaponGuard, this.lanternGuard, this.holding ? this.itemGuard : this.armed ? this.offhandGuard : null, this.#hold, this.rightShape.thin, this.leftShape.thin * (1 - this.over.grab[0]), this.over, SWAY_R, SWAY_L, dt);
+    x.solve(to, this.whole && !this.loaded ? null : this.weaponGuard, this.lanternGuard, this.holding ? this.itemGuard : this.armed ? this.offhandGuard : null, this.#hold, this.rightShape.thin, this.leftShape.thin * (1 - this.over.grab[0]), this.over, SWAY_R, SWAY_L, dt);
     this.#hand(x.right, 'R'); this.#hand(x.left, 'L');
     chestTurn(CQ, w, chest);
     this.#lift(this.weapon.at, x.right.palm); this.#spin(this.weapon.turn, x.turn);
@@ -358,7 +372,7 @@ export class Hero {
     // ───── маятник: ускорение ладони или крюка в мире поперёк ручки наклоняет корпус
     x.attach(); this.#lift(A, x.lampAt);
     direction(F, w, chest, x.axis); const sin = this.root[3], cos = this.root[4], fx = F[2] * cos - F[0] * sin, fz = -F[2] * sin - F[0] * cos;
-    if (this.#fresh) { z[0] = A[0]; z[1] = A[2]; z[2] = z[3] = z[4] = 0; }
+    if (this.#fresh || x.lamp.fly[0] > 0) { z[0] = A[0]; z[1] = A[2]; z[2] = z[3] = z[4] = 0; }
     const n = Math.ceil(dt / 0.0125), h = dt / n, top = this.hung ? 0.3 : 0.42, drive = ((A[0] - z[0]) * fx + (A[2] - z[1]) * fz) / dt, kick = ((drive - z[4]) / dt) * 0.9;
     z[0] = A[0]; z[1] = A[2]; z[4] = drive;
     for (let k = 0; k < n; k++) { z[3] = clamp(z[3] + (-z[2] * 34 - z[3] * (this.hung ? 7 : 3.4) - kick * (this.hung ? 0.6 : 1)) * h, -7, 7); z[2] = clamp(z[2] + z[3] * h, -top, top); }

@@ -97,6 +97,8 @@ export const look: ViewContent = {
       { model: ['forest/broken-0', 'forest/broken-1'], per: 15, thick: deep, size: [0.85, 1.2], tint: 0.12, ...TREE, apart: 2.6 },
       { model: 'forest/snag', per: 7, thick: (a) => (a.wall < 0.15 || a.outside > 0 ? rim(a) : 0), size: [0.8, 1.25], ...TREE, apart: 3.5, height: 2.4 },
       { model: 'forest/fallen', per: 2.6, thick: (a) => (a.outside > 0.5 && a.outside < 14 ? deep(a) : 0), size: [0.85, 1.2], tint: 0.1, ...TREE, apart: 4.5 },
+      // гнилушки у чёрной воды: по ним видно берег
+      { model: 'swamp/rotwood-0', per: 60, thick: (a) => (a.deck || a.water < 0.25 || a.water > 1.6 || a.road < 1.4 || a.outside > 4 ? 0 : isle(a, 2.6, 33, 0.5)), size: [0.6, 1.1], apart: 2.2, until: [20, 60], height: 0.9, shadow: false, lamp: { every: 6, at: [0, 0.55, 0.4], color: '#8ae08a', power: 6, range: 4.5, warm: 0.1 } },
       { model: ['forest/log', 'forest/root-0'], per: 5, thick: (a) => nook(a) + 0.35 * calm(a), size: [0.6, 1], apart: 3, until: [45], height: 0.6, shadow: true },
     ] },
   },
@@ -116,7 +118,7 @@ export const look: ViewContent = {
     'forest.cart.base': {}, 'forest.thorns': { model: 'forest/thorns', fit: 'width', size: 4 },
     'gate@forest': { model: 'forest/gate', fit: 'width', size: 2 },
     'secret.crack@forest': { model: 'forest/crack', fit: 'width', size: 4 }, 'secret.lever@forest': { model: 'forest/trap-door', fit: 'width', size: 4 }, 'secret.lamp@forest': { model: 'forest/thorns', fit: 'width', size: 4 },
-    'forest.cart': still('forest/cart', 1.7), 'forest.wagon': { ...still('forest/wagon', 2.8), lamp: { at: [1.9, 1.75, 0.4], color: '#ffa552', power: 10, range: 6.5, flicker: 0.08 } }, 'forest.hut': still('forest/hut', 4.3),
+    'forest.cart': still('forest/cart', 1.7), 'forest.wagon': { ...still('forest/wagon', 2.8), lamp: { at: [1.9, 1.75, 0.4], color: '#ffa552', power: 10, range: 6.5, flicker: 0.08 } }, 'forest.hut': still('forest/hut', 4.3), 'forest.hut@forest@1-2': still('forest/hut-1', 4.3), 'forest.hut@forest@1-3': still('forest/hut-2', 4.3),
   },
   zones: {
     'bush@forest': { model: ['forest/bush-0', 'forest/bush-1', 'forest/bush-2'], fit: 'radius', size: 1.05, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] },

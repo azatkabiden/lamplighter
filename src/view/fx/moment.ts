@@ -27,6 +27,8 @@ const evenMark = (m: AuraLook['mark']): Trait['mark'] => (m ? { shape: m.shape, 
 const even = (l: AuraLook): Trait => { const { orbit: b, charge: c } = l; return { every: evenDrips(l.every), mark: evenMark(l.mark), orbit: b ? { shape: b.shape, ink: b.ink, n: b.n, size: b.size, y: b.y, r: b.r, speed: b.speed, upright: !!b.upright } : null, charge: c ? { shape: c.shape, ink: c.ink, size: c.size, y: c.y, ahead: c.ahead } : null }; };
 // Дробные поля задаёт первая запись каждого вида.
 even({ every: [{ rate: 0.5, puff: { shape: 'dab', ink: 'gold', n: 1, size: [0.5, 0.5], life: [0.5, 0.5] } }], mark: { shape: 'dab', ink: 'gold', size: 0.5, spin: 0.5, alpha: 0.5 }, orbit: { shape: 'dab', ink: 'gold', n: 1, size: 0.5, y: 0.5, r: 0.5, speed: 0.5 }, charge: { shape: 'dab', ink: 'gold', size: 0.5, y: 0.5, ahead: 0.5 } });
+/** Снаряд из руки героя: место вылета, сдвиг в этом кадре и его скорость. */
+export type Lead = { readonly x: number; readonly y: number; readonly z: number; readonly dx: number; readonly dy: number; readonly dz: number; readonly vx: number; readonly vz: number };
 export interface Shelf { effects: Record<string, Effect>; shots: Record<string, ShotLook>; auras: Record<string, AuraLook>; props: Record<string, PropLook>; throws: Record<string, ShotLook> }
 
 /** Таблица «id и хвост → запись»: склеивать имя каждый кадр нельзя. */
@@ -59,6 +61,7 @@ export function makeMoment(fx: Engine, shelf: Shelf, height: (x: number, z: numb
   const rope = { from: 0, to: 0, at: -9.5 }, tip = { on: false, x: 0.5, y: 0.5, z: 0.5 }, light = { on: false, at: 0.5, x: 0.5, z: 0.5, wake: -1.5 };
   /** Как выглядит снаряд, решает миг выстрела: пробив всех, стрела натянутого лука не белеет. */
   const flying = new Map<number, ShotLook>(), gone: number[] = [];
+  let leads: ReadonlyMap<number, Lead> = new Map();
   let w!: WorldView;
 
   const find = (id: number): Actor | undefined => { for (let i = 0; i < w.actors.length; i++) if (w.actors[i].id === id) return w.actors[i]; return undefined; };
@@ -142,8 +145,9 @@ export function makeMoment(fx: Engine, shelf: Shelf, height: (x: number, z: numb
       let l = flying.get(q.id);
       // Легенда называет снаряд по-своему через шаг после вылета: вид меняется вместе с именем.
       if (!l || (l !== shots[q.def] && q.def.startsWith('legend.'))) flying.set(q.id, (l = (q.def === 'bow' && q.pierce > 0 ? shots['bow.drawn'] : shots[q.def]) ?? shots[q.team === 'hero' ? 'hero' : 'foe']));
-      const x = q.px + (q.x - q.px) * alpha, z = q.pz + (q.z - q.pz) * alpha, floor = height(x, z), k = q.total ? Math.min(1, Math.max(0, (q.t - (1 - alpha) / 60) / q.total)) : 0;
-      const y = floor + (q.total ? 0.8 * (1 - k) + 0.12 + (l.arc ?? 2) * 4 * k * (1 - k) : l.y ?? 0.9), face = q.total ? Math.atan2(q.tz - z, q.tx - x) : Math.atan2(q.vz, q.vx);
+      let x = q.px + (q.x - q.px) * alpha, z = q.pz + (q.z - q.pz) * alpha; const floor = height(x, z), k = q.total ? Math.min(1, Math.max(0, (q.t - (1 - alpha) / 60) / q.total)) : 0;
+      let y = floor + (q.total ? 0.8 * (1 - k) + 0.12 + (l.arc ?? 2) * 4 * k * (1 - k) : l.y ?? 0.9), face = q.total ? Math.atan2(q.tz - z, q.tx - x) : Math.atan2(q.vz, q.vx);
+      const from = leads.get(q.id); if (from) { x += from.dx; y += from.dy; z += from.dz; if (!q.total) face = Math.atan2(q.vz + from.vz, q.vx + from.vx); }
       if (l.tail) { const t = Math.min(l.tail, q.dist + 0.2), c = Math.cos(face), n = Math.sin(face); pen.x = x - c * t; pen.y = pen.y2 = y; pen.z = z - n * t; pen.x2 = x + c * 0.12; pen.z2 = z + n * 0.12; pen.width = l.width ?? 0.12; pen.grain = (q.id % 7) / 7; fx.beam('tail', l.ink); }
       if (l.head) { pen.x = x; pen.y = y; pen.z = z; pen.size = l.size ?? 0.15; pen.turn = l.spin && !tuning.still ? fx.now * l.spin : 0; fx.sprite(l.head, l.ink); }
       if (l.lamp) { pen.x = x; pen.y = floor; pen.z = z; pen.k = 1; fx.hold(l.lamp); }
@@ -237,6 +241,7 @@ export function makeMoment(fx: Engine, shelf: Shelf, height: (x: number, z: numb
 
   return {
     hero, rope, tip, light, bounce, find, SPIRAL,
+    get leads() { return leads; }, set leads(l: ReadonlyMap<number, Lead>) { leads = l; },
     /** До зон: им нужно место героя в этом кадре. */
     before(s: WorldView, alpha: number): void { w = s; bodies(alpha); },
     after(alpha: number): void { flights(alpha); things(); loot(); beacon(); },

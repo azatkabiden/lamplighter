@@ -184,7 +184,7 @@ export const passages = [
     spots: [
       'start 6,7', 'rest 16,25',
       'block 9,13.5 23,13.5 pass.pylon w=1.8 d=1.8',
-      'decor 13,13.5@90 19,13.5@90 pass.cable', 'decor 16,13.5@90 pass.cabin',
+      'decor 12.5,13.5@90 19.5,13.5@90 pass.cable-short', 'decor 16,13.5@90 pass.cabin',
       'prop 11,21 pass.brazier solid r=0.7', 'prop 22,22 pass.brazier solid r=0.7', 'prop 26,7 pass.vane r=0.3',
       'decor 11,11 pass.cairn', 'decor 20,21@40 pass.sled', 'decor 7,19@-30 pass.skis', 'decor 13,24 pass.thermos', 'decor 24,18 pass.ice-lamp',
       'decor 14,17 pass.tracks', 'decor 12,18.5 21,9 pass.ice', 'decor 4,4 27,4 pass.peak', 'decor 27,27 4,26 pass.pine',

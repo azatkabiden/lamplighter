@@ -64,7 +64,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
     if (h) view.aim(h.spot);
     if (hintKey !== shownHint) {
       shownHint = hintKey;
-      view.hint(h && { id: h.id, done: h.done, parts: fill((textOf(`to.${to}`) || textOf(`hint.${h.id}`)).replace('{art}', `{${art}}`), o.label) });
+      view.hint(h && { id: h.id, done: h.done, parts: fill((textOf(`to.${to.replace(/\.\d$/, '')}`) || textOf(h.id.startsWith('to.') ? h.id : `hint.${h.id}`)).replace('{art}', `{${art}}`), o.label) });
     }
     const n = queue.now, line = n ? `${n.talk.id}:${n.at}` : '';
     if (line === shownLine) return;

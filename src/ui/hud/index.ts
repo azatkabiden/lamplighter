@@ -9,16 +9,22 @@ import type { Kit } from './host.ts';
 import { makeMap } from './map.ts';
 import { makeMarks } from './marks.ts';
 import { makeNews } from './news.ts';
+import { makeOrder } from './order.ts';
 import { openPause } from './pause.ts';
 import { openResults } from './results.ts';
+import { taskOf } from './task.ts';
+import type { Task } from './task.ts';
 import { makeZones } from './zones.ts';
 
 export type { HudHost, Kit, Point } from './host.ts';
-export { drawRooms } from './map.ts';
+export { drawRooms } from './chart.ts';
 export { hudCss } from './style.ts';
+export { taskOf, wordsOf } from './task.ts';
 
 /** Мир стоит дольше: пауза, биение полосок тоже встаёт. */
 const STILL = 0.12;
+/** Дело уровня перечитываем раз в столько шагов мира. */
+const TASK_EVERY = 6;
 
 /**
  * Экран боя. Порядок кадра: камера → hud.update(dt) → рисование.
@@ -27,11 +33,11 @@ const STILL = 0.12;
  * Размеры меряет сам, когда ui.look() или окно их сменили. Раскладка или назначения сменились: relabel(), он обновит и открытые экраны.
  */
 export function makeHud(root: HTMLElement, kit: Kit) {
-  const { host } = kit, bar = makeBar(host), boss = makeBoss(), map = makeMap(), marks = makeMarks(host), down = makeDown(), news = makeNews((n) => host.sound?.(n));
-  const pulse = el('i', 'pulse'), top = el('div', 'top', boss.root, news.herald), hud = el('div', 'hud', marks.root, pulse, news.loot, top, map.root, bar.root, down.root);
+  const { host } = kit, bar = makeBar(host), boss = makeBoss(), map = makeMap(), marks = makeMarks(host), down = makeDown(), news = makeNews((n) => host.sound?.(n)), order = makeOrder();
+  const pulse = el('i', 'pulse'), top = el('div', 'top', boss.root, order.root, news.herald), hud = el('div', 'hud', marks.root, pulse, news.loot, top, map.root, bar.root, down.root);
   root.prepend(hud);
   const zones = makeZones(root, hud, { top, dock: bar.root, loot: news.loot, notices: kit.notices.root, onTight: news.tight });
-  let s: Sim | null = null, tick = -1, still = 0, shown: unknown = null, walk = -1, walkText = '';
+  let s: Sim | null = null, tick = -1, still = 0, shown: unknown = null, walk = -1, walkText = '', task: Task | null = null, read = -TASK_EVERY;
   const frozen = classCell(hud, 'still'), low = classCell(pulse, 'on'), camp = classCell(hud, 'camp'), closed = classCell(hud, 'closed');
   const resize = (): void => { bar.resize(); map.resize(); zones.resize(); marks.resize(innerWidth, innerHeight, zones.rem, zones.at); };
   root.addEventListener(LOOK, resize);
@@ -48,11 +54,11 @@ export function makeHud(root: HTMLElement, kit: Kit) {
     root: hud,
     /** Новый мир: от прежнего не остаётся ничего своего, ни чисел, ни экранов, ни сообщений. */
     world(next: Sim): void {
-      s = next; tick = walk = -1; still = 0; shown = null; walkText = '';
-      news.clear(); marks.reset(); boss.reset(); bar.wake(); map.wake();
+      s = next; tick = walk = -1; still = 0; shown = null; walkText = ''; task = null; read = -TASK_EVERY;
+      news.clear(); marks.reset(); boss.reset(); order.world(); bar.wake(); map.wake();
       for (const id of ['leave', 'pause', 'results']) kit.screens.close(id);
       for (const id of ['quit', 'home', 'refused', 'scrap']) kit.notices.drop(id);
-      resize();
+      resize(); map.world(next);
     },
     event(e: GameEvent): void {
       if (!s) return;
@@ -71,8 +77,10 @@ export function makeHud(root: HTMLElement, kit: Kit) {
       const real = still > STILL ? 0 : dt;
       bar.update(s, real);
       boss.update(s, real);
-      map.update(s, note(w), real);
-      marks.update(s);
+      if (w.tick - read >= TASK_EVERY || w.tick < read) { read = w.tick; task = w.run.done ? null : taskOf(s); }
+      order.update(s, task, real);
+      marks.update(s, task);
+      map.update(s, note(w), real, marks.goal);
       down.update(s);
       const hp = me?.hp ?? 0;
       low(!!me && hp > 0 && hp / me.maxHp < HERO.lowHealth);

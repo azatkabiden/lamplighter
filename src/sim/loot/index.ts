@@ -104,7 +104,7 @@ function pickup(s: Sim): void {
 /** Вылазка завершена: счёт до обещанной легендарной и новый завоз у Галки. */
 function complete(s: Sim, run: Run): boolean {
   const p = s.w.profile, mine = parts(p);
-  if (mine.done || state(s).barren || run.kind === 'camp') return false;
+  if (mine.done || state(s).idle || run.kind === 'camp') return false;
   mine.done = true;
   // Вещь на земле ещё станет находкой. found: поднятое за прежнюю вылазку уже в лагере.
   const lucky = mine.legend === run.kind || run.found.some((uid) => find(p, uid)?.rarity === 'legendary') || s.w.drops.some((d) => !d.dead && d.item?.rarity === 'legendary');
@@ -127,8 +127,8 @@ export const loot: Module<'loot'> = {
     if (kind !== 'camp' && kind !== 'abyss') mine.legend = '';
   },
   steps: {
-    // На первом шаге, а не в start: abyss и trials успевают поставить bonus и barren.
-    input(s) { planOf(s); if (state(s).barren) parts(s.w.profile).done = true; },
+    // На первом шаге, а не в start: abyss и trials успевают поставить bonus, barren и idle.
+    input(s) { planOf(s); if (state(s).idle) parts(s.w.profile).done = true; },
     settle(s) {
       settleDrops(s);
       pickup(s);

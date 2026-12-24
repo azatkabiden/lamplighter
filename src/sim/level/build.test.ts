@@ -118,10 +118,25 @@ test('закреплённый вход открывает уровень, и б
   }
 });
 
+test('секреты разные: ни один вид не берёт больше четверти, на одной карте виды не повторяются', () => {
+  const total: Record<string, number> = {};
+  for (const world of WORLDS) {
+    const levels = Object.values(data.levels).filter((l) => l.world === world);
+    for (let seed = 1; seed <= 50; seed++) {
+      const level = levels[seed % levels.length].id, kinds = build(run(level, seed), data).spots.filter((s) => s.kind === 'secret').map((s) => s.tags.find((t) => !t.includes('='))!);
+      assert.equal(new Set(kinds).size, kinds.length, `${level}, зерно ${seed}: ${kinds.join(' ')}`);
+      for (const k of kinds) total[k] = (total[k] ?? 0) + 1;
+    }
+  }
+  const sum = Object.values(total).reduce((a, n) => a + n, 0);
+  assert.equal(Object.keys(total).length, 6);
+  for (const [kind, n] of Object.entries(total)) assert.ok(n / sum <= 0.25, `${kind}: ${Math.round((100 * n) / sum)}%`);
+});
+
 test('та же версия генератора даёт те же карты', () => {
   const prints = [['1-1', 1], ['1-2', 2], ['2-1', 3], ['3-3', 62], ['4-2', 5], ['5-3', 6], ['floor-7', 7], ['floor-20', 8]].map(([level, seed]) => hashText(JSON.stringify(build(run(level as string, seed as number), bank))));
   // Отпечатки разошлись: карты в сохранениях больше не те. Подними GENERATOR и впиши новые.
-  assert.deepEqual([GENERATOR, ...prints], [8, 2005068278, 1440720761, 3421802467, 1076929091, 1877727917, 665635744, 133580563, 4080544911]);
+  assert.deepEqual([GENERATOR, ...prints], [9, 2395159759, 262924142, 4276814028, 1326818256, 225809191, 3077566679, 2344370891, 2258234668]);
 });
 
 test('соседние уровни делят не больше половины боевых кусков, место и арена свои', () => {

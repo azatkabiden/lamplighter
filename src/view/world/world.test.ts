@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { FOREVER, type Ground } from '../../core/types.ts';
 import { attachWorld, flashAt, type Sky, type WorldState } from './index.ts';
 import { drowned } from '../../data/worlds/raster.ts';
+import { LEVEL } from '../../data/rules.ts';
 import { FADE, makeSlots } from './bright.ts';
 import * as SRC from './glsl.ts';
 import { DETAIL, makeTiles, ORDER, scatter } from './layers.ts';
@@ -110,14 +111,14 @@ test('качества: ниже качество, меньше частиц и 
 });
 
 /** Рендер понарошку: запоминает, что ему велели. */
-function fake(o: { place: Place; calm?: boolean; quality?: 'low' | 'high'; grounds?: Ground[]; beacon?: boolean }) {
-  const log = { layers: new Map<THREE.Object3D, number>(), options: [] as unknown[], fog: [] as number[], wind: [] as number[][], warm: [] as number[], lamps: [] as { at: readonly number[]; power: number }[] };
+function fake(o: { place: Place; calm?: boolean; quality?: 'low' | 'high'; grounds?: Ground[]; beacon?: boolean; key?: string; pieces?: { piece: string; x: number; z: number }[] }) {
+  const log = { layers: new Map<THREE.Object3D, number>(), options: [] as unknown[], fog: [] as number[], wind: [] as number[][], panes: [] as number[][], warm: [] as number[], lamps: [] as { at: readonly number[]; power: number }[] };
   const view = {
-    shared: {}, look: { exposure: 1 }, setLamps: (l: typeof log.lamps) => void (log.lamps = l), setWarm: (w: number) => void log.warm.push(w), setFog: (k: number) => void log.fog.push(k), setWind: (...w: number[]) => void log.wind.push(w),
+    shared: {}, look: { exposure: 1 }, setLamps: (l: typeof log.lamps) => void (log.lamps = l), setWarm: (w: number) => void log.warm.push(w), setFog: (k: number) => void log.fog.push(k), setPanes: (...p: number[]) => void log.panes.push(p), setWind: (...w: number[]) => void log.wind.push(w),
     addLayer(m: THREE.Object3D, order: number, ...rest: unknown[]) { log.layers.set(m, order); log.options.push(...rest); return () => void log.layers.delete(m); },
   } as unknown as Sky;
   const grounds = o.grounds ?? [ground('deep', 0, 0, 8, 5, { level: FOREVER })];
-  const world = attachWorld(view, { map: { world: 'forest', grounds, spots: o.beacon ? [{ id: 'b', kind: 'beacon', x: 0, z: 0, face: 0, tags: [] }] : [] }, place: o.place, quality: o.quality ?? 'high', calm: o.calm });
+  const world = attachWorld(view, { map: { world: 'forest', grounds, spots: o.beacon ? [{ id: 'b', kind: 'beacon', x: 0, z: 0, face: 0, tags: [] }] : [], pieces: o.pieces as never }, place: o.place, key: o.key, quality: o.quality ?? 'high', calm: o.calm });
   const state = { time: 10, env: { water: 0, sight: FOREVER, dark: false, warm: 0, weather: '' }, zones: [], props: [], actors: [], hero: { id: 1 } } as unknown as WorldState & { time: number; zones: unknown[]; env: { weather: string; warm: number } };
   return { world, log, state, run(n: number, dt = 1 / 60) { for (let i = 0; i < n; i++) { state.time += dt; world.update(state, { x: 0, z: 0 }, dt); } } };
 }
@@ -377,6 +378,26 @@ test('волна тепла: лампы зажигаются от маяка н�
   }
   assert.ok(lit[0] < lit[1] && lit[1] < lit[2] && lit[2] <= 1, `зажглись при ${lit.map((v) => v?.toFixed(2)).join(', ')}`);
   assert.equal(base, 1);
+});
+
+test('окна города: до маяка горит каждое восьмое, потом волна от башни проходит кадр за полторы секунды', () => {
+  const f = fake({ place: 'city', beacon: true }), last = (): number[] => f.log.panes.at(-1)!;
+  f.run(1);
+  assert.ok(last()[2] < 0 && last()[3] >= 0.1 && last()[3] <= 0.15, `до маяка ${last()}`);
+  let r = last()[2];
+  for (let t = 0; t <= 1.5; t += 1 / 60) { f.state.env.warm = t / LEVEL.warmTime; f.run(1); assert.ok(last()[2] >= r, `волна пошла назад на ${t}`); r = last()[2]; if (t > 0.6 && t < 0.7) assert.ok(r > 5 && r < 60, `на ${t} с волна в ${r} м`); }
+  f.state.env.warm = 1.6 / LEVEL.warmTime; f.run(1);
+  assert.ok(last()[2] > 1000, 'через 1,6 с горит всё');
+  const calm = fake({ place: 'city', beacon: true, calm: true }); calm.state.env.warm = 0.2; calm.run(1);
+  assert.ok(calm.log.panes.at(-1)![2] < 0 && calm.log.panes.at(-1)![3] > 0.12, 'без лишнего движения волны нет, окна теплеют на местах');
+  const wood = fake({ place: 'forest', beacon: true }); wood.run(1);
+  assert.equal(wood.log.panes.length, 0, 'вне города окна всегда как нарисованы');
+});
+
+test('лужа посреди площади: у ближней к герою, на других уровнях её нет', () => {
+  const pieces = [{ piece: 'city.clock-square', x: 60, z: 0 }, { piece: 'city.fountain-square', x: 9, z: 4 }, { piece: 'city.arcade', x: 1, z: 0 }], at = (key: string): number[] => { const f = fake({ place: 'city', key, pieces }); f.run(1); const w = f.world.values.uWet.value; return [w.z, w.w]; };
+  assert.deepEqual(at('5-2'), [9, 4]);
+  assert.ok(at('5-1')[0] > 1000);
 });
 
 // ───────────── Вода и sim

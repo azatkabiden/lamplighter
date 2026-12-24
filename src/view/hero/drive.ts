@@ -56,13 +56,15 @@ export class Drive {
   }
   #set(id: string, t: number, time: { touch: number; total: number }): Act { const a = this.#act; a.id = id; a.t = t; a.touch = time.touch; a.total = time.total; return a; }
 
+  /** Какая вещь сейчас в руке. Знать надо до step: новую вещь надевают в том же кадре. */
+  pick(s: Sim): Slot { const a = s.hero.actor().action; if (a) this.slot = a.id === s.hero.weapon('ranged')?.family ? 'ranged' : 'melee'; return this.slot === 'ranged' && s.hero.weapon('ranged') ? 'ranged' : 'melee'; }
   /** Вход героя на этот кадр. x, z: сглаженное место, если его считает камера; dt: сколько прошло игрового времени. */
   step(s: Sim, dt: number, x = s.hero.actor().x, z = s.hero.actor().z): HeroInput {
     const i = this.input, h = s.w.hero, me = s.hero.actor(), now = s.w.time, a = me.action, walks = Math.hypot(me.vx, me.vz) > 0.3;
     this.#since += dt; this.#shot += dt; this.#rise += dt;
     if (this.#fresh || Math.abs(x - i.x) + Math.abs(z - i.z) > JUMP) { this.#fresh = false; this.#hero.teleport(); }
     i.x = x; i.z = z; i.vx = me.vx; i.vz = me.vz; i.face = faceOf(me.face); i.dash = undefined;
-    const ranged = s.hero.weapon('ranged')?.family; if (a && this.#family !== a.id) { this.#family = a.id; this.#known = new Set(movesOf(a.id)); } if (a) this.slot = a.id === ranged ? 'ranged' : 'melee';
+    const ranged = s.hero.weapon('ranged')?.family; if (a && this.#family !== a.id) { this.#family = a.id; this.#known = new Set(movesOf(a.id)); } this.pick(s);
     const shot = SHOTS[ranged ?? ''] ?? TIMES.shoot; this.#hero.loaded = this.slot !== 'ranged' || shot.ready === undefined || (this.#shot > shot.ready && h.ammo >= 1 - 1e-6);
     const down = h.downUntil - now, hit = a ? `${a.id}.${a.step}` : '';
     if (h.reviveAt) { i.act = this.#set('death', now - (h.reviveAt - HERO.reviveDelay), TIMES.death); this.#gesture = ''; this.#rest = -1; }

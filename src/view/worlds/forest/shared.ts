@@ -2,7 +2,7 @@
 import type { Frame, LampLook, Pose3, Thing, ThingLook, ViewContent } from '../../stage/types.ts';
 
 /** Крюк дорожного столба: точка hook модели common/lamp-post. */
-const HOOK = [0.568, 2.166, 0.041] as const;
+export const HOOK = [0.568, 2.166, 0.041] as const;
 const since = (t: Thing, f: Frame, time: number): number => Math.min(1, Math.max(0, (f.time - t.since) / time));
 /** Пляска огня. */
 export function flicker(out: Pose3, t: Thing, f: Frame): void {

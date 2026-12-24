@@ -49,11 +49,20 @@ export const stumpRing = define({ kind: 'house', size: [11.3, 0.9, 11.3], slack:
 /** Отмель: сухой светлый песок с рябью, тёмный мокрый край, по краю камни, ракушки и вехи с фонариками. */
 export const shoal = define({ kind: 'house', size: [9.2, 0.9, 9.2], slack: 1.4, tris: 9000, options: { ground: -9 }, parts() {
   const R = rng(83), sand = new Bunch(), wave = (t: number): number => 1 + 0.08 * Math.sin(2 * t + 1) + 0.06 * Math.sin(3 * t + 0.4) + 0.03 * Math.sin(7 * t), p: Part[] = [];
-  const bands: readonly (readonly [number, number, number, number, string])[] = [[0, 3.4, 0.05, 0.05, '#c9ab93'], [3.4, 6, 0.05, 0.045, '#c0a08b'], [6, 7.6, 0.045, 0.035, '#a88a80'], [7.6, 8.5, 0.035, 0.015, '#7f6a70'], [8.5, 9.4, 0.015, -0.08, '#554c5c']];
+  const bands: readonly (readonly [number, number, number, number, string])[] = [[0, 3.4, 0.05, 0.05, '#a68b7e'], [3.4, 6, 0.05, 0.045, '#a18578'], [6, 7.6, 0.045, 0.035, '#917673'], [7.6, 8.5, 0.035, 0.015, '#7f6a70'], [8.5, 9.4, 0.015, -0.08, '#554c5c']];
   for (const [a, b, ya, yb, c] of bands) sand.add(ring((t) => a * wave(t), (t) => b * wave(t), 60, ya, yb), hex(c) as V3);
   // рябь: короткие светлые дуги, редкие
   for (let i = 0; i < 26; i++) { const t = R.r(0, TAU), r = R.r(1.8, 7), l = R.r(0.5, 1.1) / r, w = R.r(0.035, 0.06), k = (x: number): number => Math.max(0.05, 1 - (Math.abs(x - t) / l) ** 2); sand.add(ring((x) => r - w * k(x) + 0.12 * Math.sin(x * 9), (x) => r + w * k(x) + 0.12 * Math.sin(x * 9), 8, 0.056, 0.056, t - l, t + l), hex(i % 3 ? '#dcc2a8' : '#a88c80') as V3); }
   p.push(flat(sand, { name: 'песок', mat: 'stone', moss: 0 }));
+  // плёнка воды посреди, в ней небо: вдали сиреневое, у ног бирюзовое, полосы облаков персиковые
+  const film = new Bunch(), pool = (x: number, z: number, r: number, k: number): void => {
+    const R1 = (t: number): number => r * (1 + 0.2 * Math.sin(2 * t + k) + 0.13 * Math.sin(3 * t + 2 * k) + 0.05 * Math.sin(7 * t + k));
+    for (let n = 0; n < 6; n++) { const m = ring((t) => R1(t) * Math.max(0.001, n / 6), (t) => (R1(t) * (n + 1)) / 6, 36, 0.062); for (let i = 0; i < m.pos.length; i += 3) { m.pos[i] += x; m.pos[i + 2] += z; } film.add(m, hex('#7f9cc4') as V3); }
+  };
+  pool(-0.4, 0.3, 2.7, 1); pool(3.9, -2.2, 1.1, 2.4); pool(-3.6, 3.4, 0.9, 4); pool(1.6, 4.4, 0.7, 5.2);
+  const far = hex('#a99be0') as V3, near = hex('#4f93a8') as V3, cloud = hex('#f0c4b4') as V3;
+  const sky = (x: number, _y: number, z: number): V3 => { const t = Math.min(1, Math.max(0, (z / SMALL + 3.4) / 7.5)), c = Math.max(0, Math.sin(z / SMALL * 2.3 + Math.sin(x / SMALL * 0.9) * 0.9) - 0.55) * 1.5; return [0, 1, 2].map((a) => (far[a] + (near[a] - far[a]) * t) * (1 - c) + cloud[a] * c) as unknown as V3; };
+  p.push({ ...flat(film, { name: 'плёнка воды', mat: 'plain' }), col: sky });
   for (let i = 0; i < 26; i++) { const t = (i / 26) * TAU + R.r(-0.08, 0.08), r = R.r(0.16, 0.42), q = on(t, 8.6 * wave(t) + R.r(-0.25, 0.4)); p.push({ name: 'камень', n: at(fell(r * SMALL, r * 0.55 * SMALL, r * 0.8 * SMALL, 11, 0.012, i, 0.4), [q[0] * SMALL, r * 0.2 * SMALL, q[2] * SMALL], [0, R.r(0, 6), 0]), mat: 'stone', col: R.pick(['#8a86a0', '#a094a4', '#74789a']), h: 0.03, tris: 60, loose: true }); }
   const shell = new Bunch();
   for (let i = 0; i < 18; i++) { const q = on(R.r(0, TAU), R.r(4.5, 7.8), 0.05); shell.add(lathe([[0.1, 0, 0.7], [0.085, 0.04, 1, 0.6], [0.001, 0.09, 1, 0.4]], 6, M.euler(q, [R.r(-0.3, 0.3), 0, R.r(-0.3, 0.3)], R.r(0.7, 1.4))), hex(R.pick(['#f0dcd0', '#e8b8b4', '#d8d4ee'])) as V3); }

@@ -8,5 +8,6 @@ test('умелый: чему научился сам, о том не говор�
   assert.deepEqual(p.bad, []);
   for (const id of ['walk', 'melee', 'ranged']) assert.ok(did.includes(id), id);
   assert.ok(!p.cards.some((c) => c.id === 'walk'), 'учили ходить того, кто идёт');
-  assert.ok(p.cards.length < 10, `подсказок ${p.cards.length}`);
+  // у каждой новой механики своя подсказка: за пять уровней их больше десятка, но не поток
+  assert.ok(p.cards.length < 14, `подсказок ${p.cards.length}`);
 });

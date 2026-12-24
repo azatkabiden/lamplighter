@@ -1,6 +1,7 @@
 import type { Module, RangedApi, Sim } from '../../core/api.ts';
 import { cos, sin } from '../../core/math.ts';
 import type { Shot } from '../../core/types.ts';
+import { data } from '../../data/index.ts';
 import { fly } from './flight.ts';
 import { addAmmo, blank, cancel, shoot } from './weapon.ts';
 
@@ -36,7 +37,12 @@ const api = (s: Sim): RangedApi => ({
     bake(s, shot);
     shot.vx = -shot.vx;
     shot.vz = -shot.vz;
-    if (shot.total > 0) { shot.tx = shot.x + shot.vx * shot.total; shot.tz = shot.z + shot.vz * shot.total; }
+    if (shot.total > 0) {
+      // Отскочившая бомба летит вдвое быстрее обычной. Чужой круг на земле должен дать герою уйти, поэтому летит туда же, но не быстрее.
+      const total = by.team === 'hero' ? shot.total : Math.max(shot.total, data.ranged.sling.numbers.flight), slow = shot.total / total;
+      shot.vx *= slow; shot.vz *= slow; shot.total = total;
+      shot.tx = shot.x + shot.vx * shot.total; shot.tz = shot.z + shot.vz * shot.total;
+    }
     shot.t = shot.dist = 0;
     shot.hits.length = 0;
     shot.returning = shot.ghost = false;

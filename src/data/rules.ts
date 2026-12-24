@@ -71,5 +71,5 @@ export const SHOP = { items: 3, artifacts: 1, power: [-1, 3], rare: 0.4, refresh
 
 /** GAME, «Бездна» и «Испытания дня». */
 /** climb: Р первого этажа, прибавка за этаж до этажа until и после него. */
-export const ABYSS = { climb: { first: 50, step: 4, until: 19, then: 0.4 },  restEvery: 3, share: 1 / 3, elites: 2, risk: 0.25, riskMax: 1, loss: 0.75, bossEvery: 10, bossTraits: 1, shadowFloor: 50, shadowTraits: 2, pieces: [3, 5], checkpoint: 10, conditionEvery: 5, conditionFrom: 6, conditionMax: 3, lootCap: [60, 95] };
+export const ABYSS = { climb: { first: 50, step: 4, until: 19, then: 0.4 },  restEvery: 3, share: 1 / 3, elites: 2, risk: 0.25, riskMax: 1, loss: 0.75, bossEvery: 10, bossTraits: 1, shadowFloor: 50, shadowTraits: 2, pieces: [3, 5], checkpoint: 10, conditionEvery: 5, conditionFrom: 6, conditionMax: 3, lootCap: [60, 95], opens: [11, 21] };
 export const TRIALS = { power: [-5, 0, 5], conditions: [1, 2, 3], resetHours: 20, choice: 3, decorInstead: 2000 };

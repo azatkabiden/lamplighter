@@ -11,8 +11,8 @@ import { dodge, dodgeMax, dropUse, halt, refill, rolled, use, walk } from './mov
 
 declare module '../../core/types.ts' {
   interface ModuleState {
-    /** Последнее нажатие, которому пока нельзя: какая кнопка и когда нажата. */
-    hero: { wait: Button | null; at: number };
+    /** wait, at: последнее нажатие, которому пока нельзя: какая кнопка и когда нажата. aim: до какой секунды лицо держится прицела. */
+    hero: { wait: Button | null; at: number; aim?: number };
   }
 }
 

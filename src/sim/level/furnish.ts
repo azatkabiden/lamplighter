@@ -18,6 +18,8 @@ export const roomOf = (p: Spot): number => tag(p.tags, 'room', 0);
 /** Этап лагеря: Свет ÷ 3. */
 export const stage = (s: Sim): number => Math.floor(Math.min(15, s.w.profile.beacons.dusk) / 3);
 
+const niche = (s: Sim, room: number): boolean => s.map.spots.some((p) => p.kind === 'door' && roomOf(p) === room);
+
 function put(s: Sim, p: Spot, def: string, o: Partial<Prop> = {}): Prop {
   return s.level.prop(def, p.x, p.z, { spot: p.id, face: p.face, light: tag(p.tags, 'light', 0), ...o, data: { room: roomOf(p), ...o.data } });
 }
@@ -41,6 +43,8 @@ const PLACE: Record<string, (s: Sim, p: Spot) => void> = {
   },
   secret(s, p) {
     const kind = nameOf(p), dig = kind === 'tracks' || kind === 'sound';
+    // Без ниши рычаг и фонарь прячут сам тайник: он появится, когда они сработают.
+    if ((kind === 'lever' || kind === 'lamp') && !niche(s, roomOf(p))) return;
     put(s, p, dig ? 'mound' : 'stash', { data: { hum: kind === 'sound' ? 1 : 0 } });
   },
   door(s, p) {
@@ -86,6 +90,11 @@ function unlock(s: Sim, p: Prop, state: string): void {
   if (p.state !== 'idle') return;
   s.level.setProp(p, state);
   for (const id of s.w.mod.level.rooms[p.data.room].doors) s.level.dropWall(id);
+  if (niche(s, p.data.room)) return;
+  const hidden = s.map.spots.find((q) => q.kind === 'secret' && roomOf(q) === p.data.room);
+  if (!hidden) return;
+  put(s, hidden, 'stash');
+  s.emit('cue', { id: 'secret.reveal', actor: 0, x: hidden.x, z: hidden.z, value: 0 });
 }
 /** Молот лежит в первом же сундуке 1-1, какой бы ни открыли. */
 export const owesHammer = (s: Sim): boolean => s.w.run.kind === 'campaign' && s.w.run.level === '1-1' && !s.w.profile.parts.loot?.hammer;

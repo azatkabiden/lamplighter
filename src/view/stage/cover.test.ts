@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DISTANCE, PITCH } from '../camera/index.ts';
+import { covering } from '../hero/shade.ts';
 import { Cover, covered, type Bulk } from './cover.ts';
 
 const me = { x: 0, y: 0, z: 0 }, eye = { x: 0, y: 0.9 + DISTANCE * Math.sin(PITCH), z: DISTANCE * Math.cos(PITCH) };
@@ -27,4 +28,11 @@ test('силуэт плавный и не мигает', () => {
   assert.equal(c.level, 0);
   for (let i = 0; i < 60; i++) c.step(3, dt);
   assert.equal(c.level, 0, 'частично закрытый герой и так виден');
+});
+
+test('в маску силуэта идут только толпы, где кто-то может закрыть героя', () => {
+  const crowd = (...at: [x: number, z: number, visible?: boolean][]): Parameters<typeof covering>[0] => ({ radius: 1, actors: at.map(([x, z, visible = true]) => ({ position: { x, y: 0, z }, scale: 1, visible })) }) as unknown as Parameters<typeof covering>[0];
+  assert.ok(covering(crowd([9, 9], [0, 1.2]), me), 'один из копий стоит перед героем');
+  assert.ok(covering(crowd([0, -0.3]), me), 'вплотную, чуть севернее');
+  for (const c of [crowd([0, -2]), crowd([3, 1]), crowd([0, 6]), crowd([0, 1, false]), crowd()]) assert.equal(covering(c, me), false);
 });

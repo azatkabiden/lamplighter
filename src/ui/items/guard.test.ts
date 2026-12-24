@@ -27,38 +27,44 @@ test('двойное нажатие не покупает, не платит и 
   await deed('Переплавить').dblclick();
   assert.equal(await top(), 'items-ask');
   assert.deepEqual(await kinds(), []);
-  await go('gems');
-  await deed('Перековать').dblclick();
-  await press('KeyE');
-  assert.deepEqual(await kinds(), ['recut'], 'выбор из трёх навсегда: второй щелчок его не берёт');
-  assert.ok((await prof()).parts.enchants.recut);
-  await page.waitForTimeout(450);
-  await press('KeyE');
-  assert.deepEqual(await kinds(), ['recutPick']);
+  await stopped('gems', async (pass) => {
+    await deed('Перековать').dblclick();
+    await press('KeyE');
+    assert.deepEqual(await kinds(), ['recut'], 'выбор из трёх навсегда: второй щелчок его не берёт');
+    assert.ok((await prof()).parts.enchants.recut);
+    await pass(400);
+    await press('KeyE');
+    assert.deepEqual(await kinds(), ['recutPick']);
+  });
 });
 
 test('удержание Ввода и клавиши дела срабатывает один раз', async () => {
-  await go('forge');
-  await deed('Улучшить').focus();
-  await hold('Enter');
-  assert.equal((await held()).power, 35);
-  await hold('KeyE');
-  assert.equal((await held()).power, 35, 'второе платное улучшение сразу за первым не проходит');
-  await page.waitForTimeout(450);
-  await hold('KeyE');
-  assert.equal((await held()).power, 36);
-  assert.equal((await prof()).embers, 12_400 - upgradeCost(34, 3) - upgradeCost(35, 4));
-  await go('bag');
-  await aim(18);
-  await hold('KeyX');
-  assert.equal((await waiting()).length, 1);
-  await hold('KeyZ');
-  assert.equal((await waiting()).length, 0);
-  assert.deepEqual(await kinds(), ['scrap', 'scrapUndo']);
-  await go('melt');
-  await hold('KeyE');
-  await hold('Enter');
-  assert.deepEqual(await kinds(), [], 'удержание прошло мимо вопроса');
+  // Часы стоят: между нажатиями проходит ровно столько, сколько сказано.
+  await stopped('forge', async (pass) => {
+    await deed('Улучшить').focus();
+    await hold('Enter');
+    assert.equal((await held()).power, 35);
+    await pass(399);
+    await hold('KeyE');
+    assert.equal((await held()).power, 35, 'второе платное улучшение сразу за первым не проходит');
+    await pass(1);
+    await hold('KeyE');
+    assert.equal((await held()).power, 36);
+    assert.equal((await prof()).embers, 12_400 - upgradeCost(34, 3) - upgradeCost(35, 4));
+  });
+  await stopped('bag', async () => {
+    await aim(18);
+    await hold('KeyX');
+    assert.equal((await waiting()).length, 1);
+    await hold('KeyZ');
+    assert.equal((await waiting()).length, 0);
+    assert.deepEqual(await kinds(), ['scrap', 'scrapUndo']);
+  });
+  await stopped('melt', async () => {
+    await hold('KeyE');
+    await hold('Enter');
+    assert.deepEqual(await kinds(), [], 'удержание прошло мимо вопроса');
+  });
 });
 
 test('новое место закрывает экран и вопрос; старые кнопки и срок в новый мир не пишут', async () => {
@@ -168,6 +174,24 @@ test('запретное дело говорит причину и не увод
   assert.equal(await top(), 'forge');
 });
 
+test('оружие дано на испытание: место под замком, ни кнопкой, ни клавишей, ни мышью своё не надеть', async () => {
+  await go('bag-trial');
+  const lent = (await prof()).worn.melee;
+  assert.match((await page.locator('.items .gear>*').first().getAttribute('aria-label'))!, /дано на испытание/);
+  assert.equal(await page.locator('.items .gear>*').first().locator('.locked').count(), 1);
+  await aim(41);
+  assert.match(await text('.items .side'), /Оружие дано на испытание. Эту вещь можно надеть после него/);
+  await press('KeyE');
+  await tile(41).dblclick();
+  await deed('Надеть').click({ force: true });
+  assert.match(await text('.notice'), /Оружие дано на испытание/);
+  assert.deepEqual([await kinds(), (await prof()).worn.melee], [[], lent]);
+  const { bag, worn } = await prof(), other = bag.find((it) => it.slot === 'ranged' && it.uid !== worn.ranged && bag.filter((o) => o.power === it.power).length === 1)!;
+  await aim(other.power);
+  await press('KeyE');
+  assert.equal((await prof()).worn.ranged, other.uid, 'остальное менять можно');
+});
+
 test('вещь на время испытания: надеть можно, разобрать, улучшить, убрать, перековать нельзя', async () => {
   const lend = (): Promise<void> => run((ui) => { ui.sim.w.profile.bag.find((it: any) => it.power === 40).temporary = true; ui.items.refresh(); });
   const no = async (state: string, key: string): Promise<void> => {
@@ -205,7 +229,7 @@ test('вещь на время испытания: надеть можно, ра
 });
 
 test('под замком и надетое не разобрать ни с одного экрана', async () => {
-  for (const [state, power, why] of [['bag', 30, /Под замком/], ['bag', 31, /Надета/], ['chest', 30, /Под замком/], ['chest', 34, /Надета/]] as const) {
+  for (const [state, power, why] of [['bag', 30, /Под замком/], ['bag', 31, /На тебе/], ['chest', 30, /Под замком/], ['chest', 34, /На тебе/]] as const) {
     await go(state);
     await aim(power);
     await press('KeyX');

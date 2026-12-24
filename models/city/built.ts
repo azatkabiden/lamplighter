@@ -1,10 +1,10 @@
 // Здания и предметы города: дома, лавка, часовая башня, арка, фонтан, часы на площади, трамвай, окна и лампы, лестница башни, порталы миров, бельё, вывески, коты.
-import { at, box, define, ell, empty, hex, limb, M, mix, rng, TAU, U, V, type Frame, type Part, type Rng, type V3 } from '../kit/index.ts';
+import { at, box, define, ell, empty, hex, limb, M, mix, rng, TAU, U, V, type Frame, type Mesh, type Part, type Rng, type V3 } from '../kit/index.ts';
 import type { Defined } from '../kit/define.ts';
 import { batten, board, BRASS, Bunch, GOLD, lathe, ribbon, WOOD } from '../common/lib.ts';
 import { awning, blooms, bunting, cloth2, disc, doorAt, garland, lampAt, mul, pot, Q, shard, stones, windowAt, X } from '../camp/kit.ts';
 import { barrelAt, crateAt } from '../forest/timber.ts';
-import { body, BRICK, chimney, CREAM, CURB, free, IRONY, kitOf, partsOf, Pile, PLASTER, sconce, tiled, TILES, win, type Kit } from './street.ts';
+import { body, BRICK, chimney, CREAM, CURB, free, IRONY, kitOf, partsOf, Pile, PLASTER, sconce, tiled, TILES, pane, win, type Kit } from './street.ts';
 
 const DOOR = [['#3f7f7c', '#4a8c88'], ['#8a3a44', '#9a4650'], ['#4a4a86', '#56569a']], v3 = (v: unknown): V3 => v as V3;
 /** Каменные углы дома, через один длиннее. */
@@ -24,6 +24,8 @@ export const house = (n: number): Defined => define({ kind: 'house', size: [[6, 
   chimney(k, X([w * 0.62, top - 1.25, n === 1 ? -0.7 : -0.6]), 1.5, R); if (n !== 1) chimney(k, X([-w * 0.7, top - 1.1, -0.5]), 1.2, R); k.metal.add(X([w + 0.02, h / 2, d + 0.02]), 0.045, h / 2, 0.045, '#4a6a70');
   p.push(...partsOf(k), ...lampAt(f(n === 2 ? -0.25 : 0.72, 2.0, d + 0.4), 0.7), batten([n === 2 ? -0.25 : 0.72, 2.03, d], [n === 2 ? -0.25 : 0.72, 2.03, d + 0.46], 0.022, 0.022, { mat: 'metal', col: IRONY, z: [0, 1, 0] }), ...pot(n === 1 ? 0.75 : -0.7, 0, d + 0.4, 1.1, R, '#3f7f7c', '#6f8a3c')); return free(p);
 } });
+/** Дом, где ещё ждут: окна горят всегда, как фонари. */
+export const houseWarm = define({ kind: 'house', size: [5.9, 6.2, 5.2], slack: 1, tris: 24000, options: { ground: 0, ao: 1.8 }, parts: () => house(1).parts(0).flat().map((q) => (q.glow === 'window' ? { ...q, glow: 'lantern' as const, col: '#ffb45c' } : q)) });
 /** Лавка-пекарня 5,4×4: витрина, полосатый навес, крендель. */
 export const shop = define({ kind: 'house', size: [6.6, 5.2, 5.9], slack: 1, tris: 24000, options: { ground: 0, ao: 1.7 }, parts() { const k = kitOf(), R = rng(711), w = 2.6, d = 1.8, h = 2.9, top = 4.7, p: Part[] = [], f = (x: number, y: number, z = d + 0.03): Frame => X([x, y, z]); body(k, X([0, 0, 0]), w, d, h, top, PLASTER[4], BRICK[1]); tiled(k, X([0, 0, 0]), w + 0.3, d + 0.35, top + 0.03, h - 0.3, 7, 11, TILES[1], R); quoins(k, w, d, 0.35, h - 0.62);
   p.push(...windowAt(f(-1.0, 1.05), 1.15, 0.55, { frame: WOOD.light }), ...doorAt(f(1.35, 0.12), 0.46, 0.84, { col: DOOR[1], R }), ...awning(f(-1.0, 1.98, d), 1.45, 0.95, 0.42, ['#c8483c', CREAM], 9), ...[-1.6, 0, 1.6].flatMap((x) => windowAt(f(x, 2.42), 0.3, 0.27, { frame: CREAM }))); for (let i = 0; i < 8; i++) p.push({ name: 'хлеб', mesh: lathe([[0.001, -0.15, 0.7], [0.07, -0.08, 1, 0.3], [0.075, 0.08, 1, 0.3], [0.001, 0.15, 1]], 8, X([-1.95 + i * 0.27, 0.66, d + 0.32], [Q, 0, i % 2 ? 0.5 : 0.2])), mat: 'horn', col: ['#d89a4c', '#b8702c', '#e8b86a'][i % 3] }); k.wood.add(f(-1.0, 0.56, d + 0.3), 1.2, 0.035, 0.26, WOOD.light).add(f(-1.0, 0.28, d + 0.3), 1.1, 0.26, 0.2, '#3f7f7c');
@@ -65,6 +67,46 @@ export const stairs = define({ kind: 'house', size: [5, 4.7, 5], slack: 1, tris:
 export const portal = (n: number): Defined => define({ kind: 'prop', size: [3, 3.3, 0.9], slack: 0.7, tris: 3400, options: { ground: 0, ao: 1.2 }, parts() { const R = rng(791 + n), P: V3[] = [[-1.05, 0, 0], [-1.1, 1, 0], [-1.05, 1.9, 0], [-0.62, 2.55, 0], [0, 2.8, 0], [0.62, 2.55, 0], [1.05, 1.9, 0], [1.1, 1, 0], [1.05, 0, 0]], S = [['#0c2a2c', '#2f8a6a', '#ffd070', '#e0523c'], ['#0a2030', '#2f7f88', '#c0f07a', '#e88ab0'], ['#140c30', '#4a3aa0', '#a48cff', '#4fc4ff'], ['#1a2a60', '#6fa0e0', '#ffffff', '#7ae0c0']][n], p: Part[] = []; const m = empty(); m.pos.push(0, 1.2, 0.03); P.forEach(([x, y]) => m.pos.push(x * 0.93, y * 0.97, 0.03)); for (let i = 0; i <= P.length; i++) { m.nor.push(0, 0, 1); m.paint.push(m.pos[i * 3], m.pos[i * 3 + 1], 0); m.ao.push(1); m.edge.push(0); m.gap.push(0); } for (let i = 1; i < P.length; i++) m.idx.push(0, i + 1, i); m.idx.push(0, 1, P.length); p.push({ name: 'полотно', mesh: m, mat: 'gem', col: (_x, y) => V.mix(hex(S[1]), hex(S[0]), Math.min(1, y / 2.6)) as unknown as V3, shine: 0.25 });
   const art = new Pile(); for (let i = 0; i < 9; i++) { const x = -0.8 + i * 0.2, h = 0.35 + 0.5 * R(); if (n === 0 || n === 3) art.mesh(lathe([[0.16, 0, 1], [0.001, h * 1.5, 1]], 4, X([x, 0.15, 0.06], [0, 0.4, 0], 1)), n ? '#a8c4f0' : '#154a3c'); else if (n === 1) art.add(X([x, 0.1 + h * 0.7, 0.06], [0, 0, R.r(-0.15, 0.15)]), 0.018, h * 0.7, 0.012, '#7fa04c'); else art.mesh(lathe([[0.05, 0, 1], [0.09, h * 0.6, 1], [0.001, h * 1.1, 1]], 5, X([x, 0.1, 0.06], [0, 0, R.r(-0.3, 0.3)])), S[2 + (i % 2)]); } p.push(...art.part({ name: 'рисунок', mat: 'gem', noAO: true })); for (let i = 0; i < 9; i++) p.push({ name: 'искра', mesh: lathe([[0.001, -0.045, 1], [0.035, 0, 1], [0.001, 0.045, 1]], 5, X([R.r(-0.7, 0.7), R.r(1.1, 2.3), 0.08])), glow: 'lantern', col: S[2 + (i % 2)], noAO: true });
   for (let i = 1; i < P.length; i++) for (let q = 0; q < 2; q++) { const a = V.mix(P[i - 1], P[i], q / 2), b = V.mix(P[i - 1], P[i], (q + 1) / 2); if (n === 0) p.push(batten(a, b, 0.17, 0.15, { name: 'корень', col: R.pick(['#6a4030', '#7a4c36']), b: 0.05, R, skew: 0.03 })); else if (n === 1) p.push(batten(a, b, 0.14, 0.13, { name: 'свая', col: R.pick(['#4a5a4c', '#5a6a54']), b: 0.03, R, skew: 0.02 })); else if (n === 2) p.push(batten(a, b, 0.18, 0.17, { name: 'сланец', mat: 'stone', moss: 0, col: R.pick(['#3a3450', '#4a4464']), b: 0.05, R, skew: 0.03 })); else p.push(batten(a, b, 0.17, 0.16, { name: 'лёд', mat: 'gem', col: R.pick(['#9fc8e8', '#b8dcf4']), b: 0.05, R, skew: 0.02 })); } for (const s of [-1, 1]) p.push(board(0.32, 0.12, 0.34, X([s * 1.08, 0.1, 0]), { name: 'основа', mat: 'stone', moss: 0, col: CURB[1], b: 0.03 })); return free(p); } });
+/** Плашка смальты: один верх, их тысячи. */
+const smalt = (x: number, z: number, h: number): Mesh => ({ pos: [x - h, 0, z - h, x + h, 0, z - h, x + h, 0, z + h, x - h, 0, z + h], nor: [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], paint: [x - h, 0, z - h, x + h, 0, z - h, x + h, 0, z + h, x - h, 0, z + h], ao: [1, 1, 1, 1], edge: [0.5, 0.5, 0.5, 0.5], gap: [0, 0, 0, 0], idx: [0, 2, 1, 0, 3, 2] });
+const NIGHT = '#33406c', INK = '#29264a', AMBER = '#e8b84a', PALE = '#d8d0c8', RUST = '#b8503c', BRONZE = '#a8743c';
+const near = (x: number, z: number, a: readonly [number, number], b: readonly [number, number]): number => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
+/** Рисунок арены: 0 метла Дворника и листья по кругу, 1 часы Близнецов, 2 фонарь Гасильщика. x вправо, z к зрителю, радиус 1. */
+const DRAWN: readonly ((x: number, z: number, r: number, a: number) => string)[] = [
+  (x, z, r, a) => {
+    if (r > 0.74) return Math.abs(((a / TAU) * 14 + 14) % 1 - 0.5) < 0.17 + (r - 0.74) * 0.5 ? (Math.floor((a / TAU) * 14 + 14) % 2 ? RUST : AMBER) : INK;
+    const u = (x + z) * Math.SQRT1_2, v = (x - z) * Math.SQRT1_2; // u вдоль метлы к пруту, v поперёк
+    if (u > -0.66 && u < 0.1 && Math.abs(v) < 0.045) return BRONZE;
+    if (u >= 0.1 && u < 0.2 && Math.abs(v) < 0.13) return RUST;
+    if (u >= 0.2 && u < 0.64 && Math.abs(v) < 0.13 + (u - 0.2) * 0.55) return Math.floor((v / (0.13 + (u - 0.2) * 0.55)) * 5 + 9) % 2 ? AMBER : '#c08a34';
+    return NIGHT;
+  },
+  (x, z, r, a) => {
+    if (r > 0.86) return BRONZE;
+    const hour = Math.abs((((a / TAU) * 12 + 12.5) % 1) - 0.5) * (TAU / 12) * r;
+    if (r > 0.62) return hour < (Math.round((a / TAU) * 12 + 12) % 3 ? 0.03 : 0.065) ? AMBER : INK;
+    if (r < 0.08 || near(x, z, [0, 0], [-0.34, -0.24]) < 0.05 || near(x, z, [0, 0], [0.42, -0.4]) < 0.035) return RUST;
+    return r > 0.57 ? BRONZE : PALE;
+  },
+  (x, z, r, a) => {
+    const w = 0.2 + (0.3 - z) * 0.1;
+    if (z > -0.24 && z < 0.34 && Math.abs(x) < w) return Math.abs(x) > w - 0.055 || Math.abs(x) < 0.02 ? BRONZE : Math.hypot(x, z - 0.1) < 0.13 ? '#fff0b8' : AMBER;
+    if (z >= 0.34 && z < 0.44 && Math.abs(x) < 0.27) return BRONZE;
+    if (z <= -0.24 && z > -0.44 && Math.abs(x) < 0.3 * ((z + 0.5) / 0.26)) return RUST;
+    if (Math.abs(Math.hypot(x, z + 0.53) - 0.09) < 0.032) return BRONZE;
+    if (r > 0.86) return AMBER;
+    return r > 0.62 && Math.abs(((a / TAU) * 16 + 16) % 1 - 0.5) > 0.5 - (0.86 - r) * 1.1 ? AMBER : r > 0.6 ? INK : NIGHT;
+  },
+];
+/** Мозаика арены, r 3,06: своя у каждой, кладётся поверх общей и смотрит на зрителя. */
+export const emblem = (n: number): Defined => define({ kind: 'prop', size: [6.2, 0.05, 6.2], slack: 0.6, tris: 5600, options: { ground: -1 }, parts() {
+  const m = new Pile(), R = rng(805 + n), st = 0.116, N = Math.ceil(3.06 / st);
+  m.mesh(lathe([[3.09, -0.012, 1], [0.001, -0.011, 1]], 40), '#1c1a30');
+  for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) { const x = i * st, z = j * st, r = Math.hypot(x, z) / 3.06; if (r <= 1) m.b.add(smalt(x + R.r(-0.006, 0.006), z + R.r(-0.006, 0.006), st / 2 - 0.007), V.mul(hex(r > 0.95 ? PALE : DRAWN[n](x / 3.06, z / 3.06, r, Math.atan2(x, -z))), R.r(0.62, 0.86)) as unknown as V3), m.n++; }
+  // гладкий обод прячет ступеньки клеток
+  m.mesh(lathe([[3.09, 0.004, 0.9], [3.08, 0.012, 1, 0.8], [2.9, 0.012, 1, 0.8], [2.89, 0.002, 0.8]], 56), n === 1 ? '#8a5f38' : '#a39a9c');
+  return free([...m.part({ name: 'смальта', mat: 'horn', noAO: true })]);
+} });
 /** Мозаика пола башни, r 3: солнце-фонарь. */
 export const mosaic = define({ kind: 'prop', size: [6.1, 0.08, 6.1], slack: 0.6, tris: 7300, options: { ground: -1 }, parts() { const m = new Pile(), R = rng(801), C = [['#e8b84a', '#f0c868'], ['#c8483c', '#d8604a'], ['#3f5f9a', '#4a6cae'], ['#d8d0c8', '#e4dcd0'], ['#4a3a6a', '#584678']]; for (let r = 0; r < 14; r++) { const q = 0.32 + r * 0.2, n = Math.max(8, Math.round((q * TAU) / 0.24)); for (let i = 0; i < n; i++) { const a = (i / n) * TAU, ray = 0.5 + 0.5 * Math.cos(a * 8), c = r < 3 ? 0 : r === 3 ? 4 : r < 9 ? (ray > (r - 3) / 6.5 ? (r % 2 ? 0 : 1) : 2) : r === 9 ? 3 : r < 12 ? ((Math.floor((a / TAU) * 32) + r) % 2 ? 4 : 2) : r === 12 ? 0 : 3; m.add(X([Math.sin(a) * q, 0.002 * (R() - 0.5), Math.cos(a) * q], [0, a + R.r(-0.05, 0.05), 0]), (Math.PI * q) / n - 0.012, 0.03, 0.09, V.mul(hex(R.pick(C[c])), R.r(0.6, 0.9)) as unknown as V3); } } return free([...m.part({ name: 'смальта', mat: 'horn', noAO: true })]); } });
 
@@ -99,8 +141,14 @@ export const roof = (n: number): Defined => define({ kind: 'prop', size: [8.1, 0
   for (let r = 0; r < rows; r++) for (let i = 0; i < cols; i++) { const c = 4 / cols, off = (r % 2 ? 0.3 : -0.3) * c * (i && i < cols - 1 ? 1 : 0); k.tile.add(X([-4 + (2 * i + 1) * c + off, 0.045 + R.r(-0.004, 0.004), -2 + (r + 0.5) * st], [0.05, lod ? 0 : R.r(-0.025, 0.025), 0]), c - 0.01, 0.02, st * 0.52, V.mul(hex(R.pick(T)), R.r(0.84, 1.14)) as unknown as V3); }
   // окошко чердака вровень с кровлей: под ногами тепло и живут
   const x = [-2.1, 1.7, 0.4][n], z = [0.5, -0.6, 0.7][n];
-  k.wood.add(X([x, 0.062, z]), 0.4, 0.018, 0.3, '#8a5f44'); k.glass.add(X([x, 0.082, z]), 0.33, 0.006, 0.23, '#ffffff');
+  k.wood.add(X([x, 0.062, z]), 0.4, 0.018, 0.3, '#8a5f44'); k.glass.add(X([x, 0.082, z]), 0.33, 0.006, 0.23, pane(X([x, 0, z])));
   if (!lod) { k.wood.add(X([x, 0.088, z]), 0.016, 0.008, 0.23, '#8a5f44'); k.wood.add(X([x, 0.088, z]), 0.33, 0.008, 0.016, '#8a5f44'); }
+  return free(partsOf(k));
+} });
+/** Конёк кровли 16 м вдоль X (сцена ставит вдвое крупнее): низкая гряда из жёлобчатой черепицы, через неё ходят. */
+export const ridge = define({ kind: 'prop', size: [8.1, 0.14, 0.3], slack: 0.5, tris: 900, options: { ground: -1 }, parts() {
+  const k = kitOf(), R = rng(865), n = 26;
+  for (let i = 0; i < n; i++) k.tile.mesh(lathe([[0.075, -0.15, 0.8, 0.5], [0.066, 0.13, 1, 0.4], [0.08, 0.15, 1, 0.8]], 8, X([-3.94 + (i / n) * 7.9 + 0.15, 0.022, 0], [0, 0, Q])), R.pick(['#8c5a52', '#9a665a', '#7e4f4c']));
   return free(partsOf(k));
 } });
 /** Труба 1,5×1,5, 2,2 м с горшками: за ней прячутся. */

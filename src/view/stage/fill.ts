@@ -8,7 +8,7 @@ import type { WorldLamp } from '../world/index.ts';
 import type { Shores } from '../world/shores.ts';
 import type { Bank } from './bank.ts';
 import { makeLand, type Land } from './ground.ts';
-import { hash, layWall, makePlan, ROW, scatter, type Laid, type Plan } from './plan.ts';
+import { hash, layWall, makePlan, ROW, scatter, STEP, type Laid, type Plan } from './plan.ts';
 import { blockerOf, hides, shapeOf } from './shape.ts';
 import type { PlaceLook, ScatterLook, WallPiece } from './types.ts';
 
@@ -25,7 +25,10 @@ export function placeModels(l: PlaceLook): string[] {
 }
 
 export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, shores: Shores, seed: number): { plan: Plan; land: Land; blockers: Blocker[]; lamps: WorldLamp[] } {
-  const plan = makePlan(map, look.ground?.fall ? 46 : undefined), land = makeLand(plan, shores, map.grounds, look.ground), blockers: Blocker[] = [], lamps: WorldLamp[] = [];
+  const plan = makePlan(map, look.ground?.fall ? 46 : undefined), boss = map.spots.find((s) => s.kind === 'boss');
+  // пруд нарисован круглее своих прямоугольников: глина, трава и осока идут за нарисованным берегом
+  if (map.world === 'forest') plan.water.forEach((d, k) => { if (d < -3 || d > 4 || plan.pit[k] < 5) return; const e = shores.edge(plan.x0 + (k % plan.w) * STEP, plan.z0 + Math.floor(k / plan.w) * STEP); plan.water[k] = e < 1.2 ? Math.min(e, 1.2) : Math.max(e, d); });
+  const land = makeLand(plan, shores, map.grounds, look.ground, boss), blockers: Blocker[] = [], lamps: WorldLamp[] = [];
   let id = 1;
   for (const t of land.tiles) view.addGround([{ group: t.group, until: 200 }], { at: t.at, scale: t.scale, water: false });
 
@@ -68,11 +71,15 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
       // обрыв с двух сторон: стены нет вовсе; с одной: парапет, а под ним лицо башни до самого дна
       const { edge, face } = walls, hollow = (x: number, z: number): boolean => land.height(x, z) < -1.5, brink: Laid[] = [], front: (Laid & { y: number })[] = [];
       const stay = high.filter((l) => {
-        const nx = Math.sin(l.turn), nz = Math.cos(l.turn), a = hollow(l.x + nx * 2.3, l.z + nz * 2.3), b = hollow(l.x - nx * 2.3, l.z - nz * 2.3);
+        const nx = Math.sin(l.turn), nz = Math.cos(l.turn), away = look.ground?.round && boss ? Math.hypot(l.x - boss.x, l.z - boss.z) : 0;
+        // граница куска касается круга арены: вторая, прямая стена за парапетом лишняя
+        if (away > look.ground?.round! + 0.37 && away < 19 && Math.abs(nx * (l.x - boss!.x) + nz * (l.z - boss!.z)) > away * 0.8) return false;
+        const a = hollow(l.x + nx * 2.3, l.z + nz * 2.3), b = hollow(l.x - nx * 2.3, l.z - nz * 2.3);
         if (a && b) return false;
         if (!a && !b) return true;
         const n = brink.length, s = a ? 1 : -1, i = Math.floor(hash(n, 3, seed) * edge.length), x = l.x + s * nx * 0.15, z = l.z + s * nz * 0.15, turn = l.turn + (a ? 0 : Math.PI), floor = land.height(l.x + s * nx * 2.8, l.z + s * nz * 2.8);
         brink.push({ ...l, piece: i, high: edge[i].high, deep: edge[i].deep });
+        if (look.ground?.round && boss && Math.hypot(l.x - boss.x, l.z - boss.z) < look.ground.round + 2) return false;
         for (let y = 0, k = 0; y > floor - 0.5 && k < 4; k++, y -= face[0].high) front.push({ ...l, piece: Math.floor(hash(n, 5 + k, seed) * face.length), x, z, turn, y, high: 0 });
         return false;
       });
@@ -94,7 +101,7 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
   };
   strips('floor', look.bridge); strips('rail', look.rail);
 
-  const boss = look.bare ? map.spots.find((s) => s.kind === 'boss') : undefined, bare = (x: number, z: number): boolean => !!boss && Math.hypot(x - boss.x, z - boss.z) < look.bare!;
+  const bare = (x: number, z: number): boolean => !!look.bare && !!boss && Math.hypot(x - boss.x, z - boss.z) < look.bare;
   (look.scatter ?? []).forEach((l: ScatterLook, n) => {
     const names = modelsOf(l.model), rows = scatter(plan, l, seed + n * 31, names.length), count = rows.length / ROW;
     names.forEach((name, m) => {

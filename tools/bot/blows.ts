@@ -68,11 +68,12 @@ function magicOf(tag: string): number[] | null {
   return null;
 }
 
+const ROLL = 'в перекате';
 export function makeBlows() {
   const bodies = new Map<Id, Body>(), wrong = new Map<string, number>(), ticks = new Map<string, number[]>(), crits: boolean[] = [], states = statusRules();
   /** Когда источник доставал этим ударом: сколько целей он уже прошёл за последние секунды. */
   const struck = new Map<string, number[]>();
-  let gear: Gear[] = [], safe = { until: 0, why: '' };
+  let gear: Gear[] = [], safe = { until: 0, why: '', x: 0, z: 0 };
   /** Неуязвим до этого времени: смена фазы. */
   const phase = new Map<Id, number>();
 
@@ -228,16 +229,19 @@ export function makeBlows() {
 
   /** Передышка героя после удара, перекат и возврат держат прямые удары. */
   function shielded(s: Sim, events: readonly GameEvent[]): string {
-    const me = s.w.hero.id, now = s.w.time;
+    const me = s.w.hero.id, now = s.w.time, hero = s.actor(me);
+    // У стены перекат не состоялся: герой вернул заряд и вместе с ним отдал защиту.
+    const missed = (x: number, z: number): boolean => !!hero && !hero.data.roll && Math.hypot(hero.x - x, hero.z - z) < 0.3;
+    if (safe.why === ROLL && missed(safe.x, safe.z)) safe = { until: 0, why: '', x: 0, z: 0 };
     for (const e of events) {
-      if (e.type === 'revive') safe = { until: now + 1.9, why: 'после возврата' };
-      if (e.type === 'dodge' && e.actor === me && now + HERO.dodge.safe > safe.until) safe = { until: now + HERO.dodge.safe, why: 'в перекате' };
+      if (e.type === 'revive') safe = { until: now + 1.9, why: 'после возврата', x: 0, z: 0 };
+      if (e.type === 'dodge' && e.actor === me && hero && now + HERO.dodge.safe > safe.until && !missed(hero.px, hero.pz)) safe = { until: now + HERO.dodge.safe, why: ROLL, x: hero.px, z: hero.pz };
       if (e.type === 'phase') phase.set(e.actor, now + 1.5);
       if (e.type !== 'hit' || e.amount + e.absorbed <= 0 || e.tag === 'fall') continue;
       if ((phase.get(e.target) ?? 0) > now + 0.02) return `${e.tag} ранит ${e.targetDef} в неуязвимости смены фазы`;
       if (e.target !== me || (e.kind === 'status' || e.kind === 'zone')) continue;
       if (now < safe.until - 0.02) return `${e.tag} ранит героя ${safe.why}, ещё ${(safe.until - now).toFixed(2)} с нельзя`;
-      if (now + HERO.safeAfterHit > safe.until) safe = { until: now + HERO.safeAfterHit, why: 'сразу после удара' };
+      if (now + HERO.safeAfterHit > safe.until) safe = { until: now + HERO.safeAfterHit, why: 'сразу после удара', x: 0, z: 0 };
     }
     return '';
   }
@@ -273,7 +277,7 @@ export function makeBlows() {
   }
 
   return {
-    enter(s: Sim): void { bodies.clear(); wrong.clear(); ticks.clear(); phase.clear(); struck.clear(); gear = []; safe = { until: 0, why: '' }; wield(s); look(s); },
+    enter(s: Sim): void { bodies.clear(); wrong.clear(); ticks.clear(); phase.clear(); struck.clear(); gear = []; safe = { until: 0, why: '', x: 0, z: 0 }; wield(s); look(s); },
     check(s: Sim, events: readonly GameEvent[]): string {
       wield(s);
       // Рождённые в этом шаге тоже могли получить удар.

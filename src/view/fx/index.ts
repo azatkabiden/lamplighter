@@ -184,7 +184,9 @@ export function createFx(view: View, o: FxOptions = {}) {
     shot(e) {
       let face = 0;
       for (let i = 0; i < w!.shots.length; i++) { const s = w!.shots[i]; if (s.id === e.shot) face = Math.atan2(s.total ? s.tz - s.z : s.vz, s.total ? s.tx - s.x : s.vx); }
-      at(e.x + Math.cos(face) * 0.4, e.z + Math.sin(face) * 0.4); here.face = face; here.y += CHEST; go(named('shot', e.def));
+      const l = moment.leads.get(e.shot);
+      if (l) { at(l.x, l.z); here.y = l.y; } else { at(e.x + Math.cos(face) * 0.4, e.z + Math.sin(face) * 0.4); here.y += CHEST; }
+      here.face = face; go(named('shot', e.def));
     },
     shotEnd(e) {
       at(e.x, e.z);
@@ -264,6 +266,8 @@ export function createFx(view: View, o: FxOptions = {}) {
     add, play, set, bounce: moment.bounce,
     /** Камень жезла в этом кадре: оттуда бьёт луч. null: в руке не жезл. */
     tip(p: ArrayLike<number> | null): void { const t = moment.tip; t.on = !!p; if (p) { t.x = p[0]; t.y = p[1]; t.z = p[2]; } },
+    /** Снаряды из руки: первые кадры сдвинуты к концу вещи. */
+    lead(l: typeof moment.leads): void { moment.leads = l; },
     /** Мир карты: из чего общие враги. */
     world(id: keyof typeof WORLD_MATTER): void { where = id; },
     /** Лампы этого кадра: до шести вспышек и до четырёх от зон, снарядов и предметов. Массив один и тот же. */

@@ -114,7 +114,7 @@ export function makeRules() {
     const { charges, refillAt } = s.w.hero.dodge, me = s.hero.actor(), now = s.w.time, most = ROLL.charges + me.mods.dodgeFlat, was = dodge, time = ROLL.refill / (1 + me.mods.dodgeRate);
     const rolled = events.some((e) => e.type === 'dodge' && e.actor === me.id), back = was.refillAt > 0 && now >= was.refillAt - EPS ? 1 : 0, free = me.perks.some((p) => p.id === 'artifact.owl-feather') || events.some((e) => e.type === 'artifact' && e.id === 'owl-feather');
     // Упёрся в стену, не сдвинувшись: перекат не в счёт.
-    const d = me.drive, missed = d?.mode === 'dash' && d.hitWall && hypot(me.x - d.x0, me.z - d.z0) < 0.3 ? 1 : 0;
+    const d = me.drive, missed = d?.mode === 'dash' && d.t >= d.time && hypot(me.x - d.x0, me.z - d.z0) < 0.3 ? 1 : 0;
     dodge = { charges, refillAt, wait: charges < most && !refillAt ? was.wait + 1 : 0 };
     if (charges < 0 || charges > most + EPS) return `перекатов ${charges}, предел ${most}`;
     if (!free && charges > was.charges - (rolled ? 1 : 0) + back + missed) return `перекатов было ${was.charges}, стало ${charges}, вернулось ${back}, потрачено ${rolled ? 1 : 0}`;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Sim } from '../../core/api.ts';
+import type { Command } from '../../core/commands.ts';
 import type { GameEvent } from '../../core/events.ts';
 import type { Profile, RunSpec } from '../../core/types.ts';
 import { INCOME, incomePerRun } from '../../data/formulas.ts';
@@ -92,6 +93,72 @@ test('вещь на время: в руках на испытании, дома 
   g = win(g);
   assert.equal(g.s.w.profile.worn[t.slot], worn);
   assert.ok([...g.s.w.profile.bag, ...g.s.w.profile.chest].every((it) => !it.temporary));
+});
+
+test('место выданного оружия закрыто: ни своё, ни найденное, ни после загрузки; остальное менять можно', () => {
+  for (const index of [0, 1, 2]) {
+    let g = home();
+    clock(g, 0);
+    const { slot } = board(g).list[index], other = slot === 'melee' ? 'ranged' : 'melee', mine = g.s.w.profile.worn[slot];
+    g = begin(g, index);
+    const lent = g.s.w.profile.worn[slot], add = (s: Sim, k: typeof slot | 'armor'): string => { const it = makeItem(s.w.profile, k, Object.keys(data[k])[1], 60); s.loot.give(it); return it.uid; };
+    const tries = (s: Sim): void => {
+      for (const uid of [mine, add(s, slot)]) { s.command({ type: 'equip', uid }); assert.equal(s.w.profile.worn[slot], lent); }
+      for (const k of [other, 'armor'] as const) { const uid = add(s, k); s.command({ type: 'equip', uid }); assert.equal(s.w.profile.worn[k], uid); }
+      const deeds: Command[] = [{ type: 'scrap', uids: [lent] }, { type: 'scrap', uids: [mine] }, { type: 'take', uid: lent, from: 'bag', to: 'chest' }, { type: 'transfer', legend: mine, from: lent }];
+      for (const c of deeds) s.command(c);
+      assert.ok(s.loot.find(lent) && s.loot.find(mine) && s.w.profile.worn[slot] === lent);
+    };
+    g.s.w.profile.unlocked.push('service:scrap', 'service:transfer');
+    tries(g.s);
+    assert.ok(of(g, 'denied').filter((e) => e.what === 'equip').length >= 2);
+    const again = loadSim(g.s.save(), { resume: true });
+    tries(again);
+    // Запись, сделанная до правила: своё уже надето, продолжение возвращает выданное.
+    again.w.profile.worn[slot] = mine;
+    const old = loadSim(again.save(), { resume: true });
+    assert.equal(old.w.profile.worn[slot], lent);
+    old.campaign.over('left');
+    old.step(emptyInput());
+    const found = old.w.profile.bag.find((it) => it.slot === slot && it.uid !== mine)!.uid;
+    assert.deepEqual([old.w.profile.worn[slot], old.loot.find(lent)], [mine, null]);
+    old.command({ type: 'equip', uid: found });
+    assert.equal(old.w.profile.worn[slot], found, 'найденное надевается после');
+  }
+});
+
+test('завершённая вылазка: победа с любого захода один раз в день, гибель и повтор лавку не обновляют', () => {
+  const read = (g: Game) => { const { dry, shop } = g.s.w.profile.parts.loot!; return { dry, shop: JSON.stringify(shop) }; };
+  let g = home();
+  clock(g, 0);
+  for (const how of ['left', 'lost', 'lost'] as const) {
+    g = begin(g, 0);
+    steps(g, 2);
+    g.s.campaign.over(how);
+    steps(g, 1);
+    g = home(g.s.w.profile);
+    clock(g, 1);
+    assert.deepEqual(read(g), { dry: 0, shop: 'null' }, how);
+  }
+  g = play(g, 0);
+  const won = read(g);
+  assert.ok(won.dry === 1 && won.shop !== 'null', 'победа с четвёртого захода');
+  for (let i = 0; i < 2; i++) { clock(g, 1); g = play(g, 0); assert.deepEqual(read(g), won, 'пройденное сегодня уже не в счёт'); }
+  // Закрыл игру сразу после победы: засчитывает лагерь, и тоже один раз.
+  clock(g, 1);
+  g = begin(g, 1);
+  g.s.campaign.over('left');
+  steps(g, 1);
+  g = home(g.s.w.profile);
+  clock(g, 1);
+  g = begin(g, 1);
+  steps(g, 2);
+  const { s } = g;
+  s.combat.kill(s.ai.spawn('schitnik', s.hero.actor().x + 3, s.hero.actor().z, { rank: 'guard' }), s.w.hero.id, 'x');
+  steps(g, 2);
+  const back = home(s.w.profile);
+  for (let i = 0; i < 2; i++) { back.s.trials.ended!(s.w.run, 'win'); back.s.loot.complete(s.w.run); }
+  assert.equal(read(back).dry, 2);
 });
 
 test('награда: угольки и редкая вещь один раз, повтор в тот же день пуст', () => {

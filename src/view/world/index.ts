@@ -8,9 +8,11 @@ import { createView, type Lamp, type View } from '../render/index.ts';
 import type { Mood } from '../render/mood.ts';
 import { QUALITY, type Level, type Quality } from '../render/quality.ts';
 import { makeSlots, type Slots } from './bright.ts';
-import { BOX, BRIGHTS, FLOW_PERIOD, MIST_PACE, MIST_PERIOD, PACE, PITS, PRISMS, SPAN } from './glsl.ts';
+import { flockSpots } from './flock.ts';
+import { BOX, BRIGHTS, FLOCKS, FLOW_PERIOD, MIST_PACE, MIST_PERIOD, PACE, PITS, PRISMS, SPAN } from './glsl.ts';
 import { DETAIL, CLOUDS, makeLayers, makeValues, RINGS, share, type Detail, type Layers } from './layers.ts';
 import { lookOf } from './levels.ts';
+import { LEVEL } from '../../data/rules.ts';
 import type { Place } from './moods.ts';
 import { levelY, makeShores, type Shores } from './shores.ts';
 import { baseWarm, EDGE, makeAir, smooth, waveAt, waveRadius, weatherAt, windAt, type Air, type Wind } from './weather.ts';
@@ -22,7 +24,7 @@ export { levelY, makeShores, type Shores } from './shores.ts';
 /** Лампа мира. cold и warm: доля силы до маяка и после; по умолчанию горит только в тёплом. */
 export type WorldLamp = Lamp & { cold?: number; warm?: number; /** живой огонь подрагивает */ flicker?: number; /** кристалл: в тёплом свете бросает радугу */ prism?: boolean };
 export type WorldSettings = {
-  map: Pick<GameMap, 'world' | 'grounds' | 'spots'>;
+  map: Pick<GameMap, 'world' | 'grounds' | 'spots'> & { pieces?: GameMap['pieces'] };
   /** Бездна рисуется своим местом, остальные по map.world. */
   place?: Place;
   /** Уровень, а в Бездне прежний мир этажа: своё настроение из levels.ts. */
@@ -49,8 +51,10 @@ const turn = (v: number, period: number): number => v - Math.floor(v / period) *
 const other = new THREE.Vector3(), way = new THREE.Vector2(), at = new THREE.Vector3();
 
 /** Что погоде нужно от рендера. */
-export type Sky = Pick<View, 'shared' | 'addLayer' | 'setWarm' | 'setFog' | 'setWind' | 'setLamps' | 'look'>;
+export type Sky = Pick<View, 'shared' | 'addLayer' | 'setWarm' | 'setFog' | 'setPanes' | 'setWind' | 'setLamps' | 'look'>;
 
+/** За сколько секунд волна зажигает окна в кадре. */
+const PANES = 1.5;
 /** Зарница раз в 14 с, место в круге от времени sim: две вспышки подряд. При «Меньше вспышек» её нет. */
 export const flashAt = (time: number, soft: boolean): number => {
   const f = (((time % 14) + 14) % 14) - 9;
@@ -73,7 +77,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
   const place = o.place ?? o.map.world, look = lookOf(place, o.key), { air: A, water: W, hall } = look;
   /** Рой светлячков редеет вместе с качеством. */
   const detailOf = (q: Level): Detail => (look.swarm ? { ...DETAIL[q], motes: Math.round((look.swarm * DETAIL[q].motes) / DETAIL.high.motes) } : DETAIL[q]);
-  const shores = o.shores ?? makeShores(o.map), values = makeValues();
+  const shores = o.shores ?? makeShores(o.map, place === 'forest'), values = makeValues();
   let calm = o.calm ?? false, soft = o.lessFlashes ?? false, detail = detailOf(o.quality);
   const hasWet = Math.max(...W.wet) > 0, hasGas = place === 'swamp' || place === 'abyss';
   const build = (): Layers => makeLayers(view.shared, values, detail, { sheet: shores.sheet, wet: hasWet, gas: hasGas, rainbow: A.rainbow[1] > 0, add: (mesh, order) => view.addLayer(mesh, order) });
@@ -81,6 +85,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
 
   // ---------- состояние кадра, всё заведено заранее ----------
   const air: Air = makeAir(), wind: Wind = { x: 0, z: 0, gust: 0 };
+  const ponds = W.pool ? (o.map.pieces ?? []).filter((p) => p.piece.includes(W.pool!)) : [];
   const beacon = o.map.spots.find((s) => s.kind === 'beacon'), centre = hall ? o.map.spots.find((s) => s.kind === 'boss') : undefined;
   const [coldLight, warmLight] = [brightness(look.mood.cold), brightness(look.mood.warm)], nowLight = new THREE.Vector3();
   let lamps: readonly WorldLamp[] = [];
@@ -126,6 +131,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
   // Рендер рисует 4 или 8 ближних ламп. Ему отдаются ровно столько, и меняются они через затухание, а не за кадр.
   // Темноту и радугу открывают свои списки: они одинаковы на любом качестве.
   let shown: Slots = makeSlots(QUALITY[o.quality].lamps), snap = true, eyeX = 0, eyeZ = 0;
+  const flocks = look.flock ? flockSpots(o.map, shores) : [], flock = makeSlots(FLOCKS), byFlock = (i: number): number => Math.hypot(flocks[i].x - values.uCenter.value.x, flocks[i].z - values.uCenter.value.z);
   const bright = makeSlots(BRIGHTS), prism = makeSlots(PRISMS);
   const away = (i: number, x: number, z: number): number => Math.hypot(lamps[i].at[0] - x, lamps[i].at[2] - z) - lamps[i].range;
   const near = (i: number): number => (glow[i] > 0.01 ? away(i, eyeX, eyeZ) : Infinity), ahead = (i: number): number => (glow[i] > 0.01 ? away(i, eyeX, eyeZ - 5) : Infinity), gem = (i: number): number => (lamps[i].prism ? away(i, eyeX, eyeZ - 5) : Infinity);
@@ -202,9 +208,17 @@ export function attachWorld(view: Sky, o: WorldSettings) {
       V.uInner.value.copy(warmLight).divide(nowLight);
     }
     if (waveOn) { V.uWave.value.set(beacon!.x, beacon!.z, waveRadius(warm, reach), EDGE); V.uCrest.value = smooth(0, 0.08, warm) * smooth(1, 0.8, warm); } else V.uCrest.value = 0;
+    // окна зажигаются первыми: волна от башни проходит кадр за полторы секунды. Без лишнего движения они теплеют вразнобой на местах
+    if (look.panes) { const k = Math.min(1, (warm * LEVEL.warmTime) / PANES), r = calm ? (warm < 1 ? -99 : 1e5) : k <= 0 ? -99 : k >= 1 ? 1e5 : k ** 1.2 * (reach + 12) - 2; view.setPanes(beacon?.x ?? 0, beacon?.z ?? 0, r, calm ? look.panes + (1 - look.panes) * base : look.panes); }
     // под крышей зала темно и сухо; порог в шесть метров
     const inside = centre ? 1 - smooth(hall!.r - 3, hall!.r + 3, Math.hypot(hx - centre.x, hz - centre.z)) : 0;
     lampsNow(warm, reach, t, focus.x, focus.z, dt, hall ? 1 - inside * (1 - hall.pool) : 1);
+
+    if (flocks.length) {
+      flock.step(flocks.length, byFlock, dt, !started);
+      for (let i = 0; i < FLOCKS; i++) { const f = flocks[flock.id[i]], q = V.uFlock.value[i]; if (f) q.set(f.x, f.z, flock.k[i], f.r); else q.set(0, 0, 0, 1); }
+      V.uFlocks.value = look.flock!;
+    }
 
     // погода
     weatherAt(look.plan, s.time, base, env.weather, air);
@@ -247,7 +261,10 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     V.uFlow.value.set(shores.flow[0], shores.flow[1], W.flow, turn(V.uFlow.value.w + W.flow * dt, FLOW_PERIOD));
     V.uWeed.value = W.weed;
     V.uMirror.value = W.mirror;
-    V.uWet.value.set(of(W.wet) * (0.75 + 0.25 * air.rain), air.rain, 0, 0);
+    // посреди площади вода собирается в большую лужу
+    let px = 1e5, pz = 1e5, near = Infinity;
+    for (const p of ponds) { const d = (p.x - hx) ** 2 + (p.z - hz) ** 2; if (d < near) { near = d; px = p.x; pz = p.z; } }
+    V.uWet.value.set(of(W.wet) * (0.75 + 0.25 * air.rain), air.rain, px, pz);
     if (shores.sheet && dt > 0) walkers(s);
 
     if (hasGas) {

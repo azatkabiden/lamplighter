@@ -128,8 +128,12 @@ export interface ThingLook extends Partial<PartLook> {
   fit?: 'width' | 'radius'; size?: number;
   /** Никогда не меняется и не двигается: склеится с окружением, почти бесплатно. */
   still?: boolean;
+  /** Висит на канате или стоит в провале: держится на уровне краёв, а не дна. */
+  aloft?: boolean;
   /** Высокая постройка: склеить, даже если sim может её убрать. Прозрачным перед героем становится всё выше метра само, по силуэту модели. */
   tall?: number;
+  /** По состоянию: до какой доли бледнеет, когда кого-то закрывает (обычно 0,25). Угроза должна остаться видимой. */
+  pale?: Readonly<Record<string, number>>;
   /** Лампа: всегда или по состоянию. Предмету с light > 0 лампа ставится сама. */
   lamp?: LampLook | Readonly<Record<string, LampLook>>;
   /** Модель с костями: движения по образцу src/view/anim/shoroh.ts. Имя движения это состояние вещи, иначе idle. run не нужен: подставьте idle. */
@@ -195,7 +199,7 @@ export interface Kit {
   copy(name: string, kind: 'mob' | 'prop'): Copy;
   height(x: number, z: number): number;
 }
-export interface Copy { readonly actor: ReturnType<ReturnType<View['addCrowd']>['add']>; readonly bones: ReturnType<View['addCrowd']>['bones']; free(): void }
+export interface Copy { readonly crowd: ReturnType<View['addCrowd']>; readonly actor: ReturnType<ReturnType<View['addCrowd']>['add']>; readonly bones: ReturnType<View['addCrowd']>['bones']; free(): void }
 
 // ───────────── Место
 
@@ -252,8 +256,12 @@ export interface PlaceLook {
     road?: number;
     /** Глубина пропасти внутри куска, м (по умолчанию 7). Мельче: сверху видно, что на дне. */
     pit?: number;
+    /** Рваная кромка пропасти: край отступает внутрь не дальше стольких метров, снаружи снежный валик. На карте и в ходьбе пропасть прежняя. */
+    ragged?: number;
     /** Земля за краем карты и пропасти уходят вниз на столько метров. way: доля пути 0…1 у ближнего куска. Пол, по которому ходят, остаётся на месте. */
     fall?: (way: number) => number;
+    /** Арена на вершине круглая: за этим радиусом от места босса земля обрывается ровно по дуге, м. Стены вокруг неё лица не получают, его рисует сам вид арены. */
+    round?: number;
     /** Затенить землю: 0 темно, 1 открыто. Цвета и роспись земли лежат в Mood.soil (src/view/world/moods.ts). */
     shade?: (a: Around) => number;
   };

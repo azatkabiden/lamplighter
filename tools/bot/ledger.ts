@@ -112,6 +112,7 @@ function dueOf(s: Sim, c: Command, was: Book): Due {
     if (!def || def.number > p.beacons[c.difficulty] || (c.difficulty !== 'dusk' && !p.unlocked.includes(`difficulty:${c.difficulty}`))) return bad(`пустили на закрытый уровень ${c.level} ${c.difficulty}`);
     if (p.wagon.filter((it) => !was.waiting.includes(it.uid)).length > STORAGE.wagon) return bad('уехали с переполненной повозкой');
   } else if (c.type === 'equip' && s.w.profile.worn[was.items.get(c.uid)?.slot ?? 'melee'] !== c.uid) return bad(`вещь ${c.uid} не наделась`);
+  else if (c.type === 'equip' && [...was.items].some(([uid, it]) => it.temporary && uid !== c.uid && it.slot === was.items.get(c.uid)?.slot)) return bad(`вещь ${c.uid} надета вместо выданной на испытание`);
   else if (c.type === 'artifactSlot' && s.w.profile.artifactSlots[c.slot] !== c.id) return bad(`артефакт ${c.id} не встал на место ${c.slot}`);
   return due;
 }

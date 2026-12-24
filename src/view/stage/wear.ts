@@ -69,7 +69,7 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
   function dress(s: Sim): void {
     const now = s.w.profile.artifactSlots;
     for (let i = 0; i < slots.length; i++) if (now[i] !== slots[i]) { slots[i] = now[i]; if (now[i]) void fetch(now[i]); }
-    const slot = drive.slot === 'ranged' && s.hero.weapon('ranged') ? 'ranged' : 'melee', it = s.hero.weapon(slot), armor = s.hero.weapon('armor'), key = `${slot}|${it?.uid}|${armor?.uid}`;
+    const slot = drive.pick(s), rush = worn !== '' && !worn.startsWith(slot), it = s.hero.weapon(slot), armor = s.hero.weapon('armor'), key = `${slot}|${it?.uid}|${armor?.uid}`;
     if (key !== worn) {
       const l = it ? weaponOf(it, place) : undefined, a = armorOf(armor, place), names = [l?.model ?? '', l?.offhand ?? '', a.model, a.head ?? ''].filter((n) => n && !bank.has(n));
       // новая вещь ещё не загружена: прежняя в руке, пока файл едет
@@ -79,7 +79,7 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
       if (it && !l) warn(`нет weapons.${it.family}`);
       const family = l?.family ?? it?.family ?? 'hammer', hold = HOLDS[family] ? family : 'hammer', part = (n: string | null | undefined): Model | null => (n && bank.has(n) ? m(n) : null);
       // семейство без вида держится как есть, просто с пустой рукой
-      hero.arm(hold, part(l?.model), part(l?.offhand), l?.away ? true : undefined); if (family === 'wand') gem = part(l?.model)?.points?.hit ?? null; hero.dress(m(bank.has(a.model) ? a.model : 'hero/body'), m(a.head && bank.has(a.head) && bank.has(a.model) ? a.head : 'hero/head'));
+      hero.arm(hold, part(l?.model), part(l?.offhand), l?.away ? true : undefined); hero.hero.rush = rush; if (family === 'wand') gem = part(l?.model)?.points?.hit ?? null; hero.dress(m(bank.has(a.model) ? a.model : 'hero/body'), m(a.head && bank.has(a.head) && bank.has(a.model) ? a.head : 'hero/head'));
       if (ribbon) { ribbon.on = false; ribbon = null; }
     }
     if (drive.item !== held) { held = drive.item; const n = held && find('held', held, place); hero.item(n && bank.has(n) ? m(n) : null); if (n && !bank.has(n)) void bank.load([n]); }
@@ -93,11 +93,13 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
         if (l && HOLDS[family]) hero.arm(family, l.model && bank.has(l.model) ? m(l.model) : null, l.offhand && bank.has(l.offhand) ? m(l.offhand) : null);
       }
     },
+    /** Откуда вылетает снаряд. Есть только у дальнего оружия в руке. */
+    get muzzle(): ArrayLike<number> | null { return drive.slot === 'ranged' ? hero.muzzle : null; },
     /** Камень жезла в мире, если в руке жезл. */
     get tip(): readonly number[] | null { return gem && tip; },
     hear(e: GameEvent, s: Sim): void { drive.hear(e, s); if (e.type === 'hit' && e.target === s.w.hero.id && e.kind !== 'status' && e.amount > 0) flash = 1; },
     /** x, z: место в кадре. */
-    frame(s: Sim, x: number, z: number, y: number, { dt, real }: Frame, eye: THREE.Vector3, mobs: Pick<Pack, 'before'>): void {
+    frame(s: Sim, x: number, z: number, y: number, { dt, real }: Frame, eye: THREE.Vector3, mobs: Pick<Pack, 'before' | 'crowds'>): void {
       const me = s.hero.actor();
       dress(s);
       const input = drive.step(s, dt, x, z);
@@ -108,7 +110,7 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
       const seen = me.layer !== 'under' && !(me.hidden && me.layer === 'air');
       hero.show(seen);
       spotAt.x = x; spotAt.y = y; spotAt.z = z;
-      const n = seen ? mobs.before(x, y, z, bulks) : 0; hero.through(seen ? cover.step(covered(spotAt, eye, bulks, n), real) : 0, spotAt, bulks, n);
+      const n = seen ? mobs.before(x, y, z, bulks) : 0; hero.through(seen ? cover.step(covered(spotAt, eye, bulks, n), real) : 0, spotAt, mobs.crowds);
       flash = Math.max(0, flash - real / FLASH); hero.flash(flash * (lessFlashes() ? 0.35 : 1));
       // след за клинком: от касания с запасом на замах
       const act = me.action, t = look?.trail, cuts = !!act && !!t && act.t > act.windup - 0.09 && act.t < act.windup + 0.12;

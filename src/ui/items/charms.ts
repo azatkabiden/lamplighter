@@ -47,7 +47,7 @@ export function charmBoard(ctx: Ctx, item: () => Item | null) {
       const it = item(), held = root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.spot : undefined;
       if (!it) { root.replaceChildren(el('p', 'empty', 'Выбери вещь слева или в сумке.')); return; }
       const other = wornOf(s, it), idle = !worn(p, it), weaker = idle && other && other.power > it.power;
-      const line = waits(p, it.uid) ? 'Вещь ждёт разбора: чары не тронуть.' : s.hero.inCombat() ? 'Идёт бой. Чару выбрать можно, очки вложишь после.' : weaker ? `Слабее надетой на ${num(Math.round(other.power) - Math.round(it.power))}. Чары действуют только на надетой.` : idle ? 'Чары действуют только на надетой.' : 'Надета, чары действуют.';
+      const line = waits(p, it.uid) ? 'Вещь ждёт разбора: чары не тронуть.' : s.hero.inCombat() ? 'Идёт бой. Чару выбрать можно, очки вложишь после.' : weaker ? `Слабее надетой на ${num(Math.round(other.power) - Math.round(it.power))}. Чары действуют только на надетой.` : idle ? 'Чары действуют только на надетой.' : 'Вещь на тебе, чары действуют.';
       root.replaceChildren(
         el('header', 'charm-head', el('span', `nest ${it.rarity}`, itemPicture(it, 48)), el('div', '', el('h3', '', itemName(it)), el('p', '', `${RARITY_WORD[it.rarity]} · Сила ${num(it.power)}`)), el('p', `state${idle || waits(p, it.uid) || s.hero.inCombat() ? '' : ' works'}`, line)),
         it.charms.length ? roll(el('div', 'places', ...it.charms.map((_, i) => place(it, i)))) : el('p', 'empty', 'Чар на этой вещи нет.'));

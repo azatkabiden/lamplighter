@@ -20,7 +20,7 @@ test('жители в книге те же, что приходят в лаге�
 });
 test('украшение: стоит, позже, подарок, купить, не хватает', () => {
   const kind = (id: string, owned: boolean, gifts: number, embers: number): string => ware(data.decor[id], { owned, gifts, embers }).kind;
-  assert.deepEqual([kind('flags', true, 0, 0), kind('flags', false, 3, 9999), kind('statue', false, 1, 0), kind('statue', false, 0, 5000), kind('statue', false, 0, 4999)], ['owned', 'later', 'free', 'buy', 'poor']);
+  assert.deepEqual([kind('flags', true, 0, 0), kind('flags', false, 3, 9999), kind('statue', false, 1, 0), kind('statue', false, 0, 25000), kind('statue', false, 0, 24999)], ['owned', 'later', 'free', 'buy', 'poor']);
 });
 test('подсказка места называет только пройденную дорогу', () => {
   const p = { beacons: { dusk: 0, night: 0, dark: 0 } } as Profile;

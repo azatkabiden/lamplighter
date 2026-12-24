@@ -2,9 +2,11 @@ import type { Sim } from '../../core/api.ts';
 import type { EventMap } from '../../core/events.ts';
 import type { Prop } from '../../core/types.ts';
 import { HERO } from '../../data/rules.ts';
+import { tasks } from '../../data/tasks.ts';
 import { cell, classCell, el, icons, keycap, svg, textCell } from '../kit/index.ts';
 import type { HudHost, Point } from './host.ts';
 import { sweep } from './sweep.ts';
+import type { Task } from './task.ts';
 import { verb } from './words.ts';
 import type { Zones } from './zones.ts';
 
@@ -21,6 +23,9 @@ function mover(node: HTMLElement): (x: number, y: number, turn?: number) => void
 }
 const hidden = (node: HTMLElement): ((on: boolean) => void) => { node.hidden = true; return cell((on: boolean) => { node.hidden = !on; }); };
 
+/** Куда идти сейчас: дело уровня, потом маяк. Нет цели: x и z не числа. */
+export interface Goal { on: boolean; x: number; z: number; icon: string }
+
 /** Больше сразу не бьют: 3 вблизи и 2 издали. */
 const ATTACKERS = 5;
 
@@ -28,11 +33,11 @@ const ATTACKERS = 5;
 export function makeMarks(host: HudHost) {
   const root = el('div', 'marks'), at: Point = { x: 0, y: 0, seen: true };
   const edge = (cls: string, icon: string, label: string) => {
-    const node = el('div', `edge ${cls}`, el('i', 'arrow'), svg(icons[icon]));
+    const node = el('div', `edge ${cls}`, el('i', 'arrow'), svg(icons[icon])), name = cell((text: string) => { node.setAttribute('aria-label', text); }), pic = cell((id: string) => { node.lastElementChild!.replaceWith(svg(icons[id])); });
     node.setAttribute('role', 'img');
-    node.setAttribute('aria-label', label);
+    name(label);
     root.append(node);
-    return { node, show: hidden(node), move: mover(node) };
+    return { node, show: hidden(node), move: mover(node), name, pic };
   };
   const foes = Array.from({ length: ATTACKERS }, () => ({ ...edge('foe', 'skull', 'Враг замахнулся'), actor: 0, until: 0 }));
   const goal = edge('goal', 'beacon', 'Маяк'), camp = edge('camp', 'rest', 'Привал');
@@ -67,6 +72,7 @@ export function makeMarks(host: HudHost) {
   }
 
   let goalId = 0;
+  const aim: Goal = { on: false, x: NaN, z: NaN, icon: 'beacon' };
   const find = (s: Sim, def: string, ok: (p: Prop) => boolean): Prop | null => {
     const me = s.actor(s.w.hero.id)!;
     let best: Prop | null = null, d = Infinity;
@@ -76,7 +82,7 @@ export function makeMarks(host: HudHost) {
   const open = (s: Sim, p: Prop): boolean => p.uses === 0 && (s.w.mod.level?.seen.includes(p.data.room ?? 0) ?? true);
 
   return {
-    root,
+    root, goal: aim as Readonly<Goal>,
     resize(w: number, h: number, unit: number, z: Readonly<Zones>): void { wide = w; tall = h; rem = unit; zones = z; },
     /** Другой мир: номера врагов и маяка в нём чужие. */
     reset(): void { goalId = 0; refill = -1; since = 0; for (const f of foes) f.actor = f.until = 0; },
@@ -85,7 +91,8 @@ export function makeMarks(host: HudHost) {
       f.actor = e.actor;
       f.until = s.w.time + e.time;
     },
-    update(s: Sim): void {
+    /** task: дело уровня. Пока не сделано, метка цели ведёт к нему, а не к маяку. */
+    update(s: Sim, task: Task | null): void {
       const { hero: h, time: now, run } = s.w, me = s.actor(h.id);
       if (!me) return;
       taken.length = 0;
@@ -96,7 +103,10 @@ export function makeMarks(host: HudHost) {
       const calm = me.hp > 0 && !run.over && run.kind !== 'camp';
       const beacon = calm && !run.done ? (s.prop(goalId) ?? find(s, 'beacon', () => true)) : null;
       goalId = beacon?.id ?? 0;
-      if (beacon) rim(goal, beacon.x, beacon.z); else goal.show(false);
+      const to = task?.at ?? beacon, sign = task?.at ? tasks[task.id] : null;
+      goal.name(sign?.mark ?? 'Маяк'); goal.pic(sign?.icon ?? 'beacon');
+      aim.on = !!beacon && !!to; aim.x = beacon && to ? to.x : NaN; aim.z = beacon && to ? to.z : NaN; aim.icon = sign?.icon ?? 'beacon';
+      if (aim.on) rim(goal, aim.x, aim.z); else goal.show(false);
       const rest = calm && !run.done && s.w.props.length ? find(s, 'rest', (p) => open(s, p)) : null;
       if (rest) rim(camp, rest.x, rest.z); else camp.show(false);
 

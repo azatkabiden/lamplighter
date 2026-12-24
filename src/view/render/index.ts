@@ -59,7 +59,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     uLan: { value: new THREE.Vector4(0, -99, 0, 16) }, uLanCol: v3(), uLampPos: { value: Array.from({ length: SRC.MAX_LAMPS }, () => new THREE.Vector4()) }, uLampCol: { value: Array.from({ length: SRC.MAX_LAMPS }, () => new THREE.Vector4()) }, uLamps: { value: 0 },
     uFogCol: v3(), uFog: { value: 0 }, uSunMat: { value: sun.matrix }, tSun: sun.map, tSunOld: sun.oldMap, uOldMat: { value: sun.oldMatrix }, tLive: sun.liveMap, uLiveMat: { value: sun.liveMatrix }, uSunMix: sun.mix, tLan: lantern.map, uTexel: sun.texel, uLanSize: lantern.size,
     tPaint: { value: null as THREE.Texture | null }, tBump: { value: null as THREE.Texture | null }, tNoise: { value: null as THREE.Texture | null }, tEnv: { value: null as THREE.Texture | null }, uEnv: { value: 0.3 }, uMoon: v3(),
-    uDetail: { value: 20 }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uSoil: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uTone: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
+    uDetail: { value: 20 }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uPane: { value: new THREE.Vector4(0, 0, -99, 0) }, uPaneOff: v3(), uPaneOn: v3(), uSoil: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uTone: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
     uFade: { value: Array.from({ length: SRC.MAX_FADES }, () => new THREE.Vector4()) }, uFades: { value: 0 },
     tDepth: { value: null as THREE.Texture | null }, uNear: { value: new THREE.Vector2(1, 100) }, uPixel: { value: new THREE.Vector2(1, 1) },
     tBones: { value: bones.texture }, uPush: { value: new THREE.Vector4(0, -99, 0, 0) }, uSwing: { value: new THREE.Vector3(1, 0, 1) }, uDot: { value: 0 },
@@ -390,6 +390,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   }
   /** Туман гуще или реже, чем в Mood: 1 как есть. Держится и при смене теплоты. */
   function setFog(k: number): void { thick = k; U.uFog.value = (L[0].fog + (L[1].fog - L[0].fog) * warm) * k; }
+  /** Окна города: горит доля share, прочие зажигает волна радиуса r от точки. share 0: все окна одного цвета, как в Mood. */
+  function setPanes(x: number, z: number, r: number, share: number): void { U.uPane.value.set(x, z, r, share); U.uPaneOff.value.copy(L[0].glow[2]); U.uPaneOn.value.copy(L[1].glow[2]); }
   /** Куда дует и как сильно качает траву и ели: 0 штиль, 1 обычный ветерок, 4 буря. Длина (x, z) не важна. */
   function setWind(x: number, z: number, strength: number): void {
     const l = Math.hypot(x, z) || 1;
@@ -645,7 +647,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   return {
     /** Общие величины: свет, время, туман, глубина. Кладите в uniforms своего слоя как есть: { ...view.shared, свои }. */
     shared: U as Record<string, THREE.IUniform>,
-    renderer, canvas, look, addLayer, addStatic, addScatter, addGround, addCrowd, removeCrowd, addFx, addSparks, setWarm, setOutline, setFog, setWind, setLantern, resize, setQuality,
+    renderer, canvas, look, addLayer, addStatic, addScatter, addGround, addCrowd, removeCrowd, addFx, addSparks, setWarm, setOutline, setFog, setPanes, setWind, setLantern, resize, setQuality,
     setLamps(l: Lamp[]): void { allLamps = l; },
     /** Прозрачные сейчас преграды: fader.list камеры. Список читается каждый кадр, копию не держим. */
     setFade(list: readonly Fade[]): void { fades = list; },

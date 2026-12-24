@@ -65,6 +65,7 @@ export const sounds: SoundContent = {
   'prop.note.open': thing(sound().air(0,.12,1500,2.2,.03,33).air(.13,.17,1150,2.4,.04,41).air(.32,.05,1700,1.6),.2),
   'prop.crack.open': thing([0,.06,.11,.19,.3,.42].reduce((p,at,i) => p.air(at,.09,[900,1400,700,1100,1500,800][i],2.6-i*.3,.001).tone(at,.09,[240,410,180,330,460,220][i],.5,120,.002),sound().tone(0,.4,130,.9,60)),.3),
   'cue.secret.hum': {patch: pluck(pluck(sound().tone(0,1.2,196,.3,196,.4,4),.1,294,.9,.35),.4,392,.8,.3), peak: .13, bus: 'ambient', priority: 0},
+  'cue.secret.reveal': deed(pluck(pluck(pluck(sound().air(0,.34,820,1.6,.08,21),.08,294,.5),.17,440,.6),.27,588,.8,.7),.24),
   'cue.lesson.flash': deed(pluck(pluck(sound().air(0,.4,1200,1.4,.1),0,294,.5),.08,588,.6,.7),.24),
   // ─── Лагерь и вещи
   'cue.loot.upgrade': deed(wood(pluck(pluck(wood(wood(sound(),0,520),.16,560,1.1),.3,294,.5),.38,440,.7),.3,620,.6),.3),

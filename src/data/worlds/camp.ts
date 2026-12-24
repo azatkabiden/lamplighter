@@ -29,11 +29,13 @@ export const camp = piece('forest', {
     'prop 25,24.5 camp.dummy solid r=0.5 stage=1', 'npc 22.5,18.5 cat stage=1 ugolyok',
     'block 5,7@0 camp.greenhouse w=6 d=4 stage=2', 'npc 8,8 myata', 'npc 16.9,7.2 cat stage=2 penka', 'decor 11,10.5 bridge stage=2',
     'block 19.5,3.5@90 camp.workshop w=6 d=4 stage=3', 'npc 19.5,7 iskra',
-    'block 36,3.5@90 camp.tower w=3 d=3 stage=4', 'npc 35.2,6.6 tihon', 'prop 36.5,7 camp.trials solid r=0.6 stage=4', 'block 36,25@90 camp.hill w=5 d=4 stage=4', 'npc 32.5,24 cat stage=4 sugrob',
-    'prop 3.3,22.4 camp.abyss r=2 stage=5', 'npc 5.8,19.4 ignat stage=5', 'npc 13.5,15 cat stage=5 svechka',
+    'block 36,3.5@90 camp.tower w=3 d=3 stage=4', 'npc 35.2,6.6 tihon', 'prop 36.5,7 camp.trials solid r=0.6 stage=4', 'block 36,25@90 camp.hill w=5 d=4 stage=4', 'npc 32.5,24 cat stage=4 sugrob', 'block 13.4,16.2 camp.cabin w=2.6 d=1.8 stage=4',
+    'prop 3.3,22.4 camp.abyss r=2 stage=5', 'npc 5.8,19.4 ignat stage=5', 'npc 16.4,13.8 cat stage=5 svechka',
     'decor 20,16 square stage=5', 'decor 20,16 evening.0', 'decor 20,16 evening.1 stage=1', 'decor 20,16 evening.2 stage=2', 'decor 20,16 evening.3 stage=3', 'decor 20,16 evening.4 stage=4', 'decor 20,16 evening.5 stage=5', 'decor 27,7 lights stage=1', 'decor 14,9 crystals stage=3', 'decor 17,11 paths stage=3',
     'decor 26,3 place=flags', 'decor 3.5,16 place=swing', 'decor 22,22 place=bench', 'decor 15,26 place=pond', 'decor 28,14 place=flowerbed', 'decor 12,3 place=kite',
     'decor 13,12 place=birdhouse', 'decor 29,27 place=snowman', 'decor 37,14 place=scarecrow', 'decor 20,26 place=fountain', 'decor 20,10 place=garland', 'decor 9,26 place=statue',
+    // до покупки место размечено колышками
+    'decor 15,26 lot free=pond', 'decor 20,26 lot free=fountain',
   ].map((l) => l.replace('place=', 'decor.')),
   layouts: [[]],
 });

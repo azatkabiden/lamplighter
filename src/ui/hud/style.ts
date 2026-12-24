@@ -23,8 +23,8 @@ export const hudCss = `
 .hud .slot.empty{--ring:#cf973966}
 .slot .pic{display:grid;place-items:center;filter:drop-shadow(0 0 .1rem var(--night)) drop-shadow(0 .1rem .1rem var(--night))}
 .hud .slot .picture{width:3.1rem;height:3.1rem;filter:brightness(1.15)}
-.dock .key{position:absolute;left:50%;bottom:-1rem;transform:translateX(-50%);min-width:0;padding:0;font-size:max(12px,1.2rem);line-height:1.2;color:var(--cream);background:none;border:0;border-radius:0;-webkit-text-stroke:.36rem var(--night);paint-order:stroke fill}
-.dock .key.long{font-size:max(12px,1rem)}
+.dock .key{position:absolute;left:50%;bottom:-1rem;transform:translateX(-50%);min-width:0;padding:0;font-size:max(14px,1.2rem);line-height:1.2;color:var(--cream);background:none;border:0;border-radius:0;-webkit-text-stroke:.36rem var(--night);paint-order:stroke fill}
+.dock .key.long{font-size:max(14px,1rem)}
 .slot .veil,.slot .left,.glass .veil,.glass .left{display:none}
 .wait>.veil{display:block;position:absolute;inset:0;background:#130c11a8;transform-origin:top}
 .slot.wait>.veil{clip-path:none;border-radius:50%}
@@ -133,6 +133,12 @@ export const hudCss = `
 .herald .title{font-size:var(--t-s);color:var(--brass-light);line-height:1.2}
 .herald .rows{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.2rem 1.8rem;font-size:max(14px,calc(1.5rem*var(--big)))}
 .herald .more{white-space:nowrap}
+/* Дело уровня: одна тонкая строка, мир под ней виден. */
+.order{display:flex;flex-wrap:wrap;justify-content:center;gap:0 .9rem;max-width:min(60rem,100vw - 34rem);padding:.3rem 1.6rem .4rem;border-radius:1.2rem;background:#130c1180;font-size:var(--t-s);line-height:1.3;color:var(--cream);text-shadow:var(--rim);opacity:.85;transition:opacity .3s}
+.order[hidden]{display:none}
+.order.leaving{opacity:0}
+.order b{color:var(--brass-light)}
+.order b:empty{display:none}
 .line{display:flex;align-items:center;gap:.8rem}
 .line .picture{width:3.4rem;height:3.4rem;flex:none}
 .line>span:last-child{display:grid;line-height:1.2}

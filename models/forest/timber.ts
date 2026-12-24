@@ -61,10 +61,12 @@ export const fence = (seed: number, broken = false): Defined => define({ kind: '
   return p;
 } });
 /** Мостик: настил вровень с тропой, перила по бокам. Вдоль Z 5 м, ширина прохода 3 м. */
-export const bridge = define({ kind: 'prop', size: [3.95, 1.55, 5.2], slack: 0.5, tris: 6500, options: { ground: -0.6 }, parts() {
+/** old: доски разной ширины и длины, легли вкривь. */
+const bridgeOf = (old: boolean) => define({ kind: 'prop', size: [3.95, 1.55, 5.2], slack: 0.5, tris: 6500, options: { ground: -0.6 }, parts() {
   const p: Part[] = [], R = rng(8), L = 2.5, HW = 1.62, n = 17;
   for (const s of [-1, 0, 1]) p.push(board(0.11, L, 0.13, M.euler([s * 1.25, -0.16, 0], [Q, 0, 0]), { name: 'балка', col: WOOD.old, b: 0.02 }));
-  for (let i = 0; i < n; i++) p.push(board(HW + R.r(-0.05, 0.05), 0.045, 0.14, M.euler([R.r(-0.03, 0.03), -0.005 + R.r(-0.008, 0.008), -L + 0.15 + (i * (2 * L - 0.3)) / (n - 1)], [0, R.r(-0.02, 0.02), R.r(-0.008, 0.008)]), { name: 'настил', col: R.pick([WOOD.light, WOOD.mid, '#a87650', '#7d5336']), R, skew: 0.012, b: 0.016 }));
+  if (old) for (let z = -L, Q2 = rng(9); z < L - 0.1; ) { const w = Math.min(L - z, Q2.r(0.2, 0.46)); p.push(board(HW + Q2.r(-0.16, 0.1), 0.045, w / 2 - 0.012, M.euler([Q2.r(-0.07, 0.07), -0.005 + Q2.r(-0.014, 0.01), z + w / 2], [0, Q2.r(-0.03, 0.03), Q2.r(-0.014, 0.014)]), { name: 'настил', col: Q2.pick([WOOD.old, WOOD.mid, WOOD.plain, '#6a5a52']), R: Q2, skew: 0.02, b: 0.018 })); z += w; }
+  else for (let i = 0; i < n; i++) p.push(board(HW + R.r(-0.05, 0.05), 0.045, 0.14, M.euler([R.r(-0.03, 0.03), -0.005 + R.r(-0.008, 0.008), -L + 0.15 + (i * (2 * L - 0.3)) / (n - 1)], [0, R.r(-0.02, 0.02), R.r(-0.008, 0.008)]), { name: 'настил', col: R.pick([WOOD.light, WOOD.mid, '#a87650', '#7d5336']), R, skew: 0.012, b: 0.016 }));
   for (const s of [-1, 1]) {
     const x = s * 1.78, zs = [-2.3, 0, 2.3];
     for (const z of zs) { const X = M.euler([x, 0.12, z], [R.r(-0.03, 0.03), 0, s * -0.03]); p.push(wood(U(0.008, hewn(0.08, 0.78, 0.08, R), at(fell(0.115, 0.07, 0.115, 12, 0.016, 2), [0, 0.8, 0])), X, { name: 'столб', tris: 200, h: 0.019, loose: true }), lashing(0.08, 0.08, M.mul(X, M.euler([0, 0.56, 0])), 2, { tris: 120, loose: true })); }
@@ -73,6 +75,7 @@ export const bridge = define({ kind: 'prop', size: [3.95, 1.55, 5.2], slack: 0.5
   for (const z of [-1, 1]) for (const x of [-1.1, 0, 1.1]) p.push(stone(0.5, 0.12, 0.2, M.euler([x, -0.13, z * (L + 0.05)], [0, R.r(-0.08, 0.08), 0]), R, { colors: SLATE, k: 0.03, tris: 110, loose: true }));
   return p;
 } });
+export const bridge = bridgeOf(false), bridgeOld = bridgeOf(true);
 /** Бревно через овраг: стёсанный верх вровень с землёй. Вдоль Z 6 м. */
 export const logBridge = define({ kind: 'prop', size: [1.7, 1.1, 6.4], slack: 0.7, tris: 3200, options: { ground: -3 }, parts() {
   const R = rng(12), one = (x: number, r: number): Part => ({ name: 'бревно', n: at(cut(0.02, barked(limb([0, -3.1, 0], [0, 3.1, 0], r, r * 0.88, 9, 0.02), 0.012, 7), [[0, 0, 1, r * 0.55]]), [x, -r * 0.55 + 0.04, 0], [-Q, 0, 0]), mat: 'wood', col: (_x, _y, z, up) => (up > 0.8 || Math.abs(z) > 3.07 ? CUTWOOD : BARK), h: 0.036, tris: 900, wear: 0.035, paint: (a, b, c) => [Math.atan2(b, a) * 0.2, c, 0.2], loose: true });

@@ -9,6 +9,8 @@ import { HERO } from '../../data/rules.ts';
 const ROLL = HERO.dodge;
 /** Поворот, рад/с; до предмета под E, м от края до края. */
 const TURN = 18, USE_REACH = 1.2;
+/** После удара или выстрела лицо держится прицела столько, с; потом поворот к бегу разгоняется за EASE, с. */
+const KEEP = 0.6, EASE = 0.3;
 /** Перекат короче этого, м, не состоялся. */
 const ROLL_MISS = 0.3;
 
@@ -26,10 +28,14 @@ export function walk(s: Sim, me: Actor, i: Input, dt: number): void {
   m.z = left > max ? m.z + ((z - m.z) / left) * max : z;
   m.speed = me.action ? (data.melee[me.action.id]?.walk ?? HERO.attackWalk) + me.mods.attackMove : 1;
 
+  // Вне боя герой бежит лицом по ходу, но бьёт и стреляет по прицелу: между ударами и болтами он туда и смотрит.
+  const now = s.w.time, h = s.w.hero, st = (s.w.mod.hero ??= { wait: null, at: 0 }), was = st.aim ?? -1;
+  if (me.action || h.held.melee || h.held.ranged || me.restUntil > now) st.aim = now + KEEP;
+  else if (s.hero.inCombat()) st.aim = Math.max(was, now);
   // В ударе и перекате лицом управляют они.
   if (me.action || me.drive) return;
-  const fight = s.hero.inCombat(), dx = fight ? s.w.hero.aimX - me.x : x, dz = fight ? s.w.hero.aimZ - me.z : z;
-  if (hypot(dx, dz) > 0.1) me.face += clamp(turn(me.face, atan2(dz, dx)), -TURN * dt, TURN * dt);
+  const until = st.aim ?? -1, fight = until >= now, dx = fight ? h.aimX - me.x : x, dz = fight ? h.aimZ - me.z : z, most = TURN * dt * (fight ? 1 : clamp((now - until) / EASE, 0, 1));
+  if (hypot(dx, dz) > 0.1) me.face += clamp(turn(me.face, atan2(dz, dx)), -most, most);
 }
 
 export const dodgeMax = (me: Actor): number => ROLL.charges + me.mods.dodgeFlat;
@@ -81,8 +87,8 @@ export function rolled(s: Sim, me: Actor): void {
     s.fire(me, 'dodgePass', a);
   }
   if (d?.mode !== 'dash' || d.t >= d.time) {
-    // Упёрся в стену, не сдвинувшись: перекат не состоялся. Вместе с зарядом уходит и защита, иначе у стены герой был бы неуязвим даром.
-    if (d?.hitWall && hypot(me.x - d.x0, me.z - d.z0) < ROLL_MISS) {
+    // Не сдвинулся, у стены или в углу: перекат не состоялся. Вместе с зарядом уходит и защита, иначе у стены герой был бы неуязвим даром.
+    if (d?.mode === 'dash' && hypot(me.x - d.x0, me.z - d.z0) < ROLL_MISS) {
       s.w.hero.dodge.charges = Math.min(dodgeMax(me), s.w.hero.dodge.charges + 1);
       if (me.safeUntil <= s.w.time + ROLL.safe) me.safeUntil = Math.max(me.data.rollSafe, 0);
     }

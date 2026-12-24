@@ -33,12 +33,12 @@ export const book: Book = {
   zones: {
     // Ветер и так виден по снегу и вымпелам.
     'pass.gust': { kind: 'wind', hide: true },
-    // Луч висит на высоте зеркал: мягкие пятна сливаются в полосу, по ней летят искры.
+    // Луч висит на высоте зеркал: мягкие пятна сливаются в полосу, по ней летят искры. Густота на метр: иначе короткий луч выжигал бы кадр добела.
     'pass.beam': {
-      kind: 'light', edge: 'soft', lamp: { ink: 'light', power: 9, range: 7, life: 1, y: 1.4 },
+      kind: 'light', edge: 'soft', lamp: { ink: 'light', power: 5, range: 6, life: 1, y: 1.4 },
       every: [
-        { rate: 220, puff: { shape: 'glow', ink: 'warm', n: 1, size: [0.6, 0.45], life: [0.7, 1], speed: [0, 0.05], y: [1.45, 1.55], key: true } },
-        { rate: 22, puff: { shape: 'mote', ink: 'light', n: 1, size: [0.16, 0.05], life: [0.6, 1.2], speed: [0.05, 0.3], y: [1.2, 1.8], lift: 0.5 } },
+        { rate: 30, perArea: true, puff: { shape: 'glow', ink: 'warm', n: 1, size: [0.42, 0.34], life: [0.7, 1], speed: [0, 0.05], y: [1.45, 1.55], key: true } },
+        { rate: 3, perArea: true, puff: { shape: 'mote', ink: 'light', n: 1, size: [0.16, 0.05], life: [0.6, 1.2], speed: [0.05, 0.3], y: [1.2, 1.8], lift: 0.5 } },
       ],
     },
   },

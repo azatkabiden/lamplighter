@@ -20,20 +20,24 @@ export const atHome = (s: Sim): boolean => s.w.run.kind === 'camp' || s.w.run.ov
 export const everything = (p: Profile): Item[] => [...p.bag, ...p.chest, ...p.wagon];
 export const room = (p: Profile, at: 'bag' | 'chest'): number => STORAGE[at] - p[at].filter((it) => !it.temporary).length;
 
-const COMBAT = 'Сначала закончи бой', PENDING = 'Ждёт разбора, сначала верни', LOAN = 'Выдана на испытание';
+const COMBAT = 'Сначала закончи бой', PENDING = 'Ждёт разбора, сначала верни', LOAN = 'Выдана на испытание', GIVEN = 'Оружие дано на испытание';
 const short = (s: Sim, cost: number): Why => (s.w.profile.embers < cost ? `Не хватает ${count(cost - s.w.profile.embers, WORDS.ember)}` : '');
 const service = (s: Sim, id: string, who: string): Why => (s.w.run.kind !== 'camp' ? 'Только в лагере' : s.campaign.unlocked(id) ? '' : `${who} пока не умеет`);
+
+/** Место занято вещью, выданной на испытание: до его конца не сменить. */
+export const given = (p: Profile, it: Item): boolean => p.bag.some((o) => o.temporary && o.slot === it.slot && o !== it);
 
 export function whyEquip(s: Sim, it: Item): Why {
   const p = s.w.profile;
   if (!p.bag.includes(it)) return 'Сначала положи в сумку';
-  if (worn(p, it)) return 'Уже надета';
+  if (worn(p, it)) return 'Уже на тебе';
+  if (given(p, it)) return GIVEN;
   return it.slot === 'armor' && s.hero.inCombat() ? 'Броню в бою не сменить' : '';
 }
 /** Разобрать или отдать в переплавку. */
 function whyPart(p: Profile, it: Item): Why {
   if (it.temporary) return LOAN;
-  if (worn(p, it)) return 'Надета, сначала смени';
+  if (worn(p, it)) return 'На тебе, сначала смени';
   if (lent(p, it)) return 'Вернётся после испытания';
   if (it.locked) return 'Под замком';
   if (waits(p, it.uid)) return 'Уже ждёт разбора';
@@ -49,7 +53,7 @@ export function whyTake(s: Sim, it: Item, to: 'bag' | 'chest'): Why {
   const p = s.w.profile;
   if (!atHome(s)) return 'Сундук остался в лагере';
   if (it.temporary) return LOAN;
-  if (worn(p, it)) return 'Надета, сначала смени';
+  if (worn(p, it)) return 'На тебе, сначала смени';
   if (lent(p, it)) return 'Вернётся после испытания';
   if (waits(p, it.uid)) return PENDING;
   return room(p, to) > 0 ? '' : to === 'bag' ? 'Сумка полна' : 'Сундук полон';

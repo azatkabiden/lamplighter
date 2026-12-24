@@ -130,10 +130,11 @@ export const passages = [
       '#####......................#####',
       '########................########',
     ],
+    grounds: ['rail 13.15,13 1.7,7'],
     spots: [
       'start 5,10', 'rest 20,23',
       'block 14,10.5@90 mines.headframe w=4.4 d=3.4',
-      'decor 14,14.5@90 14,17.5@90 mines.rail-curve', 'decor 14,21 mines.buffer',
+      'decor 14,21@180 mines.buffer',
       'decor 20.5,11 mines.winch', 'decor 9,20@35 mines.cart-tipped', 'decor 9.5,9 mines.barrel-lamp', 'decor 24,19 mines.desk',
       'decor 8,11 mines.crates', 'decor 25.5,11.5 mines.barrel', 'decor 22,25.5 mines.candles', 'decor 11,26 mines.picks',
       'prop 4,23 27.5,7 mines.crystal solid r=0.8',

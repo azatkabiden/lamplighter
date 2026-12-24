@@ -113,10 +113,12 @@ function hit(s: Sim, e: EventMap['hit']): void {
 function kill(s: Sim, e: EventMap['kill']): void {
   const m = mine(s), p = s.w.profile, own = e.source === s.w.hero.id, since = m.elites[e.target] ?? s.w.time;
   delete m.elites[e.target];
-  if (own) { s.w.run.kills++; count(s, 'kills', 1); }
+  // Итоги вылазки считают всех, кого рассыпал герой, награды только стоящих награды.
+  if (own) s.w.run.kills++;
   if (own || e.reward > 0) { meet(s, e.def); if (e.def in p.seenFoes) p.seenFoes[e.def]++; }
   // Призванный и первая половина двойника награды не дают и достижения тоже.
   if (e.reward <= 0) return;
+  if (own) count(s, 'kills', 1);
   if (others(e)) count(s, 'kills.hazard', 1);
   if (own && e.rank === 'elite' && s.w.time - since <= QUICK) count(s, 'elite.quick', 1);
   if (m.fight?.id !== e.target) return;

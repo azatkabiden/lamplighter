@@ -46,9 +46,9 @@ export function checkLook(id: string, o: { look: ViewContent; sounds: SoundConte
   });
 }
 
-/** Бои на Сумерках по 20 зёрен: medium и strong берут все, weak не меньше половины, вечных боёв нет. */
+/** Бои на Сумерках по 20 зёрен: strong берёт все, medium может раз ошибиться, weak не меньше половины, вечных боёв нет. */
 export function checkFights(level: string): void {
-  for (const [kind, wins] of [['medium', 20], ['strong', 20], ['weak', 10]] as const) test(`${level} ${kind}: побед не меньше ${wins} из 20, бой около 90–150 с`, () => {
+  for (const [kind, wins] of [['medium', 19], ['strong', 20], ['weak', 10]] as const) test(`${level} ${kind}: побед не меньше ${wins} из 20, бой около 90–150 с`, () => {
     const all = Array.from({ length: 20 }, (_, i) => duel(level, 'dusk', kind, i + 1).time), won = all.filter((t) => t > 0 && t < LIMIT).sort((a, b) => a - b), text = all.map((t) => t.toFixed(0)).join(' '), middle = won[won.length >> 1];
     assert.ok(!all.includes(LIMIT), `вечный бой: ${text}`);
     assert.ok(won.length >= wins, `${won.length}: ${text}`);

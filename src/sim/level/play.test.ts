@@ -357,6 +357,28 @@ test('секрет: рычаг и погасший фонарь открываю
   assert.equal(it.state, 'lit');
 });
 
+test('секрет без ниши: тайник появляется, когда сработают рычаг или фонарь', () => {
+  for (const [kind, by] of [['lever', 'lever'], ['lamp', 'deadlamp']]) {
+    let found: ReturnType<typeof withSecret> | null = null;
+    for (let seed = 1; !found && seed < 300; seed++) {
+      const s = level(seed, { level: '1-2' }), spot = spots(s, 'secret').find((p) => p.tags.includes(kind) && !spots(s, 'door', tag(p.tags, 'room', 0)).length);
+      if (spot) found = { s, spot, room: tag(spot.tags, 'room', 0) };
+    }
+    const { s, spot, room } = found!, it = spots(s, by, room)[0], stash = (): Prop | undefined => s.w.props.find((q) => q.spot === spot.id);
+    assert.equal(stash(), undefined);
+    enter(s, room);
+    go(s, 0.1);
+    kill(s);
+    move(s, it.x, it.z);
+    go(s, E_TIME + 0.5, true);
+    assert.equal(stash()?.def, 'stash', kind);
+    assert.ok(seen('cue').some((e) => e.id === 'secret.reveal'));
+    move(s, spot.x, spot.z);
+    go(s, 0.1, true);
+    assert.equal(s.w.run.secrets, 1, kind);
+  }
+});
+
 test('секрет: тропа за кустами, следы и звук из-под земли', () => {
   const bush = withSecret('bush');
   move(bush.s, bush.spot.x, bush.spot.z);

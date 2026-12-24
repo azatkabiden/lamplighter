@@ -27,12 +27,13 @@ function strike(s: Sim, z: Zone): void {
 const touched: Actor[] = [];
 /** Поведение само решает, кого лечить, кому вредить: сюда входят и свои. */
 function tick(s: Sim, z: Zone): void {
-  const act = s.reg.zones[z.def]?.tick;
+  // Удар, который зона получила в этом же тике (смола загорелась), ждёт следующего: иначе выйдет лишний.
+  const act = s.reg.zones[z.def]?.tick, { blow } = z;
   if (act) {
     s.near(z.x, z.z, reach(z.shape), touched);
     for (const a of touched) if (!z.dead && !a.dead && a.layer !== 'under' && inside(z.shape, z.x, z.z, z.face, a.x, a.z, a.r)) act(s, z, a);
   }
-  if (z.blow && !z.dead) strike(s, z);
+  if (blow && z.blow && !z.dead) strike(s, z);
 }
 
 function end(s: Sim, z: Zone): void {

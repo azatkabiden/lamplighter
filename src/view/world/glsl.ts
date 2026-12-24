@@ -7,6 +7,8 @@ import { BRINK, SINK, SURFACE } from './shores.ts';
 export const SPAN = 26;
 /** Пропастей в кадре не больше. */
 export const PITS = 12;
+/** Стаек светлячков рядом с кадром. */
+export const FLOCKS = 20;
 /** Коробки россыпи, м. */
 export const BOX = { fall: [SPAN * 1.55, 13, SPAN * 1.25], leaf: [SPAN * 1.5, 8, SPAN * 1.2], mote: [SPAN * 1.4, 3.4, SPAN * 1.15] } as const;
 /** Скорость частицы кратна 1/PACE: тогда накопленный снос можно сворачивать на PACE коробок, и ни одна частица не прыгнет. */
@@ -104,11 +106,12 @@ export const WET_FS = COMMON + MIRROR + `
 uniform vec4 uWet;in vec3 vWp;` + OUT + `
 void main(){
   vec2 p=vWp.xz;gx=dFdx(p);gy=dFdy(p);vec4 a=texture(tNoise,p*.062),b=texture(tNoise,p*.24+vec2(uT*.006,uT*.01)*uWet.y);
-  float pool=smoothstep(.5,.56,a.r+(b.g-.5)*.02+(uWet.x-1.)*.12),film=.22*uWet.x;
+  float mid=1.-smoothstep(5.,11.,distance(p,uWet.zw)+a.g*4.); // посреди площади одна большая лужа
+  float pool=smoothstep(.5,.56,a.r+(b.g-.5)*.02+(uWet.x-1.+1.6*mid)*.12),film=.22*uWet.x;
   vec3 V=normalize(uEye-vWp),N=normalize(vec3((b.r-.5)*mix(.5,.1+.22*uWet.y,pool),1.,(a.g-.5+b.r-.5)*mix(.5,.12,pool))),R=reflect(-V,N);
   vec3 sky=textureLod(tEnv,R,mix(4.,1.5,pool)).rgb*uEnv*(.06+.6*grazing(N,V));
   float edge=smoothstep(.485,.51,a.r)*(1.-smoothstep(.51,.56,a.r));
-  vec3 lit=fires(vWp,R)*mix(.4,1.,pool)+sky*mix(.5,1.2,pool)+(pool>0.?glints(p,reflect(-V,vec3(0.,1.,0.)))*pool*.55:vec3(0.))+uFoam*ambient(vec3(0.,1.,0.))*edge*.1;
+  vec3 lit=fires(vWp,R)*mix(.4,1.+.8*mid,pool)+sky*mix(.5,1.2,pool)+mid*pool*uGlint*(.04+.13*smoothstep(.5,.72,texture(tNoise,vec2(p.x*.3,p.y*.045)+b.rg*.03).r))+(pool>0.?glints(p,reflect(-V,vec3(0.,1.,0.)))*pool*.55:vec3(0.))+uFoam*ambient(vec3(0.,1.,0.))*edge*.1;
   float A=mix(film,.72,pool)*uWet.x,k=1.-fogOf(vWp);o=vec4((mix(uDeep,uShallow,.25)*(ambient(N)+.5*uSunCol)*A+lit*uWet.x)*k,A*k);}
 `;
 
@@ -180,13 +183,15 @@ export const LEAF_FS = `precision highp float;in vec2 vQ;in vec4 vC;` + OUT + `
 void main(){float w=(1.-vQ.y*vQ.y)*(.75+.25*vQ.y),e=abs(vQ.x)-w,a=fwidth(e)+.02;float s=1.-smoothstep(-a,a,e);o=vC*s;o.rgb*=mix(.72,1.1,smoothstep(0.,.12,abs(vQ.x)));}
 `;
 export const MOTE_VS = VS + `
-in vec3 position;in vec4 iRnd;uniform vec3 uMoteA,uMoteB;uniform vec4 uWave;uniform float uMotes,uCrest;uniform vec3 uDust;out vec2 vQ;out vec3 vC;
+in vec3 position;in vec4 iRnd;uniform vec3 uMoteA,uMoteB;uniform vec4 uWave,uFlock[${FLOCKS}];uniform float uMotes,uCrest,uFlocks;uniform vec3 uDust;out vec2 vQ;out vec3 vC;
 void main(){
   vec3 box=${box(BOX.mote)},p=spread(iRnd.xyz,box,uDust*pace(.5+iRnd.w));p.y+=.35;
+  float home=1.;if(iRnd.z<uFlocks){ // стайка: место у воды или фонаря, гуще к середине
+    vec2 h=fract(iRnd.xy*vec2(37.17,53.71)+iRnd.w*vec2(11.3,7.9));vec4 f=uFlock[int(fract(iRnd.w*193.7+iRnd.x*7.3)*${FLOCKS}.)];float q=h.x*6.2832+uT*(.1+.16*iRnd.y);p=vec3(f.x,p.y*(.35+.4*h.y),f.y);p.xz+=vec2(cos(q),sin(q))*f.w*(.12+.88*h.y*h.y);home=f.z;}
   float a=uT*(.25+.3*iRnd.x)+iRnd.w*60.;p+=vec3(sin(a)+.4*sin(a*2.3),.5*sin(a*1.4),cos(a*.9)+.4*cos(a*2.1))*.55;
   float blink=smoothstep(-.35,.6,sin(uT*(.7+iRnd.y)+iRnd.z*50.)),crest=uCrest*exp(-sq((length(p.xz-uWave.xy)-uWave.z)/3.));p.y+=crest*1.2;
   vec3 v3=(viewMatrix*vec4(p,1.)).xyz;float s=(.05+.055*iRnd.x)*(1.+crest);v3.xy+=position.xy*s;vQ=position.xy;
-  vC=mix(uMoteA,uMoteB,step(.55,iRnd.y))*(blink+crest*2.)*rim(p,box)*clearing(v3);gl_Position=projectionMatrix*vec4(v3,1.);if(iRnd.w*.999>max(uMotes,crest))gl_Position=vec4(2.,2.,2.,1.);}
+  vC=mix(uMoteA,uMoteB,step(.55,iRnd.y))*(blink+crest*2.)*home*rim(p,box)*clearing(v3);gl_Position=projectionMatrix*vec4(v3,1.);if(iRnd.w*.999>max(uMotes,crest))gl_Position=vec4(2.,2.,2.,1.);}
 `;
 export const MOTE_FS = `precision highp float;in vec2 vQ;in vec3 vC;` + OUT + `
 void main(){float r=length(vQ);o=vec4(vC*(1.-smoothstep(.12,.42,r)+.35*pow(max(1.-r,0.),2.5)),0.);}

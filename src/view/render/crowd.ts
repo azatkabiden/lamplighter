@@ -180,7 +180,8 @@ export class Crowd {
   /** Радиус пятна под ногами, 0: без пятна (вещь в руках). */
   readonly foot: number;
   readonly #until: number[];
-  readonly #boned: boolean;
+  /** Со своей строкой костей. */
+  readonly boned: boolean;
 
   /** lods: сетки каждой ступени; shade: что рисовать в тень; until: до какого расстояния от камеры ступень годится. */
   constructor(lods: THREE.BufferGeometry[][], bones: BoneTexture, radius: number, capacity: number, o: { shade?: THREE.BufferGeometry[]; ghosts?: THREE.BufferGeometry[]; until?: number[]; boned?: boolean; foot?: number } = {}) {
@@ -189,7 +190,7 @@ export class Crowd {
     this.bones = bones;
     this.radius = radius;
     this.#until = o.until ?? [];
-    this.#boned = o.boned ?? true;
+    this.boned = o.boned ?? true;
     this.ranks = [...lods, o.shade ?? []].map((b) => new Ranks(b, capacity));
     this.ghosts = o.ghosts ? new Ranks(o.ghosts, capacity) : null;
     this.geometries = this.ranks.flatMap((r) => r.geometries);
@@ -197,7 +198,7 @@ export class Crowd {
 
   add(): Actor {
     if (this.actors.length >= this.capacity) throw new Error('толпа полна');
-    const a: Actor = { row: this.#boned ? this.bones.take() : 0, position: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: 1, tint: new THREE.Color(1, 1, 1), flash: 0, visible: true, opacity: 1 };
+    const a: Actor = { row: this.boned ? this.bones.take() : 0, position: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: 1, tint: new THREE.Color(1, 1, 1), flash: 0, visible: true, opacity: 1 };
     this.actors.push(a);
     return a;
   }
@@ -205,7 +206,7 @@ export class Crowd {
     const i = this.actors.indexOf(a);
     if (i < 0) return;
     this.actors.splice(i, 1);
-    if (this.#boned) this.bones.give(a.row);
+    if (this.boned) this.bones.give(a.row);
   }
 
   /** Сколько живых попадает в кадр. */

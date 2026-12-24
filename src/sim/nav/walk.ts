@@ -18,7 +18,7 @@ const INLAND = 0.5, SLANT = 0.35;
 /** Столько секунд после возврата на берег герой не упадёт снова, что бы его ни вело, и ещё столько не упадёт от чужой силы. */
 const DRY = 1.2, SPARED = 0.8;
 /** Перекат: ближе 25° к прямому удару гаснет о стену, иначе едет вдоль неё не медленнее этой доли. */
-const HEAD_ON = -0.906, SKID = 0.65;
+const HEAD_ON = -0.906, SKID = 0.65, STUCK = 0.1;
 const MASS = { small: 1, normal: 2, heavy: 6 };
 
 /** Болотные в мелкой воде не вязнут. */
@@ -113,7 +113,11 @@ export function makeWalk(s: Sim, paths: Paths) {
     (hero && !dry ? slide : tread)(a, x, z);
     // Вскользь едет вдоль стены, в лоб останавливается.
     if (P.jammed || (P.hit && P.nx * dx + P.nz * dz < (hero ? HEAD_ON : -0.64) * hypot(dx, dz))) { d.hitWall = true; d.t = d.time; return; }
-    if (hero && P.hit && d.mode === 'dash') skid(a, x, z, x0, z0, dry);
+    if (hero && P.hit && d.mode === 'dash') {
+      skid(a, x, z, x0, z0, dry);
+      // Две стены сошлись углом: дальше перекат только стоял бы на месте.
+      if (hypot(a.x - x0, a.z - z0) < STUCK * hypot(x, z)) { d.hitWall = true; d.t = d.time; }
+    }
   }
   /** Стена съела почти весь сдвиг: добрать вдоль неё, иначе перекат под углом стоял бы на месте. */
   function skid(a: Actor, x: number, z: number, x0: number, z0: number, dry: boolean): void {

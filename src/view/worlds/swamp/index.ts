@@ -109,7 +109,7 @@ export const look: ViewContent = {
   platforms: Object.fromEntries(['raft@swamp', 'swamp.raft'].map((k) => [k, { model: 'swamp/raft', move: sway, lamp: warm([-1.3, 1.6, -1.6], 13, 7.5) } satisfies ThingLook])),
   walls: {
     'gate@swamp': { model: 'swamp/gate', fit: 'width', size: 2 }, 'secret.crack@swamp': { model: 'swamp/crack', fit: 'width', size: 4 }, 'secret.lever@swamp': { model: 'swamp/sluice', fit: 'width', size: 4 }, 'secret.lamp@swamp': { model: 'swamp/veil', fit: 'width', size: 4 },
-    'swamp.roof': { ...still('swamp/roof-0', 2.2), lamp: { ...warm([2.9, 1, 0], 9, 6) } }, 'swamp.roof-broken': still('swamp/roof-1', 2.2), 'swamp.belfry': still('swamp/belfry', 6.5), 'swamp.hut': { ...still('swamp/hut', 3.8), lamp: warm([-1.15, 2.2, 1.9], 13, 8) },
+    'swamp.roof': { ...still('swamp/roof-0', 2.2), lamp: { ...warm([2.9, 1, 0], 9, 6) } }, 'swamp.roof-broken': still('swamp/roof-1', 2.2), 'swamp.belfry': still('swamp/belfry', 6.5), 'swamp.hut': { ...still('swamp/hut', 3.8), lamp: warm([-1.15, 2.2, 1.9], 13, 8) }, 'swamp.hut@swamp': { ...still(['swamp/hut-1', 'swamp/hut-2'], 4.2), scale: 0.91, lamp: warm([0, 2.4, 2.1], 13, 8) },
     'swamp.chapel': still('swamp/chapel-0', 3.1), 'swamp.chapel-low': still('swamp/chapel-1', 1.6), 'swamp.bitten': still('swamp/bitten', 3.2),
   },
   zones: {
@@ -117,7 +117,7 @@ export const look: ViewContent = {
   },
   decor: {
     'start@swamp': ends('swamp').start,
-    'arena.omutnik@swamp': { model: 'swamp/arena', scale: 2, lamp: { at: [0, 4.4, 0], color: '#c4dcf0', power: 26, range: 12.5, flicker: 0.04 } },
+    'arena.omutnik@swamp': { model: 'swamp/arena', scale: 2, lamp: { at: [0, 4.4, 0], color: '#c4dcf0', power: 26, range: 12.5, flicker: 0.04, warm: 0.25 } },
     'swamp.idol': { model: 'swamp/idol', lamp: lime(4, [0, 1.4, 0.9]) },
     'swamp.boat': { model: 'swamp/boat-0', move: bob(1) }, 'swamp.boat-lamp': { model: 'swamp/boat-1', move: bob(1), lamp: warm([1.1, 1.3, 0.3]) }, 'swamp.boat-sunk': still('swamp/boat-sunk'), 'swamp.float': { model: 'swamp/float', move: bob(1.2), lamp: warm([0, 0.7, 0.2], 8, 5.5) },
     'swamp.piles': still(['swamp/piles-0', 'swamp/piles-1']), 'swamp.pile-lamp': { ...still('swamp/pile-lamp'), lamp: warm([0.46, 1.8, 0.2], 13, 7.5) },

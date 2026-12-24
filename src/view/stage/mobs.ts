@@ -9,6 +9,7 @@ import type { WorldLamp } from '../world/index.ts';
 import type { Bank } from './bank.ts';
 import { inFront, type Bulk } from './cover.ts';
 import { need, warn } from './book.ts';
+import type { Crowd } from '../render/crowd.ts';
 import type { Copy, Foe, Frame, Kit, MobLook, Own } from './types.ts';
 
 const SPAWN = 0.6, DIG = 0.3, CUE = 0.6, SWELL = 1.25;
@@ -30,16 +31,17 @@ type Body = {
 };
 export type Pack = ReturnType<typeof makeMobs>;
 export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>; walk: (x: number, z: number, platform: number) => number; comfort: () => Comfort }) {
+  const crowds = new Set<Crowd>(), take: Kit['copy'] = (name, kind) => note(bank.copy(name, kind)), note = (c: Copy): Copy => { crowds.add(c.crowd); return c; }, mine: Kit = { ...kit, copy: take };
   const { place } = kit, all = new Map<number, Body>(), lamps: WorldLamp[] = [], q1 = new THREE.Quaternion(), v1 = new THREE.Vector3(), m1 = new THREE.Matrix4(), at = { x: 0, y: 0, z: 0, turn: 0, flash: 0 };
   let tick = 0, late = 0, now = 0, lampsChanged = false;
 
   function open(a: Foe): Body {
     const look = need('mobs', a.def, place) ?? UNKNOWN, elite = a.rank === 'elite' && look.elite ? look.elite : look.model;
     const b: Body = { id: a.id, def: a.def, r: a.r, top: 0, look, mob: null, copy: null, own: null, parts: (look.parts ?? []).map(() => null), lamp: null, x: a.x, y: 0, z: a.z, turn: faceOf(a.face), scale: (look.scale ?? 1) * (a.rank === 'elite' ? SWELL : 1) * (a.data.shard ? 0.6 : 1), seen: 0, recoil: new Recoil(a.weight), act: { id: '', t: 0, touch: 1, total: 1 }, under: a.layer === 'under' ? 1 : 0, cue: '', cueAt: 0, cueFor: 0, layer: a.layer, layerAt: -9, dead: 0, last: null, killed: false, air: 0 };
-    if (look.make) b.own = look.make(kit, a);
+    if (look.make) b.own = look.make(mine, a);
     else {
       const model = bank.get(elite, '@foe');
-      b.copy = bank.copy(elite, 'mob', '@foe');
+      b.copy = note(bank.copy(elite, 'mob', '@foe'));
       if (model.bones && look.kind) {
         let kind = o.kinds.get(a.def);
         if (!kind) o.kinds.set(a.def, (kind = look.kind(model.bones)));
@@ -121,7 +123,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
     if (parts) for (let i = 0; i < parts.length; i++) {
       const p = parts[i];
       if (gone >= 0 || (p.when && !p.when(a, f))) { b.parts[i]?.free(); b.parts[i] = null; continue; }
-      const it = (b.parts[i] ??= bank.copy(p.model, 'prop')), bone = p.bone ? b.mob?.kind.skeleton.index[p.bone] : undefined;
+      const it = (b.parts[i] ??= take(p.model, 'prop')), bone = p.bone ? b.mob?.kind.skeleton.index[p.bone] : undefined;
       it.actor.visible = true; it.actor.scale = act.scale; it.actor.flash = recoil.flash;
       { const o = p.at ?? ORIGIN; v1.set(o[0], o[1], o[2]); } q1.copy(act.turn);
       if (bone !== undefined) {
@@ -137,6 +139,8 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
 
   return {
     lamps,
+    /** Толпы, из которых собраны враги: по ним силуэт героя узнаёт, кто его закрыл. */
+    crowds: crowds as ReadonlySet<Crowd>,
     get lampsChanged(): boolean { return lampsChanged; }, seen(): void { lampsChanged = false; },
     on(e: GameEvent): void {
       if (e.type === 'hit') { const b = all.get(e.target); if (!b || e.kind === 'status' || e.amount + e.absorbed <= 0) return; const k = b.recoil.hit(e.dirX, e.dirZ, e); if (k) { b.mob?.flinch(e.dirX, e.dirZ, b.turn, k); b.own?.flinch?.(e.dirX, e.dirZ, k); } }

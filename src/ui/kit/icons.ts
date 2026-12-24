@@ -14,6 +14,13 @@ export const draw = (...parts: Part[]): string => `<svg viewBox="0 0 48 48" fill
 export const ball = (x: number, y: number, r: number): string => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
 
 const drawn = {
+  // Дела уровней
+  lever: draw(['w', 'M31 6l5 4-13 25-6-3z'], ['r', ball(34, 9, 6)], ['m', 'M6 33h34v9H6z'], ['-', 'M13 37h6M27 37h6']),
+  crystal: draw(['b', 'M24 3l10 12-4 27H18l-4-27z'], ['l', 'M24 3l4 13-4 26-4-26z'], ['v', 'M12 22l5 6v14H7l-2-10zM36 22l-5 6v14h10l2-10z']),
+  shelter: draw(['w', 'M9 22h30v21H9z'], ['k', 'M18 28h12v15H18z'], ['l', 'M24 5l21 16-4 6-17-13L7 27l-4-6z']),
+  frame: draw(['w', 'M8 44V20C8 0 40 0 40 20v24h-7V21c0-11-18-11-18 0v23z'], ['v', 'M15 44V21c0-11 18-11 18 0v23z'], ['f', ball(24, 28, 4)]),
+  ride: draw(['w', 'M5 17h38v15H5z'], ['-', 'M15 17v15M24 17v15M33 17v15'], ['m', ball(14, 37, 6)], ['m', ball(34, 37, 6)], ['g', 'M24 2l9 8h-6v5h-6v-5h-6z']),
+  lift: draw(['g', 'M24 3l11 12h-6v11H19V15h-6z'], ['w', 'M4 30h40v8H4z'], ['m', ball(13, 40, 5)], ['m', ball(35, 40, 5)]),
   // Ближнее
   sword: draw(['l', 'M39 5l4 1-1 6-20 21-6-6z'], ['m', 'M43 6l-1 6-20 21-3-3z'], ['g', 'M11 24l4-2 11 11-2 4-4-1-9-9z'], ['w', 'M13 31l4 4-7 8-5-5z']),
   daggers: draw(['l', 'M42 5l-3 12-13 13-5-5L34 9z'], ['g', 'M18 24l9 9-3 3-9-9z'], ['w', 'M15 31l4 4-6 7-5-5z'], ['l', 'M6 5l3 12 9 9 4-6L14 9z'], ['g', 'M29 30l4-4 3 3-4 4z'], ['w', 'M33 33l3-3 6 7-4 5z']),

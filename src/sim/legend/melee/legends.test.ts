@@ -24,7 +24,7 @@ test('Горн: земля горит после третьего удара, 8 
   assert.deepEqual(from(strikes(s, 2, 60), a, 'legend.forge'), [], 'первые два не жгут');
   run(s, 60);
   const seen = strikes(s, 3, n.time * 60 + 10), burnt = from(seen, a, 'legend.forge');
-  assert.equal(burnt.length, n.time / 0.5 - 1);
+  assert.equal(burnt.length, n.time / 0.5);
   close(burnt[0], n.damage * 0.5 * UNIT);
   assert.ok(only(seen, 'hit').every((e) => e.tag !== 'legend.forge' || e.secondary));
   strikes(s, 3);

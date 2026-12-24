@@ -2,7 +2,7 @@ import type { Module, Sim } from '../../core/api.ts';
 import { hashText } from '../../core/rng.ts';
 import type { Prop, Run, World } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
-import { abyssPower } from '../../data/formulas.ts';
+import { abyssPower, abyssStarts } from '../../data/formulas.ts';
 import { data } from '../../data/index.ts';
 import { ABYSS, STORAGE } from '../../data/rules.ts';
 import { content, type Weather } from './conditions.ts';
@@ -78,10 +78,11 @@ function enter(s: Sim): void {
     h.flash = next.flash;
   }
   mod.loot.bonus = mod.abyss.bonus;
-  const best = Math.max(floor, s.w.profile.counters['abyss.best'] ?? 0), family = s.hero.weapon('melee')?.family;
+  // Начал сразу с глубины, где не бывал: рекорд пойдёт со следующего этажа, до которого дойдёт сам.
+  const deepest = s.w.profile.counters['abyss.best'] ?? 0, own = floor > 1 && !next && floor > deepest ? 0 : floor, best = Math.max(own, deepest), family = s.hero.weapon('melee')?.family;
   mine.starts = startsFor(best);
-  if (family) mine.records[family] = Math.max(floor, mine.records[family] ?? 0);
-  s.meta.best('abyss.best', floor);
+  if (family && own) mine.records[family] = Math.max(own, mine.records[family] ?? 0);
+  s.meta.best('abyss.best', own);
   // Маяков в Бездне нет, а на арене босса он стоит ровно там, где спуск.
   for (const p of s.w.props) if (p.def === 'beacon') { p.dead = true; s.w.navVersion++; }
   // На пробной арене спуска нет: ставим сами, иначе этаж без конца.
@@ -207,7 +208,7 @@ export const abyss: Module<'abyss'> = {
   commands: {
     abyssStart(s, c) {
       const { run, profile: p } = s.w, scrap = p.parts.loot?.scrap?.uids ?? [];
-      if (run.kind !== 'camp' || !s.campaign.unlocked('service:abyss') || !part(s).starts.includes(c.floor)) s.emit('denied', { what: 'abyssStart' });
+      if (run.kind !== 'camp' || !s.campaign.unlocked('service:abyss') || !abyssStarts(part(s).starts, p.beacons).includes(c.floor)) s.emit('denied', { what: 'abyssStart' });
       else if (p.wagon.filter((it) => !scrap.includes(it.uid)).length > STORAGE.wagon) s.emit('denied', { what: 'wagon' });
       else if (!s.w.mod.campaign.away) {
         const seed = Math.floor(s.rnd('level') * 4294967296);

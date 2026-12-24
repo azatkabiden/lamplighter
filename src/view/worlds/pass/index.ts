@@ -19,7 +19,7 @@
 // Платформы: gondola (4×4) вагончик, в нём же бой 4-1; борта с трёх сторон, вход с +Z.
 // Мост (земля bridge) здесь ледяной настил с флажками, шириной 3,2.
 // Украшения (decor):
-//   канатка: pass.cable (канат 8 м вдоль X, висит на 6,4), pass.cabin (кабинка на канате, качается), pass.pylon-small (опора без стены)
+//   канатка: pass.cable (канат 8 м вдоль X, висит на 6,4), pass.cable-short (тот же канат короче, 7 м), pass.cabin (кабинка на канате, качается), pass.pylon-small (опора без стены)
 //   флаги: pass.flagline (верёвка 5 м), pass.pennant (вымпел на мачте), pass.cairn (каменный тур с флажками)
 //   люди: pass.skis, pass.sled, pass.thermos, pass.tea (чайная палатка), pass.ice-lamp (фонарь из снежков), pass.snowman, pass.tracks (следы, 2 м)
 //   обсерватория: pass.spheres (армиллярная сфера), pass.dish (зеркало без механики)
@@ -96,7 +96,7 @@ const BRAZIER: ThingLook = { parts: [{ model: 'pass/brazier', states: ['idle'] }
 export const look: ViewContent = {
   places: {
     pass: {
-      ground: { bumps: 0.07, road: 2 },
+      ground: { bumps: 0.07, road: 2, ragged: 0.4 },
       walls: {
         high: [{ model: 'pass/wall-0', long: 2.2, deep: 1.8, high: 1.7 }, { model: 'pass/wall-1', long: 2.2, deep: 1.8, high: 2.3 }, { model: 'pass/wall-2', long: 2.2, deep: 1.8, high: 1.5, weight: 0.8 }],
         low: [{ model: 'pass/low-0', long: 2.1, deep: 0.7, high: 0.8 }, { model: 'pass/low-1', long: 2.1, deep: 0.8, high: 0.7 }],
@@ -118,7 +118,7 @@ export const look: ViewContent = {
     'pass.rescue': { model: 'pass/rescue', parts: [{ model: 'pass/rescue-ice', states: ['idle'] }, { model: 'pass/rescue-ice', states: ['open'], move: melt }], lamp: { idle: warm([0.2, 1.2, 1.1], 6, 5), open: warm([0.2, 1.2, 1.1], 14, 7.5) } },
     'pass.avalanche': { model: 'pass/avalanche', move: roll },
     'pass.slide': { model: 'pass/slide' },
-    'pass.mirror': { model: 'pass/mirror-base', parts: [{ model: 'pass/mirror-dish', at: [0, 1.5, 0] }], lamp: { lit: { at: [0, 1.6, 0.9], color: '#ffe0a0', power: 24, range: 8, prism: true } } },
+    'pass.mirror': { model: 'pass/mirror-base', parts: [{ model: 'pass/mirror-dish', at: [0, 1.5, 0] }], lamp: { lit: { at: [0, 1.6, 0.9], color: '#ffe0a0', power: 9, range: 6, prism: true } } },
     'pass.ice-door': { parts: [{ model: 'pass/ice-door', states: ['idle'] }, { model: 'pass/ice-door-melt', states: ['half'], move: settle }, { model: 'pass/ice-door-melt', states: ['open'], move: melt }], lamp: { idle: cool([0, 1.4, 1], 9), half: cool([0, 0.7, 0.9], 5) } },
     'pass.telescope': { model: 'pass/telescope' },
   },
@@ -129,14 +129,19 @@ export const look: ViewContent = {
     'pass.station': { ...still('pass/station', 6.4), lamp: warm([0, 2.4, 2.6], 22, 10) }, 'pass.hut': { ...still('pass/hut', 4.2), lamp: warm([0.4, 1.6, 2.4], 15, 8) }, 'pass.observatory': { ...still('pass/observatory', 7.6), lamp: warm([0, 2.2, 4.6], 20, 9.5) },
     // Лёд двери рисует предмет с тем же именем: он тает по состояниям.
     'pass.ice-door': { parts: [] },
-    'pass.pylon': still('pass/pylon', 6.8), 'pass.refuge': { ...still('pass/refuge', 2.6), lamp: warm([0.5, 1.6, 0.6], 13, 7) }, 'pass.slide': still('pass/slide', 1.2),
+    'pass.pylon': still('pass/pylon', 6.8), // Со спины это белый навес на белом снегу: мачты с вымпелами по бокам видно с любой стороны.
+    'pass.refuge': { model: 'pass/refuge', tall: 2.6, parts: [-2.45, 2.45].flatMap((x) => [{ model: 'pass/mast', at: [x, 0, 0.3] as const }, { model: 'pass/pennant-0', at: [x, 3.05, 0.3] as const, move: fly }]), lamp: warm([0.5, 1.6, 1.2], 26, 9) }, 'pass.slide': still('pass/slide', 1.2),
   },
   zones: { 'bush@pass': { model: 'pass/thicket', fit: 'radius', size: 1, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] } },
   decor: {
     'start@pass': ends('pass').start,
     // крыша обсерватории с рёбрами купола и телескопом; в файле она уменьшена, см. models/pass/roof.ts
     'arena.owl@pass': { scale: 1 / 0.4, parts: [{ model: 'pass/roof-top' }, { model: 'pass/roof-dome', airy: true, move(out, t) { out.yaw = t.face - Math.PI / 2; } }] },
-    'pass.cable': { parts: [{ model: 'pass/cable', at: [0, 6.42, 0] }], still: true, tall: 7 }, 'pass.cabin': { parts: [{ model: 'pass/cabin', at: [0, 6.2, 0], move: swing }], tall: 6.4, lamp: warm([0, 4.6, 1], 9, 7) }, 'pass.pylon-small': still('pass/pylon', 6.8),
+    'pass.cable': { parts: [{ model: 'pass/cable', at: [0, 6.42, 0] }], still: true, tall: 7, aloft: true }, 'pass.cabin': { parts: [{ model: 'pass/cabin', at: [0, 6.2, 0], move: swing }], tall: 6.4, aloft: true, lamp: warm([0, 4.6, 1], 9, 7) },
+    // Тот же канат на 7 м: пролёт до опор короче. Высота делится на масштаб.
+    'pass.cable-short': { parts: [{ model: 'pass/cable', at: [0, 6.42 / 0.875, 0] }], scale: 0.875, still: true, tall: 7, aloft: true },
+    // Опора над провалом стоит на уровне краёв, ярусы под ней уходят до дна.
+    'pass.pylon-small': { parts: [0, -6.3, -12.6].map((y) => ({ model: 'pass/pylon', at: [0, y, 0] as const })), still: true, tall: 6.8, aloft: true },
     'pass.flagline': still('pass/flagline', 2.2), 'pass.pennant': vane(1), 'pass.cairn': still(['pass/cairn-0', 'pass/cairn-1'], 2.2),
     'pass.skis': still('pass/skis'), 'pass.sled': still('pass/sled'), 'pass.thermos': still('pass/thermos'), 'pass.tea': { ...still('pass/tea', 2.5), lamp: warm([0.6, 1.7, 1], 14, 7.5) }, 'pass.ice-lamp': { ...still('pass/ice-lamp'), lamp: warm([0, 0.7, 0.4], 9, 6) }, 'pass.snowman': still('decor/snowman'), 'pass.tracks': still('pass/tracks'),
     'pass.spheres': { ...still('pass/spheres'), lamp: { at: [0, 1.3, 0.6], color: '#ffd070', power: 10, range: 6 } }, 'pass.dish': { model: 'pass/mirror-base', parts: [{ model: 'pass/mirror-dish', at: [0, 1.5, 0] }] },

@@ -3,7 +3,7 @@ import { define, hex, mix, rng, TAU, V, type Frame, type Part, type Rng, type V3
 import type { Defined } from '../kit/define.ts';
 import { batten, BRASS, GOLD, lathe, WOOD } from '../common/lib.ts';
 import { cloth2, lampAt, mul, Q, X } from '../camp/kit.ts';
-import { free, IRONY, kitOf, partsOf, sconce, tiled, TILES, type Kit } from './street.ts';
+import { free, IRONY, kitOf, partsOf, pane, sconce, tiled, TILES, type Kit } from './street.ts';
 
 const STONE = ['#6f7392', '#7b7f9c', '#636783', '#858aa4', '#5a5e78'], TRIM = '#a7a3b8', WARM = '#ffb964';
 const tone = (c: string, q: number): V3 => V.mul(hex(c), q) as unknown as V3;
@@ -17,7 +17,7 @@ function courses(k: Kit, F: Frame, hx: number, y0: number, y1: number, hz: numbe
 }
 /** Узкое окно-бойница на лице F. lit горит всегда. */
 function slit(k: Kit, F: Frame, h: number, lit: boolean): void {
-  (lit ? k.lamp : k.glass).add(mul(F, X([0, 0, 0.02])), 0.1, h, 0.02, lit ? WARM : '#ffffff');
+  (lit ? k.lamp : k.glass).add(mul(F, X([0, 0, 0.02])), 0.1, h, 0.02, lit ? WARM : pane(F));
   for (const s of [-1, 1]) k.wall.add(mul(F, X([s * 0.17, 0, 0.03])), 0.07, h + 0.05, 0.05, TRIM);
   k.wall.add(mul(F, X([0, h + 0.09, 0.03])), 0.24, 0.07, 0.06, TRIM).add(mul(F, X([0, -h - 0.08, 0.05])), 0.27, 0.05, 0.09, TRIM);
 }
@@ -34,7 +34,7 @@ function drum(k: Kit, x: number, z: number, r: number, H: number, cap: number, R
   k.metal.mesh(lathe([[0.04, top - 0.1, 1], [0.1, top + 0.06, 1], [0.03, top + 0.16, 1], [0.001, top + 0.55, 1]], 6, at), GOLD);
 }
 
-/** Стена башни вместо домов: 2,4 м, лица одинаковые. 1: бойница горит. */
+/** Стена башни вместо домов: 2,4 м, лица одинаковые. Бойницы гаснут и горят вместе с окнами города. */
 export const keep = (n: number): Defined => define({ kind: 'prop', size: [2.5, 3.1, 2.1], slack: 0.5, tris: 2200, lods: 2, options: { ground: 0, ao: 1.3 }, parts(lod) {
   const k = kitOf(), R = rng(901 + n), I = X([0, 0, 0]);
   k.wall.add(X([0, 1.2, 0]), 1.17, 1.2, 0.84, STONE[4]);
@@ -42,7 +42,7 @@ export const keep = (n: number): Defined => define({ kind: 'prop', size: [2.5, 3
   k.wall.add(X([0, 2.52, 0]), 1.2, 0.08, 1.0, TRIM).add(X([0, 0.12, 0]), 1.2, 0.14, 0.99, STONE[2]);
   for (const x of [-0.72, 0.48]) for (const z of [-0.78, 0.78]) k.wall.add(X([x, 2.8, z]), 0.34, 0.22, 0.16, tone(STONE[1], R.r(0.95, 1.08))).add(X([x, 3.04, z]), 0.39, 0.04, 0.21, TRIM);
   for (let i = 0; i < 3; i++) k.wall.add(X([-0.8 + i * 0.8, 2.61, 0]), 0.385, 0.02, 0.6, tone(STONE[4], R.r(0.85, 1.05)));
-  for (const s of [0, Math.PI]) slit(k, mul(X([0, 0, 0], [0, s, 0]), X([n ? 0 : 0.5, 1.4, 0.93])), 0.42, n === 1);
+  for (const s of [0, Math.PI]) slit(k, mul(X([0, 0, 0], [0, s, 0]), X([n ? 0 : 0.5, 1.4, 0.93])), 0.42, false);
   return free(partsOf(k));
 } });
 /** Каменный столб башни вместо афишной тумбы: r 0,75, наверху чаша с огнём. */
@@ -65,8 +65,8 @@ export const skirt = (n: number): Defined => define({ kind: 'prop', size: [2.5, 
   courses(k, I, 1.2, -7.5, -0.1, 0.36, lod ? 5 : 12, lod ? 2 : 3, R, 0.9);
   for (const y of [-0.1, -3.9]) k.wall.add(X([0, y, 0.08]), 1.21, 0.1, 0.42, TRIM);
   for (const x of [-0.9, -0.3, 0.3, 0.9]) k.wall.add(X([x, -0.38, 0.3]), 0.12, 0.2, 0.2, TRIM);
-  if (n < 2) slit(k, X([n ? 0.4 : -0.35, n ? -2.6 : -4.1, 0.38]), 0.5, true);
-  if (n === 1) slit(k, X([-0.4, -6, 0.38]), 0.5, true);
+  if (n < 2) slit(k, X([n ? 0.4 : -0.35, n ? -2.6 : -4.1, 0.38]), 0.5, false);
+  if (n === 1) slit(k, X([-0.4, -6, 0.38]), 0.5, false);
   if (n === 2) k.wall.add(X([0, -3.8, 0.45]), 0.34, 3.7, 0.3, tone(STONE[0], 0.85)).add(X([0, -0.7, 0.4]), 0.42, 0.18, 0.36, TRIM);
   return free(partsOf(k));
 } });
@@ -79,7 +79,7 @@ export const below = (n: number): Defined => define({ kind: 'prop', size: [7, 3.
     k.wall.add(mul(F, X([0, h / 2, 0])), w, h / 2, d, R.pick(['#8a7f94', '#7c86a0', '#9a8a86']));
     tiled(k, F, w + 0.12, d + 0.16, top, h - 0.08, 3, 4, T, R, lod ? 2 : 0);
     k.wall.add(mul(F, X([w * 0.5, top, 0.2])), 0.13, 0.32, 0.13, '#7a5450');
-    for (const s of [0, Math.PI]) for (const x of [-0.42, 0.1, 0.5]) { const lit = R() < 0.42; (lit ? k.lamp : k.glass).add(mul(F, X([0, 0, 0], [0, s, 0]), X([x, h * 0.62, d + 0.01])), 0.12, 0.17, 0.02, lit ? WARM : '#ffffff'); }
+    for (const s of [0, Math.PI]) for (const x of [-0.42, 0.1, 0.5]) { const W = mul(F, X([0, 0, 0], [0, s, 0]), X([x, h * 0.62, d + 0.01])); k.glass.add(W, 0.12, 0.17, 0.02, pane(W)); }
   }
   return free(partsOf(k));
 } });
@@ -127,6 +127,17 @@ export const hallFloor = define({ kind: 'house', size: [14.9, 0.08, 14.9], slack
   for (let i = 1; i < rings.length; i++) { const a0 = rings[i - 1], a1 = rings[i], r = (a0 + a1) / 2, n = 8 * Math.round((TAU * r) / 8 / 0.85); for (let j = 0; j < n; j++) { const a = ((j + 0.5) / n) * TAU; k.wall.add(X([Math.sin(a) * r, 0.012 + R.r(-0.002, 0.002), Math.cos(a) * r], [0, a, 0]), Math.tan(Math.PI / n) * r - 0.006, 0.015, (a1 - a0) / 2 - 0.022, tone(R.pick(C[i % 2]), R.r(0.92, 1.1)), 0.6); } }
   for (const r of [1.6, 4.15, 6.7]) { const n = Math.round(r * 10); for (let j = 0; j < n; j++) { const a = ((j + 0.5) / n) * TAU; k.metal.add(X([Math.sin(a) * r, 0.022, Math.cos(a) * r], [0, a, 0]), Math.tan(Math.PI / n) * r, 0.012, 0.03, GOLD); } }
   for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.62; for (const s of [-1, 1]) k.metal.add(X([Math.sin(a) * 2.875, 0.026, Math.cos(a) * 2.875], [0, a + s * 0.035, 0]), 0.022, 0.01, 1.25, BRASS); }
+  return free(partsOf(k));
+} });
+/** Круглая юбка под залом: одна стена башни на всю дугу, r 7,98 и 7,9 м вниз (сцена ставит вдвое крупнее). Книзу камень уходит в цвет ночной дымки. */
+export const hallSkirt = define({ kind: 'house', size: [16, 7.95, 16], slack: 0.3, tris: 9000, options: { ground: -99 }, parts() {
+  const k = kitOf(), R = rng(951), N = 72, rows = 17, H = 7.8, h = H / rows, da = TAU / N, haze = hex('#232650') as V3, r0 = 7.86;
+  k.wall.mesh(lathe([[7.8, -H, 0.4], [7.8, -0.05, 0.6]], N), '#2c2d3e');
+  const slab = (a: number, y: number, hw: number, hh: number, r: number, col: V3): void => { const s = Math.sin(a), c = Math.cos(a), P = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]; k.wall.b.add({ pos: P.flatMap(([u, v]) => [s * r + c * u, y + v, c * r - s * u]), nor: P.flatMap(() => [s, 0, c]), paint: P.flatMap(([u, v]) => [((a * r) % 4) + u, y + v, 0]), ao: [1, 1, 1, 1], edge: [0.6, 0.6, 0.6, 0.6], gap: [0, 0, 0, 0], idx: [0, 1, 2, 0, 2, 3] }, col); k.wall.n++; };
+  for (let j = 0; j < rows; j++) for (let i = 0; i < N; i++) { const y = -(j + 0.5) * h - 0.05, t = Math.min(1, (j / rows) ** 1.3 * 1.15); slab((i + (j % 2) / 2) * da, y, Math.tan(da / 2) * r0 - 0.012, h / 2 - 0.012, r0 + R.r(-0.02, 0.02), V.mix(tone(R.pick(STONE), R.r(0.72, 0.95)), haze, t) as unknown as V3); }
+  k.wall.mesh(lathe([[7.86, -0.42, 0.6], [7.98, -0.32, 0.9, 0.8], [7.98, -0.05, 1, 0.8], [7.5, -0.045, 0.9]], N), TRIM);
+  k.wall.mesh(lathe([[7.86, -3.2, 0.6], [7.95, -3.12, 0.9, 0.8], [7.95, -2.98, 1, 0.8], [7.86, -2.92, 0.9]], N), '#5c5c80');
+  for (let i = 0; i < 24; i++) { const a = ((i + 0.5) / 24) * TAU, F = X([0, 0, 0], [0, a, 0]); for (const u of [-0.75, 0, 0.75]) k.wall.add(mul(F, X([u, -0.56, 7.86])), 0.075, 0.13, 0.1, TRIM); for (const y of i % 2 ? [-1.75] : [-2.2, -4.4]) { const W = mul(F, X([0, y, 7.89])); k.glass.add(W, 0.07, 0.24, 0.012, pane(W)); k.wall.add(mul(W, X([0, 0.29, 0.02])), 0.13, 0.035, 0.035, TRIM).add(mul(W, X([0, -0.28, 0.02])), 0.13, 0.03, 0.045, TRIM); } }
   return free(partsOf(k));
 } });
 /** Голубятня 3,6×3,2, 5,6 м: дощатый домик на сваях, летки в три ряда, жёрдочки, лесенка, круглое окно горит. */

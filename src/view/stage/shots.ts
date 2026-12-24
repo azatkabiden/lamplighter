@@ -4,12 +4,13 @@ import type { DeepReadonly, Shot, WorldView } from '../../core/types.ts';
 import { DT } from '../../core/types.ts';
 import type { Bank } from './bank.ts';
 import { find } from './book.ts';
+import type { Leads } from './muzzle.ts';
 import type { Copy, Frame, Kit, Own, ShotLook } from './types.ts';
 
 type Flying = { def: string; look: ShotLook | null; copy: Copy | null; own: Own<DeepReadonly<Shot>> | null; seen: number };
 /** Вершина дуги над прямой, м: как у эффектов. */
 const ARC = 2, HIGH = 1.05;
-export function makeShots(kit: Kit, bank: Bank) {
+export function makeShots(kit: Kit, bank: Bank, leads: Leads) {
   const all = new Map<number, Flying>(), at = { x: 0, y: 0, z: 0, turn: 0 }, q1 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ');
   let tick = 0;
   return {
@@ -31,6 +32,7 @@ export function makeShots(kit: Kit, bank: Bank) {
         const x = s.px + (s.x - s.px) * k, z = s.pz + (s.z - s.pz) * k, part = s.total ? Math.min(1, Math.max(0, (s.t - (1 - k) * DT) / s.total)) : 0;
         const vx = s.total ? s.tx - s.x : s.vx, vz = s.total ? s.tz - s.z : s.vz, long = Math.hypot(vx, vz);
         at.x = x; at.z = z; at.y = kit.height(x, z) + (s.total ? 0.8 * (1 - part) + 0.12 + ARC * 4 * part * (1 - part) : L.y ?? HIGH); at.turn = Math.atan2(vx, vz);
+        const lead = leads.get(s.id); if (lead) { at.x += lead.dx; at.y += lead.dy; at.z += lead.dz; at.turn = Math.atan2(vx * (s.total ? 1 / Math.max(DT, s.total - s.t) : 1) + lead.vx, vz * (s.total ? 1 / Math.max(DT, s.total - s.t) : 1) + lead.vz); }
         if (it.own) { it.own.update(s, at, f); continue; }
         const a = it.copy!.actor, spin = L.spin, r = spin ? s.t * spin.speed * Math.PI * 2 : 0;
         a.visible = true; a.scale = L.scale ?? 1; a.position.set(at.x, at.y, at.z);

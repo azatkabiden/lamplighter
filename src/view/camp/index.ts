@@ -147,6 +147,7 @@ export const look: ViewContent = {
     'camp.greenhouse': still('camp/greenhouse', 3.6, { parts: [{ model: 'camp/greens' }], lamp: lamp([0, 2, 0.6], 20, 8, '#c8f08a') }),
     'camp.workshop': still('camp/workshop', 5.2, { lamp: lamp([0.4, 2, 3.3], 20, 8.5, '#ffb964') }),
     'camp.tower': still('camp/tower', 8, { lamp: lamp([0, 4.4, 3], 14, 10, '#ffbe6e') }),
+    'camp.cabin': south('camp/cabin', 3.4, { turn: 0.26, lamp: lamp([0.3, 1.3, 1.7], 12, 8, '#ffb05a') }),
     'camp.hill': still('camp/hill', 2.6, { lamp: lamp([-0.6, 1.9, 2.2], 7, 6, '#ffc98a') }),
   },
   decor: {
@@ -157,6 +158,7 @@ export const look: ViewContent = {
     bridge: solid('camp/bridge', lamp([0.3, 2, -0.2], 12, 7), undefined, -2.4, -1.15),
     crystals: south('camp/crystals', 1.8, { lamp: lamp([1.6, 1.8, 1], 18, 9, '#8fd8ff') }),
     paths: { model: 'camp/paths', south: true, parts: [{ model: 'camp/paths-east', at: [10, 0, 4] }, { model: 'camp/paths-west', at: [-9, 0, -2] }] },
+    lot: south('camp/lot', 1),
     square: solid('camp/square', lamp([4.2, 2.9, -3], 18, 9, '#ffc070')),
   },
   people: { ...Object.fromEntries(Object.entries(PEOPLE).map(([k, h]) => [k, housed(k, h)])), cat },

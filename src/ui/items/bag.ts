@@ -6,7 +6,7 @@ import { action, emptyWords, filters, itemGrid, openShell, purse, repick, sift, 
 import type { Ctx } from './common.ts';
 import { drawnHero } from './hero.ts';
 import { relicBoard, relicTile } from './relics.ts';
-import { everything, recutting, waits, whyEquip, whyLock, whyReset, whyScrap, worn } from './why.ts';
+import { everything, given, recutting, waits, whyEquip, whyLock, whyReset, whyScrap, worn } from './why.ts';
 
 const SLOTS: readonly Slot[] = ['melee', 'ranged', 'armor'];
 export type BagTab = 'things' | 'charms' | 'relics';
@@ -14,7 +14,7 @@ export type BagTab = 'things' | 'charms' | 'relics';
 /** Почему вещь сейчас особенная: строка под карточкой. */
 export function remark(ctx: Ctx, it: Item): HTMLElement | null {
   const { profile: p } = ctx.s.w;
-  const text = waits(p, it.uid) ? 'Ждёт разбора. Её ещё можно надеть или вернуть.' : recutting(p, it.uid) ? 'Искра ждёт, какую чару выбрать. До этого вещь не разобрать.' : it.temporary ? 'Выдана на испытание, потом исчезнет. Очки чар вернутся.' : it.starter ? 'Запасная вместо потерянной. За разбор ничего не дадут.' : '';
+  const text = waits(p, it.uid) ? 'Ждёт разбора. Её ещё можно надеть или вернуть.' : recutting(p, it.uid) ? 'Искра ждёт, какую чару выбрать. До этого вещь не разобрать.' : it.temporary ? 'Выдана на испытание, потом исчезнет. Очки чар вернутся.' : given(p, it) ? 'Оружие дано на испытание. Эту вещь можно надеть после него.' : it.starter ? 'Запасная вместо потерянной. За разбор ничего не дадут.' : '';
   return text ? el('p', 'remark', svg(icons.warn, 'glyph'), text) : null;
 }
 /** Карточка выбранной вещи и с чем её сравнили. */
@@ -44,6 +44,7 @@ export function openBag(ctx: Ctx, start: BagTab = 'things'): void {
     gear.replaceChildren(...SLOTS.map((slot) => {
       const it = s.hero.weapon(slot);
       const node = it ? itemTile(it, { on: true, onPress: () => { if (tab === 'relics') { tab = 'things'; bar.go(tab); } picked = it.uid; ctx.update(); } }) : emptyTile(`${SLOT_WORD[slot]}: пусто`, undefined, () => ctx.refuse(`${SLOT_WORD[slot]}: пусто. Надень вещь из сумки`));
+      if (it?.temporary) { node.querySelector('.on')?.replaceWith(svg(icons.lock, 'locked')); node.setAttribute('aria-label', `${node.getAttribute('aria-label')}, дано на испытание`); }
       node.classList.toggle('picked', !!it && it.uid === picked && tab !== 'relics');
       node.dataset.spot = slot;
       return node;

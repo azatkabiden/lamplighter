@@ -408,3 +408,16 @@ test('Бездна: у босса одно свойство на любой сл
     }
   }
 });
+
+test('Зеркало: отскочившая бомба летит назад не быстрее обычной и всё время показывает, куда упадёт', () => {
+  const s = field(), a = put(s, ['mirror'], 6, 0), me = s.hero.actor(), b = s.reg.attacks['elite.throw'].blow!;
+  me.wardUntil = 1e9;
+  assert.ok(s.ai.attack(a, 'elite.throw'));
+  run(s, 0.9);
+  const { flight } = data.ranged.sling.numbers;
+  s.ranged.fire({ def: 'ricochet-bomb', owner: me.id, team: 'hero', x: a.x - 3, z: 0, face: 0, speed: 1, total: flight / 2, tx: a.x, tz: 0, data: { area: 2 }, blow: { ...b, base: 5, tag: 'try' } });
+  let time = 0, wide = 9;
+  run(s, 1.2, {}, () => { const o = s.w.shots.find((it) => it.team === 'foe' && it.def === 'ricochet-bomb'); if (o) { time += 1 / 60; wide = Math.min(wide, o.data.area); near(o.tx, a.x - 3, 0.1); } });
+  near(time, flight, 0.04);
+  assert.equal(wide, 2);
+});

@@ -186,3 +186,14 @@ test('показ маяка: камера мягко доходит до нег�
   rig.show(1, 1);
   assert.equal(rig.away, false, 'маяк рядом и так виден');
 });
+
+test('угроза перед врагом бледнеет не до конца, а погасла: как всё', () => {
+  const fader = makeFader(), cart: Blocker = { id: 7, x: 0, z: 2, r: 1.2, y1: 6, seen: 0.65 }, step = (): number => { let v = 1; for (let i = 0; i < 60; i++) v = fader.update([cart], [chest], eye, 1 / 60)[0].opacity; return v; };
+  assert.equal(step(), 0.65);
+  cart.seen = undefined;
+  assert.equal(step(), 0.25);
+  cart.seen = 0.65;
+  const first = fader.update([cart], [chest], eye, 1 / 60)[0].opacity;
+  assert.ok(first > 0.25 && first < 0.35, `поехала: проступает плавно, ${first}`);
+  assert.equal(step(), 0.65);
+});

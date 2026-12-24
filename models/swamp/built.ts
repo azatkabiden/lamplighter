@@ -109,8 +109,9 @@ export const chapel = (k: number): Defined => define({ kind: 'prop', size: [[4.6
   return [...p, ...rubble(k + 9, 6, [-2, 2], [0.5, 0.9], [0.08, 0.18], { h: 0.03 })];
 } });
 /** Хижина на сваях: настил, стены из досок, крыша из камыша, фонарь, сушатся травы. Дверь к +Z, 4×3,6 м. */
-export const hut = define({ kind: 'house', size: [5, 4.7, 4.9], slack: 0.9, tris: 22000, options: { ground: -0.6, ao: 1.6 }, parts() {
-  const R = rng(471), p: Part[] = [], F = 0.75, HX = 1.55, HZ = 1.15;
+/** F: настил над землёй, м. */
+export const hutOn = (F: number) => define({ kind: 'house', size: [5, F + 3.95, 4.9], slack: 0.9, tris: 22000, options: { ground: -0.6, ao: 1.6 }, parts() {
+  const R = rng(471), p: Part[] = [], HX = 1.55, HZ = 1.15, steps = Math.round(F / 0.26), run = 0.6 / steps;
   for (const x of [-1.8, -0.6, 0.6, 1.8]) for (const z of [-1.35, 0.2, 1.75]) p.push(beam([x + R.r(-0.08, 0.08), -0.9, z], [x, F - 0.06, z], 0.09, 0.09, R, { name: 'свая', col: DAMP[1], loose: true, tris: 80, h: 0.026 }));
   for (const z of [-1.35, 0.2, 1.75]) p.push(batten([-2.05, F - 0.1, z], [2.05, F - 0.1, z], 0.08, 0.08, { name: 'прогон', col: DAMP[3] }));
   for (let i = 0; i < 13; i++) p.push(batten([-1.98 + i * 0.33, F, -1.6], [-1.98 + i * 0.33, F, 2.05 + R.r(-0.1, 0.12)], 0.155, 0.035, { name: 'настил', col: R.pick(DAMP), R, skew: 0.012, z: [0, 1, 0], b: 0.014 }));
@@ -127,13 +128,16 @@ export const hut = define({ kind: 'house', size: [5, 4.7, 4.9], slack: 0.9, tris
   p.push(reed.part({ name: 'камыш', group: 'solid', sway: undefined, mat: 'fur' }), { name: 'конёк', mesh: lathe([[0.001, -HX - 0.45, 1], [0.13, -HX - 0.43, 1, 0.5], [0.14, 0, 1], [0.13, HX + 0.43, 1, 0.5], [0.001, HX + 0.45, 1]], 8, M.euler([0, y0 + rise + 0.06, 0], [0, 0, Q])), mat: 'fur', col: '#8c7a4c', loose: true });
   for (const x of [-1, 0, 1]) p.push(batten([x, y0 + rise - 0.25, 0.42], [x + 0.05, y0 + rise + 0.36, -0.2], 0.035, 0.035, { name: 'гнёт', col: DAMP[3] }), batten([x, y0 + rise - 0.25, -0.42], [x - 0.05, y0 + rise + 0.36, 0.2], 0.035, 0.035, { name: 'гнёт', col: DAMP[3] }));
   // лесенка, перила, фонарь, пучки трав
-  for (let i = 0; i < 3; i++) p.push(batten([-0.95, F - 0.2 - i * 0.26, 2.2 + i * 0.2], [-0.05, F - 0.2 - i * 0.26, 2.2 + i * 0.2], 0.1, 0.03, { name: 'ступень', col: DAMP[0], z: [0, 1, 0] }));
+  for (let i = 0; i < steps; i++) p.push(batten([-0.95, F - 0.2 - i * 0.26, 2.2 + i * run], [-0.05, F - 0.2 - i * 0.26, 2.2 + i * run], 0.1, 0.03, { name: 'ступень', col: DAMP[0], z: [0, 1, 0] }));
   for (const x of [-0.98, -0.02]) p.push(batten([x, F + 0.02, 2.02], [x, -0.25, 2.8], 0.05, 0.05, { name: 'тетива', col: DAMP[3] }));
   for (const [x, z] of [[1.9, 1.9], [0.2, 1.9], [-1.9, 1.9]]) p.push(beam([x, F - 0.05, z], [x, F + 0.85, z], 0.05, 0.05, R, { loose: true, tris: 60, name: 'стойка', col: DAMP[2] }));
   p.push(batten([0.15, F + 0.75, 1.9], [1.95, F + 0.78, 1.9], 0.045, 0.04, { name: 'перила', col: DAMP[2] }), batten([1.9, F + 0.76, 1.95], [1.9, F + 0.76, -1.3], 0.045, 0.04, { name: 'перила', col: DAMP[2] }), beam([1.9, F - 0.05, -1.3], [1.9, F + 0.85, -1.3], 0.05, 0.05, R, { loose: true, tris: 60, name: 'стойка', col: DAMP[2] }));
   p.push(batten([-1.15, F + 1.95, HZ + 0.05], [-1.15, F + 1.9, HZ + 0.62], 0.035, 0.035, { name: 'кронштейн', col: DAMP[2] }), ...hangLamp(M.euler([-1.15, F + 1.87, HZ + 0.52]), true, 0.7).map((q) => ({ ...q, loose: true })), ...herbs([0.35, F + 1.62, HZ + 0.13], [1.5, F + 1.62, HZ + 0.13], 5, 3));
+  // высокие сваи: раскосы крест-накрест, под полом видно воду и сеть
+  if (F > 0.8) { for (const z of [-1.35, 1.75]) for (const s of [-1, 1]) p.push(batten([s * 1.8, F - 0.2, z + 0.08], [s * 0.6, 0.02, z + 0.08], 0.045, 0.035, { name: 'раскос', col: DAMP[3] })); for (const s of [-1, 1]) p.push(batten([s * 1.88, F - 0.2, 1.75], [s * 1.88, 0.02, 0.2], 0.045, 0.035, { name: 'раскос', col: DAMP[3] })); }
   return p;
 } });
+export const hut = hutOn(0.75);
 /** Пучки трав под жердью от a до b. */
 export function herbs(a: V3, b: V3, n: number, seed: number): Part[] {
   const R = rng(seed), g = new Bunch();

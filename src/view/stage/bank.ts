@@ -43,7 +43,7 @@ export function makeBank(view: View, root = './models/') {
   }
   function make(c: { crowd: Crowd; free: Copy[]; boned: boolean }): Copy {
     const actor = c.crowd.add();
-    const it: Copy = { actor, bones: c.crowd.bones, free() { if (c.boned) { c.crowd.remove(actor); return; } if (!actor.visible && c.free.includes(it)) return; actor.visible = false; c.free.push(it); } };
+    const it: Copy = { crowd: c.crowd, actor, bones: c.crowd.bones, free() { if (c.boned) { c.crowd.remove(actor); return; } if (!actor.visible && c.free.includes(it)) return; actor.visible = false; c.free.push(it); } };
     return it;
   }
   return {

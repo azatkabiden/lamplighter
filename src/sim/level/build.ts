@@ -10,7 +10,7 @@ import { campaignRoles, frame } from './frame.ts';
 import type { Pools } from './frame.ts';
 
 /** Растёт, когда то же зерно даёт другую карту. */
-export const GENERATOR = 8;
+export const GENERATOR = 9;
 const WORLDS: World5[] = ['forest', 'swamp', 'mines', 'pass', 'city'];
 
 /** Откуда генератор берёт содержимое. */

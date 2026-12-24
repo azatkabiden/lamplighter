@@ -40,10 +40,11 @@ export function refresh(s: Sim): void {
   h.flash = Math.min(h.flash, flashMax(m));
 }
 
-/** Надеть можно только из сумки, броню только вне боя. */
+/** Надеть можно только из сумки, броню только вне боя. Место вещи, выданной на испытание, до его конца закрыто. */
 export function equip(s: Sim, c: CommandMap['equip']): void {
   const { bag, worn } = s.w.profile, item = bag.find((it) => it.uid === c.uid);
-  if (!item || (item.slot === 'armor' && s.hero.inCombat())) return s.emit('denied', { what: 'equip' });
+  const closed = bag.some((it) => it.temporary && it.slot === item?.slot && it !== item);
+  if (!item || closed || (item.slot === 'armor' && s.hero.inCombat())) return s.emit('denied', { what: 'equip' });
   if (worn[item.slot] === item.uid) return;
   if (item.slot === 'melee') s.melee.cancel('swap');
   if (item.slot === 'ranged') s.ranged.cancel();

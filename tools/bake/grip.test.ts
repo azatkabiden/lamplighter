@@ -1,4 +1,4 @@
-// Хват по docs/GRIP.md: каждый кадр всех движений героя с молотом и стойки всех 13 видов оружия.
+// Хват по docs/GRIP.md: стойки всех 13 видов оружия, фонарь и крюк, касание. Покадровая проверка всех движений рядом: grip-moves.test.ts.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,8 +13,9 @@ import { CAPSULES, Hero, RIG, type HeroInput } from '../../src/view/hero/body.ts
 import { SHAPES } from '../../src/view/hero/hands.ts';
 import { HOLDS, take } from '../../src/view/hero/holds.ts';
 import { HOOK } from '../../src/view/hero/lamp.ts';
+import { text } from './grip-run.ts';
 import { fingers } from './check-fingers.ts';
-import { checkGrip, handOf, kinds, segment, summary, type Problem, type Report, type Scene, type Things } from './check-grip.ts';
+import { checkGrip, handOf, segment, summary, type Problem, type Report, type Scene, type Things } from './check-grip.ts';
 import { guard } from '../../src/view/hero/avoid.ts';
 import { moveFiles } from './moves.ts';
 import { rough } from './rough.ts';
@@ -27,47 +28,7 @@ const things = (): Things => ({ weapon: get('melee/hammer'), lantern: get('hero/
 /** Капсулы левой руки. */
 const ARM = CAPSULES.flatMap((c, k) => (/^(arm|fore)\.L$/.test(RIG.bones[c.a].name) ? [k] : []));
 const HITS = ['hammer.0', 'hammer.1', 'hammer.2'], still = (): HeroInput => ({ x: 0, z: 0, face: 0, vx: 0, vz: 0, act: null });
-const text = (p: Problem[]): string => kinds({ frames: 0, problems: p, worst: {}, where: {} }).join('\n');
 
-/** Известный остаток ткани в твёрдой выборке: [вид, кадров, глубина, м]. Поднимать нельзя, только снижать. Снаружи игровой камерой его не видно: docs/evidence/T03.md. */
-const CLOTH: readonly (readonly [RegExp, number, number])[] = [
-  // край накидки лежит на предплечье и плече, которые из-под него выходят
-  [/^ткань в fore\.R \(накидка\)/, 1345, 0.095], [/^ткань в (arm\.[LR]|fore\.L) \(накидка\)/, 530, 0.104], [/^arm\.[LR] сквозь накидку/, 650, 0.05], [/^(chest|spine) сквозь накидку/, 835, 0.047],
-  // перекат, падение: ткань сложена между телом и землёй, углы подола у самой земли
-  [/^ткань в (spine|chest|thigh\.[LR]) \(накидка\)/, 200, 0.174], [/^cloak[34] в земле/, 158, 0.271], [/^ткань в \S+ \(cloak[234]\)/, 10, 0.136],
-  // шарф и кайма: третий удар, рука на поясе и перекат
-  [/^кайма накидки сквозь шарф/, 76, 0.046], [/^ткань в fore\.L \(шарф\)/, 125, 0.095], [/^ткань в \S+ \(шарф\)/, 54, 0.098],
-];
-test('молот: кисть, рукоять, фонарь, голова и стопы годны в каждом кадре, ткань не хуже известного', async () => {
-  // твёрдая выборка четырьмя частями рядом; полный набор: node tools/bake/grip.ts full
-  const parts = await Promise.all([0, 1, 2, 3].map(async (k) => JSON.parse((await promisify(execFile)(process.execPath, ['tools/bake/grip.ts', `${k}/4`, 'json'], { cwd: ROOT, maxBuffer: 1 << 28 })).stdout) as Report));
-  const frames = parts.reduce((a, r) => a + r.frames, 0), all = parts.flatMap((r) => r.problems), cloth = all.filter((p) => /ткань|кайма|плащ|накидк|шарф|cloak|hood/.test(p.what));
-  assert.ok(frames > 8000, `кадров ${frames}`);
-  assert.equal(text(all.filter((p) => !cloth.includes(p))), '');
-  const left = new Set(cloth);
-  for (const [what, count, deep] of CLOTH) {
-    const own = [...left].filter((p) => what.test(p.what)); own.forEach((p) => left.delete(p));
-    assert.ok(own.length <= count && own.every((p) => p.size <= deep), `${what}: кадров ${own.length} из ${count}\n${text(own)}`);
-  }
-  assert.equal(text([...left]), '');
-});
-/** Части набора рядом, в четыре процесса. */
-const parts = async (...sets: string[][]): Promise<Report> => {
-  const all: Report[] = []; for (let k = 0; k < sets.length; k += 4) all.push(...(await Promise.all(sets.slice(k, k + 4).map(async (a) => JSON.parse((await promisify(execFile)(process.execPath, ['tools/bake/grip.ts', ...a, 'json'], { cwd: ROOT, maxBuffer: 1 << 28 })).stdout) as Report))));
-  return { frames: all.reduce((a, r) => a + r.frames, 0), problems: all.flatMap((r) => r.problems), worst: Object.fromEntries(all.flatMap((r) => Object.entries(r.worst)).sort((x, y) => x[1] - y[1])), where: {} };
-};
-test('жесты, удары по герою, падения и отдых: руки, вещи, фонарь, голова и стопы годны в каждом кадре', async () => {
-  const r = await parts(...[0, 1, 2, 3].map((k) => ['new', 'hard', `${k}/4`]));
-  assert.ok(r.frames > 25000, `кадров ${r.frames}`); assert.equal(text(r.problems), ''); assert.ok(r.worst['скольжение стопы, мм/кадр'] < 4, `${r.worst['скольжение стопы, мм/кадр']}`);
-});
-test('из любого движения в любое: ни рывка, ни прохода', async () => {
-  // каждая двенадцатая сцена всех пар; остальное: node tools/bake/grip.ts pairs hard 0/4 и дальше
-  const r = await parts(...[0, 1, 2, 3].map((k) => ['pairs', 'hard', `${k * 3}/48`])); assert.ok(r.frames > 20000, `кадров ${r.frames}`); assert.equal(text(r.problems), '');
-});
-test('жесты и падения: ткань не глубже, чем у ударов молота, новых видов нет', async () => {
-  const r = await parts(...[0, 1, 2, 3].map((k) => ['new', `${k * 3 + 1}/12`])), left = r.problems.filter((p) => !CLOTH.some(([what, , deep]) => what.test(p.what) && p.size <= deep));
-  assert.ok(r.frames > 7000, `кадров ${r.frames}`); assert.equal(text(left), '');
-});
 test('проверка ловит порчу: вещь в теле и земле, пальцы, большой палец', () => {
   const t = things(), hammer = t.weapon!, scene = scenes(HITS).filter((s) => s.name.startsWith('hammer.0,'));
   const seen = (o: Partial<Things> = {}, setup?: (h: Hero) => void, list: Scene[] = scene): string => summary(checkGrip({ ...t, ...o }, list, setup)).join('\n');

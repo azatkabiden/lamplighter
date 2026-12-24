@@ -80,7 +80,7 @@ export function track(k: Skeleton, base: Key, keys: readonly Key[], second = 0.3
   for (let i = 0; i < k.count; i++) { p[i * 8 + 3] = 1; p[i * 8 + 7] = 1; }
   const cost: [number, number][] = [], R = arm(-1), L = arm(1); L.thin[0] = GRIP_R - BAIL_R;
   const own: { right: boolean; left: boolean }[] = [];
-  let full: Key = base, wasR: Place | null = null, wasL: Place | null = null;
+  let full: Key = base, wasR: Place | null = null, wasL: Place | null = null, homeR: Place | null = null, homeL: Place | null = null;
   // начало от стойки: первый ключ ближе к ней, чем к любой другой годной руке
   for (const key of [base, ...keys]) {
     const first = key === base && !wasR;
@@ -96,8 +96,10 @@ export function track(k: Skeleton, base: Key, keys: readonly Key[], second = 0.3
     const h = k.index.head * 12, head = inv([w[h + 1] * 0.285 + w[h + 2] * -0.05 + w[h + 3], w[h + 5] * 0.285 + w[h + 6] * -0.05 + w[h + 7], w[h + 9] * 0.285 + w[h + 10] * -0.05 + w[h + 11]], true), up = inv([0, 1, 0], false);
     const gr = inv(full.right!.at, true), dr = norm(inv(full.right!.dir, false)), pr: Plan = plan(R, gr, dr, head, wasR), on = (full.second ?? 0) > 0.5;
     L.thin[0] = on ? 0 : GRIP_R - BAIL_R;
+    // вернулся в стойку: та же рука, что и в ней, а не другое решение той же цели
+    if (!first && key.lean === base.lean && key.right === base.right && key.left === base.left) { wasR = homeR; wasL = homeL; }
     const pl: Plan = on ? plan(L, mad(vec(), gr, dr, second), dr, head, wasL) : plan(L, inv(full.left!.at, true), norm(inv(full.left!.dir, false)), head, wasL, (full.hook ?? 0) > 0.5 || full.fling ? null : up);
-    wasR = pr.place; wasL = pl.place;
+    wasR = pr.place; wasL = pl.place; if (first) { homeR = wasR; homeL = wasL; }
     if (first) continue;
     const two = (key.second ?? 0) > 0.5 || (on && key.right !== undefined);
     own.push({ right: key.right !== undefined || !states.length, left: key.left !== undefined || two || !states.length });

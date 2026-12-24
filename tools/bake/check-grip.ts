@@ -3,7 +3,8 @@ import { MAT, UNIT, type Model } from '../../src/view/render/model.ts';
 import { CAPSULES, Hero, RIG, type HeroInput } from '../../src/view/hero/body.ts';
 import { inside, type Angles } from '../../src/view/hero/arm.ts';
 import { LAMP_BODY } from '../../src/view/hero/arms.ts';
-import { guard, type Guard } from '../../src/view/hero/avoid.ts';
+import { guard, rigid, type Guard } from '../../src/view/hero/avoid.ts';
+import { CHAIN, chained, Flail } from '../../src/view/hero/flail.ts';
 import { HOOK } from '../../src/view/hero/lamp.ts';
 import { SHAPES } from '../../src/view/hero/hands.ts';
 import { ankle, type Foot } from '../../src/view/hero/feet.ts';
@@ -35,9 +36,11 @@ export const ALLOW = {
 } as const;
 const NAMES = CAPSULES.map((c) => RIG.bones[c.a].name), DEG = 180 / Math.PI;
 const FIST_R = 0.1;
+/** Чаша кадила, м. */
+const BOWL_R = 0.15;
 const sub = (a: P3, b: P3): number[] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: P3, b: P3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a: P3): number[] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, along = (a: P3, b: P3, k: number): number[] => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 export const segment = (x: number, y: number, z: number, a: P3, b: P3): number => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], q = ((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz || 1), t = q < 0 ? 0 : q > 1 ? 1 : q, ex = x - a[0] - dx * t, ey = y - a[1] - dy * t, ez = z - a[2] - dz * t; return Math.sqrt(ex * ex + ey * ey + ez * ez); };
-const points = (m: Model, every: number): Float32Array => { const p: number[] = []; for (const g of Object.values(m.lods[0])) for (let i = 0; i < g.position.length; i += 4 * every) p.push(g.position[i] * UNIT, g.position[i + 1] * UNIT, g.position[i + 2] * UNIT); return Float32Array.from(p); };
+const points = (m: Model, every: number): Float32Array => { const p: number[] = []; for (const g of Object.values(rigid(m))) for (let i = 0; i < g.position.length; i += 4 * every) p.push(g.position[i] * UNIT, g.position[i + 1] * UNIT, g.position[i + 2] * UNIT); return Float32Array.from(p); };
 const mirror = (p: P3, s: number): number[] => [p[0] * s, p[1], p[2]];
 
 /** Кисть по костям кадра, в осях героя. */
@@ -97,7 +100,8 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
     const h = new Hero(), input: HeroInput = { x: 0, z: 0, face: 0, vx: 0, vz: 0, act: null }, dt = 1 / (sc.fps ?? 60), A = new Float64Array(3);
     [h.weaponGuard, h.lanternGuard] = guards; h.offhandGuard = offGuard; h.itemGuard = itemGuard;
     setup(h);
-    for (let i = 0; i < 40; i++) h.update(input, 1 / 60);
+    const flail = things.weapon && chained(things.weapon) ? new Flail() : null; let bowlWas: number[] | null = null;
+    for (let i = 0; i < 40; i++) { h.update(input, 1 / 60); flail?.update(h, input, 1 / 60); }
     let was = h.hung, spun = 0, met = 0, calm = 0, tilts = 0, hangs = 0; const last = { L: [0, 0, 0], R: [0, 0, 0], on: { L: false, R: false } }, trail: Record<string, number[][]> = {};
     let over: { id: string; from: number; touch: number; total: number } | null = null, clock = 0;
     for (const st of sc.steps) for (let t = dt; t <= (st.until ?? st.total) + 1e-6; t += dt) {
@@ -109,7 +113,7 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
       if (st.hurt && t === dt) h.hurt(...st.hurt);
       input.vx = st.vx ?? 0; input.vz = st.vz ?? 0; input.face += (st.turn ?? 0) * dt; input.x += input.vx * dt; input.z += input.vz * dt; input.dash = st.dash;
       input.act = st.act ? { id: st.act, t, touch: st.touch, total: st.total } : null;
-      h.update(input, dt); frames++;
+      h.update(input, dt); flail?.update(h, input, dt); frames++;
       const s = h.state, act = over ? `${st.act ?? 'покой'} + ${over.id}` : st.act ?? 'покой', at = (): string => `${sc.name}: ${act} ${t.toFixed(3)}`, say = (what: string, size: number): void => { problems.push({ scene: sc.name, act, time: +t.toFixed(3), what, size }); }, note = (k: string, v: number): void => { if (!(v <= (worst[k] ?? -Infinity))) { worst[k] = v; where[k] = at(); } };
       const hit = s[C.hit] > 0.02, second = h.arms.both(), hung = h.hung, free = s[C.free], cap = h.body, [rx, ry, rz, sin, cos] = h.root;
       const local = (p: P3): number[] => { const x = p[0] - rx, z = p[2] - rz; return [x * cos - z * sin, p[1] - ry, x * sin + z * cos]; }, way = (p: P3): number[] => [p[0] * cos - p[2] * sin, p[1], p[0] * sin + p[2] * cos];
@@ -186,6 +190,20 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
         if (deep > ALLOW.body) say(`${name} сквозь ${on} на ${(deep * 1000).toFixed(0)} мм`, deep);
         if (-low > ALLOW.ground) say(`${name} в земле на ${(-low * 1000).toFixed(0)} мм`, -low);
       };
+      // ───── цепь кадила: звенья и чаша мимо тела, кулака, фонаря и земли, звенья одной длины
+      if (flail) {
+        const o = flail.nodes.map(local), n = o.length - 1, d0 = axisY(h.lantern.turn), la = local(along(h.lantern.at, d0, -LAMP_BODY[0])), lb = local(along(h.lantern.at, d0, -LAMP_BODY[1]));
+        for (let k = 0; k <= n; k++) for (const [e, r] of k === n ? [[0, BOWL_R]] : [[0, 0.012], [0.5, 0.012]]) {
+          const p = k === n ? o[n] : along(o[k], sub(o[k + 1], o[k]), e), what = k === n ? 'чаша' : 'цепь'; let deep = 0, on = '';
+          for (let c = 0; c < CAPSULES.length; c++) { const d = CAPSULES[c].r + r - segment(p[0], p[1], p[2], cap.at[c], cap.to[c]); if (d > deep) { deep = d; on = NAMES[c]; } }
+          { const d = FIST_R - 0.015 + r - Math.hypot(...sub(p, right.palm)); if (d > deep) { deep = d; on = 'кулак'; } } { const d = LAMP_BODY[2] + r - segment(p[0], p[1], p[2], la, lb); if (d > deep) { deep = d; on = 'фонарь'; } }
+          note(`${what} в теле, мм`, deep * 1000); note(`${what} в земле, мм`, (r - p[1]) * 1000);
+          if (deep > ALLOW.body) say(`${what} сквозь ${on} на ${(deep * 1000).toFixed(0)} мм`, deep);
+          if (r - p[1] > ALLOW.ground) say(`${what} в земле на ${((r - p[1]) * 1000).toFixed(0)} мм`, r - p[1]);
+        }
+        for (let k = 0; k < CHAIN.links; k++) { const l = Math.abs(Math.hypot(...sub(o[k + 1], o[k])) - CHAIN.step); if (l > 1e-3) say(`звено растянуто на ${(l * 1000).toFixed(0)} мм`, l); }
+        if (bowlWas) { const v = Math.hypot(...sub(o[n], bowlWas)) / dt; note('чаша, м/с', v); if (v > 40) say(`чаша прыгнула: ${v.toFixed(0)} м/с`, v); } bowlWas = o[n];
+      }
       thing('оружие', weapon, h.weapon.at, h.weapon.turn, 'R');
       if (offhand && h.armed) thing('вещь в левой руке', offhand, h.offhand.at, h.offhand.turn, 'L');
       if (item && h.holding) thing('вещь жеста', item, h.offhand.at, h.offhand.turn, 'L');

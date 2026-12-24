@@ -67,6 +67,7 @@ export function gestureScenes(hits: readonly string[], full = false): Scene[] {
     // прерывается всем, что занимает руку, и ударом, который её не занимает
     for (const by of ['dodge', 'down', 'death', ...hits]) for (const cut of full ? [0.1, 0.2, 0.35, 0.5] : [[0.12, 0.3, 0.45][out.length % 3]]) add(`${by} из ${id} на ${cut} с`, () => [rest(cut, { over: id }), act(by, by === 'dodge' ? { vz: ROLL } : {}), rest(0.8)]);
     for (const hit of hits) for (const at of full ? [0.1, 0.3, 0.6] : [0.2]) add(`${id} поверх ${hit} на ${at} с`, () => [act(hit, { over: id, at }), rest(0.9)]);
+    for (const at of full ? [0.05, 0.15, 0.3] : [0.15]) add(`${id} поверх переката на ${at} с`, () => [act('dodge', { vz: ROLL, over: id, at }), rest(0.9)]);
     for (const next of ids) if (next !== id && (full || (ids.indexOf(next) + ids.indexOf(id)) % 4 === 0)) add(`${next} из ${id}`, () => [rest(0.3, { over: id }), over(next), rest(0.6)]);
   }
   for (const [g, x, z] of SIDES) for (const power of [0.2, 1]) {
@@ -97,8 +98,10 @@ export function pairScenes(hits: readonly string[], every = 5): Scene[] {
   // конец сцены это бег или стойка: отсюда рука забирает фонарь
   const play = (id: string, until?: number): Step => { const n = Math.min(until ?? 9, id === 'rest' ? 1.2 : id === 'бег' ? 0.5 : heroTiming(id).total); return id === 'бег' ? rest(n, run) : GESTURES[id] ? rest(n, { over: id }) : act(id, { until: n, ...(id === 'dodge' ? { vz: ROLL } : {}) }); };
   all.forEach((a, i) => all.forEach((b, j) => {
-    const fps = FPS[(i + j) % 3], total = Math.min(1, play(a).until ?? play(a).total);
-    for (let k = 1 + ((i * 3 + j * 7) % every); k < total * 60; k += every) out.push({ name: `${b} из ${a} на ${(k / 60).toFixed(3)} с, ${fps} к/с`, fps, steps: [play(a, Math.max(1, Math.round((k / 60) * fps)) / fps), play(b), rest(0.25, j % 2 ? run : {})] });
+    // чего в мире не бывает: встают только после гибели, лёжа и мёртвым не бьют, удар обрывают лишь перекат, падение и гибель (жест идёт поверх него), а перекат обрывают лишь гибель и, когда неуязвимость кончилась, падение
+    if ((a === 'death') !== (b === 'rise')) return;
+    const fps = FPS[(i + j) % 3], total = Math.min(1, play(a).until ?? play(a).total), whole = (a === 'down' && b !== 'death') || (a === 'dodge' && b !== 'down' && b !== 'death') || a === 'death' || (hits.includes(a) && !['dodge', 'down', 'death'].includes(b));
+    for (let k = whole ? Math.floor(total * 60) - 1 : a === 'dodge' && b === 'down' ? Math.ceil(HERO.dodge.safe * 60) : 1 + ((i * 3 + j * 7) % every); k < total * 60; k += every) out.push({ name: `${b} из ${a} на ${(k / 60).toFixed(3)} с, ${fps} к/с`, fps, steps: [...(a === 'rise' ? [play('death')] : []), play(a, Math.max(1, Math.round((k / 60) * fps)) / fps), play(b), rest(0.25, j % 2 ? run : {})] });
   }));
   return out;
 }

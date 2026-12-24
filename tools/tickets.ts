@@ -18,7 +18,7 @@ export const tickets: Record<string, string[]> = {
   T10: ['src/sim/hero'], T11: ['src/sim/combat'], T12: ['src/sim/melee'], T13: ['src/sim/ranged'], T14: ['src/sim/nav'], T15: ['src/sim/ai'],
   T16: ['src/sim/elite', 'src/sim/boss/index.ts', 'src/sim/boss/core'], T17: ['src/sim/level', 'src/data/worlds', 'tools/level'], T18: ['src/sim/loot'], T19: ['src/sim/enchants'],
   T20: ['src/app/save'], T21: ['shell'], T22: ['src/app/input', 'src/view/camera'], T23: ['src/view/world'],
-  T24: ['src/view/hero'], T25: ['models/armor'], T26: ['models/melee', 'src/view/melee'], T27: ['models/ranged', 'src/view/ranged'],
+  T24: ['src/view/hero', 'tools/bake/grip.test.ts', 'tools/bake/grip-moves.test.ts'], T25: ['models/armor'], T26: ['models/melee', 'src/view/melee'], T27: ['models/ranged', 'src/view/ranged'],
   T28: ['models/mobs/common', 'src/view/mobs/common'], T29: ['src/view/fx'], T30: ['src/view/feel'],
   T31: ['src/audio/sfx', 'src/audio/core', 'tools/audio'], T32: ['src/audio/music'],
   T33: ['src/ui/kit', 'src/ui/hud'], T34: ['src/ui/items'], T35: ['src/ui/menu'], T36: ['src/ui/meta'],

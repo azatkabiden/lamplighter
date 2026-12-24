@@ -1,6 +1,6 @@
 // Вещь в руке обходит тело и землю: движение задаёт путь, а здесь он чуть отодвигается, если вещь задела бы голову, грудь, ногу или пол.
 // Всё считается в осях груди: в них же решаются руки.
-import { UNIT, type Model } from '../render/model.ts';
+import { UNIT, type Group, type Model } from '../render/model.ts';
 import type { Body } from '../anim/chain.ts';
 import { quat, vec, type Vec } from '../anim/vec.ts';
 import type { World } from '../anim/skeleton.ts';
@@ -18,10 +18,19 @@ function clusters(p: Float32Array, k: number): Guard {
   }
   return { points, balls, ends };
 }
+/** Твёрдая часть вещи: у кадила это ручка, цепь за ней обходит тело сама (flail.ts). */
+export function rigid(m: Model): Record<string, Pick<Group, 'position' | 'index'>> {
+  if (!m.bones?.some((b) => b.name === 'bowl')) return m.lods[0] as Record<string, Group>;
+  return Object.fromEntries(Object.entries(m.lods[0]).map(([name, g]) => {
+    const to = new Int32Array(g.position.length / 4).fill(-1), position: number[] = [];
+    for (let i = 0; i < to.length; i++) if (!g.skin?.[i * 4]) { to[i] = position.length / 4; position.push(...g.position.subarray(i * 4, i * 4 + 4)); }
+    return [name, { position: Int16Array.from(position), index: Uint16Array.from([...g.index].reduce<number[]>((o, _, i, all) => (i % 3 === 0 && to[all[i]] >= 0 ? (o.push(to[all[i]], to[all[i + 1]], to[all[i + 2]]), o) : o), [])) }];
+  }));
+}
 /** Выбрать n самых разнесённых точек поверхности модели. */
 export function guard(m: Model, n = 340): Guard {
   const all: number[][] = [], far: number[] = [], out = new Float32Array(n * 3);
-  for (const g of Object.values(m.lods[0])) {
+  for (const g of Object.values(rigid(m))) {
     const from = all.length;
     for (let i = 0; i < g.position.length; i += 4) all.push([g.position[i] * UNIT, g.position[i + 1] * UNIT, g.position[i + 2] * UNIT]);
     // середины граней: широкая грань задевает голову серединой, а не углами

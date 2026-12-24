@@ -45,6 +45,8 @@ export class Arms {
   own = false;
   /** Движение общее, и левая рука в нём держит фонарь, а он на крюке: место занято, рука ждёт у груди. */
   foreign = false;
+  /** Кувырок или падение своё у семейства: левая рука ведёт своё оружие по его ключам. */
+  led = false;
   /** В ладони фонарь или на крюке. */
   readonly lamp = new Lamp();
   /** Левая рука занята жестом: висящий фонарь от неё не шарахается, мимо него идёт она сама. */
@@ -83,10 +85,10 @@ export class Arms {
     move(r, swayR); move(l, swayL);
     if (hung && this.tie[0] > 0.01) this.#toGrip(second, smooth(0, 1, this.tie[0])); else this.#gripWarm = false;
     // пустая рука держится у груди, подальше от висящего фонаря; своё оружие прижимается к ней только в кувырке и лёжа
-    const low = this.own && !this.foreign && fling < 0.05 && s[C.free] < 0.05 ? 0 : 1, q = this.#tuck; q[0] = low ? Math.min(1, q[0] + (fling > 0 || s[C.free] > 0 ? 16 : 7) * dt) : Math.max(0, q[0] - 6 * dt); if (!this.own) q[0] = 1;
+    const low = this.own && !this.foreign && (this.led || (fling < 0.05 && s[C.free] < 0.05)) ? 0 : 1, q = this.#tuck; q[0] = low ? Math.min(1, q[0] + (fling > 0 || s[C.free] > 0 ? 16 : 7) * dt) : Math.max(0, q[0] - 6 * dt); if (!this.own) q[0] = 1;
     const tuck = hung ? smooth(0, 1, q[0]) * (1 - both) : 0; q[1] = clamp(q[1] + (both > 0.02 || this.own ? -14 : 6) * dt);
     if (tuck > 0) { same(TUCK, CHEST); blend(TUCK, TUCKED, smooth(0, 1, q[1])); blend(l, TUCK, tuck); }
-    this.shy = over.arm[0] > 0.05;
+    this.shy = over.arm[0] > 0.05 || (this.own && this.led && offhand !== null && (fling > 0 || s[C.free] > 0.05 || s[C.hit] > 0.02)); // удар и падение второй вещи тоже идут мимо фонаря
     // жест сильнее стойки, но слабее крюка: фонарь отдаётся первым
     if (over.arm[0] > 0) { GESTURE.thin[0] = l.thin[0]; read(GESTURE, over.state, C.left); blend(l, GESTURE, Math.min(1, over.arm[0])); }
     if (go > 0) this.#toHook(go); else { this.#warm = false; this.#path[0] = 0; }

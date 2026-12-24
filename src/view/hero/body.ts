@@ -41,8 +41,16 @@ const SIDES = ['L', 'R'] as const, HIPS = { L: sideOf(HIP, 1), R: sideOf(HIP, -1
 const FLESH = { L: { leg: [bone('thigh.L'), bone('shin.L'), bone('foot.L')], fist: [bone('fingers.L'), bone('tips.L'), bone('thumb.L')], arm: [bone('clav.L'), bone('arm.L'), bone('fore.L'), bone('twist.L'), bone('hand.L')] }, R: { leg: [bone('thigh.R'), bone('shin.R'), bone('foot.R')], fist: [bone('fingers.R'), bone('tips.R'), bone('thumb.R')], arm: [bone('clav.R'), bone('arm.R'), bone('fore.R'), bone('twist.R'), bone('hand.R')] } } as const;
 
 const CALM_WIND = vec(0.5, 0, -0.3);
+/** Насколько далеки корпуса двух поз: наибольшая разница таза и углов. */
+const bend = (a: State, b: State): number => { let d = Math.abs(a[C.free] - b[C.free]); for (let c = 0; c < C.right; c++) d = Math.max(d, Math.abs(a[c] - b[c])); return d; };
+/** Сколько секунд просит переход корпуса на единицу разницы. */
+const SLACK = 0.3;
 /** Руки переходят между движениями не быстрее, с. */
 const ARMS_FADE = 0.24, EASE = 0.14;
+/** За сколько гаснет скорость оборванного движения, с. */
+const COAST = 0.03;
+/** Быстрее таз заранее не садится, м/с. */
+const SIT = 1.6;
 export class Hero {
   readonly pose: Pose = pose(RIG); readonly world: World = world(RIG); readonly body = new Body(CAPSULES); readonly #under = new Body(UNDER);
   readonly state: State = state();
@@ -73,6 +81,8 @@ export class Hero {
   readonly root = Float64Array.of(0, 0, 0, 0, 1);
   face = 0;
   readonly #from: State = state(); readonly #to: State = state(); /** Начало нового движения: насколько прошлая поза от него далека. */ readonly #start: State = state(); #near = 0; readonly #home = new Float32Array(6);
+  /** Скорость прошлой позы: оборванный удар не встаёт колом, а догорает за сотую долю секунды. */
+  #quick = false; readonly #speed: State = state(); readonly #rate: State = state(); readonly #past: State = state();
   #again = false;
   #act = ''; #move: Move; #ache = 9; #calm = 0; readonly #gaze = new Float64Array(5); readonly #look: Act = { id: 'look', t: 0, touch: GESTURES.look.touch, total: GESTURES.look.total }; #since = 9; #fade = 0.01; #time = 0; #still = 0; #fresh = true; #drop = 0; /** Сколько до земли от лежащего тела: ниже ноги его не тянут. */ #clear = 9; #blink = 2;
   /** Маятник фонаря: ладонь в мире, угол, скорость, прошлая скорость ладони. */
@@ -140,22 +150,26 @@ export class Hero {
     const turned = id !== this.#act || (i.act !== null && begun < this.#still - 1e-6);
     if (turned) {
       this.#again = id === this.#act; // тот же удар заново: руки уже перед собой, крюк через открытую позу лишний
-      this.#from.set(s); this.#from[C.roll] = wrap(s[C.roll]); this.#act = id; // полный оборот назад не раскручиваем
-      this.#move = moveOf(id, this.idle.slice(0, this.idle.indexOf('.'))); this.#since = i.act ? Math.min(begun, dt) : 0;
+      this.#from.set(s); const keep = this.#quick && !id.endsWith('dodge') ? 1 : 0; for (let c = 0; c < C.size; c++) this.#speed[c] = this.#rate[c] * keep; this.#from[C.roll] = s[C.roll] > 2 ? s[C.roll] - Math.PI * 2 : s[C.roll]; this.#act = id; // больше трети оборота: докручивается вперёд, а не раскручивается назад
+      this.#move = moveOf(id, this.idle.slice(0, this.idle.indexOf('.'))); if (i.act) this.#quick = !!this.#move.quick; this.#since = i.act ? Math.min(begun, dt) : 0;
       this.#fade = this.#fresh ? 0.001 : i.act ? Math.min(this.#move.fade ?? 0.14, Math.max(0.05, i.act.touch * 0.55)) : i.over ? 0.18 : 0.26; // жест торопит уход из удара
     }
     this.#still = begun;
     const a = i.act, u = a ? (a.t < a.touch ? a.t / Math.max(1e-3, a.touch) - 1 : (a.t - a.touch) / Math.max(1e-3, a.total - a.touch)) : 0;
     sample(this.#to, this.#move.track, clamp(u, -1, 1));
     if (this.#move.solo) lefty(this.#to, moveOf(this.idle).track.states[0]);
+    if (turned && this.#move.solo) this.#fade = Math.max(this.#fade, Math.min(0.2, SLACK * bend(this.#from, this.#to)));
+    else if (turned && i.act) this.#fade = Math.max(this.#fade, Math.min(0.24, 0.1 * Math.abs(this.#from[C.roll])));
     if (turned) { this.#start.set(this.#to); this.#near = this.#to[C.fling] > 0 ? 0 : 1 - smooth(0.15, 0.6, apart(this.#from, this.#to)); }
     // из позы рядом с началом руки идут вместе с новым движением, иначе быстрый удар убегает от перехода и рука его догоняет рывком
     if (this.#near > 0) follow(this.#from, this.#to, this.#start, this.#near);
-    const k = smooth(0, 1, this.#since / this.#fade), arms = this.#fade < 0.01 ? k : smooth(0, 1, this.#since / Math.max(this.#fade, ARMS_FADE));
+    if (this.#since < 0.3 && !this.#fresh) { const g = Math.exp(-this.#since / COAST) * dt; for (let c = 0; c < C.spin + 1; c++) this.#from[c] += this.#speed[c] * g; }
+    const k = smooth(0, 1, this.#since / this.#fade), arms = this.#fade < 0.01 ? k : smooth(0, 1, this.#since / Math.max(this.#fade, this.#move.arms ?? ARMS_FADE));
     if (arms < 1 && !this.#fresh) mixState(s, this.#from, this.#to, k, arms, this.#again ? null : OPEN); else s.set(this.#to);
+    { const v = this.#rate, p = this.#past; for (let c = 0; c <= C.spin; c++) { const d = s[c] - p[c]; v[c] = this.#fresh || Math.abs(d) > 0.6 ? 0 : d / dt; p[c] = s[c]; } }
     // ───── фонарь: у вида для двух рук он всегда на крюке, а в кувырке и при падении остаётся, где был
     const home = moveOf(this.idle).track.states[0][C.hook] > 0.5, lamp = x.lamp;
-    if (this.#fresh) lamp.reset(home); x.own = home; if (turned) x.foreign = home && !this.#move.solo && common(id, this.idle.slice(0, this.idle.indexOf('.')));
+    if (this.#fresh) lamp.reset(home); x.own = home; if (turned) { const other = common(id, this.idle.slice(0, this.idle.indexOf('.'))); x.foreign = home && !this.#move.solo && other; x.led = home && !other; }
     // ───── жест: левая рука свободна, если её не занял удар
     const v = this.over; this.#idle(i, dt);
     const g = i.over ?? (this.#look.t > 0 ? this.#look : null);
@@ -243,17 +257,19 @@ export class Hero {
   #legs(s: State, dt: number): void {
     const w = this.world, p = this.pose, free = s[C.free], hips = RIG.index.hips;
     // таз опускается, если нога иначе не достаёт до опоры
-    let need = 0;
+    let need = 0, soon = 0;
     for (let e = 0; e < 2; e++) {
       const n = SIDES[e], f = this.feet[n];
       this.#goal(f, G, s);
       rest(H, RIG, w, hips, HIPS[n]);
       const dx = G[0] - H[0], dz = G[2] - H[2], reach = (LEN.thigh + LEN.shin) * 0.995;
       // мягкое начало: таз садится чуть заранее, а не рывком в миг, когда нога кончилась
-      if (!f.up) { const lack = H[1] - G[1] - Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz)); need = Math.max(need, lack > EASE ? lack : lack > -EASE ? (lack + EASE) ** 2 / (4 * EASE) : 0); }
+      // стопа в воздухе просит таз сесть по мере того, как подходит к земле: в широкой стойке он не проваливается в миг касания
+      const q = (this.feet.phase + (f.side > 0 ? 0 : 0.5)) % 1, near = !f.up ? 1 : smooth(0.3, 0.95, this.feet.moving ? (q - f.q0) / Math.max(0.05, 1 - f.q0) : f.t / f.time);
+      if (near > 0) { const lack = H[1] - G[1] - Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz)); const sit = near * (lack > EASE ? lack : lack > -EASE ? (lack + EASE) ** 2 / (4 * EASE) : 0); if (f.up) soon = Math.max(soon, sit); else need = Math.max(need, sit); }
     }
-    need = clamp(need * (1 - free), 0, Math.min(0.22, this.#clear));
-    this.#drop = need > this.#drop ? need : this.#drop + (need - this.#drop) * ease(14, dt);
+    need = clamp(need * (1 - free), 0, Math.min(0.22, this.#clear)); soon = !this.#quick || this.#act.endsWith('dodge') ? need : clamp(Math.max(need, soon * (1 - free)), 0, Math.min(0.22, this.#clear)); // в кувырке шага не будет, заранее садиться незачем
+    this.#drop = Math.max(need, this.#drop + (soon > this.#drop ? Math.min((soon - this.#drop) * ease(45, dt), SIT * dt) : (soon - this.#drop) * ease(14, dt)));
     this.#drop = Math.min(this.#drop, this.#clear); if (this.#drop > 1e-5) { p[hips * 8 + 5] -= this.#drop; solve(RIG, p, w, 0, RIG.index.head + 1); }
     for (let e = 0; e < 2; e++) {
       const n = SIDES[e], f = this.feet[n], r = this.#rest[n].leg, id = FLESH[n].leg, th = id[0], sh = id[1], ft = id[2], yaw = wrap(f.yaw - this.face), tuck = s[C.tuck + (f.side > 0 ? 3 : 7)];

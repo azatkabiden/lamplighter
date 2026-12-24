@@ -3,8 +3,8 @@ import { skeleton } from '../anim/skeleton.ts';
 import { BONES } from './rig.ts';
 import { C, track, type Key, type State, type Track } from './track.ts';
 
-export type Move = { track: Track; /** Время перехода из прошлой позы, с. */ fade?: number; /** Рукам не до фонаря: он остаётся, где был, в ладони или на крюке. */ keep?: boolean; /** Движение ведёт только правую руку и корпус: левая остаётся в стойке семейства, фонарь где был. */ solo?: boolean; /** Левая рука занята: жест ждёт или уступает. */ busy?: boolean };
-type Spec = { fade?: number; keep?: boolean; solo?: boolean; keys: readonly Key[] };
+export type Move = { track: Track; /** Время перехода из прошлой позы, с. */ fade?: number; /** То же для рук, если им надо быстрее обычного: длинное древко убирают раньше, чем покатилось тело. */ arms?: number; /** Рукам не до фонаря: он остаётся, где был, в ладони или на крюке. */ keep?: boolean; /** Движение ведёт только правую руку и корпус: левая остаётся в стойке семейства, фонарь где был. */ solo?: boolean; /** Левая рука занята: жест ждёт или уступает. */ busy?: boolean; /** Удар, который обрывается на полном ходу: тело догорает и садится заранее. Молоту это не нужно, он приходит в стойку сам. */ quick?: boolean };
+export type Spec = { fade?: number; arms?: number; keep?: boolean; solo?: boolean; keys: readonly Key[] };
 
 const LAMP = { at: [0.62, 0.97, 0.34], dir: [-0.97, 0, 0.26] } as const;
 /** Покой F2: молот на плече, фонарь в согнутых пальцах. */
@@ -114,7 +114,7 @@ const RIG = skeleton(BONES), built = new Map<string, Move>(), added = new Map<st
 export const movesOf = (family: string): string[] => [...Object.keys(KEYS), ...added.keys()].filter((id) => !id.includes('.') || (id.startsWith(family + '.') && /\.\d+$/.test(id)));
 /** Ключи движения и стойка, от которой они наследуют: для подгонки. */
 export const sourceOf = (id: string): Source | undefined => added.get(id) ?? (KEYS[id] && { base: CALM, ...KEYS[id] });
-function made(base: Key, m: Spec, second = 0.3): Move { const t = track(RIG, base, m.keys, second); return { track: t, fade: m.fade, keep: m.keep, solo: m.solo, busy: !!m.keep || t.states.some((s) => s[C.second] > 0.5 || s[C.hook] > 0.5) }; }
+function made(base: Key, m: Spec, second = 0.3): Move { const t = track(RIG, base, m.keys, second); return { track: t, fade: m.fade, arms: m.arms, keep: m.keep, solo: m.solo, busy: !!m.keep || t.states.some((s) => s[C.second] > 0.5 || s[C.hook] > 0.5) }; }
 /** Готовое движение; собирается один раз. У семейства может быть своё исполнение общего: 'sword.dodge' вместо 'dodge'. */
 export function moveOf(id: string, family = ''): Move {
   if (family && added.has(`${family}.${id}`)) id = `${family}.${id}`;
@@ -127,4 +127,12 @@ export const common = (id: string, family: string): boolean => !id.includes('.')
 /** Руки свободно перед собой: через эту позу идут далёкие переходы. */
 export const OPEN: State = track(RIG, CALM, [{ ...CALM, at: 0, right: { at: [-0.5, 0.86, 0.36], dir: [-0.1, 0.8, 0.6], face: [1, 0, 0] }, left: { at: [0.62, 0.97, 0.36], dir: [-0.97, 0, 0.26] } }]).states[0];
 /** Добавить движения семейства: base это его стойка, от неё наследуют все ключи. */
-export function addMoves(base: Key, moves: Record<string, Spec>, second = 0.3): void { for (const [id, m] of Object.entries(moves)) { added.set(id, { base, ...m }); built.set(id, made(base, m, second)); } }
+export function addMoves(base: Key, moves: Record<string, Spec>, second = 0.3): void { for (const [id, m] of Object.entries(moves)) { added.set(id, { base, ...m }); built.set(id, { ...made(base, m, second), quick: /\.\d+$/.test(id) }); } }
+/** Общее движение (кувырок, падение) со своими руками семейства: hands по номеру ключа. Тело то же, в конце руки в стойке. */
+export function like(id: string, base: Key, hands: Readonly<Record<number, Partial<Key>>>, more: Partial<Spec> = {}): Spec {
+  const { keys, ...how } = KEYS[id], last = keys.length - 1, { second, hook } = base;
+  return { ...how, ...more, keys: keys.map((k, i): Key => {
+    if (i < last || id === 'death' || id === 'rest') { const { right: _r, left: _l, ...body } = k; return { ...body, second, hook, ...hands[i] }; }
+    return id === 'dodge' ? { ...base, at: 1, hips: k.hips, roll: k.roll, stand: k.stand, ...hands[i] } : { ...base, at: 1, ...hands[i] };
+  }) };
+}

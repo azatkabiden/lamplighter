@@ -1,12 +1,13 @@
 // Подгонка движения: node tools/bake/fit-path.ts <движение> [секунд] [модель, если не <семейство>]. Чуть сдвигает руки в ключах, пока сам путь,
 // без поправок на ходу, не станет чистым: руки в пределах и без рывков, вещи мимо тела, земли и друг друга. Печатает новые числа для moves.ts.
 import { pathToFileURL } from 'node:url';
-import { Hero, RIG, type HeroInput } from '../../src/view/hero/body.ts';
-import { BIT } from '../../src/view/hero/arms.ts';
+import { CAPSULES, Hero, RIG, type HeroInput } from '../../src/view/hero/body.ts';
+import { BIT, LAMP_BODY } from '../../src/view/hero/arms.ts';
 import { dent, dentBall, dentOf, guard, type Guard } from '../../src/view/hero/avoid.ts';
 import { C, track, type Key } from '../../src/view/hero/track.ts';
 import { HOLDS, take } from '../../src/view/hero/holds.ts';
 import { moveOf, sourceOf } from '../../src/view/hero/moves.ts';
+import { segment } from './check-grip.ts';
 import { loadMoves } from './moves.ts';
 import { readBaked, targetOf } from './store.ts';
 import { heroTiming } from './timing.ts';
@@ -23,6 +24,21 @@ export function pointsOf(name: string): Guard {
   return guard(m);
 }
 const D = dent(), GAP = 0.02;
+/** Парная вещь в левой руке: где она глубже всего в теле, земле или первой вещи. */
+function second(h: Hero, g: Guard): [string, number] {
+  const P = g.points, [rx, , rz, sin, cos] = h.root, place = (o: { at: ArrayLike<number>; turn: ArrayLike<number> }, i: number): P3 => { const [x, y, z, w] = [0, 1, 2, 3].map((k) => o.turn[k]), X = P[i], Y = P[i + 1], Z = P[i + 2], a = 2 * (y * Z - z * Y), b = 2 * (z * X - x * Z), c = 2 * (x * Y - y * X), wx = o.at[0] + X + w * a + y * c - z * b - rx, wz = o.at[2] + Z + w * c + x * b - y * a - rz; return [wx * cos - wz * sin, o.at[1] + Y + w * b + z * a - x * c, wx * sin + wz * cos]; };
+  let deep = 0, what = '';
+  const see = (n: string, d: number): void => { if (d > deep) { deep = d; what = n; } };
+  // клинки не проходят друг сквозь друга: ось правой вещи как капсула
+  const top = g.points.reduce((m, v, i) => (i % 3 === 1 ? Math.max(m, v) : m), 0), axis = (y: number): P3 => { const q = h.weapon.turn, w = h.weapon.at, d = [2 * (q[0] * q[1] - q[3] * q[2]), 1 - 2 * (q[0] ** 2 + q[2] ** 2), 2 * (q[1] * q[2] + q[3] * q[0])], x = w[0] + d[0] * y - rx, z = w[2] + d[2] * y - rz; return [x * cos - z * sin, w[1] + d[1] * y, x * sin + z * cos]; }, A = axis(-0.12), B = axis(top);
+  const la = h.lantern.at, ld = h.lantern.turn, down = [-2 * (ld[0] * ld[1] - ld[3] * ld[2]), 2 * (ld[0] ** 2 + ld[2] ** 2) - 1, -2 * (ld[1] * ld[2] + ld[3] * ld[0])], hang = (y: number): P3 => { const x = la[0] + down[0] * y - rx, z = la[2] + down[2] * y - rz; return [x * cos - z * sin, la[1] + down[1] * y, x * sin + z * cos]; }, LA = hang(LAMP_BODY[0]), LB = hang(LAMP_BODY[1]);
+  for (let i = 0; i < P.length; i += 3) {
+    const p = place(h.offhand, i), far = P[i] ** 2 + P[i + 1] ** 2 + P[i + 2] ** 2 > 0.17 ** 2;
+    see('в земле', GAP - p[1]); see('в фонаре', LAMP_BODY[2] + GAP - segment(...p, LA, LB)); see('в другой вещи', 0.05 - segment(...p, A, B));
+    CAPSULES.forEach((c, k) => { if (far || !/^fore\.L/.test(RIG.bones[c.a].name)) see(`в ${RIG.bones[c.a].name}`, c.r + GAP - segment(...p, h.body.at[k], h.body.to[k])); });
+  }
+  return [what, deep];
+}
 /** Как герой идёт, пока движение проверяется: [vx, vz, вес]. */
 const WALKS: readonly [number, number, number][] = [[0, 0, 1], [0, 1, 0.6], [1, 0, 0.5], [-1, -1, 0.4]];
 /** Цена всего движения base+keys; what получает описание нарушений. */
@@ -30,7 +46,7 @@ export function pathCost(id: string, base: Key, keys: readonly Key[], weapon: Gu
   const family = id.split('.')[0], move = moveOf(id) as { track: unknown }, was = move.track, dt = 1 / 60, { touch, total } = heroTiming(id), own = HOLDS[family], built = track(RIG, base, keys, own?.second);
   let cost = 0;
   const add = (n: string, c: number): void => { cost += c; if (what && c > 0.05) what.set(n, Math.max(what.get(n) ?? 0, c)); };
-  built.cost.forEach(([r, l], i) => { if (keys[i].right) add(`ключ ${keys[i].at}: правая вне пределов`, Math.max(0, r - 3)); if (keys[i].left || keys[i].second) add(`ключ ${keys[i].at}: левая вне пределов`, Math.max(0, l - 3)); });
+  built.cost.forEach(([r, l], i) => { if (keys[i].right) add(`ключ ${keys[i].at}: правая вне пределов`, Math.max(0, r - 1)); if (keys[i].left || keys[i].second) add(`ключ ${keys[i].at}: левая вне пределов`, Math.max(0, l - 1)); });
   move.track = built;
   try {
     for (const [wx, wz, weight] of WALKS) {
@@ -43,7 +59,9 @@ export function pathCost(id: string, base: Key, keys: readonly Key[], weapon: Gu
         h.update(i, dt);
         const a = h.arms, s = h.state, both = a.both(), when = `${t.toFixed(2)} (${wx}, ${wz})`, hit = (n: string, yes: boolean): void => { if (yes) add(`${when} ${n} ${D.on < 0 ? 'в земле' : `в капсуле ${D.on}`} ${(D.deep[0] * 1000).toFixed(0)} мм`, weight * (0.15 + D.deep[0] * 25)); };
         hit('оружие', dentOf(D, weapon, a.right.palm, a.turn, a.room, BIT.hard | BIT.left | BIT.lamp, BIT.right, GAP, both > 0.5 ? h.second : -10, BIT.left));
+        if (own?.offhand) { const [what, deep] = second(h, weapon); if (deep > 0) add(`${when} вещь в левой руке ${what} ${(deep * 1000).toFixed(0)} мм`, weight * (0.15 + deep * 25)); }
         if (!h.hung) hit('фонарь', dentOf(D, lantern, a.lampAt, a.lampTurn, a.room, BIT.hard | BIT.right, BIT.left, GAP));
+        else if (a.lamp.n[0] === 0) { const yes = dentOf(D, lantern, a.lampAt, a.lampTurn, a.room, BIT.right | BIT.left, 0, GAP); hit('рука в висящем фонаре:', yes && D.on >= 0); } // земля тут ни при чём: рука её не исправит
         for (const [n, r] of [['правая', a.right], ['левая', a.left]] as const) { hit(`${n} кисть`, dentBall(D, r.palm, 0.12, a.room, BIT.trunk)); hit(`${n} запястье`, dentBall(D, r.wrist, 0.09, a.room, BIT.head)); hit(`${n} локоть`, dentBall(D, r.elbow, 0.09, a.room, BIT.head)); }
         // рывок: кисти и локти в осях груди идут без изломов
         prev.push([...a.right.palm, ...a.right.elbow, ...a.left.palm, ...a.left.elbow]); if (prev.length > 3) prev.shift();

@@ -7,6 +7,14 @@ import { quat } from '../anim/vec.ts';
 import { guard, type Guard } from './avoid.ts';
 import { Hero, RIG, type Held, type HeroInput } from './body.ts';
 import { take } from './holds.ts';
+import { chained, Flail } from './flail.ts';
+import './sword.ts';
+import './daggers.ts';
+import './axe.ts';
+import './censer.ts';
+import './gloves.ts';
+import './spear.ts';
+import './scythe.ts';
 
 export { Hero, RIG } from './body.ts';
 export type { Act, HeroInput } from './body.ts';
@@ -19,6 +27,8 @@ export { familyOf, HOLDS, take } from './holds.ts';
 export type HeroModels = { head: Model; body: Model; lantern: Model; hook: Model; weapon: Model | null; /** В левой руке: второй кинжал, лук. */ offhand?: Model | null; /** В левой руке на время жеста: склянка, артефакт. */ item?: Model | null };
 export type HeroView = {
   readonly hero: Hero;
+  /** Середина чаши кадила в мире; у остального оружия null. */
+  readonly bowl: ArrayLike<number> | null;
   /** Огонь фонаря в мире: сюда ставить view.setLantern. */
   readonly fire: number[];
   update(input: HeroInput, dt: number): void;
@@ -40,7 +50,7 @@ const FACE = quat();
 export function createHero(view: View, models: HeroModels): HeroView {
   type Part = { crowd: Crowd; actor: Actor; model: Model };
   const hero = new Hero(), parts: Partial<Record<keyof HeroModels, Part>> = {}, fire = [0.5, 0.5, 0.5];
-  let seen = true;
+  let seen = true, flail: Flail | null = null;
   const shown = (k: keyof HeroModels): boolean => seen && (k === 'offhand' ? hero.armed : k !== 'item' || hero.holding);
   /** Артефакты меняются в бою, а точки обхода считаются долго: один раз на модель. */
   const guards = new Map<Model, Guard>(), guardOf = (m: Model): Guard => { let g = guards.get(m); if (!g) guards.set(m, (g = guard(m))); return g; };
@@ -49,7 +59,7 @@ export function createHero(view: View, models: HeroModels): HeroView {
     if (old?.model === m) return;
     // прежняя вещь убирается вместе со своей толпой, если её модель больше никто не носит (два кинжала это одна толпа)
     if (old) { delete parts[k]; old.crowd.remove(old.actor); if (!KINDS.some((n) => parts[n]?.crowd === old.crowd)) view.removeCrowd(old.crowd); }
-    if (k === 'weapon') hero.weaponGuard = m && guard(m);
+    if (k === 'weapon') { hero.weaponGuard = m && guard(m); flail = m && chained(m) ? new Flail() : null; }
     if (k === 'lantern') hero.lanternGuard = m && guard(m);
     if (k === 'offhand') hero.offhandGuard = m && guard(m);
     if (k === 'item') hero.itemGuard = m && guardOf(m);
@@ -64,12 +74,13 @@ export function createHero(view: View, models: HeroModels): HeroView {
   const cloth = (p: Part | undefined): void => { if (!p) return; write(RIG, hero.world, p.crowd.bones, p.actor.row); p.actor.position.fromArray(hero.root); p.actor.turn.fromArray(FACE); };
   const place = (p: Part | undefined, h: Held): void => { if (!p) return; p.actor.position.fromArray(h.at); p.actor.turn.fromArray(h.turn); };
   return {
-    hero, fire,
+    hero, fire, get bowl() { return flail && flail.nodes[flail.nodes.length - 1]; },
     update(input, dt) {
       hero.update(input, dt);
       const x = hero.root[0], z = hero.root[2];
       FACE[1] = Math.sin(hero.face / 2); FACE[3] = Math.cos(hero.face / 2); cloth(parts.head); cloth(parts.body);
       place(parts.weapon, hero.weapon); place(parts.offhand, hero.offhand); place(parts.item, hero.offhand); place(parts.lantern, hero.lantern); place(parts.hook, hero.rack);
+      if (flail && parts.weapon) { flail.update(hero, input, dt); flail.write(hero, parts.weapon.crowd.bones, parts.weapon.actor.row); }
       if (parts.item) parts.item.actor.visible = shown('item');
       if (parts.offhand) parts.offhand.actor.visible = shown('offhand'); // вторая вещь появляется, когда рука уже отдала фонарь крюку
       const f = models.lantern.points?.fire ?? FIRE, q = hero.lantern.turn, qx = q[0], qy = q[1], qz = q[2], qw = q[3], a = 2 * (qy * f[2] - qz * f[1]), b = 2 * (qz * f[0] - qx * f[2]), d = 2 * (qx * f[1] - qy * f[0]);

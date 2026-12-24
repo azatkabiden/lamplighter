@@ -20,7 +20,7 @@ import { partOf } from './part.ts';
 import { AGAIN, chat, news, pool } from './people.ts';
 import { makeQueue, readTime } from './queue.ts';
 import type { Talk } from './queue.ts';
-import { fill, isWho, keysOf, PEOPLE, TEXT, textOf } from './texts.ts';
+import { fill, keysOf, PEOPLE, TEXT, textOf } from './texts.ts';
 import type { Who } from './texts.ts';
 import { camp, DT, field, lineOf, profile, stage } from './scene.test.ts';
 import { quietView } from './view.ts';
@@ -249,7 +249,7 @@ test('разговор: только со спасённым, дело кноп�
   story.update(1);
   assert.notEqual(view.seen.line?.text, TEXT['open.person:zahar.zahar']);
   assert.match(story.remark('zahar'), /^Захар: «.+[^.]».$/);
-  assert.ok(isWho(story.line()!.who));
+  assert.ok(Object.values(PEOPLE).some((p) => p.name === story.line()!.who));
 });
 
 test('разговор закрыли на первой строке: остальное скажут в другой раз', () => {

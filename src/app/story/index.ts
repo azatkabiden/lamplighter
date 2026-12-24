@@ -181,7 +181,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
     line(): { who: string; text: string } | null {
       if (!s || !part) return null;
       const all = known(s.w.profile), who = all[Math.floor(rnd() * all.length)], text = who && aside(who);
-      return text ? { who, text } : null;
+      return text ? { who: PEOPLE[who].name, text } : null;
     },
     /** Настройка «Подсказки», это gear.hints меню. Зови и при запуске. Включили после выключенных: показать всё снова. */
     hints(value: boolean): void {

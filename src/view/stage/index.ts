@@ -135,7 +135,8 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
         // в тёплом мире фонарь почти не нужен
         view.setLantern(fire.fromArray(wearer.fire), LANTERN.color, (LANTERN.power - 22 * shown.env.warm) * lantern, LANTERN.range);
         view.setPush(push.set(x, y, z), 0.75);
-        const pale = fader.update(close, sightTargets(shown.actors as Actor[], shown.hero.id, k, targets), eye, i.dt);
+        // на маяк смотрят целиком, даже если он закрыл героя
+        const pale = fader.update(rig.away ? [] : close, sightTargets(shown.actors as Actor[], shown.hero.id, k, targets), eye, i.dt);
         view.setFade(pale); things.fade(pale);
         view.look.focus[0] = eye.distanceTo(at);
         view.render(camera, at, dt);

@@ -1,0 +1,247 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Sim } from '../../core/api.ts';
+import type { GameEvent } from '../../core/events.ts';
+import type { Profile, RunSpec } from '../../core/types.ts';
+import { INCOME, incomePerRun } from '../../data/formulas.ts';
+import { data } from '../../data/index.ts';
+import { emptyInput } from '../examples/fight.ts';
+import { makeItem, starter } from '../loot/index.ts';
+import { createSim, fingerprint, loadSim, newProfile } from '../sim.ts';
+
+const HOUR = 3_600_000, NOON = Date.UTC(2026, 0, 10, 12), CAMP: RunSpec = { kind: 'camp', level: 'camp', difficulty: 'dusk', power: 1, seed: 5, conditions: [] };
+interface Game { s: Sim; seen: GameEvent[] }
+function world(spec: RunSpec, p: Profile): Game {
+  const seen: GameEvent[] = [];
+  return { seen, s: createSim(spec, JSON.parse(JSON.stringify(p)) as Profile, { listeners: [(e) => { seen.push(e); }] }) };
+}
+const of = <K extends GameEvent['type']>(g: Game, type: K) => g.seen.filter((e): e is Extract<GameEvent, { type: K }> => e.type === type);
+const steps = (g: Game, n: number): void => { for (let i = 0; i < n; i++) g.s.step(emptyInput()); };
+const hero = (): Profile => ({ ...starter(newProfile()), beacons: { dusk: 12, night: 0, dark: 0 } });
+const home = (p = hero()): Game => world(CAMP, p);
+/** Часы app: at часов от полудня 10-го. */
+function clock(g: Game, at: number): void { const now = NOON + at * HOUR; g.s.command({ type: 'clock', date: new Date(now).toISOString().slice(0, 10), now }); }
+const board = (g: Game) => { const m = g.s.w.mod.trials; assert.ok(m.list && m.day, 'доски нет'); return m as Required<typeof m>; };
+const paidList = (g: Game): boolean[] => board(g).list.map((t) => t.done);
+function begin(g: Game, index: number): Game {
+  g.s.command({ type: 'trialStart', index: index as 0, date: board(g).day });
+  const e = of(g, 'travel').at(-1);
+  assert.ok(e, 'испытание не началось');
+  assert.equal(g.s.w.mod.campaign.away, true);
+  return world(e.spec, g.s.w.profile);
+}
+/** Победить стража или босса уровня и вернуться домой. */
+function win(g: Game): Game {
+  const { s } = g;
+  s.combat.kill(s.ai.spawn('schitnik', s.hero.actor().x + 3, s.hero.actor().z, { rank: 'guard' }), s.w.hero.id, 'x');
+  steps(g, 60 * 5);
+  assert.equal(s.w.run.over, 'win');
+  return home(s.w.profile);
+}
+const play = (g: Game, index: number): Game => win(begin(g, index));
+
+test('доска: открыта с Тихоном, три вылазки, одно зерно на дату', () => {
+  const early = home({ ...hero(), beacons: { dusk: 3, night: 0, dark: 0 } });
+  clock(early, 0);
+  assert.equal(early.s.w.mod.trials.list, undefined);
+  const a = home(), b = home();
+  clock(a, 0);
+  clock(b, 5);
+  const { list } = board(a), shape = (g: Game): string => JSON.stringify(board(g).list);
+  assert.equal(shape(a), shape(b), 'в один день у всех одно');
+  assert.deepEqual(list.map((t) => t.conditions.length), [1, 2, 3]);
+  const power = a.s.hero.power();
+  assert.deepEqual(list.map((t) => t.power), [Math.max(1, power - 5), power, power + 5].map((v) => Math.floor(v + 0.5)));
+  assert.equal(new Set(list.map((t) => t.level)).size, 3);
+  for (const t of list) {
+    assert.ok(data.levels[t.level].number < 12 && data[t.slot][t.family]);
+    assert.equal(t.embers, Math.floor(incomePerRun(t.power) * INCOME.scrap));
+    for (const x of t.conditions) for (const y of t.conditions) assert.ok(!data.conditions[x].forbids.includes(y));
+  }
+  const days = new Set(Array.from({ length: 10 }, (_, i) => { const g = home(); clock(g, i * 24); return shape(g); }));
+  assert.equal(days.size, 10);
+});
+
+test('Сила по самым сильным вещам: снять их или убрать в сундук ради лёгкого нельзя', () => {
+  const p = hero();
+  for (const slot of ['melee', 'ranged', 'armor'] as const) p.chest.push(makeItem(p, slot, Object.keys(data[slot])[0], 60));
+  const g = home(p);
+  clock(g, 0);
+  assert.deepEqual(board(g).list.map((t) => [t.power, t.difficulty]), [[55, 'dusk'], [60, 'dusk'], [65, 'dusk']], 'Ночь ещё закрыта');
+});
+
+test('правила: до Р 45 Сумерки, до 80 Ночь, выше Тьма', () => {
+  const rules = (power: number): string[] => {
+    const p = { ...hero(), beacons: { dusk: 15, night: 15, dark: 0 } };
+    for (const slot of ['melee', 'ranged', 'armor'] as const) p.bag.push(makeItem(p, slot, Object.keys(data[slot])[0], power));
+    const g = home(p);
+    clock(g, 0);
+    return board(g).list.map((t) => t.difficulty);
+  };
+  assert.deepEqual([rules(30), rules(60), rules(100)], [['dusk', 'dusk', 'dusk'], ['night', 'night', 'night'], ['dark', 'dark', 'dark']]);
+});
+
+test('вещь на время: в руках на испытании, дома исчезает, прежняя снова надета', () => {
+  let g = home();
+  clock(g, 0);
+  const t = board(g).list[1], worn = g.s.w.profile.worn[t.slot];
+  g = begin(g, 1);
+  const now = g.s.hero.weapon(t.slot)!;
+  assert.deepEqual([now.family, now.temporary, g.s.w.run.tries], [t.family, true, 3]);
+  assert.deepEqual(g.s.w.run.conditions, t.conditions);
+  g = win(g);
+  assert.equal(g.s.w.profile.worn[t.slot], worn);
+  assert.ok([...g.s.w.profile.bag, ...g.s.w.profile.chest].every((it) => !it.temporary));
+});
+
+test('награда: угольки и редкая вещь один раз, повтор в тот же день пуст', () => {
+  let g = home();
+  clock(g, 0);
+  const t = board(g).list[0];
+  g = begin(g, 0);
+  assert.equal(g.s.w.mod.loot.barren, false);
+  g.seen.length = 0;
+  const back = win(g);
+  assert.deepEqual(of(g, 'embers').filter((e) => e.why === 'trial').map((e) => e.amount), [t.embers]);
+  assert.ok(of(g, 'pickup').some((e) => e.item?.rarity === 'rare'));
+  assert.equal(back.s.w.profile.counters.trials, 1);
+  clock(back, 1);
+  assert.deepEqual(paidList(back), [true, false, false]);
+  const again = begin(back, 0), was = JSON.stringify([again.s.w.profile.embers, again.s.w.profile.xp, again.s.w.profile.counters.trials]);
+  assert.equal(again.s.w.mod.loot.barren, true);
+  const p = win(again).s.w.profile;
+  assert.equal(JSON.stringify([p.embers, p.xp, p.counters.trials]), was);
+});
+
+test('гибель и уход: ничего не засчитано, испытание можно начать снова', () => {
+  let g = home();
+  clock(g, 0);
+  g = begin(g, 0);
+  g.s.campaign.over('lost');
+  steps(g, 1);
+  const back = home(g.s.w.profile);
+  clock(back, 1);
+  assert.deepEqual(paidList(back), [false, false, false]);
+  assert.equal(back.s.w.profile.parts.trials!.run, null);
+  begin(back, 0);
+});
+
+test('часы вперёд: новый день только через 20 ч, и будущая дата тратится', () => {
+  let g = home();
+  clock(g, 0);
+  const day = board(g).day;
+  g = play(g, 0);
+  clock(g, 13);
+  assert.deepEqual([board(g).day, board(g).clock, Math.round(board(g).nextIn / 3600)], [day, 'early', 7]);
+  assert.deepEqual(paidList(g), [true, false, false]);
+  clock(g, 21);
+  assert.deepEqual([board(g).day, board(g).clock, paidList(g)], ['2026-01-11', 'ok', [false, false, false]]);
+  g = play(g, 0);
+  // Настоящее утро 11-го: та же дата, награды уже нет.
+  clock(g, 21);
+  assert.deepEqual(paidList(g), [true, false, false]);
+});
+
+test('часы назад: ждём 20 ч игры, старая дата помнит свои награды', () => {
+  let g = home();
+  clock(g, 48);
+  g = play(g, 1);
+  clock(g, 0);
+  assert.deepEqual([board(g).day, board(g).clock, paidList(g)], ['2026-01-12', 'back', [false, true, false]]);
+  assert.ok(board(g).nextIn > 19 * 3600);
+  g.s.w.profile.playSeconds += 21 * 3600;
+  clock(g, 0);
+  assert.equal(board(g).day, '2026-01-10');
+  g = play(g, 1);
+  // И снова на 12-е: за него уже заплачено.
+  g.s.w.profile.playSeconds += 21 * 3600;
+  clock(g, 48);
+  assert.deepEqual([board(g).day, paidList(g)], ['2026-01-12', [false, true, false]]);
+  const embers = g.s.w.profile.embers;
+  assert.equal(play(g, 1).s.w.profile.embers, embers);
+});
+
+test('перевод часов туда и обратно: за каждую дату и номер ровно одна награда', () => {
+  let g = home(), wins = 0;
+  const dates = new Set<string>();
+  for (const at of [0, 30, 0, 60, 30, 0, 200, 61, 0]) {
+    g.s.w.profile.playSeconds += 25 * 3600;
+    clock(g, at);
+    dates.add(board(g).day);
+    g = play(g, 2);
+    wins++;
+    clock(g, at);
+  }
+  const p = g.s.w.profile;
+  assert.ok(wins > dates.size);
+  assert.deepEqual([p.counters.trials, p.parts.trials!.paid.length, new Set(p.parts.trials!.paid).size], [dates.size, dates.size, dates.size]);
+});
+
+test('сундук Тихона: три ключа, выбор одной из трёх, ждёт и после смены дня', () => {
+  let g = home();
+  clock(g, 0);
+  for (const i of [0, 1, 2]) { assert.equal(board(g).chest, 'closed'); g = play(g, i); clock(g, 1); }
+  const { choice, day } = board(g);
+  assert.deepEqual([board(g).chest, choice.length, new Set(choice.map((it) => it.slot)).size, g.s.w.profile.counters['trials.day']], ['open', 3, 3, 3]);
+  clock(g, 30);
+  assert.deepEqual([board(g).chest, board(g).chestDay, board(g).choice.map((it) => it.uid)], ['open', day, choice.map((it) => it.uid)]);
+  assert.notEqual(board(g).day, day);
+  g.s.command({ type: 'trialPick', index: 1 });
+  const p = g.s.w.profile;
+  assert.ok([...p.bag, ...p.chest, ...p.wagon].some((it) => it.uid === choice[1].uid));
+  assert.equal(board(g).chest, 'closed');
+  g.s.command({ type: 'trialPick', index: 0 });
+  assert.ok(of(g, 'denied').some((e) => e.what === 'trialPick'));
+  assert.equal(p.parts.trials!.keys.length, 1);
+});
+
+test('отказ: чужая дата, посреди вылазки, полная повозка', () => {
+  const g = home();
+  clock(g, 0);
+  g.s.command({ type: 'trialStart', index: 0, date: '2030-01-01' });
+  assert.ok(of(g, 'denied').some((e) => e.what === 'trialStart') && !of(g, 'travel').length);
+  const p = g.s.w.profile;
+  while (p.wagon.length < 60) p.wagon.push(makeItem(p, 'melee', 'sword', 1));
+  g.s.command({ type: 'trialStart', index: 0, date: board(g).day });
+  assert.ok(of(g, 'denied').some((e) => e.what === 'wagon') && !of(g, 'travel').length);
+  p.wagon.length = 0;
+  const run = begin(g, 0);
+  run.s.command({ type: 'trialStart', index: 1, date: board(run).day });
+  assert.ok(of(run, 'denied').some((e) => e.what === 'trialStart'));
+});
+
+test('смена дня посреди испытания: награда за свой день', () => {
+  let g = home();
+  clock(g, 0);
+  g = begin(g, 0);
+  clock(g, 25);
+  assert.equal(board(g).day, '2026-01-11');
+  g = win(g);
+  clock(g, 25);
+  assert.deepEqual([g.s.w.profile.parts.trials!.paid, paidList(g)], [['2026-01-10:0'], [false, false, false]]);
+});
+
+test('ended: победа до выхода из игры засчитана, остальное нет', () => {
+  const g = home();
+  clock(g, 0);
+  const run = begin(g, 0).s.w;
+  const a = home(run.profile);
+  a.s.trials.ended!(run.run, 'win');
+  a.s.trials.ended!(run.run, 'win');
+  assert.deepEqual(a.s.w.profile.parts.trials!.paid, ['2026-01-10:0']);
+  const b = home(run.profile);
+  b.s.trials.ended!(run.run, 'left');
+  assert.deepEqual([b.s.w.profile.parts.trials!.paid, b.s.w.profile.parts.trials!.run], [[], null]);
+});
+
+test('сохранение: на доске и посреди испытания тот же отпечаток', () => {
+  const g = home();
+  clock(g, 0);
+  for (const s of [g.s, begin(g, 2).s]) {
+    for (let i = 0; i < 40; i++) s.step(emptyInput());
+    const b = loadSim(s.save());
+    assert.equal(b.save(), s.save());
+    for (const it of [s, b]) { it.command({ type: 'clock', date: '2026-01-10', now: NOON + HOUR }); for (let i = 0; i < 90; i++) it.step(emptyInput()); }
+    assert.equal(fingerprint(b), fingerprint(s));
+  }
+});

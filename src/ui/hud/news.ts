@@ -63,7 +63,7 @@ export function makeNews(sound: (name: UiSound) => void) {
       else if (e.type === 'secret') {
         const all = s.map.spots.filter((p) => p.kind === 'secret').length;
         call('secret', 'Секрет', { icon: sign('secret'), title: all ? `Найдено ${num(s.w.run.secrets)} из ${num(all)}` : 'Найден', text: '' });
-      } else if (e.type === 'rest') call('rest', 'Привал', { icon: sign('rest'), title: 'Огонь горит', text: 'Возврат будет отсюда' });
+      } else if (e.type === 'rest') call('rest', 'Привал', { icon: sign('rest'), title: 'Огонь горит', text: s.w.run.kind === 'abyss' ? '' : 'Возврат будет отсюда' });
       else if (e.type === 'beacon') call('beacon', 'Маяк зажжён', { icon: sign('beacon'), title: data.levels[e.level]?.name ?? 'Стало тепло', text: e.first ? 'Свет: +1' : '' });
       else if (e.type === 'denied' && e.what !== 'burrow') sound('ui.error');
     },

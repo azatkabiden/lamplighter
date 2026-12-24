@@ -126,7 +126,7 @@ test('итоги по числам, сравнение и стрелка', async
 
 test('Бездна и испытание говорят своими словами', async () => {
   const say = async (state: string): Promise<string> => { await go(`state=${state}`); return flat(await run(() => [...document.querySelectorAll('.screen,.fallen:not([hidden])')].map((n) => n.textContent).join(' '))); };
-  assert.match(await say('results-abyss'), /Осталось внизу: 6 вещей/);
+  assert.match(await say('results-abyss'), /Осталось внизу: 7 вещей/);
   assert.doesNotMatch(await say('results-abyss'), /Разобрано по дороге/);
   assert.match(await say('results-abyss-empty'), /Находки остались внизу.*Осталось внизу: 2 вещи/);
   assert.match(await say('down-abyss'), /Огонь погас.*останется внизу/);

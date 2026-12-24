@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Content } from '../../core/api.ts';
+import { buttons } from '../../core/make.ts';
+import type { Difficulty, RunSpec } from '../../core/types.ts';
+import { abyssPower, trialRules } from '../../data/formulas.ts';
+import { data } from '../../data/index.ts';
+import { DIFFICULTY } from '../../data/rules.ts';
+import { emptyInput, quiet } from '../examples/fight.ts';
+import { starter } from '../loot/index.ts';
+import { createSim, newProfile } from '../sim.ts';
+
+const ALL: Difficulty[] = ['dusk', 'night', 'dark'];
+const at = (o: Partial<RunSpec>) => quiet({}, o).difficulty;
+
+test('чьи правила: уровень и испытание по своей сложности, этаж Бездны по своей Р, а не по записи вылазки', () => {
+  for (const difficulty of ALL) for (const kind of ['campaign', 'trial', 'camp'] as const) assert.equal(at({ kind, level: kind === 'camp' ? 'camp' : 'test', difficulty }).rules(), difficulty);
+  for (const [floor, want] of [[1, 'night'], [11, 'night'], [12, 'dark'], [50, 'dark'], [73, 'dark']] as const) {
+    assert.equal(at({ kind: 'abyss', level: `floor-${floor}`, difficulty: 'dusk' }).rules(), want, `этаж ${floor}, Р ${abyssPower(floor)}`);
+  }
+  assert.deepEqual([[45, 'dark'], [46, 'dark'], [80, 'dark'], [81, 'dark'], [81, 'night'], [81, 'dusk']].map(([p, open]) => trialRules(p as number, open as Difficulty)), ['dusk', 'night', 'night', 'dark', 'night', 'dusk']);
+});
+
+test('признак новой атаки босса: на Тьме есть и атака Ночи', () => {
+  assert.deepEqual(ALL.map((difficulty) => { const d = at({ difficulty }); return ALL.map((it) => d.has(it)); }), [[true, false, false], [true, true, false], [true, true, true]]);
+});
+
+test('элитных на уровне и свойств у них столько, сколько обещано; свойства не раньше своей сложности', () => {
+  const COUNT = { dusk: [3, 4], night: [5, 6], dark: [7, 8] }, TRAITS = { dusk: [1, 1], night: [1, 2], dark: [2, 2] };
+  for (const difficulty of ALL) {
+    const seen = new Set<number>(), many = new Set<number>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = createSim({ kind: 'campaign', level: '1-2', difficulty, power: 20, seed, conditions: [] }, starter(newProfile()));
+      seen.add(s.map.spots.filter((p) => p.kind === 'foe' && p.tags.includes('elite')).length);
+      for (let n = 0; n < 6; n++) {
+        const props = s.elite.roll(-1, 'elite').map((id) => data.elites[id.slice(6)]);
+        many.add(props.length);
+        for (const e of props) assert.ok(ALL.indexOf(e.from) <= ALL.indexOf(difficulty), `${e.id} на ${difficulty}`);
+      }
+      assert.equal(s.elite.roll(-1, 'boss').length, DIFFICULTY[difficulty].big);
+    }
+    const [lo, hi] = COUNT[difficulty], [least, most] = TRAITS[difficulty];
+    assert.deepEqual([Math.min(...seen), Math.max(...seen), Math.min(...many), Math.max(...many)], [lo, hi, least, most], difficulty);
+  }
+});
+
+test('награда: сложнее, больше Р, и легендарные 21, 11 и 10', () => {
+  assert.deepEqual(ALL.map((d) => Object.values(data.legends).filter((l) => l.difficulty === d).length), [21, 11, 10]);
+  for (const l of Object.values(data.levels)) assert.deepEqual([l.power.night, l.power.dark], [45 + 2.5 * l.number, 80 + 2.5 * l.number]);
+});
+
+/** Самый короткий и самый обычный замах настоящих врагов: в игре, а не в таблице. */
+test('темп: замах врага на Тьме короче на 15%, но не ниже 0,35 с; Ночь его не меняет', () => {
+  const windup = (difficulty: Difficulty, def: string): number => {
+    let time = 0;
+    const s = quiet({ listeners: [(e) => { if (e.type === 'windup') time ||= e.time; }] }, { difficulty });
+    s.ai.spawn(def, 1.8, 0).ai.state = 'chase';
+    for (let n = 0; n < 600 && !time; n++) { s.hero.actor().hp = s.hero.actor().maxHp; s.step(emptyInput()); }
+    return time;
+  };
+  const near = (a: number, b: number): void => assert.ok(Math.abs(a - b) < 1e-9, `${a} и ${b}`);
+  for (const def of ['shoroh', 'schitnik', 'plevun', 'golovastik']) {
+    const own = data.attacks[data.foes[def].attacks[0]].windup;
+    near(windup('dusk', def), own);
+    near(windup('night', def), own);
+    near(windup('dark', def), Math.min(own, Math.max(0.35, own * 0.85)));
+  }
+});
+
+test('общая черта сложности вешается каждому врагу и только им', () => {
+  const extra: Content = { perks: { 'difficulty.night': { mods: (_s, _a, _p, m) => { m.move += 0.1; } } } };
+  for (const [difficulty, n] of [['dusk', 0], ['night', 1], ['dark', 0]] as const) {
+    const s = quiet({ extra: [extra] }, { difficulty }), a = s.ai.spawn('shoroh', 6, 0), friend = s.ai.spawn('shoroh', -6, 0, { team: 'hero' });
+    s.step({ ...emptyInput(), held: buttons(false) });
+    assert.deepEqual([a, friend, s.hero.actor()].map((it) => it.perks.filter((p) => p.id === 'difficulty.night').length), [n, 0, 0]);
+  }
+});

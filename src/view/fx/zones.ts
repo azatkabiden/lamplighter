@@ -56,6 +56,8 @@ export function arcsOf(gaps: readonly number[], out: number[]): number {
 export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (name: string, x: number, z: number, face: number, r: number) => void, height: (x: number, z: number) => number) {
   const live = new Map<number, Track>(), list: Track[] = [], dying: Track[] = [], pool: Track[] = [], guessed: Record<string, ZoneLook> = {}, arcs: number[] = [], landed: number[] = [], broken: number[] = [], { pen } = fx;
   let frame = 0;
+  /** Условие «Тишина»: предупреждений на земле нет, видно только сам удар и то, что осталось лежать. */
+  let quiet = false;
 
   /** Нет записи в книге: рисунок по данным зоны. */
   function guess(z: Zone): ZoneLook {
@@ -76,6 +78,7 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
 
   /** Плотность и вспышка уже у пера. */
   function draw(t: Track): void {
+    if (quiet && t.edge === 0 && (t.waits || (t.hits && t.struckAt < 0))) return;
     const { look, edge } = t, plain = look.kind === 'plain', ink = edge === 1 && plain ? 'warm' : edge === 0 && plain ? 'danger' : INSIDE[look.kind], edgeInk: Ink = edge === 1 ? 'safe' : 'danger';
     pen.x = t.x; pen.y = t.y; pen.z = t.z; pen.face = t.face; pen.fill = t.fill;
     pen.priority = t.struckAt >= 0 && t.priority > 2 ? 2 : t.priority;
@@ -122,7 +125,7 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
 
   return {
     frame(w: WorldView, alpha: number): void {
-      frame++;
+      frame++; quiet = w.run.conditions.includes('silence');
       const back = DT * (1 - alpha), time = w.time - back, { now } = fx;
       for (let i = 0; i < w.zones.length; i++) {
         const z = w.zones[i];

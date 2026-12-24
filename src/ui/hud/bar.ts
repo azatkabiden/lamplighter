@@ -1,5 +1,6 @@
 import type { Sim } from '../../core/api.ts';
 import type { Button, Item, StatusId } from '../../core/types.ts';
+import { FOREVER } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { FLASH, HERO } from '../../data/rules.ts';
 import { bar, cell, classCell, el, icons, itemName, itemPicture, keycap, num, picture, replay, svg, textCell } from '../kit/index.ts';
@@ -16,7 +17,8 @@ function cooldown(box: HTMLElement): (from: number, ready: number, now: number) 
     const on = ready > now;
     wait(on);
     move(on ? (now - from) / Math.max(1e-3, ready - from) : null);
-    write(on ? num(Math.ceil(ready - now)) : '');
+    // FOREVER: само не вернётся, секунды ни к чему
+    write(on && ready < FOREVER ? num(Math.ceil(ready - now)) : '');
     return on;
   };
 }

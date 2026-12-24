@@ -1,0 +1,231 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Sim } from '../../core/api.ts';
+import type { Command, Input } from '../../core/commands.ts';
+import type { GameEvent } from '../../core/events.ts';
+import { blow } from '../../core/make.ts';
+import type { Actor, Profile, RunSpec } from '../../core/types.ts';
+import { achievementReward } from '../../data/formulas.ts';
+import { data } from '../../data/index.ts';
+import { TRIALS } from '../../data/rules.ts';
+import { emptyInput } from '../examples/fight.ts';
+import { makeItem, starter } from '../loot/index.ts';
+import { floorSpec } from '../abyss/rules.ts';
+import { createSim, fingerprint, loadSim, newProfile } from '../sim.ts';
+
+/** Игра героя: мир за миром по событию travel, как в app. */
+class Play {
+  s!: Sim; seen: GameEvent[] = [];
+  constructor(patch: Partial<Profile> = {}, spec: Partial<RunSpec> = { kind: 'trial', level: 'test' }) { this.go(spec, { ...starter(newProfile()), ...patch }); }
+  go(spec: Partial<RunSpec>, p: Profile = this.p): this {
+    this.s = createSim({ kind: 'campaign', level: 'test', difficulty: 'dusk', power: 1, seed: 7, conditions: [], ...spec }, JSON.parse(JSON.stringify(p)) as Profile, { listeners: [(e) => { this.seen.push(e); }] });
+    return this;
+  }
+  get p(): Profile { return this.s.w.profile; }
+  get me(): Actor { return this.s.hero.actor(); }
+  /** Куда увело последнее событие. */
+  get away(): RunSpec | null { const e = this.seen.filter((x) => x.type === 'travel').at(-1); return e?.type === 'travel' ? e.spec : null; }
+  step(n = 1, o: Partial<Input> = {}): this { for (let i = 0; i < n; i++) this.s.step({ ...emptyInput(), ...o, pressed: i ? [] : (o.pressed ?? []) }); return this; }
+  send(c: Command): this { this.s.command(c); const { away } = this; if (away) { this.seen.length = 0; this.go(away); } return this; }
+  foe(def = 'shoroh', x = 2, z = 0, o = {}): Actor { const a = this.s.ai.spawn(def, this.me.x + x, this.me.z + z, o); a.restUntil = 1e6; return a; }
+  /** Удар героя такой силы. */
+  hit(a: Actor, base = 1e6): this { this.s.combat.hit(a, blow({ tag: 'sword', base }), { source: this.me.id, team: 'hero', x: this.me.x, z: this.me.z }); return this.step(); }
+  /** Пройти уровень: страж или босс погибает от удара. */
+  level(id: string, difficulty: RunSpec['difficulty'] = 'dusk'): this {
+    this.go({ level: id, difficulty });
+    return this.hit(this.foe('schitnik', 2, 0, { rank: data.levels[id].boss ? 'boss' : 'guard' }));
+  }
+  /** Бой со стражем или боссом. meanwhile — что случилось до победы. */
+  fight(id: string, meanwhile: () => void = () => {}): this {
+    const a = this.s.boss.start(id, this.me.x + 4, this.me.z);
+    this.step();
+    meanwhile();
+    a.wardUntil = 0;
+    a.hpFloor = 0;
+    this.s.combat.kill(a, this.me.id, 'sword');
+    return this.step();
+  }
+  pick(kind: 'item' | 'artifact' | 'note' | 'lens', o: object): this { this.s.loot.drop(kind, this.me.x, this.me.z, o); return this.step(90); }
+  legend(id: string): this { const l = data.legends[id]; return this.pick('item', { item: makeItem(this.p, l.slot, l.family, 5, 'legendary', id) }); }
+  has(id: string): boolean { return this.p.achievements.includes(id); }
+}
+const counters = (o: Record<string, number>): Partial<Profile> => ({ counters: o });
+const lit = (dusk: number, night = 0, dark = 0): Partial<Profile> => ({ beacons: { dusk, night, dark } });
+const world = (n: number, id: string) => (): Play => new Play(lit(n)).level(id);
+const CAMP: Partial<RunSpec> = { kind: 'camp', level: 'camp' };
+const legendsOf = (slot: string): string[] => Object.keys(data[slot as 'melee']).map((f) => Object.values(data.legends).find((l) => l.slot === slot && l.family === f)!.id);
+const LEVELS = Object.values(data.levels).sort((a, b) => a.number - b.number).map((l) => l.id);
+
+/** Как получить каждое. Долгий счёт начинается за шаг до цели, последний шаг делает герой. */
+const WAYS: Record<string, () => Play> = {
+  'first-beacon': world(0, LEVELS[0]),
+  'world-forest': world(2, LEVELS[2]), 'world-swamp': world(5, LEVELS[5]), 'world-mines': world(8, LEVELS[8]), 'world-pass': world(11, LEVELS[11]), 'world-city': world(14, LEVELS[14]),
+  'all-night': () => new Play(lit(15, 14)).level(LEVELS[14], 'night'),
+  'all-dark': () => new Play(lit(15, 15, 14)).level(LEVELS[14], 'dark'),
+  thousand: () => { const g = new Play(counters({ kills: 999 })); return g.hit(g.foe()); },
+  'big-flash': () => { const g = new Play(); for (let i = 0; i < 10; i++) g.foe('shoroh', 2 + (i % 3) * 0.7, (i - 5) * 0.4); g.s.w.hero.flash = 100; return g.step(60, { pressed: ['flash'], aimX: g.me.x + 3 }); },
+  'clean-combo': () => { const g = new Play(), a = g.foe('schitnik', 1.4); a.hp = a.maxHp = 1e6; const { x, z } = a; for (let i = 0; i < 1500; i++) { g.s.place(a, x, z); g.step(1, { held: { ...emptyInput().held, melee: true }, aimX: x, aimZ: z }); } return g; },
+  'clean-guard': () => new Play().fight('kosolap'),
+  'dry-boss': () => { const g = new Play(); return g.fight('stump', () => hurt(g)); },
+  'clean-boss': () => { const g = new Play(); return g.fight('stump', () => { g.me.hp = 50; g.step(3, { pressed: ['potion'] }); }); },
+  dodger: () => {
+    const g = new Play(counters({ dodges: 49 })), a = g.foe('shoroh', 1.2);
+    a.restUntil = 0;
+    g.me.hp = g.me.maxHp = 1e6;
+    for (let i = 0; i < 3600 && !g.has('dodger'); i++) g.step(1, { pressed: a.action?.phase === 'windup' && a.action.windup - a.action.t < 0.05 ? ['dodge'] : [], moveX: Math.sign(a.x - g.me.x) * 0.1, aimX: a.x, aimZ: a.z });
+    return g;
+  },
+  'others-hands': () => { const g = new Play(counters({ 'kills.hazard': 99 })); g.s.combat.kill(g.foe(), 0, 'gas'); return g.step(); },
+  'quick-elite': () => { const g = new Play(), a = g.foe('shoroh', 2, 0, { rank: 'elite' }); g.hit(a, 1); g.step(60); return g.hit(a); },
+  'no-ranged': world(3, LEVELS[1]),
+  'first-legend': () => new Play().legend(Object.keys(data.legends)[0]),
+  'melee-legends': () => legendsOf('melee').reduce((g, id) => g.legend(id), new Play()),
+  'ranged-legends': () => legendsOf('ranged').reduce((g, id) => g.legend(id), new Play()),
+  'all-kits': () => Object.keys(data.armor).reduce((g, id) => g.pick('item', { item: makeItem(g.p, 'armor', id, 5) }), new Play()),
+  'all-artifacts': () => Object.keys(data.artifacts).reduce((g, ref) => g.pick('artifact', { ref }), new Play()),
+  'all-lenses': () => Object.keys(data.lenses).reduce((g, ref) => (g.p.lenses.includes(ref) ? g : g.pick('lens', { ref })), new Play()),
+  'max-upgrade': () => { const g = new Play({ ...lit(3), embers: 1e7 }, CAMP), uid = g.p.worn.melee; for (let i = 0; i < 12; i++) g.send({ type: 'upgrade', uid }); return g; },
+  'full-charms': () => {
+    const p = starter(newProfile()), it = makeItem(p, 'melee', 'sword', 5, 'rare'), pool = Object.values(data.charms).filter((c) => c.slot === 'melee');
+    it.charms = [0, 1].map((i) => ({ options: [pool[i * 2].id, pool[i * 2 + 1].id], pick: -1, level: 0 }));
+    p.bag.push(it);
+    const g = new Play({ ...p, level: 40, ...lit(3) }, CAMP);
+    for (const place of [0, 1]) g.send({ type: 'charmPick', uid: it.uid, place, option: 0 }).send({ type: 'charmLevel', uid: it.uid, place, level: 3 });
+    return g.step(31);
+  },
+  'secrets-10': () => secret(9), 'secrets-50': () => secret(49),
+  'all-notes': () => new Play({ notes: Array.from({ length: 29 }, (_, i) => `n${i}`) }).pick('note', { ref: '1-1.1' }),
+  'all-foes': () => Object.keys(data.foes).reduce((g, def) => g.hit(g.foe(def)), new Play()),
+  'all-cats': () => { const g = new Play(lit(15), CAMP); for (const id of ['ugolyok', 'penka', 'penka', 'sugrob', 'svechka']) { g.s.emit('cue', { id: `camp.cat.${id}`, actor: 0, x: 0, z: 0, value: 0 }); g.step(); } return g; },
+  'all-pieces': () => {
+    // Готов только лес: недостающие куски других миров изображают его копии.
+    const some = Object.values(data.pieces)[0];
+    for (let i = 0; Object.keys(data.pieces).length < 95; i++) data.pieces[`x${i}`] = some;
+    const g = new Play({}, { level: LEVELS[0] }), here = g.s.map.pieces.map((q) => q.piece);
+    g.p.seenPieces = Object.keys(data.pieces).filter((id) => !here.includes(id));
+    for (const q of g.s.map.pieces) { g.s.place(g.me, q.x, q.z); g.step(1); }
+    for (const id of Object.keys(data.pieces)) if (/^x\d+$/.test(id)) delete data.pieces[id];
+    return g;
+  },
+  'floor-10': () => floor(10), 'floor-20': () => floor(20), 'floor-30': () => floor(30), 'floor-50': () => floor(50),
+  'risk-4': () => {
+    const g = new Play(lit(15), CAMP).send({ type: 'abyssStart', floor: 1 });
+    for (let i = 0; i < 12; i++) {
+      for (const a of g.s.w.actors) if (a.team === 'foe') { a.reward = 0; a.dead = true; }
+      for (const r of g.s.w.mod.level.rooms) r.state = 'clear';
+      const d = g.s.w.props.find((p) => p.def === 'descent')!;
+      g.s.reg.props.descent.use!(g.s, d, g.me);
+      g.step();
+      if (g.s.w.mod.abyss.rest) g.send({ type: 'abyssChoice', risk: true });
+      else { const { away } = g; assert.ok(away); g.seen.length = 0; g.go(away); }
+    }
+    return g;
+  },
+  'trials-7': () => trial(counters({ trials: 6 }), [0]), 'trials-30': () => trial(counters({ trials: 29 }), [2]), 'trials-day': () => trial({}, [0, 1, 2]),
+};
+function hurt(g: Play): void { g.s.combat.hit(g.me, blow({ tag: 'x', base: 5 }), { source: 0, team: 'foe', x: g.me.x, z: g.me.z }); g.step(); }
+function secret(had: number): Play {
+  for (let seed = 1; ; seed++) {
+    const g = new Play(counters({ secrets: had }), { level: LEVELS[0], seed }), p = g.s.w.props.find((x) => x.def === 'stash' || x.def === 'mound');
+    if (!p) continue;
+    g.s.reg.props[p.def].use!(g.s, p, g.me);
+    return g.step();
+  }
+}
+const floor = (n: number): Play => new Play(lit(15), floorSpec(3, n));
+function trial(patch: Partial<Profile>, list: (0 | 1 | 2)[]): Play {
+  const g = new Play({ ...lit(12), ...patch }, CAMP);
+  for (const index of list) {
+    g.send({ type: 'clock', date: '2026-01-10', now: 1e12 }).send({ type: 'trialStart', index, date: '2026-01-10' });
+    g.hit(g.foe('schitnik', 2, 0, { rank: 'guard' }));
+    if (index !== list.at(-1)) g.go(CAMP);
+  }
+  return g;
+}
+
+for (const a of Object.values(data.achievements)) {
+  test(`${a.name}: ${a.about}`, () => {
+    const g = WAYS[a.id]();
+    assert.ok(g.has(a.id), `${a.counter} = ${g.p.counters[a.counter]} из ${a.goal}`);
+    // Награда приходит, когда мир уже виден, и ровно одна.
+    g.step(70);
+    assert.equal(g.p.achievements.filter((id) => id === a.id).length, 1);
+    if (!g.s.w.mod.loot.barren) assert.ok(!g.p.parts.meta!.due.includes(a.id));
+  });
+}
+
+test('у каждого из 40 есть свой путь', () => assert.deepEqual([Object.keys(WAYS).sort(), Object.keys(WAYS).length], [Object.keys(data.achievements).sort(), 40]));
+
+test('без последнего шага не даётся', () => {
+  assert.equal(new Play({ ...counters({ kills: 998 }) }).hit(new Play().foe()).has('thousand'), false);
+  const hurtOnce = new Play();
+  hurtOnce.fight('kosolap', () => hurt(hurtOnce));
+  assert.equal(hurtOnce.has('clean-guard'), false);
+  const drank = new Play();
+  drank.fight('stump', () => { drank.me.hp = 50; drank.step(3, { pressed: ['potion'] }); });
+  assert.equal(drank.has('dry-boss'), false);
+  const slow = new Play(), elite = slow.foe('shoroh', 2, 0, { rank: 'elite' });
+  slow.hit(elite, 1).step(60 * 6).hit(elite);
+  assert.equal(slow.has('quick-elite'), false);
+  const far = new Play({}, { level: LEVELS[0] });
+  far.step(90, { held: { ...emptyInput().held, ranged: true }, aimX: far.me.x + 5 });
+  assert.ok(far.seen.some((e) => e.type === 'shot'));
+  far.hit(far.foe('schitnik', 2, 0, { rank: 'guard' }));
+  assert.equal(far.has('no-ranged'), false);
+  // Призванный врагом награды не даёт и в счёт чужих рук не идёт.
+  const called = new Play(counters({ 'kills.hazard': 99 })), a = called.foe();
+  a.reward = 0;
+  called.s.combat.kill(a, 0, 'gas');
+  assert.equal(called.step().has('others-hands'), false);
+});
+
+test('награда: 200 × 1,03^С угольков, со звездой ещё украшение', () => {
+  const g = new Play(counters({ kills: 999 })), had = g.p.embers;
+  g.hit(g.foe()).step(70);
+  assert.deepEqual(g.seen.filter((e) => e.type === 'embers' && e.why === 'achievement').map((e) => e.type === 'embers' && e.amount), [achievementReward(g.s.hero.power())]);
+  assert.ok(g.p.embers >= had + achievementReward(g.s.hero.power()));
+  const star = WAYS['clean-boss']().step(70);
+  assert.equal(star.p.parts.meta!.free, 1);
+  const rich = new Play({ decor: Object.keys(data.decor) });
+  rich.fight('stump').step(70);
+  assert.equal(rich.p.parts.meta!.free, 0);
+  assert.ok(rich.seen.some((e) => e.type === 'embers' && e.why === 'achievement' && e.amount === achievementReward(rich.s.hero.power()) + TRIALS.decorInstead));
+});
+
+test('украшения: подарок раньше угольков, дважды не купить, даром не взять', () => {
+  const g = new Play({ ...lit(3), embers: 5000 }, CAMP), denied = (): number => g.seen.filter((e) => e.type === 'denied' && e.what === 'decor').length;
+  g.p.parts.meta = { free: 1, cats: [], due: [] };
+  g.send({ type: 'decor', id: 'statue' });
+  assert.deepEqual([g.p.decor.includes('statue'), g.p.embers, g.p.parts.meta.free], [true, 5000, 0]);
+  g.send({ type: 'decor', id: 'birdhouse' });
+  assert.deepEqual([g.p.decor.includes('birdhouse'), g.p.embers], [true, 4200]);
+  assert.equal(denied(), 0);
+  for (const id of ['birdhouse', 'flags', 'нет', 'fountain', 'fountain', 'pond']) g.send({ type: 'decor', id });
+  assert.deepEqual([denied(), g.p.embers], [5, 200]);
+  const run = new Play({ embers: 5000 });
+  run.send({ type: 'decor', id: 'statue' });
+  assert.ok(!run.p.decor.includes('statue'));
+});
+
+test('книга: враг записан при встрече, счёт растёт с гибелью', () => {
+  const g = new Play(), a = g.foe('plevun', 4);
+  a.restUntil = 0;
+  g.step(60);
+  assert.equal(g.p.seenFoes.plevun, 0);
+  g.hit(a);
+  g.hit(g.foe('plevun'));
+  assert.equal(g.p.seenFoes.plevun, 2);
+  g.fight('stump');
+  assert.equal(g.p.seenFoes.stump, 1);
+  assert.equal(g.p.counters.foes ?? 0, 1, 'босс среди обычных врагов не считается');
+});
+
+test('сохранение: награда в пути не теряется и не двоится', () => {
+  const g = new Play(counters({ kills: 999 }));
+  g.hit(g.foe());
+  assert.deepEqual(g.p.parts.meta!.due, ['thousand']);
+  const b = loadSim(g.s.save());
+  for (const s of [g.s, b]) for (let i = 0; i < 120; i++) s.step(emptyInput());
+  assert.equal(fingerprint(b), fingerprint(g.s));
+  assert.deepEqual(b.w.profile.parts.meta!.due, []);
+});

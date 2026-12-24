@@ -30,7 +30,7 @@ export const tickets: Record<string, string[]> = {
   ...world(60, 'swamp', 'toad'), ...world(65, 'mines', 'drill'), ...world(70, 'pass', 'owl'), ...world(75, 'city', 'snuffer'),
   T80: legend('melee'), T81: legend('ranged'), T82: legend('armor'),
   T83: four('camp'), T84: four('decor'), T85: ['src/sim/difficulty'], T86: ['src/data/text'], T87: ['src/view/cinema'],
-  T88: ['src/sim/abyss'], T89: ['src/sim/trials'], T90: ['src/sim/meta'], T91: ['src/audio/worlds'],
+  T88: ['src/sim/abyss', 'tools/abyss'], T89: ['src/sim/trials'], T90: ['src/sim/meta'], T91: ['src/audio/worlds'],
 };
 
 /** Проверки не на Node: они идут для своего тикета и в полном прогоне. */

@@ -2,7 +2,7 @@
 const world = (n: number, id: string, boss: string): Record<string, string[]> => ({
   [`T${n}`]: [`models/${id}`, ...(id === 'forest' ? ['models/common'] : [])],
   [`T${n + 1}`]: [`src/data/worlds/${id}`],
-  [`T${n + 2}`]: [`src/sim/worlds/${id}`, `src/view/worlds/${id}`],
+  [`T${n + 2}`]: ['src/sim/worlds/common', `src/sim/worlds/${id}`, `src/view/worlds/${id}`],
   [`T${n + 3}`]: [`src/sim/mobs/${id}`, `src/view/mobs/${id}`, `src/audio/mobs/${id}`, `models/mobs/${id}`],
   [`T${n + 4}`]: [`src/sim/boss/${boss}`, `src/view/boss/${boss}`, `src/audio/boss/${boss}`, `models/boss/${boss}`],
 });

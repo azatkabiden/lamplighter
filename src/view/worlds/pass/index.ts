@@ -10,7 +10,7 @@
 //   pass.brazier      жаровня, снимает холод (r 0,7)             весь мир  idle, lit
 //   pass.vane         вымпел на мачте (r 0,3): летит по ветру    весь мир  idle, hot (порыв вот-вот, рвётся)
 //   pass.rescue       кабинка Тихона в сугробе (3×2,2)           4-1   idle (дверь во льду), open
-//   pass.avalanche    вал лавины (6×3), катится к +Z             4-2   idle, hot (идёт, дрожит)
+//   pass.avalanche    вал лавины (6×3), катится к +Z             4-2   idle, hot (вот-вот сойдёт), run (катится)
 //   pass.slide        завал после лавины (4×1,6)                 4-2   idle
 //   pass.mirror       зеркало (r 0,8), поворот берёт у предмета  4-3   idle, lit (поймало луч)
 //   pass.ice-door     ледяная дверь (4×0,8)                      4-3   idle, half (подтаяла), open
@@ -27,6 +27,7 @@
 import type { Around, Frame, LampLook, Pose3, ScatterLook, Thing, ThingLook, ViewContent } from '../../stage/types.ts';
 import { noise } from '../../stage/plan.ts';
 import { peep, shiver } from '../forest/index.ts';
+import { book, sounds } from './fx.ts';
 
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const isle = (a: Around, step: number, seed: number, edge: number): number => ramp(edge, edge + 0.09, noise(a.x / step, a.z / step, seed));
@@ -61,7 +62,7 @@ const since = (t: Thing, f: Frame, time: number): number => Math.min(1, Math.max
 const fly = (out: Pose3, t: Thing, f: Frame): void => { const g = t.state === 'hot' ? 1.6 : 0.35 + 0.65 * Math.min(1.5, f.wind), c = f.clock * (2 + 4.5 * g) + t.id * 1.3; out.roll = -0.75 * Math.exp(-1.7 * g) + 0.07 * g * Math.sin(c * 1.4); out.yaw = 0.22 * Math.sin(c) * Math.min(1, g); };
 const swing = (out: Pose3, t: Thing, f: Frame): void => { out.roll = (0.025 + 0.03 * Math.min(1.5, f.wind)) * Math.sin(f.clock * 1.25 + t.id); out.pitch = 0.02 * Math.sin(f.clock * 0.9 + t.id * 2); };
 /** Лавина дрожит и переваливается. */
-const roll = (out: Pose3, t: Thing, f: Frame): void => { if (t.state !== 'hot') return; out.y = 0.09 * Math.abs(Math.sin(f.clock * 13)); out.pitch = 0.05 * Math.sin(f.clock * 17); out.roll = 0.02 * Math.sin(f.clock * 23); };
+const roll = (out: Pose3, t: Thing, f: Frame): void => { if (t.state !== 'hot' && t.state !== 'run') return; out.y = 0.09 * Math.abs(Math.sin(f.clock * 13)); out.pitch = 0.05 * Math.sin(f.clock * 17); out.roll = 0.02 * Math.sin(f.clock * 23); };
 /** Жаровня занялась: пламя выросло рывком и дышит. */
 const flare = (out: Pose3, t: Thing, f: Frame): void => { const s = f.time - t.since; out.scale = Math.min(1, s * 5) * (1 + 0.5 * Math.exp(-4 * s) + 0.05 * Math.sin(f.clock * 9 + t.id)); out.yaw = 0.2 * Math.sin(f.clock * 3 + t.id); };
 /** Лёд осел и растаял. */
@@ -98,10 +99,12 @@ export const look: ViewContent = {
     'pass.telescope': { model: 'pass/telescope' },
   },
   // raft: так вагончик зовут пробные куски
-  platforms: { ...Object.fromEntries(['gondola@pass', 'raft@pass'].map((k) => [k, { model: 'pass/gondola', lamp: warm([-1.4, 2.2, -1.3], 15, 8.5) } satisfies ThingLook])) },
+  platforms: { ...Object.fromEntries(['gondola@pass', 'raft@pass', 'pass.gondola'].map((k) => [k, { model: 'pass/gondola', lamp: warm([-1.4, 2.2, -1.3], 15, 8.5) } satisfies ThingLook])) },
   walls: {
     'gate@pass': { model: 'pass/gate', fit: 'width', size: 2 }, 'secret.crack@pass': { model: 'pass/crack', fit: 'width', size: 4 }, 'secret.lever@pass': { model: 'pass/shutter', fit: 'width', size: 4 }, 'secret.lamp@pass': { model: 'pass/frozen', fit: 'width', size: 4 },
     'pass.station': { ...still('pass/station', 6.4), lamp: warm([0, 2.4, 2.6], 22, 10) }, 'pass.hut': { ...still('pass/hut', 4.2), lamp: warm([0.4, 1.6, 2.4], 15, 8) }, 'pass.observatory': { ...still('pass/observatory', 7.6), lamp: warm([0, 2.2, 4.6], 20, 9.5) },
+    // Лёд двери рисует предмет с тем же именем: он тает по состояниям.
+    'pass.ice-door': { parts: [] },
     'pass.pylon': still('pass/pylon', 6.8), 'pass.refuge': { ...still('pass/refuge', 2.6), lamp: warm([0.5, 1.6, 0.6], 13, 7) }, 'pass.slide': still('pass/slide', 1.2),
   },
   zones: { 'bush@pass': { model: 'pass/thicket', fit: 'radius', size: 1, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] } },
@@ -112,4 +115,5 @@ export const look: ViewContent = {
     'pass.spheres': { ...still('pass/spheres'), lamp: { at: [0, 1.3, 0.6], color: '#ffd070', power: 10, range: 6 } }, 'pass.dish': { model: 'pass/mirror-base', parts: [{ model: 'pass/mirror-dish', at: [0, 1.5, 0] }] },
     'pass.ice': still(['pass/ice-0', 'pass/ice-1']), 'pass.rowan': still('pass/rowan'), 'pass.drift': still(['pass/drift-0', 'pass/drift-1']), 'pass.peak': still(['pass/peak-0', 'pass/peak-1'], 6), 'pass.pine': still(['pass/pine-0', 'pass/pine-1', 'pass/pine-2'], 5),
   },
+  fx: [book], sounds,
 };

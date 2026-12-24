@@ -1,6 +1,6 @@
 import type { Content, Sim } from '../../../core/api.ts';
 import { data } from '../../../data/index.ts';
-import { jam, strand } from '../swamp/rescue.ts';
+import { jam, strand } from '../common/rescue.ts';
 import { CAGE, cage, crew, hang } from './cage.ts';
 import { cart, points, signal } from './carts.ts';
 import { crystal } from './crystals.ts';

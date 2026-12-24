@@ -2,8 +2,8 @@ import type { Content } from '../../../core/api.ts';
 import { bell } from './bells.ts';
 import { fireflies } from './fireflies.ts';
 import { gas } from './gas.ts';
-import { ashore, climb, moor, raft, RAFT } from './raft.ts';
-import { jam, strand } from './rescue.ts';
+import { jam, strand } from '../common/rescue.ts';
+import { raft, RAFT } from './raft.ts';
 
 /**
  * Туманные топи. Мелкую воду ведёт nav, остальное держится на местах карты, поэтому работает в любом куске, и в Бездне тоже.
@@ -15,8 +15,8 @@ import { jam, strand } from './rescue.ts';
  *   prop x,z swamp.fireflies r=1.2           рой у берега: ведёт по ступеням decor swamp.ford своего куска, от каждой к ближайшей; между ними прямая без глубины
  */
 export const content: Content = {
-  levels: { swamp: { start(s) { moor(s); strand(s, 'swamp.rescue'); }, step: ashore } },
-  platforms: { [RAFT]: raft },
-  timers: { 'swamp.climb': climb },
+  levels: { swamp: { start(s) { raft.moor(s); strand(s, 'swamp.rescue'); }, step: raft.ashore } },
+  platforms: { [RAFT]: raft.behaviour },
+  timers: { 'swamp.climb': raft.climb },
   props: { 'swamp.gas': gas, 'swamp.rescue': jam('swamp.boat'), 'swamp.bell': bell, 'swamp.fireflies': fireflies },
 };

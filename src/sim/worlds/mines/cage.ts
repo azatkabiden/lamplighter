@@ -2,7 +2,7 @@ import type { PlatformBehaviour, Sim } from '../../../core/api.ts';
 import { cos, hypot, sin, TAU } from '../../../core/math.ts';
 import type { Platform, Vec } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
-import { repeated, riding } from '../swamp/raft.ts';
+import { repeated, riding } from '../common/ferry.ts';
 
 export const CAGE = 'mines.cage';
 const N = data.levels['3-1'].numbers;

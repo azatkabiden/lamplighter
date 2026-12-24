@@ -1,17 +1,14 @@
 import type { PropBehaviour, Sim } from '../../../core/api.ts';
-import { blow } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU } from '../../../core/math.ts';
-import type { Actor, Prop, Vec } from '../../../core/types.ts';
-import { data } from '../../../data/index.ts';
+import type { Prop, Vec } from '../../../core/types.ts';
+import { crusher } from '../common/crush.ts';
 
-const N = data.worlds.mines.numbers;
 /** Сигнал горит и вагонетка дрожит WARN с, едет SPEED м/с, потом стоит REST с. Без героя ближе NEAR м стоит. */
 export const WARN = 1.8, REST = 7;
 const SPEED = 9, NEAR = 24, STEP = 0.5, FAR = 60, END = 1;
 const CARTS = ['mines.cart', 'mines.cart.ore', 'mines.cart.gem'];
 const isCart = (p: Prop): boolean => CARTS.includes(p.def);
-const knock = (base: number) => blow({ tag: 'cart', kind: 'hazard', scale: 'percent', base, push: 2 });
-const BLOWS = { hero: knock(N.cartHero), foe: knock(N.cartFoe), elite: knock(N.cartElite), big: knock(N.cartBig) };
+const ram = crusher('cart');
 const far = (a: Vec, b: Vec): number => hypot(a.x - b.x, a.z - b.z);
 /** Ближайший предмет вида def к точке, не дальше r. */
 function closest(s: Sim, at: Vec, r: number, ok: (p: Prop) => boolean): Prop | null {
@@ -89,19 +86,13 @@ const cartOf = (s: Sim, q: Prop): Prop | null => {
   return best;
 };
 
-function bump(s: Sim, p: Prop, a: Actor): void {
-  const key = `h${a.id}`, big = a.rank === 'guard' || a.rank === 'boss';
-  if (p.data[key] || a.dead || a.layer !== 'ground') return;
-  p.data[key] = 1;
-  s.combat.hit(a, a.id === s.w.hero.id ? BLOWS.hero : big ? BLOWS.big : a.rank === 'elite' ? BLOWS.elite : BLOWS.foe, { source: p.data.by ?? 0, team: 'none', x: p.x, z: p.z });
-}
 function park(s: Sim, p: Prop): void {
   const d = p.data;
   p.vx = p.vz = 0;
   p.solid = true;
   s.level.setProp(p, 'idle');
   s.w.navVersion++;
-  for (const k of Object.keys(d)) if (k[0] === 'h' && k !== 'hx' && k !== 'hz') delete d[k];
+  ram.clear(p);
   d.away = d.away ? 0 : 1;
   d.next = s.w.time + REST;
   d.by = d.leg = 0;
@@ -122,7 +113,7 @@ export const cart: PropBehaviour = {
       return;
     }
     if (p.state === 'hot') return;
-    for (const a of [...s.near(p.x, p.z, p.r)]) bump(s, p, a);
+    for (const a of [...s.near(p.x, p.z, p.r)]) ram.hit(s, p, a, d.by);
     const to = { x: d[`x${d.leg}`], z: d[`z${d.leg}`] }, dx = to.x - p.x, dz = to.z - p.z, left = hypot(dx, dz);
     if (left < 0.05) {
       if (++d.leg >= d.n) { park(s, p); return; }

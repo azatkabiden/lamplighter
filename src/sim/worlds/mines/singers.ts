@@ -2,6 +2,7 @@ import type { PropBehaviour, Sim } from '../../../core/api.ts';
 import { hypot } from '../../../core/math.ts';
 import type { Prop } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
+import { openGate, roomOf } from '../common/gate.ts';
 
 export const NOTES = data.levels['3-2'].numbers.notes;
 /** Один кристалл звучит NOTE с, пауза между показами SHOW с, показ начинается, когда герой ближе HEAR м. Ошибка гасит на WRONG с. */
@@ -11,7 +12,6 @@ interface Song { melody: number[]; done: number; at: number; next: number; show:
 declare module '../../../core/types.ts' {
   interface ModuleState { mines?: { songs: Record<string, Song> } }
 }
-const roomOf = (p: Prop): number => p.data.room ?? 0;
 const noteOf = (p: Prop): number => Number(p.def.slice(PREFIX.length));
 const choir = (s: Sim, room: number): Prop[] => s.w.props.filter((p) => p.def.startsWith(PREFIX) && !p.dead && roomOf(p) === room);
 
@@ -72,15 +72,12 @@ function play(s: Sim, p: Prop): void {
   sing(s, p);
   if (m.at < m.melody.length) return;
   for (const q of choir(s, roomOf(p))) { q.light = GLOW; s.level.setProp(q, 'lit'); }
-  for (const w of s.w.walls) if (w.def === GATE && !w.dead && near(s, w, roomOf(p))) s.level.dropWall(w.id);
+  openGate(s, GATE, roomOf(p));
   // Тайник куска, чем бы он ни был закрыт, песня открывает тоже.
   for (const id of s.w.mod.level.rooms[roomOf(p)]?.doors ?? []) s.level.dropWall(id);
   s.emit('cue', { id: 'mines.song', actor: 0, x: p.x, z: p.z, value: m.melody.length });
 }
 export const GATE = 'mines.song-gate';
-/** Та же стена, что у места block этого куска. */
-const near = (s: Sim, w: { x: number; z: number; x2: number; z2: number }, room: number): boolean =>
-  s.map.spots.some((q) => q.kind === 'block' && q.tags.includes(GATE) && q.tags.includes(`room=${room}`) && hypot(q.x - (w.x + w.x2) / 2, q.z - (w.z + w.z2) / 2) < 1);
 /** Поющий кристалл: бей или жми E. */
 export const singer: PropBehaviour = {
   usable: (s, p) => { const m = s.w.mod.mines?.songs[roomOf(p)]; return !!m && m.at < m.melody.length && p.state !== 'wrong'; },

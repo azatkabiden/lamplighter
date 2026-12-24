@@ -11,10 +11,10 @@
 //   city.window       эркер с окном (1,9×0,5), ставить спиной к стене    весь мир  idle тёмное, lit горит
 //   city.lamp         лампа зала (r 0,6)                         финал  idle, half (тлеет), lit
 //   city.tram-light   свет трамвая: пульт-фонарь у остановки (r 0,5)     5-1   idle, lit
-//   city.hand         стрелка часов, ось в точке, длина 7 м вдоль +X, поворот берёт у предмета  5-2  idle, hot (сейчас пойдёт, дрожит)
+//   city.hand         стрелка часов, ось в точке, длина 7 м вдоль +X, поворот берёт у предмета  5-2  idle, hot (сейчас пойдёт, дрожит), run (метёт)
 //   city.portal.forest, city.portal.swamp, city.portal.mines, city.portal.pass  рамы прежних миров (2,4×0,6)  5-3  idle, lit, done
 //   Окно и лампу игра зовёт ещё коротко: window, lamp.
-// Платформы: tram (6×2,8) трамвай; фары и лампочки горят в состояниях lit, open, on, move.
+// Платформы: tram (6×2,8) трамвай; фары и лампочки горят в состояниях lit, open, on, move, moving.
 // Рельсы кладут сами себя: прямоугольник земли rail вдоль длинной стороны, ширина 1,7. Мост (bridge) каменный, 3,2.
 // Украшения (decor):
 //   земля: city.plaza (часы на площади, r 7,5), city.mosaic (r 3), city.rail-curve (четверть круга, r 4, из −X в +Z), city.hatch, city.cobble
@@ -24,6 +24,7 @@
 import { edges, type Around, type Frame, type LampLook, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
 import { noise } from '../../stage/plan.ts';
 import { peep, shiver } from '../forest/index.ts';
+import { book, sounds } from './fx.ts';
 
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const isle = (a: Around, step: number, seed: number, edge: number): number => ramp(edge, edge + 0.09, noise(a.x / step, a.z / step, seed));
@@ -58,11 +59,13 @@ const flick = (out: Pose3, t: Thing, f: Frame): void => { const c = f.clock * 0.
 const doze = (out: Pose3, t: Thing, f: Frame): void => { out.scale = 1 + 0.018 * Math.sin(f.clock * 1.5 + t.id); };
 /** Голубь клюёт и перескакивает. */
 const peck = (n: number) => (out: Pose3, t: Thing, f: Frame): void => { const c = f.clock * 0.7 + t.id * 1.3 + n * 0.37, k = c - Math.floor(c), q = Math.floor(c) + n; out.pitch = k > 0.3 ? 0.65 * Math.max(0, Math.sin((k - 0.3) * 26)) : 0; out.yaw = 1.8 * Math.sin(q * 2.3); out.y = k < 0.14 ? 0.07 * Math.sin((k / 0.14) * Math.PI) : 0; };
-const LIT = ['lit', 'open', 'on', 'move'] as const;
+const LIT = ['lit', 'open', 'on', 'move', 'moving'] as const;
 const sign = (n: number): ThingLook => ({ model: 'city/signpost', parts: [{ model: `city/sign-${n}`, at: [0.55, 2.34, 0], move: swing }] });
 const cat = (n: number, at: readonly [number, number, number]): ThingLook => ({ model: `city/cat-${n}`, move: n ? doze : undefined, parts: [{ model: `city/tail-${n}`, at, move: flick }] });
 const portal = (n: number, color: string): ThingLook => { const l: LampLook = { at: [0, 1.4, 0.9], color, power: 9, range: 6 }; return { model: `city/portal-${n}`, move: blink, lamp: { idle: l, lit: { ...l, power: 20, range: 8 }, done: { ...l, power: 4, range: 4 } } }; };
-const TRAM: ThingLook = { model: 'city/tram', parts: [{ model: 'city/tram-dark', states: ['idle'] }, { model: 'city/tram-lit', states: LIT }], lamp: { idle: warm([0, 1.6, 0], 4, 5), ...Object.fromEntries(LIT.map((s) => [s, warm([0, 1.7, 0], 24, 10)])) } };
+/** Свет у остановки зажгли: трамвай светится, даже пока стоит. */
+const shine = (on: boolean) => (out: Pose3, t: Thing): void => { if ((t.state !== 'idle' || !!t.data.lit) !== on) out.scale = 0.001; };
+const TRAM: ThingLook = { model: 'city/tram', parts: [{ model: 'city/tram-dark', move: shine(false) }, { model: 'city/tram-lit', move: shine(true) }], lamp: { idle: warm([0, 1.6, 0], 4, 5), ...Object.fromEntries(LIT.map((s) => [s, warm([0, 1.7, 0], 24, 10)])) } };
 const WINDOW: ThingLook = { parts: [{ model: 'city/bay', states: ['idle'] }, { model: 'city/bay-lit', states: ['lit', 'open'], move: blink }], lamp: { lit: warm([0, 1.3, 1.3], 26, 8.5), open: warm([0, 1.3, 1.3], 26, 8.5) } };
 const LAMP: ThingLook = { parts: [{ model: 'city/lamp', states: ['idle'] }, { model: 'city/lamp-half', states: ['half'] }, { model: 'city/lamp-lit', states: ['lit', 'open'], move: blink }], lamp: { half: { ...warm([0, 2.1, 0.5], 6, 5), flicker: 0.35 }, lit: warm([0, 2.2, 0.5], 32, 12), open: warm([0, 2.2, 0.5], 32, 12) } };
 
@@ -89,9 +92,9 @@ export const look: ViewContent = {
     'city.portal.forest': portal(0, '#5fe0a0'), 'city.portal.swamp': portal(1, '#8fe0c0'), 'city.portal.mines': portal(2, '#9a7cff'), 'city.portal.pass': portal(3, '#a8d4ff'),
   },
   // raft: так трамвай зовут пробные куски
-  platforms: { 'tram@city': TRAM, 'raft@city': TRAM },
+  platforms: { 'tram@city': TRAM, 'raft@city': TRAM, 'city.tram': TRAM },
   walls: {
-    'gate@city': { model: 'city/gate', fit: 'width', size: 2 }, 'secret.crack@city': { model: 'city/crack', fit: 'width', size: 4 }, 'secret.lever@city': { model: 'city/shutter', fit: 'width', size: 4 }, 'secret.lamp@city': { model: 'city/blind', fit: 'width', size: 4 },
+    'gate@city': { model: 'city/gate', fit: 'width', size: 2 }, 'city.tower-gate': { model: 'city/gate', fit: 'width', size: 2 }, 'secret.crack@city': { model: 'city/crack', fit: 'width', size: 4 }, 'secret.lever@city': { model: 'city/shutter', fit: 'width', size: 4 }, 'secret.lamp@city': { model: 'city/blind', fit: 'width', size: 4 },
     'city.house.0': { ...still('city/house-0', 5.2), lamp: warm([0.7, 1.7, 2.7], 14, 8) }, 'city.house.1': { ...still('city/house-1', 5.6), lamp: warm([0.7, 1.7, 2.7], 14, 8) }, 'city.house.2': { ...still('city/house-2', 6.4), lamp: warm([-0.2, 1.7, 2.7], 14, 8) }, 'city.shop': { ...still('city/shop', 4.8), lamp: warm([-0.8, 1.3, 3], 20, 9) },
     'city.clocktower': { ...still('city/clocktower', 7.8), lamp: warm([0, 3.2, 3.4], 24, 11) }, 'city.fountain': { ...still('city/fountain', 2.9), lamp: { at: [0, 1.9, 0.8], color: '#6fc8e8', power: 9, range: 6 } }, 'city.stairs': { ...still('city/stairs', 5.5), lamp: warm([0, 3.4, 1.4], 14, 8) }, 'city.pillar': still('city/pillar', 2.7),
   },
@@ -104,4 +107,5 @@ export const look: ViewContent = {
     'city.tub': still('city/tub'), 'city.flower-cart': still('city/flower-cart'), 'city.tree': still(['city/tree-0', 'city/tree-1'], 3.8), 'city.table': still('city/table', 2.4),
     'city.cat.sit': cat(0, [0.05, 0.02, -0.16]), 'city.cat.sleep': cat(1, [-0.26, 0.02, -0.02]), 'city.pigeons': { parts: [[0, 0], [0.45, 0.25], [-0.35, 0.4], [0.1, -0.45]].map(([x, z], n) => ({ model: 'city/pigeon', at: [x, 0, z] as const, move: peck(n) })) },
   },
+  fx: [book], sounds,
 };

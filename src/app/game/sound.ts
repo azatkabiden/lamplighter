@@ -12,6 +12,8 @@ import { sounds } from '../../view/stage/index.ts';
 
 /** Чем звенит удар по врагу своего мира. */
 const MATERIAL: Record<string, string> = { forest: 'bark', swamp: 'bark', mines: 'stone', pass: 'ice', city: 'cloth' };
+/** Музыка мира: у топей и штолен темы названы по-своему. */
+const THEME: Record<Sim['map']['world'], Theme> = { camp: 'camp', forest: 'forest', swamp: 'marsh', mines: 'mine', pass: 'pass', city: 'city' };
 const GROUND: Record<string, string> = { forest: 'grass', swamp: 'mud', mines: 'stone', pass: 'snow', city: 'stone', camp: 'grass' };
 /** Голос похожего врага, пока у содержимого нет своего. */
 const VOICE: Record<string, string> = { shoroh: 'rustle', plevun: 'spitter', schitnik: 'shield', svechkoduv: 'snuffer' };
@@ -108,7 +110,7 @@ export function makeSound(seed: number) {
       case 'bossEnd': boss = ''; music?.setBossPhase(undefined); theme = home(s); tune(); break;
     }
   }
-  const home = (w: Sim): Theme => (w.w.run.kind === 'camp' ? 'camp' : w.w.run.kind === 'abyss' && 'abyss' in bpm ? ('abyss' as Theme) : (w.map.world as Theme));
+  const home = (w: Sim): Theme => (w.w.run.kind === 'camp' || w.w.run.kind === 'abyss' ? w.w.run.kind : THEME[w.map.world]);
 
   return {
     event,

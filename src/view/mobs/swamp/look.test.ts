@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { foes, guards } from '../../../data/foes.ts';
 import { Mob } from '../../anim/clips.ts';
-import { checkModels, checkMoves } from '../common/check.test.ts';
+import { checkFallen, checkModels, checkMoves } from '../common/check.test.ts';
 import { look } from './index.ts';
 
 const IDS = ['utopets', 'golovastik', 'gnilushka', 'omutnik', 'zvonar'];
@@ -31,3 +31,5 @@ test('четыре руки Омутника ложатся крестом: вп
   const at = hands('omutnik', 'omutnik.hands', 0.9, ['hand.R', 'hand.L', 'handb.L', 'handb.R']);
   ([[0, 1], [1, 0], [0, -1], [-1, 0]] as const).forEach(([dx, dz], i) => { const [x, y, z] = at[i], along = x * dx + z * dz, off = Math.abs(x * dz) + Math.abs(z * dx); assert.ok(along > 5 && along < 7.3 && off < 0.9 && y > 0 && y < 1.4, `рука ${i}: ${at[i].map((v) => v.toFixed(2))}`); });
 });
+
+test('погибшие лежат на земле: не висят и не проваливаются', () => checkFallen(look.mobs!));

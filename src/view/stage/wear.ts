@@ -8,7 +8,7 @@ import { createHero, Drive, HOLDS, type HeroView } from '../hero/index.ts';
 import type { Model } from '../render/model.ts';
 import type { Lamp } from '../render/index.ts';
 import type { Bank } from './bank.ts';
-import { find, need, warn } from './book.ts';
+import { artifactModels, find, need, warn } from './book.ts';
 import type { ArmorLook, Frame, Kit, Place, V3, WeaponLook } from './types.ts';
 
 const HAND = ['hero/head', 'hero/body', 'hero/lantern', 'hero/hook'] as const;
@@ -33,12 +33,20 @@ export function gearModels(s: Sim, place: Place): string[] {
   return out;
 }
 
+/** Вещь сама улетела снарядом. */
+function flies(s: Sim, def: string): boolean {
+  for (const o of s.w.shots) if (o.def === def && o.owner === s.w.hero.id && !o.dead) return true;
+  return false;
+}
+
 export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
   const lost = HAND.filter((n) => !bank.has(n));
   if (lost.length) throw new Error(`Не загрузились модели героя: ${lost.join(', ')}`);
   const { view, fx, place } = kit, m = (n: string): Model => bank.get(n);
   const hero: HeroView = createHero(view, { head: m('hero/head'), body: m('hero/body'), lantern: m('hero/lantern'), hook: m('hero/hook'), weapon: null }), drive = new Drive(hero.hero);
-  let worn = '', held = '\0', look: WeaponLook | null = null, flash = 0, ribbon: Ribbon | null = null, loading = '';
+  let worn = '', held = '\0', look: WeaponLook | null = null, flash = 0, ribbon: Ribbon | null = null, loading = '', gem: readonly number[] | null = null;
+  /** Артефакты в слотах: новый грузится, как только его надели, а не при первом жесте. */
+  const slots = ['', '', ''], tip = [0, 0, 0];
   const lamp: Lamp = { at: [0, 0, 0], color: '#fff', power: 0, range: 1 }, q = new THREE.Quaternion(), a = new THREE.Vector3(), b = new THREE.Vector3();
   const spot = (v: THREE.Vector3, p: V3): THREE.Vector3 => { const h = look!.model === null ? hero.hero.offhand : hero.hero.weapon; return v.fromArray(p).applyQuaternion(q.fromArray(h.turn)).add(V.fromArray(h.at)); };
 
@@ -49,24 +57,40 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
     V.fromArray(o); a.fromArray(hero.hero.weapon.at).sub(V).setLength(BOWL); b.copy(V).sub(a); a.add(V);
   };
 
+  async function fetch(id: string): Promise<void> {
+    const held = find('held', id, place), names = artifactModels(id, place).filter((n) => !bank.has(n));
+    await bank.load(names);
+    for (const n of names) if (n !== held && bank.has(n)) bank.warm(n, 'prop');
+  }
   function dress(s: Sim): void {
+    const now = s.w.profile.artifactSlots;
+    for (let i = 0; i < slots.length; i++) if (now[i] !== slots[i]) { slots[i] = now[i]; if (now[i]) void fetch(now[i]); }
     const slot = drive.slot === 'ranged' && s.hero.weapon('ranged') ? 'ranged' : 'melee', it = s.hero.weapon(slot), armor = s.hero.weapon('armor'), key = `${slot}|${it?.uid}|${armor?.uid}`;
     if (key !== worn) {
       const l = it ? weaponOf(it, place) : undefined, a = armorOf(armor, place), names = [l?.model ?? '', l?.offhand ?? '', a.model, a.head ?? ''].filter((n) => n && !bank.has(n));
       // новая вещь ещё не загружена: прежняя в руке, пока файл едет
       if (names.length && loading !== key) { loading = key; void bank.load(names).then(() => { loading = `${key}!`; }); return; }
       if (loading === key) return;
-      worn = key; look = l ?? null;
+      worn = key; look = l ?? null; gem = null;
       if (it && !l) warn(`нет weapons.${it.family}`);
       const family = l?.family ?? it?.family ?? 'hammer', hold = HOLDS[family] ? family : 'hammer', part = (n: string | null | undefined): Model | null => (n && bank.has(n) ? m(n) : null);
       // семейство без вида держится как есть, просто с пустой рукой
-      hero.arm(hold, part(l?.model), part(l?.offhand)); hero.dress(m(bank.has(a.model) ? a.model : 'hero/body'), m(a.head && bank.has(a.head) && bank.has(a.model) ? a.head : 'hero/head'));
+      hero.arm(hold, part(l?.model), part(l?.offhand), l?.away ? true : undefined); if (family === 'wand') gem = part(l?.model)?.points?.hit ?? null; hero.dress(m(bank.has(a.model) ? a.model : 'hero/body'), m(a.head && bank.has(a.head) && bank.has(a.model) ? a.head : 'hero/head'));
       if (ribbon) { ribbon.on = false; ribbon = null; }
     }
     if (drive.item !== held) { held = drive.item; const n = held && find('held', held, place); hero.item(n && bank.has(n) ? m(n) : null); if (n && !bank.has(n)) void bank.load([n]); }
   }
   return {
     drive, hero, fire: hero.fire, lamp,
+    /** Подержать обе вещи под экраном загрузки: первая смена оружия в бою считала бы хват 10 мс. */
+    warm(s: Sim): void {
+      for (const slot of ['ranged', 'melee'] as const) {
+        const it = s.hero.weapon(slot), l = it && weaponOf(it, place), family = l?.family ?? it?.family ?? '';
+        if (l && HOLDS[family]) hero.arm(family, l.model && bank.has(l.model) ? m(l.model) : null, l.offhand && bank.has(l.offhand) ? m(l.offhand) : null);
+      }
+    },
+    /** Камень жезла в мире, если в руке жезл. */
+    get tip(): readonly number[] | null { return gem && tip; },
     hear(e: GameEvent, s: Sim): void { drive.hear(e, s); if (e.type === 'hit' && e.target === s.w.hero.id && e.kind !== 'status' && e.amount > 0) flash = 1; },
     /** x, z: место в кадре. */
     frame(s: Sim, x: number, z: number, y: number, { dt, real }: Frame): void {
@@ -74,16 +98,19 @@ export function makeWearer(kit: Kit, bank: Bank, lessFlashes: () => boolean) {
       dress(s);
       const input = drive.step(s, dt, x, z);
       input.y = y;
+      const gone = !!look?.away && flies(s, look.away);
+      if (gone) hero.hero.loaded = false;
       hero.update(input, dt);
       hero.show(me.layer !== 'under' && !(me.hidden && me.layer === 'air'));
       flash = Math.max(0, flash - real / FLASH); hero.flash(flash * (lessFlashes() ? 0.35 : 1));
       // след за клинком: от касания с запасом на замах
       const act = me.action, t = look?.trail, cuts = !!act && !!t && act.t > act.windup - 0.09 && act.t < act.windup + 0.12;
       if (cuts) { ribbon ??= fx.ribbon(t.ink, TRAIL); if (ribbon && dt > 0) { blade(t.from, t.to); fx.push(ribbon, a.x, a.y, a.z, b.x, b.y, b.z); } } else if (ribbon) { ribbon.on = false; ribbon = null; }
+      if (gem) { V2.fromArray(gem).applyQuaternion(q.fromArray(hero.hero.weapon.turn)); for (let i = 0; i < 3; i++) tip[i] = hero.hero.weapon.at[i] + V2.getComponent(i); }
       const l = look?.lamp;
-      if (l) { spot(a, l.at ?? O); lamp.at[0] = a.x; lamp.at[1] = a.y; lamp.at[2] = a.z; lamp.color = l.color ?? '#ffa552'; lamp.power = l.power ?? 6; lamp.range = l.range ?? 4; } else lamp.power = 0;
+      if (l && !gone) { spot(a, l.at ?? O); lamp.at[0] = a.x; lamp.at[1] = a.y; lamp.at[2] = a.z; lamp.color = l.color ?? '#ffa552'; lamp.power = l.power ?? 6; lamp.range = l.range ?? 4; } else lamp.power = 0;
     },
     dispose(): void { hero.free(); },
   };
 }
-const V = new THREE.Vector3(), O = [0, 0.6, 0] as const;
+const V = new THREE.Vector3(), V2 = new THREE.Vector3(), O = [0, 0.6, 0] as const;

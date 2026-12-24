@@ -40,8 +40,8 @@ export type HeroView = {
   update(input: HeroInput, dt: number): void;
   /** Сменить броню (вместо body) и, если дана, голову: у легенд своя шляпа вместо капюшона. */
   dress(body: Model, head?: Model): void;
-  /** Взять оружие семейства: стойка, хват и модели. У лука weapon пустой, сам он в левой руке. */
-  arm(family: string, weapon: Model | null, offhand?: Model | null): void;
+  /** Взять оружие семейства: стойка, хват и модели. У лука weapon пустой, сам он в левой руке. whole: бросают целиком, пока оно летит, рука пуста. */
+  arm(family: string, weapon: Model | null, offhand?: Model | null, whole?: boolean): void;
   /** Что достать на время жеста: видна сама, когда пальцы на ней сомкнуты. Ось Y вдоль ручки радиуса GRIP_R, ладонь в нуле. */
   item(model: Model | null): void;
   /** Вспышка попадания 0…1 и видимость. */
@@ -53,6 +53,8 @@ export type HeroView = {
 const AWAY = 0.3, FIRE = [0, -0.55, 0], KINDS = ['head', 'body', 'lantern', 'hook', 'weapon', 'offhand', 'item'] as const;
 /** Поворот всего героя. Числа передаются списком: по одному они ложатся в кучу. */
 const FACE = quat();
+/** Оружие и артефакты меняются в бою, а точки обхода считаются до 5 мс: один раз на модель. */
+const guards = new WeakMap<Model, Guard>(), guardOf = (m: Model): Guard => { let g = guards.get(m); if (!g) guards.set(m, (g = guard(m))); return g; };
 export function createHero(view: View, models: HeroModels): HeroView {
   type Part = { crowd: Crowd; actor: Actor; model: Model };
   const hero = new Hero(), parts: Partial<Record<keyof HeroModels, Part>> = {}, fire = [0.5, 0.5, 0.5];
@@ -60,16 +62,14 @@ export function createHero(view: View, models: HeroModels): HeroView {
   const shown = (k: keyof HeroModels): boolean => seen && (k === 'offhand' ? hero.armed : k === 'weapon' ? hero.loaded || !thrown : k !== 'item' || hero.holding);
   /** Вещь, которую бросают целиком: пока она летит, ладонь пуста. */
   let thrown = false;
-  /** Артефакты меняются в бою, а точки обхода считаются долго: один раз на модель. */
-  const guards = new Map<Model, Guard>(), guardOf = (m: Model): Guard => { let g = guards.get(m); if (!g) guards.set(m, (g = guard(m))); return g; };
   const wear = (k: keyof HeroModels, m: Model | null): void => {
     const old = parts[k];
     if (old?.model === m) return;
     // прежняя вещь убирается вместе со своей толпой, если её модель больше никто не носит (два кинжала это одна толпа)
     if (old) { delete parts[k]; old.crowd.remove(old.actor); if (!KINDS.some((n) => parts[n]?.crowd === old.crowd)) view.removeCrowd(old.crowd); }
-    if (k === 'weapon') { hero.weaponGuard = m && guard(m); flail = m && chained(m) ? new Flail() : null; }
-    if (k === 'lantern') hero.lanternGuard = m && guard(m);
-    if (k === 'offhand') { hero.offhandGuard = m && guard(m); bow = m && strung(m) ? new Bow() : null; }
+    if (k === 'weapon') { hero.weaponGuard = m && guardOf(m); flail = m && chained(m) ? new Flail() : null; }
+    if (k === 'lantern') hero.lanternGuard = m && guardOf(m);
+    if (k === 'offhand') { hero.offhandGuard = m && guardOf(m); bow = m && strung(m) ? new Bow() : null; }
     if (k === 'item') hero.itemGuard = m && guardOf(m);
     if (!m) return;
     let c: Crowd | undefined;
@@ -102,7 +102,7 @@ export function createHero(view: View, models: HeroModels): HeroView {
       fire[0] += (dx / l) * AWAY; fire[1] += 0.12; fire[2] += (dz / l) * AWAY;
     },
     dress(m, head) { wear('body', m); if (head) wear('head', head); },
-    arm(family, weapon, offhand = null) { take(hero, family); thrown = family === 'disc'; hero.loaded = true; wear('weapon', weapon); wear('offhand', offhand); },
+    arm(family, weapon, offhand = null, whole = family === 'disc') { take(hero, family); thrown = whole; hero.loaded = true; wear('weapon', weapon); wear('offhand', offhand); },
     item(m) { wear('item', m); },
     flash(v) { for (let i = 0; i < KINDS.length; i++) { const p = parts[KINDS[i]]; if (p) p.actor.flash = v; } },
     show(v) { seen = v; for (const k of KINDS) { const p = parts[k]; if (p) p.actor.visible = shown(k); } },

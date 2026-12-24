@@ -6,7 +6,7 @@ import type { Bank } from './bank.ts';
 import { find } from './book.ts';
 import type { Copy, Frame, Kit, Own, ShotLook } from './types.ts';
 
-type Flying = { look: ShotLook | null; copy: Copy | null; own: Own<DeepReadonly<Shot>> | null; seen: number };
+type Flying = { def: string; look: ShotLook | null; copy: Copy | null; own: Own<DeepReadonly<Shot>> | null; seen: number };
 /** Вершина дуги над прямой, м: как у эффектов. */
 const ARC = 2, HIGH = 1.05;
 export function makeShots(kit: Kit, bank: Bank) {
@@ -18,9 +18,11 @@ export function makeShots(kit: Kit, bank: Bank) {
       for (const s of w.shots) {
         if (s.dead) continue;
         let it = all.get(s.id);
+        // Снаряд сменил имя: вид тоже новый.
+        if (it && it.def !== s.def) { it.copy?.free(); it.own?.free(); it = undefined; }
         if (!it) {
           const look = find('shots', s.def, kit.place) ?? null;
-          all.set(s.id, (it = { look, copy: null, own: null, seen: tick }));
+          all.set(s.id, (it = { def: s.def, look, copy: null, own: null, seen: tick }));
           if (look?.make) it.own = look.make(kit, s); else if (look) it.copy = bank.copy(look.model, 'prop');
         }
         it.seen = tick;

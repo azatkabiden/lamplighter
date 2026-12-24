@@ -16,6 +16,7 @@ import { look as worldsSwamp } from '../worlds/swamp/index.ts';
 import { look as worldsMines } from '../worlds/mines/index.ts';
 import { look as worldsPass } from '../worlds/pass/index.ts';
 import { look as worldsCity } from '../worlds/city/index.ts';
+import { look as worldsAbyss } from '../worlds/abyss/index.ts';
 import { look as melee } from '../melee/index.ts';
 import { look as ranged } from '../ranged/index.ts';
 import { look as armor } from '../armor/index.ts';
@@ -44,6 +45,7 @@ export const content: readonly ViewContent[] = [
   worldsMines,
   worldsPass,
   worldsCity,
+  worldsAbyss,
   melee,
   ranged,
   armor,

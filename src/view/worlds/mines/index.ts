@@ -46,7 +46,18 @@ const lip = (a: Around): number => (a.pit || a.deck || a.road < 1 || a.water > 0
 const SPIRE = { until: [13, 26, 75], height: 5.4, shadow: true, sink: 0.1 } as const;
 const gleam = (every: number, color: string, y: number): NonNullable<ScatterLook['lamp']> => ({ every, at: [0, y, 0.45], color, power: 9, range: 5.5, warm: 0.7 });
 
+/** Кромка обрыва: полоса у самой пропасти, не на настиле. */
+const brink = (a: Around): number => (a.pit && !a.deck && a.wall > 0.2 && a.water > 0.16 && a.water < 0.5 ? 1 : 0);
+/** Дно обрыва. */
+const chasm = (a: Around): number => (a.pit && !a.deck && a.water < -1.5 ? 1 : 0);
+
 const scatter: ScatterLook[] = [
+  // путь вымощен светлыми плитами, по полу пятнами лежат тёмные
+  { model: ['mines/flags-0', 'mines/flags-1'], per: 75, thick: (a) => (a.deck || a.pit || a.water < 0.4 || a.road > 0.8 ? 0 : 1), size: [0.75, 1.1], apart: 1.05, until: [20, 60], height: 0.2, tint: 0.14 },
+  { model: 'mines/flags-2', per: 14, thick: (a) => (dry(a) && a.road > 2 && a.wall > 0.8 && a.outside <= 0 ? isle(a, 4.6, 71, 0.45) : 0), size: [0.8, 1.35], apart: 2.3, until: [20, 60], height: 0.2, tint: 0.2 },
+  { model: ['mines/brink-0', 'mines/brink-1'], per: 900, thick: brink, size: [0.8, 1.15], apart: 0.62, until: [22, 60], height: 0.4, shadow: true, tint: 0.12 },
+  // со дна светят большие друзы: видно, что внизу пусто и глубоко
+  { model: 'mines/crystal-lit', per: 5, thick: chasm, size: [0.9, 1.7], apart: 3.2, until: [60], height: 2, lamp: { every: 5, at: [0, 2, 0.6], color: '#7a6cff', power: 26, range: 9, warm: 0.8 } },
   { model: ['mines/spire-0', 'mines/spire-1'], per: 7, thick: (a) => deep(a) * (a.patch < 0.75 ? 1 : 0.4), size: [0.8, 1.2], tint: 0.12, apart: 2.4, ...SPIRE },
   { model: 'mines/spire-2', per: 4, thick: (a) => deep(a) * ramp(0.3, 0.7, a.patch), size: [0.75, 1.1], tint: 0.12, apart: 2, ...SPIRE },
   { model: ['mines/block-0', 'mines/block-1'], per: 14, thick: (a) => Math.max(rim(a) * (0.3 + a.patch), 0.4 * lip(a) * isle(a, 3, 61, 0.55)), size: [0.4, 0.95], apart: 1, until: [14, 24, 60], height: 0.9, shadow: true, sink: 0.12, tint: 0.14 },
@@ -61,7 +72,7 @@ const scatter: ScatterLook[] = [
   // следы работы: у стен и за дорогой, где дерутся чисто
   { model: ['mines/litter-0', 'mines/litter-1', 'mines/litter-2'], per: 13, thick: (a) => work(a) * (0.35 + 0.65 * isle(a, 3.2, 69, 0.45)), size: [0.8, 1.2], apart: 1.9, until: [45], height: 0.5, shadow: true, tint: 0.14 },
   { model: ['mines/helmet', 'mines/picks'], per: 3.2, thick: work, size: [0.95, 1.2], apart: 3, until: [40], height: 1 },
-  { model: 'mines/seam', per: 7, thick: (a) => (dry(a) && a.road > 1.6 && a.wall > 1.1 && a.outside <= 0 ? ramp(1.5, 3, a.busy) * isle(a, 5, 70, 0.5) : 0), size: [0.7, 1.25], apart: 2.6, until: [45], height: 0.3, lamp: { every: 6, at: [0, 0.45, 0], color: '#7a5cff', power: 5, range: 4, warm: 0.5 } },
+  { model: 'mines/seam', per: 3.6, thick: (a) => (dry(a) && a.road > 1.6 && a.wall > 1.1 && a.outside <= 0 ? ramp(1.5, 3, a.busy) * isle(a, 5, 70, 0.5) : 0), size: [0.9, 1.5], apart: 4.5, until: [45], height: 0.3, lamp: { every: 6, at: [0, 0.45, 0], color: '#7a5cff', power: 5, range: 4, warm: 0.5 } },
 ];
 
 const still = (model: string | readonly string[], tall?: number): ThingLook => ({ model, still: true, tall });
@@ -91,7 +102,7 @@ export const look: ViewContent = {
     mines: {
       ground: { bumps: 0.05, road: 2 },
       walls: {
-        high: [{ model: 'mines/wall-0', long: 2.1, deep: 1.8, high: 1.9 }, { model: 'mines/wall-1', long: 2.1, deep: 1.8, high: 2.4 }, { model: 'mines/wall-2', long: 2.3, deep: 1.9, high: 2, weight: 0.6 }],
+        high: [{ model: 'mines/wall-0', long: 2.1, deep: 1.8, high: 1.9 }, { model: 'mines/wall-1', long: 2.1, deep: 1.8, high: 2.4 }, { model: 'mines/wall-2', long: 2.3, deep: 1.9, high: 2, weight: 0.3 }, { model: 'mines/wall-3', long: 2.2, deep: 1.8, high: 2, weight: 0.9 }, { model: 'mines/wall-4', long: 2.2, deep: 1.8, high: 2.1, weight: 0.3 }, { model: 'mines/wall-5', long: 2.2, deep: 1.8, high: 2.1, weight: 0.22 }],
         low: [{ model: 'mines/low-0', long: 2.2, deep: 0.8, high: 0.7 }, { model: 'mines/low-1', long: 2.2, deep: 0.9, high: 0.8 }],
         post: [{ model: 'mines/pillar-0', long: 2.2, deep: 2.2, high: 2.4 }, { model: 'mines/pillar-1', long: 2.2, deep: 2.2, high: 2 }],
       },
@@ -122,6 +133,7 @@ export const look: ViewContent = {
   },
   zones: { 'bush@mines': { model: 'mines/thicket', fit: 'radius', size: 1, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] } },
   decor: {
+    'mines.winch': { model: 'mines/winch', parts: [{ model: 'mines/drum', at: [0, 0.95, 0], move: reel }] },
     'mines.rail-curve': still('mines/rail-curve'), 'mines.buffer': still('mines/buffer'), 'mines.cart-tipped': still('mines/cart-tipped'), 'mines.shaft': still('mines/shaft'),
     'mines.portal': { ...still('mines/portal', 2.6), lamp: warm([0.6, 2.1, 0.35]) }, 'mines.ladder': still('mines/ladder', 2.4), 'mines.barrel-lamp': { ...still('mines/barrel-lamp'), lamp: warm([0, 1.3, 0.45]) }, 'mines.crates': still('forest/crates'), 'mines.barrel': still('forest/barrel'),
     'mines.helmet': { ...still('mines/helmet'), lamp: warm([0, 0.3, 0.5], 4, 3.5) }, 'mines.picks': still('mines/picks'), 'mines.canary': { model: 'mines/canary', parts: [{ model: 'mines/bird', at: [0, 1.215, 0.22], move: hop }] }, 'mines.candles': { ...still('mines/candles'), lamp: warm([0, 0.7, 0.2], 6, 4.5) }, 'mines.powder': still('mines/powder'), 'mines.desk': { ...still('mines/desk'), lamp: warm([0.7, 1.3, 0.2], 11, 6.5) },

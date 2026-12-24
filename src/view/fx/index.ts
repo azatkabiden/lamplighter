@@ -259,6 +259,8 @@ export function createFx(view: View, o: FxOptions = {}) {
       fx.finish();
     },
     add, play, set, bounce: moment.bounce,
+    /** Камень жезла в этом кадре: оттуда бьёт луч. null: в руке не жезл. */
+    tip(p: ArrayLike<number> | null): void { const t = moment.tip; t.on = !!p; if (p) { t.x = p[0]; t.y = p[1]; t.z = p[2]; } },
     /** Мир карты: из чего общие враги. */
     world(id: keyof typeof WORLD_MATTER): void { where = id; },
     /** Лампы этого кадра: до шести вспышек и до четырёх от зон, снарядов и предметов. Массив один и тот же. */

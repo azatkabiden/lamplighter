@@ -131,7 +131,7 @@ export function attack(s: Sim, me: Actor, id: string, at?: Vec): boolean {
   }
   const m = mindOf(s, me);
   leaveQueue(m);
-  m.missed = m.since = m.hideAt = m.rolls = 0;
+  m.missed = m.since = m.hideAt = m.rolls = m.still = m.asideUntil = 0;
   m.pick = -1;
   m.struckAt = short(s.w.time);
   const windup = windupOf(s, me, a);

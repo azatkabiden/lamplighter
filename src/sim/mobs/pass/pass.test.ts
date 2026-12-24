@@ -139,3 +139,14 @@ test('страж перевала за бой показывает все сво
     assert.deepEqual(ids.filter((id) => !seen.has(id)), [], def);
   }
 });
+
+test('поля нескольких Вьюг не складываются: удар холода раз в секунду, сколько бы их ни слетелось', () => {
+  const p = field();
+  for (const [x, z] of [[3, 0], [-3, 0], [0, 3]]) foe(p, 'vyuga', x, z);
+  assert.ok(until(p, () => p.s.w.zones.filter((z) => z.def === 'vyuga.field' && !z.dead).length === 3, 6));
+  run(p, 1);
+  const n = hits(p, 'vyuga.field').length;
+  run(p, 5);
+  const more = hits(p, 'vyuga.field').length - n;
+  assert.ok(more >= 4 && more <= 6, `${more} за 5 с`);
+});

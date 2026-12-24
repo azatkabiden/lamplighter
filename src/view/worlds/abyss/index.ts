@@ -1,0 +1,63 @@
+// Бездна: дно, куда опускаются погасшие огни. Светлый пепел, чёрное стекло когтями, кривые фонари вместо деревьев, над краем висят осколки,
+// в трещинах видно звёзды. Огоньки-души холодные, а после маяка янтарные: цвет GLOW 'spot' в src/view/world/moods.ts.
+//
+// Куски карт у Бездны чужие, поэтому своих имён нет: постройки, механика и украшения остаются из миров, будто провалились сюда.
+// Здесь только земля, стены, поросль и общие имена с уточнением '@abyss'.
+import { edges, type Around, type Frame, type LampLook, type Looks, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
+import { noise } from '../../stage/plan.ts';
+import { look as forest, peep, shiver } from '../forest/index.ts';
+
+const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const isle = (a: Around, step: number, seed: number, edge: number): number => ramp(edge, edge + 0.09, noise(a.x / step, a.z / step, seed));
+const dry = (a: Around): boolean => a.water > 0.4 && !a.deck && !a.pit;
+/** В толще стен и за краем. */
+const deep = (a: Around): number => (a.water < 0.5 || a.road < 2 || a.deck || a.pit ? 0 : a.outside > 0.3 ? (a.outside < 20 ? 1 : 0.5) : a.wall < -0.3 ? 0.8 : 0);
+const rim = (a: Around, wide = 1.6): number => (!dry(a) || a.road < 1.3 ? 0 : a.outside > 0 ? 0.6 : 1 - ramp(0.1, wide, a.wall));
+const calm = (a: Around): number => (a.road < 1.3 || !dry(a) ? 0 : ramp(0.9, 2.8, a.busy));
+const soul = (every: number, y: number, power: number, range: number): NonNullable<ScatterLook['lamp']> => ({ every, at: [0, y, 0.35], color: '#a4e4ff', power, range, warm: 0, flicker: 0.12 });
+
+const scatter: ScatterLook[] = [
+  { model: ['abyss/crook-0', 'abyss/crook-1'], per: 3.4, thick: deep, size: [0.85, 1.25], tint: 0.1, apart: 3.4, until: [15, 27, 75], height: 5.8, shadow: true, sink: 0.05, lamp: soul(11, 3.2, 9, 8) },
+  { model: 'abyss/crook-2', per: 4, thick: (a) => deep(a) * ramp(0.2, 0.7, a.patch), size: [0.6, 1.2], tint: 0.12, apart: 2.2, until: [15, 27, 75], height: 4, shadow: true, sink: 0.05, lean: 0.16 },
+  // осколки дна висят над пустотой на разной высоте
+  { model: 'abyss/isle-0', per: 1.5, thick: (a) => (a.outside > 6 && a.outside < 22 ? 1 : 0), size: [0.8, 1.5], apart: 5, until: [18, 30, 75], height: 4, shadow: true, sink: -2.7, lean: 0.1 },
+  { model: 'abyss/isle-1', per: 2.4, thick: (a) => (a.outside > 4 && a.outside < 22 ? 1 : 0), size: [0.6, 1.4], apart: 3, until: [18, 30, 75], height: 4, shadow: true, sink: -4, lean: 0.2 },
+  { model: ['abyss/low-0', 'abyss/low-1'], per: 5, thick: (a) => (a.outside > 0.5 ? 0.9 * deep(a) : 0), size: [0.7, 1.4], apart: 2, until: [17, 60], height: 1, shadow: true, sink: 0.1, tint: 0.12 },
+  { model: ['abyss/plume-0', 'abyss/plume-1'], per: 230, grass: true, thick: (a) => (a.deck ? 0 : edges(a)) * (0.12 + 0.88 * isle(a, 3.4, 81, 0.42)) + 0.8 * calm(a) * isle(a, 2.1, 82, 0.66), size: [0.75, 1.5], until: [13, 23, 50], height: 0.6, lean: 0.12, tint: 0.16 },
+  { model: ['abyss/wick-0', 'abyss/wick-1'], per: 26, thick: (a) => Math.max(rim(a, 2.6), calm(a) * 0.35) * isle(a, 3.6, 83, 0.62), size: [0.8, 1.6], apart: 0.6, until: [15, 25, 55], height: 1, lamp: soul(7, 0.8, 7, 5.5) },
+  { model: ['abyss/rift-0', 'abyss/rift-1'], per: 4, thick: (a) => (dry(a) && a.road > 1.8 && a.wall > 1.2 && a.outside <= 0 ? ramp(1.6, 3, a.busy) * isle(a, 5, 84, 0.42) : 0), size: [0.8, 1.5], apart: 2.8, until: [22, 50], height: 0.3 },
+  // дорога: плиты вровень с пеплом, поэтому путь видно издалека
+  { model: ['abyss/slabs-0', 'abyss/slabs-1'], per: 62, thick: (a) => (a.deck || a.water < 0.3 || a.road > 0.75 ? 0 : 1), size: [0.75, 1.1], apart: 1.05, until: [20, 60], height: 0.2, shadow: false, tint: 0.16 },
+  // пропасть: бледная кромка, а на дне горят души
+  { model: ['mines/brink-0', 'mines/brink-1'], per: 900, thick: (a) => (a.pit && !a.deck && a.wall > 0.2 && a.water > 0.16 && a.water < 0.5 ? 1 : 0), size: [0.8, 1.15], apart: 0.62, until: [22, 60], height: 0.4, shadow: true, tint: 0.12 },
+  { model: 'abyss/wick-0', per: 12, thick: (a) => (a.pit && !a.deck && a.water < -1.3 ? 1 : 0), size: [2.2, 3.6], apart: 2, until: [60], height: 2, lamp: { ...soul(5, 2, 22, 8), warm: 0 } },
+  { model: ['abyss/chips-0', 'abyss/chips-1'], per: 70, thick: (a) => (dry(a) ? Math.max(rim(a, 2.4), 0.5 * ramp(0.75, 0.95, a.road) * (1 - ramp(1.1, 1.8, a.road)), 0.25 * calm(a) * a.patch) : 0), size: [0.7, 1.6], until: [15, 34], height: 0.2, tint: 0.14 },
+  { model: ['abyss/lost-0', 'abyss/lost-1'], per: 3, thick: (a) => (dry(a) && a.road > 1.4 && a.wall > 0.6 && a.outside <= 0 ? (1 - ramp(2, 4, a.wall)) * ramp(1.2, 2.6, a.busy) : 0), size: [0.85, 1.25], apart: 4, until: [18, 42], height: 0.6, shadow: true, lamp: soul(9, 0.5, 4, 4) },
+];
+
+const warm = (at: readonly [number, number, number], power = 13, range = 7.5): LampLook => ({ at, color: '#ffa552', power, range, flicker: 0.08 });
+const sway = (out: Pose3, t: Thing, f: Frame): void => { const k = t.moving ? 1 : 0.35; out.roll = 0.022 * k * Math.sin(f.clock * 1.1); out.pitch = 0.016 * k * Math.sin(f.clock * 0.8 + 1); };
+
+/** Записи леса 'имя@forest' под здешним местом. */
+const hosted = (of: Looks<ThingLook> = {}): Looks<ThingLook> => Object.fromEntries(Object.entries(of).filter(([k]) => k.endsWith('@forest')).map(([k, l]) => [k.replace('@forest', '@abyss'), l]));
+
+export const look: ViewContent = {
+  places: {
+    abyss: {
+      ground: { bumps: 0.035, road: 2.2 },
+      walls: {
+        high: [{ model: 'abyss/wall-0', long: 2.2, deep: 1.8, high: 2 }, { model: 'abyss/wall-1', long: 2.2, deep: 1.8, high: 2.4 }, { model: 'abyss/wall-2', long: 2.3, deep: 1.8, high: 2, weight: 0.3 }],
+        low: [{ model: 'abyss/low-0', long: 2.2, deep: 0.8, high: 0.8 }, { model: 'abyss/low-1', long: 2.2, deep: 0.8, high: 0.8 }],
+        post: [{ model: 'abyss/post-0', long: 2.2, deep: 2.2, high: 2.4 }, { model: 'abyss/post-1', long: 2.2, deep: 2.2, high: 2.4 }],
+      },
+      bridge: { model: 'abyss/deck', long: 2, deep: 3.2, high: 0.1 },
+      rail: { model: 'mines/rail-0', long: 2, deep: 1.7, high: 0.17 },
+      scatter,
+    },
+  },
+  // лесные вещи без имени мира: мишень, грибы, сторожевой костёр, ствол
+  props: hosted(forest.props),
+  platforms: { 'raft@abyss': { model: 'swamp/raft', move: sway, lamp: warm([-1.3, 1.6, -1.6]) }, 'cage@abyss': { model: 'mines/cage', parts: [{ model: 'mines/cable', at: [0, 3.45, 0] }], lamp: warm([-1.6, 2.1, -1.5]) } },
+  walls: { 'gate@abyss': { model: 'abyss/gate', fit: 'width', size: 2 }, 'secret.crack@abyss': { model: 'mines/crack', fit: 'width', size: 4 }, 'secret.lever@abyss': { model: 'mines/shutter', fit: 'width', size: 4 }, 'secret.lamp@abyss': { model: 'mines/crystal-door', fit: 'width', size: 4 } },
+  zones: { ...hosted(forest.zones), 'bush@abyss': { model: 'abyss/thicket', fit: 'radius', size: 1, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] } },
+};

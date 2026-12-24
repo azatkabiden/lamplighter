@@ -7,7 +7,7 @@ import { makePost } from './post.ts';
 import { chooseLevel, QUALITY, type Level, type Quality } from './quality.ts';
 import { LanternShadow, SunShadow } from './shadows.ts';
 import { Batch, bound, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter } from './world.ts';
-import { BoneTexture, Crowd, footOf, Spots } from './crowd.ts';
+import { BoneTexture, Crowd, footOf, Spots, THRONG } from './crowd.ts';
 import { skyLight, type Mood } from './mood.ts';
 
 export type { Placement, Scatter, Mood };
@@ -118,7 +118,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   const feet = new Spots(), feetMesh = mesh(scene, feet.geometry, foot, false, 5.03);
   const chunks: Chunk[] = [];
   const fields: Field[] = [];
-  const crowds: { crowd: Crowd; undo: Undo; ghosts: Meshed[] }[] = [];
+  const crowds: { crowd: Crowd; mob: boolean; undo: Undo; ghosts: Meshed[] }[] = [];
   const disposables = new Set<{ dispose: () => void }>();
   const spots = new Map<number, Spot[]>(), thinned = new Set<Host>();
   let fades: readonly Fade[] = [];
@@ -265,7 +265,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       return thin[x.n as 'solid' | 'leaf'].map((m, i) => undo.mesh(mesh(scene, g, m, false, i ? 8.4 : 8.2)));
     });
     for (const o of pale) o.visible = false;
-    crowds.push({ crowd, undo, ghosts: pale });
+    crowds.push({ crowd, mob: kind === 'mob', undo, ghosts: pale });
     return crowd;
   }
   function removeCrowd(c: Crowd): void {
@@ -388,6 +388,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   /** Запас к пирамиде вида, чтобы не собирать траву заново каждый кадр, метры. */
   const SLACK = 0.6;
 
+  /** Доля дальности ближних ступеней: в большой толпе меньше единицы. */
+  let throng = 1;
   function refill(camera: THREE.PerspectiveCamera): void {
     const turned = camera.quaternion.angleTo(lastTurn) > 0.002;
     if (!dirtyScatter && !turned && camera.position.distanceTo(lastEye) < SLACK) return;
@@ -400,7 +402,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       const s = f.field.source, last = s.lods.length - 1;
       for (let i = 0; i <= last; i++) {
         const u = s.lods[i].until;
-        f.limits[i] = u < 90 ? u * quality.lod : u;
+        f.limits[i] = u < 90 ? u * quality.lod * throng : u;
         if (s.grass && i < last) f.limits[i] = Math.min(f.limits[i], quality.grass);
       }
       f.field.fill(f.batches, f.limits, inWide, camera.position, quality.thin);
@@ -462,12 +464,16 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     U.uNear.value.set(camera.near, camera.far);
     if (Math.abs(envWarm - warm) > 0.04 || (envWarm !== warm && (warm === 0 || warm === 1))) env.update((envWarm = warm));
     pickLamps(focus);
+    let shown = 0;
+    for (const c of crowds) if (c.mob) shown += c.crowd.count(seen);
+    const near = shown > THRONG.from ? THRONG.near : shown < THRONG.till ? 1 : throng;
+    if (near !== throng) { throng = near; dirtyScatter = true; }
     refill(camera);
     for (const c of chunks) c.mesh.visible = c.box.distanceToPoint(camera.position) < c.far * quality.lod;
     applyFades(focus);
     for (const s of soil) { const d = s.box.distanceToPoint(camera.position); s.mesh.visible = d >= s.from * quality.lod && d < s.until * quality.lod; }
     feet.clear();
-    for (const c of crowds) { c.crowd.update(seen, camera.position, quality.lod, feet); for (const o of c.ghosts) o.visible = c.crowd.ghosts!.count > 0; }
+    for (const c of crowds) { c.crowd.update(seen, camera.position, quality.lod * throng, feet); for (const o of c.ghosts) o.visible = c.crowd.ghosts!.count > 0; }
     feet.flush();
     feetMesh.visible = feet.count > 0;
     bones.upload(renderer);

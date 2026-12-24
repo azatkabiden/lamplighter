@@ -15,7 +15,7 @@ export const HEAL = { hits: 0.02, all: 0.05 };
 /** Запас угольков в доходах вылазки и сколько вылазок подряд можно сидеть без денег. */
 export const PURSE = { top: 4, dry: 2 };
 /** Секунд на врага. */
-export const KILL = { small: [0.5, 1], normal: [1.5, 3], heavy: [4, 7], elite: [8, 15] } as const;
+export const KILL = { small: [0.5, 1], normal: [1.5, 3], heavy: [4, 7], elite: [8, 15], boss: [90, 150] } as const;
 
 export const LEVELS = { pass: { dusk: [0.8, 0.9], night: [0.6, 0.7], dark: [0.4, 0.5] }, minutes: [8, 12] } as const;
 

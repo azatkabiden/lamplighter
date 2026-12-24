@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { foes, guards } from '../../../data/foes.ts';
 import { Mob } from '../../anim/clips.ts';
-import { checkModels, checkMoves, lowest } from '../common/check.test.ts';
+import { checkFallen, checkModels, checkMoves } from '../common/check.test.ts';
 import { look } from './index.ts';
 
 const ALL = ['ten', 'maneken', 'fonarnik', 'dvornik', 'bliznetsy'];
@@ -38,6 +38,5 @@ test('перекат Тени делает полный оборот и конч
   const start = where('ten', 'roll', 0, 0.15, 'head'), end = where('ten', 'roll', 0.3, 0.15, 'head'), mid = where('ten', 'roll', 0.08, 0.15, 'head');
   assert.ok(end[1] > 1.2 && mid[1] < 0.6, `${start} → ${mid} → ${end}`);
 });
-test('погибший лежит на земле, а не висит над ней', () => {
-  for (const [id, m] of Object.entries(look.mobs!)) { const d = m.death!, y = lowest(m, 'death', d * 0.7, 0.25, d); assert.ok(y < 0.06, `${id} висит на ${y}`); }
-});
+
+test('погибшие лежат на земле: не висят и не проваливаются', () => checkFallen(look.mobs!));

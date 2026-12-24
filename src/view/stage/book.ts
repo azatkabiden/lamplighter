@@ -40,6 +40,14 @@ export const placeOf = (place: Place): NonNullable<NonNullable<ViewContent['plac
 export const books = ALL.flatMap((c) => c.fx ?? []);
 export const sounds: Readonly<Record<string, string>> = Object.assign({}, ...ALL.map((c) => c.sounds ?? {})) as Record<string, string>;
 
+/** Всё, что артефакт показывает: вещь в руке и то, что он ставит на землю. */
+export function artifactModels(id: string, place: Place): string[] {
+  const out = new Set<string>(), own = `artifact.${id}`, put = (n: string | readonly string[] | undefined): void => { for (const m of typeof n === 'string' ? [n] : n ?? []) out.add(m); };
+  put(find('held', id, place));
+  for (const c of ALL) for (const sec of ['props', 'walls', 'zones', 'mobs'] as const) for (const [key, l] of Object.entries((c[sec] ?? {}) as Looks<ThingLook>)) if (key === own || key.startsWith(`${own}.`)) { put(l.model); for (const p of l.parts ?? []) put(p.model); put(l.uses); }
+  return [...out];
+}
+
 /** Модели, которые могут встретиться на уровне: общие папки, свой мир, свой босс. Башня города и Бездна проходят по всем мирам. */
 export function levelModels(s: Sim, place: Place): string[] {
   const { run, profile } = s.w, def = data.levels[run.level], all = place === 'abyss' || run.level === '5-3', out = new Set<string>(), camp = place === 'camp', worn = new Set(profile.artifactSlots);

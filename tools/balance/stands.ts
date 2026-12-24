@@ -162,8 +162,8 @@ export function peak(b: Build, o: WorldOptions): Out {
  * loss: сколько своих здоровий герой теряет в минуту за вычетом лечения, без зелья; net: и за вычетом зелья.
  */
 export function siege(b: Build, o: WorldOptions, seconds = 60): Out {
-  const s = world(b, o), me = s.hero.actor(), rng = makeRng(o.seed, 'siege'), i = still(), second: number[] = [];
-  let taken = 0, healed = 0, potion = 0, window = 0, top = 0, kills = 0;
+  const s = world(b, o), me = s.hero.actor(), rng = makeRng(o.seed, 'siege'), i = still(), second: number[] = [], hits: number[] = [];
+  let taken = 0, healed = 0, potion = 0, window = 0, top = 0, topHit = 0, kills = 0;
   for (let n = 0; n < seconds * 60; n++) {
     while (s.ai.alive() < 8) {
       const a = range(rng, 0, TAU), near = s.w.actors.filter((x) => x.def !== 'shoroh' && x.team === 'foe').length;
@@ -177,21 +177,24 @@ export function siege(b: Build, o: WorldOptions, seconds = 60): Out {
     press(s, i, 'melee', to!.x, to!.z);
     if (s.ready('potion')) i.pressed.push('potion');
     s.step(i);
-    let now = 0;
+    let now = 0, hit = 0;
     for (const e of s.events) {
       if (e.type === 'hit' && e.target === me.id) taken += e.amount / me.maxHp;
       if (e.type === 'kill' && e.source === me.id) kills++;
       if (e.type !== 'heal' || e.target !== me.id) continue;
+      if (e.why === 'hit') hit += e.amount / me.maxHp;
       if (e.why === 'potion' || e.why === 'rest') potion += e.amount / me.maxHp; else now += e.amount / me.maxHp;
     }
     healed += now;
     second.push(now);
+    hits.push(hit);
     window += now - (n >= 60 ? second[n - 60] : 0);
     top = Math.max(top, window);
+    topHit = Math.max(topHit, hits.slice(-60).reduce((v, x) => v + x, 0));
   }
   // Лечение догнало урон: героя не убить. Двадцатая часть урона вместо нуля, чтобы было на что делить.
   const k = 60 / seconds, left = (v: number): number => Math.max(taken * 0.05, v) * k;
-  return { loss: left(taken - healed), net: left(taken - healed - potion), taken: taken * k, healed: healed * k, potion: potion * k, top, kills: kills * k };
+  return { loss: left(taken - healed), net: left(taken - healed - potion), taken: taken * k, healed: healed * k, potion: potion * k, top, topHit, kills: kills * k };
 }
 
 /** Удары или выстрелы вперемешку с ударами: берётся лучшая манера. */

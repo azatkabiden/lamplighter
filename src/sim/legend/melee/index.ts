@@ -2,7 +2,7 @@ import type { Content } from '../../../core/api.ts';
 import type { PerkBehaviour } from '../../../core/hooks.ts';
 import { status } from '../../../core/make.ts';
 import { hypot, lerp } from '../../../core/math.ts';
-import { DT, FOREVER } from '../../../core/types.ts';
+import { DT } from '../../../core/types.ts';
 import type { Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import { aura, beat, burst, cue, end, fades, first, foes, last, mine, name, numbers, on, puddle, second, spend, strength, zone } from './kit.ts';
@@ -35,7 +35,7 @@ const perks: Record<string, PerkBehaviour> = {
     swingHold(s, me, perk, act) {
       const d = act.data;
       if (!last(act) || act.held > breath.hold + DT / 2) return;
-      if (!d.breath) { d.breath = perk.data.zone = aura(s, me, 'deep-breath', FOREVER, third).id; d.area = act.area; d.power = act.power; }
+      if (!d.breath) { d.breath = perk.data.zone = aura(s, me, 'deep-breath', breath.hold + 1, third).id; d.area = act.area; d.power = act.power; }
       const more = Math.max(0, act.t + DT * act.speed - act.windup), k = Math.min(1, act.held / breath.hold);
       act.windup += more;
       act.total += more;

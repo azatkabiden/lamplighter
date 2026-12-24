@@ -135,8 +135,8 @@ export class Arms {
     fix.R.keep(r); fix.L.keep(l);
     // жест быстр, а тело и фонарь на его пути: последний рывок сглаживается прошлым кадром, у самого крюка нет
     if (this.shy) { const k = Math.exp(-SOFT * dt) * Math.min(1, over.arm[0]) * (1 - go) * (1 - both); if (k > 0.01) { copy(this.#last.shoulder, l.shoulder); blend(l, this.#last, k); for (let e = 0; e < 3 && held > 0; e++) { const d = level - dot(l.y, UP); pull(PA, l, ON.hand, l.y, UP, 1, true); shift(d * held, l, PA); } } } // корпус за кадр повернулся: ручка фонаря снова по отвесу
-    // только что сменил оружие: у новой вещи свои препятствия, рука к ним подходит, а не перескакивает
-    if (this.swap > 0 && this.#was) { const k = Math.exp(-SLOW * dt) * this.swap * (1 - smooth(0, 0.3, both)); copy(this.#lastR.shoulder, r.shoulder); blend(r, this.#lastR, k); if (hung) { copy(this.#last.shoulder, l.shoulder); blend(l, this.#last, k * (1 - go)); } }
+    // только что сменил оружие: у новой вещи свои препятствия, рука к ним подходит, а не перескакивает; вторая рука ложится на древко тоже плавно
+    if (this.swap > 0 && this.#was) { const k = Math.exp(-SLOW * dt) * this.swap * (1 - smooth(0, 0.3, both) * (1 - this.swap)); copy(this.#lastR.shoulder, r.shoulder); blend(r, this.#lastR, k); if (hung) { copy(this.#last.shoulder, l.shoulder); blend(l, this.#last, k * (1 - go)); } }
     same(this.#last, l); same(this.#lastR, r); this.#was = true;
     if (go === 1) { reach(l, this.hookAt, this.hookDir, 12); sub(N, l.palm, this.hookAt); this.off[0] = len(N); } else this.off[0] = 9;
     this.#capsules(); weaponTurn(turn, r, roll);

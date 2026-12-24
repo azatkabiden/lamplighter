@@ -139,7 +139,7 @@ export const fights = [
       'foe 30,4 far',
       'prop 27,4 mines.cart solid r=0.9',
       'prop 30,5 mines.signal r=0.3',
-      'decor 27,22 mines.buffer@90',
+      'decor 27,22@90 mines.buffer',
       'prop 22,3 35,17 mines.crystal solid r=0.8',
       'decor 12,12 mines.seam',
       'decor 8,20 mines.picks',

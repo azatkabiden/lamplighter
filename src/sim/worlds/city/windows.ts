@@ -29,7 +29,11 @@ export const pane: PropBehaviour = {
 export const inWindow = (s: Sim, a: Actor): boolean => s.w.props.some((p) => { const d = hypot(p.x - a.x, p.z - a.z); return p.def === WINDOW && p.state === 'lit' && !p.dead && d < GLOW && (d < 1 || s.nav.ray(a.x, a.z, p.x, p.z, false) * d >= d - 1); });
 
 /** Черта живёт на герое, пока он в городе: снимать её некому, поэтому вешаем раз и проверяем. */
-export function haunt(s: Sim): void { const me = s.hero.actor(); if (!me.perks.some((p) => p.id === SHADOW)) s.addPerk(me, SHADOW); }
+export function haunt(s: Sim): void {
+  const me = s.hero.actor(), on = me.perks.some((p) => p.id === SHADOW);
+  // В бою с Гасильщиком окон нет и спрятаться негде: там своя тень, у босса.
+  if (s.boss.active()) { if (on) s.dropPerk(me, SHADOW); } else if (!on) s.addPerk(me, SHADOW);
+}
 
 /** Тень встаёт туда, где герой закончил серию, и бьёт так же через shadowDelay с после его удара. */
 function rise(s: Sim, me: Actor, d: Record<string, number>): void {

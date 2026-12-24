@@ -2,7 +2,6 @@ import type { Content, Sim } from '../../src/core/api.ts';
 import type { Difficulty, Item, Profile, Rarity, Slot } from '../../src/core/types.ts';
 import { data } from '../../src/data/index.ts';
 import { content } from '../../src/sim/content.ts';
-import { legends as drafts } from '../../src/sim/examples/legends.ts';
 import { quiet } from '../../src/sim/examples/fight.ts';
 import { makeItem } from '../../src/sim/loot/index.ts';
 
@@ -50,12 +49,9 @@ export const nameBuild = (text: string): string => text.split(' ').map((w) => { 
 // ───────────── Что уже работает
 
 const real = new Set(content.flatMap((c) => Object.keys(c.perks ?? {})));
-/** Наброски легендарных из sim/examples работают, пока настоящей вещи нет. */
-const spare: Content = { perks: Object.fromEntries(Object.entries(drafts.perks!).filter(([id]) => !real.has(id))) };
-export const isDraft = (legend: string): boolean => !!spare.perks![`legend.${legend}`];
 /** Легендарные с поведением. Остальные ждут своих тикетов и появятся здесь сами. */
-export const legendsReady = (): string[] => Object.keys(data.legends).filter((id) => real.has(`legend.${id}`) || isDraft(id));
-export const legendsWaiting = (): string[] => Object.keys(data.legends).filter((id) => !real.has(`legend.${id}`) && !isDraft(id));
+export const legendsReady = (): string[] => Object.keys(data.legends).filter((id) => real.has(`legend.${id}`));
+export const legendsWaiting = (): string[] => Object.keys(data.legends).filter((id) => !real.has(`legend.${id}`));
 
 // ───────────── Мир
 
@@ -72,7 +68,7 @@ export const patches: ((s: Sim) => void)[] = [];
 
 /** Герой в этой сборке на пробной арене. Врагов нет. */
 export function world(b: Build, o: WorldOptions): Sim {
-  const s = quiet({ extra: [spare, { perks: { 'balance.watch': {} } }, ...(o.extra ? [o.extra] : [])] }, { power: o.power, difficulty: o.diff, seed: o.seed });
+  const s = quiet({ extra: [{ perks: { 'balance.watch': {} } }, ...(o.extra ? [o.extra] : [])] }, { power: o.power, difficulty: o.diff, seed: o.seed });
   for (const patch of patches) patch(s);
   const p = s.w.profile;
   p.level = 60;

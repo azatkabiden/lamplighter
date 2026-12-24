@@ -6,7 +6,8 @@ import { repeated } from '../common/ferry.ts';
 import { openGate, roomOf } from '../common/gate.ts';
 
 export const GATE = 'city.tower-gate';
-const PREFIX = 'city.portal.', ORDER = ['forest', 'swamp', 'mines', 'pass'];
+export const PREFIX = 'city.portal.';
+const ORDER = ['forest', 'swamp', 'mines', 'pass'];
 /** Подошёл ближе NEAR м: рама гудит OMEN с и выпускает врагов. Кто убежал дальше AWAY, бой не держит. */
 const NEAR = 5, AWAY = 26, GROUP = 220, GLOW = 6;
 export const OMEN = 1.2, REST = 0.8;

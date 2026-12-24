@@ -4,7 +4,7 @@ import { ABYSS, DIFFICULTY, FOES, LEVEL } from '../../data/rules.ts';
 import { tag } from '../../data/worlds/format.ts';
 import { BUILD } from '../../data/worlds/norms.ts';
 import { drowned, flood, indexOf, nooks, pointOf, raster, slits, snap, snapAll, visible, ways } from '../../data/worlds/raster.ts';
-import { bar, blockOf, BODY, deadEnds, DOOR, PATH, REWARD_NEAR, REWARDS, SEAM, solidOf, WIDE } from '../../data/worlds/survey.ts';
+import { bar, blockOf, BODY, deadEnds, DOOR, PATH, REWARD_NEAR, REWARDS, SEAM, ferries, solidOf, WIDE } from '../../data/worlds/survey.ts';
 
 /** Независимая проверка готовой карты: не верит генератору и меряет всё заново. Пустой список — карта годна. */
 export function inspect(map: GameMap, spec: RunSpec): string[] {
@@ -24,7 +24,8 @@ export function inspect(map: GameMap, spec: RunSpec): string[] {
   }));
 
   const doors = of('door'), solid = map.spots.filter((s) => solidOf(s) > 0).map((s) => ({ x: s.x, z: s.z, x2: s.x, z2: s.z, r: solidOf(s), low: false }));
-  const walls = [...map.walls, ...of('block').map(blockOf)], shut = raster(map.bounds, [...walls, ...doors.map((s) => bar(s, DOOR)), ...solid], map.grounds);
+  const grounds = [...map.grounds, ...ferries(map.spots).flatMap((f) => f.floors)];
+  const walls = [...map.walls, ...of('block').map(blockOf)], shut = raster(map.bounds, [...walls, ...doors.map((s) => bar(s, DOOR)), ...solid], grounds);
   const [start] = of('start'), goal = of('boss')[0] ?? of('descent')[0];
   if (!start || !goal) return [...out, 'нет входа или цели'];
   const at = (p: Vec, min: number, reach: number, dist?: Int32Array): number => snap(shut, p.x, p.z, min, reach, dist);
@@ -34,14 +35,14 @@ export function inspect(map: GameMap, spec: RunSpec): string[] {
   for (const s of of('chest', 'note', 'rescue', 'lever', 'deadlamp')) if (at(s, 0.45, 1.6, hero) < 0) bad(`${s.id}: герой не дойдёт`);
   for (const s of of('foe')) if (hero[indexOf(shut, s.x, s.z)] < 0) bad(`${s.id} стоит в стене или отрезан`);
   if (of('secret').length) {
-    const free = raster(map.bounds, [...walls, ...solid], map.grounds), go = flood(free, BODY, [snap(free, start.x, start.z, BODY, 1)]);
+    const free = raster(map.bounds, [...walls, ...solid], grounds), go = flood(free, BODY, [snap(free, start.x, start.z, BODY, 1)]);
     for (const s of of('secret')) if (snap(free, s.x, s.z, BODY, 1, go) < 0) bad(`${s.id}: дверь открыта, а дороги нет`);
   }
-  const bare = raster(map.bounds, [...walls, ...doors.map((s) => bar(s, DOOR))], map.grounds);
+  const bare = raster(map.bounds, [...walls, ...doors.map((s) => bar(s, DOOR))], grounds);
   for (const p of slits(bare, WIDE, 0.45, flood(bare, WIDE, [snap(bare, start.x, start.z, WIDE, 1.5)])).slice(0, 3)) bad(`щель уже 3 м у ${p.x},${p.z}`);
 
   // Где герой пройдёт, туда должны дойти и враги. Тайник и закрыт, и открыт.
-  const holes = new Set<string>(), wet = drowned(shut, map.grounds);
+  const holes = new Set<string>(), wet = drowned(shut, grounds);
   for (const list of doors.length ? [[...walls, ...doors.map((s) => bar(s, DOOR)), ...solid], [...walls, ...solid]] : [[...walls, ...solid]]) {
     const grid = raster(map.bounds, list, []);
     for (const p of nooks(grid, (k) => grid.clear[k] >= PATH && !wet[k], [indexOf(grid, start.x, start.z)], list, wet)) holes.add(`${p.x},${p.z}`);

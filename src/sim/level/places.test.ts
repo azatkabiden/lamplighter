@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Sim } from '../../core/api.ts';
 import { hypot } from '../../core/math.ts';
+import { FOREVER } from '../../core/types.ts';
 import { emptyInput } from '../examples/fight.ts';
 import { createSim, newProfile } from '../sim.ts';
 import { track } from '../worlds/mines/carts.ts';
@@ -23,6 +24,16 @@ test('забой: включённая стрелка приводит ваго�
     s.level.setProp(one('mines.fork'), 'on');
     // Вставшая вагонетка ломает завал не дальше 4,5 м от себя.
     assert.ok(miss() < 4.5, `зерно ${seed}: до завала ${miss().toFixed(1)} м`);
+  }
+});
+
+test('клеть на пути: пешком от входа до стража не дойти, а с обоих берегов дороги есть', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const s = level('3-1', seed), cage = s.w.platforms.find((p) => p.def === 'mines.cage')!;
+    const me = s.hero.actor(), goal = s.map.spots.find((q) => q.kind === 'boss')!;
+    assert.equal(s.nav.distance(me, goal), FOREVER, `зерно ${seed}: провал можно обойти`);
+    assert.ok(s.nav.distance(me, cage) < FOREVER, `зерно ${seed}: до клети не дойти`);
+    assert.ok(s.nav.distance(cage.path.at(-1)!, goal) < FOREVER, `зерно ${seed}: с того берега не дойти до стража`);
   }
 });
 

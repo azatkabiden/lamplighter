@@ -1,5 +1,6 @@
 import type { Content } from '../../../core/api.ts';
 import { hand } from './hand.ts';
+import { ignat, IGNAT } from './ignat.ts';
 import { crew, portal, raise } from './portals.ts';
 import { TRAM, tram, tramLight } from './tram.ts';
 import { ECHO, haunt, SHADOW, shadow, pane } from './windows.ts';
@@ -19,6 +20,8 @@ import { ECHO, haunt, SHADOW, shadow, pane } from './windows.ts';
  *   prop x,z@90 city.portal.forest r=1.2, … .swamp, .mines, .pass   рамы прежних миров, все четыре в одном куске, перед каждой 4 м пусто.
  *       Горит одна: подошёл — вышли враги её мира. Повержены — рама гаснет, загорается следующая
  *   block x,z w=4 d=0.8 city.tower-gate      ворота: открываются, когда погасли все рамы куска. За ними награда или короткий путь, не единственная дорога
+ *   prop x,z city.ignat r=0.4                Игнат наверху винтовой лестницы, в той же точке, что block city.stairs, в одном куске с рамами. Говорит дважды и уходит;
+ *       в Бездне и когда он уже живёт в лагере, его нет
  */
 export const content: Content = {
   levels: { city: { start(s) { tram.moor(s); raise(s); }, step(s) { haunt(s); tram.ashore(s); } } },
@@ -26,5 +29,5 @@ export const content: Content = {
   timers: { 'city.climb': tram.climb, 'city.crew': crew },
   perks: { [SHADOW]: shadow },
   zones: { [ECHO]: {} },
-  props: { 'city.window': pane, 'city.tram-light': tramLight, 'city.hand': hand, 'city.portal.forest': portal, 'city.portal.swamp': portal, 'city.portal.mines': portal, 'city.portal.pass': portal },
+  props: { 'city.window': pane, 'city.tram-light': tramLight, 'city.hand': hand, [IGNAT]: ignat, 'city.portal.forest': portal, 'city.portal.swamp': portal, 'city.portal.mines': portal, 'city.portal.pass': portal },
 };

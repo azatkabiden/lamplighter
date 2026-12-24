@@ -4,7 +4,7 @@ import type { V3, ViewContent, WeaponLook } from '../stage/types.ts';
 
 /** Огонь вещи: где, какой и какой силы, у обычной и редкой. Камень жезла горит всегда. */
 const FIRE: Readonly<Record<string, readonly [V3, string, number, number]>> = {
-  wand: [[0, 0.475, 0], '#8fd3ff', 2.5, 4], bow: [[0, 0.2, 0], '#ff9a3c', 0, 2.5], crossbow: [[0.08, 0.3, 0], '#ff9a3c', 0, 2.5], disc: [[0, 0, 0.19], '#ff9a3c', 0, 2.5],
+  wand: [[0, 0.475, 0], '#8fd3ff', 2.5, 4], bow: [[0, 0.2, 0], '#ff9a3c', 0, 2.5], crossbow: [[0.08, 0.3, 0], '#ff9a3c', 0, 2.5], disc: [[0, 0, 0.19], '#ffb45c', 1.4, 3],
 };
 function dressed(family: string, rare: boolean): WeaponLook {
   const model = `ranged/${family}${rare ? '-rare' : ''}`, f = FIRE[family], power = f ? f[rare ? 3 : 2] : 0;

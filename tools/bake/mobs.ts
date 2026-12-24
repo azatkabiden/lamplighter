@@ -14,6 +14,7 @@ import { bossAttacks } from '../../src/data/bosses.ts';
 import { stumpKind } from '../../src/view/boss/stump/moves.ts';
 import { drillKind } from '../../src/view/boss/drill/moves.ts';
 import { owlKind } from '../../src/view/boss/owl/moves.ts';
+import { snufferKind } from '../../src/view/boss/snuffer/moves.ts';
 import { toadKind } from '../../src/view/boss/toad/moves.ts';
 import { horKind } from '../../src/view/mobs/mines/hor.ts';
 import { kamenschikKind } from '../../src/view/mobs/mines/kamenschik.ts';
@@ -67,6 +68,7 @@ export const MOBS: Readonly<Record<string, MobShow>> = {
   'boss/toad/toad': boss('toad', toadKind, 0.8, { wake: { touch: 1.75, total: 3 }, change: { touch: 1.9, total: 3.2 }, call: { touch: 0.3, total: 1.4 }, choke: { touch: 0.3, total: 1.8 }, 'toad.gulp': { touch: 0.9, total: 2.8 }, death: { touch: 1.4, total: 5 }, 'kind.show': { touch: 0.001, total: 3.2 } }),
   'boss/drill/drill': boss('drill', drillKind, 0.7, { wake: { touch: 1.75, total: 3 }, change: { touch: 1.6, total: 3.2 }, call: { touch: 0.3, total: 1.4 }, 'drill.dig': { touch: 0.6, total: 0.65 }, 'drill.bell': { touch: 0.9, total: 2.3 }, death: { touch: 1.4, total: 5 }, 'kind.show': { touch: 0.001, total: 3.2 } }),
   'boss/owl/owl': boss('owl', owlKind, 2.2, { wake: { touch: 1.75, total: 3 }, change: { touch: 1.9, total: 3.2 }, 'owl.snuff': { touch: 1.7, total: 2.7 }, death: { touch: 1.6, total: 5 }, 'kind.show': { touch: 0.001, total: 3.2 } }),
+  'boss/snuffer/snuffer': boss('snuffer', snufferKind, 1.6, { wake: { touch: 1.75, total: 3 }, change: { touch: 1.7, total: 3.2 }, 'combo.1': { touch: 0.5, total: 0.65 }, 'combo.2': { touch: 0.5, total: 0.65 }, 'snuffer.roll': { touch: 0.25, total: 0.67 }, lower: { touch: 0.9, total: 1.4 }, free: { touch: 0.9, total: 6.4 }, death: { touch: 1, total: 2.4 }, 'tired.show': { touch: 0.001, total: 1.1 }, 'ask.show': { touch: 0.001, total: 4.2 }, 'kind.show': { touch: 0.001, total: 6 } }),
   ...kin('mobs/swamp/utopets', show('utopets', utopetsKind)), ...kin('mobs/swamp/golovastik', show('golovastik', golovastikKind)), ...kin('mobs/swamp/gnilushka', show('gnilushka', gnilushkaKind)),
   'mobs/swamp/omutnik': guard('omutnik', omutnikKind, foes.utopets.speed), 'mobs/swamp/zvonar': guard('zvonar', zvonarKind, foes.schitnik.speed),
   ...kin('mobs/mines/oskolok', show('oskolok', oskolokKind)), ...kin('mobs/mines/kamenschik', show('kamenschik', kamenschikKind)), ...kin('mobs/mines/letuchka', show('letuchka', letuchkaKind)),

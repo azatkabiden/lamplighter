@@ -1,5 +1,5 @@
 import { data } from '../../src/data/index.ts';
-import { isDraft, legendsReady, nameOf } from './build.ts';
+import { legendsReady, nameOf } from './build.ts';
 import { SPENDERS } from './economy.ts';
 import type { Meter } from './meter.ts';
 import { CHARM, FAMILIES, HEAL, KILL, OFF, OWN, PURSE, RANGED, UTILITY } from './norms.ts';
@@ -40,12 +40,12 @@ export async function solo(m: Meter, d: Desk, ids: readonly string[], deep: bool
   const alone = [...Object.keys(data.artifacts), ...Object.keys(data.lenses).filter((id) => id !== 'plain'), ...Object.keys(data.potions).filter((id) => id !== 'resin'), ...legendsReady()];
   for (const id of alone) {
     if (!want(id)) continue;
-    const ref = data.legends[id]?.family ?? '', far = data.legends[id]?.slot === 'ranged', who = data.legends[id] ? 'против своего семейства' : 'против пустого места', mark = isDraft(id) ? ' (набросок)' : '';
+    const ref = data.legends[id]?.family ?? '', far = data.legends[id]?.slot === 'ranged', who = data.legends[id] ? 'против своего семейства' : 'против пустого места';
     const vs = (stand: string, field: string): { a: Side; b: Side } => ({ a: { stand, build: id, field }, b: { stand, build: ref, field } });
     const cool = data.artifacts[id] ? (v: number, b: number): string => `перезарядка ×${num(v / b)} или урон ×${num((b - 1) / (v - 1))}` : undefined;
-    go({ id, what: `босс ${who}${mark}`, law: false, hi: OWN.single, ...vs(far ? 'duel' : 'boss', far ? 'all' : 'share'), n: 6, advice: cool });
-    go({ id, what: `толпа ${who}${mark}`, law: false, hi: OWN.single, ...vs(far ? 'party' : 'group', 'all'), n: 32, max: 128, advice: cool });
-    go({ id, what: `осада ${who}${mark}`, law: false, hi: OWN.single, ...vs('siege', data.potions[id] ? 'net' : 'loss'), flip: true, n: 12, max: 48 });
+    go({ id, what: `босс ${who}`, law: false, hi: OWN.single, ...vs(far ? 'duel' : 'boss', far ? 'all' : 'share'), n: 6, advice: cool });
+    go({ id, what: `толпа ${who}`, law: false, hi: OWN.single, ...vs(far ? 'party' : 'group', 'all'), n: 32, max: 128, advice: cool });
+    go({ id, what: `осада ${who}`, law: false, hi: OWN.single, ...vs('siege', data.potions[id] ? 'net' : 'loss'), flip: true, n: 12, max: 48 });
   }
   await Promise.all(jobs);
 }
@@ -89,6 +89,7 @@ export async function rules(m: Meter, d: Desk, deep: boolean): Promise<void> {
   await Promise.all([
     go({ id: 'conditional', what: 'сумма прибавок «по условию» в одном ударе, больше единицы без потолка', law: false, hi: OWN.cond, a: { stand: 'peak', build: LAMP, field: 'cond' }, n: 2, repeat: `build "${LAMP}"`, advice: () => 'потолок суммы «по условию» в rules, как у урона: +100%' }),
     go({ id: 'life-spark', what: 'лечение без зелья за лучшую секунду, доля здоровья', law: true, hi: HEAL.all * 1.02, a: { stand: 'siege', build: HEALER, field: 'top' }, n: 6, repeat: `build "${HEALER}"`, advice: () => 'вернуть потолки лечения' }),
+    go({ id: 'life-spark', what: 'лечение от ударов за лучшую секунду, доля здоровья', law: true, hi: HEAL.hits * 1.02, a: { stand: 'siege', build: HEALER, field: 'topHit' }, n: 6, repeat: `build "${HEALER}"`, advice: () => 'вернуть потолок лечения от ударов' }),
     ...(['small', 'normal', 'heavy'] as const).map((w) => go({ id: w, what: `секунд на врага веса ${w}, меч без чар`, law: true, lo: KILL[w][0], hi: KILL[w][1], a: { stand: w, build: 'sword', field: 'each' }, n: 6, repeat: 'item sword', advice: (v, b) => `здоровье ×${num(b / v)}` })),
     ...(['low', 'high'] as const).flatMap((place) => [
       go({ id: 'schitnik+svechkoduv', what: `элитный Щитник в лоб со Свечкодувом, ${WHEN[place]}, с (90 значит «не убить»)`, law: false, hi: KILL.elite[1] * 2, place, a: { stand: 'shield', build: 'sword', field: 'time' }, n: 3, repeat: 'rules', advice: () => 'щит элитного ≤60% или лечение Свечкодува вдвое реже по элитным' }),

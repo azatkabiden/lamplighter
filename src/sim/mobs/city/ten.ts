@@ -9,8 +9,6 @@ const NEAR = 9;
 /** На свету столько секунд не видит героя: уходит домой. */
 const GIVE = 6;
 const BREATH = 0.5;
-/** Проход заняли свои: столько секунд ждёт, потом столько плывёт вбок, а в узком месте назад. */
-const WAIT = { stand: 1.5, aside: 0.8 };
 
 /** Тень: катится туда же, куда катился герой, и бьёт. На любом свету мира замирает: фонарь героя не в счёт. */
 export const ten: Content = {
@@ -35,12 +33,6 @@ export const ten: Content = {
         }
         const now = s.w.time;
         if (me.action) d.strikeAt = now + BREATH;
-        if (me.action || me.drive || !d.movedAt || hypot(me.vx, me.vz) > 0.2) d.movedAt = now;
-        else if (t && now - d.movedAt > WAIT.stand) { d.movedAt = now; d.asideUntil = now + WAIT.aside; d.side = d.side === 1 ? -1 : 1; }
-        if (t && d.asideUntil > now) {
-          const len = hypot(t.x - me.x, t.z - me.z) || 1, ux = (me.x - t.x) / len, uz = (me.z - t.z) / len, x = uz * d.side, z = -ux * d.side, open = s.nav.free(me.x + x * 0.5, me.z + z * 0.5, me.r);
-          Object.assign(me.move, { mode: 'dir', x: open ? x : ux, z: open ? z : uz, stop: 0, speed: 0.6 });
-        }
         if (!d.eager || me.action || me.drive || now < (d.strikeAt ?? 0)) return;
         d.eager = 0;
         if (t && hypot(t.x - me.x, t.z - me.z) <= row.warn!.r! + t.r && s.nav.sees(me, t)) { me.restUntil = Math.min(me.restUntil, s.w.time); s.ai.attack(me, row.id); }

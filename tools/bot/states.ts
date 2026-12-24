@@ -57,9 +57,9 @@ export function statusRules() {
           if (left > most + 2 * STEP) return `${st.id} на ${a.def} ещё ${left.toFixed(1)} с, по данным ${most}`;
           if (!was && SURE.has(st.id) && left < (a.id === hero ? row.heroTime || row.time : row.time) * short - 2 * STEP) return `${st.id} на ${a.def} всего ${left.toFixed(1)} с, по данным ${row.time}`;
           if (st.stacks > row.max) return `${st.id} на ${a.def}: зарядов ${st.stacks}, предел ${row.max}`;
-          // Сила растёт только от удара этого шага. Недобитый и прикрытый порогом потерял меньше, чем весил удар.
+          // Сила растёт только от удара этого шага. Недобитый и прикрытый порогом потерял меньше, чем весил удар, а сам порог в этом шаге мог уже уйти со сменой фазы.
           const rate = RATE[st.id], hit = hurt.get(a.id);
-          if (rate && hit && (!was || st.power > was.power * (1 + EPS)) && a.hp > a.hpFloor + EPS && events.filter((e) => e.type === 'hit' && e.target === a.id).length === 1) {
+          if (rate && hit && !events.some((e) => e.type === 'phase') && (!was || st.power > was.power * (1 + EPS)) && a.hp > a.hpFloor + EPS && events.filter((e) => e.type === 'hit' && e.target === a.id).length === 1) {
             const cap = (hit * rate) / Math.max(0.1, 1 - Math.max(-1, a.mods.taken));
             if (st.power > cap * 1.01) return `${st.id} на ${a.def} жжёт ${st.power.toFixed(2)} в секунду от удара ${hit.toFixed(1)}, по данным не больше ${cap.toFixed(2)}`;
           }

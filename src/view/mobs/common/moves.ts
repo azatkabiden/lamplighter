@@ -12,9 +12,9 @@ export const paws = (bone: string, at: readonly (readonly [number, number, numbe
 /** Точки подошвы под стопой leg() из models/mobs/common/beast.ts: место стопы и её размер. */
 export const sole = (x: number, z: number, k = 1): [number, number, number][] => [[x, 0, z + 0.05 * k], [x + 0.06 * k, 0.01, z + 0.22 * k], [x - 0.03 * k, 0.01, z - 0.07 * k], [x + 0.11 * k, 0.01, z + 0.17 * k], [x - 0.1 * k, 0.01, z]];
 
-/** Каких костей у врага нет, те из общих ключей выпадают. low: насколько приседает во сне, м; far: насколько отлетает, погибая, м. */
-export function general(bones: readonly string[], o: { low: number; far: number; heavy?: boolean }): Clips {
-  const have = new Set(bones), has = (k: Record<string, Bend | number>): ClipKey => Object.fromEntries(Object.entries(k).filter(([n]) => n === 'at' || have.has(n))) as ClipKey, { low, far } = o;
+/** Каких костей у врага нет, те из общих ключей выпадают. low: насколько приседает во сне, м; far: насколько отлетает, погибая, м; drop: насколько опустить погибшего, чтобы худой не висел над землёй, м. */
+export function general(bones: readonly string[], o: { low: number; far: number; heavy?: boolean; drop?: number }): Clips {
+  const have = new Set(bones), has = (k: Record<string, Bend | number>): ClipKey => Object.fromEntries(Object.entries(k).filter(([n]) => n === 'at' || have.has(n))) as ClipKey, { low, far, drop = 0 } = o;
   const curl = { ...both('leg', [0.15, 0, 0.1]), ...both('arm', [0.35, 0, -0.12]), ...both('fore', [-0.5, 0, -0.2]), ...both('ear', [0.35, 0, -0.45]) };
   return {
     // свернулся, посапывает, изредка дёргает лапой
@@ -37,9 +37,9 @@ export function general(bones: readonly string[], o: { low: number; far: number;
     death: { fade: 0.05, keys: [
       has({ at: -1, body: [-0.25, 0, 0, 0, 0.03, -0.05, 1.05], head: [-0.4, 0, 0], jaw: [0.5, 0, 0], ...both('arm', [-0.9, 0, 0.7]), ...both('leg', [-0.3, 0, 0.2]) }),
       has({ at: -0.35, body: [-0.7, 0.2, 0.14, 0, o.heavy ? 0.04 : 0.16, -far * 0.6, 1.08], head: [-0.6, 0.2, 0.2], jaw: [0.75, 0, 0], ...both('arm', [-1.7, 0, 0.9]), ...both('fore', [-0.5, 0, 0]), ...both('leg', [-0.8, 0, 0.3]), ...both('foot', [-0.2, 0, 0]), ...both('ear', [0.4, 0, 0.5]) }),
-      has({ at: 0, body: [-1.3, 0.24, 0.22, 0, -low * 0.4, -far, 0.86], head: [-0.2, 0.3, 0.3], jaw: [0.4, 0, 0], ...both('arm', [-1.3, 0, 1.1]), ...both('leg', [-0.5, 0, 0.42]) }),
-      has({ at: 0.35, body: [-1.4, 0.24, 0.2, 0, -low * 0.35, -far * 1.04, 0.96], head: [0.05, 0.3, 0.3] }),
-      has({ at: 1, body: [-1.46, 0.24, 0.2, 0, -low * 0.6, -far * 1.04, 0.74], head: [0.1, 0.35, 0.35], jaw: [0.2, 0, 0], ...both('arm', [-1.1, 0, 1.25]), ...both('fore', [-0.2, 0, 0]), ...both('leg', [-0.3, 0, 0.48]) }),
+      has({ at: 0, body: [-1.3, 0.24, 0.22, 0, -low * 0.4 - drop, -far, 0.86], head: [-0.2, 0.3, 0.3], jaw: [0.4, 0, 0], ...both('arm', [-1.3, 0, 1.1]), ...both('leg', [-0.5, 0, 0.42]) }),
+      has({ at: 0.35, body: [-1.4, 0.24, 0.2, 0, -low * 0.35 - drop, -far * 1.04, 0.96], head: [0.05, 0.3, 0.3] }),
+      has({ at: 1, body: [-1.46, 0.24, 0.2, 0, -low * 0.6 - drop, -far * 1.04, 0.74], head: [0.1, 0.35, 0.35], jaw: [0.2, 0, 0], ...both('arm', [-1.1, 0, 1.25]), ...both('fore', [-0.2, 0, 0]), ...both('leg', [-0.3, 0, 0.48]) }),
     ] },
   };
 }

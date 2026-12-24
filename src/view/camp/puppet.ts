@@ -13,12 +13,12 @@ export type Hold = { at: P3; y: P3; elbow?: P3; open?: number };
 export type Step = readonly [number, number, number, number?];
 /** Ключ. Чего нет, берётся из прошлого. lids 0 открыты, 1 закрыты; mouth 0 закрыт, 1 открыт. Остальное кости: наклон вперёд, поворот влево, завал, сдвиг. */
 export type Key = { at: number; R?: Hold; L?: Hold; FL?: Step; FR?: Step; lids?: number; mouth?: number; bend?: Readonly<Record<string, Bend>> };
-export type Act = { keys: readonly Key[]; /** Секунд на круг. */ time: number };
+export type Act = { keys: readonly Key[]; /** Секунд на круг. */ time: number; /** Разовое, как удар: ключи −1…1, касание в нуле, конец не перетекает в начало. */ once?: boolean; /** Переход из прошлого движения, с. */ fade?: number };
 
 const POINTS = 60, GONE = 0.03;
-/** Гладкая кривая без выбросов через ключи по кругу. */
-function tracks(at: number[], rows: Float64Array[], u: number, out: Float64Array): void {
-  const n = rows.length, T = (i: number): number => at[((i % n) + n) % n] + Math.floor(i / n), Q = (i: number): Float64Array => rows[((i % n) + n) % n];
+/** Гладкая кривая без выбросов через ключи: по кругу или с покоем на концах. */
+function tracks(at: number[], rows: Float64Array[], u: number, out: Float64Array, once = false): void {
+  const n = rows.length, end = (i: number): number => Math.max(0, Math.min(n - 1, i)), T = (i: number): number => (once ? at[end(i)] + i - end(i) : at[((i % n) + n) % n] + Math.floor(i / n)), Q = (i: number): Float64Array => rows[once ? end(i) : ((i % n) + n) % n];
   let k = 0;
   while (k < n - 1 && u >= at[k + 1]) k++;
   if (u < at[0]) k = -1;
@@ -61,14 +61,14 @@ export function bake(s: Skeleton, a: Act): Clip {
   }
   const data = new Float32Array((POINTS + 1) * N * STEP), now = new Float64Array(row.length), p = pose(s), w = world(s);
   for (let i = 0; i <= POINTS; i++) {
-    tracks(at, rows, (i % POINTS) / POINTS, now);
+    tracks(at, rows, a.once ? (2 * i) / POINTS - 1 : (i % POINTS) / POINTS, now, a.once);
     for (let b = 0; b < N; b++) { const o = b * STEP, q = b * 7; euler(p, o, now[q], now[q + 1], now[q + 2]); for (let c = 0; c < 4; c++) p[o + 4 + c] = now[q + 3 + c]; }
     for (const b of [lids, mouth]) if (b !== undefined) hide(p, b);
     solve(s, p, w);
     rig.sides.forEach((d, k) => { leg(s, d, p, w, now, feet + k * FOOT); reach(s, rig, d, p, w, now, base + k * HAND); if (rig.hung[k] !== undefined) plumb(s, rig.hung[k], d, p, w); });
     data.set(p, i * N * STEP);
   }
-  return { data, loop: true, from: 0, fade: 0.35 };
+  return { data, loop: !a.once, from: a.once ? -1 : 0, fade: a.fade ?? (a.once ? 0.1 : 0.35) };
 }
 /** Сжатое веко и закрытый рот уходят внутрь головы: снаружи не остаётся черты. */
 export const hide = (p: Float32Array, b: number, deep = 0.075): void => { const o = b * STEP; p[o + 6] -= deep * (1 - smooth(GONE, 0.2, p[o + 7])); };

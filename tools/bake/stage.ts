@@ -51,7 +51,7 @@ export async function createStage(canvas: HTMLCanvasElement, quality: 'low' | 'm
   const shown = new Map<string, Subject & { hide: (v: boolean) => void }>();
 
   async function makeHero(who: string): Promise<Subject & { hide: (v: boolean) => void }> {
-    const worn = who.split(':').slice(1), held = worn.find((n) => /^(melee|ranged)\//.test(n)) ?? 'melee/hammer', family = familyOf(held), hold = HOLDS[family];
+    const worn = who.split(':').slice(1), held = worn.find((n) => /^(legend\/)?(melee|ranged)\//.test(n)) ?? 'melee/hammer', family = familyOf(held), hold = HOLDS[family];
     const [head, body, lantern, hook, item, weapon] = await Promise.all([worn.find((n) => n.endsWith('/head')) ?? 'hero/head', worn.find((n) => n !== held && !n.endsWith('/head') && !n.startsWith('artifacts/')) ?? 'hero/body', 'hero/lantern', 'hero/hook', worn.find((n) => n.startsWith('artifacts/')) ?? 'hero/flask', held].map(get));
     const h = createHero(view, { head, body, lantern, hook, weapon: null, item });
     h.arm(family, hold?.right === 'string' ? null : weapon, hold?.offhand ? weapon : null);

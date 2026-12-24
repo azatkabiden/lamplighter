@@ -68,6 +68,20 @@ test('осмотр: две дальние цели не перебивают д�
   }
 });
 
+test('площадка: в тёмном трамвае не сидит вечно, через 6 с идёт дальше', () => {
+  const s = begin(plan('scene=5-1 seed=9'), options()), rng = makeRng(1, 'bot'), eyes = makeEyes(s, skills.medium, rng, null), me = s.hero.actor(), deck = s.w.platforms[0];
+  eyes.road.known.fill(1);
+  s.place(me, deck.x, deck.z);
+  me.platform = deck.id;
+  eyes.things.clear();
+  eyes.things.set(deck.id, { id: deck.id, def: deck.def, x: deck.x, z: deck.z, r: 0, kind: 'ride' });
+  const walk = makeWalk(s, eyes, skills.medium, rng, { skip: new Map(), fails: new Map(), ask: new Map() }), end = s.w.time + 8;
+  walk.act();
+  assert.equal(walk.goal(), `ride${deck.id}`);
+  while (s.w.time < end && walk.goal() === `ride${deck.id}`) { s.w.time += 1 / 60; walk.act(); }
+  assert.ok(s.w.time < end, 'всё ещё ждёт');
+});
+
 test('умения: слабый медленнее, невнимательнее и мажет сильнее, сильный тоже не без промаха', () => {
   const kinds = ['weak', 'medium', 'strong'] as const;
   const measure = (kind: (typeof kinds)[number]): { miss: number; late: number; blind: number } => {

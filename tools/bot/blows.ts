@@ -24,16 +24,25 @@ const CRITS = { of: 200, most: 0.62 };
 const TICKS = 13;
 const FALL = [1, 2, 3, 4, 5, 6].map((n) => Math.max(COMBAT.area.min, 1 - COMBAT.area.falloff * (n - 1)));
 /** Чего нет в data.attacks: набросок Гасильщика в sim/examples, волна, лужа и газ Жабы. Урон одного удара или тика. */
-const DRAFTS: Record<string, number> = { 'snuffer.swing': 14, 'snuffer.bolt': 14, 'snuffer.fist': 28, 'toad.wave': 14, 'toad.puddle': 2, 'toad.gas': 14, gas: 14 };
+const DRAFTS: Record<string, number> = { 'snuffer.echo': 8.4, 'toad.wave': 14, 'toad.puddle': 2, 'toad.gas': 14, gas: 14 };
 const EVERY = 0.5;
+/** Гасильщик: второй и третий взмах серии слабее первого, выстрел слабее взмаха, а по выдохшемуся и по освещённому герой бьёт сильнее. */
+const SHARES: Record<string, number[]> = { 'snuffer.combo': [1, 0.5], 'snuffer.bolt': [0.7] }, OPEN: Record<string, number> = { snuffer: 1.7 };
+/** Легенды, меняющие сам удар: прибавки к урону (сработать могла любая) и во сколько раз он сильнее или слабее. */
+const L = data.legends, SHOT: Record<string, { add?: number[]; share?: number }> = {
+  'wolf-shadow': { add: [L['wolf-shadow'].numbers.damage] }, fan: { add: [L.fan.numbers.damage], share: L.fan.numbers.share }, pumpkin: { share: L.pumpkin.numbers.share },
+  debt: { share: L.debt.numbers.mul }, 'deep-breath': { share: 1 + L['deep-breath'].numbers.damage },
+  'galka-boomerang': { add: [1, 2, 3].map((n) => n * L['galka-boomerang'].numbers.damage) },
+};
 /** Доля удара по цели номер i (с нуля): удар по площади слабеет с шестой. */
 const spread = (i: number): number => (i < COMBAT.area.full ? 1 : Math.max(COMBAT.area.min, 1 - COMBAT.area.falloff * (i - COMBAT.area.full + 1)));
 
 type Hit = EventMap['hit'];
 /** boosts — все прибавки к урону, с которыми врага видели: вожак и ярость приходят и уходят. */
-interface Body { def: string; rank: Actor['rank']; team: Actor['team']; power: number; boosts: Set<number>; hp: number; maxHp: number; floor: number; lit: boolean; layer: Actor['layer']; ward: number; perks: string[] }
+interface Body { def: string; rank: Actor['rank']; team: Actor['team']; power: number; boosts: Set<number>; hp: number; maxHp: number; floor: number; lit: boolean; taken: number; layer: Actor['layer']; ward: number; perks: string[] }
+interface Bends { adds: number[]; shares: number[] }
 /** Чем герой бил в эти секунды. */
-interface Gear { key: string; until: number; melee: { family: string; k: number } | null; ranged: { family: string; k: number } | null; k: number; mods: { damage: number; melee: number; ranged: number; area: number; flash: number; artifact: number }; conds: { melee: number[]; ranged: number[] } }
+interface Gear { key: string; until: number; melee: { family: string; k: number } | null; ranged: { family: string; k: number } | null; k: number; mods: { damage: number; melee: number; ranged: number; area: number; flash: number; artifact: number }; conds: { melee: number[]; ranged: number[] }; bends: Record<'melee' | 'ranged', Bends> }
 /** Удар до доли от Света и брони: допустимые точные числа и самый слабый случай. */
 interface Want { list: number[]; low: number }
 
@@ -73,16 +82,30 @@ export function makeBlows() {
     for (const p of me.perks) {
       const [group, id] = p.id.split('.'), charm = group === 'charm' ? data.charms[id] : null;
       const plus = charm ? (charm.slot === kind ? charm.levels.damage?.[p.level - 1] : 0) : group === 'family' && kind === 'melee' ? data.melee[id]?.numbers.bonus : 0;
+      // Лесоруб помнит цель: зарубок может быть сколько угодно до предела.
+      if (p.id === 'legend.woodcutter' && kind === 'melee') { const { damage, max } = L.woodcutter.numbers; sums = sums.flatMap((v) => Array.from({ length: Math.round(max / damage) + 1 }, (_, n) => v + n * damage)); }
       if (plus) sums = [...new Set([...sums, ...sums.map((v) => v + plus)])];
     }
     return sums;
+  }
+  /** Во сколько раз легенды могли изменить удар: суммы прибавок и доли. */
+  function bends(me: Actor, kind: 'melee' | 'ranged'): Bends {
+    let adds = [0];
+    const shares = [1];
+    for (const p of me.perks) {
+      const id = p.id.slice(7), it = p.id.startsWith('legend.') ? SHOT[id] : undefined;
+      if (!it || (data.melee[L[id].family] ? kind !== 'melee' : kind !== 'ranged')) continue;
+      if (it.add) adds = adds.flatMap((v) => [v, ...it.add!.map((x) => v + x)]);
+      if (it.share) shares.push(it.share);
+    }
+    return { adds, shares };
   }
   function wield(s: Sim): void {
     const me = s.hero.actor(), m = me.mods, now = s.w.time, melee = s.hero.weapon('melee'), ranged = s.hero.weapon('ranged'), p = s.hero.power();
     const mods = { damage: m.damage, melee: m.meleeDamage, ranged: m.rangedDamage, area: m.areaDamage, flash: m.flashDamage, artifact: m.artifactDamage };
     const key = `${melee?.uid} ${melee?.power} ${ranged?.uid} ${ranged?.power} ${p} ${Object.values(mods).join()} ${me.perks.filter((it) => it.from).map((it) => it.id + it.level).join()}`;
     if (gear[0]?.key !== key) gear.unshift({
-      key, until: 0, k: growth(p) * charmFactor(p), mods, conds: { melee: conds(me, 'melee'), ranged: conds(me, 'ranged') },
+      key, until: 0, k: growth(p) * charmFactor(p), mods, conds: { melee: conds(me, 'melee'), ranged: conds(me, 'ranged') }, bends: { melee: bends(me, 'melee'), ranged: bends(me, 'ranged') },
       melee: melee && { family: melee.family, k: growth(melee.power) * RARITY[melee.rarity] }, ranged: ranged && { family: ranged.family, k: growth(ranged.power) * RARITY[ranged.rarity] },
     });
     gear[0].until = now + KEEP;
@@ -104,11 +127,11 @@ export function makeBlows() {
         for (const base of magic) add(base * boost, g.k, m.damage + (wide ? m.area : 0) + (e.kind === 'flash' ? m.flash : e.kind === 'artifact' ? m.artifact : 0), [0], wide ? COMBAT.area.min : 1);
       } else if (e.kind === 'melee' && g.melee?.family === e.tag) {
         const { hits, numbers } = data.melee[e.tag];
-        for (const [i, h] of hits.entries()) if ((i === hits.length - 1) === e.last) add(h.damage * (numbers.now ?? 1), g.melee.k, m.damage + m.melee + m.area, extra.melee, COMBAT.area.min);
+        for (const [i, h] of hits.entries()) if ((i === hits.length - 1) === e.last) for (const share of g.bends.melee.shares) add(h.damage * (numbers.now ?? 1) * share, g.melee.k, m.damage + m.melee + m.area, extra.melee, COMBAT.area.min);
       } else if (e.kind === 'ranged' && g.ranged && (g.ranged.family === e.tag || (e.tag === 'bomb' && data.ranged[g.ranged.family].mode === 'lob'))) {
         // Пробой, рикошет и соседи луча получают долю, а сверх 120% выстрела одной цели не достаётся ничего.
         const f = data.ranged[g.ranged.family];
-        for (const base of [f.damage, f.drawnDamage]) if (base) add(base, g.ranged.k, m.damage + m.ranged + (f.mode === 'lob' ? m.area : 0), extra.ranged, 0);
+        for (const base of [f.damage, f.drawnDamage]) if (base) for (const share of g.bends.ranged.shares) for (const more of g.bends.ranged.adds) add(base * share, g.ranged.k, m.damage + m.ranged + (f.mode === 'lob' ? m.area : 0) + more, extra.ranged, 0);
       } else if (data.attacks[e.tag] || DRAFTS[e.tag] || e.tag.startsWith('elite.')) {
         // Отражённый снаряд врага: рост врага, прибавки героя.
         const base = baseOf(e.tag, { def: '' } as Body);
@@ -126,7 +149,7 @@ export function makeBlows() {
     if (base === null) return null;
     // Тьма Фонарника усиливает удары тех, кто в ней побывал: прибавка умножается отдельно.
     const gloom = from.perks?.includes('fonarnik.gloom') ? [1, 1 + data.foes.fonarnik.numbers.damage] : [1];
-    const full = gloom.flatMap((g) => [...from.boosts].map((v) => base * foeDamage(from.power) * (1 + v) * g)), k = spread(before);
+    const full = gloom.flatMap((g) => (SHARES[e.tag] ?? [1]).flatMap((n) => [...from.boosts].map((v) => base * n * foeDamage(from.power) * (1 + v) * g))), k = spread(before);
     const list = k < 1 ? [...full, ...full.map((v) => v * k)] : full;
     return { list, low: Math.min(...list) };
   }
@@ -146,13 +169,13 @@ export function makeBlows() {
   /** Удар вблизи, где все прибавки известны: он обязан сойтись с формулой сразу. */
   function simple(s: Sim, e: Hit, target: Actor): boolean {
     const from = s.actor(e.source), bends = (a: Actor, hooks: readonly (keyof PerkBehaviour)[]): boolean => a.perks.some((p) => !/^(charm|family)\.|^boss\.guard$/.test(p.id) && hooks.some((h) => s.reg.perks[p.id]?.[h]));
-    return !!from && e.kind === 'melee' && !e.secondary && !bends(from, ['dealing', 'swingStart', 'swingTouch']) && !bends(target, ['taking']);
+    return !!from && e.kind === 'melee' && !e.secondary && !bends(from, ['dealing', 'swingStart', 'swingHold', 'swingTouch']) && !bends(target, ['taking']);
   }
 
   function one(s: Sim, e: Hit, to: Body, events: readonly GameEvent[], before: number): string {
     const hero = e.target === s.w.hero.id, target = s.actor(e.target), got = e.amount + e.absorbed, run = s.w.run.power;
     // Броня: у цели могло смениться состояние, но не чары. Потолок общий с чертами.
-    const taken = target?.mods.taken ?? 0, armor = 1 - Math.max(-1, Math.min(CAP.taken, taken)), wears = (id: string): boolean => to.perks.includes(id) || !!target?.perks.some((p) => p.id === id);
+    const taken = target?.mods.taken ?? to.taken, armor = 1 - Math.max(-1, Math.min(CAP.taken, taken)), wears = (id: string): boolean => to.perks.includes(id) || !!target?.perks.some((p) => p.id === id);
     const lit = to.lit || !!target?.statuses.some((st) => st.id === 'light') || events.some((x) => x.type === 'status' && x.target === e.target && x.status === 'light') ? 1 + data.statuses.light.power : 1;
     // Порог фазы, гибель и чужой удар в том же шаге срезают число снизу.
     const cut = !target || target.dead || target.hp <= Math.max(0, target.hpFloor) + EPS || to.hp - events.reduce((v, x) => v + (x.type === 'hit' && x.target === e.target ? x.amount : 0), 0) <= Math.max(0, to.floor) + to.maxHp * 1e-6, bent = !hero && !!target?.perks.some((p) => s.reg.perks[p.id]?.taking), say = `${e.tag} по ${to.def}`;
@@ -165,7 +188,7 @@ export function makeBlows() {
     const from = bodies.get(e.source), own = hero && e.source === e.target;
     const want = e.source === s.w.hero.id && !own ? mine(s, e, run) : theirs(e, from && !own ? from : { def: '', power: run, boosts: new Set([0]) } as Body, run, before);
     if (!want) return '';
-    const crit = e.crit ? Math.min(CAP.critMul, COMBAT.critMul + (e.source === s.w.hero.id ? s.hero.actor().mods.critMul : 0)) : 1, clean = got / crit / armor, top = Math.max(...want.list);
+    const crit = e.crit ? Math.min(CAP.critMul, COMBAT.critMul + (e.source === s.w.hero.id ? s.hero.actor().mods.critMul : 0)) : 1, clean = got / crit / armor, top = Math.max(...want.list) * (hero ? 1 : (OPEN[to.def] ?? 1));
     // Черты цели режут удар: щит Щитника, темнота Гасильщика, роба шахтёра, зеркальце.
     let least = 1;
     if (hero) {
@@ -228,7 +251,7 @@ export function makeBlows() {
       seen.add(a.id);
       if (fresh && bodies.has(a.id)) { bodies.get(a.id)!.boosts.add(a.mods.damage); continue; }
       const b = bodies.get(a.id);
-      const now = { def: a.def, rank: a.rank, team: a.team, power: a.power, boosts: (b?.boosts ?? new Set<number>()).add(a.mods.damage), hp: a.hp, maxHp: a.maxHp, floor: a.hpFloor, lit: a.statuses.some((st) => st.id === 'light'), layer: a.layer, ward: a.wardUntil, perks: a.perks.map((p) => p.id) };
+      const now = { def: a.def, rank: a.rank, team: a.team, power: a.power, boosts: (b?.boosts ?? new Set<number>()).add(a.mods.damage), hp: a.hp, maxHp: a.maxHp, floor: a.hpFloor, lit: a.statuses.some((st) => st.id === 'light'), taken: a.mods.taken, layer: a.layer, ward: a.wardUntil, perks: a.perks.map((p) => p.id) };
       if (b) Object.assign(b, now); else bodies.set(a.id, now);
     }
     // Погибшие ещё бьют снарядами и лужами, поэтому помнятся; у набравшихся за вылазку сотен места немного.

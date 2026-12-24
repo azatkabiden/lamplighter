@@ -6,6 +6,7 @@ import { foe, of, run, until, type Probe } from '../../ai/probe.test.ts';
 import { emptyInput } from '../../examples/fight.ts';
 import { campaign, clear, field, gate, ground, push, put, same } from '../common/place.test.ts';
 import { aimOf, LONG, REST, WARN } from './hand.ts';
+import { IGNAT } from './ignat.ts';
 import { GATE, OMEN } from './portals.ts';
 import { TRAM } from './tram.ts';
 import { ECHO } from './windows.ts';
@@ -157,4 +158,27 @@ test('рамы: горит одна, выходят её враги, потом 
     assert.equal(list[k].state, 'done');
   }
   assert.ok(!shut());
+});
+
+test('Игнат: говорит, когда подошёл, и когда рамы погасли, потом уходит; в Бездне и после финала его нет', () => {
+  const said = (p: Probe): string[] => of(p, 'say').map((e) => `${e.id}.${e.who}`), at = (p: Probe) => p.s.w.props.find((q) => q.def === IGNAT && !q.dead);
+  const p = field('city', (q) => { campaign(q, '5-3'); put(q, IGNAT, 20, 0); put(q, 'city.portal.forest', 20, 4, { r: 1.2 }); }), { s, me } = p, frame = s.w.props.find((q) => q.def === 'city.portal.forest')!;
+  s.place(me, 0, 0);
+  run(p, 0.5);
+  assert.deepEqual(said(p), [], 'издали молчит');
+  s.place(me, 10, 0);
+  run(p, 1);
+  assert.deepEqual(said(p), ['tower.snuffer']);
+  s.level.setProp(frame, 'done');
+  run(p, 1);
+  assert.deepEqual(said(p), ['tower.snuffer', 'climb.snuffer']);
+  assert.ok(at(p));
+  run(p, 4);
+  assert.ok(!at(p) && of(p, 'cue').some((e) => e.id === 'city.ignat.gone'));
+  const deep = field('city', (q) => { put(q, IGNAT, 4, 0); });
+  run(deep, 0.2);
+  assert.ok(!at(deep) && !said(deep).length, 'не кампания');
+  const later = field('city', (q) => { campaign(q, '5-3'); q.s.w.profile.unlocked.push('person:ignat'); put(q, IGNAT, 4, 0); });
+  run(later, 0.2);
+  assert.ok(!at(later) && !said(later).length, 'уже у костра');
 });

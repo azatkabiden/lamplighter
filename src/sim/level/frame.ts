@@ -4,7 +4,7 @@ import type { Placed } from '../../core/types.ts';
 import type { PieceDef } from '../../data/types.ts';
 import { CELL } from '../../data/worlds/format.ts';
 import { BUILD } from '../../data/worlds/norms.ts';
-import { road, SEAM } from '../../data/worlds/survey.ts';
+import { farExits, road, SEAM } from '../../data/worlds/survey.ts';
 
 /** Каркас: какие куски где стоят и какими выходами соединены. Всё на сетке 8 м. */
 
@@ -62,6 +62,13 @@ const REACH = 8;
 
 export interface Pools { passage: PieceDef[]; fight: PieceDef[]; fork: PieceDef[]; special: PieceDef[]; arena: PieceDef[] }
 const POOL: Record<string, keyof Pools> = { entry: 'passage', rest: 'passage', calm: 'passage', fork: 'fork', special: 'special', arena: 'arena' };
+/** Кусок с переправой: входят с ближнего берега, выходят на дальний. */
+function fits(piece: PieceDef, port: number, out: boolean): boolean {
+  let far = banks.get(piece);
+  if (!far) banks.set(piece, far = farExits(piece));
+  return !far.length || far.includes(port) === out;
+}
+const banks = new WeakMap<PieceDef, number[]>();
 /** Клеток в поиске одной попытки: дальше быстрее начать заново. */
 const PATIENCE = 150;
 
@@ -94,7 +101,8 @@ function attempt(rng: RngState, pools: Pools, roles: readonly string[], calm: nu
     return { x: n.x + p.x + DX[p.dir], z: n.z + p.z + DZ[p.dir], dir: p.dir };
   };
   const spare = (n: Node): number[] => n.pose.ports.map((_, i) => i).filter((i) => !n.ins.includes(i) && !n.outs.includes(i));
-  const open = (n: Node): number[] => shuffle(rng, spare(n).filter((i) => { const b = beyond(n, i); return !taken.has(cell(b.x, b.z)); }));
+  /** Свободные выходы, через которые можно идти дальше; out ложно — через которые можно войти. */
+  const open = (n: Node, out = true): number[] => shuffle(rng, spare(n).filter((i) => { const b = beyond(n, i); return fits(n.pose.piece, i, out) && !taken.has(cell(b.x, b.z)); }));
   const link = (a: Node, i: number, b: Node, j: number): void => { a.outs.push(i); a.next.push(nodes.indexOf(b)); b.ins.push(j); };
   const unlink = (a: Node, b: Node): void => { a.outs.pop(); a.next.pop(); b.ins.pop(); };
 
@@ -107,7 +115,7 @@ function attempt(rng: RngState, pools: Pools, roles: readonly string[], calm: nu
   /** Все способы приставить кусок к выходу. */
   function* joins(role: string, at: { x: number; z: number; dir: Dir }): Generator<{ pose: Pose; x: number; z: number; port: number }> {
     for (const p of choice(role)) for (const o of shuffle(rng, poses(p))) for (const port of shuffle(rng, o.ports.map((_, i) => i))) {
-      if (o.ports[port].dir !== (at.dir + 2) % 4) continue;
+      if (o.ports[port].dir !== (at.dir + 2) % 4 || !fits(p, port, false)) continue;
       const it = { pose: o, x: at.x - o.ports[port].x, z: at.z - o.ports[port].z, port };
       if (free(it)) yield it;
     }
@@ -139,7 +147,7 @@ function attempt(rng: RngState, pools: Pools, roles: readonly string[], calm: nu
         if (left-- <= 0) return false;
         const special = put('special', j.pose, j.x, j.z);
         link(danger, out, special, j.port);
-        for (const b of open(fork)) for (const s of open(special)) {
+        for (const b of open(fork)) for (const s of open(special, false)) {
           if (!bridge(fork, b, special, s, calm)) continue;
           if (open(special).some((o) => detour(o) >= BUILD.detour) && chain2(from + 1, special)) return true;
           unbridge(fork, special, size + 2);

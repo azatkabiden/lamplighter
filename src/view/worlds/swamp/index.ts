@@ -34,11 +34,17 @@ const rim = (a: Around): number => (!dry(a) || a.road < 1.2 ? 0 : a.outside > 0 
 const calm = (a: Around): number => (a.road < 1.15 || !dry(a) ? 0 : ramp(0.8, 2.6, a.busy));
 /** Кромка воды с обеих сторон: на суше и на мелком. */
 const lip = (a: Around, wet: number, land: number): number => (a.pit || a.deck || a.road < 1 || a.water > land || a.water < -wet ? 0 : 1);
-const lawn = (a: Around): number => (a.road < 0.95 || a.water < 0.1 || a.deck ? 0 : Math.max(edges(a), ramp(0.95, 1.8, a.road) * (0.12 + 0.75 * ramp(0.42, 0.7, a.patch))));
+const lawn = (a: Around): number => (a.road < 0.95 || a.water < 0.1 || a.deck ? 0 : Math.max(edges(a), ramp(0.95, 1.8, a.road) * (0.05 + 0.8 * ramp(0.45, 0.68, a.patch)))) * (1 - 0.85 * isle(a, 4.4, 52, 0.46));
 const pool = (a: Around, from: number, to: number): number => (a.pit || a.deck || a.water > -from || a.water < -to ? 0 : 1);
 const TREE = { until: [9, 24.5, 34, 75], height: 5.8, shadow: true, sink: 0.05 } as const;
 
 const scatter: ScatterLook[] = [
+  // дорога: гать из спилов, светлые торцы видно сквозь туман
+  { model: ['swamp/rounds-0', 'swamp/rounds-1'], per: 80, thick: (a) => (a.deck || a.water < 0.3 || a.road > 0.72 ? 0 : 1), size: [0.8, 1.15], apart: 1, until: [20, 60], height: 0.2, tint: 0.14 },
+  // поля не сплошные: моховые ковры и семьи светящихся колокольцев
+  { model: ['swamp/carpet-0', 'swamp/carpet-1'], per: 20, thick: (a) => (a.water > 1.5 && !a.deck && a.road > 1.9 && a.wall > 0.6 ? isle(a, 4.4, 52, 0.46) : 0), size: [0.8, 1.45], apart: 1.7, until: [21, 60], height: 0.3, sink: 0.02, tint: 0.2 },
+  { model: 'swamp/bells-0', per: 24, thick: (a) => Math.max(calm(a), 0.8 * rim(a)) * isle(a, 3.3, 53, 0.72), size: [0.75, 1.35], apart: 0.8, until: [15, 25, 60], height: 1.1, lamp: { every: 6, at: [0, 0.6, 0.2], color: '#ff70b0', power: 7, range: 5.5, warm: 0.4 } },
+  { model: 'swamp/bells-1', per: 24, thick: (a) => Math.max(calm(a), 0.8 * rim(a)) * isle(a, 3.7, 54, 0.74), size: [0.75, 1.25], apart: 0.8, until: [15, 25, 60], height: 1.1, lamp: { every: 6, at: [0, 0.6, 0.2], color: '#6fe0c0', power: 6, range: 5, warm: 0.4 } },
   { model: ['swamp/willow-0', 'swamp/willow-1'], per: 7.5, thick: (a) => deep(a) * (a.patch < 0.8 ? 1 : 0.4), size: [0.8, 1.15], tint: 0.14, apart: 2.7, ...TREE },
   { model: 'swamp/willow-2', per: 6, thick: (a) => deep(a) * ramp(0.3, 0.7, a.patch), size: [0.75, 1.1], tint: 0.16, apart: 2, ...TREE },
   { model: 'swamp/snag-0', per: 1.6, thick: deep, size: [0.85, 1.2], apart: 1.6, ...TREE, until: [15, 26, 70] },
@@ -78,9 +84,9 @@ const slip = (out: Pose3, t: Thing, f: Frame): void => { if (t.state !== 'open')
 export const look: ViewContent = {
   places: {
     swamp: {
-      ground: { bumps: 0.06, road: 2 },
+      ground: { bumps: 0.03, road: 2 },
       walls: {
-        high: [{ model: 'swamp/bank-0', long: 2.2, deep: 1.8, high: 1.7 }, { model: 'swamp/bank-1', long: 2.1, deep: 1.8, high: 2.1 }, { model: 'swamp/bank-2', long: 2.3, deep: 1.8, high: 1.4 }],
+        high: [{ model: 'swamp/bank-0', long: 2.2, deep: 1.8, high: 1.7 }, { model: 'swamp/bank-1', long: 2.1, deep: 1.8, high: 2.1 }, { model: 'swamp/bank-2', long: 2.3, deep: 1.8, high: 1.4, weight: 0.7 }, { model: 'swamp/bank-3', long: 2.4, deep: 1.7, high: 1.7, weight: 0.7 }],
         low: [{ model: 'swamp/wattle-0', long: 2.1, deep: 0.4, high: 0.85 }, { model: 'swamp/wattle-1', long: 2.1, deep: 0.4, high: 0.85, weight: 0.5 }],
         post: [{ model: 'swamp/stump-0', long: 2.1, deep: 2.1, high: 1.9 }, { model: 'swamp/stump-1', long: 2.1, deep: 2.1, high: 1.5 }],
       },
@@ -107,6 +113,7 @@ export const look: ViewContent = {
     'bush@swamp': { model: ['swamp/sallow-0', 'swamp/sallow-1'], fit: 'radius', size: 0.85, south: true, move: shiver, parts: [{ model: 'forest/eyes', at: [-0.05, 0.6, 0.86], move: peep }] },
   },
   decor: {
+    'swamp.idol': { model: 'swamp/idol', lamp: lime(4, [0, 1.4, 0.9]) },
     'swamp.boat': { model: 'swamp/boat-0', move: bob(1) }, 'swamp.boat-lamp': { model: 'swamp/boat-1', move: bob(1), lamp: warm([1.1, 1.3, 0.3]) }, 'swamp.boat-sunk': still('swamp/boat-sunk'), 'swamp.float': { model: 'swamp/float', move: bob(1.2), lamp: warm([0, 0.7, 0.2], 8, 5.5) },
     'swamp.piles': still(['swamp/piles-0', 'swamp/piles-1']), 'swamp.pile-lamp': { ...still('swamp/pile-lamp'), lamp: warm([0.46, 1.8, 0.2], 13, 7.5) },
     'swamp.ford': { parts: [-1.5, -0.5, 0.5, 1.5].map((z, i) => ({ model: ['swamp/ford-0', 'swamp/ford-1'][i % 2], at: [i % 2 ? 0.25 : -0.22, 0.02, z] as const })) },

@@ -5,9 +5,9 @@ import type { GameMap, Placed, Spot, Vec, Wall, World5 } from '../../core/types.
 import type { FoeDef, PieceDef } from '../../data/types.ts';
 import { BUILD } from '../../data/worlds/norms.ts';
 import { edges, faceOnMap, groundOnMap, toMap, wallOnMap } from '../../data/worlds/place.ts';
-import { flood, indexOf, pointOf, snap, snapAll, visible, ways } from '../../data/worlds/raster.ts';
+import { drowned, flood, indexOf, pointOf, snap, snapAll, visible, ways } from '../../data/worlds/raster.ts';
 import type { Raster } from '../../data/worlds/raster.ts';
-import { bar, BODY, deadEnds, DOOR, mouth, nooksOf, pieceRaster, REWARD_NEAR, REWARDS, SEAM, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
+import { bar, BODY, deadEnds, DOOR, ferries, mouth, nooksOf, pieceRaster, REWARD_NEAR, REWARDS, SEAM, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
 import { placed, shuffle } from './frame.ts';
 import type { Node } from './frame.ts';
 import { plan } from './foes.ts';
@@ -164,9 +164,11 @@ const lamps = memo((n, taken): Vec[] => {
   const posts: Vec[] = [], open: Vec[] = [];
   // Места стража, сундуков и привала не занимать.
   const busy = spotsOf(n).filter((p) => p.kind !== 'foe' && p.kind !== 'decor' && p.kind !== 'track');
+  // Под переправой провал, хотя дорога для проверки по нему идёт: фонарь там не ставить.
+  const { piece } = n.pose, pit = ferries(spotsOf(n)).length ? drowned(r, piece.grounds.map((g) => groundOnMap({ x: piece.w / 2, z: piece.d / 2, w: piece.w, d: piece.d, quarter: 0, mirror: false }, g))) : null;
   r.clear.forEach((c, k) => {
     const at = pointOf(r, k);
-    if (c >= 0.5 && !busy.some((p) => hypot(p.x - at.x, p.z - at.z) < (p.kind === 'boss' ? 4 : 1.5))) (c < 1.1 ? posts : open).push(at);
+    if (c >= 0.5 && !pit?.[k] && !busy.some((p) => hypot(p.x - at.x, p.z - at.z) < (p.kind === 'boss' ? 4 : 1.5))) (c < 1.1 ? posts : open).push(at);
   });
   // У стража и спуска фонарь уже не нужен: сама цель видна.
   const last = n.outs.length ? 20 : 90;

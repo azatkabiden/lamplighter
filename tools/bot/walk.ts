@@ -97,7 +97,8 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
         if (age > old && !banned(`look${tile}`)) { old = age; best = { key: `look${tile}`, id: 0, kind: 'look', x: at.x, z: at.z, r: 0 }; }
       }
     }
-    if (best) { mark = s.prop((best as Goal).id)?.state ?? ''; lay(best); const c = road.cell((best as Goal).x, (best as Goal).z, 0.4); farAt = c < 0 ? 1e9 : road.far(c); bestLeft = 1e9; bestAt = s.w.time; }
+    // Ту же площадку выбрал снова: ждёт с прежней минуты, иначе в стоящем вагоне сидел бы вечно.
+    if (best) { mark = s.prop((best as Goal).id)?.state ?? ''; lay(best); const c = road.cell((best as Goal).x, (best as Goal).z, 0.4); farAt = c < 0 ? 1e9 : road.far(c); if ((best as Goal).kind !== 'ride' || (best as Goal).key !== goal?.key) { bestLeft = 1e9; bestAt = s.w.time; } }
     return best;
   }
 

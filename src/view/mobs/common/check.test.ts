@@ -64,3 +64,7 @@ export function lowest(look: MobLook, id: string, t: number, touch: number, tota
   }
   return low;
 }
+/** Погибшие лежат: не висят над землёй и не ушли в неё. */
+export function checkFallen(mobs: Readonly<Record<string, MobLook>>): void {
+  for (const [id, m] of Object.entries(mobs)) { const d = m.death ?? 0.7, y = (m.fly ?? 0) + lowest(m, 'death', d * 0.7, 0.25, d); assert.ok(y < 0.06 && y > -1.3, `${id}: низ погибшего на ${y}`); }
+}

@@ -62,9 +62,9 @@ test('смена ближнего и дальнего в бою, стоя и н�
       if (time > swap - 0.02) for (const o of [0, 3, 6, 9]) { const [p, q, r] = P.slice(-3), j = Math.hypot(...[0, 1, 2].map((c) => r[o + c] - 2 * q[o + c] + p[o + c])); if (j > ALLOW.jerk) bad.push(`${a} → ${b}|${(j * 1000).toFixed(0)}`); }
     }
   }
-  // остаток: рука уходит с древка копья или ложа посреди бега, 1–2 кадра, у прочих пар до 155 мм при пределе хвата 130; без сглаживания было 540 мм
-  const over = bad.filter((l) => +l.split('|')[1] > (/^(spear → disc|crossbow → daggers|bow → spear|(hammer|axe|censer) → disc)\|/.test(l) ? 250 : 155));
-  assert.ok(seen > 15000); assert.deepEqual(over, []); assert.ok(bad.length <= 48, `кадров с рывком ${bad.length}`);
+  // остаток: 1 кадр у пары, при пределе хвата 130 мм
+  const over = bad.filter((l) => +l.split('|')[1] > (l.startsWith('censer → disc|') ? 205 : 152));
+  assert.ok(seen > 15000); assert.deepEqual(over, []); assert.ok(bad.length <= 22, `кадров с рывком ${bad.length}`);
 });
 
 const hard = ALL.map((w) => [`weapon=ranged/${w}`, 'hard']), fresh = [...IDS, 'bow-rare'].flatMap((id) => [0, 1].map((k) => [`weapon=ranged/${id}`, 'new', 'hard', `${k}/2`]));

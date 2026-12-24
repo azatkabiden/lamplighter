@@ -41,6 +41,8 @@ type Mesh = THREE.Mesh<THREE.InstancedBufferGeometry | THREE.BufferGeometry, THR
 type Slot = { layer: Layer | Ring; buffer: THREE.InstancedInterleavedBuffer; mesh: Mesh; range: { start: number; count: number } };
 export type Ribbon = { ink: number; life: number; on: boolean; n: number; readonly p: Float32Array; readonly t: Float64Array };
 
+/** Рисунок частиц один на все уровни: считается 100 мс, поэтому только при первой загрузке. */
+let atlasPixels: Uint8Array | null = null, grainPixels: Uint8Array | null = null;
 export function createEngine(view: View) {
   const tuning: Tuning = { density: 1, calm: false, still: false, scheme: 'plain', bold: false };
   const puffs = new Ring(MAX_PUFFS, LIVE, 20), marks = new Layer(192, 16), zones = new Layer(MAX_ZONES, Z), slashes = new Layer(80, 16), rays = new Layer(128, 12), digits = new Layer(256, 12);
@@ -56,7 +58,7 @@ export function createEngine(view: View) {
     t.wrapS = t.wrapT = wrap; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
     return t;
   };
-  const atlas = texture(paintAtlas(), ATLAS, THREE.ClampToEdgeWrapping), grain = texture(paintGrain(), GRAIN, THREE.RepeatWrapping), numerals = drawDigits();
+  const atlas = texture((atlasPixels ??= paintAtlas()), ATLAS, THREE.ClampToEdgeWrapping), grain = texture((grainPixels ??= paintGrain()), GRAIN, THREE.RepeatWrapping), numerals = drawDigits();
   const hot = new Float32Array(INK_NAMES.length * 4), cool = new Float32Array(INK_NAMES.length * 4), anchors = new Float32Array(SRC.ANCHORS * 4);
   const uniforms = {
     uTime: { value: 0 }, uLit: { value: 1 }, uCalm: { value: 0 }, uBold: { value: 0 }, uEye: { value: new THREE.Vector3() },

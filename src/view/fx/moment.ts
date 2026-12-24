@@ -56,7 +56,7 @@ export function makeMoment(fx: Engine, shelf: Shelf, height: (x: number, z: numb
   const opened = table<Trait>((id, tail) => { const l = auras[id + tail]; return l && even(l); }), windups = table<Trait>((id) => { const l = auras[`windup.${id}`] ?? (throws[id] ? auras['windup.target'] : auras[`windup.${kindOf(id)}`]); return l && even(l); }), stands = table<PropLook>((id, state) => props[`${id}.${state}`] ?? props[id]);
   /** Герой в этом кадре. */
   const hero = { x: 0.5, y: 0.5, z: 0.5 }, body = { x: 0.5, y: 0.5, z: 0.5, k: 0.5, grow: 0.5, face: 0.5 };
-  const rope = { from: 0, to: 0, at: -9.5 }, light = { on: false, at: 0.5, x: 0.5, z: 0.5, wake: -1.5 };
+  const rope = { from: 0, to: 0, at: -9.5 }, tip = { on: false, x: 0.5, y: 0.5, z: 0.5 }, light = { on: false, at: 0.5, x: 0.5, z: 0.5, wake: -1.5 };
   /** Как выглядит снаряд, решает миг выстрела: пробив всех, стрела натянутого лука не белеет. */
   const flying = new Map<number, ShotLook>(), gone: number[] = [];
   let w!: WorldView;
@@ -115,10 +115,11 @@ export function makeMoment(fx: Engine, shelf: Shelf, height: (x: number, z: numb
       if (a.def === 'artifact.top') { pen.x = x; pen.y = y; pen.z = z; pen.size = 0.8; pen.alpha = 0.8; pen.turn = 0; pen.spin = 9; fx.decal('swirl', 'gold'); }
     }
   }
-  /** Луч жезла: к цели и ветки к двум соседям. */
+  /** Луч жезла: из камня, где бы он ни был в этом кадре, к цели и ветки к двум соседям. */
   function wand(a: Actor): void {
     const act = a.action!, { x, y, z } = body, c = Math.cos(act.face), n = Math.sin(act.face), fork = fx.tick * 30;
-    pen.x = x + c * 0.5; pen.y = y + 0.95; pen.z = z + n * 0.5; pen.x2 = act.x; pen.y2 = y + CHEST; pen.z2 = act.z; pen.width = 0.19; pen.grain = 0.3; fx.beam('beam', 'shock');
+    if (tip.on) { pen.x = tip.x; pen.y = tip.y; pen.z = tip.z; pen.size = 0.34; pen.turn = 0; fx.sprite('glow', 'shock'); } else { pen.x = x + c * 0.5; pen.y = y + 0.95; pen.z = z + n * 0.5; }
+    pen.x2 = act.x; pen.y2 = y + CHEST; pen.z2 = act.z; pen.width = 0.19; pen.grain = 0.3; fx.beam('beam', 'shock');
     pen.width = 0.09; pen.grain = 0.7; fx.beam('bolt', 'gold');
     for (let i = 0; i < 2; i++) {
       const id = i ? act.data.near2 : act.data.near1, b = id ? find(id) : undefined;
@@ -134,7 +135,8 @@ export function makeMoment(fx: Engine, shelf: Shelf, height: (x: number, z: numb
       const q = w.shots[i];
       if (q.dead) continue;
       let l = flying.get(q.id);
-      if (!l) flying.set(q.id, (l = (q.def === 'bow' && q.pierce > 0 ? shots['bow.drawn'] : shots[q.def]) ?? shots[q.team === 'hero' ? 'hero' : 'foe']));
+      // Легенда называет снаряд по-своему через шаг после вылета: вид меняется вместе с именем.
+      if (!l || (l !== shots[q.def] && q.def.startsWith('legend.'))) flying.set(q.id, (l = (q.def === 'bow' && q.pierce > 0 ? shots['bow.drawn'] : shots[q.def]) ?? shots[q.team === 'hero' ? 'hero' : 'foe']));
       const x = q.px + (q.x - q.px) * alpha, z = q.pz + (q.z - q.pz) * alpha, floor = height(x, z), k = q.total ? Math.min(1, Math.max(0, (q.t - (1 - alpha) / 60) / q.total)) : 0;
       const y = floor + (q.total ? 0.8 * (1 - k) + 0.12 + (l.arc ?? 2) * 4 * k * (1 - k) : l.y ?? 0.9), face = q.total ? Math.atan2(q.tz - z, q.tx - x) : Math.atan2(q.vz, q.vx);
       if (l.tail) { const t = Math.min(l.tail, q.dist + 0.2), c = Math.cos(face), n = Math.sin(face); pen.x = x - c * t; pen.y = pen.y2 = y; pen.z = z - n * t; pen.x2 = x + c * 0.12; pen.z2 = z + n * 0.12; pen.width = l.width ?? 0.12; pen.grain = (q.id % 7) / 7; fx.beam('tail', l.ink); }
@@ -229,7 +231,7 @@ export function makeMoment(fx: Engine, shelf: Shelf, height: (x: number, z: numb
   }
 
   return {
-    hero, rope, light, bounce, find, SPIRAL,
+    hero, rope, tip, light, bounce, find, SPIRAL,
     /** До зон: им нужно место героя в этом кадре. */
     before(s: WorldView, alpha: number): void { w = s; bodies(alpha); },
     after(alpha: number): void { flights(alpha); things(); loot(); beacon(); },

@@ -98,6 +98,8 @@ class Ranks {
 
 /** Дальше этого от камеры враг рисуется второй ступенью, метры. Герой при обычной камере в 21,5 м: все, кто дерётся рядом с ним, и сзади до 3,7 м, в ближней ступени. */
 export const FAR_ACTOR = 24.5;
+/** В кадре больше from живых: ближние ступени врагов и растений кончаются раньше, обратно при меньше till. В такой толпе разницы не видно, а кадр держится в миллионе треугольников. */
+export const THRONG = { from: 24, till: 18, near: 0.92 };
 
 /** Ширина пятна под ногами по модели: четыре пятых вершин внутри, торчащее оружие не считается. */
 export function footOf(position: ArrayLike<number>, unit: number): number {
@@ -173,6 +175,13 @@ export class Crowd {
     if (i < 0) return;
     this.actors.splice(i, 1);
     if (this.#boned) this.bones.give(a.row);
+  }
+
+  /** Сколько живых попадает в кадр. */
+  count(seen: (center: THREE.Vector3, radius: number) => boolean): number {
+    let n = 0;
+    for (const a of this.actors) if (a.visible && seen(a.position, this.radius * a.scale)) n++;
+    return n;
   }
 
   update(seen: (center: THREE.Vector3, radius: number) => boolean, eye: THREE.Vector3, scale = 1, spots?: Spots): void {

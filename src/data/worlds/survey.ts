@@ -1,5 +1,6 @@
-import type { Vec, Wall } from '../../core/types.ts';
-import { hypot, PI, cos, sin } from '../../core/math.ts';
+import { FOREVER } from '../../core/types.ts';
+import type { Ground, Vec, Wall } from '../../core/types.ts';
+import { atan2, hypot, PI, cos, sin } from '../../core/math.ts';
 import { HERO } from '../rules.ts';
 import type { PieceDef } from '../types.ts';
 import { tag } from './format.ts';
@@ -52,6 +53,33 @@ function solids(list: readonly Spot[], doors: boolean, radius: (s: Spot) => numb
   return walls;
 }
 
+type Marked = { kind: string; x: number; z: number; tags?: readonly string[] };
+/** Переправа: платформа с меткой ferry. Пешком на тот берег не попасть, поэтому для проверки дорог вдоль её пути лежит пол. */
+export function ferries(spots: readonly Marked[]): { path: Vec[]; floors: Ground[] }[] {
+  return spots.filter((s) => s.kind === 'platform' && s.tags?.includes('ferry')).map((s) => {
+    const label = s.tags!.filter((t) => !t.includes('='))[1], width = tag(s.tags, 'w', 4);
+    const stops = spots.filter((q) => q.kind === 'path' && q.tags?.includes(label) && tag(q.tags, 'room', -1) === tag(s.tags, 'room', -1)).sort((a, b) => tag(a.tags, 'n', 0) - tag(b.tags, 'n', 0));
+    const path = [s, ...stops].map(({ x, z }) => ({ x, z }));
+    const floors = path.slice(1).map((b, i): Ground => {
+      const a = path[i];
+      return { kind: 'floor', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, hw: (hypot(b.x - a.x, b.z - a.z) + width) / 2, hd: width / 2, face: atan2(b.z - a.z, b.x - a.x), level: FOREVER };
+    });
+    return { path, floors };
+  });
+}
+/** Выходы на дальнем берегу переправы: с них паром не позвать, поэтому кусок проходят только к ним. */
+export function farExits(p: PieceDef): number[] {
+  const [f] = ferries(p.layouts[0]?.spots ?? []);
+  if (!f) return [];
+  const gap = (a: Vec, b: Vec): number => hypot(a.x - b.x, a.z - b.z);
+  return p.exits.flatMap((e, i) => (gap(e, f.path.at(-1)!) < gap(e, f.path[0]) ? [i] : []));
+}
+/** Земли куска без поворота вместе с полом под переправой. */
+const soil = (p: PieceDef): Ground[] => {
+  const at = { ...HOME, x: p.w / 2, z: p.d / 2, w: p.w, d: p.d };
+  return [...p.grounds.map((g) => groundOnMap(at, g)), ...ferries(p.layouts[0]?.spots ?? []).flatMap((f) => f.floors)];
+};
+
 const closed = new WeakMap<PieceDef, Raster>();
 export function pieceRaster(p: PieceDef, layout: number, open: PieceDef['exits'], doors = true, radius: (s: Spot) => number = solidOf): Raster {
   const at = { ...HOME, x: p.w / 2, z: p.d / 2, w: p.w, d: p.d }, list = p.layouts[layout].spots;
@@ -59,7 +87,7 @@ export function pieceRaster(p: PieceDef, layout: number, open: PieceDef['exits']
   // Стены и вода куска не меняются: у закрытого куска они считаются один раз.
   let base = open.length ? undefined : closed.get(p);
   if (!base) {
-    base = raster(box, [...p.walls, ...edges(p, open)].map((w) => wallOnMap(at, w)), p.grounds.map((g) => groundOnMap(at, g)));
+    base = raster(box, [...p.walls, ...edges(p, open)].map((w) => wallOnMap(at, w)), soil(p));
     if (!open.length) closed.set(p, base);
   }
   return raster(box, solids(list, doors, radius), [], 0, base);
@@ -86,7 +114,7 @@ export const PATH = HERO.radius + 0.02;
 /** Карманы куска, когда из сундуков стоят только taken. Тайник проверяется и закрытым, и открытым. */
 export function nooksOf(p: PieceDef, layout: number, taken: readonly Spot[]): Vec[] {
   const at = { ...HOME, x: p.w / 2, z: p.d / 2, w: p.w, d: p.d }, list = p.layouts[layout].spots, own = [...p.walls, ...edges(p, [])].map((w) => wallOnMap(at, w));
-  const grounds = p.grounds.map((g) => groundOnMap(at, g)), radius = (s: Spot): number => (taken.includes(s) ? 0.5 : s.kind === 'chest' || s.kind === 'rescue' ? 0 : solidOf(s));
+  const grounds = soil(p), radius = (s: Spot): number => (taken.includes(s) ? 0.5 : s.kind === 'chest' || s.kind === 'rescue' ? 0 : solidOf(s));
   return (list.some((s) => s.kind === 'door') ? [true, false] : [true]).flatMap((doors) => {
     const walls = [...own, ...solids(list, doors, radius)], r = raster({ x0: 0, z0: 0, x1: p.w, z1: p.d }, walls, []), bad = drowned(r, grounds);
     return nooks(r, (k) => r.clear[k] >= PATH && !bad[k], p.exits.map((e) => { const m = mouth(e); return indexOf(r, m.x, m.z); }), walls, bad);

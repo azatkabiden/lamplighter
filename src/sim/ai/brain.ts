@@ -207,6 +207,20 @@ function lost(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, d: number, re
   if (gone >= LOST.detour && (!m.way || (m.way.until <= now && m.way.next <= now)) && (!m.sees || me.move.stuck > 1)) detour(s, me, m, target);
 }
 
+/** Проход к цели занял тот, кто сам не сойдёт (замерший Манекен): постоял still секунд, столько ищет обход вбок, а в узком месте отступает. Только рядом с целью и на виду у неё: дальше в толпе разводит сам путь, и мешать ему нельзя. */
+const ASIDE = { still: 1.5, time: 0.8, near: 6 };
+function restless(s: Sim, me: Actor, m: Mind, target: Actor, dt: number): void {
+  const now = s.w.time, d = hypot(target.x - me.x, target.z - me.z) || 1;
+  if (!m.sees || d > ASIDE.near) { if (m.still || m.asideUntil) m.still = m.asideUntil = 0; return; }
+  if (hypot(me.x - m.stillX, me.z - m.stillZ) > 0.15) { m.still = 0; m.stillX = short(me.x); m.stillZ = short(me.z); } else m.still = short(m.still + dt);
+  if (m.still > ASIDE.still) { m.still = 0; m.asideUntil = short(now + ASIDE.time); }
+  if (m.asideUntil <= now) return;
+  const ux = (me.x - target.x) / d, uz = (me.z - target.z) / d;
+  const open = (side: number): boolean => s.nav.free(me.x - uz * side * 0.5, me.z + ux * side * 0.5, me.r);
+  if (!open(m.side) && open(-m.side)) m.side = -m.side;
+  if (open(m.side)) dir(me, -uz * m.side, ux * m.side, 0.8); else dir(me, ux, uz, 0.8);
+}
+
 function chase(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor | null, dt: number): void {
   const now = s.w.time, hero = s.hero.actor(), mob = s.reg.mobs[me.def];
   if (!target) {
@@ -230,6 +244,7 @@ function chase(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor | null, dt: n
   if (me.action || me.ai.state !== 'chase') return;
   // Повадка сама поставила stay: стоит намеренно, не бьёт и не считается застрявшим.
   if (me.move.mode === 'stay' && before !== 'stay') { m.reachAt = short(now); leaveQueue(m); return; }
+  if (me.rank !== 'guard' && me.rank !== 'boss') restless(s, me, m, target, dt);
   strike(s, me, m, kit, target, d);
   if (!me.action) lost(s, me, m, kit, target, d, reached);
 }

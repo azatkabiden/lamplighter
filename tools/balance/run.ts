@@ -3,12 +3,13 @@
 // node tools/balance/run.ts item scythe     одна вещь, чара, артефакт, линза, зелье
 // node tools/balance/run.ts pair frost venom
 // node tools/balance/run.ts build "scythe+sharp3+tempo3 bow+aim3 shell bell drum heat"
-// node tools/balance/run.ts champ maneken:light-shield,fast | rules | economy | levels | proof
-// Ещё: --seed 1 --threads 3 --times 4 (вылазок бота на уровень) --set 'melee.scythe.hits.*.damage=*0.95' --plant raw --part solo,pairs,search,champs,levels
+// node tools/balance/run.ts champ maneken:light-shield,fast | rules | economy | levels | boss stump | proof heal cap (--full: каждая порча на всех вещах)
+// Ещё: --seed 1 --threads 3 --times 4 (вылазок бота на уровень) --set 'melee.scythe.hits.*.damage=*0.95' --plant raw --part solo,pairs,search,champs,bosses,levels
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { data } from '../../src/data/index.ts';
 import { base, format, nameBuild, parse } from './build.ts';
+import { draw } from './chart.ts';
 import { champs } from './duels.ts';
 import { frozen, OUT, runFrozen, version } from './freeze.ts';
 import { PLACES, stands } from './jobs.ts';
@@ -23,7 +24,7 @@ import type { Report } from './report.ts';
 import { FULL, ladder, QUICK, search } from './search.ts';
 import { rules, shadowed, solo } from './solo.ts';
 import { est, ratio } from './stats.ts';
-import { trips } from './trips.ts';
+import { bosses, trips } from './trips.ts';
 import { waiting } from './waiting.ts';
 
 const args = process.argv.slice(2), take = (key: string): string => { const i = args.indexOf(key); return i < 0 ? '' : args.splice(i, 2)[1] ?? ''; }, flag = (key: string): boolean => { const i = args.indexOf(key); if (i >= 0) args.splice(i, 1); return i >= 0; };
@@ -47,16 +48,17 @@ async function show(m: Meter, text: string, ref: string, place: 'low' | 'high'):
 
 async function everything(deep: boolean, setup?: { set: string[]; plant: string }, only = parts): Promise<Report> {
   const { m, d } = open(setup), on = (p: string, quick: boolean): boolean => (only.length ? only.includes(p) : quick || deep), skipped: string[] = [];
-  const report: Report = { title: deep ? 'Баланс: полный прогон' : 'Баланс: быстрый прогон', version: version(), seed, minutes: 0, runs: 0, findings: d.findings, rows: d.rows, pairs: 0, found: null, steps: null, trips: null, waiting: waiting(), skipped };
+  const report: Report = { title: deep ? 'Баланс: полный прогон' : 'Баланс: быстрый прогон', version: version(), seed, minutes: 0, runs: 0, findings: d.findings, rows: d.rows, pairs: 0, found: null, steps: null, trips: null, bosses: null, waiting: waiting(), skipped };
   const part = async (id: string, name: string, quick: boolean, run: () => Promise<void>): Promise<void> => { if (!on(id, quick)) { skipped.push(name); return; } await run(); say(`готово: ${name}`); };
   const tick = setInterval(() => say(`замеров ${m.done}, в очереди ${m.left}`), 60_000);
   try {
     // Части по очереди: отчёт прерванного прогона всё равно полезен, он пишется после каждой.
-    const keep = async (): Promise<void> => { report.runs = m.done; report.minutes = (performance.now() - from) / 60_000; if (!setup) { save(deep ? 'full.md' : 'quick.md', write(report)); save(deep ? 'full.tsv' : 'quick.tsv', table(d.rows)); } };
+    const keep = async (): Promise<void> => { report.runs = m.done; report.minutes = (performance.now() - from) / 60_000; if (!setup) { const name = deep ? 'full' : 'quick'; save(`${name}.md`, write(report) + draw(OUT, name, report)); save(`${name}.tsv`, table(d.rows)); } };
     await part('solo', 'вещи по одной и правила', true, async () => { await Promise.all([solo(m, d, [], deep), shadowed(m, d, [], deep), rules(m, d, deep)]); }); await keep();
     await part('pairs', deep ? 'все пары' : 'пары чар одного оружия', true, async () => { report.pairs = await pairs(m, d, [], !deep); }); await keep();
     await part('search', deep ? 'поиск сборок с боями' : 'поиск сборок', true, async () => { report.found = await search(m, d, deep ? FULL : QUICK, seed, say); const best = [...report.found.rows].sort((a, b) => b.boss - a.boss)[0].build; report.steps = { build: best, rows: await ladder(m, best, deep ? 6 : 3) }; }); await keep();
     await part('champs', 'бот против элитных', true, () => champs(m, d, deep)); await keep();
+    await part('bosses', 'бот против боссов', true, async () => { report.bosses = await bosses(d, threads, deep ? 6 : 3, seed); }); await keep();
     await part('levels', 'боты по уровням', false, async () => { report.trips = await trips(d, threads, times, seed, (n, all) => { if (n % 25 === 0) say(`вылазок ${n} из ${all}`); }); }); await keep();
   } finally { clearInterval(tick); await m.close(); }
   return report;
@@ -64,17 +66,25 @@ async function everything(deep: boolean, setup?: { set: string[]; plant: string 
 
 /** Проверка самого симулятора: каждую порчу он обязан назвать, а на честных данных с другими зёрнами не выдумать нового. */
 async function proof(): Promise<void> {
-  const only = ['solo', 'pairs'], real = (r: Report): Finding[] => r.findings.filter((f) => f.level !== 'edge'), clean = real(await everything(false, { set: sets, plant: '' }, only)), rows: string[] = [];
+  // Быстро: только вещи, которых касаются порчи, и правила. С --full каждая порча на всех вещах, это около десяти минут на каждую.
+  const near = Object.values(plants).flatMap((p) => p.expect.includes('+') ? [] : [p.expect]).filter((id) => id && (data.melee[id] || data.ranged[id] || data.armor[id] || data.charms[id] || data.artifacts[id]));
+  const measured = async (setup: { set: string[]; plant: string }): Promise<Pick<Report, 'findings'>> => {
+    if (full) return everything(false, setup, ['solo', 'pairs']);
+    const { m, d } = open(setup);
+    try { await Promise.all([solo(m, d, near, false), shadowed(m, d, near, false), rules(m, d, false), pairs(m, d, ['frost', 'venom'], true)]); } finally { await m.close(); }
+    return d;
+  };
+  const real = (r: Pick<Report, 'findings'>): Finding[] => r.findings.filter((f) => f.level !== 'edge'), clean = real(await measured({ set: sets, plant: '' })), rows: string[] = [];
   // Известная находка считается новой, если отошла от границы ещё на десятую долю.
   const isNew = (f: Finding): boolean => !clean.some((k) => k.id === f.id && k.title === f.title && Math.sign(k.off) === Math.sign(f.off) && Math.abs(f.off) < Math.abs(k.off) + 0.1);
   say(`честные данные: находок ${clean.length}`);
   let bad = 0;
   for (const [id, p] of Object.entries(plants)) {
     if (rest.length && !rest.includes(id)) continue;
-    const r = await everything(false, { set: sets, plant: id }, only), fresh = order(real(r).filter(isNew)), hit = fresh.find((f) => f.id === p.expect), other = [...new Set(fresh.filter((f) => f.id !== p.expect).map((f) => f.id))];
-    if (!hit) bad++;
-    rows.push(`| ${id} | ${p.about} | ${hit ? `да: ${line(hit).split('.')[0].replace(/^- /, '')}` : '**нет**'} | ${other.join(', ') || '—'} |`);
-    say(`${id}: ${hit ? 'найдена' : 'НЕ НАЙДЕНА'}; ещё: ${other.join(', ') || 'ничего'}`);
+    const r = await measured({ set: sets, plant: id }), fresh = order(real(r).filter(isNew)), hit = fresh.find((f) => f.id === p.expect), good = p.expect ? !!hit : !fresh.length, other = [...new Set(fresh.filter((f) => f.id !== p.expect).map((f) => f.id))];
+    if (!good) bad++;
+    rows.push(`| ${id} | ${p.about} | ${hit ? `да: ${line(hit).split('.')[0].replace(/^- /, '')}` : good ? 'удержана игрой, находок нет' : '**нет**'} | ${other.join(', ') || '—'} |`);
+    say(`${id}: ${good ? (hit ? 'найдена' : 'удержана') : hit ? 'найдена' : 'НЕ НАЙДЕНА'}; ещё: ${other.join(', ') || 'ничего'}`);
   }
   const text = ['# Проверка симулятора', '', `Версия: ${version()}. Честный прогон: находок ${clean.length} (${[...new Set(clean.map((f) => f.id))].join(', ')}).`, '', '| Порча | Что испорчено | Найдена | Заодно изменилось |', '|---|---|---|---|', ...rows, ''].join('\n');
   save('proof.md', text);
@@ -94,6 +104,7 @@ else {
     else if (what === 'build') { const text = format(parse(rest.join(' '))); await show(m, text, format(base()), 'high'); for (const x of await ladder(m, text, 6)) console.log(`- без «${nameBuild(x.id)}» слабее: босс ${num(x.boss.v)}, толпа ${num(x.pack.v)}`); }
     else if (what === 'champ') { const e = est((await m.runs('champ', rest.join(' '), 6, 'high')).map((o) => o.time)); console.log(`${rest.join(' ')}: ${num(e.v, 1)} ± ${num(e.err, 1)} с, Сила ${PLACES.high.power}`); }
     else if (what === 'economy') { for (const who of ['weak', 'medium', 'strong', 'miser']) { const l = await m.runs('purse', who, 12); console.log(`${who}: запас до ${num(est(l.map((o) => o.top)).v, 1)} ± ${num(est(l.map((o) => o.top)).err, 1)} доходов, к концу ${num(est(l.map((o) => o.last)).v, 1)}, выше 4 доходов ${num(est(l.map((o) => o.over)).v * 100, 0)}% вылазок, без денег подряд ${num(Math.max(...l.map((o) => o.dry)), 0)}`); } const [t] = await m.runs('trade', '', 1); console.log(`С одного уголька: купить и разобрать ${num(t.shop)}, улучшить и разобрать ${num(t.upgrade)}`); }
+    else if (what === 'boss') { const b = await bosses(d, threads, times * 3, seed, rest); for (const r of b.rows) console.log(`- ${data.bosses[r.id].name}, ${r.diff}: ${r.wins} из ${r.runs}, ${num(r.seconds, 0)} с`); for (const x of b.broken) console.log(`- ${x}`); }
     else if (what === 'levels') { const t = await trips(d, threads, times, seed, (n, all) => say(`вылазок ${n} из ${all}`)); console.log(JSON.stringify(t, null, 1)); }
     else throw new Error(`Не знаю команды ${what}, см. начало tools/balance/run.ts`);
     for (const f of order(d.findings)) console.log(line(f));

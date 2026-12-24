@@ -8,8 +8,6 @@ import type { Slot } from '../../core/types.ts';
 import { makeItem } from '../loot/index.ts';
 import { loadSim } from '../sim.ts';
 import { emptyInput, quiet } from './fight.ts';
-import { legends } from './legends.ts';
-import { snuffer } from './snuffer.ts';
 import { transport } from './transport.ts';
 
 const wait = (s: Sim, seconds: number, i: Partial<Input> = {}): string[] => {
@@ -28,105 +26,6 @@ function wear(s: Sim, slot: Slot, family: string, legend: string): void {
 const lethalBlow = blow({ tag: 'test', scale: 'raw', base: 1e6 });
 const foe = { source: 0, team: 'foe' as const, x: 3, z: 0 };
 const mine = (s: Sim) => ({ source: s.w.hero.id, team: 'hero' as const, x: 0, z: 0 });
-
-test('Коновязь: третий удар держит врага, сосед получает 30%', () => {
-  const s = quiet({ extra: [legends] });
-  wear(s, 'melee', 'spear', 'hitch');
-  const a = s.ai.spawn('dummy', 2.5, 0), b = s.ai.spawn('dummy', 2.5, 2.6);
-  for (const it of [a, b]) it.hp = it.maxHp = 1000;
-  wait(s, 1.05, { held: { ...emptyInput().held, melee: true } });
-  assert.equal(b.hp, 1000);
-  const before = a.hp;
-  wait(s, 0.4, { held: { ...emptyInput().held, melee: true } });
-  assert.ok(s.combat.has(a, 'stun'));
-  assert.ok(Math.abs((1000 - b.hp) / (before - a.hp) - 0.3) < 1e-9);
-});
-
-test('Дверь маяка: раз в 30 с спасает от смерти, перезарядка переживает снятие', () => {
-  const s = quiet({ extra: [legends] });
-  wear(s, 'armor', 'shell', 'beacon-door');
-  const me = s.hero.actor();
-  s.combat.hit(me, lethalBlow, foe);
-  assert.equal(me.hp, 1);
-  assert.equal(s.combat.hit(me, lethalBlow, foe), 0, 'две секунды неуязвим');
-  s.combat.hit(me, blow({ tag: 'fire', kind: 'status', element: 'fire', scale: 'raw', base: 9 }), foe);
-  assert.equal(me.hp, 1, 'огонь тоже ждёт');
-  wait(s, 1.8);
-  s.combat.hit(me, blow({ tag: 'fire', kind: 'zone', element: 'fire', scale: 'raw', base: 9 }), foe);
-  assert.equal(me.hp, 1, 'и лужа');
-  wait(s, 0.3);
-  const door = s.w.profile.worn.armor;
-  s.command({ type: 'equip', uid: s.w.profile.bag[2].uid });
-  s.command({ type: 'equip', uid: door });
-  s.combat.hit(me, lethalBlow, foe);
-  assert.equal(me.hp, 0);
-});
-
-test('Созвездие лиса: третий артефакт за 10 с готов сразу', () => {
-  const s = quiet({ extra: [legends, { artifacts: { a2: { use() {} } } }] });
-  wear(s, 'armor', 'mantle', 'fox-stars');
-  s.w.profile.artifactSlots = ['bell', 'bell', 'bell'];
-  const again = (): void => s.cooldown('artifact:bell', 0);
-  s.artifacts.use(0); again();
-  wait(s, 1);
-  s.artifacts.use(1); again();
-  wait(s, 1);
-  s.artifacts.use(2);
-  assert.ok(s.ready('artifact:bell'));
-  s.artifacts.use(0);
-  assert.ok(!s.ready('artifact:bell'), 'счёт начался заново');
-});
-
-test('Гасильщик: лампы, темнота, призыв, серия, конец без убийства', () => {
-  const s = quiet({ extra: [snuffer] });
-  const boss = s.boss.start('snuffer', 6, 0), me = s.hero.actor();
-  const lamps = s.w.props.filter((p) => p.def === 'lamp');
-  assert.equal(lamps.length, 8);
-  const steps = new Set<number>();
-  for (let i = 0; i < 60 * 8; i++) { me.hp = me.maxHp; wait(s, 1 / 60); if (boss.action?.id === 'snuffer.combo') steps.add(boss.action.step); }
-  assert.deepEqual([...steps].sort(), [0, 1, 2]);
-  boss.wardUntil = boss.safeUntil = 0;
-  s.combat.hit(boss, lethalBlow, mine(s));
-  me.hp = me.maxHp;
-  wait(s, 1.6);
-  assert.ok(lamps.every((p) => p.light === 0));
-  const dry = blow({ tag: 'test', scale: 'raw', base: 10 });
-  boss.wardUntil = boss.safeUntil = 0;
-  assert.equal(s.combat.hit(boss, dry, mine(s)), 6, 'в темноте −40%');
-  me.hp = me.maxHp;
-  s.place(me, lamps[2].x + 0.8, lamps[2].z);
-  me.safeUntil = 1e9;
-  wait(s, 1.1, { held: { ...emptyInput().held, use: true } });
-  assert.equal(lamps[2].state, 'lit');
-  s.place(boss, lamps[2].x, lamps[2].z);
-  boss.wardUntil = boss.safeUntil = 0;
-  assert.equal(s.combat.hit(boss, dry, mine(s)), 10);
-  s.combat.hit(boss, lethalBlow, mine(s));
-  wait(s, 1.6);
-  boss.wardUntil = boss.safeUntil = 0;
-  s.combat.hit(boss, lethalBlow, mine(s));
-  assert.equal(boss.hp, boss.maxHp * 0.05);
-  wait(s, 0.5);
-  s.place(me, boss.x + 1.5, boss.z);
-  assert.ok(wait(s, 0.2, { pressed: ['use'] }).includes('bossEnd'));
-});
-
-test('Гасильщик после загрузки: точная копия, а продолжение начинает бой заново без вторых ламп', () => {
-  const o = { extra: [snuffer] }, s = quiet(o), boss = s.boss.start('snuffer', 6, 0);
-  s.w.hero.flash = 30;
-  s.combat.hit(boss, lethalBlow, mine(s));
-  wait(s, 0.1);
-  assert.ok(s.w.env.dark && s.w.actors.some((a) => a.master === boss.id));
-  const text = s.save(), same = loadSim(text, o), again = loadSim(text, { ...o, resume: true }), b = again.boss.active()!;
-  assert.equal(same.save(), text);
-  assert.deepEqual([b.hp, again.boss.phase(b), again.w.hero.flash, again.w.env.dark], [b.maxHp, 0, 0, false]);
-  const lamps = again.w.props.filter((p) => p.def === 'lamp');
-  assert.equal(lamps.length, 8);
-  assert.ok(lamps.every((p) => p.light > 0));
-  wait(again, 0.1);
-  assert.ok(!again.w.actors.some((a) => a.master === b.id));
-  assert.equal(b.perks.filter((p) => p.id === 'snuffer.dark').length, 1);
-});
 
 test('Плот везёт героя над омутом 60 с, сойти нельзя', () => {
   const s = quiet({ extra: [transport] });

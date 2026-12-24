@@ -16,7 +16,7 @@ const HURRY = 1.3, BIG = [3, 4.5] as const;
 /** Столько шагов ходьбы хватит, чтобы хоть раз набрать полную скорость. */
 const WALK = 600;
 /** Замахи и снаряды набросков из sim/examples: в data их нет. */
-const WINDUPS: Record<string, number> = { 'snuffer.combo': 0.5, 'snuffer.bolt': 0.6, 'snuffer.fist': 0.9, 'elite.throw': data.elites.thrower.numbers.windup };
+const WINDUPS: Record<string, number> = { 'elite.throw': data.elites.thrower.numbers.windup };
 const DRAFT_SHOT = 12;
 const N = { x: 0, z: 0 };
 
@@ -35,6 +35,9 @@ export function makeMotion() {
   /** Лучшая доля полной скорости за шаги ходьбы: герой и каждый вид врагов. */
   const walked = new Map<string, { n: number; best: number }>();
 
+  /** Откуда нарисован замах: прыгнувший в конце бьёт оттуда, а не с места, где приземлился. */
+  const drawn = new Map<Id, { x: number; z: number }>();
+
   /** Удар врага сквозь стену: ни середины, ни боков героя из середины удара не видно. */
   function walls(s: Sim, events: readonly GameEvent[]): string {
     for (const e of events) {
@@ -42,9 +45,14 @@ export function makeMotion() {
       if (e.type !== 'hit' || !row?.blow || !row.warn || row.touch || row.ground || row.atTarget) continue;
       const a = s.actor(e.source);
       if (!a || a.drive) continue;
-      const dx = e.x - a.x, dz = e.z - a.z, d = hypot(dx, dz), k = d > 0 ? (0.8 * HERO.radius) / d : 0;
-      if (![0, k, -k].some((n) => grid.ray(a.x, a.z, e.x - dz * n, e.z + dx * n, true, N) === 1)) return `${e.tag} из (${a.x.toFixed(1)}, ${a.z.toFixed(1)}) в (${e.x.toFixed(1)}, ${e.z.toFixed(1)}) сквозь стену`;
+      const seen = (o: { x: number; z: number }): boolean => {
+        const dx = e.x - o.x, dz = e.z - o.z, d = hypot(dx, dz), k = d > 0 ? (0.8 * HERO.radius) / d : 0;
+        return [0, k, -k].some((n) => grid.ray(o.x, o.z, e.x - dz * n, e.z + dx * n, true, N) === 1);
+      };
+      if (!seen(a) && !seen(drawn.get(a.id) ?? a)) return `${e.tag} из (${a.x.toFixed(1)}, ${a.z.toFixed(1)}) в (${e.x.toFixed(1)}, ${e.z.toFixed(1)}) сквозь стену`;
     }
+    drawn.clear();
+    for (const a of s.w.actors) { const z = a.action?.phase === 'windup' ? s.zone(a.action.zone) : null; if (z) drawn.set(a.id, { x: z.x, z: z.z }); }
     const me = s.hero.actor();
     if (me.layer !== 'ground' || me.platform || (me.x === me.px && me.z === me.pz)) return '';
     return grid.ray(me.px, me.pz, me.x, me.z, true, N) < 1 ? `герой прошёл сквозь стену из (${me.px.toFixed(1)}, ${me.pz.toFixed(1)}) в (${me.x.toFixed(1)}, ${me.z.toFixed(1)})` : '';
@@ -164,7 +172,7 @@ export function makeMotion() {
   return {
     enter(s: Sim): void {
       grid = makeGrid(s, s.map);
-      still.clear(); windups.clear(); path = limit = steps = 0; swing = { ...swing, open: false, broken: true };
+      still.clear(); windups.clear(); drawn.clear(); path = limit = steps = 0; swing = { ...swing, open: false, broken: true };
     },
     /** Смена вещей обрывает удар. */
     command(): void { swing.broken = true; },

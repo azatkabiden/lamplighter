@@ -1,18 +1,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
-import { data } from '../../src/data/index.ts';
-import { byId } from '../../src/data/units.ts';
-import { sampleOf } from '../../src/data/worlds/sample/index.ts';
 import { starter } from '../../src/sim/loot/index.ts';
 import { createSim, newProfile } from '../../src/sim/sim.ts';
 import { makePlan, ROW, scatter } from '../../src/view/stage/plan.ts';
 import { placeModels } from '../../src/view/stage/fill.ts';
 import { look } from '../../src/view/worlds/city/index.ts';
-
-// карта из пробных кусков: на ней есть дороги, вода, мостки и скалы, что бы ни рисовали в самом мире
-for (const id of Object.keys(data.pieces)) delete (data.pieces as Record<string, unknown>)[id];
-Object.assign(data.pieces, byId(sampleOf('city')));
 
 const place = look.places!.city!, W = 'city';
 const mapOf = (level: string) => createSim({ kind: 'campaign', level, difficulty: 'dusk', power: 1, seed: 1, conditions: [] } as never, starter(newProfile())).map;

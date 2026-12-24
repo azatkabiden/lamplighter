@@ -13,7 +13,8 @@ export const DISTANCE = Math.hypot(2.7 - 0.5, 14.2 - CHEST, 16 + 0.4);
 
 export const LOOK = 1.5;
 export const SHAKE = 0.12;
-const ARENA = 1.15;
+const ARENA = 1.15, CLOSE = 0.68;
+const far = (f: RigFrame): number => (f.close ? CLOSE : f.arena ? ARENA : 1);
 const LAG = 0.09, LOOK_TIME = 0.35, ZOOM_TIME = 1.2, SHAKE_TIME = 0.35;
 /** Дальше этого за кадр герой не бегает: это возврат к привалу или новый уровень. */
 const JUMP = 5;
@@ -27,6 +28,8 @@ export interface RigFrame {
   mouse: { x: number; y: number } | null;
   /** Идёт бой на арене босса или стража. */
   arena: boolean;
+  /** Сцена без боя: камера подходит ближе. */
+  close?: boolean;
 }
 
 /** Камера без вращения. Порядок кадра: update → apply → рисование. Размеры в точках CSS. */
@@ -63,7 +66,7 @@ export function makeRig() {
       }
       if (!started || Math.hypot(f.x - heroX, f.z - heroZ) > JUMP) {
         x = f.x; z = f.z;
-        lookX.x = toX; lookZ.x = toZ; zoom.x = f.arena ? ARENA : 1;
+        lookX.x = toX; lookZ.x = toZ; zoom.x = far(f);
         lookX.v = lookZ.v = zoom.v = 0;
         left = 0;
         started = true;
@@ -72,7 +75,7 @@ export function makeRig() {
         z = chase(z, heroZ, f.z, LAG, dt);
         pull(lookX, toX, LOOK_TIME, dt);
         pull(lookZ, toZ, LOOK_TIME, dt);
-        pull(zoom, f.arena ? ARENA : 1, ZOOM_TIME, dt);
+        pull(zoom, far(f), ZOOM_TIME, dt);
       }
       heroX = f.x;
       heroZ = f.z;

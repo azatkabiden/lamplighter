@@ -26,6 +26,7 @@ export const book: Book = {
     'city.crew': { puffs: [gloom(16, { speed: [1, 3] })], marks: [{ shape: 'ring', ink: 'teal', size: [0.3, 1.5], life: 0.4, band: 0.12 }] },
     'city.portal.done': { puffs: [motes(26)], marks: [{ shape: 'ring', ink: 'light', size: [0.8, 4], life: 0.7, band: 0.2 }], lamp: { ink: 'light', power: 16, range: 8, life: 0.7, y: 1.4 } },
     'city.tower': { puffs: [motes(40, { speed: [1, 4] })], marks: [{ shape: 'ring', ink: 'light', size: [1, 8], life: 1, band: 0.3 }], lamp: { ink: 'light', power: 24, range: 12, life: 1.1, y: 1.8 } },
+    'city.ignat.gone': { puffs: [gloom(26, { y: [4.1, 5.8], from: 0.4, lift: 1 }), motes(10, { y: [4.4, 5.6] })] },
     'wall.city.tower-gate.off': { puffs: [dust(26, { from: 1.4 }), sparks(16, { from: 1.4, y: [0.4, 2] })] },
   },
   zones: { 'city.echo': { kind: 'dark', edge: 'danger', strike: 'city.echo.strike', every: [{ rate: 14, puff: gloom(1, { size: [0.5, 0.9] }) }] } },
@@ -36,7 +37,7 @@ export const book: Book = {
 };
 /** Имена звуков из src/audio: свои записи не нужны. */
 export const sounds: Readonly<Record<string, string>> = {
-  'cue.city.echo': 'ten.roll', 'cue.city.echo.gone': 'ten.fade', 'cue.city.window': 'lantern', 'cue.city.window.out': 'fonarnik.out',
+  'cue.city.echo': 'ten.roll', 'cue.city.ignat.gone': 'fonarnik.out', 'cue.city.echo.gone': 'ten.fade', 'cue.city.window': 'lantern', 'cue.city.window.out': 'fonarnik.out',
   'cue.city.tram.light': 'lantern', 'cue.city.tram.board': 'konduktor.bell', 'cue.city.tram.go': 'konduktor.run', 'cue.city.tram.land': 'konduktor.stop', 'cue.city.creak': 'ten.windup', 'cue.city.climb': 'ten.strike',
   'cue.city.hand': 'maneken.windup', 'cue.city.hand.go': 'dvornik.sweep', 'cue.city.tick': 'hit.hammer.metal.heavy', 'cue.city.portal': 'fonarnik.breath', 'cue.city.crew': 'maneken.wake', 'cue.city.portal.done': 'ui.accept', 'cue.city.tower': 'upgrade',
 };

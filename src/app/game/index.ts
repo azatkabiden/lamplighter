@@ -7,6 +7,7 @@ import { buttons } from '../../core/make.ts';
 import type { RunSpec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { CATS } from '../../sim/camp/index.ts';
+import { owe, owed, paid } from './credits.ts';
 import { conclude, firstRun, homeRun } from '../../sim/campaign/index.ts';
 import { starter } from '../../sim/loot/index.ts';
 import { createSim, loadSim, newProfile, type SimOptions } from '../../sim/sim.ts';
@@ -20,7 +21,7 @@ import { makeMeta, metaCss } from '../../ui/meta/index.ts';
 import { makeTalk, talkCss } from '../../ui/talk/index.ts';
 import { makeRig } from '../../view/camera/index.ts';
 import { openCinema, type FilmName } from '../../view/cinema/index.ts';
-import { createStand } from '../../view/hero/stand.ts';
+import { createStand, warmStand } from '../../view/hero/stand.ts';
 import type { Level } from '../../view/render/quality.ts';
 import { openStage, type Stage, type StageSettings } from '../../view/stage/index.ts';
 import { findHost } from '../host.ts';
@@ -40,6 +41,10 @@ interface Live { sim: Sim; stage: Stage; writer: Writer | null }
 const PIXELS = 3.7e6;
 /** Столько кадров после открытия места картинка уже спокойна: снимок можно делать. */
 const SETTLED = 30;
+/** На паузе мир стоит: камера и настройки успокаиваются за секунду, дальше картинка обновляется дважды в секунду, мс. */
+const CALM = 1000, REST = 500;
+/** Кадров в секунду в меню и в забытом окне: процессор отдыхает. */
+const MENU_FPS = 30, AWAY_FPS = 5;
 /** Камера меню левее костра: слева на экране стоят кнопки. */
 const HALL = { x: -4.5, z: 0.5 };
 const SHOPS: Partial<Record<Who, ScreenId>> = { zahar: 'forge', galka: 'shop', myata: 'herbs', iskra: 'gems' };
@@ -58,7 +63,10 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
 
   let live: Live | null = null, hall: { sim: Sim; stage: Stage } | null = null;
   /** Идёт смена места: кадры не рисуются и мир стоит. */
-  let moving = false, /** последний маяк зажжён впервые: в лагере пойдут титры */ finale = false, pending: RunSpec | null = null, broken = false, shown = 0;
+  let moving = false, pending: RunSpec | null = null, broken = false, shown = 0;
+  /** До этого времени пауза рисуется каждый кадр; когда рисовали; окно без фокуса. */
+  let calmAt = 0, painted = 0, away = false;
+  const stir = (): void => { calmAt = performance.now() + CALM; };
   const picture: StageSettings = { quality: 'high', blur: true }, loop = makeLoop(step, draw);
   /** hands: в оболочке Mac бот жмёт настоящие клавиши, и мир слышит только ввод страницы. */
   let bot: ReturnType<typeof readBot> | null = null, hands: ReturnType<typeof makeHands> | null = null, hung: number | null = null;
@@ -74,7 +82,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     const on = !screens.open && !!live && !moving && (!bot || !!hands);
     // ввод забывает зажатое, когда выключается: пусть и бот отпустит
     if (!on && input.enabled && live) press(idle(live.sim));
-    input.enabled = on; loop.paused = !bot && screens.open;
+    input.enabled = on; loop.paused = !bot && screens.open; stir();
   };
   const press = (i: Input): void => { if (hands) for (const p of hands(i)) saved.press!(p); };
 
@@ -117,7 +125,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   let botRest = 0;
 
   let fps = 0, pace = 1, auto = false, measured = settings.get('auto') as Level | undefined;
-  const repaint = (o: Partial<StageSettings>): void => { Object.assign(picture, o); live?.stage.set(o); hall?.stage.set(o); };
+  const repaint = (o: Partial<StageSettings>): void => { Object.assign(picture, o); live?.stage.set(o); hall?.stage.set(o); stir(); };
   const gear: Gear = {
     quality(level, blur) { auto = level === 'auto'; repaint({ quality: level === 'auto' ? measured ?? 'high' : level, blur }); if (auto && !measured && hall) void measure(); },
     fps(limit) { fps = limit; },
@@ -138,7 +146,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   let line: Promise<unknown> = Promise.resolve();
   const turn = <T>(job: () => Promise<T>): Promise<T> => { const p = line.then(job, job); line = p.catch(() => {}); return p; };
 
-  function fit(stage: Stage): void { const w = innerWidth, h = innerHeight; stage.resize(w, h, Math.min(devicePixelRatio, Math.max(1, Math.sqrt(PIXELS / (w * h))))); }
+  function fit(stage: Stage): void { stir(); const w = innerWidth, h = innerHeight; stage.resize(w, h, Math.min(devicePixelRatio, Math.max(1, Math.sqrt(PIXELS / (w * h))))); }
   async function show(sim: Sim, progress?: Progress): Promise<Stage> {
     canvas.style.transition = ''; canvas.style.opacity = '0';
     const stage = await openStage(canvas, sim, rig, picture, progress);
@@ -151,7 +159,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   /** Слушатель мира. Пока мир не на экране, о нём знает только запись. */
   function ears(writer: () => Writer | null): { hear: (e: GameEvent) => void; of(s: Sim): Sim } {
     let mine: Sim | null = null;
-    return { hear(e) { writer()?.hear(e); if (mine && live?.sim === mine) event(e, mine); }, of(s) { return (mine = s); } };
+    return { hear(e) { if (mine) owe(mine, e); writer()?.hear(e); if (mine && live?.sim === mine) event(e, mine); }, of(s) { return (mine = s); } };
   }
   const world = (make: (o: SimOptions) => Sim, writer: Writer | null): Sim => { const e = ears(() => writer); return e.of(make({ extra, listeners: [e.hear] })); };
 
@@ -161,6 +169,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     try {
       closeAll();
       live = { sim, writer, stage: await show(sim, progress) };
+      await warmStand(picture.quality).catch((e: unknown) => console.error('герой инвентаря:', e));
       shown = 0; pending = null;
       fight(true);
       hud.world(sim); items.world(sim); meta.world(sim); story.world(sim); sound.world(sim);
@@ -178,6 +187,14 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     try { await openCinema(document.body, name, { quality: picture.quality, calm: picture.calm, lessFlashes: picture.lessFlashes }).done; } finally { moving = was; settle(); sound.song(null); }
   }
 
+  /** Титры после последнего маяка. Прервали игру посреди них: пойдут снова. */
+  async function credits(): Promise<void> {
+    const at = live;
+    if (!at || !owed(at.sim)) return;
+    await film('credits');
+    paid(at.sim); at.writer?.touch();
+  }
+
   async function travel(spec: RunSpec): Promise<void> {
     const from = live!;
     moving = true;
@@ -188,7 +205,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
         const profile = leave(from.sim), sim = world((o) => createSim(spec, profile, o), from.writer);
         await enter(sim, from.writer, progress);
       });
-      if (finale && spec.kind === 'camp') { finale = false; await film('credits'); }
+      await credits();
     } catch (e) { crash(e); }
   }
 
@@ -208,11 +225,12 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       if (got.state !== 'ok') return got.state;
       watch(got.writer);
       const { loaded } = got;
-      if (loaded.sim) await enter(e.of(loaded.sim), writer, progress);
+      if (loaded.sim) { await enter(e.of(loaded.sim), writer, progress); await credits(); }
       else {
         const { ended, profile } = loaded, sim = world((o) => createSim(homeRun(profile, ended?.run ?? { difficulty: 'dusk', power: 1 }, newSeed()), profile, o), writer);
         if (ended) conclude(sim, ended);
         await enter(sim, writer, progress);
+        await credits();
         // итоги прежней вылазки показывает само окно «закончилась без тебя»
         if (ended) setTimeout(() => void openEnded(screens, ended), 0);
       }
@@ -287,7 +305,6 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     const { stage } = live!;
     stage.on(e); hud.event(e); items.event(e); story.event(e); sound.event(e);
     if (e.type === 'travel') pending = e.spec;
-    else if (e.type === 'beacon') finale ||= e.first && e.level === '5-3';
     else if (e.type === 'cue' && !bot) {
       if (e.id === 'camp.chest') items.open('chest');
       else if (e.id === 'camp.board') openMap(sim, kit);
@@ -329,7 +346,8 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     if (!live) { if (hall) { hall.stage.frame({ alpha, dt, still: false, mouse: null, look: hallLook() }); sound.frame(rig.focus, false); shown++; } return; }
     const { sim, stage, writer } = live;
     loop.speed = quick ? quick.speed : tempo(pace, sim.w.hero.combatUntil > sim.w.time, dt);
-    stage.frame({ alpha, dt, still: loop.paused, mouse: screens.open || (bot && !hands) ? null : input.mouse });
+    const now = performance.now();
+    if (!loop.paused || now < calmAt || now - painted > REST) { painted = now; stage.frame({ alpha, dt, still: loop.paused, mouse: screens.open || (bot && !hands) ? null : input.mouse }); }
     hud.update(dt);
     story.update(dt, screens.top?.id);
     sound.frame(rig.focus, loop.paused);
@@ -343,8 +361,9 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     if (broken) return;
     requestAnimationFrame(frame);
     // Кадры приходят с дрожью в пару миллисекунд: без запаса предел 60 на экране в 60 Гц терял бы кадры.
-    if (fps && now < due - 4) return;
-    due = Math.max(due, now - 1000 / (fps || 1)) + 1000 / (fps || 1);
+    const idling = !live || loop.paused, limit = idling && away ? AWAY_FPS : live ? fps : Math.min(fps || MENU_FPS, MENU_FPS);
+    if (limit && now < due - 4) return;
+    due = limit ? Math.max(due, now - 1000 / limit) + 1000 / limit : now;
     if (moving || !(live || hall)) { loop.idle(now); return; }
     const from = performance.now();
     try { loop.frame(now); } catch (e) { crash(e); }
@@ -369,6 +388,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   // Рендер поднимает картинку сам. Не поднял за три секунды: пишем мир и открываем страницу заново.
   canvas.addEventListener('webglcontextlost', () => setTimeout(() => { const s = live?.stage ?? hall?.stage; if (s?.view.lost) void finish().catch(() => {}).then(() => location.reload()); }, 3000));
   saved.listen((e) => {
+    if (e.type === 'blur' || e.type === 'focus') { away = e.type === 'blur'; due = -Infinity; stir(); }
     if (e.type === 'blur') { input.release(); sound.away(true); if (live && !bot && !moving && !screens.open && !live.sim.w.run.over) hud.pause(); }
     else if (e.type === 'focus') sound.away(false);
     else if (e.type === 'fullscreen') options.fullscreenIs(e.on);

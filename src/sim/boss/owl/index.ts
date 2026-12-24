@@ -19,7 +19,7 @@ const T = {
   /** Миг смены вида, когда крылья гасят жаровни и накрывает буран. */
   peak: 1.9,
   /** На земле ходит вразвалку. Дальше arm крылом не достать: вместо него перья. */
-  walk: 0.55, stop: 2.6, arm: 5.6,
+  walk: 0.55, stop: 2.6, rim: row.arena / 2 - 0.8, arm: 5.6,
   /** Дальше этого не топает, а подлетает низом. Быстрее 5,85 м/с боссу нельзя, а своя скорость у него 4. */
   fly: 5, flit: 1.45,
   /** После связки переводит дух дольше обычного: миг для ударов. Секунд по фазам. */
@@ -119,8 +119,14 @@ function hover(s: Sim, me: Actor, t: Vec): Vec {
   return all.find((p) => p.d >= T.hover - 1) ?? all.sort((a, b) => b.d - a.d)[0];
 }
 
+/** Сколько ей лететь до края круга. В проходы у края не залетает: оттуда её не выманить. */
+function rim(me: Actor, at: Vec, face: number, len: number): number {
+  const x = at.x - me.ai.homeX, z = at.z - me.ai.homeZ, b = x * cos(face) + z * sin(face), c = x * x + z * z - T.rim ** 2;
+  return c > 0 ? len : Math.min(len, -b + Math.sqrt(b * b - c));
+}
 /** Полоса пике рисуется ровно до того, во что Сова упрётся. */
-function aim(s: Sim, me: Actor, act: Action, at: Vec, len: number): void {
+function aim(s: Sim, me: Actor, act: Action, at: Vec, want: number): void {
+  const len = rim(me, at, act.face, want);
   const free = s.nav.ray(at.x, at.z, at.x + cos(act.face) * len, at.z + sin(act.face) * len, true), zone = s.zone(act.zone);
   act.data.len = Math.max(3, free * len);
   if (zone) { zone.x = at.x; zone.z = at.z; zone.face = act.face; zone.shape = { ...zone.shape, len: act.data.len }; }
@@ -171,7 +177,8 @@ export const content: Content = {
         if (!t) return;
         if (me.action) { d.busy = 1; return; }
         if (d.busy && !d.comboAt) { d.busy = 0; me.restUntil += T.puff[phase]; }
-        Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop: T.stop, speed: hypot(t.x - me.x, t.z - me.z) > T.fly ? T.flit : T.walk });
+        const hx = t.x - me.ai.homeX, hz = t.z - me.ai.homeZ, k = Math.min(1, (T.rim - me.r) / (hypot(hx, hz) || 1));
+        Object.assign(me.move, { mode: 'to', x: me.ai.homeX + hx * k, z: me.ai.homeZ + hz * k, stop: k < 1 ? 0.3 : T.stop, speed: hypot(t.x - me.x, t.z - me.z) > T.fly ? T.flit : T.walk });
         if (me.restUntil > now) return;
         const lit = things(s, BRAZIER).filter((p) => p.state === 'lit');
         // Огню дают погреть: гасит не раньше, чем прошло snuff с прошлого раза и с розжига.

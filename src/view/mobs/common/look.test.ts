@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { foes } from '../../../data/foes.ts';
 import { Mob } from '../../anim/clips.ts';
 import { triangles } from '../../render/model.ts';
-import { checkModels, checkMoves, load } from './check.test.ts';
+import { checkFallen, checkModels, checkMoves, load } from './check.test.ts';
 import { look } from './index.ts';
 
 const IDS = ['shoroh', 'plevun', 'schitnik', 'svechkoduv'], WORLDS = ['', '@swamp', '@mines', '@pass', '@city'], mobs = look.mobs!;
@@ -28,3 +28,5 @@ test('40 врагов разом: движения дешевле миллисе
   const tris = all.reduce((n, _, i) => n + triangles(load(mobs[IDS[i % 4]].model).lods[i < 8 ? 0 : 1]), 0);
   assert.ok(tris < 300000, `${tris}`);
 });
+
+test('погибшие лежат на земле: не висят и не проваливаются', () => checkFallen(look.mobs!));

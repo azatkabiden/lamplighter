@@ -112,7 +112,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
       step: feel.step,
       frame(i: FrameInput): void {
         const { k, dt } = feel.frame(i.still ? 0 : i.dt, i.alpha), me = heroNow(), jump = Math.abs(me.x - me.px) + Math.abs(me.z - me.pz) > 2.5, x = jump ? me.x : me.px + (me.x - me.px) * k, z = jump ? me.z : me.pz + (me.z - me.pz) * k;
-        rig.update({ x: i.look?.x ?? x, z: i.look?.z ?? z, mouse: i.mouse, arena: arenaOn(shown) }, i.dt); rig.apply(camera);
+        rig.update({ x: i.look?.x ?? x, z: i.look?.z ?? z, mouse: i.mouse, arena: arenaOn(shown), close: closeOn(shown) }, i.dt); rig.apply(camera);
         camera.position.x += feel.push.x; camera.position.z += feel.push.z;
         eye.copy(camera.position); at.set(rig.focus.x, rig.focus.y, rig.focus.z);
         mut.time = shown.time - (1 - k) / 60; mut.clock += dt; mut.dt = dt; mut.real = i.still ? 0 : i.dt; mut.warm = shown.env.warm; mut.wind = world.wind.gust; f.hero.x = x; f.hero.z = z;
@@ -123,6 +123,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
         relamp(); closeBy(x, z); things.seen(); mobs.seen();
         world.update(shown, rig.focus, dt);
         // искры в остановке ползут: звезда попадания раскрывается сразу, а не после неё
+        fx.tip(wearer.tip);
         fx.frame(shown, k, i.still ? 0 : Math.max(dt, i.dt * SPARKS), eye);
         lamps.length = 0;
         for (const l of world.shine) lamps.push(l);
@@ -157,6 +158,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     // первый показ собирает материалы и сетки: под экраном загрузки
     stage.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720, 1);
     rig.update({ x: s.hero.actor().x, z: s.hero.actor().z, mouse: null, arena: false }, 0); rig.apply(camera);
+    wearer.warm(s);
     view.prepare(camera);
     progress(0.95); await breathe();
     stage.frame({ alpha: 1, dt: 0, still: true, mouse: null });
@@ -166,4 +168,6 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
   } catch (e) { world.dispose(); throw e; }
 }
 export type Stage = Awaited<ReturnType<typeof openStage>>;
+/** Герой протянул фонарь Гасильщику: финал смотрим вблизи. */
+const closeOn = (w: WorldView): boolean => w.actors.some((a) => a.def === 'snuffer' && a.data.freeAt > 0);
 const arenaOn = (w: WorldView): boolean => { for (const a of w.actors) if ((a.rank === 'boss' || a.rank === 'guard') && !a.dead && a.ai.state !== 'sleep' && a.ai.state !== 'idle') return true; return false; };

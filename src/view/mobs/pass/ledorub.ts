@@ -1,15 +1,13 @@
 // Ледоруб: крадётся на полусогнутых, клювы подняты, как у богомола. Первый выпад колет правым, второй левым с разворота.
-import { mobKind, type Bend, type MobKind } from '../../anim/clips.ts';
+import { mobKind, type MobKind } from '../../anim/clips.ts';
 import { skeleton } from '../../anim/skeleton.ts';
 import type { Bone } from '../../render/model.ts';
 import { both, calm, general, paws, sole, stride, type Clips } from '../common/moves.ts';
 
 const NAMES = ['body', 'chest', 'head', 'jaw', 'hood', 'arm.L', 'arm.R', 'fore.L', 'fore.R', 'leg.L', 'leg.R', 'foot.L', 'foot.R'], REST = calm('body', 'chest', 'head', 'jaw', 'hood', 'arm*', 'fore*', 'leg*', 'foot*');
-const base = general(NAMES, { low: 0.3, far: 0.55 });
+const base = general(NAMES, { low: 0.3, far: 0.55, drop: 0.3 });
 export const LEDORUB: Clips = {
   ...base,
-  // худой: общая гибель оставила бы его над землёй
-  death: { ...base.death, keys: base.death.keys.map((k, i) => (i < 2 ? k : { ...k, body: (k.body as Bend).map((v, n) => (n === 4 ? v! - 0.3 : v)) as unknown as Bend })) },
   // сидит на корточках, воткнув клювы в снег
   sleep: { loop: true, keys: [0, 0.45].map((at, i) => ({ at, body: [0.1, 0, 0, 0, -0.36, 0, i ? 1 : 0.97], chest: [0.42, 0, 0], head: [0.4, 0.05, 0.06, 0, -0.04, 0], jaw: [i ? 0.18 : 0.03, 0, 0], hood: [0.1, 0, 0], ...both('arm', [0.25, 0, -0.1]), ...both('fore', [0.35, 0, -0.1]), ...both('leg', [-1.1, 0, 0.25]), ...both('foot', [0.95, 0, 0]) })) },
   idle: { loop: true, keys: [

@@ -39,11 +39,13 @@ export const bomb = (r: number, bone?: string, put: (n: Sdf) => Sdf = (n) => n):
   ];
 };
 /** Диск-кольцо: обод радиуса R в плоскости XZ, снаружи лезвие. fist: угол, где обод круглый под кулак. */
-export function hoop(rare: boolean, fist?: number): { rim: Sdf; edge: Sdf; studs: Sdf } {
+export function hoop(rare: boolean, fist?: number): { rim: Sdf; edge: Sdf; glow: Sdf; studs: Sdf } {
   const R = DISC, near = (x: number, z: number): number => { if (fist === undefined) return 0; const a = Math.atan2(z, x) - fist, d = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); return 1 - Math.min(1, Math.max(0, (d - 0.4) / 0.4)); };
   return {
     rim: node((x, y, z) => { const g = near(x, z), q = Math.hypot(x, z) - R; return Math.hypot(q, y / (0.85 + 0.15 * g)) - (0.022 + 0.0065 * g); }, [0, 0, 0], R + 0.04),
     edge: node((x, y, z) => { const q = Math.hypot(x, z) - R, a = Math.atan2(z, x) * (rare ? 8 : 6), w = 0.062 + (rare ? 0.02 * Math.max(0, Math.sin(a)) : 0.012 * Math.abs(Math.sin(a / 2))); return smax(smax(Math.abs(y) - 0.0055 - Math.max(0, 0.05 - q) * 0.2, q - w, 0.003), smax(-q + 0.004, near(x, z) * 0.2 - 0.02 - 0.0, 0.002), 0.003) * 0.8; }, [0, 0, 0], R + 0.09),
+    // светящаяся вставка между ободом и лезвием, у кулака прерывается
+    glow: node((x, y, z) => { const q = Math.hypot(x, z) - R - 0.031; return smax(Math.hypot(q, y) - 0.0155, near(x, z) * 0.2 - 0.03, 0.006) * 0.8; }, [0, 0, 0], R + 0.06),
     studs: U(0, Array.from({ length: rare ? 4 : 3 }, (_, i) => { const n = rare ? 4 : 3, a = (fist ?? 0) + Math.PI / n + (i / n) * Math.PI * 2; return at(fell(0.032, 0.03, 0.032, 14, 0.006, 3), [Math.cos(a) * R, 0, Math.sin(a) * R]); })),
   };
 }

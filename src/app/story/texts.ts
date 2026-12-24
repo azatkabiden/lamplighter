@@ -39,6 +39,8 @@ export const TEXT: Record<string, string> = {
   'boss.drill': 'Ш-ш-ш!',
   'boss.owl': 'Не дышите на звёзды.',
   'boss.snuffer': 'Поставь фонарь. Ты устал. Я знаю.',
+  'say.tower.snuffer': 'Один фонарь. И опять один человек.',
+  'say.climb.snuffer': 'Все четыре этажа. Что ж, поднимайся. Я открою.',
   'say.snuffer.end.snuffer': 'Ну вот. Гаси. Чего ты ждёшь?',
 
   // «Открылось»: житель сам скажет об этом у костра

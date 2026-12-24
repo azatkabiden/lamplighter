@@ -79,7 +79,7 @@ export const look = gather({
 
   // ───────────── Копья
   needle: {
-    weapon: weapon('spear', 'needle', '#ffc255', 'gold', 6, { at: [0, 1.62, 0], range: 3.6 }),
+    weapon: { ...weapon('spear', 'needle', '#ffc255', 'gold', 6, { at: [0, 1.62, 0], range: 3.6 }), away: 'legend.needle' },
     sounds: ['shot'],
     effects: {
       shot: { puffs: [flash('gold', 1.1, 0), sparks('gold', 10, { dir: 'along', cone: 0.4, y: [-0.1, 0.1] }), dust(4)] },

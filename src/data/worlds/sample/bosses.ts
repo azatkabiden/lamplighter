@@ -24,9 +24,4 @@ export const bossArenas: Partial<Record<PieceDef['world'], PieceDef>> = {
     id: 'pass.sample.boss', role: 'arena', size: [W, 32], exits: 'w2 s3', map: rows('#', 14.4, paths),
     spots: ['boss 20,17', 'beacon 20,4.4'], layouts: [['prop 28,10.8 28.4,22.4 11,18 owl.brazier solid r=0.7', 'decor 26.4,5.6 pass.spheres', 'decor 11.4,8.4@40 pass.dish', 'decor 32.2,15.6@-30 pass.ice-lamp', 'decor 8.4,13.6@20 pass.ice-lamp']],
   }),
-  // Зал фонарей: восемь ламп по кругу, посередине мозаика.
-  city: piece('city', {
-    id: 'city.sample.boss', role: 'arena', size: [W, 32], exits: 'w2 s3', map: rows('#', 15, paths),
-    spots: ['boss 22,16', 'beacon 32.5,16'], layouts: [[`prop ${Array.from({ length: 8 }, (_, i) => `${(X + cos(((i + 0.5) / 8) * TAU) * 9.6).toFixed(1)},${(Z + sin(((i + 0.5) / 8) * TAU) * 9.6).toFixed(1)}`).join(' ')} city.lamp solid r=0.6`, 'decor 20,16 city.mosaic']],
-  }),
 };

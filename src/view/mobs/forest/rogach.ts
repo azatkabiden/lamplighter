@@ -4,7 +4,7 @@ import { skeleton } from '../../anim/skeleton.ts';
 import type { Bone } from '../../render/model.ts';
 import { both, calm, general, paws, type Clips } from '../common/moves.ts';
 
-const NAMES = ['body', 'head', 'jaw', 'arm.L', 'arm.R', 'fore.L', 'fore.R', 'leg.L', 'leg.R', 'foot.L', 'foot.R'], base = general(NAMES, { low: 0.26, far: 0.8, heavy: true });
+const NAMES = ['body', 'head', 'jaw', 'arm.L', 'arm.R', 'fore.L', 'fore.R', 'leg.L', 'leg.R', 'foot.L', 'foot.R'], base = general(NAMES, { low: 0.26, far: 0.8, heavy: true, drop: 0.25 });
 /** Стойка: навис вперёд, кулаки у земли. */
 const STAND = { ...calm('leg*', 'foot*'), body: [0.24, 0, 0, 0, -0.04, -0.06], head: [-0.16, 0, 0], jaw: [0.06, 0, 0], ...both('arm', [-0.26, 0, 0.02]), ...both('fore', [0.04, 0, 0]) } as const;
 /** Галоп с момента from до to: n скачков. Кулаки и ноги толкаются по очереди. */

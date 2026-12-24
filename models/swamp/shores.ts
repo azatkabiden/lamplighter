@@ -27,6 +27,19 @@ export const bank = (k: number): Defined => define({
     return p;
   },
 });
+/** Берег из упавшего ствола: полый великан во мху, на боку светятся трутовики. Вдоль X. */
+export const trunk = define({
+  kind: 'prop', size: [2.8, 1.8, 2], slack: 0.8, tris: 2300, lods: 3, options: { ground: -0.3, ao: 1.5 },
+  parts(lod) {
+    const R = rng(351), p: Part[] = [], b = new Bunch(), glow = new Bunch(), X = M.euler([0, 0.62, 0], [0, 0.05, Q + 0.05]);
+    p.push({ name: 'ствол', n: twisted(U(0.08, at(limb([0, -1.22, 0], [0, 1.22, 0], 0.8, 0.7, 11, 0.05), [0, 0.62, 0], [0, 0.05, Q + 0.05]), limb([0.5, 0.9, 0.2], [0.85, 1.75, 0.45], 0.2, 0.09, 7, 0.03), limb([-0.7, 0.8, -0.1], [-1.0, 1.5, -0.3], 0.17, 0.07, 7, 0.03), at(fell(0.6, 0.35, 0.5, 13, 0.06, 4, 0.4), [-0.6, 0.1, 0.7])), 0.03, lod > 0), X, mat: 'wood', col: BARK, h: [0.04, 0.055, 0.07][lod], tris: [900, 380, 150][lod], wear: 0.05, loose: true });
+    p.push({ name: 'мох', n: U(0.1, [[-0.8, 1.3, 0, 0.52], [-0.1, 1.36, 0.1, 0.6], [0.65, 1.28, -0.1, 0.5], [0.2, 1.26, 0.34, 0.4]].map(([x, y, z, r], i) => at(ell(r, r * 0.24, r * 0.8), [x, y, z], [z > 0.3 ? 0.7 : 0, i, 0]))), mat: 'moss', col: '#6f9040', h: [0.04, 0.06, 0.08][lod], tris: [260, 130, 80][lod], wear: 0.03, loose: true });
+    if (lod < 2) for (let i = 0; i < (lod ? 6 : 12); i++) { const x = R.r(-1, 1), a = R.r(-0.35, 0.75), r = R.r(0.09, 0.19), P: V3 = [x, 0.62 + Math.sin(a) * 0.76, Math.cos(a) * 0.76], F = M.euler(P, [0.15, 0, 0]); b.add(lathe([[r * 0.4, -0.05, 0.6], [r, 0, 0.9, 0.6], [r * 0.75, r * 0.3, 1], [0.001, r * 0.42, 1]], lod ? 6 : 8, F), hex('#7a5a2c'), hex('#e0c878')); glow.add(lathe([[0.001, -0.045, 1], [r * 0.35, -0.04, 1], [r * 0.92, -0.006, 1]], lod ? 6 : 8, F), hex('#a8e03a')); }
+    for (let i = 0; i < [22, 10, 5][lod]; i++) { const x = R.r(-1.15, 1.15), s = i % 3 ? 1 : -1, L = R.r(0.3, 0.75); b.add(ribbon([[x, 1.3, s * 0.4], [x + R.r(-0.06, 0.06), 1.18, s * 0.76], [x + R.r(-0.1, 0.1), 1.15 - L, s * 0.84]], [0.05, 0.08, 0.14][lod], [0, 0.5, s], { nor: [0, 0.8, s * 0.6], nk: 0.6, ao: 0.6, prof: (t) => [0.6, 1, 0.05][Math.round(t * 2)] }), hex('#6d8f45'), shade(hex('#4a7340'), R.r(0.8, 1.2))); }
+    p.push(b.part({ name: 'трутовики', sway: undefined })); if (glow.meshes.length) p.push(glow.part({ name: 'свет снизу', glow: 'eye', group: 'solid', sway: undefined }));
+    return p;
+  },
+});
 /** Плетень: колья и лоза через один. Низкая стена 2,1 м. */
 export const wattle = (k: number): Defined => define({
   kind: 'prop', size: [2.35, 0.95, 0.4], slack: 0.35, tris: 1900, lods: 2, options: { ground: 0 },

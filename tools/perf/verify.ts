@@ -283,7 +283,7 @@ try {
         P.probe.frame(1);
         const used = v.shared.uFades.value as number, far = (v.shared.uFade.value as Three.Vector4[]).slice(0, used).map((f) => Math.hypot(f.x - focus.x, f.y - focus.z));
         const every = P.probe.pines.map(([, x, z]) => Math.hypot(x - focus.x, z - focus.z)).sort((a, b) => a - b);
-        must(used === 16 && far.every((d, i) => Math.abs(d - every[i]) < 0.01), `прозрачных преград ${used} из ${every.length}, дальняя в ${far.at(-1)?.toFixed(1)} м`);
+        must(used === v.shared.uFade.value.length && far.every((d, i) => Math.abs(d - every[i]) < 0.01), `прозрачных преград ${used} из ${every.length}, дальняя в ${far.at(-1)?.toFixed(1)} м`);
         v.setFade([]);
 
         // узкое окно стало широким: трава и ели по бокам на месте сразу

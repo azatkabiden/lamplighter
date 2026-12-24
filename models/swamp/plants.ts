@@ -66,3 +66,21 @@ export const sundew: Defined = plant([0.62, 0.3, 0.62], 420, 2, (lod) => {
   for (let i = 0; i < 8; i++) { const a = i * 0.785 + R.r(-0.2, 0.2), l = R.r(0.16, 0.26), h = R.r(0.08, 0.22), c = Math.cos(a), s = Math.sin(a), e: V3 = [c * (l + 0.06), h, s * (l + 0.06)]; b.add(ribbon([[0, 0, 0], [c * l * 0.6, h * 0.9, s * l * 0.6], [c * l, h, s * l], [c * (l + 0.1), h * 0.95, s * (l + 0.1)]], lod ? 0.06 : 0.05, UP, { prof: (t) => [0.15, 0.25, 1, 0.3][Math.round(t * 3)], ao: 0.6, nor: UP, nk: 0.5 }), hex('#4d8440'), hex('#c2583f')); for (let j = 0; j < (lod ? 2 : 5); j++) { const w = j * 1.26, q: V3 = [e[0] + Math.cos(w) * 0.055, h + 0.045, e[2] + Math.sin(w) * 0.055]; drop.add(lathe([[0.001, -0.015, 1], [0.014, 0, 1], [0.001, 0.017, 1]], 4, M.euler(q)), hex('#ff5a4a')); } }
   return [b.part({ name: 'росянка' }), drop.part({ name: 'капли', mat: 'gem', sway: undefined })];
 });
+/** Гать: спилы стволов вровень с торфом. Светлые торцы держат дорогу на виду. */
+export const rounds = (k: number): Defined => define({ kind: 'prop', size: [1.4, 0.2, 1.2], slack: 0.6, tris: 420, lods: 2, options: { ground: -0.3 }, parts(lod) {
+  const R = rng(k + 141), b = new Bunch();
+  for (let i = 0; i < (k ? 4 : 5); i++) { const q = i * 2.3 + k, d = i ? R.r(0.42, 0.56) : 0.04, r = R.r(0.19, 0.3), y = R.r(0.04, 0.075); b.add(lathe([[r, -0.1, 0.5], [r, y - 0.02, 0.9, 0.7], [r * 0.9, y, 1, 0.5], [r * 0.5, y + 0.003, 0.8], [0.001, y + 0.004, 1]], lod ? 6 : 9, M.euler([Math.cos(q) * d, 0, Math.sin(q) * d * 0.85], [R.r(-0.04, 0.04), R.r(0, 3), R.r(-0.04, 0.04)])), hex('#4a3628'), hex(['#d2b888', '#bfa274', '#e0c99a'][i % 3])); }
+  return [b.part({ name: 'спил', mat: 'wood', group: 'solid', sway: undefined })];
+} });
+/** Болотные колокольцы: дуги стеблей, на каждой висят светящиеся чашечки. */
+export const bells = (k: number): Defined => plant([1.1, 0.95, 1.1], 620, 3, (lod) => {
+  const R = rng(k + 151), b = new Bunch(), cup = new Bunch(), n = [5, 4, 3][lod];
+  for (let i = 0; i < n; i++) { const a = i * (TAU / n) + R.r(-0.4, 0.4), h = R.r(0.6, 0.95), l = R.r(0.28, 0.46), c = Math.cos(a), s = Math.sin(a), P = bez([[c * 0.04, -0.05, s * 0.04], [c * l * 0.1, h * 1.15, s * l * 0.1], [c * l * 0.8, h * 1.12, s * l * 0.8], [c * l * 1.15, h * 0.66, s * l * 1.15]], [7, 5, 3][lod]); b.add(ribbon(P, lod ? 0.03 : 0.018, [s, 0.3, -c], { prof: (t) => 1 - 0.6 * t, nor: UP, nk: 0.5 }), hex('#2c5244'), hex('#7fa36a')); for (let j = 0; j < (lod > 1 ? 1 : 3); j++) { const p = P[P.length - 1 - j * (lod ? 1 : 1)], r = 0.062 - j * 0.012; cup.add(lathe([[r * 1.25, -0.13, 1], [r, -0.09, 1], [r * 0.8, -0.035, 1], [0.001, -0.005, 1]], lod ? 5 : 7, M.euler([p[0], p[1], p[2]], [R.r(-0.2, 0.2), 0, R.r(-0.2, 0.2)])), hex(['#ff5aa0', '#4fc8a8'][k]), hex(['#6a1a58', '#1c5a5a'][k])); } }
+  for (let i = 0; i < [7, 4, 0][lod]; i++) { const a = i * 2.4, c = Math.cos(a), s = Math.sin(a), l = R.r(0.16, 0.3); b.add(ribbon([[0, 0, 0], [c * l * 0.6, 0.16, s * l * 0.6], [c * l * 1.2, 0.06, s * l * 1.2]], 0.075, UP, { prof: (t) => [0.4, 1, 0.05][Math.round(t * 2)], nor: UP, nk: 0.6 }), hex('#24503c'), hex('#5f9a5a')); }
+  return [b.part({ name: 'стебли' }), cup.part({ name: 'чашечки', glow: 'eye', group: 'solid', sway: undefined })];
+});
+/** Моховой ковёр: плоские подушки разного роста, ноги идут поверх. */
+export const carpet = (k: number): Defined => define({ kind: 'prop', size: [[2.4, 0.2, 2], [1.7, 0.18, 1.5]][k] as V3, slack: 0.7, tris: 330, lods: 2, options: { ground: -0.4 }, parts(lod) {
+  const R = rng(k + 161), pads = Array.from({ length: k ? 4 : 6 }, (_, i) => { const q = i * 2.3, d = i ? R.r(0.42, 0.8) * (k ? 0.75 : 1) : 0, r = R.r(0.36, 0.6) * (k ? 0.8 : 1); return at(fell(r, 0.09 + R.r(0, 0.04), r * R.r(0.75, 1), 14, 0.05, i + k * 9, 0.3), [Math.cos(q) * d, 0, Math.sin(q) * d * 0.8]); });
+  return [{ name: 'мох', n: U(0.08, pads), mat: 'moss', col: k ? '#7d9440' : '#4f8a4a', h: [0.045, 0.07][lod], tris: [250, 90][lod], wear: 0.04, loose: true }];
+} });

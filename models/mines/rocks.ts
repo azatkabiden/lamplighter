@@ -62,6 +62,34 @@ export const wall = (k: number): Defined => define({
     return p;
   },
 });
+/** Стена из опрокинутых пластов: плиты лежат наискось, как упавшие книги. */
+export const strata = define({
+  kind: 'prop', size: [2.7, 2.3, 2.2], slack: 0.9, tris: 1500, lods: 3, options: { ground: -0.3, ao: 1.5 },
+  parts(lod) {
+    const R = rng(1361), n = [7, 5, 4][lod], p: Part[] = layers(R, 0.75, 1.15, 0.85, lod > 1 ? 1 : 2, 0, 0, { lod, taper: 0.95 });
+    for (let i = 0; i < n; i++) { const t = i / (n - 1); p.push({ name: 'пласт', mesh: plate(M.euler([mix(-0.95, 0.75, t), mix(0.62, 1.05, Math.sin(t * 2.6)) + R.r(-0.06, 0.06), R.r(-0.08, 0.08)], [R.r(-0.1, 0.1), R.r(-0.3, 0.3), -1.02 + t * 0.34]), mix(1.0, 0.78, t) * R.r(0.9, 1.1), 0.11 + R.r(0, 0.05), 0.82 * R.r(0.88, 1.05), R, lod), mat: 'stone', moss: 0, col: linear(SLATE[(i * 2 + 1) % 6]), loose: true }); }
+    return p;
+  },
+});
+/** Стена с богатой жилой: из породы лезет гребень кристаллов. */
+export const vein = (k: number): Defined => define({
+  kind: 'prop', size: [2.7, 2.5, 2.1], slack: 0.9, tris: 1700, lods: 3, options: { ground: -0.3, ao: 1.5 },
+  parts(lod) {
+    const R = rng(k + 1371), n = [4, 3, 2][lod], p = [...layers(R, 1.15, 0.85, 0.8, n, -0.62, -0.05, { lod, taper: 0.9 }), ...layers(R, 0.85, 0.8, 0.76, n, 0.6, 0.05, { lod, taper: 0.9 })];
+    for (const [i, x, y, z, s] of [[0, -0.05, 0.72, 0.12, 1.5], [1, -0.85, 1.0, 0.15, 0.7], [2, 0.8, 0.75, 0.2, 0.85]] as const) if (!i || lod < 2) p.push(...druse(x, y, z, s, [8, 5, 3][lod] - (i ? 2 : 0), k * 7 + i + 3, GEM[k], { spread: 0.9 }));
+    return p;
+  },
+});
+/** Плиты пола вровень с землёй: 0 и 1 светлые, стёртые ногами, ими вымощен путь; 2 большие тёмные, лежат пятнами. */
+export const flags = (k: number): Defined => define({ kind: 'prop', size: [k > 1 ? 2.6 : 1.5, 0.16, k > 1 ? 2.2 : 1.3], slack: 0.9, tris: 420, lods: 2, options: { ground: -0.3 }, parts(lod) {
+  const R = rng(k + 1381), big = k > 1 ? 1.75 : 1, c = [['#a79c9e', '#b5a8a2', '#978d98'], ['#b0a3a0', '#a0949c', '#bbaea6'], ['#6f6985', '#7d7690', '#625d7a']][k];
+  return Array.from({ length: k > 1 ? 5 : 4 }, (_, i): Part => { const q = i * 2.2 + k, r = i ? 0.52 * big : 0.05, s = R.r(0.29, 0.4) * big; return { name: 'плита', mesh: plate(M.euler([Math.cos(q) * r, 0, Math.sin(q) * r * 0.85], [R.r(-0.02, 0.02), R.r(0, 3), R.r(-0.02, 0.02)]), s, R.r(0.04, 0.06), s * R.r(0.75, 0.95), R, lod + 1), mat: 'stone', moss: 0, col: linear(c[i % 3]), loose: true }; });
+} });
+/** Кромка обрыва: бледные сколотые плиты нависают над пустотой, по ним край видно в темноте. */
+export const brink = (k: number): Defined => define({ kind: 'prop', size: [1.3, 0.3, 1.1], slack: 0.8, tris: 420, lods: 2, options: { ground: -0.6 }, parts(lod) {
+  const R = rng(k + 1391), c = ['#8b8092', '#7a7088', '#988c96'];
+  return Array.from({ length: 4 }, (_, i): Part => { const q = i * 1.7 + k, r = i ? 0.4 : 0, s = R.r(0.3, 0.44); return { name: 'кромка', mesh: plate(M.euler([Math.cos(q) * r, R.r(0, 0.05), Math.sin(q) * r * 0.8], [R.r(-0.09, 0.09), R.r(0, 3), R.r(-0.09, 0.09)]), s, R.r(0.08, 0.12), s * R.r(0.7, 0.9), R, lod + 1), mat: 'stone', moss: 0, col: linear(c[i % 3]), loose: true }; });
+} });
 /** Столб до потолка: за краем карты стоит вместо деревьев. */
 export const spire = (k: number): Defined => define({
   kind: 'tree', size: [[2.2, 5.6, 2.2], [2.6, 4.3, 2.4], [1.8, 6.6, 1.8]][k] as V3, slack: 1, tris: 1700, lods: 3, options: { ground: 0, ao: 1.6 },
@@ -94,7 +122,7 @@ export const singer = (k: number, lit: boolean): Defined => define({ kind: 'prop
   return p;
 } });
 /** Жила в полу: трещина, из которой светят мелкие кристаллы. Путь под полом арены. */
-export const seam = define({ kind: 'prop', size: [3.2, 0.35, 0.9], slack: 0.5, tris: 700, options: { ground: -0.5 }, parts() { const R = rng(1031), g = empty(), b = new Bunch(), P: V3[] = Array.from({ length: 9 }, (_, i): V3 => [-1.5 + i * 0.375, 0.02, 0.16 * Math.sin(i * 1.9)]); b.add(ribbon(P, 0.12, UP, { prof: (t) => 0.25 + 0.9 * Math.sin(t * Math.PI), nor: UP, nk: 1, ao: 1 }), hex('#0e0a18')); for (let i = 0; i < 17; i++) { const q = P[1 + (i % 7)], s = R.pick([-1, 1]); shard(g, M.euler([q[0] + R.r(-0.18, 0.18), -0.02, q[2] + s * R.r(0.02, 0.1)], [s * R.r(0.2, 0.7), 0, R.r(-0.3, 0.3)]), R.r(0.03, 0.055), R.r(0.12, 0.3), 5); } return [b.part({ name: 'трещина', mat: 'plain', group: 'solid', sway: undefined }), { name: 'жила', mesh: g, glow: 'eye', col: '#7a5cff', noAO: true, loose: true }]; } });
+export const seam = define({ kind: 'prop', size: [3.2, 0.35, 0.9], slack: 0.5, tris: 700, options: { ground: -0.5 }, parts() { const R = rng(1031), g = empty(), b = new Bunch(), P: V3[] = Array.from({ length: 9 }, (_, i): V3 => [-1.5 + i * 0.375, 0.02, 0.16 * Math.sin(i * 1.9)]); b.add(ribbon(P, 0.12, UP, { prof: (t) => 0.25 + 0.9 * Math.sin(t * Math.PI), nor: UP, nk: 1, ao: 1 }), hex('#0e0a18')); for (let i = 0; i < 13; i++) { const q = P[1 + (i % 7)], s = R.pick([-1, 1]); shard(g, M.euler([q[0] + R.r(-0.18, 0.18), -0.02, q[2] + s * R.r(0.02, 0.1)], [s * R.r(0.2, 0.7), 0, R.r(-0.3, 0.3)]), R.r(0.035, 0.07), R.r(0.14, 0.4), 5); } return [b.part({ name: 'трещина', mat: 'plain', group: 'solid', sway: undefined }), { name: 'жила', mesh: g, glow: 'eye', col: '#4326b8', noAO: true, loose: true }]; } });
 /** Бледные пещерные грибы на тонких ножках, шляпки-колпачки светятся сиреневым. */
 export const palecap = (k: number): Defined => define({ kind: 'prop', size: [0.6, [0.5, 0.36][k], 0.6], slack: 0.35, tris: 420, lods: 2, options: { ground: -0.05 }, parts(lod) { const R = rng(k + 1041), leg = new Bunch(), cap = new Bunch(), rim = new Bunch(), c = hex(['#b9a4e8', '#9fc8e0'][k]); for (let i = 0; i < (lod ? 4 : 8); i++) { const a = i * 2.4, r = 0.05 + 0.024 * i, h = (k ? 0.24 : 0.36) * R.r(0.55, 1.15), w = R.r(0.035, 0.065), X = M.euler([Math.cos(a) * r, -0.01, Math.sin(a) * r], [Math.sin(a) * 0.22, 0, -Math.cos(a) * 0.22]), q = lod ? 5 : 7; leg.add(lathe([[0.011, 0, 0.4], [0.008, h, 0.8]], 4, X), hex('#8f86a4'), hex('#d8cfe4')); cap.add(lathe([[w, h - 0.02, 0.9, 0.6], [w * 0.85, h + w * 0.7, 1], [w * 0.4, h + w * 1.5, 1], [0.001, h + w * 1.75, 1]], q, X), shade(c, 0.55), c); rim.add(lathe([[0.001, h - 0.006, 1], [w * 0.9, h - 0.016, 1]].reverse() as V3[], q, X), shade(c, 0.9)); } return [leg.part({ name: 'ножки', mat: 'plain', group: 'solid', sway: undefined }), cap.part({ name: 'колпачки', mat: 'plain', group: 'solid', sway: undefined, shine: 0.05 }), rim.part({ name: 'свет', glow: 'eye', group: 'solid', sway: undefined })]; } });
 /** Пещерный мох щёткой: вместо травы, редкие пятна. */

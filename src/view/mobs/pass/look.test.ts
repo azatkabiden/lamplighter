@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { foes, guards } from '../../../data/foes.ts';
 import { Mob } from '../../anim/clips.ts';
 import { triangles } from '../../render/model.ts';
-import { checkModels, checkMoves, load, lowest } from '../common/check.test.ts';
+import { checkFallen, checkModels, checkMoves, load } from '../common/check.test.ts';
 import { greatBall } from './ball.ts';
 import { look } from './index.ts';
 
@@ -45,6 +45,5 @@ test('ком катится без скольжения, стенка встаё
   assert.ok(y(0) < -1 && Math.abs(y(1)) < 1e-6 && y(7.9) < -0.5);
   assert.ok(triangles(load('mobs/pass/great-ball').lods[0]) < 6000 && triangles(load('mobs/pass/wall').lods[0]) < 3000);
 });
-test('погибший лежит на земле, а не висит над ней', () => {
-  for (const [id, m] of Object.entries(look.mobs!)) { const d = m.death!, y = lowest(m, 'death', d * 0.7, 0.25, d); assert.ok(y < 0.06, `${id} висит на ${y}`); }
-});
+
+test('погибшие лежат на земле: не висят и не проваливаются', () => checkFallen(look.mobs!));

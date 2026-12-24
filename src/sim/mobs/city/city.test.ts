@@ -179,7 +179,16 @@ test('Тень и после переката держит полсекунды 
 
   const q = field(), first = foe(q, 'ten', 1.3, 0), next = foe(q, 'ten', 3, 0);
   wall(q, -2, -0.9, 6, -0.9); wall(q, -2, 0.9, 6, 0.9); lamp(q, 1.3, 0, 'city.window').light = 0.9;
+  // Дальше выходит из коридора и ищет путь кругом: это уже дело навигации.
   let from = 0, most = 0, x = next.x, z = next.z;
-  run(q, 15, () => { assert.ok(first.data.lit || q.s.w.time < 0.1); if (next.action || next.data.lit || hypot(next.x - x, next.z - z) > 0.05) { from = q.s.w.time; x = next.x; z = next.z; } most = Math.max(most, q.s.w.time - from); });
+  run(q, 4, () => { assert.ok(first.data.lit || q.s.w.time < 0.1); if (next.action || next.data.lit || hypot(next.x - x, next.z - z) > 0.05) { from = q.s.w.time; x = next.x; z = next.z; } most = Math.max(most, q.s.w.time - from); });
   assert.ok(most < 2.6, `стояла ${most}`);
+});
+
+test('Шорох не стоит столбом за замершим Манекеном: обходит и бьёт', () => {
+  const p = field(), a = foe(p, 'maneken', 2, 0), b = foe(p, 'shoroh', 4.2, 0);
+  let still = 0, most = 0;
+  run(p, 20, () => { p.s.w.hero.aimX = p.me.x + 5; p.s.w.hero.aimZ = p.me.z; p.me.face = 0; still = b.action || hypot(b.vx, b.vz) > 0.1 ? 0 : still + 1 / 60; most = Math.max(most, still); });
+  assert.ok(a.data.still && most < 2.2, `стоял ${most}`);
+  assert.ok(of(p, 'windup').filter((e) => e.actor === b.id).length >= 4);
 });

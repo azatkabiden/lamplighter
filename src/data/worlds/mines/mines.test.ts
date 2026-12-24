@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data } from '../../index.ts';
 import type { PieceDef } from '../../types.ts';
-import { road } from '../survey.ts';
+import { indexOf } from '../raster.ts';
+import { farExits, road, survey } from '../survey.ts';
 import { validateWorld } from '../validate.ts';
 import { mines } from './index.ts';
 
@@ -28,6 +29,19 @@ test('у клети три остановки, клеть Искры рядом 
     assert.equal(spots.filter((s) => s.kind === 'path').length, data.levels['3-1'].numbers.stops);
     assert.ok(away(spots.find((s) => has(s, 'mines.rescue'))!, spots.find((s) => s.kind === 'rescue')!) <= 8);
   }
+});
+
+test('клеть не обойти: без неё на дальний берег нет дороги и герою, а выход только там', () => {
+  const p = data.pieces['mines.hoist'], far = farExits(p);
+  // Без платформы проверка не кладёт пол под переправой.
+  const dry: PieceDef = { ...p, layouts: p.layouts.map((l) => ({ ...l, spots: l.spots.filter((s) => s.kind !== 'platform') })) };
+  assert.deepEqual(far.map((i) => p.exits[i].side), ['e']);
+  p.layouts.forEach((_, i) => {
+    const s = survey(dry, i);
+    p.exits.forEach((__, a) => s.mouths.forEach((to, b) => {
+      if (a !== b) assert.equal(s.body(a)[indexOf(s.shut, to.x, to.z)] >= 0, far.includes(a) === far.includes(b), `расстановка ${i + 1}: выходы ${a + 1} и ${b + 1}`);
+    }));
+  });
 });
 
 test('песня открывает короткий путь: без стены дорога с запада на восток короче', () => {

@@ -20,6 +20,9 @@ function calm(s: Sim, me: Actor): void {
   s.emit('cue', { id: 'vyuga.calm', actor: 0, x: me.x, z: me.z, value: r });
 }
 
+/** Героя уже морозит поле постарше: холод один, сколько бы Вьюг ни слетелось. */
+const covered = (s: Sim, z: Zone): boolean => { const h = s.hero.actor(); return s.w.zones.some((o) => o.def === row.id && !o.dead && o.id < z.id && hypot(o.x - h.x, o.z - h.z) <= r + h.r); };
+
 /** Вьюга: раскрывает поле холода и медленно плывёт к герою. Оглушение и заморозка поле гасят. */
 export const vyuga: Content = {
   mobs: {
@@ -55,6 +58,7 @@ export const vyuga: Content = {
         const me = s.actor(z.owner);
         if (!me || me.dead) z.dead = true;
         else if (me.tempo === 0 || me.ai.state === 'home' || me.ai.state === 'scatter') calm(s, me);
+        else if (covered(s, z)) z.nextTick = s.w.time + every;
       },
     },
   },

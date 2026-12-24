@@ -31,5 +31,6 @@ test('имена облика, звука и правил сходятся', () 
   assert.deepEqual(Object.keys(book.zones!).sort(), Object.keys(content.zones!).filter((z) => book.zones![z]).sort());
   for (const z of Object.keys(content.zones!)) assert.ok(book.zones![z], `зона без рисунка: ${z}`);
   assert.deepEqual(Object.keys(book.shots!).sort(), Object.keys(content.shots!).sort());
+  assert.ok(content.shots![look.weapons!.needle!.away!], 'на время полёта копьё пропадает из руки');
   for (const l of [...Object.values(look.zones!), ...Object.values(look.shots!)]) for (const n of [l.model, ...(l.uses ?? [])]) if (n) assert.ok(files(String(n)), String(n));
 });

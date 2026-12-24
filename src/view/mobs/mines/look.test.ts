@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { foes, guards } from '../../../data/foes.ts';
 import { Mob } from '../../anim/clips.ts';
-import { attacksOf, checkModels, checkMoves, load } from '../common/check.test.ts';
+import { attacksOf, checkFallen, checkModels, checkMoves, load } from '../common/check.test.ts';
 import { triangles } from '../../render/model.ts';
 import { cart, rails } from './cart.ts';
 import { look } from './index.ts';
@@ -53,3 +53,5 @@ test('рельсы покрывают всю полосу волной от на
   r.free(); c.free(); assert.ok(s.actors.every((a) => a.free));
   assert.ok(triangles(load('mobs/mines/cart').lods[0]) + 14 * triangles(load('mobs/mines/rails').lods[0]) < 12000, 'вагонетка с рельсами дороже тяжёлого врага');
 });
+
+test('погибшие лежат на земле: не висят и не проваливаются', () => checkFallen(look.mobs!));

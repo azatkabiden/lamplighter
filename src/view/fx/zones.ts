@@ -66,10 +66,14 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
     const e = z.blow?.element, kind: ZoneKind = z.hitAt > 0 ? 'warn' : e === 'fire' ? 'fire' : e === 'poison' ? 'poison' : e === 'cold' ? 'cold' : z.pull ? 'pull' : z.windX || z.windZ ? 'wind' : z.light ? 'light' : 'plain';
     return (guessed[key] = { kind, edge: z.blow || z.hitAt > 0 ? 'danger' : 'soft', hide: z.cover, strike: kind === 'warn' ? 'zone.strike' : undefined });
   }
-  function take(z: Zone, time: number): Track {
-    const t = pool.pop() ?? blank(), look = looks[z.def] ?? guess(z), edge = look.edge ?? (z.blow ? 'danger' : 'soft');
-    t.id = z.id; t.owner = z.owner; t.def = z.def; t.look = look; t.edge = edge === 'soft' ? 2 : z.team === 'hero' || edge === 'safe' ? 1 : 0;
+  function dress(t: Track, z: Zone, time: number): void {
+    const look = looks[z.def] ?? guess(z), edge = look.edge ?? (z.blow ? 'danger' : 'soft');
+    t.def = z.def; t.look = look; t.edge = edge === 'soft' ? 2 : z.team === 'hero' || edge === 'safe' ? 1 : 0;
     t.priority = look.priority ?? (t.edge === 2 ? 0 : t.edge === 1 ? 1 : z.hitAt > 0 || z.from > time ? 3 : 2);
+  }
+  function take(z: Zone, time: number): Track {
+    const t = pool.pop() ?? blank();
+    t.id = z.id; t.owner = z.owner; dress(t, z, time);
     t.born = fx.now; t.struckAt = t.goneAt = -1; t.tick = -1; t.face = t.pface = t.nface = z.face; t.hits = false; t.hitAt = 0; t.from = z.from; t.fill = 1; t.flew = false; t.waits = false; t.wait = z.from - time;
     live.set(z.id, t); list.push(t);
     return t;
@@ -132,6 +136,8 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
         if (z.dead) continue;
         const t = live.get(z.id) ?? take(z, time), s = z.shape;
         t.seen = frame;
+        // зона стала другой на ходу: смолу подожгли
+        if (t.def !== z.def) dress(t, z, time);
         if (t.look.hide && !t.look.every) continue;
         const jump = Math.abs(z.x - z.px) + Math.abs(z.z - z.pz) > 2, k = jump ? 1 : alpha;
         t.x = z.px + (z.x - z.px) * k; t.z = z.pz + (z.z - z.pz) * k;
@@ -147,7 +153,8 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
         t.r = Math.max(0.05, s.r - z.grow * back); t.r0 = s.kind === 'ring' ? Math.max(0, s.r0 - z.grow * back) : s.r0; t.arc = t.kind === 1 ? s.arc : TAU; t.len = s.len; t.w = s.w; t.gaps = s.gaps;
         if (z.hitAt > 0) { t.hits = true; t.hitAt = z.hitAt; t.from = z.from; }
         if (t.waits) {
-          if (z.data.x0 !== undefined) { toss(t, z, time); t.flew = true; t.born = now; continue; }
+          // брошенное ещё летит: саму вещь рисует её модель (src/view/artifacts)
+          if (z.data.x0 !== undefined) { t.flew = true; t.born = now; continue; }
           t.fill = z.hitAt > 0 || t.wait <= 0 ? 0 : Math.min(1, Math.max(0, 1 - (z.from - time) / t.wait));
           if (!t.look.hide) { pen.alpha = Math.min(1, (now - t.born) / APPEAR) * (t.edge === 0 ? 1 : 0.7); pen.strike = 0; draw(t); }
           continue;
@@ -188,10 +195,4 @@ export function makeZones(fx: Engine, looks: Record<string, ZoneLook>, play: (na
     fill(id: number): number { return live.get(id)?.fill ?? -1; },
     clear(): void { pool.push(...list, ...dying); live.clear(); list.length = dying.length = landed.length = broken.length = 0; },
   };
-  /** Брошенное летит дугой до места, где раскроется. */
-  function toss(t: Track, z: Zone, time: number): void {
-    const { x0, z0 } = z.data, k = Math.min(1, Math.max(0, 1 - (z.from - time) / 0.35));
-    pen.x = x0 + (z.x - x0) * k; pen.y = t.y + 0.7 * (1 - k) + 5.2 * k * (1 - k) + 0.15; pen.z = z0 + (z.z - z0) * k; pen.size = 0.2; pen.turn = 0;
-    fx.sprite('dab', z.def.includes('tar') ? 'wood' : 'gold');
-  }
 }

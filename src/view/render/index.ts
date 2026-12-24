@@ -1,13 +1,13 @@
 // Рендер мира. Снаружи: createView, наполнение, render(). Устройство описано в docs/RENDER.md.
 import * as THREE from 'three';
 import * as SRC from './glsl.ts';
-import type { Group, Model } from './model.ts';
+import { UNIT, type Group, type Model } from './model.ts';
 import { makeEnvironment, makePaint, materialTable, type Paint } from './paint.ts';
 import { makePost } from './post.ts';
 import { chooseLevel, QUALITY, type Level, type Quality } from './quality.ts';
 import { LanternShadow, SunShadow } from './shadows.ts';
 import { Batch, bound, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter } from './world.ts';
-import { BoneTexture, Crowd } from './crowd.ts';
+import { BoneTexture, Crowd, footOf, Spots } from './crowd.ts';
 import { skyLight, type Mood } from './mood.ts';
 
 export type { Placement, Scatter, Mood };
@@ -49,7 +49,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     uTime: { value: 0 }, uWarm: { value: 0 }, uEye: v3(), uSunDir: v3(), uSunCol: v3(), uGaze: v3(), uFill: v3(), uShade: { value: 1 }, uAmb: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },
     uLan: { value: new THREE.Vector4(0, -99, 0, 16) }, uLanCol: v3(), uLampPos: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLampCol: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLamps: { value: 0 },
     uFogCol: v3(), uFog: { value: 0 }, uSunMat: { value: sun.matrix }, tSun: sun.map, tSunOld: sun.oldMap, uOldMat: { value: sun.oldMatrix }, tLive: sun.liveMap, uLiveMat: { value: sun.liveMatrix }, uSunMix: sun.mix, tLan: lantern.map, uTexel: sun.texel, uLanSize: lantern.size,
-    tPaint: { value: null as THREE.Texture | null }, tBump: { value: null as THREE.Texture | null }, tNoise: { value: null as THREE.Texture | null }, tEnv: { value: null as THREE.Texture | null }, uEnv: { value: 0.3 },
+    tPaint: { value: null as THREE.Texture | null }, tBump: { value: null as THREE.Texture | null }, tNoise: { value: null as THREE.Texture | null }, tEnv: { value: null as THREE.Texture | null }, uEnv: { value: 0.3 }, uMoon: v3(),
     uMat: { value: materialTable() }, uDetail: { value: 20 }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uSoil: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uTone: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
     uFade: { value: Array.from({ length: SRC.MAX_FADES }, () => new THREE.Vector4()) }, uFades: { value: 0 },
     tDepth: { value: null as THREE.Texture | null }, uNear: { value: new THREE.Vector2(1, 100) }, uPixel: { value: new THREE.Vector2(1, 1) },
@@ -90,6 +90,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     fx: material(SRC.FX_VS, SRC.FX_FS, {}, { ...glassy, depthTest: false }),
     pool: material(SRC.FX_VS, SRC.FX_FS, { LIES: 1 }, { ...glassy, depthTest: false }),
   };
+  const foot = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: SRC.SPOT_VS, fragmentShader: SRC.SPOT_FS });
   /** Река по умолчанию течёт вдоль x. */
   const water = (flow: [number, number] = [0.18, 0]): THREE.RawShaderMaterial => {
     const speed = Math.hypot(...flow), k = speed || 1;
@@ -113,6 +114,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   };
 
   // ---------- наполнение ----------
+  // выше плёнки на мостовой, ниже темноты: тьма гасит и пятна
+  const feet = new Spots(), feetMesh = mesh(scene, feet.geometry, foot, false, 5.03);
   const chunks: Chunk[] = [];
   const fields: Field[] = [];
   const crowds: { crowd: Crowd; undo: Undo; ghosts: Meshed[] }[] = [];
@@ -250,7 +253,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     const undo = undoer(), boned = kind !== 'prop', names = boned ? (['solid', 'glass'] as const) : (['solid', 'leaf', 'glass'] as const);
     const lods = model.lods.map((lod) => names.filter((n) => lod[n]).map((n) => ({ n, g: geometryOf(lod[n]!) })));
     const shade = lods[Math.min(1, lods.length - 1)].filter((x) => x.n !== 'glass').map((x) => x.g);
-    const crowd = new Crowd(lods.map((l) => l.map((x) => x.g)), bones, model.radius, capacity, { shade, ghosts: boned ? undefined : lods[0].filter((x) => x.n !== 'glass').map((x) => x.g), until: o.until ?? (kind === 'hero' ? [Infinity] : undefined), boned });
+    const crowd = new Crowd(lods.map((l) => l.map((x) => x.g)), bones, model.radius, capacity, { shade, ghosts: boned ? undefined : lods[0].filter((x) => x.n !== 'glass').map((x) => x.g), foot: (model.bones?.length ?? 0) > 5 ? footOf(model.lods[model.lods.length - 1].solid?.position ?? [], UNIT) : 0, until: o.until ?? (kind === 'hero' ? [Infinity] : undefined), boned });
     crowd.ranks.forEach((rank, i) => rank.geometries.forEach((g, k) => {
       undo.own(g);
       const part = lods[i]?.[k].n;
@@ -452,6 +455,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     U.uEye.value.copy(camera.position);
     camera.getWorldDirection(U.uGaze.value);
+    // светит из-за фигуры сверху и чуть слева, куда бы ни смотрела камера: кромка всегда на верхнем крае
+    { const g = U.uGaze.value, l = Math.hypot(g.x, g.z) || 1; U.uMoon.value.set((g.x + 0.45 * g.z) / l, 1.1, (g.z - 0.45 * g.x) / l).normalize(); }
     U.uTime.value = time;
     U.uDot.value = (0.62 * 2 * Math.tan((camera.fov * Math.PI) / 360)) / (height * quality.scale); // половина ширины в 1,24 точки
     U.uNear.value.set(camera.near, camera.far);
@@ -461,7 +466,10 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     for (const c of chunks) c.mesh.visible = c.box.distanceToPoint(camera.position) < c.far * quality.lod;
     applyFades(focus);
     for (const s of soil) { const d = s.box.distanceToPoint(camera.position); s.mesh.visible = d >= s.from * quality.lod && d < s.until * quality.lod; }
-    for (const c of crowds) { c.crowd.update(seen, camera.position, quality.lod); for (const o of c.ghosts) o.visible = c.crowd.ghosts!.count > 0; }
+    feet.clear();
+    for (const c of crowds) { c.crowd.update(seen, camera.position, quality.lod, feet); for (const o of c.ghosts) o.visible = c.crowd.ghosts!.count > 0; }
+    feet.flush();
+    feetMesh.visible = feet.count > 0;
     bones.upload(renderer);
     if (!warmed) { prepare(camera); info.reset(); }
 
@@ -568,7 +576,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   }
   // Сетки и расстановку Three зальёт заново сам, а всё нарисованное на старте и карты теней строим сами.
   let lost = false;
-  const free = (): void => { for (const x of [paint, env, post, sun, lantern, bones.texture, ...disposables, ...Object.values(M), ...seeing(), spark, sunStill, lanStill, sunInst, lanInst, sunSkin, lanSkin]) x.dispose(); };
+  const free = (): void => { for (const x of [paint, env, post, sun, lantern, bones.texture, ...disposables, ...Object.values(M), ...seeing(), spark, foot, feet.geometry, sunStill, lanStill, sunInst, lanInst, sunSkin, lanSkin]) x.dispose(); };
   // Освобождаем сразу при потере: после возврата старые объекты принадлежат мёртвому контексту, и их удаление ругается.
   const onLost = (e: Event): void => { e.preventDefault(); lost = true; free(); freeLayers(); };
   const onRestored = (): void => {

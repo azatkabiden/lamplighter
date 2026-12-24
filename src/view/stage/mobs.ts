@@ -94,6 +94,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
     act.visible = shown;
     if (!shown) { for (const p of b.parts) if (p) p.actor.visible = false; return; }
     act.position.set(b.x + recoil.x, b.y + recoil.y, b.z + recoil.z);
+    act.floor = floor;
     let sx = b.scale * (0.25 + 0.75 * rise);
     // последние доли секунды тело оседает и рассыпается эффектом гибели
     if (gone >= 0) { const left = (L.death ?? 0.7) - gone; if (left < 0.22) sx *= Math.max(0.01, left / 0.22); }

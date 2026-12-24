@@ -23,6 +23,23 @@ test('сохранение посреди боя: дальше отпечато�
   assert.ok(a.w.run.kills > 10);
 });
 
+test('сохранение на картах леса: в каждом куске дальше отпечаток тот же', () => {
+  for (const level of ['1-1', '1-2', '1-3']) {
+    const a = longFight(11, {}, level), i = emptyInput();
+    a.step(i);
+    // По месту из каждого куска: там его враги, предметы и механика, а в сторожке Пень-Дед.
+    const rooms = new Map(a.map.spots.filter((p) => p.kind !== 'gate').map((p) => [p.tags.find((t) => t.startsWith('room=')), p]));
+    for (const p of rooms.values()) {
+      const me = a.hero.actor(), at = a.nav.nearest(p.x, p.z, me.r);
+      a.place(me, at.x, at.z);
+      me.hp = me.maxHp;
+      const b = loadSim(a.save());
+      for (let n = 0; n < 180; n++) { a.step(fightInput(a, i)); b.step(fightInput(b, i)); }
+      assert.equal(b.save(), a.save(), `${level}, ${p.id}`);
+    }
+  }
+});
+
 test('загрузка: чужая версия и другая карта — ошибка', () => {
   const text = quiet().save();
   assert.throws(() => loadSim(text.replace('"v":1', '"v":99')), /version/);

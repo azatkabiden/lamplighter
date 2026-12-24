@@ -58,7 +58,7 @@ export function pathCost(id: string, base: Key, keys: readonly Key[], weapon: Gu
         i.act = t <= total ? { id, t, touch, total } : null; i.x += i.vx * dt; i.z += i.vz * dt;
         h.update(i, dt);
         const a = h.arms, s = h.state, both = a.both(), when = `${t.toFixed(2)} (${wx}, ${wz})`, hit = (n: string, yes: boolean): void => { if (yes) add(`${when} ${n} ${D.on < 0 ? 'в земле' : `в капсуле ${D.on}`} ${(D.deep[0] * 1000).toFixed(0)} мм`, weight * (0.15 + D.deep[0] * 25)); };
-        hit('оружие', dentOf(D, weapon, a.right.palm, a.turn, a.room, BIT.hard | BIT.left | BIT.lamp, BIT.right, GAP, both > 0.5 ? h.second : -10, BIT.left));
+        if (own?.right !== 'string') hit('оружие', dentOf(D, weapon, a.right.palm, a.turn, a.room, BIT.hard | BIT.left | BIT.lamp, BIT.right, GAP, both > 0.5 ? h.second : -10, BIT.left));
         if (own?.offhand) { const [what, deep] = second(h, weapon); if (deep > 0) add(`${when} вещь в левой руке ${what} ${(deep * 1000).toFixed(0)} мм`, weight * (0.15 + deep * 25)); }
         if (!h.hung) hit('фонарь', dentOf(D, lantern, a.lampAt, a.lampTurn, a.room, BIT.hard | BIT.right, BIT.left, GAP));
         else if (a.lamp.n[0] === 0) { const yes = dentOf(D, lantern, a.lampAt, a.lampTurn, a.room, BIT.right | BIT.left, 0, GAP); hit('рука в висящем фонаре:', yes && D.on >= 0); } // земля тут ни при чём: рука её не исправит

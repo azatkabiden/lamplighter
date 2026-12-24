@@ -53,7 +53,7 @@ export class BoneTexture {
 const IDENTITY = new THREE.Matrix4().elements;
 
 /** Один живой. Поля меняют напрямую, картинка подхватывает их на следующем кадре. */
-export type Actor = { readonly row: number; readonly position: THREE.Vector3; readonly turn: THREE.Quaternion; scale: number; readonly tint: THREE.Color; flash: number; visible: boolean; /** Меньше 1: сквозь копию видно. Только у толп 'prop'. */ opacity: number };
+export type Actor = { readonly row: number; readonly position: THREE.Vector3; readonly turn: THREE.Quaternion; scale: number; readonly tint: THREE.Color; flash: number; visible: boolean; /** Меньше 1: сквозь копию видно. Только у толп 'prop'. */ opacity: number; /** Высота земли под ним: у летящих и прыгающих. Нет: стоит на position.y. */ floor?: number };
 
 const byte = (v: number): number => Math.min(255, Math.max(0, v));
 
@@ -99,6 +99,40 @@ class Ranks {
 /** Дальше этого от камеры враг рисуется второй ступенью, метры. Герой при обычной камере в 21,5 м: все, кто дерётся рядом с ним, и сзади до 3,7 м, в ближней ступени. */
 export const FAR_ACTOR = 24.5;
 
+/** Ширина пятна под ногами по модели: четыре пятых вершин внутри, торчащее оружие не считается. */
+export function footOf(position: ArrayLike<number>, unit: number): number {
+  const all: number[] = [];
+  for (let i = 0; i < position.length; i += 4) all.push(Math.hypot(position[i], position[i + 2]));
+  all.sort((a, b) => a - b);
+  return all.length ? Math.max(0.3, all[Math.floor(all.length * 0.8)] * unit * 1.7) : 0.3;
+}
+
+/** Пятна под ногами всех живых одним вызовом. Тень фонаря и солнца ложится вбок, а это показывает, где тело стоит. */
+export class Spots {
+  readonly geometry = new THREE.InstancedBufferGeometry();
+  readonly #at = new THREE.InstancedBufferAttribute(new Float32Array(MAX_ACTORS * 4), 4);
+  #count = 0;
+
+  constructor() {
+    this.#at.setUsage(THREE.DynamicDrawUsage);
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)).setAttribute('iPos', this.#at).setIndex([0, 2, 1, 0, 3, 2]);
+    this.geometry.instanceCount = 0;
+  }
+  clear(): void { this.#count = 0; }
+  put(a: Actor, r: number): void {
+    const d = this.#at.array, o = this.#count * 4;
+    // голова и тело героя это две толпы на одном месте: пятно одно
+    if (this.#count && d[o - 4] === Math.fround(a.position.x) && d[o - 2] === Math.fround(a.position.z)) return;
+    const floor = a.floor ?? a.position.y;
+    d[o] = a.position.x; d[o + 1] = floor; d[o + 2] = a.position.z;
+    // чем выше взлетел, тем пятно меньше
+    d[o + 3] = (r * a.scale) / (1 + 0.35 * Math.max(0, a.position.y - floor));
+    this.#count++;
+  }
+  get count(): number { return this.#count; }
+  flush(): void { this.geometry.instanceCount = this.#count; this.#at.clearUpdateRanges(); this.#at.addUpdateRange(0, this.#count * 4); if (this.#count) this.#at.needsUpdate = true; }
+}
+
 /** Все копии одной модели. */
 export class Crowd {
   readonly actors: Actor[] = [];
@@ -110,11 +144,14 @@ export class Crowd {
   readonly bones: BoneTexture;
   readonly radius: number;
   readonly capacity: number;
+  /** Радиус пятна под ногами, 0: без пятна (вещь в руках). */
+  readonly foot: number;
   readonly #until: number[];
   readonly #boned: boolean;
 
   /** lods: сетки каждой ступени; shade: что рисовать в тень; until: до какого расстояния от камеры ступень годится. */
-  constructor(lods: THREE.BufferGeometry[][], bones: BoneTexture, radius: number, capacity: number, o: { shade?: THREE.BufferGeometry[]; ghosts?: THREE.BufferGeometry[]; until?: number[]; boned?: boolean } = {}) {
+  constructor(lods: THREE.BufferGeometry[][], bones: BoneTexture, radius: number, capacity: number, o: { shade?: THREE.BufferGeometry[]; ghosts?: THREE.BufferGeometry[]; until?: number[]; boned?: boolean; foot?: number } = {}) {
+    this.foot = o.foot ?? 0;
     this.capacity = capacity;
     this.bones = bones;
     this.radius = radius;
@@ -138,12 +175,13 @@ export class Crowd {
     if (this.#boned) this.bones.give(a.row);
   }
 
-  update(seen: (center: THREE.Vector3, radius: number) => boolean, eye: THREE.Vector3, scale = 1): void {
+  update(seen: (center: THREE.Vector3, radius: number) => boolean, eye: THREE.Vector3, scale = 1, spots?: Spots): void {
     const last = this.ranks.length - 1;
     for (const r of this.ranks) r.count = 0;
     if (this.ghosts) this.ghosts.count = 0;
     for (const a of this.actors) {
       if (!a.visible || !seen(a.position, this.radius * a.scale + 3)) continue;
+      if (spots && this.foot) spots.put(a, this.foot);
       const d = a.position.distanceTo(eye);
       let k = 0;
       while (k < last - 1 && d >= (this.#until[k] ?? FAR_ACTOR) * scale) k++;

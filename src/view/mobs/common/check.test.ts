@@ -37,6 +37,8 @@ function shape(kind: MobKind, id: string, t: number, touch: number, total: numbe
 export function checkMoves(id: string, kind: MobKind): void {
   for (const name of ['idle', 'run', 'death', 'sleep', 'stun', 'spawn']) assert.ok(kind.clips[name], `${id}: нет ${name}`);
   for (const name of ['idle', 'run', 'sleep', 'stun']) assert.ok(kind.clips[name].loop, `${id}: ${name} не круговое`);
+  // стойка это начало первой атаки; вторая в связке может начаться с её конца
+  let rest: Float32Array | null = null;
   for (const { id: a, windup, tail } of attacksOf(id)) {
     assert.ok(kind.clips[a], `${id}: нет ${a}`);
     assert.ok(!kind.clips[a].loop, `${a} круговое`);
@@ -46,6 +48,19 @@ export function checkMoves(id: string, kind: MobKind): void {
     assert.ok(far(high, hit) > 0.18, `${a}: удара не видно в миг касания`);
     // удар быстрее замаха: им он и читается
     assert.ok(far(high, hit) / (windup * 0.15) > (far(calm, high) / (windup * 0.85)) * 1.3, `${a}: удар вялый`);
-    assert.ok(far(calm, end) < 0.12, `${a}: не вернулся в стойку`);
+    rest ??= calm;
+    // без хвоста удар переходит прямо в следующий
+    if (tail > 0) assert.ok(far(rest, end) < 0.12, `${a}: не вернулся в стойку`);
   }
+}
+/** Самая низкая точка тела в миг движения, м: выше нуля висит, ниже ушло в землю. */
+export function lowest(look: MobLook, id: string, t: number, touch: number, total: number): number {
+  const model = load(look.model), kind = look.kind!(model.bones!), m = new Mob(kind), w = m.world, R = kind.skeleton.rest;
+  for (let i = 0; i < 2; i++) m.update(0, 0, 0, { id, t, touch, total }, 1);
+  let low = 1e9;
+  for (const { position: p, skin: s } of Object.values(model.lods[0])) for (let v = 0; v < p.length / 4; v++) {
+    const y = (b: number): number => w[b * 12 + 4] * (p[v * 4] / 4096 - R[b * 3]) + w[b * 12 + 5] * (p[v * 4 + 1] / 4096 - R[b * 3 + 1]) + w[b * 12 + 6] * (p[v * 4 + 2] / 4096 - R[b * 3 + 2]) + w[b * 12 + 7], k = s![v * 4 + 2] / 255;
+    low = Math.min(low, y(s![v * 4]) * k + y(s![v * 4 + 1]) * (1 - k));
+  }
+  return low;
 }

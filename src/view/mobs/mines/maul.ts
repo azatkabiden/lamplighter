@@ -5,9 +5,9 @@ import { both, calm, type Clips } from '../common/moves.ts';
 /** up: поворот z, который ставит древко бойком вверх (зависит от того, как молот лежит в покое). rise: на сколько кулаки уходят над головой, м. */
 export type Haft = { up: number; rise: number; rest: Record<string, Bend> };
 /** Молот стоит вертикально и наклонён вперёд на tilt: −0,7 за спиной, 2 у земли впереди. */
-const over = (h: Haft, tilt: number, y: number, z: number): Record<string, Bend> => ({ maul: [tilt, 0, h.up, 0, y, z] });
+export const over = (h: Haft, tilt: number, y: number, z: number): Record<string, Bend> => ({ maul: [tilt, 0, h.up, 0, y, z] });
 /** Молот лежит в воздухе, боёк повёрнут от правого бока (0) через перёд (1,57) влево. */
-const flat = (h: Haft, turn: number, y: number, z: number): Record<string, Bend> => ({ maul: [0.1, turn, h.up + 1.57, 0, y, z] });
+export const flat = (h: Haft, turn: number, y: number, z: number): Record<string, Bend> => ({ maul: [0.1, turn, h.up + 1.57, 0, y, z] });
 
 export const strikes = (h: Haft): Clips => ({
   // весь вес на задней ноге, молот над головой висит долго, падает мгновенно

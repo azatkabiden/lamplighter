@@ -185,7 +185,7 @@ export const SOLID_FS = HEAD + LIGHT + PAINT + `
 #ifdef HERO
 ${CRAFT}
 #endif
-uniform vec4 uRim;uniform vec3 uGlow[8];uniform float uDetail,uEnv;uniform samplerCube tEnv;
+uniform vec4 uRim;uniform vec3 uGlow[8],uMoon;uniform float uDetail,uEnv;uniform samplerCube tEnv;
 in vec3 vWp,vNor,vUvw,vCol,vLamp;in vec4 vBake;in vec4 vTint;in float vMat;
 out vec4 o;
 #if FADE==2||FADE==4
@@ -197,8 +197,12 @@ void main(){
   vec3 V=uEye-vWp;float dist=length(V);V/=dist;float ao=vBake.x,ed=vBake.y,fog=fogOf(vWp);
   int vId=int(vMat+.5);
   if(vId==24){int k=int(vBake.z*255.+.5);vec3 g=vCol*uGlow[k];
+    #if defined(CHAR)&&!defined(HERO)
+    if(k==0)g*=1.+.25*uRim.a; // глаза врага: по ним его находят в темноте
+    #endif
     if(k==3){vec3 n=normalize(vNor);float h=max(dot(n,normalize(V+uSunDir)),0.);g*=mix(.25+1.9*max(dot(n,uSunDir),0.)+.5*max(n.y,0.)+9.*pow(h,60.)+1.2*pow(1.-max(dot(n,V),0.),3.),1.,uWarm);} // погасшая линза: стекло, а не плоское пятно
-    o=vec4(mix(g,uFogCol,fog*.6),vFade);return;}
+    // у прозрачной преграды гаснет и само свечение: доли в альфе мало, окна ярче белого и висели бы в воздухе
+    o=vec4(mix(g*vFade,uFogCol,fog*.6),vFade);return;}
   float thin=smoothstep(.12,.55,fwidth(vBake.y));ed*=1.-thin;ao=mix(ao,max(ao,.7),max(thin,smoothstep(.15,.6,fwidth(vBake.x)))); // ребро и щель тоньше пикселя мерцают пунктиром
   float gl=floor(vBake.w*.5),moss=vBake.w-gl*2.;
   vec3 N=normalize(vNor),c=vCol*vTint.rgb,em=vec3(0.);
@@ -242,6 +246,12 @@ void main(){
     if(rough<.75)col+=textureLod(tEnv,reflect(-V,N),rough*5.).rgb*uEnv*(F+max(vec3(1.-rough)-F,0.)*pow(1.-max(dot(N,V),0.),5.))*ao;}
   #ifdef CHAR
   float fr=pow(1.-clamp(dot(V,N),0.,1.),3.);col+=uRim.rgb*uRim.a*fr*smoothstep(-.2,.7,N.y+.25)*(.25+c)*ao;
+  // луна за спиной: тонкая кромка по верхнему краю силуэта. Нормаль без рельефа, иначе кромка рвётся на мазки
+  {vec3 G=normalize(vNor);col+=uRim.rgb*uRim.a*smoothstep(.34,.86,1.-abs(dot(V,G)))*smoothstep(-.1,.55,dot(G,uMoon))*(vec3(.3,.27,.42)+.8*c)*mix(.4,1.,ao);
+  #ifndef HERO
+  col+=(c+vec3(.045,.028,.1))*(.4+uRim.rgb)*uRim.a*smoothstep(-.1,1.,G.y)*(vId==8?.65:.46)*ao/(1.+5.*dot(col,vec3(.3,.6,.1))); // верх светлее, рога ярче всего
+  #endif
+  }
   // удар: свет ложится на роспись, черты читаются. Героя греет, врага высветляет его же цветом
   #ifdef HERO
   col+=vTint.a*(c*vec3(1.15,.5,.2)+vec3(.95,.4,.13)*fr)*ao;
@@ -249,7 +259,7 @@ void main(){
   col=mix(col,(c*2.4+.12+.9*fr)*vec3(1.2,1.1,1.)*(.35+.65*ao),vTint.a);
   #endif
   #endif
-  o=vec4(min(mix(col+em,uFogCol,fog),vec3(60.)),vFade);}
+  o=vec4(min(mix(col+em*vFade,uFogCol,fog),vec3(60.)),vFade);}
 `;
 
 export const LEAF_VS = HEAD + LIGHT + PLACE + `
@@ -325,6 +335,9 @@ float layerZ(vec3 p){return dot(p-uEye,uGaze);}
 `;
 
 /** Лучи и туманные плоскости: у того, что они задевают, и у самой камеры гаснут, а не режут по прямой. */
+/** Пятно под ногами живого: темнит землю, чтобы тело стояло на ней и отделялось от неё. */
+export const SPOT_VS = 'in vec3 position;in vec4 iPos;out vec2 q;uniform mat4 projectionMatrix,viewMatrix;void main(){q=position.xy;gl_Position=projectionMatrix*viewMatrix*vec4(iPos.x+q.x*iPos.w,iPos.y+.03,iPos.z+q.y*iPos.w,1.);gl_Position.z-=.0009*gl_Position.w;}';
+export const SPOT_FS = 'precision highp float;in vec2 q;out vec4 o;void main(){float d=max(1.-dot(q,q),0.);o=vec4(0.,0.,0.,.82*d*d*(3.-2.*d));}';
 export const FX_VS = 'in vec3 position;in vec4 rgba;out vec3 c,p;uniform mat4 projectionMatrix,viewMatrix;void main(){c=rgba.rgb*rgba.a;p=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}';
 export const FX_FS = 'precision highp float;uniform vec3 uEye,uGaze;' + DEPTH_GLSL + 'in vec3 c,p;out vec4 o;void main(){float gap=sceneZ()-layerZ(p);\n#ifdef LIES\no=vec4(c*smoothstep(-.03,0.,gap),1.);\n#else\no=vec4(c*smoothstep(0.,1.6,gap),1.);\n#endif\n}';
 

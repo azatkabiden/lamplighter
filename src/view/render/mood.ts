@@ -81,11 +81,11 @@ export const FOREST: { cold: Mood; warm: Mood } = {
   cold: {
     warm: 0, sun: { color: '#8fb0ff', power: 1.75, from: [-9, 15, -6], shade: 0.5 }, sky: '#5f7ce0', ground: '#25264e', hemi: 0.62, haze: '#17265a', fog: 0.0125, exposure: 1.12, env: 0.34, grade: [0.96, 0.99, 1.06],
     glow: [['#ffffff', 2.6], ['#a8fbff', 2.2], ['#1b2748', 0.6], ['#5b6fa8', 0.25], ['#8a8470', 0.25], ['#ffc46a', 9], ['#ff7a1c', 3], ['#9a6cff', 1.6]], soil: [...GRASS, ...EARTH],
-    rim: { hero: ['#7fa8ff', 1.5], mob: ['#8f9cff', 2.2] },
+    rim: { hero: ['#7fa8ff', 1.5], mob: ['#b4ccff', 1.6] },
   },
   warm: {
     warm: 1, sun: { color: '#ffc58c', power: 4.3, from: [-15, 11.5, -7], shade: 0.35 }, sky: '#c3c6f2', ground: '#7a5a70', hemi: 1.55, haze: '#e9a987', fog: 0.0105, exposure: 0.86, env: 0.35, grade: [1.03, 0.99, 0.94],
     glow: [['#ffffff', 2.6], ['#ffe9c8', 0.75], ['#ffab42', 3.2], ['#ffb04a', 9], ['#ffc46a', 9], ['#ffc46a', 9], ['#ff7a1c', 3], ['#9a6cff', 1.6]], soil: [...GRASS, ...EARTH],
-    rim: { hero: ['#ffc890', 0.7], mob: ['#8f9cff', 1.4] },
+    rim: { hero: ['#ffc890', 0.7], mob: ['#c4d2ff', 1.5] },
   },
 };

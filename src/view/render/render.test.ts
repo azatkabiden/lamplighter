@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { BoneTexture, Crowd, FAR_ACTOR, MAX_ACTORS, MAX_BONES } from './crowd.ts';
+import { BoneTexture, Crowd, FAR_ACTOR, footOf, MAX_ACTORS, MAX_BONES, Spots } from './crowd.ts';
 import { MAT, packModel, triangles, UNIT, unpackModel, type Group, type Model } from './model.ts';
 import { FOREST, skyLight } from './mood.ts';
 import { chooseLevel, QUALITY, SIMPLIFY } from './quality.ts';
@@ -240,4 +240,18 @@ test('холодный и тёплый лес: свет конечен, тёпл
   const [cold, warm] = [FOREST.cold, FOREST.warm].map(skyLight);
   for (const l of [cold, warm]) for (const v of [...l.ambient, l.sun, l.fill, l.haze]) assert.ok(v.toArray().every(Number.isFinite));
   assert.ok(warm.sun.x > cold.sun.x && warm.sun.x > warm.sun.z && cold.sun.z > cold.sun.x);
+});
+
+test('пятно под ногами: одно на место, лежит на полу, у взлетевшего меньше, торчащее оружие его не раздувает', () => {
+  const spots = new Spots(), actor = (x: number, y: number, floor?: number) => ({ position: new THREE.Vector3(x, y, 0), scale: 1, floor }) as unknown as Parameters<Spots['put']>[0];
+  spots.put(actor(1.1, 0), 0.5);
+  spots.put(actor(1.1, 0), 0.5); // голова героя стоит там же, где тело
+  spots.put(actor(3, 2, 0.25), 0.5);
+  spots.flush();
+  const at = spots.geometry.getAttribute('iPos').array;
+  assert.equal(spots.geometry.instanceCount, 2);
+  assert.equal(at[5], 0.25);
+  assert.ok(at[7] < at[3] && at[7] > 0.2);
+  const body = Array.from({ length: 9 }, () => [400, 0, 0, 0]).flat();
+  assert.equal(footOf([...body, 4000, 0, 0, 0], 0.001), footOf([...body, 400, 0, 0, 0], 0.001));
 });

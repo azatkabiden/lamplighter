@@ -8,10 +8,8 @@ import { levels, unlocks, worlds } from './levels.ts';
 import { statuses } from './statuses.ts';
 import type { GameData, StatusDef } from './types.ts';
 import { byId } from './units.ts';
-import { city } from './worlds/city/index.ts';
 import { forest } from './worlds/forest/index.ts';
 import { mines } from './worlds/mines/index.ts';
-import { pass } from './worlds/pass/index.ts';
 import { swamp } from './worlds/swamp/index.ts';
 import { armor, melee, ranged } from './weapons.ts';
 
@@ -23,6 +21,6 @@ export const data: GameData = {
   statuses: statuses as Record<StatusDef['id'], StatusDef>,
   elites, conditions, levels, unlocks, achievements, decor,
   worlds: worlds as GameData['worlds'],
-  pieces: byId([...forest, ...swamp, ...mines, ...pass]),
+  pieces: byId([...forest, ...swamp, ...mines]),
   text: {},
 };

@@ -16,7 +16,7 @@ const ROLL = HERO.dodge;
 const MARGIN = 0.25;
 
 export interface Memo { id: Id; x: number; z: number; r: number; at: number }
-export interface Thing { id: Id; def: string; x: number; z: number; r: number; kind: 'use' | 'hit' | 'drop' }
+export interface Thing { id: Id; def: string; x: number; z: number; r: number; kind: 'use' | 'hit' | 'drop' | 'ride' }
 /** Куда герой может деться: ходьба или перекат в сторону. */
 export interface Way { x: number; z: number; roll: boolean; speed: number }
 
@@ -35,7 +35,7 @@ export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | n
 
   const inFrame = (x: number, z: number): boolean => {
     const me = s.hero.actor(), dz = z - me.z;
-    return dz >= -SCREEN.up && dz <= SCREEN.down && Math.abs(x - me.x) <= SCREEN.side - SCREEN.narrow * dz * (dz > 0 ? 1 : 0.4) && hypot(x - me.x, dz) <= s.w.env.sight;
+    return dz >= -SCREEN.up && dz <= SCREEN.down && Math.abs(x - me.x) <= SCREEN.side - SCREEN.narrow * dz * (dz > 0 ? 1 : 0.4) && (hypot(x - me.x, dz) <= s.w.env.sight || s.level.lit(x, z));
   };
   const visible = (x: number, z: number): boolean => { const me = s.hero.actor(); return inFrame(x, z) && (!s.w.env.dark || hypot(x - me.x, z - me.z) <= HERO.light || s.level.lit(x, z)); };
   const shown = (a: Actor): boolean => !a.dead && a.team === 'foe' && a.layer !== 'under' && (!a.hidden || a.revealUntil > s.w.time) && visible(a.x, a.z);
@@ -84,8 +84,13 @@ export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | n
         const kind = p.dead ? null : usable(p) ? 'use' : s.reg.props[p.def]?.hit && p.hp > 0 && p.state === 'idle' ? 'hit' : null;
         if (kind) things.set(p.id, { id: p.id, def: p.def, x: p.x, z: p.z, r: p.r, kind }); else things.delete(p.id);
       }
+      // Плот и клеть, на которых ещё не проехали бой.
+      for (const p of s.w.platforms) {
+        if (!visible(p.x, p.z)) continue;
+        if (!p.dead && !p.moving && !p.data.done && p.path.length > 1) things.set(p.id, { id: p.id, def: p.def, x: p.x, z: p.z, r: 0, kind: 'ride' }); else things.delete(p.id);
+      }
       for (const d of s.w.drops) if (!d.dead && visible(d.x, d.z) && (d.kind !== 'spark' || me.hp < me.maxHp)) things.set(d.id, { id: d.id, def: d.kind, x: d.x, z: d.z, r: 0, kind: 'drop' });
-      for (const t of things.values()) if (visible(t.x, t.z) && (t.kind === 'drop' ? !s.w.drops.some((d) => d.id === t.id && !d.dead) : !s.prop(t.id))) things.delete(t.id);
+      for (const t of things.values()) if (visible(t.x, t.z) && (t.kind === 'drop' ? !s.w.drops.some((d) => d.id === t.id && !d.dead)  : t.kind === 'ride' ? !s.platform(t.id) : !s.prop(t.id))) things.delete(t.id);
 
       zones = attend(s.w.zones, (z) => !z.dead && z.team !== 'hero' && (z.blow ? true : z.def === 'warn') && (visible(z.x, z.z) || inside(z.shape, z.x, z.z, z.face, me.x, me.z, 2)));
       shots = attend(s.w.shots, (o) => !o.dead && o.team !== 'hero' && visible(o.x, o.z) && (o.total > 0 || (me.x - o.x) * o.vx + (me.z - o.z) * o.vz > 0));

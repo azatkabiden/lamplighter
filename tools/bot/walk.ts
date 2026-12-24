@@ -9,23 +9,27 @@ import type { Act } from './fight.ts';
 import type { Skill } from './skill.ts';
 import { STAY } from './words.ts';
 
-interface Goal { key: string; id: Id; kind: 'use' | 'hit' | 'drop' | 'foe' | 'edge' | 'look'; x: number; z: number; r: number }
+interface Goal { key: string; id: Id; kind: 'use' | 'hit' | 'drop' | 'foe' | 'edge' | 'look' | 'ride'; x: number; z: number; r: number }
 /** Общие предметы уровня: насколько к ним тянет, м пути. Остальное с подсказкой E — по дороге. */
-const PULL: Record<string, number> = { rest: 25, rescue: 12, 'forest.lift': 12, watchfire: 14, chest: 12 };
+const PULL: Record<string, number> = { rest: 25, rescue: 12, 'forest.lift': 12, watchfire: 14, chest: 12, 'swamp.rescue': 12, 'mines.rescue': 12, 'swamp.bell': 8, 'mines.switch': 14, 'swamp.raft': 12, 'mines.cage': 12 };
 /** Без них дальше не пройти или житель не спасён: берут всегда, остальное по любопытству. */
-const MUST = new Set(['rest', 'rescue', 'forest.lift', 'watchfire']);
+const MUST = new Set(['rest', 'rescue', 'forest.lift', 'swamp.rescue', 'mines.rescue', 'watchfire']);
 /** Ими только играют в лагере и Бездне. */
 const SKIP = new Set(['descent']);
+
+const SINGER = 'mines.singer.';
 
 /** Меньше стольких клеток вокруг — это карман, а не место. */
 const BOXED = 100;
 
 /** На сколько можно не дойти до самой цели. Предмету — его размер и рука. */
-const NEAR: Partial<Record<Goal['kind'], number>> = { foe: 2.5, edge: 0.4, look: 0.4, drop: 1.2 };
+const NEAR: Partial<Record<Goal['kind'], number>> = { foe: 2.5, edge: 0.4, look: 0.4, ride: 0.4, drop: 1.2 };
 
 /** Обход: находки, предметы, враги, край известного. Память общая на вылазку. */
 export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory: { skip: Map<string, number>; fails: Map<string, number>; ask: Map<string, boolean> }) {
   const { road, things, foes } = eyes, { skip, fails, ask } = memory;
+  /** Состояние предмета, когда к нему пошли: сменилось — дело сделано. */
+  let mark = '';
   let goal: Goal | null = null, way: Vec[] = [], until = 0, bestLeft = 1e9, bestAt = 0, farAt = 1e9, roam = { dir: STAY, until: 0 };
 
   /** Путь к цели после flood. false — туда больше не дойти. */
@@ -45,6 +49,14 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
     return lay(g);
   }
 
+  const tuned = (id: Id, def: string): boolean => { const m = s.w.mod.mines?.songs[s.prop(id)?.data.room ?? 0]; return !!m && m.melody[m.at] === Number(def.slice(SINGER.length)); };
+  /** Колокол, рычаг и сигнал можно дёргать без конца: одного раза хватит. */
+  function used(): boolean {
+    const p = goal?.kind === 'use' ? s.prop(goal.id) : null;
+    if (!p || p.state === mark || p.def.startsWith(SINGER)) return false;
+    ask.set(goal!.key, false);
+    return true;
+  }
   const wants = (key: string): boolean => { let v = ask.get(key); if (v === undefined) ask.set(key, v = chance(rng, skill.curious)); return v; };
   const banned = (key: string): boolean => (skip.get(key) ?? 0) > s.w.time;
 
@@ -60,9 +72,11 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
     };
     for (const t of things.values()) {
       const key = `${t.kind}${t.id}`;
-      if (SKIP.has(t.def) || (t.kind === 'use' && !MUST.has(t.def) && !wants(key))) continue;
+      if (SKIP.has(t.def) || (t.kind === 'use' && !MUST.has(t.def) && !t.def.startsWith(SINGER) && !wants(key))) continue;
       if (t.kind === 'hit' && t.r <= 0) continue;
-      offer({ key, id: t.id, kind: t.kind, x: t.x, z: t.z, r: t.r }, t.kind === 'drop' ? 1.2 : t.r + 1.2, t.kind === 'drop' ? 14 : (PULL[t.def] ?? 4));
+      // Поющие кристаллы: следующая нота показанной мелодии.
+      if (t.def.startsWith(SINGER) && !tuned(t.id, t.def)) continue;
+      offer({ key, id: t.id, kind: t.kind, x: t.x, z: t.z, r: t.r }, t.kind === 'drop' ? 1.2 : t.kind === 'ride' ? 0.6 : t.r + 1.2, t.kind === 'drop' ? 14 : (PULL[t.def] ?? 4));
     }
     if (s.w.run.done) return best;
     for (const m of foes.values()) offer({ key: `foe${m.id}`, id: m.id, kind: 'foe', x: m.x, z: m.z, r: m.r }, 2.5, 6);
@@ -83,7 +97,7 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
         if (age > old && !banned(`look${tile}`)) { old = age; best = { key: `look${tile}`, id: 0, kind: 'look', x: at.x, z: at.z, r: 0 }; }
       }
     }
-    if (best) { lay(best); const c = road.cell((best as Goal).x, (best as Goal).z, 0.4); farAt = c < 0 ? 1e9 : road.far(c); bestLeft = 1e9; bestAt = s.w.time; }
+    if (best) { mark = s.prop((best as Goal).id)?.state ?? ''; lay(best); const c = road.cell((best as Goal).x, (best as Goal).z, 0.4); farAt = c < 0 ? 1e9 : road.far(c); bestLeft = 1e9; bestAt = s.w.time; }
     return best;
   }
 
@@ -99,7 +113,7 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
     act(): Act | null {
       const me = s.hero.actor(), now = s.w.time, out: Act = { dir: STAY, aim: { x: me.x, z: me.z }, held: [], pressed: [] };
       if (now < roam.until) { out.dir = roam.dir; return out; }
-      if (goal && goal.id && goal.kind !== 'foe' && !things.has(goal.id)) goal = null;
+      if (goal && (used() || (goal.id && goal.kind !== 'foe' && !things.has(goal.id)))) goal = null;
       if (goal?.kind === 'foe' && !foes.has(goal.id)) goal = null;
       if (!goal || (now > until && !s.w.hero.useLeft)) { if (!goal || !keep()) goal = choose(); until = now + (goal?.kind === 'edge' ? 1.5 : goal?.kind === 'look' ? 6 : 3); }
       if (!goal) {
@@ -116,6 +130,8 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
         return out;
       }
       if (goal.kind === 'hit' && d < 0.9) { out.held = ['melee']; if (now - bestAt > 8) quit(); return out; }
+      // На плоту и в клети ждать отправления.
+      if (goal.kind === 'ride' && me.platform === goal.id && d < 0.6) { if (now - bestAt > 6) quit(); return out; }
       if (!goal.id && (d < 0.3 || (goal.kind === 'look' && eyes.visible(goal.x, goal.z) && d < 5))) {
         skip.set(goal.key, now + 5);
         // Середины клетки может быть не видно ниоткуда: был здесь, значит осмотрел.

@@ -93,7 +93,7 @@ export function makeBot(kind: string, seed: number, goal: { diff: string; until:
       // Бить бесполезно или главного врага не видно: ищем, что на арене можно включить. Мелочь под ногами сначала, и одно дело за раз.
       const close = foes.some((a) => a.rank === 'plain' && hypot(a.x - me.x, a.z - me.z) < 4);
       if (!s.w.hero.useProp && using) { using = 0; useAfter = s.w.time + 6; }
-      if (!close && s.w.time >= useAfter && (using || fight.stalled() || (s.w.env.dark && !foes.some((a) => a.rank !== 'plain')))) {
+      if (!close && s.w.time >= useAfter && (using || fight.stalled() || (s.w.env.dark && !!s.boss.active() && !foes.some((a) => a.rank !== 'plain')))) {
         const p = [...eyes.things.values()].filter((t) => t.kind === 'use' && hypot(t.x - me.x, t.z - me.z) < 14).sort((a, b) => hypot(a.x - me.x, a.z - me.z) - hypot(b.x - me.x, b.z - me.z))[0];
         if (p) {
           const at = s.w.hero.useProp === p.id;

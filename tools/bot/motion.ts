@@ -68,6 +68,10 @@ export function makeMotion() {
       // Замедлили на ходу: враг тормозит не сразу.
       if (v > most * (hero ? 1 : HURRY) + 0.02 && (hero || a.mods.move >= 0) && v > own * (hero ? 0 : HURRY)) return `${a.def} идёт ${v.toFixed(2)} м/с, по данным не больше ${(most * (hero ? 1 : HURRY)).toFixed(2)}`;
       if (a.move.mode === 'stay' || a.action || a.tempo < 1 || a.mods.move < 0 || (!hero && (a.ai.state !== 'chase' || a.move.speed < 1))) continue;
+      // У своей точки тормозит по праву: полной скорости nav даёт только за most / 6 м до остановки.
+      if (a.move.mode === 'to' && hypot(a.move.x - a.x, a.move.z - a.z) <= a.move.stop + most / 6) continue;
+      // На мели все, кроме болотных, медленнее по правилу топей.
+      if (s.nav.ground(a.x, a.z) === 'shallow') continue;
       const bad = gait(a.def, v / most, hero ? 0.95 : 0.6);
       if (bad && (!hero || hypot(a.move.x, a.move.z) > 0.95)) return bad;
     }
@@ -87,7 +91,8 @@ export function makeMotion() {
     for (const e of events) {
       if (e.type === 'windup') {
         const row = data.attacks[e.id]?.windup ?? WINDUPS[e.id], a = s.actor(e.actor), dark = DIFFICULTY[s.w.run.difficulty];
-        if (row === undefined) continue;
+        // Погиб в том же шаге: прибавок у него уже нет, и сверять замах не с чем.
+        if (row === undefined || !a || a.dead) continue;
         const want = (a?.rank === 'boss' ? row : Math.min(row, Math.max(dark.minWindup, row * dark.windup))) * (1 + (a?.mods.windup ?? 0));
         if (Math.abs(e.time - want) > 0.01) return `${e.id}: замах ${e.time.toFixed(2)} с, по данным ${want.toFixed(2)}`;
         const was = windups.get(e.actor);
@@ -139,9 +144,10 @@ export function makeMotion() {
     if (w.tick % 10) return '';
     if (w.run.over || me.hp <= 0 || me.hidden) { still.clear(); return ''; }
     const alive = new Set<Id>();
+    // Герой плывёт на плоту или едет в клети: с берега до него не достать, ждать по праву.
     for (const a of w.actors) {
       const known = big(a) ? !!s.reg.bosses[a.def] : !!s.reg.mobs[a.def], far = hypot(a.x - me.x, a.z - me.z);
-      if (a.team !== 'foe' || !known || a.layer !== 'ground' || a.tempo === 0 || a.action || a.drive || a.wardUntil > now || a.data.peace || far > NEAR || now - a.bornAt < FROZEN || grid.ray(a.x, a.z, me.x, me.z, true, N) < 1) continue;
+      if (a.team !== 'foe' || !known || a.layer !== 'ground' || a.tempo === 0 || a.action || a.drive || a.wardUntil > now || a.data.peace || (me.platform && a.platform !== me.platform) || far > NEAR || now - a.bornAt < FROZEN || grid.ray(a.x, a.z, me.x, me.z, true, N) < 1) continue;
       alive.add(a.id);
       // Поворачиваться к герою, который кружит рядом, тоже дело: бьют только вперёд.
       const was = still.get(a.id), aside = Math.abs(turn(a.face, atan2(me.z - a.z, me.x - a.x))) > 0.4;

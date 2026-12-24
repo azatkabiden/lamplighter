@@ -1,0 +1,22 @@
+import { hypot } from '../../../core/math.ts';
+import type { PieceDef } from '../../types.ts';
+import { piece } from '../format.ts';
+
+/** Арены боссов, которым нужна своя земля: остров с затопляемой кромкой и зал с колоколами. Пробные, пока мир не нарисует свои. */
+const W = 40, ROWS = 16, X = 20, Z = 16;
+const rows = (sign: string, r: number, open: (x: number, z: number) => boolean): string[] => Array.from({ length: ROWS }, (_, i) => Array.from({ length: W }, (_, x) => (hypot(x + 0.5 - X, i * 2 + 1 - Z) < r || open(x + 0.5, i * 2 + 1) ? '.' : sign)).join(''));
+/** Дорожки к выходам w2 и s3. */
+const paths = (x: number, z: number): boolean => (x < X && z > 9 && z < 15) || (z > Z && x > 17 && x < 23);
+/** Кромка острова: на обычной воде сухая, при уровне выше 1 тонет. Это четверть площади. */
+const rim = (r: number, wide: number, n = 24): string[] => Array.from({ length: n }, (_, i) => { const a = (i / n) * 360, k = (a * Math.PI) / 180, m = r - wide / 2; return `floor ${(X + Math.cos(k) * m).toFixed(2)},${(Z + Math.sin(k) * m).toFixed(2)} ${wide},${((2 * Math.PI * r) / n + 0.3).toFixed(2)} face=${a} level=0`; });
+
+export const bossArenas: Partial<Record<PieceDef['world'], PieceDef>> = {
+  swamp: piece('swamp', {
+    id: 'swamp.sample.boss', role: 'arena', size: [W, 32], exits: 'w2 s3', map: rows('~', 14.2, paths), grounds: rim(14, 1.9),
+    spots: ['boss 22,16', 'beacon 30,16'], layouts: [['block 15,8@90 swamp.bitten w=3.2 d=3.2']],
+  }),
+  mines: piece('mines', {
+    id: 'mines.sample.boss', role: 'arena', size: [W, 32], exits: 'w2 s3', map: rows('#', 15, paths),
+    spots: ['boss 22,16', 'beacon 33,16'], layouts: [['prop 12.5,9 27.5,9 12.5,23 27.5,23 mines.bell solid r=0.8', 'prop 20,3.5 31,8 31,24 9,20 mines.crystal r=0.8 hp=1']],
+  }),
+};

@@ -245,7 +245,8 @@ export function attachWorld(view: Sky, o: WorldSettings) {
       const at = layers.gasAt.array as Float32Array;
       gasCount = 0;
       for (const p of s.props) {
-        if (p.def !== 'gas' || p.dead || gasCount >= CLOUDS) continue;
+        // swamp.gas и toad.gas: туман один
+        if (!p.def.endsWith('gas') || p.dead || gasCount >= CLOUDS) continue;
         const i = gasCount++ * 4;
         at[i] = p.x; at[i + 1] = shores.depth(p.x, p.z, env.water) > 0.01 ? Math.max(0, shores.surface(p.x, p.z, env.water)) : 0; at[i + 2] = p.z; at[i + 3] = p.id % 97;
       }

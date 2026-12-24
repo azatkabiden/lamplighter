@@ -6,6 +6,8 @@ import { picture, svg, icons } from '../kit/index.ts';
 
 const VERBS: Record<string, string> = {
   chest: 'Открыть', rest: 'Отдохнуть', note: 'Прочитать', stash: 'Забрать', mound: 'Копать', lever: 'Потянуть', deadlamp: 'Зажечь', rescue: 'Помочь', offer: 'Протянуть фонарь', descent: 'Спуститься', beacon: 'Зажечь маяк',
+  watchfire: 'Зажечь', 'forest.firepit': 'Разжечь', 'forest.lift': 'Поднять', 'forest.cocoon': 'Разрезать', 'swamp.rescue': 'Помочь', 'swamp.bell': 'Ударить', 'mines.rescue': 'Помочь', 'mines.signal': 'Пустить', 'mines.switch': 'Перевести',
+  'mines.singer.0': 'Тронуть', 'mines.singer.1': 'Тронуть', 'mines.singer.2': 'Тронуть', 'mines.singer.3': 'Тронуть',
 };
 /** Слово у клавиши действия. Свой предмет уровня называет его строкой data.text['use.<предмет>']. */
 export const verb = (def: string): string => data.text[`use.${def}`] ?? VERBS[def] ?? 'Действие';

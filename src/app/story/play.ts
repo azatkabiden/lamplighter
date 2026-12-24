@@ -14,6 +14,8 @@ import { makeStory } from './index.ts';
 import type { Story } from './index.ts';
 import { quietView } from './view.ts';
 
+// Обучение проверяется на пробных кусках: настоящие меняются вместе с уровнями.
+for (const id in data.pieces) delete data.pieces[id];
 Object.assign(data.pieces, byId((['forest', 'swamp', 'mines', 'pass', 'city'] as const).flatMap((w) => sampleOf(w))));
 
 export interface Card { id: string; from: number; to: number; done: boolean; /** Оборвали конец вылазки, гибель или новое место. */ cut?: boolean }

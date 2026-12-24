@@ -6,6 +6,7 @@ import { byId } from '../../data/units.ts';
 import { sampleOf } from '../../data/worlds/sample/index.ts';
 import { emptyInput } from '../../sim/examples/fight.ts';
 import { makeItem, starter } from '../../sim/loot/index.ts';
+import { content } from '../../sim/content.ts';
 import { createSim, newProfile } from '../../sim/sim.ts';
 import { hudCss, makeHud } from '../../ui/hud/index.ts';
 import type { HudHost, Point } from '../../ui/hud/index.ts';
@@ -92,8 +93,9 @@ export function start(): void {
   p.beacons.dusk = state.dusk ?? 0;
   p.unlocked = state.unlocked ?? data.unlocks.filter((u) => u.difficulty === 'dusk' && data.levels[u.level].number < p.beacons.dusk).flatMap((u) => u.gives);
   p.parts.story = { done: HINTS.map((h) => h.id).filter((id) => id !== state.hint), shown: {}, said: [], owed: [], read: [], last: {}, sad: false };
-  // Повадки босса здесь не нужны: полоса и слово.
-  sim = createSim(spec, p, { extra: [{ bosses: { stump: { phases: data.bosses.stump.phases, think() {} } } }], listeners: [(e) => { hud.event(e); story.event(e); }] });
+  // Пока настоящего босса нет, хватит заглушки: нужны только полоса и слово.
+  const stub = content.some((c) => c.bosses && 'stump' in c.bosses) ? [] : [{ bosses: { stump: { phases: data.bosses.stump.phases, think() {} } } }];
+  sim = createSim(spec, p, { extra: stub, listeners: [(e) => { hud.event(e); story.event(e); }] });
   // Открытия дописывает сам мир.
   if (state.hint) p.parts.story.said = p.unlocked.map((id) => `open.${id}`);
   const s = sim, me = s.hero.actor();

@@ -33,7 +33,7 @@ const PLACE: Record<string, (s: Sim, p: Spot) => void> = {
   chest: (s, p) => { put(s, p, 'chest', { solid: true }); },
   rescue: (s, p) => { put(s, p, rescued(s) ? 'chest' : 'rescue', { solid: true }); },
   lamp: (s, p) => { put(s, p, 'lantern', { r: 0.25, state: p.tags.includes('lit') ? 'lit' : 'idle' }); },
-  beacon: (s, p) => { put(s, p, 'beacon', { r: 1 }); },
+  beacon: (s, p) => { put(s, p, 'beacon', { r: 2.3, solid: true }); },
   descent: (s, p) => { put(s, p, 'descent', { r: 1.2 }); },
   note(s, p) {
     const ref = `${s.w.run.level}.${p.id.split('-')[1]}`;

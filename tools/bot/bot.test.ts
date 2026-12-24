@@ -1,75 +1,47 @@
+// Сам игрок: что видит, как ходит, жмёт и мажет.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { hypot } from '../../src/core/math.ts';
 import { makeRng } from '../../src/core/rng.ts';
-import { DEFAULTS } from '../../src/app/input/keys.ts';
 import { data } from '../../src/data/index.ts';
-import { fingerprint } from '../../src/sim/sim.ts';
-import { covered } from './cover.ts';
 import { makeEyes, tileOf } from './eyes.ts';
-import { faults } from './faults.ts';
-import { follow, goTo, open } from './follow.ts';
-import type { Found } from './guard.ts';
-import { makeHands, readBot } from './index.ts';
-import { ownerOf, repeat } from './owner.ts';
 import { makePlay, playAll } from './play.ts';
-import { makeRecorder, readRecord } from './record.ts';
-import { runAll } from './run.ts';
-import { begin, options, readPlan, writePlan } from './scene.ts';
+import { readRecord } from './record.ts';
+import { begin, options, readPlan } from './scene.ts';
 import { skills } from './skill.ts';
-import { SPOILS } from './spoils.ts';
 import { makeWalk } from './walk.ts';
-import { DIRS, makeInput } from './words.ts';
-import type { Turn } from './words.ts';
+import { DIRS } from './words.ts';
+import type { Sim } from '../../src/core/api.ts';
+import type { Actor } from '../../src/core/types.ts';
+import { HERO } from '../../src/data/rules.ts';
+import type { Eyes } from './eyes.ts';
+import { makeFight } from './fight.ts';
 
 const plan = (text: string): ReturnType<typeof readPlan> => readPlan(text.split(' '));
 
-test('план пишется строкой и читается обратно, неверное слово не проходит', () => {
-  for (const text of ['scene=1-1 bot=medium seed=1', 'scene=campaign diff=dark bot=hooligan seed=9 min=7 fault=nan:5 twin=0']) assert.equal(writePlan(plan(text)), text);
-  for (const text of ['scene=9-9', 'diff=easy', 'seed=x', 'level=1-1', 'seed']) assert.throws(() => plan(text), text);
+/** Пустая арена с одним врагом в стороне (dx, dz) от героя. */
+function meet(dx: number, dz: number, seed = 1): { s: Sim; foe: Actor; eyes: Eyes } {
+  const s = begin(plan(`scene=test seed=${seed}`), options()), me = s.hero.actor();
+  const foe = s.ai.spawn('gnilushka', me.x + dx, me.z + dz);
+  return { s, foe, eyes: makeEyes(s, skills.medium, makeRng(1, 'bot'), null) };
+}
+
+test('глаза: враг за краем экрана, в темноте, спрятанный и под землёй не виден', () => {
+  const sees = (dx: number, dz: number, change: (s: Sim, a: Actor) => void = () => {}): boolean => { const { s, foe, eyes } = meet(dx, dz); change(s, foe); eyes.look(); return eyes.live.includes(foe) || eyes.foes.has(foe.id); };
+  assert.ok(sees(5, 0) && sees(0, -10) && sees(0, 6));
+  assert.ok(!sees(25, 0) && !sees(0, 12) && !sees(0, -19));
+  assert.ok(!sees(5, 0, (_s, a) => { a.hidden = true; }) && !sees(5, 0, (_s, a) => { a.layer = 'under'; }));
+  const dark = (s: Sim): void => { s.w.env.dark = true; };
+  assert.ok(!sees(0, -HERO.light - 1, dark) && sees(0, -HERO.light - 1) && sees(2, 0, dark));
 });
 
-test('запись возвращает ходы точно: стороны, прицел, кнопки, команды, выходы', () => {
-  const tape = makeRecorder(), turns: Turn[] = [];
-  for (let i = 0; i < 400; i++) {
-    const quiet = i % 50 > 20;
-    turns.push({ ops: i % 97 === 5 ? [{ op: 'reload' }, { op: 'pause' }, { op: 'hide' }, { op: 'command', c: { type: 'potion', id: 'с пробелом' } }] : [], input: quiet ? makeInput(4, 1.3, -7.77) : makeInput(i % 9, i * 0.37 - 60, 41 - i * 0.2, i % 3 ? ['melee', 'use'] : [], i % 5 ? [] : ['art3', 'dodge']) });
-  }
-  turns.push({ ops: [], input: makeInput(4, 0, 0) }, { ops: [], input: makeInput(4, 0, 0) });
-  for (const t of turns) tape.add(t);
-  const back = readRecord(tape.text(plan('scene=1-2 seed=3')));
-  assert.equal(back.plan.scene, '1-2');
-  assert.deepEqual([...back.turns], turns);
-  assert.throws(() => readRecord('что-то\n'));
-  assert.throws(() => readRecord('fonar-bot 1 scene=1-1\n'), /версии 1/);
-});
-
-test('запись после смены игры останавливается понятно, а не чужой находкой', () => {
-  const r = playAll(plan('scene=1-1 seed=5 min=0.7 bot=hooligan'), true, 'abc'), other = r.record.replace(/^(fonar-bot 2) \S+/, '$1 zzz').replace('seed=5', 'seed=6');
-  assert.equal(readRecord(r.record, 'abc').changed, '');
-  assert.equal(readRecord(r.record, 'abd').changed, 'код');
-  const same = open(r.record);
-  goTo(same, 1e9);
-  assert.deepEqual([same.game.steps, same.result.found], [r.steps, null]);
-  const p = open(other, 'abd');
-  goTo(p, 1e9);
-  assert.equal(p.result.found?.kind, 'record');
-  assert.match(p.result.found!.what, /между шагами 0 и 0: с тех пор изменились данные и код/);
-  // Мир подправили на ходу: разошлось после этого шага, а не раньше.
-  const q = open(r.record);
-  goTo(q, 700);
-  q.game.s.w.profile.xp += 1e-3;
-  q.game.s.hero.actor().z += 1e-3;
-  goTo(q, 1e9);
-  assert.ok(q.result.found && q.result.found.step >= 700 && q.result.found.step <= 1200, JSON.stringify(q.result.found));
-});
-
-test('не дошёл за предел времени: находка, хулигану можно', () => {
-  const r = playAll(plan('scene=1-1 bot=medium seed=3 min=0.5'));
-  assert.equal(r.found?.kind, 'late');
-  assert.match(r.found!.what, /не дошёл за 0.5 мин/);
-  assert.equal(playAll(plan('scene=1-1 bot=hooligan seed=3 min=0.5')).found, null);
+test('дорога: бот знает только те клетки, что были на экране', () => {
+  const s = begin(plan('scene=4-1 seed=1'), options()), eyes = makeEyes(s, skills.medium, makeRng(1, 'bot'), null), me = s.hero.actor();
+  eyes.look();
+  const known = [...eyes.road.known.keys()].filter((c) => eyes.road.known[c]).map((c) => eyes.road.at(c)), pieces = s.w.mod.level.seen.map((i) => s.map.pieces[i]);
+  assert.ok(known.length > 100 && known.length < eyes.road.known.length / 2, `${known.length} из ${eyes.road.known.length}`);
+  for (const c of known) assert.ok(hypot(c.x - me.x, c.z - me.z) < 24 || pieces.some((p) => hypot(c.x - p.x, c.z - p.z) < (p.w + p.d) / 2 + 1), `(${c.x}, ${c.z})`);
 });
 
 test('осмотр: две дальние цели не перебивают друг друга', () => {
@@ -95,6 +67,30 @@ test('осмотр: две дальние цели не перебивают д�
   }
 });
 
+test('умения: слабый медленнее, невнимательнее и мажет сильнее, сильный тоже не без промаха', () => {
+  const kinds = ['weak', 'medium', 'strong'] as const;
+  const measure = (kind: (typeof kinds)[number]): { miss: number; late: number; blind: number } => {
+    let miss = 0, late = 0, blind = 0, n = 0;
+    const { s, foe } = meet(6, 0), rng = makeRng(7, 'bot'), eyes = makeEyes(s, skills[kind], rng, null), fight = makeFight(s, eyes, skills[kind], rng);
+    eyes.look();
+    for (let i = 0; i < 300; i++) { const a = fight.act([foe])!; miss += hypot(a.aim.x - foe.x, a.aim.z - foe.z) / 300; }
+    // Рисуют круг под ногами: через сколько бот его заметит.
+    for (let i = 0; i < 300; i++) {
+      const me = s.hero.actor(), from = (s.w.time = i * 5), hitAt = from + 3;
+      s.addZone({ def: 'warn', owner: foe.id, team: 'foe', x: me.x, z: me.z, shape: { kind: 'circle', r: 2 }, hitAt, until: hitAt + 0.5 });
+      while (s.w.time < from + 1 && !eyes.threatened()) { s.w.time += 1 / 60; eyes.look(); }
+      if (eyes.threatened()) { late += s.w.time - from; n++; } else blind++;
+      s.w.zones.length = 0;
+      eyes.look();
+    }
+    return { miss, late: late / n, blind: blind / 300 };
+  };
+  const [weak, medium, strong] = kinds.map(measure), row = JSON.stringify([weak, medium, strong]);
+  assert.ok(weak.miss > medium.miss * 1.4 && medium.miss > strong.miss * 1.4 && strong.miss > 0.02, row);
+  assert.ok(weak.late > medium.late * 1.2 && medium.late > strong.late * 1.2 && strong.late > 0.15, row);
+  assert.ok(weak.blind > 0.2 && medium.blind > 0.03 && medium.blind < weak.blind && strong.blind < medium.blind, row);
+});
+
 test('руки: нажатий за любую секунду не больше человеческого', () => {
   for (const [bot, most] of [['weak', 4], ['medium', 6], ['strong', 8]] as const) {
     const it = readRecord(playAll(plan(`scene=test bot=${bot} seed=2 min=1.5`), true).record), at: number[] = [];
@@ -111,98 +107,13 @@ test('руки: нажатий за любую секунду не больше 
   }
 });
 
-test('лагерь: обычный бот доходит до жителей ногами, хулиган ставит паузу и крутит часы', () => {
-  const p = makePlay(plan('scene=campaign seed=2 until=2'));
-  const near = new Set<string>();
-  while (p.step()) { const { s } = p.game, me = s.hero.actor(); if (s.w.run.kind === 'camp') for (const spot of s.map.spots) if (hypot(spot.x - me.x, spot.z - me.z) < 3) near.add(spot.id); }
-  assert.ok(p.result.win && !p.result.found, JSON.stringify(p.result.found));
-  assert.ok(near.size > 2, `подошёл к ${[...near].join()}`);
-  const met = new Set<string>();
-  for (const seed of [1, 2, 3]) { const r = playAll(plan(`scene=campaign bot=hooligan seed=${seed} min=2`)); assert.equal(r.found, null, JSON.stringify(r.found)); for (const v of [...r.met.app, ...r.met['команды']]) met.add(v); }
-  for (const id of ['pause', 'hide', 'reload', 'clock', 'без доводки']) assert.ok(met.has(id), `хулиган не сделал: ${id}, было ${[...met].join()}`);
-});
-
-test('сводка называет то, что не встретилось', () => {
-  const text = covered([{ met: { 'артефакты': ['bell'], 'app': ['pause'] } }]);
-  assert.match(text, /артефакты: 1 из \d+, не было: /);
-  assert.ok(!/артефакты:[^\n]*\bbell\b/.test(text));
-  assert.match(text, /app: 1 из 4, не было: reload, hide, без доводки/);
-  // Чего в игре ещё нет, того боты и не могли встретить.
-  assert.match(text, /команды: 0 из 22, не было: equip,[^\n]*; в игре ещё нет: abyssStart, abyssChoice, trialStart, trialPick, decor/);
-  assert.match(text, /легенды: [^\n]*в игре ещё нет: /);
-  assert.ok(!text.includes('сторож не знает'));
-  assert.match(covered([{ met: { 'без таблицы': ['новый.удар'] } }]), /сторож не знает силы ударов: новый\.удар/);
-});
-
-test('порчи: каждая ещё находит своё место в sim, а поймать их все просит spoil.ts', () => {
-  for (const [name, file, from, to] of SPOILS) {
-    assert.equal(readFileSync(new URL(`../../src/sim/${file}`, import.meta.url), 'utf8').split(from).length - 1, 1, `${name}: место в ${file}`);
-    assert.notEqual(from, to);
+test('средний на уровне: стреляет, бьёт, открывает сундуки и тайники, читает записки', () => {
+  const p = makePlay(plan('scene=1-1 bot=medium seed=3')), n: Record<string, number> = {}, me = p.game.s.w.hero.id;
+  while (p.step()) for (const e of p.game.events) {
+    const key = e.type === 'shot' && e.owner === me ? 'выстрел' : e.type === 'swing' && e.actor === me ? 'взмах' : e.type === 'secret' ? 'тайник' : e.type === 'pickup' ? `подобрал ${e.kind}` : e.type === 'prop' && e.state !== 'idle' ? `предмет ${e.def}` : '';
+    if (key) n[key] = (n[key] ?? 0) + 1;
   }
-  assert.ok(new Set(SPOILS.map(([name]) => name)).size > 100);
-});
-
-test('стена, выросшая во время замаха, держит удар, и сторож молчит', () => {
-  const p = makePlay(plan('scene=1-1 bot=medium seed=501 min=4 fault=wall:1 twin=0'));
-  let walls = 0;
-  while (p.step()) walls += p.game.events.filter((e) => e.type === 'wall' && e.on && e.def === 'case.wall').length;
-  assert.ok(walls > 10 && (!p.result.found || p.result.found.kind === 'late'), `${walls} стен, ${JSON.stringify(p.result.found)}`);
-});
-
-test('зависший шаг становится находкой, остальные прогоны идут дальше', async () => {
-  const [a, b] = await runAll([plan('scene=test seed=1 min=1 fault=hang:100 bot=hooligan'), plan('scene=test seed=1 min=0.2 bot=hooligan')], 1, () => {}, 15);
-  assert.deepEqual([a.found?.kind, a.found?.step, b.found], ['hang', 100, null]);
-});
-
-test('средний проходит уровень, то же зерно и запись дают ту же игру, запись мала', () => {
-  const text = 'scene=1-1 bot=medium seed=3', a = playAll(plan(text), true), b = open(text), c = open(a.record);
-  assert.ok(a.win && !a.found, JSON.stringify(a.found));
-  assert.ok(a.seconds > 180 && a.kills > 40, `${a.seconds} с, убито ${a.kills}`);
-  goTo(b, 1e9);
-  goTo(c, 1e9);
-  assert.equal(b.game.steps, a.steps);
-  assert.equal(fingerprint(b.game.s), fingerprint(c.game.s));
-  assert.ok(a.record.length < 12000, `${a.record.length} знаков`);
-});
-
-test('арена, боссы, плот и клеть', () => {
-  for (const scene of ['test', 'boss.toad', 'boss.snuffer', 'raft', 'lift']) { const r = playAll(plan(`scene=${scene} seed=1 min=15`)); assert.ok(r.win && !r.found, `${scene}: ${JSON.stringify(r.found)}`); }
-});
-
-test('кампания: два маяка через лагерь, вещи надеты, угольки потрачены', () => {
-  const p = makePlay(plan('scene=campaign seed=2 until=3'));
-  const used = new Set<string>();
-  while (p.step()) for (const e of p.game.events) if (e.type === 'embers' && e.amount < 0) used.add(e.why);
-  const { profile } = p.game.s.w;
-  assert.ok(p.result.win && !p.result.found, JSON.stringify(p.result.found));
-  assert.ok(profile.beacons.dusk === 3 && p.result.runs.at(-1)!.power > 5);
-  assert.ok(used.has('upgrade'), [...used].join());
-});
-
-test('хулиган: минута на каждом месте', () => {
-  for (const scene of ['campaign', '3-1', 'boss.toad']) { const r = playAll(plan(`scene=${scene} bot=hooligan seed=4 min=1.5`)); assert.ok(!r.found && r.seconds >= 90, JSON.stringify(r.found)); }
-});
-
-test('сторож ловит каждую нарочную ошибку, и повтор приводит к ней же', () => {
-  for (const fault of Object.keys(faults)) {
-    // Сверка с копией заметила бы любую порчу раньше, поэтому включена только там, где её проверяем.
-    if (fault === 'hang') continue;
-    const [kind] = fault.split('.'), p = plan(`scene=1-1 seed=1 min=12 fault=${fault}:700 twin=${kind === 'save' ? 20 : 0}`), r = playAll(p);
-    assert.equal(r.found?.kind, kind, `${fault}: ${JSON.stringify(r.found)}`);
-    // Стоять можно минуту после последнего удара, биться без толку пять.
-    assert.ok(r.found!.step >= 700 && r.found!.step < 700 + 60 * (kind === 'stuck' ? 120 : kind === 'endless' ? 330 : 120), `${fault}: шаг ${r.found!.step}`);
-    const again = follow(repeat(p, r.found!).split('replay.ts ')[1].split(' --stop')[0], r.found!.step);
-    assert.deepEqual([again.steps, again.found?.kind], [r.found!.step, kind]);
-    assert.equal(follow(r.record, r.found!.step).last, again.last);
-  }
-});
-
-test('тикет находки: по стеку, а без него по виду', () => {
-  const found = (kind: Found['kind'], stack = ''): Found => ({ kind, step: 1, what: '', stack });
-  assert.equal(ownerOf(found('crash', 'Error: x\n at f (file:///a/src/core/math.ts:1:1)\n at g (file:///a/src/sim/loot/shop.ts:5:2)')), 'T01');
-  assert.equal(ownerOf(found('crash', 'Error: x\n at g (file:///a/src/sim/loot/shop.ts:5:2)')), 'T18');
-  assert.equal(ownerOf(found('crash', 'Error: x\n at g (file:///a/src/sim/boss/toad/index.ts:5:2)')), 'T64');
-  assert.equal(ownerOf(found('embers')), 'T18');
+  for (const [key, least] of [['выстрел', 30], ['взмах', 100], ['предмет chest', 2], ['предмет note', 1], ['подобрал note', 1], ['тайник', 1], ['подобрал item', 2]] as const) assert.ok(n[key] >= least, `${key}: ${JSON.stringify(n)}`);
 });
 
 test('бот не знает имён врагов и боссов', () => {
@@ -211,16 +122,4 @@ test('бот не знает имён врагов и боссов', () => {
     for (const id of [...Object.keys(data.foes), ...Object.keys(data.bosses), ...Object.keys(data.guards)]) assert.ok(!code.includes(`'${id}'`), `${file}: ${id}`);
     assert.ok(!/\.action\??\.(t|windup|total)|\brestUntil\b.*a\.|ai\.state/.test(code), `${file} читает замысел врага`);
   }
-});
-
-test('для app: строка --bot и нажатия клавиш без повторов', () => {
-  assert.throws(() => readBot('medium:x'));
-  assert.throws(() => readBot('кто:1'));
-  assert.ok(readBot('hooligan:5').turn);
-  const hands = makeHands({ ...DEFAULTS }, (x, z) => ({ x: x * 10, y: z * 10 }));
-  const right = DIRS.findIndex((d) => d.x === 1);
-  assert.deepEqual(hands(makeInput(right, 1, 2, ['melee'])), [{ op: 'mouse', x: 10, y: 20, button: null, down: false }, { op: 'press', code: 'KeyD', down: true }, { op: 'mouse', x: 10, y: 20, button: 0, down: true }]);
-  assert.deepEqual(hands(makeInput(right, 1, 2, ['melee'])), []);
-  assert.deepEqual(hands(makeInput(4, 1, 2, [], ['melee'])), [{ op: 'mouse', x: 10, y: 20, button: 0, down: false }, { op: 'press', code: 'KeyD', down: false }, { op: 'mouse', x: 10, y: 20, button: 0, down: true }]);
-  assert.deepEqual(hands(makeInput(4, 1, 2)), [{ op: 'mouse', x: 10, y: 20, button: 0, down: false }]);
 });

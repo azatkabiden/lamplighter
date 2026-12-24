@@ -7,6 +7,8 @@ import { within } from '../../src/data/worlds/place.ts';
 type Fault = (s: Sim, first: boolean) => void;
 /** Мир, с которого началась порча: его загруженная копия пойдёт иначе. */
 const marked = new WeakSet<Sim>();
+/** Где приколот герой в этом мире. */
+const pins = new WeakMap<Sim, Vec>();
 
 /** Место в границах карты, которого не покрывает ни один кусок. */
 function gap(s: Sim): Vec | null {
@@ -23,7 +25,12 @@ export const faults: Record<string, Fault> = {
   outside: (s) => { const me = s.hero.actor(); me.x = s.map.bounds.x1 + 5; },
   /** Внутри карты, но между кусками: пола там нет. */
   'outside.gap': (s) => { const me = s.hero.actor(), at = gap(s); if (at) { me.x = me.px = at.x; me.z = me.pz = at.z; } },
-  stuck: (s) => { const me = s.hero.actor(); me.x = me.safeX; me.z = me.safeZ; me.drive = null; },
+  stuck: (s) => {
+    const me = s.hero.actor();
+    let at = pins.get(s);
+    if (!at) pins.set(s, at = { x: me.x, z: me.z });
+    me.x = at.x; me.z = at.z; me.drive = null;
+  },
   endless: (s) => { for (const a of s.w.actors) a.wardUntil = s.w.time + 1; },
   items: (s, first) => { if (first) s.w.profile.bag.push({ ...s.w.profile.bag[0], uid: 'i9999' }); },
   /** Вещь из сумки, ненадетая и поднятая давно, пропала молча. */

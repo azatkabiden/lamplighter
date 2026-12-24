@@ -1,3 +1,4 @@
+import { hypot } from '../../src/core/math.ts';
 import type { Sim } from '../../src/core/api.ts';
 import type { EventMap, GameEvent } from '../../src/core/events.ts';
 import { data } from '../../src/data/index.ts';
@@ -11,6 +12,8 @@ const PULSE = 0.5;
 const ZONES = data.lenses.sunrise.numbers.heal * PULSE, STONE = data.artifacts['warm-stone'].numbers.heal * PULSE;
 /** Сколько враг лечит себя или соседа за раз, долей здоровья. На возврате героя элитные и стражи лечатся больше. */
 const FOE = { other: Math.max(0.1, data.foes.svechkoduv.numbers.heal), hit: { plain: data.elites.vampire.numbers.heal, big: data.elites.vampire.numbers.bossHeal } };
+/** Споры леса лечат раз в полсекунды. */
+const SPORES = data.levels['1-2'].numbers.heal * 0.5;
 /** Щит врага, долей здоровья: нить Свечкодува или свойство «Щит светом». */
 const SHIELD = Math.max(data.foes.svechkoduv.numbers.shield, data.elites['light-shield'].numbers.shield);
 
@@ -41,7 +44,7 @@ export function makeHeals() {
     }
     if (e.why === 'rest') return events.some((o) => o.type === 'rest') ? '' : 'привал лечит, а привала нет';
     if (e.why === 'spark') { sparks -= share; sparkBy = 0; return sparks < -0.01 ? 'искры вылечили больше обещанного' : ''; }
-    if (e.why === 'zone') return circle >= s.w.time - 0.02 ? over(Math.max(ZONES, STONE)) : 'круг лечит, а его нет';
+    if (e.why === 'zone') return circle >= s.w.time - 0.02 ? over(Math.max(ZONES, STONE, SPORES)) : 'круг лечит, а его нет';
     if (e.why === 'hit') return over(Math.max(...data.charms['life-spark'].levels.heal));
     if (e.why === 'regen') return over(m.regen * PULSE);
     return '';
@@ -62,7 +65,7 @@ export function makeHeals() {
       if (e.type === 'pickup' && e.kind === 'spark') { sparks = Math.max(0, sparks) + HERO.spark.heal * (1 + me.mods.sparkHeal); sparkBy ||= now + 1.2; }
     }
     const near = s.w.zones.some((z) => z.def === 'sunrise' || z.def === 'artifact.warm-stone');
-    if (near) circle = now;
+    if (near || s.w.zones.some((z) => z.def === 'spores' && !z.dead && !!z.data.lit && hypot(z.x - s.hero.actor().x, z.z - s.hero.actor().z) <= z.shape.r + 0.3)) circle = now;
     let gain = 0, hurt = 0, hit = 0, all = 0;
     for (const e of events) {
       if (e.type === 'hit' && e.target === me.id) hurt += e.amount;

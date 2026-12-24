@@ -3,8 +3,8 @@ import type { Command } from '../../src/core/commands.ts';
 import type { GameEvent } from '../../src/core/events.ts';
 import type { Charm, Item, Slot } from '../../src/core/types.ts';
 import { data } from '../../src/data/index.ts';
-import { charmCost, embersPerWeight, INCOME, incomePerRun, MAX_UPGRADES, recutCost, scrapValue, transferCost, upgradeCost, WEIGHT, xpPerWeight, xpToNext } from '../../src/data/formulas.ts';
-import { ABYSS, ARTIFACT_GIFTS, HERO, SHOP, STORAGE } from '../../src/data/rules.ts';
+import { charmCost, embersPerWeight, INCOME, incomePerRun, MAX_UPGRADES, recutCost, scrapValue, transferCost, upgradeCost, WEIGHT, xpPerWeight, xpToNext, achievementReward } from '../../src/data/formulas.ts';
+import { ABYSS, ARTIFACT_GIFTS, HERO, SHOP, STORAGE, TRIALS } from '../../src/data/rules.ts';
 import type { Deed } from './game.ts';
 import type { Kind } from './guard.ts';
 
@@ -28,6 +28,8 @@ interface Book {
   shop: { items: ({ uid: string; price: number } | null)[]; artifact: { id: string; price: number } | null; refresh: number } | null;
   /** На земле: угольков всего и вещи. */
   lying: number; ground: string[];
+  /** Украшения, обещанные за достижения. */
+  gifts: number;
   done: boolean; barren: boolean;
 }
 /** Проверка целиком раз в столько шагов, если ничего не случилось. */
@@ -50,7 +52,7 @@ function read(s: Sim): Book {
     gift: s.w.mod.loot?.plan?.artifact ?? '', box: s.w.mod.loot?.plan?.boxes[0] ?? '', owned: [...p.artifacts],
     shop: loot?.shop ? { items: loot.shop.items.map((it) => it && { uid: it.item.uid, price: it.price }), artifact: loot.shop.artifact && { ...loot.shop.artifact }, refresh: loot.shop.refresh } : null,
     lying: drops.reduce((v, d) => v + (d.kind === 'embers' ? d.amount : 0), 0), ground: drops.flatMap((d) => (d.item ? [d.item.uid] : [])),
-    done: loot?.done ?? false, barren: s.w.mod.loot?.barren ?? false,
+    done: loot?.done ?? false, barren: s.w.mod.loot?.barren ?? false, gifts: p.parts.meta?.free ?? 0,
   };
 }
 
@@ -87,6 +89,12 @@ function dueOf(s: Sim, c: Command, was: Book): Due {
     else if (!s.w.profile.artifacts.includes(ware.id)) return bad(`артефакт ${ware.id} оплачен и не получен`);
   } else if (c.type === 'refreshShop') due.pay = was.shop?.refresh ?? 0;
   else if (c.type === 'recut') due.pay = recutCost(was.items.get(c.uid)?.power ?? 1);
+  else if (c.type === 'decor') {
+    const def = data.decor[c.id];
+    if (!def?.price || !was.camp || was.kept.includes(`5:${c.id}`)) return bad(`украшение ${c.id} куплено, а нельзя`);
+    // Подарок за достижение берётся вместо платы.
+    due.pay = was.gifts > 0 ? 0 : def.price;
+  }
   else if (c.type === 'charmPick' || c.type === 'charmLevel' || c.type === 'charmsReset' || c.type === 'recutPick') {
     const uid = c.type === 'recutPick' ? (was.recut?.uid ?? '') : c.uid, list = was.charms.get(uid)?.map((it) => ({ ...it }));
     if (!list) return bad(`${c.type} принята для чужой вещи ${uid}`);
@@ -126,6 +134,18 @@ function earned(s: Sim, events: readonly GameEvent[], was: Book): { embers: numb
     if (e.type === 'beacon' && !was.done) { out.embers += incomePerRun(run.power) * INCOME.beacon * bonus; say('маяк'); }
   }
   return out;
+}
+
+/** Угольки за достижения: звёздное вместо угольков дарит украшение, а когда дарить нечего, платит сверху. */
+function prizes(s: Sim, events: readonly GameEvent[], was: Book): number {
+  const missing = Object.keys(data.decor).filter((id) => !s.w.profile.decor.includes(id)).length;
+  let sum = 0, gifts = was.gifts;
+  for (const e of events) {
+    if (e.type !== 'achievement') continue;
+    sum += achievementReward(s.hero.power());
+    if (data.achievements[e.id].star) { if (missing > gifts) gifts++; else sum += TRIALS.decorInstead; }
+  }
+  return sum;
 }
 
 const list = (v: Iterable<string>): string => [...v].slice(0, 4).join(', ');
@@ -179,9 +199,9 @@ export function makeLedger() {
 
     // Угольки: по событиям и по ценам. Разбор платит ровно за ушедшее.
     const told = events.reduce((v, e) => v + (e.type === 'embers' ? e.amount : 0), 0), taken = events.reduce((v, e) => v + (e.type === 'pickup' && e.kind === 'embers' ? e.amount : 0), 0);
-    const scrap = c?.type === 'transfer' ? 0 : [...gone].reduce((v, uid) => v + scrapValue({ ...old.items.get(uid)!, starter: old.items.get(uid)!.starter || undefined }), 0), want = taken + scrap - due.pay;
+    const scrap = c?.type === 'transfer' ? 0 : [...gone].reduce((v, uid) => v + scrapValue({ ...old.items.get(uid)!, starter: old.items.get(uid)!.starter || undefined }), 0), prize = prizes(s, events, old), want = taken + scrap + prize - due.pay;
     if (now.embers - old.embers !== told) return { kind: 'embers', what: `${name}: было ${old.embers}, объявлено ${told}, стало ${now.embers}` };
-    if (told !== want) return { kind: 'embers', what: `${name}: ${told} угольков, а положено ${want} (поднято ${taken}, разбор ${scrap}, цена ${due.pay})` };
+    if (told !== want) return { kind: 'embers', what: `${name}: ${told} угольков, а положено ${want} (поднято ${taken}, разбор ${scrap}, достижения ${prize}, цена ${due.pay})` };
     if (!(now.embers >= 0) || !Number.isInteger(now.embers)) return { kind: 'embers', what: `угольков ${now.embers}` };
     const due2 = earned(s, events, old), fresh = what === 'travel' ? 0 : now.lying + taken - old.lying;
     if (Math.abs(fresh - (what === 'travel' ? 0 : due2.embers)) > 1.001) return { kind: 'embers', what: `${due2.why || name}: выпало ${fresh} угольков, а положено ${due2.embers.toFixed(1)}` };

@@ -26,6 +26,8 @@ const FALL = [1, 2, 3, 4, 5, 6].map((n) => Math.max(COMBAT.area.min, 1 - COMBAT.
 /** Чего нет в data: наброски боссов живут в sim/examples. Урон одного удара или тика. */
 const DRAFTS: Record<string, number> = { 'snuffer.swing': 14, 'snuffer.bolt': 14, 'snuffer.fist': 28, 'toad.tongue': 14, 'toad.jump': 28, 'toad.wave': 14, 'toad.puddle': 2, gas: 14 };
 const EVERY = 0.5;
+/** Доля удара по цели номер i (с нуля): удар по площади слабеет с шестой. */
+const spread = (i: number): number => (i < COMBAT.area.full ? 1 : Math.max(COMBAT.area.min, 1 - COMBAT.area.falloff * (i - COMBAT.area.full + 1)));
 
 type Hit = EventMap['hit'];
 /** boosts — все прибавки к урону, с которыми врага видели: вожак и ярость приходят и уходят. */
@@ -56,6 +58,8 @@ function magicOf(tag: string): number[] | null {
 
 export function makeBlows() {
   const bodies = new Map<Id, Body>(), wrong = new Map<string, number>(), ticks = new Map<string, number[]>(), crits: boolean[] = [], states = statusRules();
+  /** Когда источник доставал этим ударом: сколько целей он уже прошёл за последние секунды. */
+  const struck = new Map<string, number[]>();
   let gear: Gear[] = [], safe = { until: 0, why: '' };
   /** Неуязвим до этого времени: смена фазы. */
   const phase = new Map<Id, number>();
@@ -111,13 +115,14 @@ export function makeBlows() {
     return list.length ? { list, low } : null;
   }
   /** Удар врага. Прибавка вожака приходит и уходит, а снаряд помнит ту, с которой вылетел. */
-  function theirs(e: Hit, from: Body, run: number): Want | null {
+  function theirs(e: Hit, from: Body, run: number, before: number): Want | null {
     // Зеркало вернуло выстрел героя, но не сильнее своего предела.
     const back = data.ranged[e.tag] || e.tag === 'bomb';
     if (back) return { list: [data.elites.mirror.numbers.damage * (1 + Math.max(...from.boosts)) * Math.max(foeDamage(from.power), foeDamage(run), ...gear.map((g) => (g.ranged?.k ?? 1) * plus(g.mods.damage + g.mods.ranged)))], low: 0 };
     const base = baseOf(e.tag, from);
     if (base === null) return null;
-    const list = [...from.boosts].map((v) => base * foeDamage(from.power) * (1 + v));
+    const full = [...from.boosts].map((v) => base * foeDamage(from.power) * (1 + v)), k = spread(before);
+    const list = k < 1 ? [...full, ...full.map((v) => v * k)] : full;
     return { list, low: Math.min(...list) };
   }
 
@@ -135,7 +140,7 @@ export function makeBlows() {
     return !!from && e.kind === 'melee' && !e.secondary && !bends(from, ['dealing', 'swingStart', 'swingTouch']) && !bends(target, ['taking']);
   }
 
-  function one(s: Sim, e: Hit, to: Body, events: readonly GameEvent[]): string {
+  function one(s: Sim, e: Hit, to: Body, events: readonly GameEvent[], before: number): string {
     const hero = e.target === s.w.hero.id, target = s.actor(e.target), got = e.amount + e.absorbed, run = s.w.run.power;
     // Броня: у цели могло смениться состояние, но не чары. Потолок общий с чертами.
     const taken = target?.mods.taken ?? 0, armor = 1 - Math.max(-1, Math.min(CAP.taken, taken)), wears = (id: string): boolean => to.perks.includes(id) || !!target?.perks.some((p) => p.id === id);
@@ -147,7 +152,7 @@ export function makeBlows() {
     const fixed = ready(s, e, to, events);
     if (fixed !== null) return got > fixed * lit * 1.01 + EPS ? `${say} ${got.toFixed(2)}, по правилам не больше ${(fixed * lit).toFixed(2)}` : '';
     const from = bodies.get(e.source), own = hero && e.source === e.target;
-    const want = e.source === s.w.hero.id && !own ? mine(s, e, run) : theirs(e, from && !own ? from : { def: '', power: run, boosts: new Set([0]) } as Body, run);
+    const want = e.source === s.w.hero.id && !own ? mine(s, e, run) : theirs(e, from && !own ? from : { def: '', power: run, boosts: new Set([0]) } as Body, run, before);
     if (!want) return '';
     const crit = e.crit ? Math.min(CAP.critMul, COMBAT.critMul + (e.source === s.w.hero.id ? s.hero.actor().mods.critMul : 0)) : 1, clean = got / crit / armor, top = Math.max(...want.list);
     // Черты цели режут удар: щит Щитника, темнота Гасильщика, роба шахтёра, зеркальце.
@@ -216,7 +221,7 @@ export function makeBlows() {
   }
 
   return {
-    enter(s: Sim): void { bodies.clear(); wrong.clear(); ticks.clear(); phase.clear(); gear = []; safe = { until: 0, why: '' }; wield(s); look(s); },
+    enter(s: Sim): void { bodies.clear(); wrong.clear(); ticks.clear(); phase.clear(); struck.clear(); gear = []; safe = { until: 0, why: '' }; wield(s); look(s); },
     check(s: Sim, events: readonly GameEvent[]): string {
       wield(s);
       // Рождённые в этом шаге тоже могли получить удар.
@@ -227,7 +232,10 @@ export function makeBlows() {
         if (e.type !== 'hit') continue;
         const to = bodies.get(e.target);
         if (!to) continue;
-        bad = one(s, e, to, events);
+        const blow = `${e.source} ${e.tag}`, seen = (struck.get(blow) ?? []).filter((t) => t > s.w.time - 2);
+        bad = one(s, e, to, events, seen.length);
+        seen.push(s.w.time);
+        struck.set(blow, seen);
         if (e.kind === 'zone') {
           const key = `${e.tag} ${e.target}`, at = (ticks.get(key) ?? []).filter((t) => t > s.w.time - 1);
           at.push(s.w.time);

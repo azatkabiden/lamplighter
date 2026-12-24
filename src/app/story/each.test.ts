@@ -70,17 +70,17 @@ const no: Record<string, Record<string, (x: Stage) => void>> = {
   ranged: { ...unseen, 'нет запаса': (x) => void x.keep.push(() => { x.s.w.hero.ammo = 0; }), 'враг рядом': away(4), 'враг слишком далеко': away(13.9), 'нечем стрелять': (x) => { x.p.worn.ranged = ''; }, 'бить ещё не учили': forget('melee') },
   artifact: { ...unseen, 'артефакт не готов': cooling('artifact:top'), 'место пустое': (x) => { x.p.artifactSlots = ['', '', '']; } },
   walk: { 'в бою': fight },
-  hold: { 'предмет открывают нажатием': (x) => { x.s.w.props.length = 0; x.s.level.prop('chest', x.me.x + 1.1, x.me.z); }, 'предмет не под рукой': chests((p) => { p.x += 3; }) },
+  hold: { 'предмет открывают нажатием': (x) => { x.s.w.props.length = 0; x.s.level.prop('chest', x.me.x + 1.1, x.me.z); }, 'предмет не под рукой': chests((p) => { p.x += 3; }), 'уже держит': (x) => void x.keep.push(() => { const h = x.s.w.hero; h.useLeft = h.useTime / 2; }) },
   use: {
     'в бою': fight, 'ходить ещё не учили': forget('walk'), 'уже открыт': chests((p) => { p.state = 'open'; p.uses = 1; }), 'разбит': chests((p) => { p.dead = true; }),
-    'комнату не видели': (x) => { x.s.w.mod.level.seen = [0]; chests((p) => { p.data.room = 5; })(x); }, 'вплотную: клавишу рисует экран боя': (x) => { const [p] = x.s.w.props; x.me.x = x.me.px = p.x - 1.1; },
+    'предмет далеко': (x) => void x.keep.push(() => x.s.w.props.forEach((p) => { p.x = x.me.x + 8; })), 'нажимать нечего': chests((p) => { p.def = 'logs'; }), 'комнату не видели': (x) => { x.s.w.mod.level.seen = [0]; chests((p) => { p.data.room = 5; })(x); }, 'вплотную: клавишу рисует экран боя': (x) => { const [p] = x.s.w.props; x.me.x = x.me.px = p.x - 1.1; },
   },
   wear: { 'в бою': fight, 'вещь старая': (x) => { for (const it of x.p.bag) it.fresh = false; }, 'вещь слабее': (x) => { for (const it of x.p.bag) it.power = 1; }, 'уже надета': (x) => { x.p.worn.melee = x.p.bag.at(-1)!.uid; } },
   slot: { 'в бою': fight, 'артефакта нет': (x) => { x.p.artifacts = []; }, 'место занято': (x) => { x.p.artifactSlots[1] = 'top'; } },
   charm: { 'в бою': fight, 'очков нет': (x) => { x.p.level = 1; }, 'в вещах нет чар': (x) => { for (const k of ['melee', 'ranged', 'armor'] as const) x.s.hero.weapon(k)!.charms = []; } },
   map: { 'в бою': fight, 'маяк уже зажжён': (x) => { x.s.w.run.done = true; }, 'рано': (x) => { x.s.w.tick = 60 * 60; }, 'карта почти пуста': (x) => { x.s.w.mod.level.seen = [0, 1, 2]; } },
-  forge: { 'дело ещё не открыто': (x) => { x.p.unlocked = ['person:zahar']; } },
-  road: { 'кузницу ещё не показали': (x) => { x.s.campaign.unlocked = () => false; const { done } = x.p.parts.story!; done.splice(done.indexOf('forge'), 1); } },
+  forge: { 'дело ещё не открыто': (x) => { x.p.unlocked = ['person:zahar']; }, 'Захара на поляне нет': (x) => { const { spots } = x.s.map; for (let i = spots.length - 1; i >= 0; i--) if (spots[i].tags.includes('zahar')) spots.splice(i, 1); } },
+  road: { 'доски на поляне нет': (x) => { x.s.w.props = x.s.w.props.filter((p) => p.def !== 'camp.board'); }, 'кузницу ещё не показали': (x) => { x.s.campaign.unlocked = () => false; const { done } = x.p.parts.story!; done.splice(done.indexOf('forge'), 1); } },
 };
 test('отказы есть у каждой подсказки', () => assert.deepEqual(Object.keys(no).sort(), HINTS.map((h) => h.id).sort()));
 for (const h of HINTS) for (const [why, spoil] of Object.entries(no[h.id])) test(`${h.id}: ${why}, и подсказки нет`, () => {

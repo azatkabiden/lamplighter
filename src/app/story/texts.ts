@@ -15,7 +15,7 @@ export const TEXT: Record<string, string> = {
   'hint.melee': '{melee} Бей',
   'hint.dodge': '{dodge} Перекатись',
   'hint.ranged': '{ranged} Стреляй издали',
-  'hint.flash': '{flash} Ослепи врагов вспышкой',
+  'hint.flash': '{flash} Ослепи вспышкой',
   'hint.potion': '{potion} Выпей зелье',
   'hint.artifact': '{art} Примени артефакт',
   'hint.wear': '{bag} Надень находку из сумки',

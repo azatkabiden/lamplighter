@@ -61,8 +61,8 @@ export function makeHooligan(seed: number, goal: { diff: string; until: number }
       const home = s.w.run.kind === 'camp';
       camped = home ? camped + 1 : 0;
       if (chance(rng, 1 / (home ? CAMP.click : CLICK))) for (let n = int(rng, 1, 3); n > 0; n--) ops.push({ op: 'command', c: command(s) });
-      // Пока не насиделся, открытых уровней не просит, а в закрытые ломится всегда.
-      const open = (c: Command): boolean => c.type === 'travel' && data.levels[c.level].number <= s.w.profile.beacons[c.difficulty] && (c.difficulty === 'dusk' || s.w.profile.unlocked.includes(`difficulty:${c.difficulty}`));
+      // Пока не насиделся, открытых уровней, Бездны и испытаний не просит, а в закрытые уровни ломится всегда.
+      const open = (c: Command): boolean => c.type === 'abyssStart' || c.type === 'trialStart' || (c.type === 'travel' && data.levels[c.level].number <= s.w.profile.beacons[c.difficulty] && (c.difficulty === 'dusk' || s.w.profile.unlocked.includes(`difficulty:${c.difficulty}`)));
       const early = (o: Op): boolean => !(home && camped < CAMP.stay && o.op === 'command' && open(o.c));
       ops.splice(0, ops.length, ...ops.filter(early));
       if (chance(rng, 1 / LEAVE)) ops.push({ op: 'command', c: { type: 'goHome' } });

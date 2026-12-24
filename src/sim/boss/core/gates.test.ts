@@ -78,10 +78,10 @@ test('бой в проёме: рывки не оставляют стража с
       worst = Math.max(worst, lost);
     }
     assert.ok(worst < 2.5, `${seed}: снаружи ${worst}`);
-    // Бот гонится за ближним, а враги соседних кусков за воротами.
-    for (const b of s.w.actors) if (b.team === 'foe' && b.ai.group !== a.ai.group) b.dead = true;
+    // Бот гонится за ближним, а враги соседних кусков за воротами и выходят из очереди снова: убираются каждый шаг.
+    const others = (): void => { for (const b of s.w.actors) if (b.team === 'foe' && b.ai.group !== a.ai.group) b.dead = true; };
     go(8);
-    for (let n = 0; n < 60 * 120 && !a.dead; n++) { immortal(s)(); s.step(smart(s, i)); }
+    for (let n = 0; n < 60 * 120 && !a.dead; n++) { immortal(s)(); others(); s.step(smart(s, i)); }
     run(s, 0.2);
     assert.ok(a.dead && s.w.mod.level.rooms[no].state === 'clear' && !shut(s, no), `${seed}`);
   }

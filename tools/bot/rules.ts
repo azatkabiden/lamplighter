@@ -84,6 +84,8 @@ export function makeRules() {
     let gain = 0, big = false;
     for (const e of events) {
       if (e.type === 'kill' && (e.rank === 'plain' || e.rank === 'elite')) gain += (e.rank === 'elite' ? CHARGE.elite : CHARGE[e.weight]) * e.charge;
+      // урок 1-1 дарит полный заряд
+      if (e.type === 'cue' && e.id === 'lesson.flash') gain += top;
       if (e.type !== 'hit' || e.target === h.id) continue;
       const a = s.actor(e.target), body = (a?.body && s.actor(a.body)) || a;
       if (!body || body.rank === 'guard' || body.rank === 'boss') { big = true; gain += body ? (FLASH.bigCharge * (e.amount + e.absorbed)) / body.maxHp / FLASH.bigShare : top; }

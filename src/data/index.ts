@@ -8,6 +8,7 @@ import { levels, unlocks, worlds } from './levels.ts';
 import { statuses } from './statuses.ts';
 import type { GameData, StatusDef } from './types.ts';
 import { byId } from './units.ts';
+import { forest } from './worlds/forest/index.ts';
 import { armor, melee, ranged } from './weapons.ts';
 
 /** Таблицы ITEMS, ENEMIES, WORLDS, BALANCE и GAME. Правила без строк лежат в rules.ts, формулы в formulas.ts. */
@@ -18,6 +19,6 @@ export const data: GameData = {
   statuses: statuses as Record<StatusDef['id'], StatusDef>,
   elites, conditions, levels, unlocks, achievements, decor,
   worlds: worlds as GameData['worlds'],
-  pieces: {},
+  pieces: byId([...forest]),
   text: {},
 };

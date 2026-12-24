@@ -11,7 +11,9 @@ import { STAY } from './words.ts';
 
 interface Goal { key: string; id: Id; kind: 'use' | 'hit' | 'drop' | 'foe' | 'edge' | 'look'; x: number; z: number; r: number }
 /** Общие предметы уровня: насколько к ним тянет, м пути. Остальное с подсказкой E — по дороге. */
-const PULL: Record<string, number> = { rest: 25, rescue: 12, chest: 12 };
+const PULL: Record<string, number> = { rest: 25, rescue: 12, 'forest.lift': 12, watchfire: 14, chest: 12 };
+/** Без них дальше не пройти или житель не спасён: берут всегда, остальное по любопытству. */
+const MUST = new Set(['rest', 'rescue', 'forest.lift', 'watchfire']);
 /** Ими только играют в лагере и Бездне. */
 const SKIP = new Set(['descent']);
 
@@ -58,7 +60,7 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
     };
     for (const t of things.values()) {
       const key = `${t.kind}${t.id}`;
-      if (SKIP.has(t.def) || (t.kind === 'use' && t.def !== 'rest' && t.def !== 'rescue' && !wants(key))) continue;
+      if (SKIP.has(t.def) || (t.kind === 'use' && !MUST.has(t.def) && !wants(key))) continue;
       if (t.kind === 'hit' && t.r <= 0) continue;
       offer({ key, id: t.id, kind: t.kind, x: t.x, z: t.z, r: t.r }, t.kind === 'drop' ? 1.2 : t.r + 1.2, t.kind === 'drop' ? 14 : (PULL[t.def] ?? 4));
     }

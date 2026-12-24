@@ -5,9 +5,9 @@ import type { GameMap, Placed, Spot, Vec, Wall, World5 } from '../../core/types.
 import type { FoeDef, PieceDef } from '../../data/types.ts';
 import { BUILD } from '../../data/worlds/norms.ts';
 import { edges, faceOnMap, groundOnMap, toMap, wallOnMap } from '../../data/worlds/place.ts';
-import { flood, indexOf, pointOf, snapAll, visible, ways } from '../../data/worlds/raster.ts';
+import { flood, indexOf, pointOf, snap, snapAll, visible, ways } from '../../data/worlds/raster.ts';
 import type { Raster } from '../../data/worlds/raster.ts';
-import { bar, BODY, deadEnds, DOOR, nooksOf, pieceRaster, REWARD_NEAR, REWARDS, SEAM, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
+import { bar, BODY, deadEnds, DOOR, mouth, nooksOf, pieceRaster, REWARD_NEAR, REWARDS, SEAM, solidOf, survey, WIDE } from '../../data/worlds/survey.ts';
 import { placed, shuffle } from './frame.ts';
 import type { Node } from './frame.ts';
 import { plan } from './foes.ts';
@@ -61,19 +61,38 @@ function memo<T>(make: (n: Node, taken: Spots) => T): (n: Node, taken: Spots) =>
 }
 const solid = (s: PieceSpot): boolean => s.kind === 'chest' || s.kind === 'rescue';
 
-/** taken — сундуки, которые в этом куске и правда стоят: дорога обходит их. */
-const view = memo((n, taken): View => {
-  const { mouths } = survey(n.pose.piece, n.layout), r = pieceRaster(n.pose.piece, n.layout, [], true, (p) => (taken.includes(p) ? 0.5 : solid(p) ? 0 : solidOf(p)));
-  const start = spotsOf(n).filter((p) => p.kind === 'start'), froms = n.ins.length ? n.ins.map((i) => mouths[i]) : start;
-  const legs = goals(n).flatMap((goal) => {
+/** Куда дорога куска приходит с каждого входа: по длине на каждую пару. */
+function legsOf(n: Node, r: Raster): View['legs'] {
+  const { mouths } = survey(n.pose.piece, n.layout), froms = n.ins.length ? n.ins.map((i) => mouths[i]) : spotsOf(n).filter((p) => p.kind === 'start');
+  return goals(n).flatMap((goal) => {
     const left = flood(r, WIDE, snapAll(r, goal.x, goal.z, WIDE, 2));
     return froms.flatMap((from) => {
       const at = snapAll(r, from.x, from.z, WIDE, 2, left), cells = ways(flood(r, WIDE, at), left, at);
       return cells.length ? [{ left, cells, length: Math.min(...at.map((k) => left[k])) / 10 }] : [];
     });
   });
-  const all = new Set(legs.flatMap((l) => l.cells));
+}
+/** taken — сундуки, которые в этом куске и правда стоят: дорога обходит их. */
+const ground = (n: Node, taken: Spots, open: PieceDef['exits']): Raster => pieceRaster(n.pose.piece, n.layout, open, true, (p) => (taken.includes(p) ? 0.5 : solid(p) ? 0 : solidOf(p)));
+
+const view = memo((n, taken): View => {
+  const r = ground(n, taken, []), legs = legsOf(n, r), all = new Set(legs.flatMap((l) => l.cells));
   return { r, legs, dead: all.size ? deadEnds(r, [...all]) : [] };
+});
+
+/**
+ * Длины дорог так, как их намерит проверка готовой карты: занятые выходы открыты.
+ * С закрытыми выходами сундук у самого выхода уводит конец дороги по другую сторону от себя, и длина расходится на метр.
+ */
+export const lengths = memo((n, taken): number[] => legsOf(n, ground(n, taken, n.pose.piece.exits.filter((_, i) => n.ins.includes(i) || n.outs.includes(i)))).map((l) => l.length));
+
+/** Сундук в самом устье выхода оставляет по бокам меньше 3 м: тяжёлый враг не пройдёт. Дорога кусков этого не видит, она кончается в 2 м от края. */
+export const gated = memo((n, taken): boolean => {
+  const open = n.pose.piece.exits.filter((_, i) => n.ins.includes(i) || n.outs.includes(i)), r = ground(n, taken, open);
+  return open.every((e) => {
+    const from = mouth(e), edge = mouth(e, 0.25), k = snap(r, from.x, from.z, WIDE, 1.5);
+    return k >= 0 && flood(r, WIDE, [k])[indexOf(r, edge.x, edge.z)] >= 0;
+  });
 });
 
 /** Остаётся ли за сундуками карман. */
@@ -106,7 +125,7 @@ function choose(rng: RngState, list: Prize[], kind: string[], count: number): Pr
 
 /** Насколько спокойная дорога длиннее опасной при сундуках, которые и правда стоят. Без развилки всегда хватает. */
 function detour(nodes: Node[], taken: (i: number) => Spots): number {
-  const legs = (role: string): number[][] => nodes.flatMap((n, i) => (n.role === role ? [view(n, taken(i)).legs.map((l) => l.length)] : [])), [fork] = legs('fork'), [special] = legs('special');
+  const legs = (role: string): number[][] => nodes.flatMap((n, i) => (n.role === role ? [lengths(n, taken(i))] : [])), [fork] = legs('fork'), [special] = legs('special');
   if (!fork) return BUILD.detour;
   const [danger, calm] = ['danger', 'calm'].map((role, i) => legs(role).reduce((sum, [l]) => sum + l + SEAM, fork[i] + special[i]));
   return calm - danger;
@@ -130,7 +149,7 @@ function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; sec
       const own = [...chests, ...secrets, ...notes].filter((p) => p.node === i);
       const boxes = own.filter((p) => p.kind !== 'note' && p.kind !== 'secret').map((p) => p.spot), { legs, dead } = view(it, boxes);
       // Сундук не должен ни перегородить дорогу, ни оставить за собой щель, куда врагам не дойти.
-      return legs.length === Math.max(1, it.ins.length) * goals(it).length && dead.every((e) => own.some((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR)) && !hollow(it, boxes);
+      return legs.length === Math.max(1, it.ins.length) * goals(it).length && dead.every((e) => own.some((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR)) && !hollow(it, boxes) && gated(it, boxes);
     });
     if (calm && !lure) return { chests, secrets, notes };
     for (const it of nodes) it.layout = int(rng, 0, it.pose.piece.layouts.length - 1);

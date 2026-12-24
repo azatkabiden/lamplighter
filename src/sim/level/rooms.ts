@@ -74,10 +74,10 @@ function startBoss(s: Sim, room: number, r: RoomState, p: Spot): void {
   }
 }
 
-/** Ворота закрываются, когда герой глубоко в куске, и стоят, пока внутри бой и живой герой. Героя унесло на привал — открыты. */
+/** Ворота закрываются, когда герой глубоко в куске, и стоят, пока внутри бой и живой герой. Героя унесло на привал или уровень пройден — открыты. */
 function gates(s: Sim, room: number, r: RoomState, plan: RoomPlan, x: number, z: number): void {
   if (!plan.gates.length) return;
-  const alive = s.hero.actor().hp > 0, shut = r.gates.length > 0, want = r.state === 'fight' && alive && within(s.map.pieces[room], x, z);
+  const alive = s.hero.actor().hp > 0, shut = r.gates.length > 0, want = !s.w.run.done && r.state === 'fight' && alive && within(s.map.pieces[room], x, z);
   if (shut && !want) { for (const id of r.gates) s.level.dropWall(id); r.gates = []; }
   if (shut || !want || !within(s.map.pieces[room], x, z, ROOM.gate)) return;
   r.gates = plan.gates.map((g) => s.level.wall({ def: 'gate', ...bar(g, 0.4) }).id);
@@ -98,7 +98,8 @@ function open(s: Sim, room: number): void {
 }
 
 export function stepRooms(s: Sim): void {
-  const me = s.hero.actor(), list = planOf(s.map), now = s.w.time;
+  // done: маяк зажжён, новых врагов нет, начатые бои кончаются на том, что вышло.
+  const me = s.hero.actor(), list = planOf(s.map), now = s.w.time, done = s.w.run.done;
   s.map.pieces.forEach((p, room) => {
     const r = s.w.mod.level.rooms[room], plan = list[room];
     if (within(p, me.x, me.z)) open(s, room);
@@ -116,6 +117,11 @@ export function stepRooms(s: Sim): void {
       gates(s, room, r, plan, me.x, me.z);
       return;
     }
+    if (done) {
+      r.queue.length = 0;
+      if (r.state === 'ready') r.state = 'clear';
+      if (r.state !== 'fight') return;
+    }
     if (r.state === 'asleep' && near) { r.state = 'ready'; r.wave = 1; r.queue = [...plan.waves[0]]; }
     if (near) release(s, room, r);
     const beaten = r.queue.length === 0 && r.state !== 'asleep' && s.ai.alive(groupOf(room)) === 0;
@@ -127,7 +133,8 @@ export function stepRooms(s: Sim): void {
       if (!r.at) {
         s.emit('wave', { room: `${room}`, wave: r.wave, state: 'clear' });
         if (r.wave >= plan.waves.length) r.state = 'clear'; else r.at = now + ROOM.pause;
-      } else if (now >= r.at && near) {
+      } else if (done) r.state = 'clear';
+      else if (now >= r.at && near) {
         r.at = 0;
         r.queue = [...plan.waves[r.wave++]];
         s.emit('wave', { room: `${room}`, wave: r.wave, state: 'start' });
@@ -155,7 +162,7 @@ export function resetBoss(s: Sim): void {
 
 /** Пробная арена: шесть врагов, потом новая волна. */
 export function arenaWaves(s: Sim): void {
-  if (s.w.run.kind !== 'campaign' || s.w.run.over || s.boss.active() || s.ai.alive(1) > 0) return;
+  if (s.w.run.kind !== 'campaign' || s.w.run.done || s.w.run.over || s.boss.active() || s.ai.alive(1) > 0) return;
   const n = ++s.w.mod.level.wave;
   for (let i = 0; i < 6; i++) {
     const a = s.rnd('level') * TAU, at = s.nav.nearest(cos(a) * 14, sin(a) * 11, 0.6);

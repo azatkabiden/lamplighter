@@ -9,12 +9,16 @@ import { HERO } from '../../data/rules.ts';
 import { byId } from '../../data/units.ts';
 import { toMap } from '../../data/worlds/place.ts';
 import { sampleOf } from '../../data/worlds/sample/index.ts';
-import { drowned, raster } from '../../data/worlds/raster.ts';
-import { PATH, solidOf } from '../../data/worlds/survey.ts';
+import { drowned, flood, raster, snapAll } from '../../data/worlds/raster.ts';
+import { piece } from '../../data/worlds/format.ts';
+import { edges } from '../../data/worlds/place.ts';
+import { mouth, PATH, solidOf, WIDE } from '../../data/worlds/survey.ts';
 import { makeGrid } from '../nav/grid.ts';
 import { passable } from '../nav/search.ts';
 import type { Bank } from './build.ts';
 import { build, floorWorld, GENERATOR, pools } from './build.ts';
+import { gated, lengths } from './fill.ts';
+import type { Node } from './frame.ts';
 import { inspect } from './inspect.ts';
 
 /** Пробные куски под видом всех миров. */
@@ -97,7 +101,7 @@ test('спокойная дорога длиннее опасной хотя б�
 test('та же версия генератора даёт те же карты', () => {
   const prints = [['1-1', 1], ['1-2', 2], ['2-1', 3], ['3-3', 62], ['4-2', 5], ['5-3', 6], ['floor-7', 7], ['floor-20', 8]].map(([level, seed]) => hashText(JSON.stringify(build(run(level as string, seed as number), bank))));
   // Отпечатки разошлись: карты в сохранениях больше не те. Подними GENERATOR и впиши новые.
-  assert.deepEqual([GENERATOR, ...prints], [4, 815095666, 2944181874, 1630295104, 2873302070, 460556679, 3900143674, 1871860792, 3194713913]);
+  assert.deepEqual([GENERATOR, ...prints], [6, 1023105824, 2085616148, 2682326828, 2794204219, 863838877, 1303960500, 768204649, 94360002]);
 });
 
 test('соседние уровни делят не больше половины боевых кусков, место и арена свои', () => {
@@ -145,4 +149,26 @@ test('карта лагеря: от входа до любого жителя н
 
 test('без кусков мира строится пробная арена', () => {
   assert.equal(build(run('1-1', 1), { ...bank, pieces: {} }).pieces[0].role, 'test');
+});
+
+test('сундук у самого выхода: генератор меряет дорогу так же, как проверка готовой карты', () => {
+  const def = piece('forest', { id: 'forest.gate', role: 'fork', size: [40, 24], exits: 'w2 e2', map: Array<string>(12).fill(''), layouts: [['chest 37,11']] });
+  const chest = def.layouts[0].spots[0], box = { x0: 0, z0: 0, x1: def.w, z1: def.d }, solid = { x: chest.x, z: chest.z, x2: chest.x, z2: chest.z, r: solidOf(chest), low: false };
+  /** Как в inspect: выходы, через которые идёт путь, открыты. */
+  const measure = (open: typeof def.exits): number => {
+    const r = raster(box, [...edges(def, open).map((w) => ({ x: w.at[0], z: w.at[1], x2: w.at[2], z2: w.at[3], r: w.at[4] / 2, low: false })), solid], []);
+    const [from, to] = def.exits.map((e) => mouth(e)), home = flood(r, WIDE, snapAll(r, to.x, to.z, WIDE, 2));
+    return Math.min(...snapAll(r, from.x, from.z, WIDE, 2, home).map((k) => home[k])) / 10;
+  };
+  const node = { role: 'fork', pose: { piece: def }, layout: 0, ins: [0], outs: [1] } as unknown as Node;
+  assert.ok(measure(def.exits) - measure([]) > 0.3, 'сундук должен уводить конец дороги за себя');
+  assert.deepEqual(lengths(node, [chest]), [measure(def.exits)]);
+});
+
+// В Бездне на месте записки встаёт сундук: в устье он оставляет по бокам меньше 3 м.
+test('сундук в устье выхода генератор не берёт', () => {
+  const def = piece('forest', { id: 'forest.mouth', role: 'fight', size: [32, 24], exits: 'w2 e2', map: Array<string>(12).fill(''), layouts: [['chest 2,12', 'chest 16,12']] });
+  const [near, middle] = def.layouts[0].spots, node = { role: 'fight', pose: { piece: def }, layout: 0, ins: [0], outs: [1] } as unknown as Node;
+  assert.equal(gated(node, [middle]), true);
+  assert.equal(gated(node, [near]), false);
 });

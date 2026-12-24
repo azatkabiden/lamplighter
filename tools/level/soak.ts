@@ -2,25 +2,18 @@
 // Строит карты всех уровней, сложностей и этажей Бездны и проверяет каждую заново. Время считает процессорное: соседи не мешают.
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import type { Difficulty, RunSpec } from '../../src/core/types.ts';
 import { build, pools } from '../../src/sim/level/build.ts';
 import { inspect } from '../../src/sim/level/inspect.ts';
-import { bankOf } from './bank.ts';
+import { bankOf, specOf } from './bank.ts';
 
 interface Part { from: number; to: number; world: string }
 interface Result { maps: number; errors: string[]; times: number[]; cold: number; sums: Record<string, number[]>; distinct: string[] }
-
-/** Каждая пятая карта это этаж Бездны. */
-function specOf(i: number): RunSpec {
-  if (i % 5 === 4) { const floor = 1 + (i % 60); return { kind: 'abyss', level: `floor-${floor}`, difficulty: floor <= 11 ? 'night' : 'dark', power: 50 + floor, seed: i, conditions: [] }; }
-  return { kind: 'campaign', level: `${1 + (Math.floor(i / 3) % 5)}-${1 + (i % 3)}`, difficulty: (['dusk', 'night', 'dark'] as Difficulty[])[Math.floor(i / 7) % 3], power: 1, seed: i, conditions: [] };
-}
 
 function run({ from, to, world }: Part): Result {
   const bank = bankOf(world), r: Result = { maps: 0, errors: [], times: [], cold: 0, sums: {}, distinct: [] };
   const fights = new Map<string, Set<string>>();
   for (let i = from; i < to; i++) {
-    const spec = specOf(i);
+    const spec = specOf(i, world);
     try {
       const t = process.threadCpuUsage();
       const map = build(spec, bank);
@@ -49,6 +42,7 @@ if (!isMainThread) parentPort!.postMessage(run(workerData as Part));
 else {
   const { values: o } = parseArgs({ options: { count: { type: 'string', default: '10000' }, world: { type: 'string', default: 'sample' }, threads: { type: 'string', default: '6' } } });
   const count = Number(o.count), threads = Math.min(6, Number(o.threads));
+  specOf(0, o.world);
   const parts = await Promise.all(Array.from({ length: threads }, (_, i) => new Promise<Result>((done, fail) => {
     const w = new Worker(new URL(import.meta.url), { workerData: { from: Math.floor((count * i) / threads), to: Math.floor((count * (i + 1)) / threads), world: o.world } satisfies Part });
     w.once('message', done); w.once('error', fail);

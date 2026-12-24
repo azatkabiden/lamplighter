@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data } from '../../index.ts';
-import { flood, snap } from '../raster.ts';
-import { BODY, survey } from '../survey.ts';
+import { flood, raster, snap } from '../raster.ts';
+import { BODY, mouth, pieceRaster, survey } from '../survey.ts';
 import { validateWorld } from '../validate.ts';
 import { forest } from './index.ts';
 
@@ -40,4 +40,18 @@ test('особые места идут по уровням: телега Зах�
   assert.equal(marks('forest.cart', 'rescue'), 1);
   assert.equal(marks('forest.mushrooms', 'rescue'), 1);
   assert.equal(marks('forest.watchfires', 'watchfire'), 6);
+});
+
+// Кто срезает угол места в бою, мимо телеги уходит и Захара не находит.
+test('мимо телеги Захара не пройти: любая дорога через место идёт не дальше 8 м от неё', () => {
+  const p = data.pieces['forest.cart'], box = { x0: 0, z0: 0, x1: p.w, z1: p.d };
+  p.layouts.forEach((l, i) => {
+    const at = l.spots.find((s) => s.tags?.includes('forest.cart'))!, g = raster(box, [{ x: at.x, z: at.z, x2: at.x, z2: at.z, r: 8, low: false }], [], 0, pieceRaster(p, i, p.exits));
+    const mouths = p.exits.map((e) => mouth(e));
+    mouths.forEach((a, from) => mouths.forEach((b, to) => {
+      if (to <= from) return;
+      const go = flood(g, BODY, [snap(g, a.x, a.z, BODY, 1.5)].filter((c) => c >= 0));
+      assert.ok(snap(g, b.x, b.z, BODY, 1.5, go) < 0, `расстановка ${i + 1}: от выхода ${p.exits[from].side} до ${p.exits[to].side} можно пройти стороной`);
+    }));
+  });
 });

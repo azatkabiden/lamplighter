@@ -54,7 +54,24 @@ export function plan(rng: RngState, roles: readonly string[], foes: readonly Foe
     best(thin.length ? thin : waves, (w) => ((w.small + 0.5) / TASTE[w.mood].small) * noise.get(w)!).small++;
   }
 
-  const of = (weight: FoeDef['weight'], common = false): FoeDef[] => foes.filter((f) => f.weight === weight && (!common || f.world === 'all'));
+  // Кто ходит роем (numbers.swarm), выходит только целыми роями. Их бой берёт мелких у соседа в обмен на обычных: размеры боёв и нормы не меняются.
+  const swarm = foes.find((f) => f.weight === 'small' && f.numbers.swarm > 0), pack = swarm?.numbers.swarm ?? 0, flocks = new Set<(typeof waves)[number]>();
+  if (swarm) {
+    // Роев столько, чтобы их вид получил свою долю мелких.
+    const want = round(b.small / foes.filter((f) => f.weight === 'small').length / pack);
+    const fit = waves.filter((w, i) => !(b.easyStart && i === 0) && w.small + w.normal >= pack).sort((x, y) => y.small - x.small || noise.get(x)! - noise.get(y)!);
+    for (const w of fit) {
+      if (flocks.size >= want) break;
+      while (w.small < pack) {
+        const from = waves.filter((o) => o !== w && !flocks.has(o) && o.small > 0).sort((x, y) => y.small - x.small)[0];
+        if (!from || !w.normal) break;
+        from.small--; w.small++; w.normal--; from.normal++;
+      }
+      if (w.small >= pack) flocks.add(w);
+    }
+  }
+
+  const of = (weight: FoeDef['weight'], common = false): FoeDef[] => foes.filter((f) => f !== swarm && f.weight === weight && (!common || f.world === 'all'));
   for (const w of waves) {
     // Первый бой уровня знакомит: только те, кто есть везде.
     const easy = b.easyStart && w === waves[0] && of('small', true).length > 0 && of('normal', true).length > 0;
@@ -68,14 +85,19 @@ export function plan(rng: RngState, roles: readonly string[], foes: readonly Foe
       return out;
     };
     const heavy = kinds('heavy', w.heavy || w.elites ? 1 : 0, 1), bold = w.elites > 0 && w.heavy === 0 && (w.wave + w.room) % 2 === 0;
-    const small = kinds('small', w.mood === 'crowd' || chance(rng, 0.4) ? 2 : 1, w.small);
-    const left = FOES.kinds - small.length - (w.heavy || !bold ? heavy.length : 0);
-    const normal = kinds('normal', Math.min(left, w.mood === 'light' ? 1 : int(rng, 1, 2)), Math.max(w.normal, bold ? 1 : 0));
+    // Рой занимает один из мелких видов боя, остаток мелких достаётся другим.
+    const flock = flocks.has(w) ? pack : 0;
+    const two = w.mood === 'crowd' || chance(rng, 0.4), small = kinds('small', flock ? 1 : two ? 2 : 1, w.small - flock);
+    const extra = flock && !small.length ? w.small - flock : 0;
+    const left = FOES.kinds - small.length - (flock ? 1 : 0) - (w.heavy || !bold ? heavy.length : 0);
+    // Элитному без тяжёлых вид берётся из обычных, даже когда все обычные боя ушли соседу за рой.
+    const normal = kinds('normal', Math.min(left, w.mood === 'light' ? 1 : int(rng, 1, 2)), Math.max(w.normal, bold || (w.elites && !heavy.length) ? 1 : 0));
     const mix = (list: string[], n: number, elite = false): void => { for (let i = 0; i < n; i++) w.foes.push({ id: list[i % list.length] ?? normal[0] ?? small[0], elite }); };
     mix(bold || !heavy.length ? normal : heavy, w.elites, true);
     mix(heavy, w.heavy);
     mix(normal, w.normal);
-    mix(small, w.small);
+    if (flock) mix([swarm!.id], flock + extra);
+    mix(small, w.small - flock - extra);
   }
   return waves.map(({ room, wave, mood, foes: list }) => ({ room, wave, mood, foes: list }));
 }

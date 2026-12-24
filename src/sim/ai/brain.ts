@@ -1,7 +1,7 @@
 import type { Sim } from '../../core/api.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../core/math.ts';
 import type { Actor } from '../../core/types.ts';
-import { attack, giveTurns, going, jam, leaveQueue, progress, queue, stepEchoes } from './attack.ts';
+import { attack, full, giveTurns, going, jam, leaveQueue, progress, queue, stepEchoes } from './attack.ts';
 import { LOST, detour, gather, goTo, hide, scatter, trapped, vanish } from './lost.ts';
 import { besieged, clever, farOf, kitOf, mindOf, ringOf, short } from './mind.ts';
 import type { Kit, Mind } from './mind.ts';
@@ -93,6 +93,7 @@ function circle(s: Sim, me: Actor, m: Mind, target: Actor, r: number, speed: num
     if (blocked) { m.side = -m.side; m.flipAt = short(now + 0.8); }
     // Уступить дорогу тому, кто идёт бить: отойти от его прямой к цели.
     for (const o of going) {
+      if (o === me) continue;
       const ox = o.x - me.x, oz = o.z - me.z;
       if (ox * ox + oz * oz > 4 || ox * ux + oz * uz < 0) continue;
       m.side = ox * -uz + oz * ux > 0 ? -1 : 1;
@@ -160,7 +161,10 @@ function fight(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, far: number,
   if (mine && next) {
     // Достаёт, но стоит за краем кадра: оттуда бить нельзя, а место он занимал бы вечно.
     if (reached && !visible) return enter(s, me);
-    approach(s, me, m, target, m.sees ? (next.reach + target.r) * 0.75 : 0.5);
+    const stop = m.sees ? (next.reach + target.r) * 0.75 : 0.5;
+    // Дошёл, а трое ещё бьют: ждёт на ходу, вплотную.
+    if (m.sees && d <= next.reach + target.r + 0.3 && full(s, me, next.seat)) return circle(s, me, m, target, stop, 0.55);
+    approach(s, me, m, target, stop);
     if (s.w.time - m.struckAt > HURRY.after) me.move.speed = Math.max(1, Math.min(HURRY.times, HURRY.top / me.speed));
     return;
   }

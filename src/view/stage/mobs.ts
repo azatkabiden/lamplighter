@@ -34,7 +34,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
 
   function open(a: Foe): Body {
     const look = need('mobs', a.def, place) ?? UNKNOWN, elite = a.rank === 'elite' && look.elite ? look.elite : look.model;
-    const b: Body = { id: a.id, def: a.def, look, mob: null, copy: null, own: null, parts: (look.parts ?? []).map(() => null), lamp: null, x: a.x, y: 0, z: a.z, turn: faceOf(a.face), scale: (look.scale ?? 1) * (a.rank === 'elite' ? SWELL : 1), seen: 0, recoil: new Recoil(a.weight), act: { id: '', t: 0, touch: 1, total: 1 }, under: a.layer === 'under' ? 1 : 0, cue: '', cueAt: 0, cueFor: 0, layer: a.layer, layerAt: -9, dead: 0, last: null, killed: false, air: 0 };
+    const b: Body = { id: a.id, def: a.def, look, mob: null, copy: null, own: null, parts: (look.parts ?? []).map(() => null), lamp: null, x: a.x, y: 0, z: a.z, turn: faceOf(a.face), scale: (look.scale ?? 1) * (a.rank === 'elite' ? SWELL : 1) * (a.data.shard ? 0.6 : 1), seen: 0, recoil: new Recoil(a.weight), act: { id: '', t: 0, touch: 1, total: 1 }, under: a.layer === 'under' ? 1 : 0, cue: '', cueAt: 0, cueFor: 0, layer: a.layer, layerAt: -9, dead: 0, last: null, killed: false, air: 0 };
     if (look.make) b.own = look.make(kit, a);
     else {
       const model = bank.get(elite, '@foe');

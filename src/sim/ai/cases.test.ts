@@ -291,3 +291,16 @@ test('стрелок, зажатый героем в угол, уходит вб
     assert.ok(most < 60, `угол ${half}: стоял ${most / 60} с`);
   }
 });
+
+test('трое бьют, а четвёртый с правом на удар уже рядом: ждёт места на ходу, а не столбом', () => {
+  const p = probe(), busy = [foe(p, 'shoroh', -1.2, 0.8), foe(p, 'shoroh', -1.2, -0.8), foe(p, 'shoroh', -1.6, 0)];
+  assert.ok(until(p, () => busy.every((a) => { if (a.action) a.action.t = 0; return a.action; })));
+  const me = foe(p, 'schitnik', 1.8, 0);
+  let x = me.x, z = me.z, since = 0, longest = 0;
+  run(p, 9, () => {
+    for (const a of busy) if (a.action) a.action.t = 0;
+    if (hypot(me.x - x, me.z - z) > 0.05) { x = me.x; z = me.z; since = 0; } else longest = Math.max(longest, ++since / 60);
+  });
+  assert.equal(me.action, null);
+  assert.ok(longest < 1, `стоял ${longest.toFixed(1)} с`);
+});

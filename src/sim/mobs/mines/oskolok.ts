@@ -1,0 +1,89 @@
+import type { Content, Sim } from '../../../core/api.ts';
+import { blow } from '../../../core/make.ts';
+import { atan2, cos, hypot, sin, TAU } from '../../../core/math.ts';
+import type { Actor } from '../../../core/types.ts';
+import { data } from '../../../data/index.ts';
+import { foeHealth } from '../../../data/formulas.ts';
+
+const row = data.attacks['oskolok.lunge'], { shards, shardHp } = data.foes.oskolok.numbers;
+const beat = data.attacks['hor.beat'], ring = blow({ tag: beat.id, base: beat.damage, heavy: beat.heavy, area: true });
+
+/** Погибший раскалывается: малые той же породы разлетаются в стороны, дальше они не делятся и наград не дают. */
+function split(s: Sim, me: Actor): void {
+  if (me.data.shard) return;
+  for (let i = 0; i < shards; i++) {
+    const turn = me.face + (i / shards + 0.25) * TAU, at = s.nav.nearest(me.x + cos(turn) * 0.8, me.z + sin(turn) * 0.8, 0.3);
+    const a = s.ai.spawn('oskolok', me.x, me.z, { master: me.id, group: me.ai.group, power: me.power, face: turn });
+    Object.assign(a, { weight: 'small', r: 0.3, hp: shardHp * foeHealth(me.power) });
+    a.maxHp = a.hp;
+    a.data.shard = 1;
+    a.ai.state = 'chase';
+    a.restUntil = s.w.time + 0.7;
+    s.nav.dash(a, at.x + cos(turn) * 0.8, at.z + sin(turn) * 0.8, 0.3, true);
+  }
+  s.emit('cue', { id: 'oskolok.split', actor: 0, x: me.x, z: me.z, value: shards });
+}
+
+/** Каждый удар песни слышен своей нотой. */
+const NOTES = ['hor.low', 'hor.mid', 'hor.high'];
+/** Все тела Хора: начинает тот, кто бьёт, за ним остальные по номерам. */
+function choir(s: Sim, me: Actor): Actor[] {
+  const main = me.body || me.id;
+  return [me, ...s.w.actors.filter((a) => a !== me && !a.dead && (a.id === main || a.body === main))];
+}
+
+/** Осколок и Хор. Хор поёт втроём: первый бьёт где стоит, второй и третий прыгают к герою через полсекунды один за другим. */
+export const oskolok: Content = {
+  mobs: {
+    oskolok: { died: split },
+    hor: {
+      spawn(_s, me) { me.data.turn = 5; },
+      // Поют по очереди и в связках: пока замахивается другой, этот молчит.
+      think(s, me) { if (!me.action && choir(s, me).some((b) => b !== me && b.action?.phase === 'windup')) me.restUntil = Math.max(me.restUntil, s.w.time + 0.05); },
+    },
+  },
+  attacks: {
+    'oskolok.lunge': {
+      windup: row.windup, tail: row.tail, seat: row.seat, warn: row.warn!, blow: blow({ tag: row.id, base: row.damage, push: 0.5 }),
+      windupStep(s, me, act) {
+        const t = s.ai.target(me);
+        if (act.data.leap || act.windup - act.t > row.numbers.dash) return;
+        act.data.leap = 1;
+        const c = cos(act.face), n = sin(act.face), dx = t ? t.x - me.x : 0, dz = t ? t.z - me.z : 0, ahead = dx * c + dz * n;
+        const inWay = t && ahead > 0 && Math.abs(dz * c - dx * n) < row.warn!.w! / 2 + t.r, d = Math.min(row.warn!.len!, inWay ? ahead - me.r - t.r : 99);
+        if (d > 0.1) s.nav.dash(me, me.x + c * d, me.z + n * d, row.numbers.dash);
+      },
+    },
+    'hor.beat': {
+      windup: beat.windup, tail: beat.tail, seat: 'free', warn: beat.warn!, blow: ring,
+      start(s, me, act) {
+        const { gap, hits } = beat.numbers, all = choir(s, me);
+        act.total = act.windup + (hits - 1) * gap + beat.tail;
+        s.emit('cue', { id: NOTES[0], actor: 0, x: me.x, z: me.z, value: 0 });
+        for (let n = 1; n < hits; n++) {
+          const b = all[n % all.length];
+          if (b !== me) b.restUntil = Math.max(b.restUntil, s.w.time + act.total);
+          s.after(n * gap, 'hor.note', { owner: b.id, target: me.id, data: { n, swing: act.swing, windup: act.windup, mul: act.power } });
+        }
+      },
+    },
+  },
+  timers: {
+    'hor.note'(s, t) {
+      const lead = s.actor(t.target), b = s.actor(t.owner), prey = lead && s.ai.target(lead);
+      // Запевалу сбили: песня кончилась.
+      if (!lead || !b || !prey || lead.action?.swing !== t.data.swing) return;
+      const turn = atan2(b.z - prey.z, b.x - prey.x), far = Math.min(1.3, hypot(b.x - prey.x, b.z - prey.z)), at = s.nav.nearest(prey.x + cos(turn) * far, prey.z + sin(turn) * far, b.r);
+      const hitAt = s.w.time + t.data.windup;
+      s.addZone({ def: 'warn', owner: b.id, team: b.team, x: at.x, z: at.z, shape: beat.warn!, hitAt, until: hitAt + 0.3, swing: t.data.swing, blow: ring, mul: t.data.mul });
+      s.after(t.data.windup - 0.25, 'hor.jump', { owner: b.id, target: lead.id, x: at.x, z: at.z, data: t.data });
+      s.emit('cue', { id: NOTES[t.data.n % NOTES.length], actor: 0, x: b.x, z: b.z, value: 0 });
+      // Движение по сигналу бьёт на сорока процентах своей длины.
+      if (b !== lead) s.emit('cue', { id: 'hor.beat', actor: b.id, x: at.x, z: at.z, value: t.data.windup / 0.4 });
+    },
+    'hor.jump'(s, t) {
+      const b = s.actor(t.owner);
+      if (b && s.actor(t.target)?.action?.swing === t.data.swing) s.nav.dash(b, t.x, t.z, 0.25, true);
+    },
+  },
+};

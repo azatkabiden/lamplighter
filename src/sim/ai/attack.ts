@@ -30,6 +30,9 @@ function taken(s: Sim, seat: Seat, except: Actor, walking: boolean): number {
   return n;
 }
 
+/** Все места заняты бьющими: подошедший запасной ударить пока не может. */
+export const full = (s: Sim, me: Actor, seat: Seat): boolean => taken(s, seat, me, false) >= SEATS[seat];
+
 /** Встать в очередь. Каким ударом бить, решает сразу: подходить надо на его длину. */
 export function queue(s: Sim, m: Mind, seat: Seat): void {
   m.since ||= m.struckAt || short(s.w.time);

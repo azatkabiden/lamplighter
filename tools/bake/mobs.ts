@@ -10,6 +10,18 @@ import { kustarKind } from '../../src/view/mobs/forest/kustar.ts';
 import { matkaKind } from '../../src/view/mobs/forest/matka.ts';
 import { rogachKind } from '../../src/view/mobs/forest/rogach.ts';
 import { sporovikKind } from '../../src/view/mobs/forest/sporovik.ts';
+import { bossAttacks } from '../../src/data/bosses.ts';
+import { stumpKind } from '../../src/view/boss/stump/moves.ts';
+import { horKind } from '../../src/view/mobs/mines/hor.ts';
+import { kamenschikKind } from '../../src/view/mobs/mines/kamenschik.ts';
+import { letuchkaKind } from '../../src/view/mobs/mines/letuchka.ts';
+import { oskolokKind } from '../../src/view/mobs/mines/oskolok.ts';
+import { prikazchikKind } from '../../src/view/mobs/mines/prikazchik.ts';
+import { gnilushkaKind } from '../../src/view/mobs/swamp/gnilushka.ts';
+import { golovastikKind } from '../../src/view/mobs/swamp/golovastik.ts';
+import { omutnikKind } from '../../src/view/mobs/swamp/omutnik.ts';
+import { utopetsKind } from '../../src/view/mobs/swamp/utopets.ts';
+import { zvonarKind } from '../../src/view/mobs/swamp/zvonar.ts';
 import type { Bone } from '../../src/view/render/model.ts';
 
 export type MobShow = { kind: (bones: readonly Bone[]) => MobKind; /** Скорость бега, м/с, и прыжок в ударе, м. */ speed: number; leap: number; /** Когда касание и сколько всего, с. */ times: Record<string, { touch: number; total: number }> };
@@ -31,9 +43,16 @@ const guard = (id: string, kind: MobShow['kind'], speed: number): MobShow => {
 /** Вид, его облик в мирах и элитный с узором: движения общие. */
 const kin = (name: string, show: MobShow, worlds: readonly string[] = ['']): Record<string, MobShow> => Object.fromEntries(worlds.flatMap((w) => [[name + w, show], [`${name + w}-elite`, show]]));
 const WORLDS = ['', '-swamp', '-mines', '-pass', '-city'];
+/** Босс: длинные сцены в своих долях, круги видны как <имя>.show. */
+const boss = (id: string, kind: MobShow['kind'], speed: number, scenes: MobShow['times']): MobShow => ({ kind: shown(kind), speed, leap: 0, times: { ...ROUND, ...scenes, ...Object.fromEntries(bossAttacks.filter((a) => a.id.startsWith(id + '.')).map((a) => [a.id, { touch: a.windup, total: a.windup + a.tail + (a.numbers.dash ?? 0) }])) } });
 /** Имя модели → враг. */
 export const MOBS: Readonly<Record<string, MobShow>> = {
   ...kin('mobs/common/shoroh', show('shoroh', shorohKind), WORLDS), ...kin('mobs/common/plevun', show('plevun', plevunKind), WORLDS), ...kin('mobs/common/schitnik', show('schitnik', schitnikKind), WORLDS), ...kin('mobs/common/svechkoduv', show('svechkoduv', svechkoduvKind), WORLDS),
   ...kin('mobs/forest/kustar', show('kustar', kustarKind)), ...kin('mobs/forest/rogach', show('rogach', rogachKind)), ...kin('mobs/forest/sporovik', show('sporovik', sporovikKind)),
   'mobs/forest/kosolap': guard('kosolap', kosolapKind, foes.rogach.speed), 'mobs/forest/matka': guard('matka', matkaKind, foes.sporovik.speed * 0.6),
+  'boss/stump/stump': boss('stump', stumpKind, 2.2, { wake: { touch: 1.75, total: 3 }, change: { touch: 1.6, total: 3.2 }, call: { touch: 0.4, total: 1.2 }, death: { touch: 1.6, total: 5 }, 'bound.show': { touch: 0.001, total: 3.4 }, 'kind.show': { touch: 0.001, total: 3.4 } }),
+  ...kin('mobs/swamp/utopets', show('utopets', utopetsKind)), ...kin('mobs/swamp/golovastik', show('golovastik', golovastikKind)), ...kin('mobs/swamp/gnilushka', show('gnilushka', gnilushkaKind)),
+  'mobs/swamp/omutnik': guard('omutnik', omutnikKind, foes.utopets.speed), 'mobs/swamp/zvonar': guard('zvonar', zvonarKind, foes.schitnik.speed),
+  ...kin('mobs/mines/oskolok', show('oskolok', oskolokKind)), ...kin('mobs/mines/kamenschik', show('kamenschik', kamenschikKind)), ...kin('mobs/mines/letuchka', show('letuchka', letuchkaKind)),
+  'mobs/mines/prikazchik': guard('prikazchik', prikazchikKind, foes.kamenschik.speed), 'mobs/mines/hor': guard('hor', horKind, foes.oskolok.speed),
 };

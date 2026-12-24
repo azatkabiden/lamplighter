@@ -277,7 +277,7 @@ export function makeWalk(s: Sim, paths: Paths) {
     const to = a.move.mode === 'to';
     c.gx[i] = to ? a.move.x : 1e6; c.gz[i] = to ? a.move.z : 1e6;
     c.dx[i] = ag ? ag.dx : 0; c.dz[i] = ag ? ag.dz : 0;
-    c.settled[i] = ag && ag.rest !== GOING ? 1 : 0;
+    c.settled[i] = ag ? ag.rest : 0;
     c.soft[i] = ag?.trouble && ag.trouble.soft > s.w.time ? 1 : 0;
   }
 

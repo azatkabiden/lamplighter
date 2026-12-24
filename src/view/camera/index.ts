@@ -18,8 +18,8 @@ const far = (f: RigFrame): number => (f.close ? CLOSE : f.arena ? ARENA : 1);
 const LAG = 0.09, LOOK_TIME = 0.35, ZOOM_TIME = 1.2, SHAKE_TIME = 0.35;
 /** Дальше этого за кадр герой не бегает: это возврат к привалу или новый уровень. */
 const JUMP = 5;
-/** Показ маяка: проезд туда, взгляд, обратно, с. Кадр севернее подножия, чтобы башня вошла целиком. Маяк ближе NEAR и так в кадре. */
-const TOUR = { there: 0.8, stay: 1.2, back: 0.8, north: 4, near: 4 };
+/** Показ маяка: проезд туда, взгляд, обратно, с. Кадр севернее подножия, чтобы башня вошла целиком. Маяк ближе NEAR и так в кадре. FAR: насколько дальше отходит камера, чтобы шпиль не ушёл под надпись. */
+const TOUR = { there: 0.8, stay: 1.2, back: 0.8, north: 4, near: 4, far: 1.18 };
 const ease = (v: number): number => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k); };
 
 const SIN = Math.sin(PITCH), COS = Math.cos(PITCH), TAN = Math.tan((FOV * Math.PI) / 360);
@@ -40,7 +40,7 @@ export function makeRig() {
   let width = 1280, height = 720, x = 0, z = 0, heroX = 0, heroZ = 0, started = false;
   const lookX = spring(0), lookZ = spring(0), zoom = spring(1);
   let time = 0, power = 0, left = 0, shakeX = 0, shakeY = 0;
-  let tour = Infinity, tourX = 0, tourZ = 0;
+  let tour = Infinity, tourX = 0, tourZ = 0, d = DISTANCE;
 
   const rig = {
     /** Настройка «тряска». */
@@ -98,9 +98,9 @@ export function makeRig() {
       shakeX = a * Math.SQRT1_2 * (0.6 * Math.sin(time * 83) + 0.4 * Math.sin(time * 131 + 1));
       shakeY = a * Math.SQRT1_2 * (0.6 * Math.sin(time * 97 + 2) + 0.4 * Math.sin(time * 149 + 4));
 
-      const d = DISTANCE * zoom.x;
       tour += dt;
       const go = ease(tour / TOUR.there) - ease((tour - TOUR.there - TOUR.stay) / TOUR.back);
+      d = DISTANCE * (zoom.x + (TOUR.far - zoom.x) * Math.max(0, go));
       rig.focus.x = x + lookX.x;
       rig.focus.z = z + lookZ.x;
       if (go > 0) { rig.focus.x += (tourX - rig.focus.x) * go; rig.focus.z += (tourZ - rig.focus.z) * go; }
@@ -121,7 +121,7 @@ export function makeRig() {
     /** Точка страницы → точка мира на высоте y. Без тряски: прицел от неё не дрожит. Весь экран ниже горизонта, поэтому точка есть всегда. */
     ground(px: number, py: number, y = 0): { x: number; z: number } {
       const right = ((px / width) * 2 - 1) * TAN * (width / height), up = Math.max(-1, Math.min(1, 1 - (py / height) * 2)) * TAN;
-      const d = DISTANCE * zoom.x, k = (CHEST + d * SIN - y) / (SIN - up * COS);
+      const k = (CHEST + d * SIN - y) / (SIN - up * COS);
       return { x: rig.focus.x + right * k, z: rig.focus.z + d * COS - (COS + up * SIN) * k };
     },
   };

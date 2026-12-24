@@ -474,9 +474,10 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     const near = shown > THRONG.from ? THRONG.near : shown < THRONG.till ? 1 : throng;
     if (near !== throng) { throng = near; dirtyScatter = true; }
     refill(camera);
-    for (const c of chunks) c.mesh.visible = c.box.distanceToPoint(camera.position) < c.far * quality.lod;
+    // шар вокруг плоского куска вдвое шире самого куска: по коробке лишних вызовов меньше
+    for (const c of chunks) c.mesh.visible = c.box.distanceToPoint(camera.position) < c.far * quality.lod && frustum.intersectsBox(c.box);
     applyFades(focus);
-    for (const s of soil) { const d = s.box.distanceToPoint(camera.position); s.mesh.visible = d >= s.from * quality.lod && d < s.until * quality.lod; }
+    for (const s of soil) { const d = s.box.distanceToPoint(camera.position); s.mesh.visible = d >= s.from * quality.lod && d < s.until * quality.lod && frustum.intersectsBox(s.box); }
     feet.clear();
     for (const c of crowds) { c.crowd.update(seen, camera.position, quality.lod * throng, feet); for (const o of c.ghosts) o.visible = c.crowd.ghosts!.count > 0; }
     // каждая вещь это по вызову на солнце и на фонарь, а в карту попадают только ближние

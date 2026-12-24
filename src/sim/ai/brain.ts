@@ -82,15 +82,19 @@ function flank(s: Sim, m: Mind, target: Actor, angle: number): number {
   return rel;
 }
 
+/** Встать сюда нельзя: стена или чужое тело. Сама цель не помеха. */
+function closed(s: Sim, me: Actor, target: Actor, x: number, z: number): boolean {
+  if (!s.nav.free(x, z, me.r)) return true;
+  for (const a of s.near(x, z, me.r)) if (a !== me && a.id !== target.id && a.layer === 'ground') return true;
+  return false;
+}
+
 /** Кружит вокруг цели на расстоянии r, при помехе меняет сторону. */
 function circle(s: Sim, me: Actor, m: Mind, target: Actor, r: number, speed: number): void {
   const dx = me.x - target.x, dz = me.z - target.z, d = hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, now = s.w.time;
   if (now >= m.flipAt && (s.w.tick + me.id) % 8 === 0) {
     flank(s, m, target, atan2(dz, dx));
-    const x = me.x - uz * m.side * 0.9, z = me.z + ux * m.side * 0.9;
-    let blocked = me.move.stuck > 0.2 || !s.nav.free(x, z, me.r);
-    if (!blocked) for (const a of s.near(x, z, me.r)) if (a !== me && a.id !== target.id && a.layer === 'ground') { blocked = true; break; }
-    if (blocked) { m.side = -m.side; m.flipAt = short(now + 0.8); }
+    if (me.move.stuck > 0.2 || closed(s, me, target, me.x - uz * m.side * 0.9, me.z + ux * m.side * 0.9)) { m.side = -m.side; m.flipAt = short(now + 0.8); }
     // Уступить дорогу тому, кто идёт бить: отойти от его прямой к цели.
     for (const o of going) {
       if (o === me) continue;
@@ -216,9 +220,11 @@ function restless(s: Sim, me: Actor, m: Mind, target: Actor, dt: number): void {
   if (m.still > ASIDE.still) { m.still = 0; m.asideUntil = short(now + ASIDE.time); }
   if (m.asideUntil <= now) return;
   const ux = (me.x - target.x) / d, uz = (me.z - target.z) / d;
-  const open = (side: number): boolean => s.nav.free(me.x - uz * side * 0.5, me.z + ux * side * 0.5, me.r);
+  const open = (side: number): boolean => !closed(s, me, target, me.x - uz * side * 0.5, me.z + ux * side * 0.5);
   if (!open(m.side) && open(-m.side)) m.side = -m.side;
-  if (open(m.side)) dir(me, -uz * m.side, ux * m.side, 0.8); else dir(me, ux, uz, 0.8);
+  if (open(m.side)) dir(me, -uz * m.side, ux * m.side, 0.8);
+  // Заперт со всех сторон: идёт как шёл, навигация протиснет.
+  else if (!closed(s, me, target, me.x + ux * 0.5, me.z + uz * 0.5)) dir(me, ux, uz, 0.8);
 }
 
 function chase(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor | null, dt: number): void {

@@ -373,3 +373,16 @@ test('герой не проваливается в запертых враго�
   s.w.mod.nav.agents[a.id].trouble = { detour: 0, again: 0, soft: s.w.time + 9, avoid: [] };
   run(s, 120, () => assert.ok(hypot(a.x - h.x, a.z - h.z) > a.r + h.r - 0.12));
 });
+
+test('великан дошёл и отдыхает поодаль: мелкий за ним не ждёт в очереди, а обходит или протискивается', () => {
+  // В поле и в проходе, где рядом с великаном мелкому не хватает 10 см.
+  for (const [half, limit] of [[9, 3], [1.9, 4]] as const) {
+    const s = start(mapOf(30, 20, [wall(-14, half + 0.3, 14, half + 0.3), wall(-14, -half - 0.3, 14, -half - 0.3)]));
+    s.place(s.hero.actor(), 13, 0);
+    const big = put(s, 0, 0, { r: 1.6, weight: 'heavy' }), small = put(s, -2.1, 0.2, { r: 0.35 });
+    Object.assign(big.move, { mode: 'to', x: 3.2, z: 0, stop: 3.2 });
+    Object.assign(small.move, { mode: 'to', x: 3.2, z: 0, stop: 0.5 });
+    run(s, limit * 60);
+    assert.ok(small.x > 1.5, `проход ${half}: стоит в (${small.x}; ${small.z})`);
+  }
+});

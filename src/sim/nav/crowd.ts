@@ -1,5 +1,6 @@
 import { cos, hypot, sin } from '../../core/math.ts';
 import type { Grid } from './grid.ts';
+import { HERE } from './paths.ts';
 import type { Agent } from './paths.ts';
 
 /** На столько секунд вперёд существо видит столкновение. */
@@ -41,6 +42,9 @@ export function makeCrowd() {
 }
 export type Crowd = ReturnType<typeof makeCrowd>;
 
+/** Дошёл до своего места и встал так далеко от цели, что перед ним ещё поместятся: он не сдвинется, ждать за ним нечего. */
+export const aloof = (c: Crowd, i: number, j: number, left: number): boolean => c.settled[j] === HERE && left > c.r[j] + 2 * c.r[i] + 0.6;
+
 /** ahead: сколько кому идти. Впереди стоит тот, кто ближе к той же цели и уже никуда не идёт: место занято, пора ждать. */
 export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j: number) => number, slack: number): boolean {
   const goalLeft = ahead(i) + slack;
@@ -51,7 +55,9 @@ export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j
     if (c.going[j] && !c.settled[j]) continue;
     if (c.going[j]) {
       const gx = c.gx[j] - c.gx[i], gz = c.gz[j] - c.gz[i];
-      if (gx * gx + gz * gz < 2.25 && ahead(j) < goalLeft) return true;
+      if (gx * gx + gz * gz >= 2.25) continue;
+      const left = ahead(j);
+      if (left < goalLeft && !aloof(c, i, j, left)) return true;
     } else {
       // Стоящий без цели (бьёт, ждёт) занимает место сам по себе, только если он у цели.
       const tx = c.gx[i] - c.x[j], tz = c.gz[i] - c.z[j], d = Math.sqrt(tx * tx + tz * tz);

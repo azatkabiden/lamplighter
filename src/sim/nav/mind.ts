@@ -1,7 +1,7 @@
 import type { Sim } from '../../core/api.ts';
 import { hypot } from '../../core/math.ts';
 import type { Actor } from '../../core/types.ts';
-import { mustQueue, steer } from './crowd.ts';
+import { aloof, mustQueue, steer } from './crowd.ts';
 import type { Crowd } from './crowd.ts';
 import type { Grid } from './grid.ts';
 import { cm, GOING, HERE, mm, QUEUED, trouble } from './paths.ts';
@@ -10,6 +10,8 @@ import { bumps } from './search.ts';
 
 /** Столько секунд без хода значит пробка: искать путь вокруг. Дважды столько: пора протискиваться. */
 const JAM = 0.7;
+/** К этому времени путь вокруг уже искали. */
+const WEDGED = 1;
 /** Один и тот же герой или место, м. */
 const SAME = 1.5;
 /** Дольше путь не живёт: мир вокруг уже другой. */
@@ -38,7 +40,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
     for (let j = 0; j < c.n; j++) {
       if (j === i || c.layer[j] !== c.layer[i] || (c.going[j] && !c.settled[j] && list[j].move.stuck < JAM / 2)) continue;
       // Попутчик к той же цели не пробка, а очередь.
-      if (sameGoal(i, j) || hypot(c.x[j] - c.x[i], c.z[j] - c.z[i]) > 6 || hypot(c.gx[i] - c.x[j], c.gz[i] - c.z[j]) < c.r[j] + list[i].move.stop) continue;
+      if ((sameGoal(i, j) && !aloof(c, i, j, ahead(j))) || hypot(c.x[j] - c.x[i], c.z[j] - c.z[i]) > 6 || hypot(c.gx[i] - c.x[j], c.gz[i] - c.z[j]) < c.r[j] + list[i].move.stop) continue;
       out.push(cm(c.x[j]), cm(c.z[j]), c.r[j]);
     }
     return out;
@@ -97,7 +99,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
     ag.dz = len > 0.05 ? mm(dz / len) : 0;
   }
 
-  /** Двоим в узком проходе не разойтись: протискиваются, пока не выйдут друг из друга. */
+  /** Двоим в узком проходе не разойтись: протискиваются, пока не выйдут друг из друга. Великан отдыхает поодаль от цели и запер мелкого у стены: застрял только мелкий, протискивается мимо. */
   function squeeze(i: number, ag: Agent): void {
     const stuck = list[i].move.stuck;
     for (let j = 0; j < c.n; j++) {
@@ -105,8 +107,9 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
       if (j === i || !minds[j] || c.layer[j] !== c.layer[i]) continue;
       const dx = c.x[j] - c.x[i], dz = c.z[j] - c.z[i], R = c.r[i] + c.r[j], dd = dx * dx + dz * dz;
       if (dd > (R + 0.4) * (R + 0.4)) continue;
+      if (stuck > WEDGED && c.r[j] > 2 * c.r[i] && sameGoal(i, j) && aloof(c, i, j, ahead(j))) { trouble(ag).soft = trouble(minds[j]!).soft = cm(s.w.time + 1); continue; }
       const meet = stuck > 2 * JAM && list[j].move.stuck > 2 * JAM && !sameGoal(i, j) && (c.dx[j] * ag.dx + c.dz[j] * ag.dz < -0.5 || stuck > 4 * JAM);
-      if (meet || (c.soft[j] && dd < R * R)) trouble(ag).soft = cm(s.w.time + 1);
+      if (meet || (c.soft[j] && dd < R * R && (stuck > 2 * JAM || c.soft[i]))) trouble(ag).soft = cm(s.w.time + 1);
     }
   }
 
@@ -140,7 +143,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
       }
       if (!speed || (!ag.dx && !ag.dz)) { stop(GOING); return; }
       ag.rest = GOING;
-      if (m.stuck > 2 * JAM || (ag.trouble && ag.trouble.soft > s.w.time)) squeeze(i, ag);
+      if (m.stuck > WEDGED || (ag.trouble && ag.trouble.soft > s.w.time)) squeeze(i, ag);
       // Остановился в толкотне: осмотреться не сразу. Иначе топчется туда-сюда.
       if (!ag.tx && !ag.tz && m.stuck > 0.05 && m.stuck < 2 * JAM && Math.floor((s.w.tick + a.id) / EVERY) % PAUSE) return;
       steer(c, g, i, ag, ag.dx, ag.dz, speed, left, 1 / (1 + Math.max(0, m.stuck - 0.5)), a.layer === 'air');

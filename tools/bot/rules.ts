@@ -1,5 +1,6 @@
 import type { Sim } from '../../src/core/api.ts';
 import type { GameEvent } from '../../src/core/events.ts';
+import type { Id } from '../../src/core/types.ts';
 import { data } from '../../src/data/index.ts';
 import { CHARGE, foeHealth } from '../../src/data/formulas.ts';
 import { AMMO, COMBAT, FLASH, FOES, HERO } from '../../src/data/rules.ts';
@@ -86,6 +87,8 @@ export function makeRules() {
       if (e.type === 'kill' && (e.rank === 'plain' || e.rank === 'elite')) gain += (e.rank === 'elite' ? CHARGE.elite : CHARGE[e.weight]) * e.charge;
       // урок 1-1 дарит полный заряд
       if (e.type === 'cue' && e.id === 'lesson.flash') gain += top;
+      // Снесённого одним ударом стража в мире уже нет, и сколько он дал, не сосчитать: сверху держит только предел шкалы.
+      if (e.type === 'kill' && (e.rank === 'guard' || e.rank === 'boss')) { big = true; gain = Infinity; }
       if (e.type !== 'hit' || e.target === h.id) continue;
       const a = s.actor(e.target), body = (a?.body && s.actor(a.body)) || a;
       if (!body || body.rank === 'guard' || body.rank === 'boss') { big = true; gain += body ? (FLASH.bigCharge * (e.amount + e.absorbed)) / body.maxHp / FLASH.bigShare : top; }
@@ -162,7 +165,7 @@ export function makeRules() {
   }
 
   /** Погасшее уходит в конце шага, отжившее не остаётся, и всего не больше обычного. */
-  function leaks(s: Sim): string {
+  function leaks(s: Sim, events: readonly GameEvent[]): string {
     const { w } = s, now = w.time;
     for (const [name, list] of [['врагов', w.actors], ['снарядов', w.shots], ['зон', w.zones], ['предметов', w.props], ['стен', w.walls], ['находок', w.drops], ['таймеров', w.timers]] as const) {
       const dead = (list as readonly { dead: boolean }[]).filter((o) => o.dead).length;
@@ -170,7 +173,10 @@ export function makeRules() {
     }
     const old = w.timers.find((t) => t.at < now - 1) ?? w.zones.find((z) => z.until < now - 1);
     if (old) return `${old.def} отжил и не убран`;
-    const long = w.zones.filter((z) => z.until > now + LONG), own = s.map.spots.filter((p) => p.kind === 'zone').length;
+    // Поле, что ходит за врагом (Вьюга, Фонарник), гаснет вместе с ним, от удара в этом шаге на шаг позже: это не утечка.
+    const held = (id: Id): boolean => id !== w.hero.id && (s.actor(id)?.dead === false || events.some((e) => e.type === 'kill' && e.target === id));
+    // «Каменное слово» держится до первого шага, «Волчья тень» до выстрела: срока у них нет по правилу.
+    const long = w.zones.filter((z) => z.until > now + LONG && !held(z.follow) && !['legend.stone-word', 'legend.wolf-shadow'].includes(z.def)), own = s.map.spots.filter((p) => p.kind === 'zone').length;
     if (long.length > own) return `зон без срока ${long.length}, на карте их ${own}: ${long.at(-1)!.def}`;
     const fire = w.zones.filter((z) => z.def === 'elite.fire').length, n = w.zones.length - long.length - fire + w.shots.length + w.timers.length, most = CROWD.more + CROWD.each * w.actors.length;
     if (fire > TRAIL) return `огненный след из ${fire} огней: обычно не больше ${TRAIL}`;
@@ -189,7 +195,7 @@ export function makeRules() {
       tick = s.w.tick;
       const checks: [NonNullable<Fault>['kind'], string][] = [
         ['cooldown', cooldowns(s, events) || rolls(s, events)], ['ammo', supply(s, events)], ['heal', heals.check(s, events)], ['damage', blows.check(s, events) || born(s, events)],
-        ['outside', motion.walls(s, events)], ['speed', motion.speed(s) || motion.beats(s, events)], ['tries', lives(s, events)], ['leak', leaks(s)], ['idle', motion.frozen(s)],
+        ['outside', motion.walls(s, events)], ['speed', motion.speed(s) || motion.beats(s, events)], ['tries', lives(s, events)], ['leak', leaks(s, events)], ['idle', motion.frozen(s)],
       ];
       const bad = checks.find(([, what]) => what);
       return bad ? { kind: bad[0], what: bad[1] } : null;

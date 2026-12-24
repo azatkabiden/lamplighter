@@ -36,6 +36,8 @@ class Game {
   travel: RunSpec | null = null;
   /** Сколько угольков мир вправе был дать за вылазку. */
   due = 0; got = 0;
+  /** Достижения, за эту игру уже выданные. */
+  won = new Set<string>();
   /** Номер вещи по выпадению: к концу шага подобранное из мира уже убрано. */
   fell = new Map<number, string>();
   readonly hear = (e: GameEvent): void => {
@@ -153,12 +155,13 @@ class Game {
     this.fell.clear();
     act();
     for (let n = 0; n < steps; n++) this.s.step(idle());
-    let sum = 0, points = 0, prize = 0;
+    let sum = 0, points = 0, prize = 0, owed = 0;
     for (const e of this.seen) {
       if (e.type === 'kill' && e.reward > 0) { const w = e.rank === 'plain' ? WEIGHT[e.weight] : WEIGHT[e.rank]; points += w; this.due += w * embersPerWeight(run.power); }
       if (e.type === 'beacon') this.due += incomePerRun(run.power) * INCOME.beacon;
       if (e.type === 'prop' && e.def === 'chest' && e.state === 'open') this.due += incomePerRun(run.power) * INCOME.chests;
-      if (e.type === 'embers') { sum += e.amount; if (e.why === 'drop') this.got += e.amount; else assert.equal(e.why, 'scrap'); }
+      if (e.type === 'achievement') { assert.ok(!this.won.has(e.id), `достижение ${e.id} дважды`); this.won.add(e.id); owed++; }
+      if (e.type === 'embers') { sum += e.amount; if (e.why === 'drop') this.got += e.amount; else if (e.why === 'achievement') assert.ok(owed-- > 0, 'угольки без достижения'); else assert.equal(e.why, 'scrap'); }
       if (e.type === 'beacon' && e.first && LEVELS.find((l) => l.id === e.level)!.boss) prize++;
       if (e.type === 'pickup' && e.item) {
         // Мимо земли идёт только награда первой победы над боссом, одна.

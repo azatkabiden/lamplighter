@@ -15,7 +15,7 @@ const eyeShape = (g: Sdf['f'], r: number): Sdf => node((x, y, z) => { const q = 
 const inHead = (n: Sdf, o: Omit<Part, 'n'>): Part => ({ X: HEAD, local: true, bone: 'head', n: at(n, HEAD.t), ...o });
 const onHead = (m: Mesh, o: Omit<Part, 'mesh'>): Part => ({ bone: 'head', mesh: placed(m, HEAD), ...o });
 
-function face(): Part[] {
+export function face(): Part[] {
   const e3 = (a: number, b: number, c: number, dy = 0, dz = 0): Sdf['f'] => { const e = ell(a, b, c).f; return (x, y, z) => e(x, y - dy, z - dz); };
   let f = U(0.1, at(ell(0.219, 0.25, 0.207), [0, 0.02, -0.005]), at(ell(0.17, 0.135, 0.158), [0, -0.105, 0.035]), mirror(at(ell(0.066, 0.054, 0.056), [0.108, -0.08, 0.136])));
   f = U(0.09, f, at(ell(0.05, 0.036, 0.046), [0, -0.202, 0.114]));
@@ -52,7 +52,7 @@ function lids(): Mesh {
   return m;
 }
 
-function hair(): Part[] {
+export function hair(): Part[] {
   // прядь чёлки лежит на лбу: от корня под кромкой капюшона к острому кончику, глубину даёт форма головы
   const on = (x: number, y: number, k: number): number[] => [x, y, 0.207 * Math.sqrt(Math.max(0.03, 1 - (x / 0.219) ** 2 - ((y - 0.02) / 0.25) ** 2)) - 0.005 + k];
   const bang = (a: V3, b: V3, bow = 0.016): number[][] => [0, 0.3, 0.62, 1].map((t) => on(mix(a[0], b[0], t ** 1.5), mix(a[1], b[1], t), 0.016 + bow * Math.sin(t * 2.6)));
@@ -69,7 +69,7 @@ function hair(): Part[] {
 
 /** Стенки капюшона держит голова, хвост гнётся сам. Граница по расстоянию от головы и только сзади: иначе хвост уносит заднюю стенку и открывает дыру, а передний край закрывает лицо. */
 const tail = (x: number, y: number, z: number): Skin => { const e = Math.hypot(x / 0.278, (y - 1.465) / 0.312, (z + 0.045) / 0.29); return e < 1.3 || z > -0.12 ? ['head', 'hood1', 1 - ss(1.04, 1.3, e) * ss(-0.12, -0.24, z)] : ['hood1', 'hood2', ss(-0.49, -0.37, z - (1.6 - y) * 0.3)]; };
-function hood(): Part[] {
+export function hood(): Part[] {
   const brim = (y: number): number => 0.156 - 0.14 * y - 0.07 * ss(-0.03, -0.2, y);
   const fold: Sdf['f'] = (x, y, z) => { const a = Math.atan2(y + 0.02, Math.abs(x) + 1e-5), s = ss(0.1, -0.06, z) * ss(-0.5, -0.2, z); return s * (0.013 * Math.sin(a * 5.2 + z * 7 + 0.6) + 0.007 * Math.sin(a * 9 - z * 16 + x * 6)); };
   const outer = U(0.1, at(ell(0.278, 0.312, 0.29), [0, 0.03, -0.045]), cone([0, 0.235, -0.13], [0, 0.245, -0.33], 0.142, 0.085), cone([0, 0.245, -0.33], [0.035, 0.12, -0.47], 0.085, 0.045), cone([0.035, 0.12, -0.47], [0.05, -0.02, -0.5], 0.045, 0.022), cone([0, -0.19, -0.04], [0, -0.3, -0.04], 0.228, 0.2));
@@ -85,7 +85,7 @@ function hood(): Part[] {
   ];
 }
 
-function scarf(): Part[] {
+export function scarf(): Part[] {
   const loop = (y: number, R: number, r: number, tilt: number, ph: number, sq = 1): Mesh => rope(Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * TAU; return [Math.sin(a) * R, y - Math.cos(a) * tilt * R + 0.006 * Math.sin(a * 3 + ph), 0.022 + Math.cos(a) * R * 0.95]; }), 10, (t, a) => { const A = t * TAU, f = 0.011 * Math.sin(a * 3 + A * 2 + ph) + 0.006 * Math.sin(a * 2 - A * 5 + ph * 2) + 0.006 * Math.sin(A * 7 + a + ph), q = r + f; return [Math.cos(a) * q * sq, Math.sin(a) * q * 1.12, 1 - 0.45 * clamp(-f * 60)]; }, { closed: true, curv: 1.5 });
   const wrap = (_x: number, y: number): Skin => ['chest', 'head', 1 - 0.5 * ss(1.12, 1.26, y)], out: Part[] = [
     { name: 'шарф', tag: 'l0', mesh: loop(1.142, 0.212, 0.07, 0.16, 0.6), mat: 'knit', col: K.scarf, skin: wrap }, { name: 'шарф', tag: 'l1', mesh: loop(1.212, 0.196, 0.056, 0.13, 2.6, 0.95), mat: 'knit', col: K.scarf, skin: wrap },

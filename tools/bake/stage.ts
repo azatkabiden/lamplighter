@@ -13,7 +13,7 @@ import { heroTiming } from './timing.ts';
 // удары семейств из своих файлов рядом с holds.ts
 import.meta.glob(['../../src/view/hero/*.ts', '!**/*.test.ts'], { eager: true });
 
-/** Что показывать. who: 'hero' с молотом, 'hero:melee/sword' с другой вещью, 'hero:hero/knight' в броне (можно обе через двоеточие), враг из MOBS или имя модели. act: движение, t секунд от его начала. */
+/** Что показывать. who: 'hero' с молотом, 'hero:melee/sword' с другой вещью, 'hero:hero/knight' в броне (можно обе через двоеточие, и голову: имя на /head), враг из MOBS или имя модели. act: движение, t секунд от его начала. */
 export type Shot = { who: string; act: string; t: number; cam: string; warm: number; turn: number; zoom: number };
 export type Subject = { acts: readonly string[]; /** Длительность движения и момент касания, с. */ timing: (act: string) => { touch: number; total: number }; step: (act: string, t: number, dt: number) => void; restart: (act: string) => void; at: THREE.Vector3; height: number; fire?: number[] };
 
@@ -52,7 +52,7 @@ export async function createStage(canvas: HTMLCanvasElement, quality: 'low' | 'm
 
   async function makeHero(who: string): Promise<Subject & { hide: (v: boolean) => void }> {
     const worn = who.split(':').slice(1), held = worn.find((n) => /^(melee|ranged)\//.test(n)) ?? 'melee/hammer', family = familyOf(held), hold = HOLDS[family];
-    const [head, body, lantern, hook, item, weapon] = await Promise.all(['hero/head', worn.find((n) => n !== held) ?? 'hero/body', 'hero/lantern', 'hero/hook', 'hero/flask', held].map(get));
+    const [head, body, lantern, hook, item, weapon] = await Promise.all([worn.find((n) => n.endsWith('/head')) ?? 'hero/head', worn.find((n) => n !== held && !n.endsWith('/head') && !n.startsWith('artifacts/')) ?? 'hero/body', 'hero/lantern', 'hero/hook', worn.find((n) => n.startsWith('artifacts/')) ?? 'hero/flask', held].map(get));
     const h = createHero(view, { head, body, lantern, hook, weapon: null, item });
     h.arm(family, hold?.right === 'string' ? null : weapon, hold?.offhand ? weapon : null);
     // '@имя сцены' из scenes.ts без запятых и частоты: те же движения подряд, что и в проверке хвата

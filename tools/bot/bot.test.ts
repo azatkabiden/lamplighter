@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { hypot } from '../../src/core/math.ts';
 import { makeRng } from '../../src/core/rng.ts';
 import { data } from '../../src/data/index.ts';
+import { makeBot } from './bot.ts';
 import { makeEyes, tileOf } from './eyes.ts';
 import { makePlay, playAll } from './play.ts';
 import { readRecord } from './record.ts';
@@ -122,4 +123,17 @@ test('бот не знает имён врагов и боссов', () => {
     for (const id of [...Object.keys(data.foes), ...Object.keys(data.bosses), ...Object.keys(data.guards)]) assert.ok(!code.includes(`'${id}'`), `${file}: ${id}`);
     assert.ok(!/\.action\??\.(t|windup|total)|\brestUntil\b.*a\.|ai\.state/.test(code), `${file} читает замысел врага`);
   }
+});
+
+test('лагерь: команду не пускают, а бот всё равно идёт дальше', () => {
+  const s = begin(plan('scene=camp seed=7'), options()), bot = makeBot('weak', 7, { diff: 'dusk', until: 15 });
+  let picks = 0;
+  for (let i = 0; i < 60 * 90 && !s.w.mod.campaign.away; i++) {
+    const turn = bot.turn(s, []);
+    // как у новичка из app/story: выбор чары обучение ещё не пускает
+    for (const o of turn.ops) if (o.op === 'command') if (o.c.type === 'charmPick') picks++; else s.command(o.c);
+    s.step(turn.input);
+  }
+  assert.ok(picks > 0 && picks <= 60, `${picks}`);
+  assert.ok(s.w.mod.campaign.away, 'стоит в лагере');
 });

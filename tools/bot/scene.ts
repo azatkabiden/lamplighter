@@ -8,7 +8,6 @@ import { sampleOf } from '../../src/data/worlds/sample/index.ts';
 import { firstRun, homeRun } from '../../src/sim/campaign/index.ts';
 import { content } from '../../src/sim/content.ts';
 import { snuffer } from '../../src/sim/examples/snuffer.ts';
-import { toad } from '../../src/sim/examples/toad.ts';
 import { transport } from '../../src/sim/examples/transport.ts';
 import { makeItem, starter } from '../../src/sim/loot/index.ts';
 import { createSim, newProfile } from '../../src/sim/sim.ts';
@@ -69,7 +68,7 @@ export function fillWorlds(): void {
 /** Наброски боссов и перевозок, пока нет настоящих. */
 function drafts(): Content[] {
   const has = (kind: keyof Content, id: string): boolean => content.some((c) => c[kind] && id in c[kind]);
-  return [...(has('bosses', 'toad') ? [] : [toad]), ...(has('bosses', 'snuffer') ? [] : [snuffer]), ...(has('platforms', 'raft') || has('platforms', 'lift') ? [] : [transport])];
+  return [...(has('bosses', 'snuffer') ? [] : [snuffer]), ...(has('platforms', 'raft') || has('platforms', 'lift') ? [] : [transport])];
 }
 export const options = (): SimOptions => ({ extra: drafts() });
 

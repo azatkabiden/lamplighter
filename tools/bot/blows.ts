@@ -23,8 +23,8 @@ const CRITS = { of: 200, most: 0.62 };
 /** Тиков одной метки по одной цели за секунду: четыре светлячка жгут дважды, ещё запас. */
 const TICKS = 13;
 const FALL = [1, 2, 3, 4, 5, 6].map((n) => Math.max(COMBAT.area.min, 1 - COMBAT.area.falloff * (n - 1)));
-/** Чего нет в data: наброски боссов живут в sim/examples. Урон одного удара или тика. */
-const DRAFTS: Record<string, number> = { 'snuffer.swing': 14, 'snuffer.bolt': 14, 'snuffer.fist': 28, 'toad.tongue': 14, 'toad.jump': 28, 'toad.wave': 14, 'toad.puddle': 2, gas: 14 };
+/** Чего нет в data.attacks: набросок Гасильщика в sim/examples, волна, лужа и газ Жабы. Урон одного удара или тика. */
+const DRAFTS: Record<string, number> = { 'snuffer.swing': 14, 'snuffer.bolt': 14, 'snuffer.fist': 28, 'toad.wave': 14, 'toad.puddle': 2, 'toad.gas': 14, gas: 14 };
 const EVERY = 0.5;
 /** Доля удара по цели номер i (с нуля): удар по площади слабеет с шестой. */
 const spread = (i: number): number => (i < COMBAT.area.full ? 1 : Math.max(COMBAT.area.min, 1 - COMBAT.area.falloff * (i - COMBAT.area.full + 1)));
@@ -44,6 +44,9 @@ function baseOf(tag: string, from: Body): number | null {
   if (tag === 'elite.throw') return data.elites.thrower.numbers.damage;
   if (tag === 'elite.fire-trail') return data.elites['fire-trail'].numbers.damage * EVERY;
   if (tag === 'elite.icy') return 0;
+  // Ком только летит, бьют удар по кругу и лужа: яд и огонь поровну, числом за секунду из данных атаки.
+  if (tag === 'gnilushka.glob') return 0;
+  if (tag === 'gnilushka.pool' || tag === 'gnilushka.fire') return data.attacks['gnilushka.puddle'].numbers.puddle * EVERY;
   return DRAFTS[tag] ?? null;
 }
 /** Урон вспышки и артефактов героя, без роста. Прыжки молнии слабее один другого. */
@@ -121,7 +124,9 @@ export function makeBlows() {
     if (back) return { list: [data.elites.mirror.numbers.damage * (1 + Math.max(...from.boosts)) * Math.max(foeDamage(from.power), foeDamage(run), ...gear.map((g) => (g.ranged?.k ?? 1) * plus(g.mods.damage + g.mods.ranged)))], low: 0 };
     const base = baseOf(e.tag, from);
     if (base === null) return null;
-    const full = [...from.boosts].map((v) => base * foeDamage(from.power) * (1 + v)), k = spread(before);
+    // Тьма Фонарника усиливает удары тех, кто в ней побывал: прибавка умножается отдельно.
+    const gloom = from.perks?.includes('fonarnik.gloom') ? [1, 1 + data.foes.fonarnik.numbers.damage] : [1];
+    const full = gloom.flatMap((g) => [...from.boosts].map((v) => base * foeDamage(from.power) * (1 + v) * g)), k = spread(before);
     const list = k < 1 ? [...full, ...full.map((v) => v * k)] : full;
     return { list, low: Math.min(...list) };
   }
@@ -130,6 +135,10 @@ export function makeBlows() {
   function ready(s: Sim, e: Hit, to: Body, events: readonly GameEvent[]): number | null {
     if (e.tag === 'fall') return (e.target === s.w.hero.id ? HERO.fallDamage : to.rank === 'plain' ? COMBAT.fall.normal : COMBAT.fall.elite) * to.maxHp;
     if (e.tag === 'toad.mouth') return 0.06 * to.maxHp;
+    if (e.tag === 'cart') {
+      const n = data.worlds.mines.numbers;
+      return (e.target === s.w.hero.id ? n.cartHero : to.rank === 'guard' || to.rank === 'boss' ? n.cartBig : to.rank === 'elite' ? n.cartElite : n.cartFoe) * to.maxHp;
+    }
     const share = e.tag === 'charm.thorns' ? Math.max(...data.charms.thorns.levels.share) : e.tag === 'artifact.mirror' ? ART.mirror.numbers.melee / (1 - ART.mirror.numbers.melee) : 0;
     return share ? share * events.reduce((v, h) => v + (h.type === 'hit' && h.target === s.w.hero.id && h.kind === 'melee' ? h.amount + h.absorbed : 0), 0) : null;
   }
@@ -148,6 +157,8 @@ export function makeBlows() {
     // Порог фазы, гибель и чужой удар в том же шаге срезают число снизу.
     const cut = !target || target.dead || target.hp <= Math.max(0, target.hpFloor) + EPS || to.hp - events.reduce((v, x) => v + (x.type === 'hit' && x.target === e.target ? x.amount : 0), 0) <= Math.max(0, to.floor) + to.maxHp * 1e-6, bent = !hero && !!target?.perks.some((p) => s.reg.perks[p.id]?.taking), say = `${e.tag} по ${to.def}`;
     if (e.kind === 'status') return states.tick(s, e, got / armor, lit);
+    // Горящий след пережил своего элитного: сколько у того было здоровья и силы, уже не спросить.
+    if (e.tag === 'elite.fire-trail' && !s.actor(e.source)) return '';
 
     const fixed = ready(s, e, to, events);
     if (fixed !== null) return got > fixed * lit * 1.01 + EPS ? `${say} ${got.toFixed(2)}, по правилам не больше ${(fixed * lit).toFixed(2)}` : '';
@@ -157,7 +168,12 @@ export function makeBlows() {
     const crit = e.crit ? Math.min(CAP.critMul, COMBAT.critMul + (e.source === s.w.hero.id ? s.hero.actor().mods.critMul : 0)) : 1, clean = got / crit / armor, top = Math.max(...want.list);
     // Черты цели режут удар: щит Щитника, темнота Гасильщика, роба шахтёра, зеркальце.
     let least = 1;
-    if (hero) { if (wears('kit.miner')) least *= 1 - data.armor.miner.numbers.areaTaken; if (wears('artifact.mirror')) least *= 1 - ART.mirror.numbers.melee; }
+    if (hero) {
+      if (wears('kit.miner')) least *= 1 - data.armor.miner.numbers.areaTaken; if (wears('artifact.mirror')) least *= 1 - ART.mirror.numbers.melee;
+      // Свет окна в городе и две легенды ослабляют удары врагов.
+      if (wears('city.shadow')) least *= 1 - data.worlds.city.numbers.windowWeaken;
+      for (const id of ['easter-smoke', 'last-lamp']) if (target?.perks.some((p) => p.id.endsWith(id))) least *= 1 - data.legends[id].numbers.weaken;
+    }
     else if (bent) least *= 0.2;
     const mean = `${got.toFixed(2)}, по формуле ${want.list.slice(0, 4).map((v) => (v * crit * armor).toFixed(2)).join(' или ')}`;
     if (clean > top * lit * 1.005 + EPS) return `${say} ${mean}`;
@@ -256,4 +272,4 @@ export function makeBlows() {
   };
 }
 /** Знает ли сторож, сколько бьёт такой удар. Чего не знает, то сводка называет. */
-export const knows = (tag: string): boolean => !!data.melee[tag] || !!data.ranged[tag] || tag === 'bomb' || !!data.attacks[tag] || tag in DRAFTS || !!magicOf(tag) || /^(status|elite)\./.test(tag) || ['fall', 'toad.mouth', 'charm.thorns', 'artifact.mirror'].includes(tag);
+export const knows = (tag: string): boolean => !!data.melee[tag] || !!data.ranged[tag] || tag === 'bomb' || !!data.attacks[tag] || tag in DRAFTS || !!magicOf(tag) || /^(status|elite)\./.test(tag) || ['fall', 'toad.mouth', 'charm.thorns', 'artifact.mirror', 'cart', 'gnilushka.glob', 'gnilushka.pool', 'gnilushka.fire'].includes(tag);

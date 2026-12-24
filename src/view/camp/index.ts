@@ -87,13 +87,13 @@ const PEOPLE: Readonly<Record<string, Habit>> = {
 };
 const CATS: Readonly<Record<string, Habit>> = {
   // греется у костра
-  ugolyok: { home: { at: [-0.75, 0.35], turn: -0.5 }, pace: 0.7, tasks: [{ act: 'sleep', time: 34 }, { act: 'stretch', time: 3.4 }, { act: 'look', at: { at: [0.9, 1.6], turn: 0.4 }, time: 6.8 }, { act: 'wash', at: { at: [0.9, 1.6], turn: 0.4 }, time: 9 }] },
+  ugolyok: { home: { at: [-0.75, 0.35], turn: -0.5 }, pace: 0.7, greet: 3, tasks: [{ act: 'sleep', time: 34 }, { act: 'stretch', time: 3.4 }, { act: 'look', at: { at: [0.9, 1.6], turn: 0.4 }, time: 6.8 }, { act: 'wash', at: { at: [0.9, 1.6], turn: 0.4 }, time: 9 }] },
   // чистюля
-  penka: { home: { at: [0, 0], turn: 0.3 }, pace: 0.8, tasks: [{ act: 'wash', time: 15 }, { act: 'idle', time: 9 }, { act: 'look', at: { at: [0.7, 1.4], turn: 0.6 }, time: 6.8 }, { act: 'stretch', at: { at: [0.7, 1.4], turn: 0.6 }, time: 3.4 }] },
+  penka: { home: { at: [0, 0], turn: 0.3 }, pace: 0.8, greet: 3, tasks: [{ act: 'wash', time: 15 }, { act: 'idle', time: 9 }, { act: 'look', at: { at: [0.7, 1.4], turn: 0.6 }, time: 6.8 }, { act: 'stretch', at: { at: [0.7, 1.4], turn: 0.6 }, time: 3.4 }] },
   // большой и ленивый
-  sugrob: { home: { at: [0, 0], turn: 0.5 }, pace: 0.55, scale: 1.2, tasks: [{ act: 'sleep', time: 46 }, { act: 'idle', time: 12 }, { act: 'stretch', time: 3.4 }] },
+  sugrob: { home: { at: [0, 0], turn: 0.5 }, pace: 0.55, scale: 1.2, greet: 3, tasks: [{ act: 'sleep', time: 46 }, { act: 'idle', time: 12 }, { act: 'stretch', time: 3.4 }] },
   // непоседа
-  svechka: { home: { at: [0, 0], turn: 0.5 }, pace: 0.95, scale: 0.95, tasks: [{ act: 'look', time: 6.8 }, { act: 'look', at: { at: [2.2, -0.9], turn: 1.2 }, time: 6.8 }, { act: 'idle', at: { at: [1.6, 1.3], turn: 1.4 }, time: 9 }, { act: 'wash', time: 9 }] },
+  svechka: { home: { at: [0, 0], turn: 0.5 }, pace: 0.95, scale: 0.95, greet: 3, tasks: [{ act: 'look', time: 6.8 }, { act: 'look', at: { at: [2.2, -0.9], turn: 1.2 }, time: 6.8 }, { act: 'idle', at: { at: [1.6, 1.3], turn: 1.4 }, time: 9 }, { act: 'wash', time: 9 }] },
 };
 const cats = Object.fromEntries(Object.entries(CATS).map(([k, h]) => [k, resident(k, h, true)]));
 /** Вид 'cat' один на всех, имя кота в метках места. */
@@ -112,6 +112,7 @@ const fx: Book = {
 
 export const look: ViewContent = {
   fx: [fx],
+  sounds: Object.fromEntries(Object.keys(CATS).map((k) => [`cue.camp.cat.${k}`, 'purr'])),
   places: { camp: { ...base, scatter: [...(base.scatter ?? []).filter((s) => !String(s.model).includes('dead')), ...lawn].map(tamed) } },
   props: {
     'camp.fire': { model: 'camp/hearth', south: true, parts: [{ model: 'common/fire', at: [0, 0.12, 0], states: ['idle'], move: flicker }], lamp: { idle: { ...fire([0, 1.7, 0.1], 58, 15), under: 0.12 } } },
@@ -124,6 +125,7 @@ export const look: ViewContent = {
     'camp.decor': south('camp/paints', 1.1),
     'camp.abyss': south('camp/abyss', 4, { lamp: lamp([0, 1.2, 0.3], 26, 9, '#8f5cff', { flicker: 0.1 }) }),
     'camp.talk.*': {},
+    'camp.cat.*': {},
   },
   walls: {
     'camp.tent': still('camp/tent', 2.4, { lamp: lamp([0, 1.3, 1.1], 9, 5.5) }),

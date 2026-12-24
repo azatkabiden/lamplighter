@@ -68,10 +68,8 @@ function dive({ from, to, seed }: Job): Out {
     try { g.play(turn); } catch (e) { out.found = guard.early?.what ?? (e as Error).stack!; break; }
     events = [...g.events];
     let f = guard.after(g.s, events, n);
-    // Ложные тревоги сторожа: замах Тишины у врага, погибшего в том же шаге (прибавок у него уже нет), заряд за стража, снесённого при Сквозняке одним ударом, горящий след уже погибшего элитного (сколько у него было здоровья, уже не спросить), и десять секунд ходьбы по мелкой воде.
-    const me = s.hero.actor();
     // Скорость босса задаёт его автор и проверяют прогоны tools/bot: здесь важны этажи.
-    const early = (f?.kind === 'speed' && Object.keys(data.bosses).some((id) => f!.what.startsWith(`${id} идёт`))) || (f?.kind === 'damage' && f.what.startsWith('elite.fire-trail') && events.some((e) => e.type === 'hit' && e.tag === 'elite.fire-trail' && !s.actor(e.source))) || (f?.kind === 'cooldown' && f.what.startsWith('заряд') && events.some((e) => e.type === 'kill' && e.rank === 'guard')) || (f?.kind === 'speed' && ((f.what.includes('замах') && run.conditions.includes('silence')) || (f.what.includes('hero за') && s.nav.ground(me.x, me.z) === 'shallow')));
+    const early = f?.kind === 'speed' && Object.keys(data.bosses).some((id) => f!.what.startsWith(`${id} идёт`));
     // Новый сторож не видел начала боёв этого этажа: о них до следующего не судит.
     if (early || (f?.kind === 'room' && blind === g.s.w.run.level)) { blind = g.s.w.run.level; f = null; guard = makeGuard(plan); }
     if (f) out.found = `${f.kind}: ${f.what} (${run.level}, ${run.conditions.join()}, ход ${n})`;

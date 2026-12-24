@@ -53,7 +53,7 @@ export function keeper(rare: boolean): Parts {
     ...(rare ? [
       // маяк на груди и гребни на плечах
       { name: 'маяк', n: tm(U(0.003, cone([0, -0.055, 0], [0, 0.03, 0], 0.026, 0.017), at(box(0.026, 0.006, 0.02, 0.004), [0, 0.034, 0]), at(cone([0, 0, 0], [0, 0.026, 0], 0.021, 0.003), [0, 0.062, 0]), ...[-1, 1].flatMap((s) => [0, 1].map((k) => tm(box(0.03, 0.0055, 0.008, 0.003), M.euler([s * 0.062, 0.05 + (k - 0.5) * 0.03, -0.004], [0, 0, s * (k - 0.5) * 0.7]))))), seat(0, 0.94, 0.034)), mat: 'metal', col: gold, h: 0.0072, tris: 420, wear: 0.01, asym: true, bone: 'chest' } satisfies Part,
-      { name: 'огонь маяка', n: tm(ball(0.0145), M.mul(seat(0, 0.94, 0.04), M.euler([0, 0.05, 0.008]))), glow: 'lamp', col: '#ffd27a', h: 0.007, tris: 60, asym: true, bone: 'chest', loose: true } satisfies Part,
+      { name: 'огонь маяка', n: tm(ball(0.0145), M.mul(seat(0, 0.94, 0.04), M.euler([0, 0.05, 0.008]))), glow: 'eye', col: '#ffd27a', h: 0.007, tris: 60, asym: true, bone: 'chest', loose: true } satisfies Part,
       onPad(tm(sub(0, { ...torus(0.196, 0.012, 0.04, 0.008) }, at(box(0.3, 0.3, 0.3), [0, 0, 0.36])), M.euler([-0.01, 0, 0], [Math.PI / 2, 0, 0.3])), { name: 'гребень', col: gold, tris: 300 }),
     ] : []),
   ];
@@ -116,12 +116,12 @@ export function lamplighter(rare: boolean): Parts {
   const lamp = (s: number): V3 => on(s * 0.62, 1.015, 0.052);
   return [
     dress(tunic(), { туника: '#22406e', планка: '#3b62a0', ремень: '', кошель: '', шнурок: '' }), legs('#3a3450'), feet('#6e3f2a', '#a8452f', gold), hands('#8d5832', '#8a2c2a', gold), dress(sleeves(), { рукава: '#3b62a0' }),
-    dress(cape(), { накидка: { col: '#a5282c', loose: true, tuck: true }, плащ: '' }), cloak({ col: '#a5282c', band: true, low: 0.19, wide: 0.6, deep: 0.45, open: 2.2 }),
+    dress(cape(), { накидка: { col: '#a5282c', loose: true, tuck: true }, плащ: '' }), cloak({ col: '#a5282c', band: true, low: 0.21, wide: 0.5, deep: 0.37, open: 2.25 }),
     mantlet({ name: 'верхний ярус', col: '#d2953a', front: 0.55, long: 0.12, wide: 0.33, gap: 0.052, band: true, nu: 44, waves: 0.6 }),
     // крышка фонаря на каждом плече
     onPad(at(dome([0.12, 0.085, 0.12], 0.02, 0.022), [0.03, 0.135, 0]), { name: 'крышка фонаря', loose: true, col: copper, tris: 260 }), onPad(at(torus(0.12, 0.012), [0.03, 0.154, 0]), { name: 'обод крышки', loose: true, col: gold, tris: 200 }), onPad(U(0.004, at(ball(0.022), [0.03, 0.228, 0]), at(cone([0, 0, 0], [0, 0.035, 0], 0.014, 0.004), [0.03, 0.242, 0])), { name: 'шишка крышки', loose: true, col: gold, tris: 130, h: 0.0078 }),
     ...[1, -1].map((s): Part => ({ name: 'застёжка-фонарь', n: at(U(0.003, cone([0, -0.026, 0], [0, -0.018, 0], 0.027, 0.027), cone([0, 0.018, 0], [0, 0.034, 0], 0.029, 0.008), ...[0, 1, 2, 3].map((i) => tube([[Math.sin(i * 1.57 + 0.8) * 0.023, -0.02, Math.cos(i * 1.57 + 0.8) * 0.023], [Math.sin(i * 1.57 + 0.8) * 0.023, 0.02, Math.cos(i * 1.57 + 0.8) * 0.023]], 0.0042))), lamp(s)), mat: 'metal', col: gold, h: 0.0068, tris: 230, wear: 0.008, asym: true, bone: 'chest', loose: true })),
-    ...[1, -1].map((s): Part => ({ name: 'свет застёжки', n: at(ell(0.017, 0.02, 0.017), lamp(s)), glow: 'lamp', col: '#ffd27a', h: 0.008, tris: 40, asym: true, bone: 'chest', loose: true })),
+    ...[1, -1].map((s): Part => ({ name: 'свет застёжки', n: at(ell(0.017, 0.02, 0.017), lamp(s)), glow: 'eye', col: '#ffd27a', h: 0.008, tris: 40, asym: true, bone: 'chest', loose: true })),
     bracer(gold),
   ];
 }
@@ -172,7 +172,7 @@ const lampOn = (L: ReturnType<typeof M.euler>, both: boolean): Part[] => {
   const o: Part = both ? {} : { mirror: false, asym: true }, put = (n: Sdf): Sdf => tm(n, L);
   return [
     onPad(put(U(0.004, cone([0, -0.02, 0], [0, 0.012, 0], 0.052, 0.046), cone([0, 0.09, 0], [0, 0.116, 0], 0.05, 0.02), ...[0, 1, 2, 3].map((i) => tube([[Math.sin(i * 1.571 + 0.785) * 0.042, 0, Math.cos(i * 1.571 + 0.785) * 0.042], [Math.sin(i * 1.571 + 0.785) * 0.042, 0.1, Math.cos(i * 1.571 + 0.785) * 0.042]], 0.006)))), { name: 'лампа', col: brass, tris: 420, h: 0.0085, ...o }),
-    onPad(put(at(ell(0.034, 0.044, 0.034), [0, 0.05, 0])), { name: 'свет лампы', mat: undefined, glow: 'lamp', col: '#ffd27a', tris: 90, h: 0.0095, loose: true, ...o }),
+    onPad(put(at(ell(0.034, 0.044, 0.034), [0, 0.05, 0])), { name: 'свет лампы', mat: undefined, glow: 'eye', col: '#ffd27a', tris: 90, h: 0.0095, loose: true, ...o }),
   ];
 };
 
@@ -182,12 +182,12 @@ export function sparks(rare: boolean): Parts {
   const wing = tm(U(0.03, ell(0.15, 0.1, 0.135), cone([0.06, 0.03, 0], [0.225, 0.135, -0.01], 0.075, 0.006)), M.euler([0, 0.05, 0]));
   return [
     dress(tunic(), { ...NO_BAG, туника: { col: night, ...(rare ? {} : { paint: plain.paint }) }, планка: '', пуговица: '', пояс: '#3a2a4a', пряжка: coil }),
-    cloak({ name: 'мантия', own: true, col: night, open: 1.85, low: 0.29, wide: 0.58, deep: 0.46, waves: 3.5, nu: 60, hem: (u) => 0.11 * Math.abs(((u * 7) % 1) * 2 - 1), band: rare }),
+    cloak({ name: 'мантия', own: true, col: night, open: 1.95, low: 0.3, wide: 0.47, deep: 0.33, waves: 3.5, nu: 60, hem: (u) => 0.11 * Math.abs(((u * 7) % 1) * 2 - 1), band: rare }),
     panel({ name: 'вставка', col: lining, w: [0.07, 0.1], top: 1.05, low: 0.48, point: 0.06, band: rare }),
     mantlet({ name: 'пелерина', col: lining, front: 0.5, long: 0.12, wide: 0.36, jag: [9, 0.1], waves: 0.3, nu: 72, gap: 0.034, own: true }),
     onPad(wing, { name: 'острые плечи', mat: 'tunic', ...plain, col: night, tris: 420, h: 0.0115, soft: [0.01, 0.6] }),
     onPad({ c: [0.03, 0.165, 0], r: 0.08, f: (x, y, z) => Math.max(Math.hypot(x - 0.03, z) - 0.04 + (y - 0.15) * 0.28 - 0.0055 * Math.cos(((y - 0.15) / 0.03) * TAU), Math.abs(y - 0.165) - 0.056) * 0.75 }, { name: 'катушка', col: coil, tris: 420, h: 0.0078 }),
-    onPad(at(ball(rare ? 0.048 : 0.038), [0.03, 0.25, 0]), { name: 'искра', mat: undefined, glow: 'magic', col: rare ? '#b98cff' : '#8fb4ff', tris: 110, h: 0.0095, loose: true }),
+    onPad(at(ball(rare ? 0.048 : 0.038), [0.03, 0.25, 0]), { name: 'искра', mat: undefined, glow: 'eye', col: rare ? '#8f5cff' : '#5c8cff', tris: 110, h: 0.0095, loose: true }),
     dress(sleeves(), { рукава: { col: rare ? '#5a4ab8' : '#5d62a0', paint: plain.paint } }), legs('#332c48'), feet('#43345a', lining, coil), hands('#6a4a68', night, coil),
     { name: 'звезда', n: tm(star(0.036, 0.016, 0.01), seat(0, 0.97, 0.028)), mat: 'metal', col: coil, h: 0.0072, tris: 160, wear: 0.01, asym: true, bone: 'chest', loose: true },
     ...(rare ? [

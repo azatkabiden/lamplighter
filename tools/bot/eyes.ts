@@ -1,6 +1,6 @@
 import type { Sim } from '../../src/core/api.ts';
 import { inside } from '../../src/core/make.ts';
-import { hypot } from '../../src/core/math.ts';
+import { cos, sin, hypot } from '../../src/core/math.ts';
 import { next } from '../../src/core/rng.ts';
 import type { RngState } from '../../src/core/rng.ts';
 import type { Actor, Id, Prop, Shape, Shot, Zone } from '../../src/core/types.ts';
@@ -81,6 +81,8 @@ export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | n
       for (const m of foes.values()) if (m.at < time && visible(m.x, m.z) && hypot(m.x - me.x, m.z - me.z) < 7) foes.delete(m.id);
       for (const p of s.w.props) {
         if (!visible(p.x, p.z)) continue;
+        // Горящая рама: подойти к ней, и выйдут враги.
+        if (p.def.startsWith('city.portal.')) { if (p.state === 'lit' && !p.data.out && !p.dead) things.set(p.id, { id: p.id, def: p.def, x: p.x + 2.5 * cos(p.face), z: p.z + 2.5 * sin(p.face), r: 0, kind: 'ride' }); else things.delete(p.id); continue; }
         const kind = p.dead ? null : usable(p) ? 'use' : s.reg.props[p.def]?.hit && p.hp > 0 && p.state === 'idle' ? 'hit' : null;
         if (kind) things.set(p.id, { id: p.id, def: p.def, x: p.x, z: p.z, r: p.r, kind }); else things.delete(p.id);
       }
@@ -90,7 +92,7 @@ export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | n
         if (!p.dead && !p.moving && !p.data.done && p.path.length > 1) things.set(p.id, { id: p.id, def: p.def, x: p.x, z: p.z, r: 0, kind: 'ride' }); else things.delete(p.id);
       }
       for (const d of s.w.drops) if (!d.dead && visible(d.x, d.z) && (d.kind !== 'spark' || me.hp < me.maxHp)) things.set(d.id, { id: d.id, def: d.kind, x: d.x, z: d.z, r: 0, kind: 'drop' });
-      for (const t of things.values()) if (visible(t.x, t.z) && (t.kind === 'drop' ? !s.w.drops.some((d) => d.id === t.id && !d.dead)  : t.kind === 'ride' ? !s.platform(t.id) : !s.prop(t.id))) things.delete(t.id);
+      for (const t of things.values()) if (visible(t.x, t.z) && (t.kind === 'drop' ? !s.w.drops.some((d) => d.id === t.id && !d.dead)  : t.kind === 'ride' ? !s.platform(t.id) && !s.prop(t.id) : !s.prop(t.id))) things.delete(t.id);
 
       zones = attend(s.w.zones, (z) => !z.dead && z.team !== 'hero' && (z.blow ? true : z.def === 'warn') && (visible(z.x, z.z) || inside(z.shape, z.x, z.z, z.face, me.x, me.z, 2)));
       shots = attend(s.w.shots, (o) => !o.dead && o.team !== 'hero' && visible(o.x, o.z) && (o.total > 0 || (me.x - o.x) * o.vx + (me.z - o.z) * o.vz > 0));

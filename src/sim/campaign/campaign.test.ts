@@ -195,9 +195,9 @@ test('маяк: настоящий страж, призванный страж �
 });
 
 test('спасение: засчитано с маяком, до него житель ждёт снова; потом сундук', () => {
-  // Карта с местом спасения: кусков миров может ещё не быть.
+  // Житель прямо у старта и без телеги поверх: здесь проверяется засчитывание, а не дорога к нему.
   const base = modules.find((m) => m.name === 'level') as Module<'level'>;
-  const patched: Module<'level'> = { ...base, api: (s) => { const api = base.api(s); return { ...api, build: (spec) => { const map = api.build(spec); return { ...map, spots: [...map.spots.filter((p) => p.kind !== 'rescue'), { id: 'rescue-1', kind: 'rescue', x: 1, z: 0, face: 0, tags: ['room=0', 'item'] }] }; } }; } };
+  const patched: Module<'level'> = { ...base, api: (s) => { const api = base.api(s); return { ...api, build: (spec) => { const map = api.build(spec), from = map.spots.find((p) => p.kind === 'start')!; return { ...map, spots: [...map.spots.filter((p) => p.kind !== 'rescue'), { id: 'rescue-1', kind: 'rescue', x: from.x + 1, z: from.z, face: 0, tags: ['room=0', 'item'] }] }; } }; } };
   const o = { modules: modules.map((m) => (m.name === 'level' ? patched : m)) as Module[] };
   const on = (spec: RunSpec, p: Profile): Sim => createSim(spec, p, o), who = (s: Sim): string => s.w.props.find((p) => p.spot === 'rescue-1')!.def;
   const p = starter(newProfile()), spec = firstRun(3);
@@ -283,6 +283,8 @@ test('возврат и последняя гибель оставляют од�
   const left: Profile[] = [];
   for (const how of ['left', 'lost'] as const) {
     const g = level('1-2', at(1)), { s } = g;
+    // Первый шаг открывает кусок входа: он должен быть в обоих путях.
+    steps(g, 1);
     s.loot.xp(150);
     s.loot.embers(70, 'drop');
     s.loot.give(makeItem(s.w.profile, 'melee', 'axe', 5));
@@ -604,7 +606,8 @@ test('вылазку не продолжить: Бездна — «забрат�
   const o = { modules: modules.map((m) => (m.name === 'abyss' || m.name === 'trials'
     ? { ...m, api: (s: Sim) => ({ ...m.api(s), ended: (run: { level: string }, over: string) => { assert.ok(s.w.mod.loot && s.hero.actor()); calls.push(`${m.name} ${run.level} ${over}`); } }) } : m)) as Module[] };
   const spec: RunSpec = { kind: 'abyss', level: 'floor-7', difficulty: 'night', power: 68, seed: 4, conditions: [] };
-  const a = start(spec, at(15));
+  // Достижения платят сами по себе: здесь они уже получены, чтобы считать только вылазку.
+  const a = start(spec, { ...at(15), achievements: Object.keys(data.achievements) });
   a.s.loot.embers(500, 'drop');
   const s = broken(a.s, o);
   assert.deepEqual([s.w.run.kind, s.w.profile.embers, s.w.profile.counters.runs, s.w.mod.campaign.summary!.result], ['camp', 500, 1, 'win']);

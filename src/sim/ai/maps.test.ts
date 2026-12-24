@@ -25,7 +25,8 @@ type Mode = (typeof MODES)[number];
 
 // ───────────── Карта и враги
 
-const fights = (def: string): boolean => data.foes[def].attacks.some((id) => data.attacks[id].seat !== 'free');
+/** Кто обязан бить стоящего. Манекен под взглядом стоит сам, это его повадка. */
+const fights = (def: string): boolean => def !== 'maneken' && data.foes[def].attacks.some((id) => data.attacks[id].seat !== 'free');
 
 function bot(mode: Mode, s: Sim, i: Input, rng: RngState, room: number, memo: { side: number; dir: number; until: number }): void {
   const me = s.hero.actor(), p = s.map.pieces[room], ok = (a: number, d: number): boolean => { const x = me.x + cos(a) * d, z = me.z + sin(a) * d; return within(p, x, z, 2) && s.nav.free(x, z, me.r); };

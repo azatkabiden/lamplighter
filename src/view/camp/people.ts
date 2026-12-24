@@ -49,20 +49,23 @@ function live(kit: Kit, t: Thing, who: string, name: string, habit: Habit, cat: 
       if (left > 0.04) {
         want = Math.atan2(gx, gz);
         // сперва развернуться, потом идти
-        const step = Math.min(left, habit.pace * dt * clamp(1.3 - Math.abs(wrap(want - turn))));
+        // кот к герою спешит: гладят его у своего места
+        const step = Math.min(left, habit.pace * (cat && near ? 2.2 : 1) * dt * clamp(1.3 - Math.abs(wrap(want - turn))));
         x += (gx / left) * step; z += (gz / left) * step; since = near ? since : 0;
       } else if (near) {
         want = Math.atan2(f.hero.x - x, f.hero.z - z); said += dt;
         // здоровается, потом слушает и время от времени добавляет
-        id = said % 11 < timeOf(who, 'talk', cat) ? 'talk' : 'idle';
+        id = !cat && said % 11 < timeOf(who, 'talk', cat) ? 'talk' : 'idle';
       } else id = now.act;
+      // E у кота: sim шлёт cue в его точку
+      if (cat && left <= 0.04 && f.time - t.cueAt < TIMES.cat.pet) id = 'pet';
       turn += wrap(want - turn) * ease(left > 0.04 ? 8 : 5, dt);
       if (id !== playing) { playing = id; begun = f.clock; }
       let go: MobAct | null = null, u = 0;
       if (id) { const time = timeOf(who, id, cat), s = f.clock - begun; act.id = id; act.touch = time; act.total = 2 * time; act.t = s + time; go = act; u = (s % time) / time; habit.extra?.(kit, t, id, u, Math.max(0, (s - dt) % time) / time, f); } else habit.extra?.(kit, t, '', 0, 0, f);
       mob.update(x, z, turn, go, dt);
       // голова за героем
-      const wish = far < 5 && id !== 'work' && id !== 'sleep' && id !== 'wash' ? clamp(wrap(Math.atan2(f.hero.x - x, f.hero.z - z) - turn), -0.9, 0.9) * (id ? 0.75 : 0.4) : 0;
+      const wish = far < 5 && id !== 'work' && id !== 'sleep' && id !== 'wash' && id !== 'pet' ? clamp(wrap(Math.atan2(f.hero.x - x, f.hero.z - z) - turn), -0.9, 0.9) * (id ? 0.75 : 0.4) : 0;
       look += (wish - look) * ease(4, dt);
       if (Math.abs(look) > 0.01) { euler(Q, 0, 0, look, 0); multiply(mob.pose, head, Q, 0, mob.pose, head); solve(kind.skeleton, mob.pose, mob.world); }
       mob.write(crowd.bones, a.row);

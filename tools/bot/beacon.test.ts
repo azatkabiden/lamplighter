@@ -1,8 +1,8 @@
 /** Маяк зажжён: уровень пройден, бои кончились. Прогон бота по настоящей карте 1-2. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makePlay } from '../../../tools/bot/play.ts';
-import { readPlan } from '../../../tools/bot/scene.ts';
+import { makePlay } from './play.ts';
+import { readPlan } from './scene.ts';
 
 test('после маяка новые волны не выходят и ворота открыты', () => {
   for (const seed of [112, 125]) {

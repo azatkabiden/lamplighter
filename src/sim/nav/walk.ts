@@ -14,7 +14,9 @@ import type { Agent, Paths } from './paths.ts';
 /** Толчок гаснет так, что его длина в метрах равна скорости ÷ 8: столько и просит combat. */
 const FADE = 8;
 /** Возврат после падения не ближе этого к воде. */
-const INLAND = 0.5;
+const INLAND = 0.5, SLANT = 0.35;
+/** Столько секунд сверх сухих шагов после падения героя не сносит в яму чужая сила. */
+const SPARED = 1.4;
 const MASS = { small: 1, normal: 2, heavy: 6 };
 
 /** Болотные в мелкой воде не вязнут. */
@@ -149,7 +151,8 @@ export function makeWalk(s: Sim, paths: Paths) {
     if (!hero || paths.state().dry > s.w.time) shore(a, go.x, go.z);
     if (s.w.platforms.length && !a.platform) { const p = deck(a.x + go.x, a.z + go.z); if (p?.closed && p.moving) go.x = go.z = 0; }
     let ox = a.fx * dt + a.kx * reach, oz = a.fz * dt + a.kz * reach;
-    if ((ox || oz) && big(a)) { const px = go.x, pz = go.z; shore(a, ox, oz); ox = go.x; oz = go.z; go.x = px; go.z = pz; }
+    // Вернувшегося из ямы ветер и толчок не сбросят в ту же яму: иначе он падал бы снова и снова.
+    if ((ox || oz) && (big(a) || (hero && paths.state().dry > 0 && paths.state().dry + SPARED > s.w.time))) { const px = go.x, pz = go.z; shore(a, ox, oz); ox = go.x; oz = go.z; go.x = px; go.z = pz; }
     // Стоящего тоже проверить: стена могла вырасти на нём, предмет наехать.
     if (go.x || go.z || ox || oz || g.busy() || g.clear[g.cellAt(x, z)] < a.r + 0.4) {
       (hero && paths.state().dry <= s.w.time ? slide : tread)(a, go.x + ox, go.z + oz);
@@ -229,7 +232,8 @@ export function makeWalk(s: Sim, paths: Paths) {
     if (!deadlyAt(a.x, a.z)) {
       // Врагу место возврата довольно помнить с точностью до пары шагов.
       if (a.id !== s.w.hero.id && (s.w.tick + a.id) % 4) return;
-      const inland = !deadlyAt(a.x + INLAND, a.z) && !deadlyAt(a.x - INLAND, a.z) && !deadlyAt(a.x, a.z + INLAND) && !deadlyAt(a.x, a.z - INLAND);
+      const inland = !deadlyAt(a.x + INLAND, a.z) && !deadlyAt(a.x - INLAND, a.z) && !deadlyAt(a.x, a.z + INLAND) && !deadlyAt(a.x, a.z - INLAND)
+        && !deadlyAt(a.x + SLANT, a.z + SLANT) && !deadlyAt(a.x - SLANT, a.z + SLANT) && !deadlyAt(a.x + SLANT, a.z - SLANT) && !deadlyAt(a.x - SLANT, a.z - SLANT);
       if (inland) { a.safeX = a.x; a.safeZ = a.z; }
       return;
     }

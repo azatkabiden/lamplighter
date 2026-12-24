@@ -1,5 +1,5 @@
 // Отчёт хвата: node tools/bake/grip.ts [часть имени сцены] [номер/частей, чтобы считать параллельно: 0/3, 1/3, 2/3] [full: полный набор] [hard: без ткани, для подбора] [rough: вместо модели отрезки из HOLDS]
-// [new: жесты, удары по герою, падения, отдых] [pairs: из каждого движения в каждое] [kinds: по видам] [json: для теста] [weapon=melee/sword] [family=sword: у легенды со своим именем] [offhand=ranged/bow] [body=hero/knight]. Ни одной сцены это ошибка, а не чистый отчёт.
+// [new: жесты, удары по герою, падения, отдых] [pairs: из каждого движения в каждое] [kinds: по видам] [json: для теста] [weapon=melee/sword] [family=sword: у легенды со своим именем] [offhand=ranged/bow] [body=hero/knight] [head=legend/armor/head]. Ни одной сцены это ошибка, а не чистый отчёт.
 import { familyOf, HOLDS, take } from '../../src/view/hero/holds.ts';
 import { movesOf } from '../../src/view/hero/moves.ts';
 import type { Model } from '../../src/view/render/model.ts';
@@ -16,7 +16,7 @@ await loadMoves();
 // лук целиком в левой руке; у парного оружия во второй руке такая же вещь, если не названа другая
 const left = given('offhand') ?? (hold.offhand ? held : undefined);
 const bow = family === 'bow', sketch = args.includes('rough'), thing = (n: string): Model | null => (sketch ? rough(HOLDS[given('family') ?? familyOf(n)]) : get(n));
-const things: Things = { weapon: bow ? null : thing(held), offhand: left ? thing(left) : null, lantern: get('hero/lantern'), body: get(given('body') ?? 'hero/body'), head: get('hero/head'), item: get('hero/flask') };
+const things: Things = { weapon: bow ? null : thing(held), offhand: left ? thing(left) : null, lantern: get('hero/lantern'), body: get(given('body') ?? 'hero/body'), head: get(given('head') ?? 'hero/head'), item: get('hero/flask') };
 const bare = args.filter((a) => !a.includes('=')), part = bare.map((a) => /^(\d+)\/(\d+)$/.exec(a)).find(Boolean), full = bare.includes('full'), want = bare.find((a) => !/^(\d+\/\d+|full|hard|rough|kinds|json|new|pairs)$/.test(a)) ?? '';
 if (part && +part[1] >= +part[2]) fail(`часть ${part[0]}: счёт с нуля, последняя ${+part[2] - 1}/${part[2]}`);
 const hits = movesOf(family).filter((m) => m.includes('.')), all = (bare.includes('pairs') ? pairScenes(hits, full ? 1 : 5) : (bare.includes('new') ? gestureScenes : scenes)(hits, full)).filter((s) => s.name.includes(want)), list = all.filter((_, i) => !part || i % +part[2] === +part[1]);

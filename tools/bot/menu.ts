@@ -10,6 +10,8 @@ import type { Skill } from './skill.ts';
 import { DIFFICULTIES } from './words.ts';
 
 const SLOTS: readonly Slot[] = ['melee', 'ranged', 'armor'];
+/** Столько раз за приход просят одно дело с вещами, раз в полсекунды: дольше 24 с идёт подсказка новичку, с 60 с стоять считается застрявшим. */
+const ASKS = 60;
 
 /** Урон в секунду по одной цели с поправкой на охват: так вещи сравнивает опытный игрок. */
 function worth(it: Item): number {
@@ -71,8 +73,9 @@ export function errand(s: Sim, skill: Skill, rng: RngState, done: Set<string>): 
     const from = [...p.bag, ...p.chest].filter((it) => it.slot === legend.slot && it !== legend && it.rarity !== 'legendary' && !wornBy(s, it) && !it.locked && !pendingOf(s).includes(it.uid) && it.power > legend.power + 3).sort((a, b) => b.power - a.power)[0];
     if (from && transferCost(legend.power, from.power) <= p.embers && once(`transfer:${from.uid}`)) return { type: 'transfer', legend: legend.uid, from: from.uid };
   }
+  // Команду могли не пустить (новичка обучение ещё не научило): просят, пока подсказка успеет выйти, и идут дальше, а не стоят в лагере.
   const own = outfit(s, skill, rng);
-  if (own) return own;
+  for (let i = 0; own && i < ASKS; i++) if (once(`${own.type} ${i}`)) return own;
   if (p.parts.loot?.scrap && once('commit')) return { type: 'scrapCommit' };
   const offer = p.parts.enchants?.recut;
   if (offer) return { type: 'recutPick', option: skill.taste === 'random' ? int(rng, 0, 2) as 0 | 1 | 2 : gain(offer.options[0]) >= gain(offer.options[1]) ? 0 : 1 };

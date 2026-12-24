@@ -12,7 +12,6 @@ import { GRIP_R, REST } from '../../src/view/hero/rig.ts';
 import { C } from '../../src/view/hero/track.ts';
 import { heroTiming } from './timing.ts';
 import { cloud, near, pose, type Cloud } from './skinned.ts';
-import { cape as sheets } from '../../models/hero/body.model.ts';
 
 type P3 = readonly number[] | Float64Array;
 /** Одно задание: какие движения подряд и как герой при этом идёт. until: с какой секунды начинается следующее, раньше конца это перебивка. */
@@ -55,46 +54,62 @@ export function handOf(h: Hero, n: 'L' | 'R'): Hand {
 const inChest = (h: Hero, p: P3): number[] => { const t = RIG.index.chest * 12, w = h.world, d = [p[0] - w[t + 3], p[1] - w[t + 7], p[2] - w[t + 11]]; return [0, 1, 2].map((k) => w[t + k] * d[0] + w[t + 4 + k] * d[1] + w[t + 8 + k] * d[2]); };
 const axisY = (q: P3): number[] => [2 * (q[0] * q[1] - q[3] * q[2]), 1 - 2 * (q[0] ** 2 + q[2] ** 2), 2 * (q[1] * q[2] + q[3] * q[0])], axisX = (q: P3): number[] => [1 - 2 * (q[1] ** 2 + q[2] ** 2), 2 * (q[0] * q[1] + q[3] * q[2]), 2 * (q[0] * q[2] - q[3] * q[1])];
 
-/** Накидка и плащ одного материала и под накидкой на одних костях, поэтому точка относится к тому листу модели, к которому ближе. */
-let layers: readonly [ArrayLike<number>, ArrayLike<number>] | null = null;
-function layerOf(x: number, y: number, z: number): 'cape' | 'cloak' {
-  const [a, b] = (layers ??= [sheets()[0].mesh!.pos, sheets()[1].mesh!.pos]), far = (p: ArrayLike<number>): number => { let d = 9; for (let i = 0; i < p.length; i += 3) d = Math.min(d, (p[i] - x) ** 2 + (p[i + 1] - y) ** 2 + (p[i + 2] - z) ** 2); return d; };
-  return far(a) <= far(b) ? 'cape' : 'cloak';
+/** Листы ткани надетой модели. Накидка: полотно вокруг плеч на обеих руках. Плащ: полотно на костях плаща. Остальная ткань (скатки, обмотки, сюрко) слоями не считается. */
+type Layers = { of: (x: number, y: number, z: number) => 'cape' | 'cloak' | null; /** Высота нижнего края накидки в эту сторону. */ hem: (x: number, z: number) => number };
+const worn = new WeakMap<Model, Layers>(), SIDES = 48, side = (x: number, z: number): number => ((Math.round((Math.atan2(x, z) / Math.PI / 2) * SIDES) % SIDES) + SIDES) % SIDES;
+const spot = (x: number, y: number, z: number): string => `${Math.round(x / UNIT)},${Math.round(y / UNIT)},${Math.round(z / UNIT)}`;
+function layersOf(body: Model): Layers {
+  const had = worn.get(body); if (had) return had;
+  const kind = new Map<string, 'cape' | 'cloak'>(), low = new Float64Array(SIDES).fill(9);
+  for (const g of Object.values(body.lods[0])) {
+    const n = g.position.length / 4, up = Int32Array.from({ length: n }, (_, i) => i), seen = new Map<string, number>(), root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, sewn = (i: number): boolean => g.bake[i * 4 + 3] === MAT.cloth || g.bake[i * 4 + 3] === MAT.tunic;
+    const key = (i: number): string => `${g.position[i * 4]},${g.position[i * 4 + 1]},${g.position[i * 4 + 2]}`;
+    for (let i = 0; i < n; i++) if (sewn(i)) { const k = `${g.bake[i * 4 + 3]}|${key(i)}`, j = seen.get(k); if (j === undefined) seen.set(k, i); else up[root(i)] = root(j); }
+    for (let t = 0; t < g.index.length; t += 3) for (const e of [1, 2]) up[root(g.index[t + e])] = root(g.index[t]);
+    const sheets = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) if (sewn(i)) { const r = root(i), l = sheets.get(r); if (l) l.push(i); else sheets.set(r, [i]); }
+    for (const list of sheets.values()) {
+      const bones = new Set<string>(); let top = -9, wide = 0, back = 0, deep = 9;
+      for (const i of list) { const s = g.skin!, y = g.position[i * 4 + 1] * UNIT; for (let e = 0; e < 2; e++) if (e ? s[i * 4 + 2] < 255 : s[i * 4 + 2] > 0) bones.add(RIG.bones[s[i * 4 + e]].name); top = Math.max(top, y); deep = Math.min(deep, y); wide = Math.max(wide, Math.abs(g.position[i * 4] * UNIT)); back = Math.min(back, g.position[i * 4 + 2] * UNIT); }
+      const what = bones.has('cloak4') || bones.has('cloak3') ? 'cloak' : bones.has('arm.L') && bones.has('arm.R') && bones.has('chest') && !bones.has('spine') && top > 1.1 && deep > 0.6 && wide > 0.25 && back < -0.15 ? 'cape' : null;
+      if (what) for (const i of list) { kind.set(key(i), what); if (what === 'cape') for (let e = -1; e < 2; e++) { const k = (side(g.position[i * 4], g.position[i * 4 + 2]) + e + SIDES) % SIDES; low[k] = Math.min(low[k], g.position[i * 4 + 1] * UNIT); } }
+    }
+  }
+  const made: Layers = { of: (x, y, z) => kind.get(spot(x, y, z)) ?? null, hem: (x, z) => low[side(x, z)] };
+  worn.set(body, made); return made;
 }
 /** Свободный край плаща, низ и бока: нога и сумка выходят из-под него честно, дыры там нет. */
 const cloakEdge = (x: number, y: number, z: number): boolean => y < 0.25 || Math.atan2(Math.abs(x), z + 0.03) < 2.02 + 0.28 * (1 - Math.min(1, Math.max(0, (0.936 - y) / 0.322))) + 0.12;
 /** Край накидки: кайма снизу, разрез спереди и ворот под шарфом. */
-const capeEdge = (x: number, y: number, z: number): boolean => y > 1.15 || y < capeHem(x, z) + 0.06 || (z > 0 && Math.abs(x) < 0.16);
-let low: Float64Array | null = null;
-/** Высота нижнего края накидки в эту сторону. */
-function capeHem(x: number, z: number): number {
-  const n = 48, at = (a: number, b: number): number => ((Math.round((Math.atan2(a, b) / Math.PI / 2) * n) % n) + n) % n;
-  if (!low) { low = new Float64Array(n).fill(9); const p = sheets()[0].mesh!.pos; for (let i = 0; i < p.length; i += 3) for (let e = -1; e < 2; e++) { const k = (at(p[i], p[i + 2]) + e + n) % n; low[k] = Math.min(low[k], p[i + 1]); } }
-  return low[at(x, z)];
+const capeEdge = (hem: Layers['hem']) => (x: number, y: number, z: number): boolean => y > 1.15 || y < hem(x, z) + 0.06 || (z > 0 && Math.abs(x) < 0.16);
+/** Только те точки, что в покое под накидкой: наплечники и крылья лежат поверх неё честно. */
+function under(c: Cloud, cape: Cloud): Cloud {
+  const by = near(c, cape, 1, 0.12), ok = [...Array(c.count).keys()].filter((i) => { const j = by[i] * 3; return j < 0 || (c.p[i * 3] - cape.p[j]) * cape.pn[j] + (c.p[i * 3 + 1] - cape.p[j + 1]) * cape.pn[j + 1] + (c.p[i * 3 + 2] - cape.p[j + 2]) * cape.pn[j + 2] < 0; }), take = <T extends Float32Array | Uint8Array>(a: T, n: number): T => a.constructor === Uint8Array ? (Uint8Array.from(ok.flatMap((i) => [...a.subarray(i * n, i * n + n)])) as T) : (Float32Array.from(ok.flatMap((i) => [...a.subarray(i * n, i * n + n)])) as T);
+  return { count: ok.length, p: take(c.p, 3), pn: take(c.pn, 3), bones: take(c.bones, 2), w: take(c.w, 1), at: new Float32Array(ok.length * 3), n: new Float32Array(ok.length * 3) };
 }
 const kept = new WeakMap<Things, ReturnType<typeof prepare>>();
-function prepare(t: Things): { weapon: Float32Array; lantern: Float32Array; hang: [Cloud, string][]; cape: Cloud; top: Cloud; over: Int32Array; tail: Cloud; legs: Cloud; arms: Cloud; sheet: Cloud; sleeve: Cloud; onSleeve: Int32Array; hem: Cloud; solid: Cloud[]; fingers: Record<string, Cloud>; guards: [Guard | null, Guard]; offhand: Float32Array | null; offGuard: Guard | null; item: Float32Array | null; itemGuard: Guard | null } {
+function prepare(t: Things): { weapon: Float32Array; lantern: Float32Array; hang: [Cloud, string][]; cape: Cloud; top: Cloud; over: Int32Array; tail: Cloud; legs: Cloud; arms: Cloud; sheet: Cloud; sleeve: Cloud; onSleeve: Int32Array; hem: Cloud; edgeOf: (x: number, y: number, z: number) => boolean; solid: Cloud[]; fingers: Record<string, Cloud>; guards: [Guard | null, Guard]; offhand: Float32Array | null; offGuard: Guard | null; item: Float32Array | null; itemGuard: Guard | null } {
   const out = (v: { x: number; z: number; nx: number; nz: number }): boolean => v.x * v.nx + (v.z + 0.01) * v.nz > 0;
-  const isLayer = (v: { x: number; y: number; z: number; mat: number }, n: 'cape' | 'cloak'): boolean => v.mat === MAT.cloth && layerOf(v.x, v.y, v.z) === n, isCape = (v: { x: number; y: number; z: number; mat: number }): boolean => isLayer(v, 'cape');
-  const cape = cloud(t.body, (v) => isCape(v) && out(v)), top = cloud(t.body, (v) => v.y > 0.8 && isLayer(v, 'cloak') && out(v));
+  const { of, hem } = layersOf(t.body), edgeOf = capeEdge(hem), isLayer = (v: { x: number; y: number; z: number; mat: number }, n: 'cape' | 'cloak'): boolean => (v.mat === MAT.cloth || v.mat === MAT.tunic) && of(v.x, v.y, v.z) === n, isCape = (v: { x: number; y: number; z: number; mat: number }): boolean => isLayer(v, 'cape');
+  const cape = cloud(t.body, (v) => isCape(v) && out(v)), top = under(cloud(t.body, (v) => v.y > 0.8 && isLayer(v, 'cloak') && out(v)), cape);
   // ноги, сапоги и сумка против наружной стороны плаща; край не в счёт
   const legs = cloud(t.body, (v) => v.mat !== MAT.cloth && /^(thigh|shin|foot|bag)/.test(v.w >= 0.5 ? v.a : v.b), 4), sheet = cloud(t.body, (v) => v.y < 0.86 && isLayer(v, 'cloak') && out(v));
   // рукава и кафтан под накидкой
-  const arms = cloud(t.body, (v) => v.mat === MAT.tunic && v.y > 0.8 && /^(spine|chest|clav|arm)/.test(v.w >= 0.5 ? v.a : v.b), 2);
+  const arms = under(cloud(t.body, (v) => v.mat === MAT.tunic && !of(v.x, v.y, v.z) && v.y > 0.8 && /^(spine|chest|clav|arm)/.test(v.w >= 0.5 ? v.a : v.b), 2), cape);
   // рукав у плеча: в покое целиком под накидкой
-  const sleeve = cloud(t.body, (v) => v.mat === MAT.tunic && /^(clav|arm)/.test(v.a) && /^(clav|arm)/.test(v.b) && v.y > 0.97 && v.ny > 0.2 && Math.abs(v.x) > 0.12);
+  const sleeve = under(cloud(t.body, (v) => v.mat === MAT.tunic && !of(v.x, v.y, v.z) && /^(clav|arm)/.test(v.a) && /^(clav|arm)/.test(v.b) && v.y > 0.97 && v.ny > 0.2 && Math.abs(v.x) > 0.12), cape);
   const fingers: Record<string, Cloud> = {};
   for (const n of ['L', 'R']) for (const f of ['fingers', 'tips', 'thumb', 'hand']) fingers[`${f}.${n}`] = cloud(t.body, (v) => (v.w >= 0.5 ? v.a : v.b) === `${f}.${n}`);
   return {
-    weapon: t.weapon ? points(t.weapon, 5) : new Float32Array(0), lantern: points(t.lantern, 5), guards: [t.weapon && guard(t.weapon), guard(t.lantern)], offhand: t.offhand ? points(t.offhand, 5) : null, offGuard: t.offhand ? guard(t.offhand) : null, item: t.item ? points(t.item, 2) : null, itemGuard: t.item ? guard(t.item) : null, cape, top, legs, arms, sheet, over: near(top, cape, 4, 0.12), sleeve, onSleeve: near(sleeve, cape, 4, 0.12), fingers,
-    hang: [[cloud(t.body, (v) => isCape(v) && !capeEdge(v.x, v.y, v.z), 3), 'накидка'], [cloud(t.body, (v) => isLayer(v, 'cloak') && v.y <= 0.8, 3), ''], [cloud(t.head, (v) => /^scarf/.test(v.w > 0.5 ? v.a : v.b), 3), 'шарф']],
+    weapon: t.weapon ? points(t.weapon, 5) : new Float32Array(0), lantern: points(t.lantern, 5), guards: [t.weapon && guard(t.weapon), guard(t.lantern)], offhand: t.offhand ? points(t.offhand, 5) : null, offGuard: t.offhand ? guard(t.offhand) : null, item: t.item ? points(t.item, 2) : null, itemGuard: t.item ? guard(t.item) : null, cape, top, legs, arms, sheet, over: near(top, cape, 4, 0.12), sleeve, onSleeve: near(sleeve, cape, 4, 0.12), fingers, edgeOf,
+    hang: [[cloud(t.body, (v) => isCape(v) && !edgeOf(v.x, v.y, v.z), 3), 'накидка'], [cloud(t.body, (v) => isLayer(v, 'cloak') && v.y <= 0.8, 3), ''], [cloud(t.head, (v) => /^scarf/.test(v.w > 0.5 ? v.a : v.b), 3), 'шарф']],
     tail: cloud(t.head, (v) => /^scarf/.test(v.a) || /^scarf/.test(v.b)), hem: cloud(t.body, (v) => isCape(v) && v.z > 0.1 && Math.abs(v.x) < 0.36),
     solid: [cloud(t.body, (v) => v.mat !== MAT.cloth, 9), cloud(t.head, () => true, 9)],
   };
 }
 export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: Hero) => void = () => {}, /** Без ткани втрое быстрее: для подбора, не для сдачи. */ cloth = true): Report {
   if (!kept.has(things)) kept.set(things, prepare(things));
-  const { weapon, lantern, hang, cape, top, over: above, sleeve, onSleeve, legs, arms, sheet, tail, hem: capeHem, solid, fingers, guards, offhand, offGuard, item, itemGuard } = kept.get(things)!, problems: Problem[] = [], worst: Record<string, number> = {}, where: Record<string, string> = {};
+  const { weapon, lantern, hang, cape, top, over: above, sleeve, onSleeve, legs, arms, sheet, tail, hem: capeHem, edgeOf, solid, fingers, guards, offhand, offGuard, item, itemGuard } = kept.get(things)!, problems: Problem[] = [], worst: Record<string, number> = {}, where: Record<string, string> = {};
   let frames = 0;
   for (const sc of scenes) {
     const h = new Hero(), input: HeroInput = { x: 0, z: 0, face: 0, vx: 0, vz: 0, act: null }, dt = 1 / (sc.fps ?? 60), A = new Float64Array(3);
@@ -242,7 +257,7 @@ export function checkGrip(things: Things, scenes: readonly Scene[], setup: (h: H
       }
       // тело снаружи листа вплотную к нему: пробило его. Свободный край не в счёт, из-под него выходят честно
       pose(sheet, h.world, true);
-      for (const [c, over_, loose, name] of [[legs, sheet, cloakEdge, 'плащ'], [arms, cape, capeEdge, 'накидку']] as const) {
+      for (const [c, over_, loose, name] of [[legs, sheet, cloakEdge, 'плащ'], [arms, cape, edgeOf, 'накидку']] as const) {
         pose(c, h.world);
         let kick = 0, leg = '';
         for (let i = 0; i < c.count; i++) {

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, copyFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -32,8 +32,17 @@ const SLOW = `import sys, time, random; sys.dont_write_bytecode = True; sys.path
 real = serve.Saves.save
 def save(*a): time.sleep(random.random() * .6); real(*a)
 serve.Saves.save = save; serve.main()`;
-async function server(dir: string, slow = false): Promise<Server> {
-  const p: ChildProcess = spawn('python3', [...(slow ? ['-c', SLOW, join(ROOT, 'shell')] : [join(ROOT, 'shell/serve.py')]), '--dist', join(work, 'dist')], { env: { ...process.env, FONAR_SAVES: dir }, stdio: ['ignore', 'pipe', 'ignore'] });
+/** Полный диск: пока в папке лежит файл full, первый сброс на диск отвечает ENOSPC. /dev/full есть не везде. */
+const FULL = `import sys, os, errno; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv.pop(1)); import serve
+real = serve.sync
+def sync(fd):
+    flag = os.path.join(os.environ['FONAR_SAVES'], 'full')
+    if os.path.exists(flag):
+        os.unlink(flag); raise OSError(errno.ENOSPC, 'no space')
+    real(fd)
+serve.sync = sync; serve.main()`;
+async function server(dir: string, wrap = ''): Promise<Server> {
+  const p: ChildProcess = spawn('python3', [...(wrap ? ['-c', wrap, join(ROOT, 'shell')] : [join(ROOT, 'shell/serve.py')]), '--dist', join(work, 'dist')], { env: { ...process.env, FONAR_SAVES: dir }, stdio: ['ignore', 'pipe', 'ignore'] });
   const gone = new Promise<void>((ok) => p.once('exit', () => ok()));
   const url = await new Promise<string>((ok, no) => { p.stdout!.once('data', (d: Buffer) => ok(d.toString().trim().replace(/\/$/, ''))); void gone.then(() => no(new Error('serve.py не запустился'))); });
   return { url, dir, async kill(signal = 'SIGKILL') { p.kill(signal); await gone; } };
@@ -94,8 +103,8 @@ test(`обрывы в случайный миг: ${CRASHES}`, { timeout: 1_800_0
 });
 
 /** Одно окно с одной папкой сохранений. */
-async function game(t: { after(f: () => Promise<void>): void }, name: string): Promise<{ s: Server; c: BrowserContext }> {
-  const s = await server(join(work, name)), b = await chromium.launch({ executablePath: bin }), c = await b.newContext();
+async function game(t: { after(f: () => Promise<void>): void }, name: string, wrap = ''): Promise<{ s: Server; c: BrowserContext }> {
+  const s = await server(join(work, name), wrap), b = await chromium.launch({ executablePath: bin }), c = await b.newContext();
   await c.exposeFunction('acked', () => {});
   t.after(async () => { await b.close(); await s.kill(); });
   return { s, c };
@@ -132,7 +141,7 @@ const HANDOVERS = Number(process.env.HANDOVERS ?? 16);
 test(`передача места другому окну: ${HANDOVERS}, последний миг цел`, { timeout: 900_000 }, async (t) => {
   let done = 0, lost = 0;
   await Promise.all(Array.from({ length: 4 }, async (_, id) => {
-    const dir = join(work, `relay-${id}`), s = await server(dir, id % 2 === 1), b = await chromium.launch({ executablePath: bin }), c = await b.newContext();
+    const dir = join(work, `relay-${id}`), s = await server(dir, id % 2 === 1 ? SLOW : ''), b = await chromium.launch({ executablePath: bin }), c = await b.newContext();
     try {
       await c.exposeFunction('acked', () => {});
       const first = await result(c, `${s.url}/?hold`);
@@ -168,11 +177,11 @@ test('две вкладки: вторая не открывает, не удал
 });
 
 test('нет места на диске: прежнее цело, игра идёт, место появилось — запись догоняет', async (t) => {
-  const { s, c } = await game(t, 'full');
+  const { s, c } = await game(t, 'full', FULL);
   const { p } = await result(c, `${s.url}/?hold`);
   const flush = (): Promise<unknown> => p.evaluate(async () => { const { writer } = window as unknown as { writer: import('./index.ts').Writer }; return [await writer.flush(), writer.state.failed]; });
   const old = await find(serveHost(s.url), 'slot1');
-  symlinkSync('/dev/full', join(s.dir, 'slot1.tmp'));
+  writeFileSync(join(s.dir, 'full'), '');
   assert.deepEqual(await flush(), [false, 'nospace']);
   const now = await find(serveHost(s.url), 'slot1');
   assert.ok(old.state === 'ok' && now.state === 'ok');

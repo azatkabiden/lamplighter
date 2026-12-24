@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameEvent } from '../../core/events.ts';
+import { data } from '../../data/index.ts';
 import { emptyInput } from '../examples/fight.ts';
 import { starter } from '../loot/index.ts';
 import { createSim, loadSim, newProfile } from '../sim.ts';
+import { CATS } from './index.ts';
 
 function camp(beacons: number) {
   const p = starter(newProfile()), seen: GameEvent[] = [];
@@ -46,4 +48,21 @@ test('после загрузки разговоры не двоятся', () =>
   const { s } = camp(15), again = loadSim(s.save(), { resume: true });
   again.step(emptyInput());
   assert.equal(again.w.props.filter((p) => p.def.startsWith('camp.talk.')).length, s.w.props.filter((p) => p.def.startsWith('camp.talk.')).length);
+});
+
+test('у каждого из двенадцати украшений есть своё место на поляне', () => {
+  const { s } = camp(0);
+  const placed = s.map.spots.flatMap((p) => p.tags.filter((t) => t.startsWith('decor.')).map((t) => t.slice(6)));
+  assert.deepEqual(placed.sort(), Object.keys(data.decor).sort());
+  assert.equal(placed.length, 12);
+});
+
+test('котов гладят по E, каждый считается один раз, ещё не пришедшего нет', () => {
+  const late = camp(15);
+  for (const c of [...CATS, CATS[0]]) {
+    const e = late.use(`camp.cat.${c}`);
+    assert.equal(e?.type === 'cue' && e.id, `camp.cat.${c}`);
+  }
+  assert.equal(late.s.w.profile.counters.cats, 4);
+  assert.equal(camp(3).s.w.props.filter((p) => p.def.startsWith('camp.cat.')).length, 1);
 });

@@ -158,7 +158,10 @@ const lay = (s: Sim, x: number, z: number): Drop => Object.assign(s.loot.drop('a
 
 test('лежащее на плоту едет с ним, и на повёрнутом тоже', () => {
   for (const face of [0, 0.7]) {
-    const s = pond(0), raft = s.level.platform({ def: 'raft', path: [{ x: -3, z: 0 }, { x: 3, z: 1 }], hw: 2, hd: 1, face, speed: 2, moving: true });
+    const s = pond(0);
+    // Старт уровня топей идёт с первым шагом и ставит плоты карты к причалу: свой кладём после него.
+    steps(s, 1);
+    const raft = s.level.platform({ def: 'raft', path: [{ x: -3, z: 0 }, { x: 3, z: 1 }], hw: 2, hd: 1, face, speed: 2, moving: true });
     const at = (u: number, v: number): Drop => lay(s, raft.x + Math.cos(face) * u - Math.sin(face) * v, raft.z + Math.sin(face) * u + Math.cos(face) * v);
     const near = at(0, 0), edge = at(1.9, 0.9), was = [near, edge].map((d) => [d.x - raft.x, d.z - raft.z]);
     steps(s, 120);
@@ -328,6 +331,8 @@ test('пять завершённых вылазок без легендарно
 
 test('повтор испытания: ни угольков, ни опыта, ни вещей, ни завоза', () => {
   const { s, seen } = lab({ kind: 'trial', level: '1-2' });
+  // Достижения платят один раз и сами по себе: здесь они уже получены.
+  s.w.profile.achievements = Object.keys(data.achievements);
   s.w.mod.loot.barren = true;
   steps(s, 1);
   slay(s, 'guard');

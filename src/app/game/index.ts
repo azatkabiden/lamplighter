@@ -6,6 +6,7 @@ import type { GameEvent } from '../../core/events.ts';
 import { buttons } from '../../core/make.ts';
 import type { RunSpec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
+import { CATS } from '../../sim/camp/index.ts';
 import { conclude, firstRun, homeRun } from '../../sim/campaign/index.ts';
 import { starter } from '../../sim/loot/index.ts';
 import { createSim, loadSim, newProfile, type SimOptions } from '../../sim/sim.ts';
@@ -18,6 +19,7 @@ import { cardPlace, placeOf } from '../../ui/menu/words.ts';
 import { makeMeta, metaCss } from '../../ui/meta/index.ts';
 import { makeTalk, talkCss } from '../../ui/talk/index.ts';
 import { makeRig } from '../../view/camera/index.ts';
+import { openCinema, type FilmName } from '../../view/cinema/index.ts';
 import { createStand } from '../../view/hero/stand.ts';
 import type { Level } from '../../view/render/quality.ts';
 import { openStage, type Stage, type StageSettings } from '../../view/stage/index.ts';
@@ -51,11 +53,12 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   fillWorlds();
   for (const [def, text] of Object.entries(WORDS)) data.text[`use.${def}`] ??= text;
   for (const who of Object.keys(VOICE)) data.text[`use.camp.talk.${who}`] ??= 'Поговорить';
+  for (const cat of CATS) data.text[`use.camp.cat.${cat}`] ??= 'Погладить';
   const extra = drafts(), rig = makeRig(), at = new THREE.Vector3();
 
   let live: Live | null = null, hall: { sim: Sim; stage: Stage } | null = null;
   /** Идёт смена места: кадры не рисуются и мир стоит. */
-  let moving = false, pending: RunSpec | null = null, broken = false, shown = 0;
+  let moving = false, /** последний маяк зажжён впервые: в лагере пойдут титры */ finale = false, pending: RunSpec | null = null, broken = false, shown = 0;
   const picture: StageSettings = { quality: 'high', blur: true }, loop = makeLoop(step, draw);
   /** hands: в оболочке Mac бот жмёт настоящие клавиши, и мир слышит только ввод страницы. */
   let bot: ReturnType<typeof readBot> | null = null, hands: ReturnType<typeof makeHands> | null = null, hung: number | null = null;
@@ -167,6 +170,14 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     } finally { moving = false; settle(); }
   });
 
+  /** Заставка и титры поверх стоящей игры. Боту и снимкам они не нужны. */
+  async function film(name: FilmName): Promise<void> {
+    if (bot || quick) return;
+    const was = moving;
+    moving = true; settle(); sound.song(name === 'credits' ? 'credits' : null);
+    try { await openCinema(document.body, name, { quality: picture.quality, calm: picture.calm, lessFlashes: picture.lessFlashes }).done; } finally { moving = was; settle(); sound.song(null); }
+  }
+
   async function travel(spec: RunSpec): Promise<void> {
     const from = live!;
     moving = true;
@@ -177,6 +188,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
         const profile = leave(from.sim), sim = world((o) => createSim(spec, profile, o), from.writer);
         await enter(sim, from.writer, progress);
       });
+      if (finale && spec.kind === 'camp') { finale = false; await film('credits'); }
     } catch (e) { crash(e); }
   }
 
@@ -188,6 +200,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
         const got = await saves.create(slot);
         if (got.state !== 'ok') return got.state;
         watch(got.writer);
+        await film('intro');
         await enter(world((o) => createSim(firstRun(newSeed()), starter(newProfile()), o), writer), writer, progress);
         return 'ok';
       }
@@ -274,6 +287,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     const { stage } = live!;
     stage.on(e); hud.event(e); items.event(e); story.event(e); sound.event(e);
     if (e.type === 'travel') pending = e.spec;
+    else if (e.type === 'beacon') finale ||= e.first && e.level === '5-3';
     else if (e.type === 'cue' && !bot) {
       if (e.id === 'camp.chest') items.open('chest');
       else if (e.id === 'camp.board') openMap(sim, kit);

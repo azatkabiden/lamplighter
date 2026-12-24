@@ -117,6 +117,8 @@ export function makeSound(seed: number) {
     ui: (id: string): void => pick([id]),
     /** null: меню. */
     world(next: Sim | null): void { s = next; boss = ''; theme = next ? home(next) : 'camp'; music?.setBossPhase(undefined); if (next?.w.run.kind === 'abyss') music?.setAbyssFloor(Number(next.w.run.level.replace(/\D/g, '')) || 1); const me = next?.hero.actor(); if (me) { x = me.x; z = me.z; } tune(); },
+    /** Своя музыка поверх места: титры. null вернёт музыку места. */
+    song(t: Theme | null): void { theme = t ?? (s ? home(s) : 'camp'); tune(); },
     /** at: куда смотрит камера. */
     frame(at: { x: number; z: number }, still: boolean): void {
       focus = at;

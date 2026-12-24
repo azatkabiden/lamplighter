@@ -52,7 +52,7 @@ export function makeFight(s: Sim, eyes: Eyes, skill: Skill, rng: RngState) {
   function dodge(want: number): { dir: number; roll: boolean } {
     const me = s.hero.actor(), act = me.action, walk = me.speed * (1 + me.mods.move) * (act ? (data.melee[act.id]?.walk ?? HERO.attackWalk) : 1);
     const at = (dir: number, roll: boolean): number => {
-      const d = DIRS[dir], far = roll ? 3 : 0.8;
+      const d = DIRS[dir], far = roll ? HERO.dodge.distance : 0.8;
       if (dir !== STAY && !eyes.road.open(me.x, me.z, me.x + d.x * far, me.z + d.z * far)) return 1e9;
       const like = want === STAY ? (dir === STAY ? 0 : 0.03) : 0.05 * (1 - d.x * DIRS[want].x - d.z * DIRS[want].z);
       return eyes.pain({ x: d.x, z: d.z, roll, speed: dir === STAY ? 0 : walk }) + like;

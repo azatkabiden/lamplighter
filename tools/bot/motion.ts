@@ -16,7 +16,7 @@ const HURRY = 1.3, BIG = [3, 4.5] as const;
 /** Столько шагов ходьбы хватит, чтобы хоть раз набрать полную скорость. */
 const WALK = 600;
 /** Замахи и снаряды набросков из sim/examples: в data их нет. */
-const WINDUPS: Record<string, number> = { 'snuffer.combo': 0.5, 'snuffer.bolt': 0.6, 'snuffer.fist': 0.9, 'toad.tongue': 0.7, 'toad.jump': 1, 'toad.spit': 0.8, 'toad.inhale': 3, 'elite.throw': data.elites.thrower.numbers.windup };
+const WINDUPS: Record<string, number> = { 'snuffer.combo': 0.5, 'snuffer.bolt': 0.6, 'snuffer.fist': 0.9, 'elite.throw': data.elites.thrower.numbers.windup };
 const DRAFT_SHOT = 12;
 const N = { x: 0, z: 0 };
 
@@ -144,10 +144,11 @@ export function makeMotion() {
     if (w.tick % 10) return '';
     if (w.run.over || me.hp <= 0 || me.hidden) { still.clear(); return ''; }
     const alive = new Set<Id>();
+    // Манекен под взглядом и Тень на свету замирают по правилу.
     // Герой плывёт на плоту или едет в клети: с берега до него не достать, ждать по праву.
     for (const a of w.actors) {
       const known = big(a) ? !!s.reg.bosses[a.def] : !!s.reg.mobs[a.def], far = hypot(a.x - me.x, a.z - me.z);
-      if (a.team !== 'foe' || !known || a.layer !== 'ground' || a.tempo === 0 || a.action || a.drive || a.wardUntil > now || a.data.peace || (me.platform && a.platform !== me.platform) || far > NEAR || now - a.bornAt < FROZEN || grid.ray(a.x, a.z, me.x, me.z, true, N) < 1) continue;
+      if (a.team !== 'foe' || !known || a.layer !== 'ground' || a.tempo === 0 || a.action || a.drive || a.wardUntil > now || a.data.peace || a.data.still || a.data.lit || (me.platform && a.platform !== me.platform) || far > NEAR || now - a.bornAt < FROZEN || grid.ray(a.x, a.z, me.x, me.z, true, N) < 1) continue;
       alive.add(a.id);
       // Поворачиваться к герою, который кружит рядом, тоже дело: бьют только вперёд.
       const was = still.get(a.id), aside = Math.abs(turn(a.face, atan2(me.z - a.z, me.x - a.x))) > 0.4;

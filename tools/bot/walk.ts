@@ -11,9 +11,9 @@ import { STAY } from './words.ts';
 
 interface Goal { key: string; id: Id; kind: 'use' | 'hit' | 'drop' | 'foe' | 'edge' | 'look' | 'ride'; x: number; z: number; r: number }
 /** Общие предметы уровня: насколько к ним тянет, м пути. Остальное с подсказкой E — по дороге. */
-const PULL: Record<string, number> = { rest: 25, rescue: 12, 'forest.lift': 12, watchfire: 14, chest: 12, 'swamp.rescue': 12, 'mines.rescue': 12, 'swamp.bell': 8, 'mines.switch': 14, 'swamp.raft': 12, 'mines.cage': 12 };
+const PULL: Record<string, number> = { rest: 25, rescue: 12, 'forest.lift': 12, watchfire: 14, chest: 12, 'swamp.rescue': 12, 'mines.rescue': 12, 'swamp.bell': 8, 'mines.switch': 14, 'swamp.raft': 12, 'mines.cage': 12, 'pass.rescue': 12, 'pass.gondola': 12, 'pass.mirror': 14, 'pass.brazier': 8, 'city.portal.forest': 16, 'city.portal.swamp': 16, 'city.portal.mines': 16, 'city.portal.pass': 16, 'city.tram-light': 14, 'city.tram': 12, 'city.window': 6 };
 /** Без них дальше не пройти или житель не спасён: берут всегда, остальное по любопытству. */
-const MUST = new Set(['rest', 'rescue', 'forest.lift', 'swamp.rescue', 'mines.rescue', 'watchfire']);
+const MUST = new Set(['rest', 'rescue', 'forest.lift', 'swamp.rescue', 'mines.rescue', 'pass.rescue', 'watchfire']);
 /** Ими только играют в лагере и Бездне. */
 const SKIP = new Set(['descent']);
 

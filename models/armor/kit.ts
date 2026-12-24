@@ -125,7 +125,7 @@ const coatSkin = (_x: number, y: number, z: number): Skin => ['cloak3', 'hips', 
 export function cloak(o: { col: Color; open?: number; low?: number; wide?: number; deep?: number; waves?: number; hem?: (u: number) => number; band?: boolean; own?: boolean; coat?: boolean; top?: number; nu?: number } & Omit<Part, 'col'>): Part {
   const { coat = false, own = coat, col, open = 2.3, low = 0.2, wide = 0.52, deep = 0.4, waves = 4.5, hem, band = false, top = 1.12, nu = 40, ...rest } = o, NV = 11;
   const at0 = (u: number, v: number): number[] => {
-    const a0 = mix(open, open - 0.28, ss(0.2, 0.55, v)), a = mix(a0, TAU - a0, u), g = v ** 1.25, w = Math.sin(u * TAU * waves + 0.8 * Math.sin(u * 9 + 1)) * 0.8 + 0.25 * Math.sin(u * TAU * 8 + 2), k = 0.045 * g * w, end = low + (hem ? hem(u) : 0);
+    const a0 = mix(open, coat ? open - 0.28 : Math.max(2.02, open - 0.28), ss(0.2, 0.55, v)), a = mix(a0, TAU - a0, u), g = v ** 1.25, w = Math.sin(u * TAU * waves + 0.8 * Math.sin(u * 9 + 1)) * 0.8 + 0.25 * Math.sin(u * TAU * 8 + 2), k = 0.045 * g * w, end = low + (hem ? hem(u) : 0);
     return [Math.sin(a) * (mix(0.27, wide, g) + k), mix(top, end, v) + 0.012 * w * g, Math.cos(a) * (mix(0.17, deep, g) + k) - 0.03 - 0.04 * v * v, 1 - 0.5 * clamp(0.35 - w * 0.7) * ss(0.1, 0.8, v)];
   };
   const over: Sdf['f'] = coat ? LEGS.f : (x, y, z) => ALL.f(x, y, z) + 0.03 * ss(0.82, 0.95, y);

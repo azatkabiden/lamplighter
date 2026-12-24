@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { makeRng } from '../../src/core/rng.ts';
+import { knows } from './blows.ts';
 import { makeEyes } from './eyes.ts';
 import { faults } from './faults.ts';
 import { follow } from './follow.ts';
@@ -18,6 +19,7 @@ import type { GameEvent } from '../../src/core/events.ts';
 import type { Actor } from '../../src/core/types.ts';
 import type { Eyes } from './eyes.ts';
 import { makeGuard } from './guard.ts';
+import { makeMotion } from './motion.ts';
 import { emptyInput, quiet } from '../../src/sim/examples/fight.ts';
 import { makeBlows } from './blows.ts';
 
@@ -87,6 +89,21 @@ test('порчи: каждая ещё находит своё место в sim,
     assert.notEqual(from, to);
   }
   assert.ok(new Set(SPOILS.map(([name]) => name)).size > 100);
+});
+
+test('стоящий у своей точки не идёт медленно, а топчущийся вдали от неё идёт', () => {
+  for (const [far, found] of [[1, false], [8, true]] as const) {
+    const { s, foe } = meet(6, 0), motion = makeMotion();
+    foe.ai.state = 'chase';
+    Object.assign(foe.move, { mode: 'to', x: foe.x + far, z: foe.z, stop: 1.2, speed: 1 });
+    let said = '';
+    for (let n = 0; n < 1200; n++) said ||= motion.speed(s);
+    assert.equal(!!said, found, said);
+  }
+});
+
+test('сторож знает урон луж Гнилушки и вагонетки', () => {
+  for (const tag of ['gnilushka.glob', 'gnilushka.pool', 'gnilushka.fire', 'cart']) assert.ok(knows(tag), tag);
 });
 
 test('тикет находки: по стеку, а без него по виду', () => {

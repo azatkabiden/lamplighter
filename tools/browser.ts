@@ -24,7 +24,9 @@ export async function open(width = 1280, height = 720, scale = 1): Promise<{ bro
   const dir = join(homedir(), '.cache/ms-playwright/chromium-1260');
   const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(dir, p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
   if (!bin) throw new Error(`Нет Chromium в ${dir}`);
-  const browser = await chromium.launch({ executablePath: bin, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars', '--mute-audio'] });
+  const launch = (): Promise<Browser> => chromium.launch({ executablePath: bin, timeout: 40_000, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars', '--mute-audio'] });
+  // Обновление Chrome на диске или занятая машина роняют запуск: один повтор.
+  const browser = await launch().catch(async () => { await new Promise((ok) => setTimeout(ok, 2000)); return launch(); });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const problems: string[] = [];
   page.on('console', (m) => {

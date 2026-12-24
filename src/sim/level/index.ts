@@ -1,11 +1,11 @@
 import type { LevelApi, Module, Sim } from '../../core/api.ts';
 import { hypot } from '../../core/math.ts';
-import type { Prop } from '../../core/types.ts';
+import type { Actor, Prop } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
 import { LEVEL } from '../../data/rules.ts';
 import { build } from './build.ts';
 import { perks, soften } from './first.ts';
-import { furnish, props } from './furnish.ts';
+import { furnish, owesHammer, props } from './furnish.ts';
 import { arenaWaves, blankRoom, resetBoss, stepRooms } from './rooms.ts';
 import type { RoomState } from './rooms.ts';
 
@@ -18,6 +18,8 @@ declare module '../../core/types.ts' {
   }
 }
 
+/** Свой список: общий у s.near сменился бы, если предмет сам кого-то ищет. */
+const touching: Actor[] = [];
 function step(s: Sim, dt: number): void {
   const { env, time } = s.w;
   if (env.water !== env.waterTarget) {
@@ -33,7 +35,7 @@ function step(s: Sim, dt: number): void {
     p.x += p.vx * dt;
     p.z += p.vz * dt;
     b?.step?.(s, p, dt);
-    if (b?.touch) for (const a of [...s.near(p.x, p.z, p.r)]) b.touch(s, p, a);
+    if (b?.touch) for (const a of s.near(p.x, p.z, p.r, touching)) b.touch(s, p, a);
     if (p.until <= time) { p.until = FOREVER; b?.expire?.(s, p); }
   }
   for (const p of s.w.platforms) {
@@ -94,6 +96,7 @@ const api = (s: Sim): LevelApi => ({
     s.emit('wall', { wall: id, def: w.def, on: false });
   },
   water(level, speed) { s.w.env.waterTarget = level; s.w.env.waterSpeed = speed; },
+  owesHammer: () => owesHammer(s),
   lit: (x, z) =>
     s.w.props.some((p) => !p.dead && p.light > 0 && hypot(p.x - x, p.z - z) <= p.light) ||
     s.w.zones.some((k) => !k.dead && k.light && hypot(k.x - x, k.z - z) <= k.shape.r),

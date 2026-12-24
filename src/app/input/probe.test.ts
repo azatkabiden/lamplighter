@@ -1,22 +1,19 @@
 import assert from 'node:assert/strict';
-import { existsSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
 import { createServer } from 'vite';
 import type { ViteDevServer } from 'vite';
 import type {} from './probe.ts';
+import { GPU, launch } from '../../ui/kit/chrome.test.ts';
 
 const ROOT = resolve(import.meta.dirname, '../../..'), CACHE = `.cache/T22/vite-${process.pid}`;
 let server: ViteDevServer, browser: Browser;
 before(async () => {
   server = await createServer({ root: ROOT, configFile: false, cacheDir: CACHE, logLevel: 'warn', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
   await server.listen();
-  const dir = join(homedir(), '.cache/ms-playwright/chromium-1260');
-  const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(dir, p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
-  browser = await chromium.launch({ executablePath: bin, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars'] });
+  browser = await launch([...GPU, '--ignore-gpu-blocklist', '--hide-scrollbars']);
 });
 after(async () => { await browser?.close(); await server?.close(); rmSync(join(ROOT, CACHE), { recursive: true, force: true }); });
 

@@ -76,7 +76,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
   const shores = o.shores ?? makeShores(o.map), values = makeValues();
   let calm = o.calm ?? false, soft = o.lessFlashes ?? false, detail = detailOf(o.quality);
   const hasWet = Math.max(...W.wet) > 0, hasGas = place === 'swamp' || place === 'abyss';
-  const build = (): Layers => makeLayers(view.shared, values, detail, { sheet: shores.sheet, wet: hasWet, gas: hasGas, add: (mesh, order) => view.addLayer(mesh, order) });
+  const build = (): Layers => makeLayers(view.shared, values, detail, { sheet: shores.sheet, wet: hasWet, gas: hasGas, rainbow: A.rainbow[1] > 0, add: (mesh, order) => view.addLayer(mesh, order) });
   let layers = build();
 
   // ---------- состояние кадра, всё заведено заранее ----------

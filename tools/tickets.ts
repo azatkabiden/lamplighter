@@ -10,7 +10,7 @@ const legend = (kind: string): string[] => ['src/sim', 'src/view', 'src/audio', 
 const four = (id: string): string[] => ['src/sim', 'src/view', 'src/ui', 'models'].map((d) => `${d}/${id}`);
 
 export const tickets: Record<string, string[]> = {
-  T01: ['src/core', 'src/sim', 'src/app', 'src/data', 'tools/check.ts', 'tools/check.test.ts', 'tools/shot.ts', 'tools/browser.ts', 'tools/tickets.ts', 'tools/fingerprint.ts', 'tools/fingerprint.test.ts', 'vite.config.ts'],
+  T01: ['src/core', 'src/sim', 'src/app', 'src/data', 'tools/check.ts', 'tools/check.test.ts', 'tools/pool.ts', 'tools/pool.test.ts', 'tools/step.test.ts', 'tools/shot.ts', 'tools/browser.ts', 'tools/tickets.ts', 'tools/fingerprint.ts', 'tools/fingerprint.test.ts', 'vite.config.ts'],
   T02: ['src/view/render', 'tools/perf'],
   T03: ['models/kit', 'models/hero', 'tools/bake', 'src/view/anim', 'src/view/hero'],
   T04: ['src/data'],

@@ -6,29 +6,32 @@ import { Pile } from '../city/street.ts';
 import { caps, icicles } from './snow.ts';
 import { tubeAt } from './built.ts';
 
-const SHEET = ['#3d6474', '#477083', '#365a6c', '#416a70', '#4b7488'], loose = { loose: true, noAO: true } as const;
+const SHEET = ['#3d6474', '#477083', '#365a6c', '#416a70', '#4b7488'],
+  /** Плиты пола близки по цвету: на спокойном полу видны зоны ударов. */
+  SLAB = ['#62728f', '#6a7b98', '#5c6c8a', '#677a94', '#70819c'], loose = { loose: true, noAO: true } as const;
 /** Модель вмещает 8 м в сторону, поэтому крыша лежит в файле уменьшенной, стенд ставит её с scale 1/SMALL. */
 export const SMALL = 0.4;
 /** Точка на круге: угол от севера, по часовой стрелке сверху. */
 const on = (a: number, r: number, y = 0): V3 => [Math.sin(a) * r, y, -Math.cos(a) * r];
 const flat = (a: number, r: number, y: number): Frame => X(on(a, r, y), [0, -a, 0]);
 
-/** Круг кровли радиусом 13,9 м. Листы лежат рядами, фальцы и лимб латунные. */
+/** Круг кровли радиусом 13,9 м. Большие каменные плиты в три ряда, лимб латунный. */
 export const roofTop = define({ kind: 'house', size: [14, 0.8, 14], slack: 1.4, tris: 18000, options: { ground: -9 }, parts() {
   const R = rng(911), sheet = new Bunch(), seam = new Pile(), sign = new Pile(), snow: V3[] = [], p: Part[] = [];
-  const rows: readonly (readonly [number, number, number])[] = [[3.1, 5.2, 16], [5.2, 7.4, 24], [7.4, 9.6, 32], [9.6, 11.8, 36], [11.8, 13.9, 44]];
+  const rows: readonly (readonly [number, number, number])[] = [[3.1, 6.2, 9], [6.2, 9.9, 14], [9.9, 13.9, 20]];
   for (const [a, b, n] of rows) for (let i = 0; i < n; i++) {
-    const t = ((i + 0.5) / n) * TAU, r = (a + b) / 2, k = R.r(0.82, 1.08);
-    sheet.add(sector(t, Math.PI / n - 0.012 / r, a + 0.015, b - 0.015, 0.012), V.mul(hex(R.pick(SHEET)) as V3, k));
-    seam.add(flat((i / n) * TAU, r, 0.012), 0.022, 0.02, (b - a) / 2, '#2a4656', 0.6);
+    const t = ((i + 0.5) / n) * TAU, r = (a + b) / 2, k = R.r(0.95, 1.05), h = Math.PI / n, c = V.mul(hex(R.pick(SLAB)) as V3, k);
+    // большая плита собрана из узких долей: иначе её дальний край был бы прямым
+    for (let j = 0; j < 4; j++) sheet.add(sector(t + (j - 1.5) * (h / 2), h / 4 - (j === 0 || j === 3 ? 0.006 / r : 0), a + 0.03, b - 0.03, 0.012), c);
+    seam.add(flat((i / n) * TAU, r, 0.004), 0.03, 0.012, (b - a) / 2, '#3c4a68', 0.2);
   }
   const ring = (r: number, w: number, n: number, col: string, y = 0.016): void => { for (let i = 0; i < n; i++) sign.add(flat(((i + 0.5) / n) * TAU, r, y), Math.tan(Math.PI / n) * (r + w), 0.012, w, col); };
-  ring(3.1, 0.05, 40, GOLD); ring(7.4, 0.05, 64, BRASS); ring(8.1, 0.035, 64, BRASS); ring(13.75, 0.09, 88, GOLD);
-  for (let i = 0; i < 72; i++) sign.add(flat((i / 72) * TAU, 7.75, 0.016), 0.022, 0.012, i % 6 ? 0.13 : 0.32, i % 6 ? BRASS : GOLD);
+  ring(3.1, 0.05, 40, GOLD); ring(9.9, 0.045, 80, BRASS); ring(13.75, 0.09, 88, GOLD);
+  for (let i = 0; i < 24; i++) sign.add(flat((i / 24) * TAU, 13.35, 0.016), 0.03, 0.012, i % 6 ? 0.16 : 0.32, i % 6 ? BRASS : GOLD);
   // роза ветров посередине, на ней и ждёт Сова
   for (let i = 0; i < 14; i++) sheet.add(sector((i / 14) * TAU, Math.PI / 14, 0.001, 3.1, 0.01), V.mul(hex('#2c3f66') as V3, R.r(0.85, 1.1)));
   p.push({ name: 'роза', mesh: star(8, 2.85, 0.62, 0.028), mat: 'horn', col: '#c89a4a', ...loose }, { name: 'роза малая', mesh: star(8, 1.75, 0.5, 0.036, Math.PI / 8), mat: 'horn', col: '#d8cdb8', ...loose });
-  p.push(sheet.part({ name: 'кровля', mat: 'horn', group: undefined, sway: undefined, ...loose }), ...seam.part({ name: 'фальцы', mat: 'horn', ...loose }), ...sign.part({ name: 'лимб', mat: 'metal', ...loose }));
+  p.push(sheet.part({ name: 'плиты', mat: 'stone', moss: 0, group: undefined, sway: undefined, ...loose }), ...seam.part({ name: 'швы', mat: 'stone', moss: 0, ...loose }), ...sign.part({ name: 'лимб', mat: 'metal', ...loose }));
 
   // край: латунный жёлоб снаружи парапета и скат кровли вниз, в темноту
   const eave = new Pile(), slope = new Pile();
@@ -72,6 +75,6 @@ const star = (n: number, r: number, w: number, y: number, turn = 0): Mesh => kit
 /** Четырёхугольники лицом вверх, точки по кругу. */
 function kites(list: readonly (readonly V3[])[]): Mesh {
   const m = empty();
-  for (const kite of list) { const o = m.pos.length / 3; for (const q of kite) { m.pos.push(...q); m.nor.push(0, 1, 0); m.paint.push(q[0] * SMALL, q[1], q[2] * SMALL); m.ao.push(1); m.edge.push(0.2); m.gap.push(0); } m.idx.push(o, o + 2, o + 1, o, o + 3, o + 2); }
+  for (const kite of list) { const o = m.pos.length / 3; for (const q of kite) { m.pos.push(...q); m.nor.push(0, 1, 0); m.paint.push(q[0] * 0.3, q[1], q[2] * 0.3); m.ao.push(1); m.edge.push(0.2); m.gap.push(0); } m.idx.push(o, o + 2, o + 1, o, o + 3, o + 2); }
   return m;
 }

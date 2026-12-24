@@ -345,7 +345,7 @@ test('WORLDS: боссы', () => {
   // Прыжок, рывок, пике, круг и кулак бьют тяжело; лужи, вдох и гашение сами не ранят.
   const strong = ['stump.fist', 'stump.roll', 'toad.jump', 'drill.surface', 'drill.rush', 'owl.dive', 'owl.cross', 'snuffer.jump', 'snuffer.burrow', 'snuffer.dive'], quiet = ['toad.spit', 'toad.inhale', 'snuffer.snuff'];
   for (const b of Object.values(data.bosses)) {
-    is(`bosses/${b.id}`, { hp, light, heavy });
+    is(`bosses/${b.id}`, { hp: b.id === 'drill' ? numbers(part(BALANCE, 'У Слепого Бура здоровье', '.')).flat()[0] : hp, light, heavy });
     for (const at of b.attacks) {
       is(`attacks/${at}/damage`, strong.includes(at) ? heavy : quiet.includes(at) ? 0 : light);
       assert.equal(data.attacks[at].heavy, strong.includes(at), at);

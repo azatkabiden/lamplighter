@@ -23,7 +23,7 @@ export const mush = (k: number): Defined => define({ kind: 'prop', size: [[0.62,
 /** Гриб в рост человека. Шляпка-трамплин отдельно: вид пружинит ею. */
 /** Гриб грибной низины: ножка выше и светлая, шляпка колоколом с крупными пятнами. Сверху сразу видно, что это гриб. Цвет свой, а не от света мира. */
 const GLOWCAP = [{ top: '#f0409c', rim: '#9a2cc0', spot: '#ffe0f0' }, { top: '#22c4cc', rim: '#2468c8', spot: '#dcfff4' }];
-function glowcapAt(k: number, x: number, z: number, s: number, tilt: readonly [number, number], turn: number, far: boolean): Part[] {
+export function glowcapAt(k: number, x: number, z: number, s: number, tilt: readonly [number, number], turn: number, far: boolean): Part[] {
   const F = M.euler([x, -0.03, z], [tilt[0], turn, tilt[1]], s), c = GLOWCAP[k], n = far ? 9 : 16, stem = new Bunch(), cap = new Bunch(), spots = new Bunch(), hi = linear(c.top), lo = linear(c.rim);
   stem.add(lathe([[0.1, 0, 0.5], [0.07, 0.12, 0.7], [0.052, 0.34, 0.9], [0.055, 0.56, 0.8]], far ? 6 : 9, F), linear('#8f7fa6'), linear('#efe2d0'));
   if (!far) stem.add(lathe([[0.056, 0.4, 0.8], [0.125, 0.345, 1, 0.6], [0.055, 0.42, 1]], 10, F), linear('#efe2d0'));

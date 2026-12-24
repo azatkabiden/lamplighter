@@ -1,12 +1,11 @@
 // Общий стенд папки: своя страница в настоящем Chromium. Сам ничего не проверяет, каждый файл зовёт stand() и идёт своим процессом.
 // OPEN=1 node --test src/ui/menu/walk.test.ts: только сервер, адрес страницы просмотра в консоли.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before } from 'node:test';
-import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
+import { GPU, launch } from '../kit/chrome.test.ts';
 import { createServer } from 'vite';
 import type { ViteDevServer } from 'vite';
 import { states } from './page/states.ts';
@@ -81,7 +80,6 @@ start(tools);
 </script></html>`;
 
 export const ROOT = resolve(import.meta.dirname, '../../..');
-const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
 /** Ошибки и предупреждения всех страниц файла. */
 export const problems: string[] = [];
 /** Сеть машины сменилась посреди загрузки, и Chromium оборвал её: страницу грузим заново. Другие ошибки не прощаем. */
@@ -104,7 +102,7 @@ export function stand(): void {
     await server.listen();
     url = server.resolvedUrls!.local[0].replace(/\/$/, '');
     if (process.env.OPEN) { console.log(`${url}/menu?state=title-first`); await new Promise(() => {}); }
-    browser = await chromium.launch({ executablePath: bin, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--mute-audio', '--num-raster-threads=2'] });
+    browser = await launch([...GPU, '--mute-audio', '--num-raster-threads=2']);
     page = await open();
   });
   after(async () => { await browser?.close(); await server?.close(); rmSync(join(ROOT, cache), { recursive: true, force: true }); });

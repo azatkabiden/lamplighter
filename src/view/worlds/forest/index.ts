@@ -93,7 +93,7 @@ export const look: ViewContent = {
       { model: ['forest/shroom-0', 'forest/shroom-2'], per: 60, thick: (a) => calm(a) * isle(a, 2.4, 33, 0.58), size: [0.9, 1.8], ...SMALL },
     ] },
     // буря повалила старый бор: обломки с висячими верхушками, лежащие ели, ветки на земле
-    'forest@1-3': { scatter: scatter.filter((l) => !BLOOM.includes(String(l.model))).map((l) => (String(l.model).includes('fir-tall') ? { ...l, per: 8 } : l)), more: [
+    'forest@1-3': { ground: { bumps: 0.02 }, bare: 8.4, scatter: scatter.filter((l) => ![...BLOOM, 'forest/berry', 'forest/shroom-0'].includes(String(l.model))).map((l) => (String(l.model).includes('fir-tall') ? { ...l, per: 8 } : l)), more: [
       { model: ['forest/broken-0', 'forest/broken-1'], per: 15, thick: deep, size: [0.85, 1.2], tint: 0.12, ...TREE, apart: 2.6 },
       { model: 'forest/snag', per: 7, thick: (a) => (a.wall < 0.15 || a.outside > 0 ? rim(a) : 0), size: [0.8, 1.25], ...TREE, apart: 3.5, height: 2.4 },
       { model: 'forest/fallen', per: 2.6, thick: (a) => (a.outside > 0.5 && a.outside < 14 ? deep(a) : 0), size: [0.85, 1.2], tint: 0.1, ...TREE, apart: 4.5 },
@@ -124,6 +124,8 @@ export const look: ViewContent = {
   },
   decor: {
     'start@forest': ends('forest').start,
+    // спил великого дерева: светлый круг посреди тёмной бури
+    'arena.stump@forest': { model: 'forest/arena', scale: 2, lamp: { at: [0, 4.6, 0], color: '#a8e8d0', power: 34, range: 13 } },
     'forest.shrooms': green('forest/patch-shrooms', cyan(12, [0.2, 0.7, 0.4])), 'forest.ferns': green('forest/patch-ferns'), 'forest.flowers': green('forest/patch-flowers'), 'forest.reeds': green('forest/patch-reeds'), 'forest.lily': green('forest/patch-lily'),
     'forest.oak': green('forest/oak'), 'forest.web': green('forest/web', { at: [0, 1.1, 0.5], color: '#8fb8ff', power: 4, range: 3.5, warm: 0 }),
     'forest.roots': still('forest/roots'), 'forest.log': still('forest/log'), 'forest.log-bridge': still('forest/log-bridge'), 'forest.stump': still(['forest/stump-0', 'forest/stump-1']), 'forest.bridge': still('forest/bridge'), 'forest.stepstones': { parts: [-1.4, -0.45, 0.5, 1.45].map((z, i) => ({ model: 'forest/step', at: [i % 2 ? 0.28 : -0.25, 0.02, z] as const })) },

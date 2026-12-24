@@ -4,7 +4,9 @@ import { open, serve } from './browser.ts';
 
 export async function compare(steps: number, seed: number): Promise<{ node: number[]; browser: number[]; kills: number }> {
   const own = fight(steps, seed);
-  const server = await serve(), { browser, page } = await open();
+  const server = await serve();
+  // Не закрытый сервер не даёт процессу кончиться.
+  const { browser, page } = await open().catch(async (e) => { await server.close(); throw e; });
   try {
     await page.goto(`${server.url}/@vite/client`);
     const theirs = await page.evaluate(async ([url, n, s]) => {

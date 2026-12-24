@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { content } from '../../sim/content.ts';
-import { verb } from './words.ts';
+import { verb } from '../../ui/hud/words.ts';
 
 test('у каждого предмета с действием есть своё слово у клавиши', () => {
   // Лагерные слова даёт сборка игры вместе с жителями.

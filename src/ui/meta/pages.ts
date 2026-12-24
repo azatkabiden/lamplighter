@@ -124,7 +124,7 @@ function goals(p: Profile, power: number): BookPage {
         el('header', '', el('span', `nest big${got ? ' legendary' : ''}`, svg(icons[got ? 'star' : 'lock'], 'picture p96')), el('div', '', el('h3', '', a.name), el('p', 'kind', GROUP_WORD[a.group] ?? ''))),
         el('p', 'about legend', a.about), got ? el('p', 'done', svg(icons.check, 'glyph'), 'Получено') : progress(),
         !got && say('Награда', count(achievementReward(power), WORDS.ember)),
-        a.star && el('p', 'with-star', svg(icons.level, 'glyph'), el('span', '', got ? `Со звездой: принесло подарок, любое украшение лагеря, а если стояли уже все, ${count(TRIALS.decorInstead, WORDS.ember)}.` : `И любое украшение лагеря бесплатно. Все уже стоят: ${count(TRIALS.decorInstead, WORDS.ember)}.`)),
+        a.star && el('p', 'with-star', svg(icons.level, 'glyph'), el('span', '', got ? `Со звездой: принесло в подарок украшение лагеря, а если стояли уже все, то ${count(TRIALS.decorInstead, WORDS.ember)}.` : `И любое украшение лагеря в подарок. Если все уже стоят, то ${count(TRIALS.decorInstead, WORDS.ember)}.`)),
       ],
     };
   };

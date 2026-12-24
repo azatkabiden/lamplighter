@@ -20,11 +20,21 @@ export function onPlatform(p: Platform, x: number, z: number, px = p.x, pz = p.z
   return Math.abs(dx * c + dz * n) <= p.hw && Math.abs(dz * c - dx * n) <= p.hd;
 }
 
+/** Стоит ли точка на едущей платформе. Без замыкания: зовётся на каждый предмет каждый шаг. */
+function riding(platforms: readonly Platform[], x: number, z: number): boolean {
+  for (const it of platforms) if (it.moving && !it.dead && onPlatform(it, x, z)) return true;
+  return false;
+}
+
 interface Edge { x: number; z: number; ux: number; uz: number; len: number; r: number; low: boolean }
-const edge = (w: Wall): Edge => {
+const blank = (): Edge => ({ x: 0, z: 0, ux: 1, uz: 0, len: 0, r: 0, low: false });
+function edge(w: Wall, e = blank()): Edge {
   const dx = w.x2 - w.x, dz = w.z2 - w.z, len = hypot(dx, dz);
-  return { x: w.x, z: w.z, ux: len ? dx / len : 1, uz: len ? dz / len : 0, len, r: w.r, low: w.low };
-};
+  e.x = w.x; e.z = w.z; e.ux = len ? dx / len : 1; e.uz = len ? dz / len : 0; e.len = len; e.r = w.r; e.low = w.low;
+  return e;
+}
+/** Черновик для временной стены в луче: лучей десятки на шаг. */
+const TEMP = blank();
 /** Расстояние до поверхности, внутри стены отрицательное. */
 function gap(e: Edge, x: number, z: number): number {
   const dx = x - e.x, dz = z - e.z, t = dx * e.ux + dz * e.uz, k = t < 0 ? 0 : t > e.len ? e.len : t;
@@ -47,7 +57,7 @@ export function makeGrid(s: Sim, map: GameMap) {
   const bCols = Math.floor((cols - 1) / BLOCK) + 1, bRows = Math.floor((rows - 1) / BLOCK) + 1;
   const wallCount = map.walls.length, groundCount = map.grounds.length;
   const side = (x: number, z: number, x2: number, z2: number): Wall => ({ x, z, x2, z2, r: 0, low: false });
-  const edges = [...map.walls, side(x0, z0, x1, z0), side(x0, z1, x1, z1), side(x0, z0, x0, z1), side(x1, z0, x1, z1)].map(edge);
+  const edges = [...map.walls, side(x0, z0, x1, z0), side(x0, z1, x1, z1), side(x0, z0, x0, z1), side(x1, z0, x1, z1)].map((w) => edge(w));
 
   /** Свободный радиус вокруг центра клетки: по карте и вместе с временным. */
   const base = new Float32Array(count).fill(REACH);
@@ -154,16 +164,19 @@ export function makeGrid(s: Sim, map: GameMap) {
 
     sync(): void {
       const { walls, props, platforms, env } = s.w;
-      now.length = 0;
+      // Пишем поверх: очищенный список каждый шаг выделял бы место заново.
+      let n = 0;
+      const put = (a: number, b: number, c: number, d: number, e: number): void => { now[n++] = a; now[n++] = b; now[n++] = c; now[n++] = d; now[n++] = e; };
       movers.length = 0;
-      for (const w of walls) if (!w.dead) now.push(w.x, w.z, w.x2, w.z2, w.r);
+      for (const w of walls) if (!w.dead) put(w.x, w.z, w.x2, w.z2, w.r);
       for (const p of props) {
         if (!p.solid || p.dead) continue;
-        if (p.vx || p.vz || p.x !== p.px || p.z !== p.pz || platforms.some((it) => it.moving && !it.dead && onPlatform(it, p.x, p.z))) movers.push({ x: p.x, z: p.z, ux: 1, uz: 0, len: 0, r: p.r, low: true });
-        else now.push(p.x, p.z, p.x, p.z, p.r);
+        if (p.vx || p.vz || p.x !== p.px || p.z !== p.pz || riding(platforms, p.x, p.z)) movers.push({ x: p.x, z: p.z, ux: 1, uz: 0, len: 0, r: p.r, low: true });
+        else put(p.x, p.z, p.x, p.z, p.r);
       }
-      const decks = now.length;
-      for (const p of platforms) if (!p.dead && !p.moving) now.push(p.x, p.z, p.hw, p.hd, p.face);
+      const decks = n;
+      for (const p of platforms) if (!p.dead && !p.moving) put(p.x, p.z, p.hw, p.hd, p.face);
+      now.length = n;
       let same = now.length === was.length && water === env.water;
       for (let i = 0; same && i < now.length; i++) same = now[i] === was[i];
       if (same) return;
@@ -317,7 +330,7 @@ export function makeGrid(s: Sim, map: GameMap) {
         const b = blockAt(ax + dx * k, az + dz * k);
         for (let i = near.from[b]; i < near.from[b + 1]; i++) if (near.items[i] < wallCount) test(edges[near.items[i]]);
       }
-      if (temporary) for (const w of s.w.walls) if (!w.dead) test(edge(w));
+      if (temporary) for (const w of s.w.walls) if (!w.dead) test(edge(w, TEMP));
       return best;
     },
   };

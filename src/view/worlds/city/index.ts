@@ -111,8 +111,8 @@ const BRAZIER: ThingLook = { model: 'pass/brazier-lit', parts: [{ model: 'common
 const FLAGS: ThingLook = { model: 'city/lines', parts: [{ model: 'city/banners', at: [0, 2.4, 0], move: swing }], tall: 2.5 };
 const WORKS: ThingLook = { ...still('city/works', 4.2), lamp: warm([0, 2.6, 2.6], 14, 8) };
 
-/** На ночной площади 5-2 в домах не спят: их лампы горят и до маяка. */
-const awake = (of: Record<string, ThingLook>): Record<string, ThingLook> => ({ ...of, ...Object.fromEntries(Object.entries(of).filter(([k, l]) => !k.includes('@') && l.lamp && 'at' in l.lamp && (l.lamp as LampLook).cold).map(([k, l]) => [`${k}@city@5-2`, { ...l, lamp: { ...(l.lamp as LampLook), cold: 1 } }])) });
+/** На ночной площади 5-2 в домах не спят: их лампы горят и до маяка. На улицах 5-1 горят вполсилы. */
+const awake = (of: Record<string, ThingLook>): Record<string, ThingLook> => ({ ...of, ...Object.fromEntries([['5-1', 0.75], ['5-2', 1]].flatMap(([id, cold]) => Object.entries(of).filter(([k, l]) => !k.includes('@') && l.lamp && 'at' in l.lamp && (l.lamp as LampLook).cold).map(([k, l]) => [`${k}@city@${id}`, { ...l, lamp: { ...(l.lamp as LampLook), cold: cold as number } }]))) });
 
 export const look: ViewContent = {
   places: {

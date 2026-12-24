@@ -121,7 +121,7 @@ function hover(s: Sim, me: Actor, t: Vec): Vec {
 
 /** Сколько ей лететь до края круга. В проходы у края не залетает: оттуда её не выманить. */
 function rim(me: Actor, at: Vec, face: number, len: number): number {
-  const x = at.x - me.ai.homeX, z = at.z - me.ai.homeZ, b = x * cos(face) + z * sin(face), c = x * x + z * z - T.rim ** 2;
+  const x = at.x - me.ai.homeX, z = at.z - me.ai.homeZ, b = x * cos(face) + z * sin(face), c = x * x + z * z - T.rim * T.rim;
   return c > 0 ? len : Math.min(len, -b + Math.sqrt(b * b - c));
 }
 /** Полоса пике рисуется ровно до того, во что Сова упрётся. */

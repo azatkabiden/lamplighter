@@ -459,8 +459,10 @@ test('у каждой атаки врага виден замах, ком Мет
     // За 0,2 с редкая струйка из шестнадцати частиц в секунду хоть раз да капнет.
     run(0.2);
     assert.ok(signs(from - 1e-6) > 0, id);
-    while (a.action?.phase === 'windup' && fx.engine.now < from + 0.6) run(1 / 60);
-    assert.ok(signs(from + 0.13) > 0, `${id}: черта замаха`);
+    // Знак живёт ровно кадр, поэтому смотреть надо, пока замах идёт: у короткого переката после него остались бы одни случайные капли.
+    let line = signs(from + 0.13);
+    while (a.action?.phase === 'windup' && fx.engine.now < from + 0.6) { run(1 / 60); line = Math.max(line, signs(from + 0.13)); }
+    assert.ok(line > 0, `${id}: черта замаха`);
     a.dead = pal.dead = true; for (const q of [...s.w.shots, ...s.w.zones]) q.dead = true;
     run(2);
   }

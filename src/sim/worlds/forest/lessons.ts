@@ -5,7 +5,6 @@ import { data } from '../../../data/index.ts';
 import { FLASH } from '../../../data/rules.ts';
 import { tag } from '../../../data/worlds/format.ts';
 import { toMap } from '../../../data/worlds/place.ts';
-import { owesHammer } from '../../level/furnish.ts';
 
 /** Уроки 1-1 в первом куске: кострище, один Шорох, двое на мостике, глаза в кусте. Группы свои, чтобы один урок не будил другой. */
 const GROUP = 900, NEAR = 8;
@@ -28,7 +27,7 @@ export function lessons(s: Sim): void {
 /** Сундук с молотом ждёт уже в первом куске: карта могла положить ближний за третий бой. */
 function gift(s: Sim): void {
   const [at] = s.map.pieces;
-  if (!owesHammer(s) || s.map.spots.some((p) => p.kind === 'chest' && roomOf(p) === 0)) return;
+  if (!s.level.owesHammer() || s.map.spots.some((p) => p.kind === 'chest' && roomOf(p) === 0)) return;
   const free = data.pieces[at.piece].layouts.flatMap((l) => l.spots).filter((p) => p.kind === 'chest').map((p) => toMap(at, p.x, p.z)).find((p) => s.nav.free(p.x, p.z, 0.6) && !s.w.props.some((o) => hypot(o.x - p.x, o.z - p.z) < 1.5));
   if (free) s.level.prop('chest', free.x, free.z, { spot: 'chest-first', solid: true, data: { room: 0 } });
 }

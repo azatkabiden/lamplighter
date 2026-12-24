@@ -171,6 +171,7 @@ const ROWS: Record<number, number[]> = {
   13: [1, 1, 11, 0, 0.3, 0.6, 0, 1.2, 1.6, 1, 0.25, 0, 0.6, 0.6, 0.6, 0],
   14: [1, 1, 11, 0, 0.3, 0.7, 0.5, 0.5, 1.35, 0.6, 0.45, 0, 0.4, 0.4, 0.4, 0],
 };
-export function materialTable(): THREE.Vector4[] {
-  return Array.from({ length: 25 }, (_, id) => ROWS[id] ?? ROWS[12]).flatMap((r) => [0, 4, 8, 12].map((k) => new THREE.Vector4(r[k], r[k + 1], r[k + 2], r[k + 3])));
+export function materialTable(): string {
+  const rows = Array.from({ length: 25 }, (_, id) => ROWS[id] ?? ROWS[12]).flatMap((r) => [0, 4, 8, 12].map((k) => `vec4(${r.slice(k, k + 4).map((v) => v.toFixed(4)).join(',')})`));
+  return `const vec4 MAT[100]=vec4[100](${rows.join(',')});`;
 }

@@ -1,6 +1,6 @@
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
-import { count, WORDS } from '../kit/index.ts';
+import { count, plural, WORDS } from '../kit/index.ts';
 import { openBag } from './bag.ts';
 import type { BagTab } from './bag.ts';
 import { openChest } from './chest.ts';
@@ -38,7 +38,7 @@ export function makeItems(parts: ItemsKit) {
   return {
     world(next: Sim): void { s = next; close(); ctx = null; lost = 0; kit.notices.drop('items'); kit.notices.drop('wagon'); },
     event(e: GameEvent): void {
-      if (e.type === 'pickup' && e.wagon) { lost++; kit.notices.show({ id: 'wagon', icon: 'bag', title: 'Сумка полна', text: `${count(lost, WORDS.item)} ${lost === 1 ? 'ждёт' : 'ждут'} в повозке Галки.`, time: 5 }); }
+      if (e.type === 'pickup' && e.wagon) { lost++; kit.notices.show({ id: 'wagon', icon: 'bag', title: 'Сумка полна', text: `${count(lost, WORDS.item)} ${plural(lost, ['ждёт', 'ждут', 'ждут'])} в повозке Галки.`, time: 5 }); }
       if (!due && ctx && NEWS.has(e.type)) { due = true; queueMicrotask(() => { due = false; ctx?.update(); ctx?.scrap.sync(); }); }
     },
     /** talk: строка жителя вместо обычной. */

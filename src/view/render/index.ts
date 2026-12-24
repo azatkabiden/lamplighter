@@ -2,11 +2,12 @@
 import * as THREE from 'three';
 import * as SRC from './glsl.ts';
 import { UNIT, type Group, type Model } from './model.ts';
-import { makeEnvironment, makePaint, materialTable, type Paint } from './paint.ts';
+import { makeLampSlots } from './lamps.ts';
+import { makeEnvironment, makePaint, type Paint } from './paint.ts';
 import { makePost } from './post.ts';
 import { chooseLevel, FIGHT, QUALITY, type Level, type Quality } from './quality.ts';
 import { LanternShadow, LIVE_REACH, SunShadow } from './shadows.ts';
-import { Batch, bound, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter } from './world.ts';
+import { Batch, bound, CHUNK_SCALE, fold, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter } from './world.ts';
 import { BoneTexture, Crowd, footOf, Spots, THRONG, solidIndex } from './crowd.ts';
 import { skyLight, type Mood } from './mood.ts';
 
@@ -35,11 +36,16 @@ type Undo = { mesh: <T extends THREE.Object3D>(o: T) => T; own: <T extends { dis
 
 /** Столько треугольников у одного дерева в карте теней. */
 const SHADE_TRIANGLES = 1200;
+/** С этого числа треугольников прозрачной преграде нужна своя глубина: у простой веток друг за другом нет, и двойного цвета не видно. */
+const DEEP = 500;
+/** Бледных одной модели от силы десяток: их ступени почти всегда идут одним вызовом. */
+const PALE_FOLD = 40_000;
 
 export function createView(canvas: HTMLCanvasElement, start: { quality: Quality | Level; cold: Mood; warm: Mood; /** точек в слое росписи, обычно 512 */ paint?: number }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   renderer.info.autoReset = false;
-  renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z);
+  // Одинаковые материалы подряд: смена материала заливает все общие величины заново и стоит дороже вызова. Порядок по глубине Apple не нужен, закрытое она отбрасывает сама.
+  renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.z - b.z);
   let quality: Quality = typeof start.quality === 'string' ? QUALITY[start.quality] : start.quality;
   let width = 1, height = 1;
   const scene = new THREE.Scene(), late = new THREE.Scene(), still = new THREE.Scene(), live = new THREE.Scene(), around = new THREE.Scene();
@@ -50,10 +56,10 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   const v3 = (): THREE.IUniform<THREE.Vector3> => ({ value: new THREE.Vector3() });
   const U = {
     uTime: { value: 0 }, uWarm: { value: 0 }, uEye: v3(), uSunDir: v3(), uSunCol: v3(), uGaze: v3(), uFill: v3(), uShade: { value: 1 }, uAmb: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },
-    uLan: { value: new THREE.Vector4(0, -99, 0, 16) }, uLanCol: v3(), uLampPos: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLampCol: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLamps: { value: 0 },
+    uLan: { value: new THREE.Vector4(0, -99, 0, 16) }, uLanCol: v3(), uLampPos: { value: Array.from({ length: SRC.MAX_LAMPS }, () => new THREE.Vector4()) }, uLampCol: { value: Array.from({ length: SRC.MAX_LAMPS }, () => new THREE.Vector4()) }, uLamps: { value: 0 },
     uFogCol: v3(), uFog: { value: 0 }, uSunMat: { value: sun.matrix }, tSun: sun.map, tSunOld: sun.oldMap, uOldMat: { value: sun.oldMatrix }, tLive: sun.liveMap, uLiveMat: { value: sun.liveMatrix }, uSunMix: sun.mix, tLan: lantern.map, uTexel: sun.texel, uLanSize: lantern.size,
     tPaint: { value: null as THREE.Texture | null }, tBump: { value: null as THREE.Texture | null }, tNoise: { value: null as THREE.Texture | null }, tEnv: { value: null as THREE.Texture | null }, uEnv: { value: 0.3 }, uMoon: v3(),
-    uMat: { value: materialTable() }, uDetail: { value: 20 }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uSoil: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uTone: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
+    uDetail: { value: 20 }, uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uSoil: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uTone: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
     uFade: { value: Array.from({ length: SRC.MAX_FADES }, () => new THREE.Vector4()) }, uFades: { value: 0 },
     tDepth: { value: null as THREE.Texture | null }, uNear: { value: new THREE.Vector2(1, 100) }, uPixel: { value: new THREE.Vector2(1, 1) },
     tBones: { value: bones.texture }, uPush: { value: new THREE.Vector4(0, -99, 0, 0) }, uSwing: { value: new THREE.Vector3(1, 0, 1) }, uDot: { value: 0 },
@@ -127,8 +133,13 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   let fades: readonly Fade[] = [];
   const mark = (id: number, s: Spot): void => { const l = spots.get(id); if (l) l.push(s); else spots.set(id, [s]); };
   const waters = new Set<THREE.RawShaderMaterial>();
-  /** Пара прозрачных сеток. После искр и лучей: преграда ближе всего к глазу, а её глубина спрятала бы всё, что за ней. */
-  const ghosts = (g: THREE.BufferGeometry, kind: keyof typeof see, culled: boolean): Meshed[] => [mesh(scene, g, see[kind].depth, culled, 8.2), mesh(scene, g, see[kind].ghost, culled, 8.4)];
+  /** Свой порядок у каждого вида: одинаковые материалы идут подряд. */
+  const KINDS = Object.keys(see);
+  /** Прозрачные сетки: цвет, а у сложных прежде глубина. После искр и лучей: преграда ближе всего к глазу, а её глубина спрятала бы всё, что за ней. */
+  const ghosts = (g: THREE.BufferGeometry, kind: keyof typeof see, culled: boolean): Meshed[] => {
+    const by = KINDS.indexOf(kind) / 100, color = mesh(scene, g, see[kind].ghost, culled, 8.4 + by);
+    return g.index!.count / 3 < DEEP ? [color] : [mesh(scene, g, see[kind].depth, culled, 8.2 + by), color];
+  };
   function undoer(): Undo {
     const steps: (() => void)[] = [];
     return {
@@ -184,9 +195,11 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     const f: Field = { field, limits: s.lods.map((l) => l.until), batches: bases.map((g) => batch(g, scene, low ? M.grass : M[name], s.grass ? 3 : 2)) };
     if (s.ids) {
       const few = bases.map((g) => { const b = new Batch(g, SRC.MAX_FADES); undo.own(b.geometry); return { b, pair: ghosts(b.geometry, name, false).map((o) => undo.mesh(o)) }; });
+      const pale = few.map((f) => f.b);
       const host: Host = {
         fade(on) {
           for (const o of own) o.material = on ? see[name].cut : M[name];
+          if (on) fold(pale, PALE_FOLD);
           for (const { b, pair } of few) { if (on) b.flush(); for (const o of pair) o.visible = on && b.count > 0; if (!on) b.count = 0; }
         },
         add(row) {
@@ -282,7 +295,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     }));
     const pale = boned ? [] : lods[0].filter((x) => x.n !== 'glass').flatMap((x, k) => {
       const g = undo.own(crowd.ghosts!.geometries[k]);
-      return thin[x.n as 'solid' | 'leaf'].map((m, i) => undo.mesh(mesh(scene, g, m, false, i ? 8.4 : 8.2)));
+      return thin[x.n as 'solid' | 'leaf'].flatMap((m, i) => (i || g.index!.count / 3 >= DEEP ? [undo.mesh(mesh(scene, g, m, false, i ? 8.4 : 8.2))] : []));
     });
     for (const o of pale) o.visible = false;
     crowds.push({ crowd, mob: kind === 'mob', undo, ghosts: pale, sun: sunny, lan: lit });
@@ -387,25 +400,14 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     lampColor.set(color);
     U.uLanCol.value.set(lampColor.r, lampColor.g, lampColor.b).multiplyScalar(power / Math.PI);
   }
-  const lampColor = new THREE.Color(), near: Lamp[] = [], nearness: number[] = [];
-  /** Ближние к фокусу лампы. Списки общие на все кадры. */
-  function pickLamps(focus: THREE.Vector3): void {
-    let n = 0;
-    for (const l of allLamps) {
-      const d = Math.hypot(l.at[0] - focus.x, l.at[1] - focus.y, l.at[2] - focus.z) - l.range;
-      let i = n;
-      while (i > 0 && nearness[i - 1] > d) i--;
-      if (i >= quality.lamps) continue;
-      n = Math.min(n + 1, quality.lamps);
-      for (let k = n - 1; k > i; k--) { near[k] = near[k - 1]; nearness[k] = nearness[k - 1]; }
-      near[i] = l;
-      nearness[i] = d;
-    }
-    U.uLamps.value = n;
-    for (let i = 0; i < n; i++) {
-      const l = near[i];
+  const lampColor = new THREE.Color(), slots = makeLampSlots();
+  function pickLamps(focus: THREE.Vector3, dt: number): void {
+    slots.step(allLamps, focus.x, focus.y, focus.z, dt, quality.lamps);
+    U.uLamps.value = slots.count;
+    for (let i = 0; i < slots.count; i++) {
+      const l = slots.lamp[i];
       U.uLampPos.value[i].set(l.at[0], l.at[1], l.at[2], l.range);
-      lampColor.set(l.color).multiplyScalar(l.power / Math.PI);
+      lampColor.set(l.color).multiplyScalar((l.power * slots.k[i]) / Math.PI);
       U.uLampCol.value[i].set(lampColor.r, lampColor.g, lampColor.b, l.under ? l.under : -1);
     }
   }
@@ -480,7 +482,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     for (const h of thinned) h.fade(true);
   }
 
-  function render(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, out: THREE.WebGLRenderTarget | null = null): void {
+  function render(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, dt: number): void {
     const t0 = performance.now(), info = renderer.info;
     info.reset();
     camera.updateMatrixWorld();
@@ -493,7 +495,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     U.uDot.value = (0.62 * 2 * Math.tan((camera.fov * Math.PI) / 360)) / (height * quality.scale); // половина ширины в 1,24 точки
     U.uNear.value.set(camera.near, camera.far);
     if (Math.abs(envWarm - warm) > 0.04 || (envWarm !== warm && (warm === 0 || warm === 1))) env.update((envWarm = warm));
-    pickLamps(focus);
+    pickLamps(focus, dt);
     let shown = 0;
     for (const c of crowds) if (c.mob) shown += c.crowd.count(seen);
     const near = shown > THRONG.from ? THRONG.near : shown < THRONG.till ? 1 : throng;
@@ -505,9 +507,9 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     for (const s of soil) { const d = s.box.distanceToPoint(camera.position); s.mesh.visible = d >= s.from * quality.lod && d < s.until * quality.lod && frustum.intersectsBox(s.box); }
     feet.clear();
     for (const c of crowds) { c.crowd.update(seen, camera.position, quality.lod * throng, feet); for (const o of c.ghosts) o.visible = c.crowd.ghosts!.count > 0; }
-    // каждая вещь это по вызову на солнце и на фонарь, а в карту попадают только ближние
+    // каждая вещь это по вызову на солнце и на фонарь, а в карту попадают только ближние. От фонаря вещи бросают тень так же близко, как россыпь, живые на весь свет
     for (const c of crowds) {
-      const s = c.crowd.within(focus, LIVE_REACH * 1.5), l = c.crowd.within(ball.center.set(U.uLan.value.x, U.uLan.value.y, U.uLan.value.z), U.uLan.value.w);
+      const s = c.crowd.within(focus, LIVE_REACH * 1.5), l = c.crowd.within(ball.center.set(U.uLan.value.x, U.uLan.value.y, U.uLan.value.z), c.mob ? U.uLan.value.w : Math.min(U.uLan.value.w, NEAR[0]));
       for (const o of c.sun) o.visible = s;
       for (const o of c.lan) o.visible = l;
     }
@@ -548,7 +550,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
       renderer.autoClear = true;
     }
     count.triangles = info.render.triangles - count.shadowTriangles;
-    post.finish(camera, look, out);
+    post.finish(camera, look, null);
     count.calls = info.render.calls;
     count.cpu = performance.now() - t0;
   }
@@ -651,7 +653,7 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
     render(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, dt = 0): void {
       if (lost) return;
       time += dt;
-      render(camera, focus);
+      render(camera, focus, dt);
     },
     /** Ждёт, пока видеокарта дорисует: чтение пикселя не вернётся раньше. */
     sync(): void { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); renderer.resetState(); },

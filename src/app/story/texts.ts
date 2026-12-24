@@ -49,10 +49,10 @@ export const TEXT: Record<string, string> = {
   'hint.potion': '{potion} Выпей зелье',
   'hint.artifact': '{art} Примени артефакт',
   'hint.wear': '{bag} Надень находку из сумки',
-  'hint.charm': '{bag} Вложи очко чар в сумке',
-  'hint.slot': '{bag} Поставь артефакт в сумке',
+  'hint.charm': '{bag} Вложи очко чар в инвентаре',
+  'hint.slot': '{bag} Поставь артефакт в инвентаре',
   'hint.map': '{map} Посмотри карту',
-  'hint.forge': '{use} Усиль вещь у Захара',
+  'hint.forge': '{use} Улучши вещь у Захара',
   'hint.road': '{use} Выбери дорогу',
 
   // Спасение
@@ -85,7 +85,7 @@ export const TEXT: Record<string, string> = {
   'open.person:myata.myata': 'Я заварила четыре зелья. Бери одно, а то перемешаются и…',
   'open.shop:artifacts.galka': 'Теперь есть и артефакты. Откуда? С прилавка.',
   'open.lens:tide.myata': 'Вот линза, «Прилив». Отбрасывает всех. Жаб только жалко, они же…',
-  'open.person:iskra.iskra': 'Резцы разложены. Не нравится чара? Дам две новых на выбор. Итого три.',
+  'open.person:iskra.iskra': 'Резцы разложены. Не нравится чара? Дам две новые на выбор. Итого три.',
   'open.lens:prism.iskra': 'Линза «Призма». Пять лучей. Пересчитала дважды.',
   'open.person:tihon.tihon': 'Каждый день три испытания. Прошёл бы сам, да снег не тот.',
   'open.lens:rime.tihon': 'Линза «Иней». Я таким льдом чай остужал.',
@@ -100,7 +100,7 @@ export const TEXT: Record<string, string> = {
   // Захар
   'talk.zahar.work.1': 'Молот почини, а руки сами вспомнят.',
   'talk.zahar.work.2': 'Железо любит, когда с ним шёпотом. Попробуй.',
-  'talk.zahar.work.3': 'Двенадцать раз усилю. На тринадцатый оно обижается.',
+  'talk.zahar.work.3': 'Двенадцать раз улучшу. На тринадцатый оно обижается.',
   'talk.zahar.work.4': 'Тупой меч я наточу. Тупой молот так и задуман.',
   'talk.zahar.work.5': 'Разберу лишнее на угольки. Железу не больно. Я спрашивал.',
   'talk.zahar.any.1': 'Уголёк опять спал в горне. Горн теперь холодный. Кот тёплый.',
@@ -131,7 +131,7 @@ export const TEXT: Record<string, string> = {
   'talk.galka.any.5': 'Сорока не ворует. Сорока хранит. До востребования.',
   'talk.galka.plot.2': 'Маяк видно за три леса. Покупателей тоже. Свети дальше!',
   'talk.galka.plot.5': 'На болоте жабы торгуются. Лучшие клиенты: всё пробуют на вкус.',
-  'talk.galka.plot.7': 'В штольнях всё блестит... Принеси камушек. Или ведро камушков.',
+  'talk.galka.plot.7': 'В штольнях всё блестит… Принеси камушек. Или ведро камушков.',
   'talk.galka.plot.9': 'Говорят, прошлый фонарщик всегда платил вперёд. И никогда не торговался. Грустно.',
   'talk.galka.plot.13': 'В городе столько окон! И за каждым чья-то ложка. Шучу. Почти.',
   'talk.galka.fail.1': 'Вещи целы? Тогда всё в порядке. Ты тоже, конечно.',
@@ -163,7 +163,7 @@ export const TEXT: Record<string, string> = {
   // Искра
   'talk.iskra.work.1': 'Семь граней. Восьмая была бы лишней.',
   'talk.iskra.work.2': 'Чара либо звенит, либо нет. Твоя кашляет.',
-  'talk.iskra.work.3': 'Две новых чары, одна старая. Выбор из трёх. Я проверяла.',
+  'talk.iskra.work.3': 'Две новые чары, одна старая. Выбор из трёх. Я проверяла.',
   'talk.iskra.work.4': 'Не трогай заготовки. Их ровно 31. Было 32, но одна обиделась.',
   'talk.iskra.work.5': 'Меняю чару, а не вещь. Вещь и так хорошая. На 4 из 5.',
   'talk.iskra.any.1': 'В костре 40 поленьев. Захар говорит, 39. Захар не прав.',
@@ -277,7 +277,7 @@ export const WHEN: Record<string, readonly [from: number, to: number]> = {
 export type Who = 'zahar' | 'galka' | 'myata' | 'iskra' | 'tihon' | 'ignat';
 /** deed: кнопка дела жителя, needs: без этого дела ещё нет. */
 export const PEOPLE: Record<Who, { name: string; trade: string; deed: string; needs: string }> = {
-  zahar: { name: 'Захар', trade: 'Кузнец', deed: 'Усилить вещь', needs: 'service:upgrade' },
+  zahar: { name: 'Захар', trade: 'Кузнец', deed: 'Улучшить вещь', needs: 'service:upgrade' },
   galka: { name: 'Галка', trade: 'Сорока-торговка', deed: 'Посмотреть товар', needs: 'service:shop' },
   myata: { name: 'Мята', trade: 'Травница', deed: 'Выбрать зелье', needs: 'service:potions' },
   iskra: { name: 'Искра', trade: 'Огранщица', deed: 'Перековать чару', needs: 'service:recut' },

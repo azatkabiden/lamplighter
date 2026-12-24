@@ -117,11 +117,13 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
       b.mob.write(c.bones, act.row);
     } else if (gone >= 0) act.turn.multiply(q1.setFromAxisAngle(ACROSS, -Math.min(1, gone * 4) * 1.4));
     else act.position.y += 0.05 * Math.abs(Math.sin(f.clock * 7 + b.id)) * (Math.abs(a.vx) + Math.abs(a.vz) > 0.3 ? 2 : 0.5);
-    b.look.parts?.forEach((p, i) => {
-      if (gone >= 0 || (p.when && !p.when(a, f))) { b.parts[i]?.free(); b.parts[i] = null; return; }
+    const parts = b.look.parts;
+    if (parts) for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (gone >= 0 || (p.when && !p.when(a, f))) { b.parts[i]?.free(); b.parts[i] = null; continue; }
       const it = (b.parts[i] ??= bank.copy(p.model, 'prop')), bone = p.bone ? b.mob?.kind.skeleton.index[p.bone] : undefined;
       it.actor.visible = true; it.actor.scale = act.scale; it.actor.flash = recoil.flash;
-      v1.set(...(p.at ?? ORIGIN)); q1.copy(act.turn);
+      { const o = p.at ?? ORIGIN; v1.set(o[0], o[1], o[2]); } q1.copy(act.turn);
       if (bone !== undefined) {
         // мир кости: 3×4 по строкам, из позы покоя в текущую
         const w = b.mob!.world, r = bone * 12, rest = b.mob!.kind.skeleton.rest, x = v1.x, y = v1.y, z = v1.z, k = bone * 3;
@@ -130,7 +132,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
         it.actor.turn.setFromRotationMatrix(m1).normalize().premultiply(q1);
       } else it.actor.turn.copy(q1);
       it.actor.position.copy(v1.multiplyScalar(act.scale).applyQuaternion(q1)).add(act.position);
-    });
+    }
   }
 
   return {

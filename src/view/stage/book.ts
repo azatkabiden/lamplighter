@@ -65,7 +65,7 @@ export function levelModels(s: Sim, place: Place): string[] {
   const tags = new Set(s.map.spots.filter((q) => q.kind === 'decor' || q.kind === 'npc').map((q) => q.tags.find((t) => !t.includes('=')) ?? ''));
   if (def?.rescue) tags.add(def.rescue);
   tags.add('start');
-  if (def?.boss) tags.add(`arena.${def.boss}`);
+  if (def) tags.add(`arena.${def.boss || def.guard}`);
   const put = (n: string | readonly string[] | undefined): void => { for (const m of typeof n === 'string' ? [n] : n ?? []) out.add(m); };
   // Надетые артефакты берутся целиком. Из остальных на уровне может выпасть только тот, которого ещё нет: его вид на земле.
   const here = (key: string, drop = false): string | null => { const i = key.indexOf('@'), name = i < 0 ? key : key.slice(0, i), art = name.startsWith('artifact.') && !name.endsWith('*') ? name.split('.')[1] : ''; return !fits(key, place) ? null : name.startsWith('camp.') !== camp && (camp || name.startsWith('camp.')) ? null : art && !(drop && !camp ? !profile.artifacts.includes(art) : worn.has(art)) ? null : name; };

@@ -11,7 +11,7 @@ uniform vec4 uHot[${INK_NAMES.length}],uCool[${INK_NAMES.length}],uAnchor[${ANCH
 `;
 const VS = HEAD + `
 in vec3 position;
-flat out vec4 vHot,vCool;
+out vec4 vHot,vCool;
 void ink(float i){int k=int(i+.5);vHot=uHot[k];vCool=uCool[k];if(vHot.w<=0.){vHot.rgb*=uLit;vCool.rgb*=uLit;}vHot.rgb=mix(vHot.rgb,min(vHot.rgb,vec3(1.5)),uCalm);}
 // ближе к глазу на b метров: трава и кочки не прячут рисунок на земле
 vec4 near(vec3 w,float b){vec4 p=viewMatrix*vec4(w,1.),c=projectionMatrix*p,q=projectionMatrix*vec4(p.xy,p.z+b,1.);c.z=q.z/q.w*c.w;return c;}
@@ -19,14 +19,14 @@ vec4 cell(float i){int k=int(i+.5);if(k<16)return vec4(float(k%8)*.125,float(k/8
 vec2 inCell(vec4 c,vec2 q){return c.xy+(.5+q*.485)*c.zw;}
 `;
 const FS = `precision highp float;precision highp int;uniform float uTime,uCalm,uBold;uniform sampler2D tAtlas,tGrain;
-flat in vec4 vHot,vCool;out vec4 o;
+in vec4 vHot,vCool;out vec4 o;
 void put(vec3 c,float a){a=clamp(a,0.,1.)*vCool.w;o=vec4(c*a,a*(1.-vHot.w));}
 `;
 
 /** Частица: пять vec4. Место от рождения считается формулой. */
 export const PUFF_VS = VS + `
 in vec4 iA,iB,iC,iD,iE; // место, рождение | скорость, жизнь | размер, размер, угол, вращение | сопротивление, вес, форма, краска | якорь, притяжение, вытягивание, пол
-out vec2 vUv;flat out vec3 vK;
+out vec2 vUv;out vec3 vK;
 void main(){
   float t=uTime-iA.w,k=iB.w<0.?0.:t/iB.w;
   if(iB.w==0.||k<0.||k>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -48,13 +48,13 @@ void main(){
   gl_Position=projectionMatrix*q;
 }`;
 export const PUFF_FS = FS + `
-in vec2 vUv;flat in vec3 vK;
+in vec2 vUv;in vec3 vK;
 void main(){vec3 m=texture(tAtlas,vUv).rgb;float e=vK.x,a=smoothstep(e,e+.3,m.r*(1.-.25*e)+(m.b-.5)*.55*e*step(.02,m.r))*mix(m.r,1.,step(.55,m.r)*.35)*vK.y;put(mix(vCool.rgb,vHot.rgb,clamp(m.g+vK.z,0.,1.)),a);}`;
 
 /** Рисунок на земле: четыре vec4. */
 export const MARK_VS = VS + `
 in vec4 iA,iB,iC,iD; // место, угол | размер, размер, рождение, жизнь | форма, краска, якорь, вращение | сила, 0 0 0
-out vec2 vUv;flat out vec3 vK;
+out vec2 vUv;out vec3 vK;
 void main(){
   float t=uTime-iB.z,k=iB.w<0.?0.:t/iB.w;
   if(k<0.||k>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -69,7 +69,7 @@ export const MARK_FS = PUFF_FS;
 /** Полоса из 64 частей, одна на зоны, мазки и лучи: x вдоль 0…1, y поперёк 0…1. */
 export const ZONE_VS = VS + `
 in vec4 iA,iB,iC,iD; // место, угол | вид, r, r0 или 0, угол или ширина | заполнение, сила, рисунок, вспышка | внутри, контур, вид контура, строка тени от стен + 1
-out vec2 vP,vW;flat out vec2 vMid;flat out vec4 vB,vC,vD,vEdge,vDim;
+out vec2 vP,vW;out vec2 vMid;out vec4 vB,vC,vD,vEdge,vDim;
 const float M=.16;
 void main(){
   ink(iD.x);int k=int(iD.y+.5);vEdge=uHot[k];vDim=uCool[k];vB=iB;vC=iC;vD=iD;vMid=iA.xz;vec2 q=position.xy;
@@ -82,7 +82,7 @@ void main(){
 }`;
 export const ZONE_FS = FS + `
 uniform sampler2D tShade;
-in vec2 vP,vW;flat in vec2 vMid;flat in vec4 vB,vC,vD,vEdge,vDim;
+in vec2 vP,vW;in vec2 vMid;in vec4 vB,vC,vD,vEdge,vDim;
 // докуда зоне открыто: до стены вдоль луча и до края тени вбок, чтобы контур шёл и там
 float ray(int i,int row){i=vB.x>2.5?clamp(i,0,${RAYS - 1}):i&${RAYS - 1};return min(texelFetch(tShade,ivec2(i,row),0).r,99.);}
 float open(float sd){
@@ -102,7 +102,7 @@ void main(){
   else if(vB.x>2.5){sd=min(vB.w*.5-abs(vP.y),min(vP.x,r-vP.x));t=vP.x/r;along=vP.x+vP.y;span=r;}
   else{float p=length(vP),h=atan(vP.y,vP.x);sd=r-p;if(vB.z>0.)sd=min(sd,p-vB.z);if(vB.w<6.27)sd=min(sd,p*sin(clamp(vB.w*.5-abs(h),-1.57,1.57)));span=r-vB.z;t=(p-vB.z)/span;along=h*r;}
   vec4 g=texture(tGrain,vW*.22),g2=texture(tGrain,vW*.5+vec2(uTime*.03,-uTime*.05));
-  float aa=max(fwidth(sd),.004);if(vD.w>.5)sd=open(sd);
+  float aa=max(fwidth(sd),.004);if(vD.w>.5&&sd>-.1)sd=open(sd);
   float w=sd+(g.r-.5)*.045-(vD.z>3.5?.075:0.),in1=smoothstep(-aa,aa,w),k=vC.z,p=vC.x,edge=exp(-max(w,0.)*3.2);
   vec4 b=vec4(0.);
   if(vD.z>2.5&&vD.z<3.5){ // общий контур дорожки: ложится под все её тела сразу
@@ -151,7 +151,7 @@ void main(){
 /** Мазок оружия. */
 export const SLASH_VS = VS + `
 in vec4 iA,iB,iC,iD; // место, угол | r0, r, дуга или ширина, наклон | рождение, взмах, жизнь, сторона | краска, вид, якорь, зерно
-out vec2 vQ;flat out vec4 vK;
+out vec2 vQ;out vec4 vK;
 void main(){
   float t=uTime-iC.x;if(t<0.||t>=iC.z){gl_Position=vec4(2.,2.,2.,1.);return;}
   ink(iD.x);vec2 q=position.xy;float head=clamp(t/iC.y,0.,1.),tail=clamp((t-iC.y*.45)/(iC.z-iC.y*.45),0.,1.),u=mix(tail*tail*.92,head,q.x);vec3 p=iA.xyz;if(iD.z>=0.)p+=uAnchor[int(iD.z+.5)].xyz;
@@ -163,7 +163,7 @@ void main(){
   p+=vec3(d.x,lift,d.y);p.y=max(p.y,.06);vQ=q;vK=vec4(tail,iD.y,iD.w,u);gl_Position=near(p,.65);
 }`;
 export const SLASH_FS = FS + `
-in vec2 vQ;flat in vec4 vK;
+in vec2 vQ;in vec4 vK;
 void main(){
   if(vK.y>2.5){ // узкая кайма: тонкая черта и ряд мазков, число мазков с ростом не меняется
     float g=texture(tGrain,vec2(vQ.x*3.,vQ.y*.4+.3)).r,u=abs(fract(vQ.x*vK.w)-.5)*2.,l=smoothstep(.2,.1,abs(vQ.y-.24)),d=smoothstep(.62,.4,length(vec2(u,(vQ.y-.7)*3.4))),f=1.-vK.x;
@@ -178,7 +178,7 @@ void main(){
 /** Луч лицом к глазу. */
 export const RAY_VS = VS + `
 in vec4 iA,iB,iC; // начало, ширина | конец, рождение | жизнь (меньше 0: кадр), краска, вид, зерно
-out vec2 vQ;flat out vec4 vK;
+out vec2 vQ;out vec4 vK;
 float h1(float n){return fract(sin(n*127.1)*43758.5453)-.5;}
 void main(){
   float t=uTime-iB.w,k=iC.x<0.?0.:t/iC.x;if(k<0.||k>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -193,7 +193,7 @@ void main(){
   p+=side*(q.y-.5)*w;vQ=q;vK=vec4(k,s,L,iC.w);gl_Position=near(p,s>2.5&&s<4.5?0.:.2);
 }`;
 export const RAY_FS = FS + `
-in vec2 vQ;flat in vec4 vK;
+in vec2 vQ;in vec4 vK;
 void main(){float x=abs(vQ.y-.5)*2.,s=vK.y,k=vK.x,u=vQ.x,n=texture(tGrain,vec2(u*vK.z*.12-uTime*.9*step(s,.5),vQ.y*.3+vK.w)).b,a,h;
   if(s<.5){a=smoothstep(1.,.55,x+(n-.5)*.7+k*.8);h=smoothstep(.65,.1,x+(n-.5)*.4+k*.5);a*=smoothstep(1.,.96,u);}
   else if(s<1.5){a=smoothstep(1.,.5,x+k*.9);h=smoothstep(.75,.2,x+k*.6);a*=smoothstep(k*1.3-.4,k*1.3,u+n*.4);}
@@ -207,13 +207,13 @@ void main(){float x=abs(vQ.y-.5)*2.,s=vK.y,k=vK.x,u=vQ.x,n=texture(tGrain,vec2(u
 /** Лента за настоящим клинком. */
 export const RIBBON_VS = VS + `
 in vec4 aInfo; // вдоль 0 хвост…1 голова, поперёк, краска, сила
-out vec2 vQ;flat out vec4 vK;
+out vec2 vQ;out vec4 vK;
 void main(){ink(aInfo.z);vQ=aInfo.xy;vK=vec4((1.-aInfo.w)*.9,0.,.37,0.);gl_Position=near(position,.15);}`;
 
 /** Цифры поверх всего. */
 export const DIGIT_VS = VS + `
 in vec4 iA,iB,iC; // место, размер | сдвиг x, y, знак, краска | сила, наклон
-out vec2 vUv;flat out float vA;
+out vec2 vUv;out float vA;
 void main(){ink(iB.w);vec4 p=viewMatrix*vec4(iA.xyz,1.);vec2 q=position.xy*vec2(.5,.62);q.x+=q.y*iC.y;p.xy+=(q+iB.xy)*iA.w;vUv=vec2((iB.z+.5+position.x*.47)/${GLYPHS.length}.,.5+position.y*.48);vA=iC.x;gl_Position=projectionMatrix*p;}`;
-export const DIGIT_FS = `precision highp float;uniform sampler2D tDigits;in vec2 vUv;flat in vec4 vHot,vCool;flat in float vA;out vec4 o;
+export const DIGIT_FS = `precision highp float;uniform sampler2D tDigits;in vec2 vUv;in vec4 vHot,vCool;in float vA;out vec4 o;
 void main(){vec2 m=texture(tDigits,vUv).rg;float a=max(m.r,m.g)*vA;o=vec4(mix(vCool.rgb,vHot.rgb,m.r)*a,a);}`;

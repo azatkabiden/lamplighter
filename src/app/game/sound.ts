@@ -9,6 +9,7 @@ import type { Resident } from '../../audio/worlds/sound.ts';
 import { catalog } from '../../audio/sfx/catalog.ts';
 import type { Bus } from '../../ui/menu/index.ts';
 import { sounds } from '../../view/stage/index.ts';
+import { makeOutput } from './output.ts';
 import { makeVoices } from './voices.ts';
 
 /** Чем звенит удар по врагу своего мира. */
@@ -23,6 +24,8 @@ const ROOM: Record<string, Room> = { camp: 'camp', mines: 'cave', city: 'street'
 const PROP: Record<string, string> = { 'chest.open': 'chest', 'lantern.lit': 'lantern', 'deadlamp.lit': 'lantern', 'stash.open': 'salvage', 'mound.open': 'salvage', 'thicket.open': 'step.grass', 'rescue.free': 'upgrade' };
 /** Метров между шагами. Дальше FAR не слышно. */
 const STEP = 1.35, FAR = 24;
+/** Столько мс на паузе без музыки, и звук отпускает систему. */
+const REST = 15_000;
 /** Угольки подряд звенят всё выше, по пентатонике. */
 const LADDER = [0, 2, 4, 7, 9, 12].map((n) => 2 ** (n / 12)), STREAK = 0.9;
 
@@ -36,33 +39,32 @@ type Music = ReturnType<typeof createMusic>;
 export function makeSound(seed: number) {
   addContent();
   const gains: Record<Bus, number> = { music: 1, combat: 1, ambient: 1, ui: 1, voices: 1 };
-  let ctx: AudioContext | null = null, mixer: Mixer | null = null, music: Music | null = null, s: Sim | null = null, theme: Theme = 'camp', boss = '', away = false, background = false, walked = 0, x = 0, z = 0, state = '', focus = { x: 0, z: 0 }, streak = 0, gathered = -9, wary = -9, looked = 0, clock = -1;
-  const quiet = (): boolean => away && !background;
-  const hush = (): void => { if (!ctx) return; void (quiet() ? ctx.suspend() : ctx.resume()).catch(() => {}); };
-  /** WebKit глушит звук сам: свернули окно, сменили наушники, позвонили. Возвращаем при первой возможности. */
-  const revive = (): void => { if (ctx && !quiet() && ctx.state !== 'running') hush(); };
+  const out = makeOutput();
+  let mixer: Mixer | null = null, music: Music | null = null, s: Sim | null = null, theme: Theme = 'camp', boss = '', walked = 0, x = 0, z = 0, state = '', focus = { x: 0, z: 0 }, streak = 0, gathered = -9, wary = -9, idle = 0;
   const tune = (): void => { if (!music) return; if (theme === 'camp' && s) music.setCampStage(Math.min(5, s.w.mod.campaign?.stage ?? 0) as Stage); music.setTheme(theme); mixer?.setRoom(s ? (s.w.run.kind === 'abyss' ? 'abyss' : ROOM[s.map.world] ?? 'open') : 'camp'); };
   function wake(): void {
-    if (ctx) { revive(); return; }
-    const c = (ctx = new AudioContext());
-    c.addEventListener('statechange', revive);
-    document.addEventListener('visibilitychange', revive);
-    navigator.mediaDevices?.addEventListener('devicechange', () => { if (quiet()) return; void c.suspend().then(hush, hush); });
+    const c = out.open();
+    if (!c) return;
     void (async () => {
-      const voices = makeVoices(c);
-      mixer = createMixer(c, voices.buffers, voices.played);
-      for (const b of Object.keys(gains) as Bus[]) mixer.buses[b].gain.value = gains[b];
+      const voices = makeVoices(c), made = createMixer(c, voices.buffers, voices.played);
+      for (const b of Object.keys(gains) as Bus[]) made.buses[b].gain.value = gains[b];
+      mixer = made;
       const bank = await prepareMusic(c);
-      music = createMusic(c, mixer.buses, bank, seed);
-      tune(); hush();
+      // пока готовили, игра могла закрыть звук
+      if (out.ctx !== c) return;
+      music = createMusic(c, made.buses, bank, seed);
+      tune(); out.set({});
     })().catch((e: unknown) => console.error(e));
   }
+  document.addEventListener('visibilitychange', out.revive);
+  navigator.mediaDevices?.addEventListener('devicechange', out.again);
   for (const type of ['pointerdown', 'keydown']) addEventListener(type, wake, { capture: true, passive: true });
 
   function play(id: string, at?: { x: number; z: number }, gain = 1, rate = 1): boolean {
     const kind = catalog.get(id);
     if (!kind) return false;
     if (!mixer) return true;
+    if (idle) { idle = 0; out.set({ rest: false }); }
     if (!at) { mixer.play(id, { gain, rate }); return true; }
     const dx = at.x - focus.x, dz = at.z - focus.z, d = Math.hypot(dx, dz);
     // Замах издалека слышно почти как вблизи: по нему уворачиваются.
@@ -141,9 +143,10 @@ export function makeSound(seed: number) {
     /** at: куда смотрит камера. */
     frame(at: { x: number; z: number }, still: boolean): void {
       focus = at;
-      if (!mixer || !ctx) return;
-      // Часы звука встали, а WebKit говорит «играю»: так бывает после смены наушников.
-      if (++looked % 120 === 0) { if (ctx.state === 'running' && ctx.currentTime === clock) void ctx.suspend().then(hush, hush); clock = ctx.currentTime; }
+      if (!mixer) return;
+      out.watch();
+      const mute = still && !!s && !gains.music && !gains.ambient;
+      if (!mute) { if (idle) { idle = 0; out.set({ rest: false }); } } else if (!idle) idle = performance.now(); else if (idle > 0 && performance.now() - idle > REST) { idle = -1; out.set({ rest: true }); }
       const me = s?.hero.actor(), w = s?.w, low = !!me && me.hp > 0 && me.hp / me.maxHp < 0.3, now = `${still}${!s}${low}`;
       if (now !== state) { state = now; mixer.setState({ paused: still && !!s, menu: !s, lowHealth: low }); }
       if (!me || !w || !s) return;
@@ -156,10 +159,18 @@ export function makeSound(seed: number) {
       walked += d;
       if (walked > STEP) { walked = 0; play(me.platform ? 'step.wood' : s.nav.ground(x, z) === 'shallow' ? 'step.water' : `step.${GROUND[s.map.world] ?? 'grass'}`, undefined, 0.8); }
     },
-    volume(bus: Bus, gain: number): void { gains[bus] = gain; if (mixer && ctx) mixer.buses[bus].gain.setTargetAtTime(gain, ctx.currentTime, 0.03); },
-    background(on: boolean): void { background = on; hush(); },
+    volume(bus: Bus, gain: number): void { gains[bus] = gain; if (mixer && out.ctx) mixer.buses[bus].gain.setTargetAtTime(gain, out.ctx.currentTime, 0.03); },
+    background(on: boolean): void { out.set({ background: on }); },
     /** Окно ушло из фокуса или вернулось. */
-    away(on: boolean): void { away = on; hush(); },
+    away(on: boolean): void { out.set({ away: on }); },
+    /** Окно свернули или развернули. */
+    hidden(on: boolean): void { out.set({ hidden: on }); },
+    /** Перед выходом: затихнуть и закрыть. Не дольше 0,6 с, ошибок не бросает. */
+    async close(): Promise<void> {
+      await out.close((c) => { if (mixer) for (const b of Object.values(mixer.buses)) b.gain.setTargetAtTime(0, c.currentTime, 0.02); });
+    },
+    /** Выйти не удалось: звук нужен снова. */
+    reopen(): void { music?.halt(); mixer = music = null; state = ''; out.reset(); wake(); },
     speak: (who: Resident): void => music?.speak(who),
     get ready(): boolean { return !!music; },
   };

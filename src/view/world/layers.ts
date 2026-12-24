@@ -57,6 +57,14 @@ function plane(cells: number, heights: readonly number[]): THREE.BufferGeometry 
   g.setIndex(index);
   return g;
 }
+/** Весь экран сеткой: клетка около 30 точек. */
+function screen(cols = 96, rows = 54): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(), p: number[] = [], index: number[] = [], n = cols + 1;
+  for (let j = 0; j <= rows; j++) for (let i = 0; i < n; i++) p.push((i / cols) * 2 - 1, (j / rows) * 2 - 1);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const a = j * n + i; index.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
+  g.setAttribute('position', attr(Float32Array.from(p), 2)).setIndex(index);
+  return g;
+}
 /** Одинаковая россыпь при каждом запуске: снимки сравнимы, а кадр не зависит от Math.random. */
 export function scatter(n: number, seed: number): THREE.InstancedBufferAttribute {
   const a = new Float32Array(n * 4);
@@ -97,7 +105,7 @@ export function makeTiles(sheet: Sheet): { index: Uint32Array; /** вернёт,
 }
 
 export type Layers = ReturnType<typeof makeLayers>;
-export function makeLayers(shared: Uniforms, values: Values, detail: Detail, o: { sheet: Sheet | null; wet: boolean; gas: boolean; add: (m: THREE.Mesh, order: number) => () => void }) {
+export function makeLayers(shared: Uniforms, values: Values, detail: Detail, o: { sheet: Sheet | null; wet: boolean; gas: boolean; rainbow: boolean; add: (m: THREE.Mesh, order: number) => () => void }) {
   const owned: { dispose: () => void }[] = [], off: (() => void)[] = [];
   const uniforms = { ...shared, ...values };
   const layer = (g: THREE.BufferGeometry, vertexShader: string, fragmentShader: string, order: number, p: THREE.ShaderMaterialParameters = {}): THREE.Mesh => {
@@ -143,7 +151,7 @@ export function makeLayers(shared: Uniforms, values: Values, detail: Detail, o: 
   const leaves = many(one, detail.leaves, 3, SRC.LEAF_VS, SRC.LEAF_FS, ORDER.leaves);
   const motes = many(one, detail.motes, 4, SRC.MOTE_VS, SRC.MOTE_FS, ORDER.motes);
 
-  const tint = layer(new THREE.BufferGeometry().setAttribute('position', attr(Float32Array.of(-1, -1, 3, -1, -1, 3), 2)), SRC.TINT_VS, SRC.TINT_FS, ORDER.tint, { depthTest: false, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
+  const tint = layer(screen(), SRC.TINT_VS, SRC.TINT_FS, ORDER.tint, { depthTest: false, defines: o.rainbow ? { RAINBOW: 1 } : {}, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
   const mist = layer(plane(MIST_CELLS, detail.mist > 1 ? [0.1, 0.38] : [0.22]), SRC.MIST_VS, SRC.MIST_FS, ORDER.mist, { defines: { MIST_TAPS: detail.mistTaps, MIST_CELLS: `${MIST_CELLS}.` } });
 
   const gasAt = new THREE.InstancedBufferAttribute(new Float32Array(CLOUDS * 4), 4).setUsage(THREE.DynamicDrawUsage);

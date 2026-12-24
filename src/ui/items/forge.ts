@@ -105,7 +105,7 @@ export function openForge(ctx: Ctx, start: ForgeTab = 'upgrade'): void {
         const list = all.filter((it) => marks.has(it.uid)).sort((a, b) => scrapValue(b) - scrapValue(a)), it = find(near), sum = total(list), plain = s.loot.junk().filter((o) => !marks.has(o.uid)), why = it ? whyScrap(s, it) : '';
         ledger.replaceChildren(...(it ? [el('div', 'line-item now', itemPicture(it, 48), el('span', '', el('b', '', itemName(it)), el('small', '', `Сила ${num(it.power)}`)), el('b', why ? 'no' : '', why || `+${num(scrapValue(it))}`))] : []),
           el('h3', 'sum', el('span', '', list.length ? `Отмечено: ${count(list.length, WORDS.item)}` : 'Ничего не отмечено'), list.length > 0 && el('b', '', `+${num(sum)}`)),
-          list.length ? el('div', 'ledger', ...list.map((o) => el('div', 'line-item', el('span', '', itemName(o), el('small', '', ` ${num(o.power)}`)), el('b', '', `+${num(scrapValue(o))}`)))) : el('p', 'about', 'Отметь лишнее. Вложенные угольки вернутся частью, очки чар целиком.'));
+          list.length ? el('div', 'ledger', ...list.map((o) => el('div', 'line-item', el('span', '', itemName(o), el('small', '', ` ${num(o.power)}`)), el('b', '', `+${num(scrapValue(o))}`)))) : el('p', 'about', 'Отметь лишнее. Часть вложенных угольков вернётся, очки чар вернутся все.'));
         scrap.set({ why: list.length ? '' : 'Отметь, что не нужно', label: list.length ? `Разобрать ${count(list.length, WORDS.item)}` : 'Разобрать', note: list.length ? `+${count(sum, WORDS.ember)}` : '' });
         junk.set({ why: plain.length ? '' : 'Обычных больше нет', note: plain.length ? `${count(plain.length, WORDS.item)}, +${count(total(plain), WORDS.ember)}` : '' });
         clear.set({ why: list.length ? '' : 'Нечего снимать' });

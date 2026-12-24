@@ -39,7 +39,7 @@ export const bossAttacks: AttackDef[] = [
   heavy('snuffer.dive', 0.9, { warn: lineWarn(28, 2.5), numbers: { dash: 0.6 } }),
 ];
 
-type Row = Omit<BossDef, 'hp' | 'light' | 'heavy' | 'attacks'>;
+type Row = Omit<BossDef, 'hp' | 'light' | 'heavy' | 'attacks'> & { hp?: number };
 const boss = (o: Row): BossDef => ({ hp: 3800, light: LIGHT, heavy: HEAVY, attacks: bossAttacks.filter((a) => a.id.startsWith(`${o.id}.`)).map((a) => a.id), ...o });
 
 /** arena: поперечник арены, м. */
@@ -48,10 +48,10 @@ export const bosses = byId<BossDef>([
     intro: 'Старый пень, на котором лес держал обиду.', about: 'Замани его в поваленный ствол, а в конце бей молодой побег.',
     night: 'Пни-двойники, у настоящего огонёк в дупле.', dark: 'Стволы загораются и оставляют огонь.', numbers: { trunks: 4, stun: 4, summon: 4, sprout: 2 } }),
   boss({ id: 'toad', name: 'Царь-Жаба', level: '2-3', world: 'swamp', r: 1.7, arena: 28, lens: 'tide', phases: [0.65, 0.3],
-    intro: 'Проглотил болотный маяк и светится изнутри.', about: 'Убей головастиков, пока не съел. В открытую пасть кидай бомбу или вспышку.',
+    intro: 'Проглотил болотный маяк и светится изнутри.', about: 'Убей головастиков, пока он их не съел. В открытую пасть кидай бомбу или бей вспышкой.',
     night: 'У прыжка вторая тень-обманка.', dark: 'Вода поднимается, остров меньше на четверть.', numbers: { summon: 6, eatAfter: 6, eatHeal: 0.03, gasStun: 4, mouth: 0.06, mouthCooldown: 12, shrink: 0.25 } }),
-  boss({ id: 'drill', name: 'Слепой Бур', level: '3-3', world: 'mines', r: 1.7, arena: 30, lens: 'prism', phases: [0.65, 0.3],
-    intro: 'Огромный крот в шахтёрской каске, идёт на шум.', about: 'Ударь в колокол и отойди: врежется и оглохнет.',
+  boss({ id: 'drill', name: 'Слепой Бур', level: '3-3', world: 'mines', hp: 3500, r: 1.7, arena: 30, lens: 'prism', phases: [0.65, 0.3],
+    intro: 'Огромный крот в шахтёрской каске, идёт на шум.', about: 'Ударь в колокол и отойди: крот врежется и оглохнет.',
     night: 'Ложные бугры.', dark: 'Гасит кристаллы вокруг себя, видно только каску.', numbers: { bells: 4, bellUses: 2, stun: 4, summon: 3 } }),
   boss({ id: 'owl', name: 'Ледяная Сова', level: '4-3', world: 'pass', r: 1.5, arena: 28, lens: 'rime', phases: [0.65, 0.3],
     intro: 'Хранила звёзды и замёрзла вместе с ними.', about: 'Зажигай жаровни. После третьего пике она застрянет.',

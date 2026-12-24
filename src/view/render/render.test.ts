@@ -4,11 +4,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { BoneTexture, Crowd, FAR_ACTOR, footOf, MAX_ACTORS, MAX_BONES, solidIndex, Spots } from './crowd.ts';
+import type { Lamp } from './index.ts';
+import { LAMP_FADE, makeLampSlots, SPARE } from './lamps.ts';
 import { MAT, packModel, triangles, UNIT, unpackModel, type Group, type Model } from './model.ts';
 import { FOREST, skyLight } from './mood.ts';
 import { chooseLevel, QUALITY, SIMPLIFY } from './quality.ts';
 import { FADE, REACH, snap, SunShadow } from './shadows.ts';
-import { Batch, CHUNK, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Scatter } from './world.ts';
+import { Batch, CHUNK, CHUNK_SCALE, fold, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Scatter } from './world.ts';
 
 /** Один треугольник со стороной 1 м у начала координат. */
 function piece(o: { skin?: boolean; wide?: boolean } = {}): Group {
@@ -19,6 +21,8 @@ function piece(o: { skin?: boolean; wide?: boolean } = {}): Group {
     ...(o.skin ? { skin: new Uint8Array(12).fill(1) } : {}), index: o.wide ? Uint32Array.of(0, 1, 2) : Uint16Array.of(0, 1, 2),
   };
 }
+/** Тот же треугольник много раз: подробную ступень с ней грубая не догонит, и сливать их незачем. */
+const dense = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.setIndex(new THREE.BufferAttribute(new Uint16Array(3 * 20_000), 1));
 const model = (g = piece()): Model => ({ lods: [{ solid: g }], radius: 1 });
 
 test('модель: сборка и разбор возвращают то же самое, в том числе со сдвигом в общем файле', () => {
@@ -67,7 +71,7 @@ function scatter(at: [number, number][]): Scatter {
 }
 
 test('расстановка: каждая копия попадает ровно в одну пачку, дальние и невидимые пропадают', () => {
-  const s = scatter([[1, 0], [9.9, 0], [10.1, 0], [29, 0], [31, 0], [-20, 0]]), f = new ScatterField(s), b = [0, 1].map(() => new Batch(geometryOf(piece()), f.count)), eye = new THREE.Vector3();
+  const s = scatter([[1, 0], [9.9, 0], [10.1, 0], [29, 0], [31, 0], [-20, 0]]), f = new ScatterField(s), b = [dense(geometryOf(piece())), geometryOf(piece())].map((g) => new Batch(g, f.count)), eye = new THREE.Vector3();
   f.fill(b, [10, 30], () => true, eye);
   assert.deepEqual(b.map((x) => x.count), [2, 3]);
   assert.deepEqual(b.map((x) => x.geometry.instanceCount), [2, 3]);
@@ -126,12 +130,62 @@ test('толпа: рисуются только видимые, убранный
 });
 
 test('толпа: ближние подробной ступенью, дальние грубой, в тень все одной сеткой', () => {
-  const g = (): THREE.BufferGeometry => geometryOf(piece({ skin: true })), c = new Crowd([[g()], [g()]], new BoneTexture(), 1, 8, { shade: [g()] }), counts = (): number[] => c.geometries.map((x) => x.instanceCount);
+  const g = (): THREE.BufferGeometry => geometryOf(piece({ skin: true })), c = new Crowd([[dense(g())], [g()]], new BoneTexture(), 1, 8, { shade: [g()] }), counts = (): number[] => c.geometries.map((x) => x.instanceCount);
   for (const d of [5, FAR_ACTOR - 0.1, FAR_ACTOR + 0.1, 60]) c.add().position.set(d, 0, 0);
   c.update(() => true, new THREE.Vector3());
   assert.deepEqual(counts(), [2, 2, 4]);
   c.update(() => true, new THREE.Vector3(), 0.1); // качество ниже: граница ближе
   assert.deepEqual(counts(), [0, 4, 4]);
+});
+
+test('горстка дальних копий рисуется с ближними одним вызовом, целая роща отдельно', () => {
+  const step = (count: number, tris: number, glow = 0) => ({ count, tris, look: { area: 1, glow }, join(b: { count: number }) { this.count += b.count; } });
+  const few = [step(3, 2000), step(2, 500), step(1, 100)], many = [step(3, 2000), step(40, 500), step(2, 100)], shade = [step(0, 900), step(2, 400), step(2, 10)];
+  fold(few, 8000); fold(many, 8000); fold(shade, 8000, 2);
+  assert.deepEqual([few, many, shade].map((l) => l.map((s) => s.count)), [[6, 0, 0], [3, 42, 0], [0, 2, 2]]);
+  // вдали цветы погасли: слитая группа вспыхнула бы разом
+  const bells = [step(3, 600, 0.5), step(2, 350, 0.4), step(2, 90, 0.1)];
+  fold(bells, 8000);
+  assert.deepEqual(bells.map((s) => s.count), [5, 0, 2]);
+});
+
+test('слияние ступеней переносит копии целиком', () => {
+  const s = scatter([[1, 0], [12, 0], [-13, 5]]), f = new ScatterField(s), g = geometryOf(piece()), one = new Batch(g, 3), two = [new Batch(g, 3), new Batch(g, 3)], eye = new THREE.Vector3();
+  f.fill([one], [30], () => true, eye);
+  f.fill(two, [10, 30], () => true, eye);
+  assert.deepEqual(two.map((b) => b.count), [3, 0]);
+  const rows = (b: Batch): string[] => [0, 1, 2].map((i) => [b.pos, b.rot, b.col].map((q) => q.array.slice(i * 4, i * 4 + 4).join()).join()).sort();
+  assert.deepEqual(rows(two[0]), rows(one));
+});
+
+test('лампы: вытесненная гаснет плавно, занявшая место разгорается, вспышка светит сразу', () => {
+  const lamp = (x: number): Lamp => ({ at: [x, 0, 0], color: '#fff', power: 5, range: 1 });
+  const world = Array.from({ length: 8 }, (_, i) => lamp(i)), s = makeLampSlots(), list = [...world], dt = 1 / 60;
+  const power = (l: Lamp): number => { for (let i = 0; i < s.count; i++) if (s.lamp[i] === l) return s.k[i]; return 0; };
+  const run = (frames: number, x = 0): number => {
+    let jump = 0;
+    for (let i = 0; i < frames; i++) { const was = list.map(power); s.step(list, x, 0, 0, dt, 4); list.forEach((l, j) => { if (l !== flash) jump = Math.max(jump, Math.abs(power(l) - was[j])); }); assert.ok(s.count <= 4 + SPARE); }
+    return jump;
+  };
+  const flash = lamp(0.5);
+  s.step(list, 0, 0, 0, dt, 4);
+  assert.deepEqual(world.map(power), [1, 1, 1, 1, 0, 0, 0, 0]);
+  list.push(flash);
+  assert.ok(run(1) <= dt / LAMP_FADE + 1e-9);
+  assert.equal(power(flash), 1);
+  assert.ok(power(world[3]) > 0.9);
+  assert.ok(run(20) <= dt / LAMP_FADE + 1e-9);
+  assert.deepEqual(world.map(power), [1, 1, 1, 0, 0, 0, 0, 0]);
+  list.pop(); // вспышка кончилась
+  assert.ok(run(1) <= dt / LAMP_FADE + 1e-9);
+  assert.equal(s.count, 4);
+  assert.ok(run(16) <= dt / LAMP_FADE + 1e-9);
+  assert.deepEqual(world.map(power), [1, 1, 1, 1, 0, 0, 0, 0]);
+  assert.ok(run(120, 7) <= dt / LAMP_FADE + 1e-9);
+  assert.deepEqual(world.map(power), [0, 0, 0, 0, 1, 1, 1, 1]);
+  s.step(list, 100, 0, 0, dt, 4);
+  assert.equal(s.count, 4);
+  assert.equal(Math.min(...s.k.slice(0, 4)), 1);
 });
 
 test('толпа: перебор вспышки и цвета упирается в предел, а не начинается с нуля', () => {
@@ -193,7 +247,7 @@ test('тень солнца идёт за героем, а стоящему ни
   for (let i = 0; i < 20; i++) step(p, COLD);
   assert.equal(s.rebuilds, 1);
   p.x = 30;
-  for (let i = 0; i < 5; i++) step(p, COLD);
+  for (let i = 0; i < 8; i++) step(p, COLD);
   assert.equal(s.rebuilds, 2);
   const c = at(p);
   assert.ok(Math.abs(c.x - 0.5) < 0.01 && Math.abs(c.y - 0.5) < 0.01);

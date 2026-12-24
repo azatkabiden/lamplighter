@@ -110,7 +110,7 @@ test('дело жителя: пока его не открыли, кнопки �
   assert.equal(t.view.seen.chat!.deed, null);
   p.unlocked.push('service:upgrade');
   t.story.talk('zahar');
-  assert.equal(t.view.seen.chat!.deed!.label, 'Усилить вещь');
+  assert.equal(t.view.seen.chat!.deed!.label, 'Улучшить вещь');
   const none = stage(p, (o) => camp(p, o));
   none.story.talk('zahar');
   assert.equal(none.view.seen.chat!.deed, null);

@@ -1,15 +1,13 @@
 // Общий стенд проверок в браузере: страница dev/ui.html в настоящем Chromium. Сам ничего не проверяет, каждый файл зовёт stand() и идёт своим процессом.
-import { existsSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before } from 'node:test';
-import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
 import { createServer } from 'vite';
 import type { ViteDevServer } from 'vite';
+import { launch } from './chrome.test.ts';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
-const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
 /** Ошибки и предупреждения страницы за весь файл. */
 export const problems: string[] = [];
 let server: ViteDevServer, browser: Browser, url = '';
@@ -29,7 +27,7 @@ export function stand(name: string): void {
     server = await createServer({ root: ROOT, configFile: join(ROOT, 'vite.config.ts'), cacheDir: cache, logLevel: 'error', optimizeDeps: { entries: ['dev/ui.html'] }, server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
     await server.listen();
     url = server.resolvedUrls!.local[0].replace(/\/$/, '');
-    browser = await chromium.launch({ executablePath: bin });
+    browser = await launch();
     page = await open();
   });
   after(async () => { await browser?.close(); await server?.close(); rmSync(join(ROOT, cache), { recursive: true, force: true }); });

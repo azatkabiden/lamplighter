@@ -164,7 +164,9 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     hush(2.4)
     for(const n of syllables(who,phrase++)) play(ctx.currentTime+.01,n,buses.voices)
   }
-  return {speak,setAbyssFloor:(floor:number)=>{wanted.floor=Math.max(1,Math.floor(floor))},
+  /** Контекст закрыт: стихать нечему, остаётся таймер. */
+  const halt=()=>clearInterval(timer)
+  return {speak,halt,setAbyssFloor:(floor:number)=>{wanted.floor=Math.max(1,Math.floor(floor))},
     setTheme,setIntensity:(level:Intensity)=>{wanted.intensity=level},
     setWarm:(warm:boolean)=>{wanted.warm=warm},setCampStage:(stage:Stage)=>{wanted.stage=stage},
     setBossPhase:(phase?:1|2|3)=>{wanted.bossPhase=phase},stinger,duck,hush,stop,tick}

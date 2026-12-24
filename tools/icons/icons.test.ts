@@ -1,18 +1,18 @@
 // Картинки с моделей: все вещи на месте, новая модель подхватывается сама, переснимается только изменённое, вес мал.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { data } from '../../src/data/index.ts';
+import { pictures } from '../../src/ui/kit/pictures.ts';
 import { jobs, looks, printOf, ROOT } from './jobs.ts';
 
-const list = JSON.parse(readFileSync(join(ROOT, 'src/ui/kit/pictures.json'), 'utf8')) as Record<string, string[]>;
-const files = Object.entries(list).flatMap(([kind, ids]) => ids.map((id) => join(ROOT, 'public/icons', kind, `${id}.webp`)));
+const files = Object.entries(pictures).flatMap(([kind, ids]) => ids.map((id) => join(ROOT, 'public/icons', kind, `${id}.webp`)));
 
 test('у каждой вещи, легенды и артефакта есть картинка, файлы на месте, вместе до 3 МБ', () => {
   const families = [...Object.keys(data.melee), ...Object.keys(data.ranged), ...Object.keys(data.armor)];
-  for (const id of [...families, ...families.map((f) => `${f}.rare`), ...Object.keys(data.legends)]) assert.ok(list.item.includes(id), `нет картинки вещи ${id}`);
-  for (const id of Object.keys(data.artifacts)) assert.ok(list.artifact.includes(id), `нет картинки артефакта ${id}`);
+  for (const id of [...families, ...families.map((f) => `${f}.rare`), ...Object.keys(data.legends)]) assert.ok(pictures.item.includes(id), `нет картинки вещи ${id}`);
+  for (const id of Object.keys(data.artifacts)) assert.ok(pictures.artifact.includes(id), `нет картинки артефакта ${id}`);
   for (const f of files) assert.ok(existsSync(f), f);
   assert.ok(files.reduce((n, f) => n + statSync(f).size, 0) < 3 * 1024 * 1024);
 });

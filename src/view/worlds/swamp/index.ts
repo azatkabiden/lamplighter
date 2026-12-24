@@ -93,6 +93,8 @@ export const look: ViewContent = {
       bridge: { model: 'swamp/deck-0', long: 2, deep: 3.2, high: 0.1 },
       scatter,
     },
+    // отмель Омутника: светлый песок вместо травы, на нём видно и героя, и лилового стража
+    'swamp@2-1': { ground: { bumps: 0.012 }, bare: 8.4 },
   },
   props: {
     'beacon@swamp': ends('swamp').beacon,
@@ -115,6 +117,7 @@ export const look: ViewContent = {
   },
   decor: {
     'start@swamp': ends('swamp').start,
+    'arena.omutnik@swamp': { model: 'swamp/arena', scale: 2, lamp: { at: [0, 4.4, 0], color: '#c4dcf0', power: 26, range: 12.5, flicker: 0.04 } },
     'swamp.idol': { model: 'swamp/idol', lamp: lime(4, [0, 1.4, 0.9]) },
     'swamp.boat': { model: 'swamp/boat-0', move: bob(1) }, 'swamp.boat-lamp': { model: 'swamp/boat-1', move: bob(1), lamp: warm([1.1, 1.3, 0.3]) }, 'swamp.boat-sunk': still('swamp/boat-sunk'), 'swamp.float': { model: 'swamp/float', move: bob(1.2), lamp: warm([0, 0.7, 0.2], 8, 5.5) },
     'swamp.piles': still(['swamp/piles-0', 'swamp/piles-1']), 'swamp.pile-lamp': { ...still('swamp/pile-lamp'), lamp: warm([0.46, 1.8, 0.2], 13, 7.5) },

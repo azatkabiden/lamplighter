@@ -3,19 +3,18 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
-import type { BrowserContext, BrowserServer } from 'playwright-core';
+import type { BrowserContext } from 'playwright-core';
 import { build } from 'vite';
 import { serveHost } from '../host.ts';
 import type { Body } from './world.ts';
 import { resume } from './world.ts';
 import { find } from './slots.ts';
+import { launch, launchServer } from '../../ui/kit/chrome.test.ts';
 
 const ROOT = resolve(import.meta.dirname, '../../..'), CRASHES = Number(process.env.CRASHES ?? 12), WORKERS = 4;
-const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
 let work = '';
 
 before(async () => {
@@ -24,7 +23,9 @@ before(async () => {
   writeFileSync(join(work, 'index.html'), `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><script type="module" src="${join(import.meta.dirname, 'browser.page.ts')}"></script>`);
   await build({ root: work, configFile: false, logLevel: 'warn', base: './', build: { target: 'es2022', outDir: join(work, 'dist') } });
 });
-after(() => rmSync(work, { recursive: true, force: true }));
+/** Кого упавшая проверка не успела закрыть: живой ребёнок не даёт процессу кончиться. */
+const children = new Set<ChildProcess>();
+after(() => { for (const p of children) p.kill('SIGKILL'); rmSync(work, { recursive: true, force: true }); });
 
 interface Server { url: string; dir: string; kill(signal?: NodeJS.Signals): Promise<void> }
 /** Медленный диск: каждая запись ждёт до 0,6 с, как настоящий fsync под нагрузкой. */
@@ -43,11 +44,11 @@ def sync(fd):
 serve.sync = sync; serve.main()`;
 async function server(dir: string, wrap = ''): Promise<Server> {
   const p: ChildProcess = spawn('python3', [...(wrap ? ['-c', wrap, join(ROOT, 'shell')] : [join(ROOT, 'shell/serve.py')]), '--dist', join(work, 'dist')], { env: { ...process.env, FONAR_SAVES: dir }, stdio: ['ignore', 'pipe', 'ignore'] });
-  const gone = new Promise<void>((ok) => p.once('exit', () => ok()));
+  children.add(p);
+  const gone = new Promise<void>((ok) => p.once('exit', () => { children.delete(p); ok(); }));
   const url = await new Promise<string>((ok, no) => { p.stdout!.once('data', (d: Buffer) => ok(d.toString().trim().replace(/\/$/, ''))); void gone.then(() => no(new Error('serve.py не запустился'))); });
   return { url, dir, async kill(signal = 'SIGKILL') { p.kill(signal); await gone; } };
 }
-const chrome = (): Promise<BrowserServer> => chromium.launchServer({ executablePath: bin });
 type Result = { state: string; count: number; tick: number; hp: number; flash: number; removed?: string; created?: string };
 
 /** Остались следы незаконченной записи: обрыв пришёлся на неё. */
@@ -64,7 +65,8 @@ test(`обрывы в случайный миг: ${CRASHES}`, { timeout: 1_800_0
     const dir = join(work, `saves-${id}`);
     let floor = 0;
     while (done < CRASHES) {
-      const n = done++, s = await server(dir), b = await chrome();
+      const n = done++, s = await server(dir), b = await launchServer();
+      children.add(b.process());
       const client = await chromium.connect(b.wsEndpoint()), page = await client.newPage();
       let sure = floor;
       const errors: string[] = [];
@@ -104,9 +106,12 @@ test(`обрывы в случайный миг: ${CRASHES}`, { timeout: 1_800_0
 
 /** Одно окно с одной папкой сохранений. */
 async function game(t: { after(f: () => Promise<void>): void }, name: string, wrap = ''): Promise<{ s: Server; c: BrowserContext }> {
-  const s = await server(join(work, name), wrap), b = await chromium.launch({ executablePath: bin }), c = await b.newContext();
+  const s = await server(join(work, name), wrap);
+  t.after(() => s.kill());
+  const b = await launch();
+  t.after(() => b.close());
+  const c = await b.newContext();
   await c.exposeFunction('acked', () => {});
-  t.after(async () => { await b.close(); await s.kill(); });
   return { s, c };
 }
 const result = async (c: BrowserContext, url: string, page?: Awaited<ReturnType<BrowserContext['newPage']>>) => {
@@ -141,7 +146,7 @@ const HANDOVERS = Number(process.env.HANDOVERS ?? 16);
 test(`передача места другому окну: ${HANDOVERS}, последний миг цел`, { timeout: 900_000 }, async (t) => {
   let done = 0, lost = 0;
   await Promise.all(Array.from({ length: 4 }, async (_, id) => {
-    const dir = join(work, `relay-${id}`), s = await server(dir, id % 2 === 1 ? SLOW : ''), b = await chromium.launch({ executablePath: bin }), c = await b.newContext();
+    const dir = join(work, `relay-${id}`), s = await server(dir, id % 2 === 1 ? SLOW : ''), b = await launch(), c = await b.newContext();
     try {
       await c.exposeFunction('acked', () => {});
       const first = await result(c, `${s.url}/?hold`);

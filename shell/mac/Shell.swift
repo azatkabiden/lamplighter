@@ -175,11 +175,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         case .mine: return
         case .taken:
             if bot != nil { exit(1) }
-            tell("Фонарщик уже открыт", "Закройте другое окно игры и запустите её снова.")
+            tell("Фонарщик уже открыт", "Закрой другое окно игры и запусти её снова.")
         case .shut(let why):
             // Без замка вторая копия затёрла бы прогресс, а сохранить его всё равно некуда.
             if bot != nil { FileHandle.standardError.write(Data("Папка сохранений недоступна: \(why)\n".utf8)); exit(1) }
-            tell("Не открывается папка сохранений", "Игра не запустилась, чтобы не потерять прогресс. Проверьте, что в эту папку можно записывать и на диске есть место, затем запустите игру снова.\n\n\(store.dir)\n\(why)")
+            tell("Не открывается папка сохранений", "Игра не запустилась, чтобы не потерять прогресс. Проверь, что в эту папку можно записывать и на диске есть место, затем запусти игру снова.\n\n\(store.dir)\n\(why)")
         }
         exit(0)
     }
@@ -319,6 +319,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     func windowDidFailToExitFullScreen(_ window: NSWindow) { wantFull = true; turned() }
     func windowDidBecomeKey(_ notification: Notification) { emit("{type:'focus'}") }
 
+    func windowDidMiniaturize(_ notification: Notification) { emit("{type:'hidden',on:true}") }
+    func windowDidDeminiaturize(_ notification: Notification) { emit("{type:'hidden',on:false}") }
+
     func windowDidResignKey(_ notification: Notification) {
         rememberPlace()
         if bot == nil { emit("{type:'blur'}") }
@@ -349,7 +352,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             waiting = true
             emit("{type:'before-quit'}")
             // Пока система ждёт ответа, цикл событий идёт в особом режиме: обычный таймер в нём молчит.
-            let timer = Timer(timeInterval: 3, repeats: false) { _ in
+            // Страница пишет до 2,5 с и ещё до 0,6 с закрывает звук.
+            let timer = Timer(timeInterval: 3.5, repeats: false) { _ in
                 DispatchQueue.main.async { self.finish() }
             }
             RunLoop.main.add(timer, forMode: .common)

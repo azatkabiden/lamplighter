@@ -1,6 +1,6 @@
 // Окружение: неподвижные предметы склеены по кускам карты, трава и деревья расставлены копиями с упрощением вдали.
 import * as THREE from 'three';
-import { UNIT, type Group, type Model } from './model.ts';
+import { MAT, UNIT, type Group, type Model } from './model.ts';
 
 export const CHUNK = 8;
 /** Склеенный кусок хранит точки вдвое грубее (0,5 мм), зато вмещает ±16 м. */
@@ -168,8 +168,48 @@ export class ScatterField {
         b.pos.array[o + 3] = size;
       }
     }
+    fold(batches, FOLD);
     for (const b of batches) b.flush();
   }
+}
+
+/** Лишние треугольники, которые дешевле отдельного вызова: видеокарте это доли процента кадра. */
+export const FOLD = 12_000;
+/** Ступень модели, как её видит fold: сколько копий и треугольников в одной. */
+interface Step<T> { count: number; readonly tris: number; readonly look: Look; join(from: T): void }
+/** Сколько поверхности у ступени и сколько из неё светится, м². */
+export type Look = { area: number; glow: number };
+/** Похожие ступени: такая доля поверхности и света осталась. Иначе переход порога виден: вся дальняя группа разом меняет вид, и заметнее всего огни. */
+const ALIKE = { area: 0.45, glow: 0.7 };
+const looks = new WeakMap<THREE.BufferGeometry, Look>();
+export function lookOf(g: THREE.BufferGeometry): Look {
+  const known = looks.get(g);
+  if (known) return known;
+  const p = g.getAttribute('position').array, bake = g.getAttribute('aBake').array, at = g.index!.array, out = { area: 0, glow: 0 };
+  for (let i = 0; i < at.length; i += 3) {
+    const a = at[i] * 4, b = at[i + 1] * 4, c = at[i + 2] * 4, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const s = (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2) * UNIT * UNIT;
+    out.area += s;
+    if (bake[a + 3] === MAT.glow) out.glow += s;
+  }
+  looks.set(g, out);
+  return out;
+}
+const alike = (near: Look, far: Look): boolean => far.area >= near.area * ALIKE.area && far.glow >= near.glow * ALIKE.glow;
+/** Дальнюю ступень с горсткой копий рисуем вместе с соседней ближней: вид тот же, а вызовом меньше. */
+export function fold<T extends Step<T>>(steps: readonly T[], extra: number, last = steps.length): void {
+  let head: T | null = null;
+  for (let i = 0; i < last; i++) {
+    const s = steps[i];
+    if (!s.count) continue;
+    if (head && s.count * (head.tris - s.tris) < extra && alike(head.look, s.look)) { head.join(s); s.count = 0; } else head = s;
+  }
+}
+
+/** Первые n строк from вслед за at строками to. */
+export function append(to: THREE.InstancedBufferAttribute, at: number, from: THREE.InstancedBufferAttribute, n: number): void {
+  const a = to.array, b = from.array, size = to.itemSize;
+  for (let i = 0; i < n * size; i++) a[at * size + i] = b[i];
 }
 
 /** Геометрия с копиями: атрибуты расстановки поверх общей модели. */
@@ -179,12 +219,16 @@ export class Batch {
   rot!: THREE.InstancedBufferAttribute;
   col!: THREE.InstancedBufferAttribute;
   count = 0;
+  readonly tris: number;
+  readonly look: Look;
   #room = 0;
 
   /** Видна малая часть карты, поэтому место под копии растёт по надобности: на всю траву оно весило бы 100 МБ. */
   constructor(base: THREE.BufferGeometry, capacity: number) {
     for (const [k, a] of Object.entries(base.attributes)) this.geometry.setAttribute(k, a);
     this.geometry.setIndex(base.index);
+    this.tris = base.index!.count / 3;
+    this.look = lookOf(base);
     this.#grow(Math.min(capacity, 512));
     this.geometry.instanceCount = 0;
   }
@@ -202,6 +246,14 @@ export class Batch {
   }
   /** Место под ещё одну строку, ответ её номер. */
   take(): number { if (this.count === this.#room) this.#grow(this.#room * 2); return this.count++; }
+
+  /** Забрать строки соседней ступени. */
+  join(from: Batch): void {
+    const at = this.count, n = from.count;
+    while (this.#room < at + n) this.#grow(this.#room * 2);
+    append(this.pos, at, from.pos, n); append(this.rot, at, from.rot, n); append(this.col, at, from.col, n);
+    this.count = at + n;
+  }
 
   /** Одна строка прямо из расстановки, для прозрачных преград. */
   put(items: Float32Array, row: number): void {

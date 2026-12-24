@@ -390,7 +390,7 @@ def open_window(server, command):
         if child and (child.wait() == 0 or server.seen or server.closing):
             return
         if not webbrowser.open(server.url):
-            print('Откройте в браузере:', server.url, file=sys.stderr, flush=True)
+            print('Открой в браузере:', server.url, file=sys.stderr, flush=True)
     threading.Thread(target=fallback, daemon=True).start()
     return child
 

@@ -10,7 +10,7 @@ fail() {
   exit 1
 }
 
-command -v python3 >/dev/null || fail 'Нужен python3: установите его и запустите игру снова.'
+command -v python3 >/dev/null || fail 'Нужен python3: установи его и запусти игру снова.'
 [ -f "$root/dist/index.html" ] || fail "Нет готовой игры: $root/dist/index.html"
 
 chrome=${FONAR_CHROME:-}

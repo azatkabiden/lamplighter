@@ -9,7 +9,7 @@ for p in /opt/homebrew/bin/python3 /usr/local/bin/python3 /Library/Frameworks/Py
 done
 if [ -z "$python" ]; then
   if ! xcode-select -p >/dev/null 2>&1; then
-    echo 'Нужен Python. Выполните: xcode-select --install, дождитесь конца и откройте этот файл снова.'
+    echo 'Нужен Python. Выполни: xcode-select --install, дождись конца и открой этот файл снова.'
     exit 1
   fi
   python=/usr/bin/python3

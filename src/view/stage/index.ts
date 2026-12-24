@@ -72,7 +72,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     fx.add(feelBook);
     if (map.world !== 'camp') fx.world(map.world);
     const kit: Kit = { view, fx, place, model: (n) => bank.get(n), copy: (n, k) => bank.copy(n, k), height: land.height }, kinds = new Map<string, MobKind>();
-    const things = makeThings(kit, bank, { spots: map.spots, float, kinds, rescue: def?.rescue ?? '', arena: def?.boss ?? '' }), mobs = makeMobs(kit, bank, { kinds, walk, comfort: () => ({ calm: !!o.calm, lessFlashes: !!o.lessFlashes }) }), shots = makeShots(kit, bank), wearer = makeWearer(kit, bank, () => !!o.lessFlashes);
+    const things = makeThings(kit, bank, { spots: map.spots, float, kinds, rescue: def?.rescue ?? '', arena: def?.boss || def?.guard || '' }), mobs = makeMobs(kit, bank, { kinds, walk, comfort: () => ({ calm: !!o.calm, lessFlashes: !!o.lessFlashes }) }), shots = makeShots(kit, bank), wearer = makeWearer(kit, bank, () => !!o.lessFlashes);
     /** Картинка смотрит на мир через feel.world: при ударе он ненадолго отстаёт от sim. */
     const feel = makeFeel(w, { shake: rig.shake, moves: () => rig.shaking && !o.calm, play: (e) => { if (e.type === 'beacon' && !o.calm) { const b = map.spots.find((p) => p.kind === 'beacon'); if (b) rig.show(b.x, b.z); } fx.on(e); mobs.on(e); things.on(e); wearer.hear(e, past); } }), shown = feel.world;
     const heroNow = (): Actor => { for (const a of shown.actors) if (a.id === shown.hero.id) return a as Actor; return s.hero.actor(); };

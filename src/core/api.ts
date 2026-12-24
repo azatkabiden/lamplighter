@@ -202,6 +202,8 @@ export interface AiApi {
   /** Кого бить сейчас: приманка, цель, герой. null — некого. */
   target(me: Actor): Actor | null;
   alive(group?: number): number;
+  /** Идёт бой в его куске, и герой внутри: отсюда домой не уходят. */
+  besieged(me: Actor): boolean;
 }
 export interface EliteApi { make(a: Actor, props: string[]): void; roll(count: number, rank: Rank): string[] }
 export interface BossApi { start(def: string, x: number, z: number): Actor; phase(a: Actor): number; active(): Actor | null; summon(a: Actor, def: string, count: number): number }
@@ -216,6 +218,8 @@ export interface LevelApi {
   water(level: number, speed: number): void;
   /** Освещено ли место: фонарь героя не считается. */
   lit(x: number, z: number): boolean;
+  /** Первый сундук 1-1 ещё должен молот. */
+  owesHammer(): boolean;
 }
 export interface LootApi {
   drop(kind: Drop['kind'], x: number, z: number, o?: Partial<Drop>): Drop;

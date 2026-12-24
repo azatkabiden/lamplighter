@@ -114,7 +114,7 @@ export function whyPotion(s: Sim, id: string): Why {
 }
 export function whySlot(s: Sim, c: Pick<CommandOf<'artifactSlot'>, 'slot' | 'id'>): Why {
   const p = s.w.profile, level = HERO.artifactSlotLevels[c.slot];
-  if (p.level < level) return `С ${level} уровня`;
+  if (p.level < level) return `С ${level}-го уровня`;
   if (s.hero.inCombat()) return COMBAT;
   if (c.id && !p.artifacts.includes(c.id)) return 'Ещё не найден';
   return p.artifactSlots[c.slot] === c.id ? (c.id ? 'Уже здесь' : 'Пусто') : '';

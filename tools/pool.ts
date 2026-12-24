@@ -1,0 +1,76 @@
+// Прогон проверок: каждый файл своим процессом, с пределом времени и ходом на экране. node --test ждал бы зависший файл вечно.
+import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { dirname, join } from 'node:path';
+
+export interface Ran { code: number; text: string; /** Убит: вышло время. */ late: boolean }
+const alive = new Set<ChildProcess>();
+/** Вся группа: вместе с Chrome и python, которых завёл файл. */
+const stop = (p: ChildProcess, how: NodeJS.Signals): void => { try { process.kill(-p.pid!, how); } catch { /* уже ушли */ } };
+/** Прервали нас: никого за собой не оставить. */
+for (const [how, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]] as const) process.once(how, () => { for (const p of alive) stop(p, 'SIGTERM'); setTimeout(() => process.exit(code), 1500); });
+process.on('exit', () => { for (const p of alive) stop(p, 'SIGKILL'); });
+
+/** Команда в своей группе. limit в секундах: сначала просим уйти, чтобы закрылся и Chrome, потом убиваем. */
+export function run(cmd: string, args: string[], cwd: string, limit = 900): Promise<Ran> {
+  return new Promise((done) => {
+    // Иначе node --test внутри теста решит, что он вложенный, и промолчит.
+    const { NODE_TEST_CONTEXT: _, ...env } = process.env, p = spawn(cmd, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let text = '', late = false, hard: NodeJS.Timeout | undefined;
+    alive.add(p);
+    const soft = setTimeout(() => { late = true; stop(p, 'SIGTERM'); hard = setTimeout(() => stop(p, 'SIGKILL'), 4000); }, limit * 1000);
+    const end = (code: number): void => { clearTimeout(soft); clearTimeout(hard); alive.delete(p); done({ code: late ? 1 : code, text, late }); };
+    p.stdout.on('data', (d: Buffer) => { text += d; });
+    p.stderr.on('data', (d: Buffer) => { text += d; });
+    p.on('error', (e) => { text += String(e); end(1); });
+    // Сам файл кончился, а его дети держат вывод: не ждём их.
+    p.on('exit', (code) => { setTimeout(() => { stop(p, 'SIGKILL'); p.stdout.destroy(); p.stderr.destroy(); end(code ?? 1); }, 200); });
+  });
+}
+
+/** Кто с Chrome, занимает два места из десяти. Кто меряет миллисекунды, идёт в конце, когда машина свободна. */
+type Kind = 'chrome' | 'quiet' | 'plain';
+const kindOf = (root: string, file: string): Kind => {
+  const code = readFileSync(join(root, file), 'utf8');
+  return /stand\.test\.ts'|chrome\.test\.ts'|tools\/browser\.ts'|playwright-core'|\.\/fingerprint\.ts'/.test(code) ? 'chrome' : /performance\.now\(|-ms\b|\bмс'/.test(code) ? 'quiet' : 'plain';
+};
+export interface PoolOptions { /** Секунд на файл. Вышло: ещё одна попытка. */ limit: number; /** Мест. */ slots?: number; say?(line: string): void }
+
+/** Файлы пачкой: долгие первыми, по прошлым замерам. Возвращает упавшие. */
+export async function pool(root: string, files: string[], o: PoolOptions): Promise<{ file: string; text: string }[]> {
+  const memo = join(root, '.cache/check/times.json'), say = o.say ?? ((t: string): void => console.log(t)), slots = o.slots ?? Math.max(2, availableParallelism() - 2);
+  let times: Record<string, number> = {};
+  try { times = JSON.parse(readFileSync(memo, 'utf8')) as Record<string, number>; } catch { /* первый прогон */ }
+  const kinds = new Map(files.map((f) => [f, kindOf(root, f)])), left = [...files].sort((a, b) => (times[b] ?? 20) - (times[a] ?? 20)), bad: { file: string; text: string }[] = [], going = new Map<string, number>(), from = performance.now();
+  const since = (t: number): number => Math.round((performance.now() - t) / 1000);
+  let used = 0, done = 0, wake = (): void => {};
+  const one = async (file: string): Promise<void> => {
+    const at = performance.now();
+    going.set(file, at);
+    const go = (): Promise<Ran> => run(process.execPath, ['--test-reporter=spec', file], root, o.limit);
+    let r = await go();
+    if (r.late) { say(`  ${file}: не кончился за ${o.limit} с, ещё раз`); r = await go(); }
+    going.delete(file);
+    done++;
+    times[file] = Math.round((performance.now() - at) / 100) / 10;
+    if (r.code) { bad.push({ file, text: r.late ? `${file}: дважды не кончился за ${o.limit} с\n${r.text.slice(-1500)}` : `${file}:\n${r.text.slice(Math.max(0, r.text.indexOf('failing tests:'))).trim()}` }); say(`  ✗ ${file}`); }
+  };
+  const beat = setInterval(() => say(`  ${done} из ${files.length}, ${since(from)} с. Идут: ${[...going].sort((a, b) => a[1] - b[1]).slice(0, 4).map(([f, t]) => `${f} ${since(t)} с`).join(', ')}`), 15_000);
+  for (const quiet of [false, true]) {
+    const list = left.filter((f) => (kinds.get(f) === 'quiet') === quiet), room = quiet ? Math.min(2, slots) : slots;
+    while (list.length || used) {
+      const i = list.findIndex((f) => used + (kinds.get(f) === 'chrome' ? 2 : 1) <= Math.max(room, used ? 0 : 2));
+      if (i < 0) { await new Promise<void>((ok) => { wake = ok; }); continue; }
+      const [file] = list.splice(i, 1), cost = kinds.get(file) === 'chrome' ? 2 : 1;
+      used += cost;
+      void one(file).finally(() => { used -= cost; wake(); });
+    }
+  }
+  clearInterval(beat);
+  mkdirSync(dirname(memo), { recursive: true });
+  writeFileSync(memo, JSON.stringify(times));
+  if (files.length > 1) say(`  проверки: ${files.length} файлов за ${since(from)} с, дольше всех ${[...files].sort((a, b) => times[b] - times[a]).slice(0, 5).map((f) => `${f} ${Math.round(times[f])} с`).join(', ')}`);
+  return bad;
+}

@@ -31,14 +31,17 @@ const LEVELS: Readonly<Record<string, LevelLook>> = {
   },
   // буря в старом бору: свинцовое небо, ветер гнёт траву, дождь косой
   'forest@1-3': {
-    cold: { sun: { color: '#9fb2d0', power: 0.95, from: [-12, 11, -4], shade: 0.4 }, sky: '#46567c', ground: '#181c28', hemi: 0.6, haze: '#141b2a', fog: 0.0175, exposure: 1.04, env: 0.24, grade: [1.02, 0.88, 1.14], soil: soil('forest', [0.42, 0.44, 0.92]), rim: { hero: ['#9ab4ff', 1.6], mob: ['#c4d6ff', 2] } },
+    cold: { sun: { color: '#9fb2d0', power: 0.95, from: [-12, 11, -4], shade: 0.4 }, sky: '#46567c', ground: '#181c28', hemi: 0.74, haze: '#1c2740', fog: 0.0165, exposure: 1.12, env: 0.26, grade: [1.03, 0.92, 1.12], soil: soil('forest', [0.6, 0.62, 1.15]), rim: { hero: ['#9ab4ff', 1.6], mob: ['#c4d6ff', 2] } },
     warm: { sun: { color: '#ffa45a', power: 3.6, from: [-16, 8, -6], shade: 0.4 }, sky: '#a4a0cc', haze: '#b07858', soil: soil('forest', [0.95, 0.8, 0.85], 'warm') },
     air: { mist: [[0.05, 0.065, 0.1], [0.45, 0.28, 0.18]], fall: [1.5, 1.75, 2.2], clouds: [0.6, 0.45], leaves: [[[0.5, 0.42, 0.14], [0.8, 0.4, 0.12]], [[0.75, 0.3, 0.06], [0.7, 0.5, 0.1]]] },
     water: { flow: 0.5 },
     plan: { cold: [['буря', 70, { mist: 0.5, rain: 1, leaves: 1, breeze: 4.2, storm: 1 }], ['ветер', 30, { mist: 0.6, rain: 0.75, leaves: 1, breeze: 3.2, storm: 0.7 }]], warm: [['после бури', 60, { mist: 0.25, motes: 0.6, leaves: 1, breeze: 0.8 }]] },
     lantern: 0.72,
   },
-  // ───── топи. 2-1 обычные: зелёный туман
+  // ───── топи. 2-1: лиловые сумерки, туман с бирюзой; зелень темнее героя и стражей
+  'swamp@2-1': {
+    cold: { sun: { color: '#d4c4f4', power: 1.6, from: [-9, 14, -6], shade: 0.5 }, sky: '#6a78bc', ground: '#2a2438', hemi: 0.74, haze: '#2c3f62', fog: 0.0135, exposure: 1.14, grade: [1.04, 0.97, 1.06], soil: soil('swamp', [1.25, 0.8, 1.25]), rim: { hero: ['#ffc48c', 1.8], mob: ['#cfc4ff', 2.2] } },
+  },
   // часовня: белёсая сырость, свинцовая вода
   'swamp@2-2': {
     cold: { sun: { color: '#d4dcf4', power: 1.7, from: [8, 15, -8], shade: 0.46 }, sky: '#7c92b8', ground: '#28324a', hemi: 0.88, haze: '#4a6482', fog: 0.019, grade: [0.99, 0.98, 1.06], soil: soil('swamp', [1.25, 0.86, 1.45]) },
@@ -93,7 +96,11 @@ const LEVELS: Readonly<Record<string, LevelLook>> = {
     plan: { cold: [['звёзды', 70, { mist: 0.3, snow: 0.22, motes: 0.8 }], ['снег', 35, { mist: 0.4, snow: 0.4, motes: 0.5, breeze: 0.3 }]] },
     lantern: 0.62,
   },
-  // ───── город. 5-1 обычный: сизый дождь
+  // ───── город. 5-1: сизый дождь кончается, на мокрой улице тёплые отсветы окон и фонарей
+  'city@5-1': {
+    cold: { sun: { color: '#c4c8ff', power: 1.7, from: [9, 14, -6], shade: 0.5 }, sky: '#7a80c8', ground: '#4a3450', hemi: 0.86, haze: '#3a3560', fog: 0.0115, exposure: 1.16, grade: [1.05, 0.98, 1.02], soil: soil('city', [1.3, 1.16, 1.12]), glow: lit('city', 1.7), rim: { hero: ['#ffc890', 1.6], mob: ['#c4d8ff', 1.9] } },
+    plan: { cold: [['морось', 45, { mist: 0.22, rain: 0.35 }], ['просвет', 45, { mist: 0.18, motes: 0.5 }]] },
+  },
   // часовая площадь: ясная лунная ночь, бирюза в тенях, окна и фонари горят, лужи блестят
   'city@5-2': {
     cold: { sun: { color: '#d6e8ff', power: 1.95, from: [9, 13, -7], shade: 0.62 }, sky: '#3a7cb0', ground: '#14303e', hemi: 0.52, haze: '#0a2036', fog: 0.0105, exposure: 1.1, grade: [0.95, 1.01, 1.05], soil: soil('city', [0.8, 1, 1.12]), glow: lit('city', 3.4), rim: { hero: ['#ffc890', 1.4], mob: ['#c4e4ff', 1.9] } },

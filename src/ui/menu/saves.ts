@@ -57,7 +57,7 @@ export async function openSaves(kit: MenuKit, o: { full?: boolean; onChange?(lis
   }
   async function remove(it: SlotInfo): Promise<void> {
     const card = it.state === 'ok' ? it.card : it.state === 'error' ? it.copy?.card : null;
-    const lose = card ? `Пропадёт всё: ${beacons(card.beacons.dusk + card.beacons.night + card.beacons.dark)}, герой ${num(card.heroLevel)}-го уровня и дорога длиной ${spent(card.seconds)}. Копии тоже сотрутся.`
+    const lose = card ? `Пропадёт всё: ${beacons(card.beacons.dusk + card.beacons.night + card.beacons.dark)}, герой ${num(card.heroLevel)}-го уровня и ${spent(card.seconds)} в дороге. Копии тоже сотрутся.`
       : it.state === 'future' ? 'Это сохранение цело, его откроет новая версия игры. После удаления вернуть его нельзя.' : it.state === 'error' ? 'Файл не читается, но может быть цел. После удаления вернуть его нельзя.' : 'Файл и копии испорчены. Место освободится для новой игры.';
     if (!(await confirm(screens, { title: `Удалить место ${it.slot}?`, text: `${lose} Чтобы удалить, держи кнопку.`, yes: 'Удалить навсегда', no: 'Оставить', hold: 1.5 }))) return;
     const got = await host.saves.remove(it.slot).catch(() => ({ state: 'error' as const, code: 'io' }));

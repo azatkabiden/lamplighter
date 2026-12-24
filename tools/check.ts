@@ -1,8 +1,8 @@
 // node tools/check.ts [--ticket T26] [--root папка]
-import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join, posix, relative, resolve } from 'node:path';
+import { pool, run } from './pool.ts';
 import { extra, tickets } from './tickets.ts';
 
 const HOME = resolve(import.meta.dirname, '..');
@@ -166,18 +166,8 @@ export function checkSizes(root: string, whole = true): string[] {
 
 // ───────────── Запуск
 
-function run(cmd: string, args: string[], cwd: string): Promise<{ code: number; text: string }> {
-  return new Promise((done) => {
-    // Иначе node --test внутри теста решит, что он вложенный, и промолчит.
-    const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-    const p = spawn(cmd, args, { cwd, env });
-    let text = '';
-    p.stdout.on('data', (d: Buffer) => { text += d; });
-    p.stderr.on('data', (d: Buffer) => { text += d; });
-    p.on('error', (e) => done({ code: 1, text: String(e) }));
-    p.on('close', (code) => done({ code: code ?? 1, text }));
-  });
-}
+/** Секунд на один файл проверок. Самый долгий идёт около двух минут на занятой машине. */
+const FILE_LIMIT = 240;
 
 export async function check(root: string, ticket = ''): Promise<Record<string, string[]>> {
   if (ticket && !tickets[ticket]) throw new Error(`Нет тикета ${ticket} в tools/tickets.ts`);
@@ -197,11 +187,9 @@ export async function check(root: string, ticket = ''): Promise<Record<string, s
     if (r.code && !errors.length) result.типы.push(r.text.trim() || `tsc: код ${r.code}`);
   });
   const tests = files.filter((f) => f.endsWith('.test.ts'));
-  const unit = tests.length
-    ? run(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', ...tests], root).then((r) => { if (r.code) result.тесты.push(r.text.slice(r.text.indexOf('failing tests:')).trim()); })
-    : Promise.resolve();
-  const other = Object.entries(extra).filter(([t]) => (ticket ? t === ticket : true)).flatMap(([, list]) => list).filter(([, f]) => existsSync(join(root, f)))
-    .map(([cmd, ...args]) => run(cmd, args, root).then((r) => { if (r.code) result.тесты.push(`${args.join(' ')}:\n${r.text.trim().split('\n').slice(-25).join('\n')}`); }));
+  const unit = pool(root, tests, { limit: FILE_LIMIT }).then((bad) => { result.тесты.push(...bad.map((x) => x.text)); });
+  const other = Object.entries(extra).filter(([t]) => (ticket ? t === ticket : true)).flatMap(([, list]) => list).filter(([, f]) => existsSync(join(root, f)) && !tests.includes(f))
+    .map(([cmd, ...args]) => run(cmd, args, root, 2 * FILE_LIMIT).then((r) => { if (r.code) result.тесты.push(`${args.join(' ')}:\n${r.text.trim().split('\n').slice(-25).join('\n')}`); }));
   await Promise.all([types, unit, ...other]);
   console.log(`Файлов ${files.length}, с тестами ${tests.length}${ticket && !tests.length ? ' (своих тестов нет)' : ''}`);
   return result;

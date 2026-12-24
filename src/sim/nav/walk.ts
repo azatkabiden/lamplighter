@@ -189,13 +189,20 @@ export function makeWalk(s: Sim, paths: Paths) {
 
   // ───────────── Платформы и падение
 
+  /** На какой платформе стояла точка до её сдвига. */
+  function under(platforms: readonly Platform[], x: number, z: number): Platform | null {
+    for (const o of platforms) if (!o.dead && onPlatform(o, x, z, o.px, o.pz)) return o;
+    return null;
+  }
   /** Неподвижные зоны и предметы едут с платформой, на которой стоят. Берег, на который она наехала, остаётся на месте, поэтому груз помним. */
   function haul(): void {
-    const st = paths.state(), { zones, props, platforms } = s.w, was = new Set(st.cargo);
+    const st = paths.state(), { zones, props, platforms } = s.w;
+    if (!platforms.length) { st.cargo.length = 0; st.next = s.w.nextId; return; }
+    const was = new Set(st.cargo);
     st.cargo.length = 0;
-    if (platforms.length) for (const list of [zones, props]) for (const it of list) {
+    for (const list of [zones, props]) for (const it of list) {
       if (it.dead || 'raft' in it.data || ('follow' in it && it.follow)) continue;
-      const p = platforms.find((o) => !o.dead && onPlatform(o, it.x, it.z, o.px, o.pz));
+      const p = under(platforms, it.x, it.z);
       if (!p) continue;
       const dx = p.x - p.px, dz = p.z - p.pz, free = it.vx || it.vz || it.x !== it.px || it.z !== it.pz;
       // Грузом становятся, появившись на платформе или въехав самому, но не под наехавшей и причалившей.

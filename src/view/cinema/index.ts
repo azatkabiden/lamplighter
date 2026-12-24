@@ -57,7 +57,7 @@ export function openCinema(parent: HTMLElement, name: FilmName, o: FilmOptions):
   addEventListener('blur', () => { down.clear(); held = -1; }, { signal: off.signal });
   canvas.addEventListener('webglcontextlost', () => fail(new Error('видеокарта потеряла картинку')), { signal: off.signal });
 
-  const fit = (): void => { if (!set) return; const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, Math.max(1, Math.sqrt(PIXELS / (w * h)))); set.size(w * d, h * d); };
+  const fit = (): void => { if (!set) return; const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, Math.sqrt(PIXELS / (w * h))); set.size(w * d, h * d); };
   addEventListener('resize', fit, { signal: off.signal });
 
   /** Кадр в миг t: какая картинка, свет, подпись. */

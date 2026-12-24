@@ -1,5 +1,6 @@
 // Герой и враги: каждая модель рисуется одним вызовом на все копии, кости всех копий лежат в общей текстуре.
 import * as THREE from 'three';
+import { append, fold, FOLD, lookOf, type Look } from './world.ts';
 
 export const MAX_BONES = 48;
 export const MAX_ACTORS = 128;
@@ -65,6 +66,8 @@ class Ranks {
   readonly row: THREE.InstancedBufferAttribute;
   readonly geometries: THREE.InstancedBufferGeometry[];
   count = 0;
+  readonly tris: number;
+  readonly look: Look;
 
   constructor(bases: THREE.BufferGeometry[], capacity: number) {
     this.pos = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
@@ -72,6 +75,8 @@ class Ranks {
     this.col = new THREE.InstancedBufferAttribute(new Uint8Array(capacity * 4), 4, true);
     this.row = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
     for (const a of [this.pos, this.rot, this.col, this.row]) a.setUsage(THREE.DynamicDrawUsage);
+    this.tris = bases.reduce((n, b) => n + (b.index?.count ?? 0) / 3, 0);
+    this.look = bases.reduce<Look>((n, b) => { const l = lookOf(b); return { area: n.area + l.area, glow: n.glow + l.glow }; }, { area: 0, glow: 0 });
     this.geometries = bases.map((b) => {
       const g = new THREE.InstancedBufferGeometry();
       for (const [k, a] of Object.entries(b.attributes)) g.setAttribute(k, a);
@@ -88,6 +93,12 @@ class Ranks {
     // 2 и 1 это пределы: больше байт переполнится и цвет пойдёт с нуля
     C[o] = byte(a.tint.r * 127.5); C[o + 1] = byte(a.tint.g * 127.5); C[o + 2] = byte(a.tint.b * 127.5); C[o + 3] = byte(a.flash * 255);
     this.row.array[n] = row;
+  }
+
+  join(from: Ranks): void {
+    const at = this.count, n = from.count;
+    append(this.pos, at, from.pos, n); append(this.rot, at, from.rot, n); append(this.col, at, from.col, n); append(this.row, at, from.row, n);
+    this.count = at + n;
   }
 
   flush(): void {
@@ -223,6 +234,7 @@ export class Crowd {
       if (a.opacity < 1 && this.ghosts) this.ghosts.put(a, a.opacity); else this.ranks[k].put(a);
       this.ranks[last].put(a);
     }
+    fold(this.ranks, FOLD / 2, last);
     for (const r of this.ranks) r.flush();
     this.ghosts?.flush();
   }

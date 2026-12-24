@@ -2,7 +2,7 @@
 export type HostCode = 'badkey' | 'toobig' | 'nospace' | 'io' | 'badop';
 export interface Backup { n: number; time: number; size: number }
 export interface HostInfo { kind: 'mac' | 'serve' | 'memory'; version: 1; os: string; savesDir: string; recovered: boolean; bot: string | null }
-export type HostEvent = { type: 'before-quit' } | { type: 'blur' } | { type: 'focus' } | { type: 'fullscreen'; on: boolean };
+export type HostEvent = { type: 'before-quit' } | { type: 'blur' } | { type: 'focus' } | { type: 'fullscreen'; on: boolean } | { type: 'hidden'; on: boolean };
 
 export interface Host {
   info(): Promise<HostInfo>;
@@ -128,6 +128,6 @@ function lost(): void {
   const p = document.createElement('p');
   p.setAttribute('role', 'alert');
   p.style.cssText = 'position:fixed;inset:0;margin:0;display:grid;place-content:center;text-align:center;padding:24px;background:#1b1512;color:#f3e3c3;font:20px/1.5 system-ui;z-index:9999';
-  p.textContent = 'Нет связи с сохранениями, поэтому игра не началась. Прогресс на диске цел. Закройте игру и запустите её снова.';
+  p.textContent = 'Нет связи с сохранениями, поэтому игра не началась. Прогресс на диске цел. Закрой игру и запусти её снова.';
   document.body.append(p);
 }

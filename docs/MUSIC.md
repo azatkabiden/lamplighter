@@ -3,7 +3,7 @@
 Один банк на контекст, один плеер на забег. Подготовку можно начать при загрузке.
 
 ```ts
-import {createMusic, prepareMusic} from './index.ts'
+import {createMusic, prepareMusic} from 'src/audio/music/index.ts'
 
 const bank = await prepareMusic(context)
 const music = createMusic(context, mixer.buses, bank, seed)

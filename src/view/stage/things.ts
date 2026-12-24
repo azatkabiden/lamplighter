@@ -39,7 +39,7 @@ type Shown = {
 };
 export type Yard = ReturnType<typeof makeThings>;
 /** wet: высота воды для плотов. */
-export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; float: (x: number, z: number) => number; kinds: Map<string, MobKind>; rescue: string; /** босс уровня: у места боя может быть свой вид 'arena.<босс>' */ arena: string }) {
+export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; float: (x: number, z: number) => number; kinds: Map<string, MobKind>; rescue: string; /** босс или страж уровня: у места боя может быть свой вид 'arena.<имя>' */ arena: string }) {
   const { view, place } = kit, all = new Map<number, Shown>(), lamps: WorldLamp[] = [], blockers: Blocker[] = [], hiding = new Map<number, Shown>(), faded: Shown[] = [], pose = pose3(), at = { x: 0, y: 0, z: 0, turn: 0 };
   let tick = 0, late = 0, now = 0, lampsChanged = true, blockersChanged = true, nextBlocker = 1_000_000;
   const blocks = o.spots.filter((s) => s.kind === 'block' || s.kind === 'door').map((s) => { const b = blockOf(s); return { s, x: (b.x + b.x2) / 2, z: (b.z + b.z2) / 2 }; });
@@ -226,7 +226,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
     for (const s of o.spots) {
       if (stood.has(s) || (s.kind !== 'decor' && s.kind !== 'npc' && s.kind !== 'start' && s.kind !== 'boss') || size(s, 'stage', 0) > stage || size(s, 'till', 99) < stage) continue;
       // у входа в мир свой вид: decor 'start@мир'
-      // у арены босса свой: 'arena.<босс>'
+      // у арены босса или стража свой: 'arena.<имя>'
       const own = s.kind === 'start' ? 'start' : s.kind === 'boss' ? `arena.${o.arena}` : '';
       if (own && !find('decor', own, place)) continue;
       const name = own || s.tags.find((t) => !t.includes('=')) || '', t = live(--id, name);

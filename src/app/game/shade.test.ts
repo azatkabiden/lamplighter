@@ -6,7 +6,7 @@ import { makeRng, range } from '../../core/rng.ts';
 import { mapOf, wall, yard } from '../../sim/nav/proving.ts';
 import { createSim, newProfile } from '../../sim/sim.ts';
 import { walled } from '../../sim/combat/cover.ts';
-import { makeShade, shades } from './shade.ts';
+import { makeShade, shades } from '../../view/fx/shade.ts';
 
 const rnd = makeRng(5, 'shade'), num = (a: number, b: number): number => range(rnd, a, b);
 

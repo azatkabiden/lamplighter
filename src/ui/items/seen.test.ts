@@ -95,7 +95,7 @@ export function wrong(v: Seen): string[] {
   if (v.id === 'bag') {
     is('герой', v.facts, [String(p.level), tenth(v.power), SPACE(v.hp)]);
     is('надетое', v.gear.map((t) => t.label), SLOTS.map((k) => { const it = find(p.worn[k]); return it ? tile(it, true).label : `${PLACE[k]}: пусто`; }));
-    is('места', v.arts, p.artifactSlots.map((id, i) => (p.level < HERO.artifactSlotLevels[i] ? `Место ${i + 1}: откроется с ${HERO.artifactSlotLevels[i]} уровня` : `Место ${i + 1}: ${data.artifacts[id]?.name ?? 'пусто'}`)));
+    is('места', v.arts, p.artifactSlots.map((id, i) => (p.level < HERO.artifactSlotLevels[i] ? `Место ${i + 1}: откроется с ${HERO.artifactSlotLevels[i]}-го уровня` : `Место ${i + 1}: ${data.artifacts[id]?.name ?? 'пусто'}`)));
     const fresh = p.bag.filter((it) => it.fresh).length;
     is('вкладки', v.badges, [`Вещи ${fresh || ''}`.trim(), `Чары ${v.points > 0 ? v.points : ''}`.trim(), 'Артефакты и линза']);
     if (v.tab === 'Вещи') {
@@ -125,8 +125,8 @@ export function wrong(v: Seen): string[] {
       if (art) {
         const at = p.artifactSlots.indexOf(art.id), left = Math.ceil((v.cools[`artifact:${art.id}`]?.ready ?? 0) - v.time);
         is('перезарядка', [side.kind, side.force, side.about[0]], ['Артефакт', `Перезарядка ${art.cooldown} с`, art.about]);
-        is('готовность', side.beside, at < 0 ? `Поставишь, и он ${LAST(art.cooldown, 'секунда', 'секунды', 'секунд')} набирает силу.` : left > 0 ? `Будет готов через ${left} с.` : '');
-        p.artifactSlots.forEach((here, i) => is(`место ${i + 1}`, deeds[`Место ${i + 1}`], p.level < HERO.artifactSlotLevels[i] ? { note: `С ${HERO.artifactSlotLevels[i]} уровня`, off: true } : v.combat ? { note: 'Сначала закончи бой', off: true } : here === art.id ? { note: 'Уже здесь', off: true } : { note: here ? `вместо: ${data.artifacts[here].name}` : 'пусто', off: false }));
+        is('готовность', side.beside, at < 0 ? `Поставишь, и первые ${art.cooldown} с он набирает силу.` : left > 0 ? `Будет готов через ${left} с.` : '');
+        p.artifactSlots.forEach((here, i) => is(`место ${i + 1}`, deeds[`Место ${i + 1}`], p.level < HERO.artifactSlotLevels[i] ? { note: `С ${HERO.artifactSlotLevels[i]}-го уровня`, off: true } : v.combat ? { note: 'Сначала закончи бой', off: true } : here === art.id ? { note: 'Уже здесь', off: true } : { note: here ? `вместо: ${data.artifacts[here].name}` : 'пусто', off: false }));
         is('убрать', deeds['Убрать'], at < 0 ? { note: 'И так не стоит', off: true } : v.combat ? { note: 'Сначала закончи бой', off: true } : { note: '', off: false });
       } else if (lens) { is('линза', [side.kind, side.force, side.about[0]], ['Линза фонаря', `Урон вспышки ${lens.damage}`, lens.about]); is('в фонаре', deeds['Вставить в фонарь'], p.lens === lens.id ? { note: 'Уже в фонаре', off: true } : { note: v.combat ? 'Сначала закончи бой' : '', off: v.combat }); } else bad.push(`чужой артефакт: ${side.name}`);
     }

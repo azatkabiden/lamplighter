@@ -2,7 +2,6 @@ import type { Content } from '../../../core/api.ts';
 import { blow } from '../../../core/make.ts';
 import { hypot } from '../../../core/math.ts';
 import { data } from '../../../data/index.ts';
-import { besieged } from '../../ai/mind.ts';
 
 const row = data.attacks['ten.strike'], { delay } = data.foes.ten.numbers;
 /** Повторяет перекат, если герой не дальше стольких метров. После него бьёт, если достаёт: передышка после прошлого удара короче, но есть. */
@@ -23,7 +22,7 @@ export const ten: Content = {
           me.move.mode = 'stay';
           // Не голодна: иначе остальные вечно уступали бы ей дорогу к герою. Герой ушёл за решётку: не ждёт его вечно, но посреди боя домой не уходит.
           if (mind) mind.struckAt = s.w.time;
-          if (s.w.time - d.seen > GIVE && !besieged(s, me)) { me.ai.state = 'home'; me.ai.since = s.w.time; }
+          if (s.w.time - d.seen > GIVE && !s.ai.besieged(me)) { me.ai.state = 'home'; me.ai.since = s.w.time; }
           return;
         }
         if (!h.data.roll) d.saw = 0;

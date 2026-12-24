@@ -1,10 +1,9 @@
 // Общий стенд папки: своя страница в настоящем Chromium. Сам ничего не проверяет, каждый файл зовёт stand() и идёт своим процессом.
-import { existsSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before } from 'node:test';
-import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
+import { launch } from '../kit/chrome.test.ts';
 import { createServer } from 'vite';
 import type { ViteDevServer } from 'vite';
 
@@ -19,7 +18,6 @@ start({ createSim, newProfile, starter, makeItem });
 </script></html>`;
 
 export const ROOT = resolve(import.meta.dirname, '../../..');
-const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(homedir(), '.cache/ms-playwright/chromium-1260', p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
 /** Ошибки и предупреждения всех страниц файла. */
 export const problems: string[] = [];
 /** Сеть машины сменилась посреди загрузки, и Chromium оборвал её: страницу грузим заново. Другие ошибки не прощаем. */
@@ -43,7 +41,7 @@ export function stand(): void {
     server = await createServer({ root: ROOT, configFile: join(ROOT, 'vite.config.ts'), cacheDir: cache, logLevel: 'error', optimizeDeps: { noDiscovery: true, entries: [] }, server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
     await server.listen();
     url = server.resolvedUrls!.local[0].replace(/\/$/, '');
-    browser = await chromium.launch({ executablePath: bin });
+    browser = await launch();
     page = await open();
     spare = await open();
   });

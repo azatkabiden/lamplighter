@@ -18,7 +18,7 @@ fail() { echo "$1" >&2; exit 1; }
 [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] || fail 'Нужен Mac с Apple Silicon.'
 version=$(sw_vers -productVersion)
 [ "${version%%.*}" -ge 14 ] || fail "Нужна macOS 14 или новее, здесь $version."
-xcode-select -p >/dev/null 2>&1 || fail 'Нужны инструменты Apple. Выполните xcode-select --install и повторите.'
+xcode-select -p >/dev/null 2>&1 || fail 'Нужны инструменты Apple. Выполни xcode-select --install и повтори.'
 [ -f "$root/dist/index.html" ] || fail "Нет готовой игры: $root/dist/index.html"
 
 mkdir -p "$root/build" "$app/Contents/MacOS" "$app/Contents/Resources"

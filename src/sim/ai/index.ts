@@ -5,7 +5,7 @@ import { data } from '../../data/index.ts';
 import { foeHealth, foeLead } from '../../data/formulas.ts';
 import { attack, drop, flinch, interrupt, repeat } from './attack.ts';
 import { alarm, step } from './brain.ts';
-import './mind.ts';
+import { besieged } from './mind.ts';
 
 /**
  * Каркас повадок. Врагу мира обычно хватает строки data.foes, строк data.attacks и удара: сон, замечание, путь,
@@ -88,6 +88,7 @@ function api(s: Sim): AiApi {
       const seen = (a: Actor | null): Actor | null => (a && !a.dead && a.hp > 0 && (!a.hidden || a.revealUntil > s.w.time) ? a : null);
       return seen(lure) ?? seen(me.target ? s.actor(me.target) : null) ?? seen(s.hero.actor());
     },
+    besieged: (me) => besieged(s, me),
     alive: (group) => s.w.actors.filter((a) => a.team === 'foe' && !a.dead && (group === undefined || a.ai.group === group)).length,
   };
   return it;

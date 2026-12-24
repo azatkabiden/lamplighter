@@ -47,10 +47,11 @@ void main(){
 const MIRROR = `
 uniform vec3 uDeep,uShallow,uFoam,uGlint;uniform vec4 uFlow;uniform float uWeed,uMirror,uEnv;uniform samplerCube tEnv;
 vec2 gx,gy; // производные места: их берут до ветвлений
-vec4 tap(vec2 uv,vec2 k){return textureGrad(tNoise,uv,gx*k,gy*k);}
+// ступень считаем сами: выборка с производными на Apple в разы дороже
+vec4 tap(vec2 uv,vec2 k){vec2 a=gx*k,b=gy*k;return textureLod(tNoise,uv,.5*log2(max(dot(a,a),dot(b,b))*262144.));}
 float grazing(vec3 n,vec3 v){float k=clamp(1.-dot(n,v),0.,1.);k*=k;return k*k;}
 // отражение огня: насколько луч от воды проходит мимо лампы; по высоте отсвет вытянут рябью
-vec3 streak(vec3 p,vec3 R,vec3 at,vec3 c){vec3 L=at-p;vec3 m=L-R*max(dot(L,R),0.);m.y*=.3;m.z*=.6;float s=dot(m,m);return c/(1.+.16*(c.r+c.g+c.b))*(exp(-s*14.)*.75+exp(-s*2.2)*.13);}
+vec3 streak(vec3 p,vec3 R,vec3 at,vec3 c){vec3 L=at-p;vec3 m=L-R*max(dot(L,R),0.);m.y*=.3;m.z*=.6;float s=dot(m,m);if(s>3.5)return vec3(0.);return c/(1.+.16*(c.r+c.g+c.b))*(exp(-s*14.)*.75+exp(-s*2.2)*.13);}
 vec3 fires(vec3 p,vec3 R){vec3 c=streak(p,R,uLan.xyz,uLanCol*.4)*ebb(uLan.w*.4,uLan.w,length(uLan.xyz-p));
   for(int i=0;i<uLamps;i++){vec3 d=uLampPos[i].xyz-p;float w=uLampPos[i].w*1.5;w*=w;float s=dot(d,d);if(s<w)c+=streak(p,R,uLampPos[i].xyz,uLampCol[i].rgb)*(1.-s/w);}return c*uMirror;}
 // лунные чешуйки: две бегущие ряби совпали гребнями; дорожка там, где зеркало смотрит на луну
@@ -107,7 +108,7 @@ void main(){
   vec3 V=normalize(uEye-vWp),N=normalize(vec3((b.r-.5)*mix(.5,.1+.22*uWet.y,pool),1.,(a.g-.5+b.r-.5)*mix(.5,.12,pool))),R=reflect(-V,N);
   vec3 sky=textureLod(tEnv,R,mix(4.,1.5,pool)).rgb*uEnv*(.06+.6*grazing(N,V));
   float edge=smoothstep(.485,.51,a.r)*(1.-smoothstep(.51,.56,a.r));
-  vec3 lit=fires(vWp,R)*mix(.4,1.,pool)+sky*mix(.5,1.2,pool)+glints(p,reflect(-V,vec3(0.,1.,0.)))*pool*.55+uFoam*ambient(vec3(0.,1.,0.))*edge*.1;
+  vec3 lit=fires(vWp,R)*mix(.4,1.,pool)+sky*mix(.5,1.2,pool)+(pool>0.?glints(p,reflect(-V,vec3(0.,1.,0.)))*pool*.55:vec3(0.))+uFoam*ambient(vec3(0.,1.,0.))*edge*.1;
   float A=mix(film,.72,pool)*uWet.x,k=1.-fogOf(vWp);o=vec4((mix(uDeep,uShallow,.25)*(ambient(N)+.5*uSunCol)*A+lit*uWet.x)*k,A*k);}
 `;
 
@@ -238,26 +239,39 @@ export const PRISMS = 6;
 /** Сколько светлых мест открывают темноту. Их больше, чем ламп у рендера, и число не зависит от качества. */
 export const BRIGHTS = 16;
 /** Умножает готовый кадр: темнота, волна тепла, сияние, тени облаков. Место на земле берётся из луча взгляда. */
+// Считается в вершинах сетки: облака, волна и темнота меняются на метрах, а не на точках экрана. Только лучи радуги тонкие, они в пикселе.
 export const TINT_VS = COMMON + `
-in vec2 position;uniform mat4 projectionMatrix,viewMatrix;out vec3 vD;
-void main(){vD=transpose(mat3(viewMatrix))*vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.);gl_Position=vec4(position,0.,1.);}
-`;
-export const TINT_FS = COMMON + `
-#define PRISMS ${PRISMS}
 #define BRIGHTS ${BRIGHTS}
-uniform vec4 uPrism[PRISMS],uBright[BRIGHTS];uniform int uBrights;
-uniform vec4 uWave,uTint,uDarkness;uniform vec3 uOuter,uInner,uDark;uniform float uCrest,uFlash;in vec3 vD;` + OUT + `
+in vec2 position;uniform mat4 projectionMatrix,viewMatrix;out vec3 vM;out vec2 vP;
+uniform vec4 uBright[BRIGHTS];uniform int uBrights;
+uniform vec4 uWave,uTint,uDarkness;uniform vec3 uOuter,uInner,uDark;uniform float uCrest,uFlash;
 // uTint: облака, сияние, радуга, сила волны; uDarkness: видно, м, сила
 void main(){
-  vec2 p=uEye.xz+vD.xz*((uEye.y-.4)/max(-vD.y,.05));vec3 m=vec3(1.+uFlash*vec3(.8,.95,1.25));float n=texture(tNoise,p*.021-uCloud.xy).r;
+  vec3 D=transpose(mat3(viewMatrix))*vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.);gl_Position=vec4(position,0.,1.);
+  vec2 p=uEye.xz+D.xz*((uEye.y-.4)/max(-D.y,.05));vec3 m=vec3(1.+uFlash*vec3(.8,.95,1.25));float n=textureLod(tNoise,p*.021-uCloud.xy,0.).r;
   m*=1.-uTint.x*smoothstep(.43,.6,n)*.62;
   if(uTint.w>0.){float d=distance(p,uWave.xy)+(n-.5)*7.,k=1.-smoothstep(uWave.z-uWave.w,uWave.z+uWave.w,d),c=exp(-sq((d-uWave.z)/2.4))*uCrest;c*=.25+.75*smoothstep(1.5,5.,distance(p,uHero.xz));m*=mix(uOuter,uInner,k)*(1.+c*vec3(1.7,1.,.36));}
-  if(uTint.y>0.){float w=texture(tNoise,p*.011+vec2(uT*.0016,-uT*.0011)).r,x=p.x*.16+p.y*.05+w*11.+uT*.05,a=.5+.5*sin(x),b=.5+.5*sin(x*.73+2.1);a*=a*a;b*=b*b;m*=1.+uTint.y*(a*vec3(-.18,.85,.32)+b*vec3(.8,-.12,.52));}
-  // радуга: от кристаллов расходятся лучи, цвет меняется с расстоянием
-  if(uTint.z>0.)for(int i=0;i<PRISMS;i++){vec2 d=p-uPrism[i].xy;float r=length(d)/max(uPrism[i].z,.01);if(r>1.1)continue;
-    float w=textureLod(tNoise,d/max(length(d),.001)*.07+uPrism[i].xy*.17+uT*.0012,0.).r,s=smoothstep(.5,.62,w)*smoothstep(.1,.35,r)*(1.-smoothstep(.6,1.1,r));
-    m*=1.+uTint.z*uPrism[i].w*s*(1.7*(.5+.5*cos(6.2832*(r*1.4-.1+vec3(0.,.33,.67))))-.15);}
+  if(uTint.y>0.){float w=textureLod(tNoise,p*.011+vec2(uT*.0016,-uT*.0011),0.).r,x=p.x*.16+p.y*.05+w*11.+uT*.05,a=.5+.5*sin(x),b=.5+.5*sin(x*.73+2.1);a*=a*a;b*=b*b;m*=1.+uTint.y*(a*vec3(-.18,.85,.32)+b*vec3(.8,-.12,.52));}
   if(uDarkness.y>0.){float k=smoothstep(uDarkness.x*.6,uDarkness.x*1.12,distance(p,uHero.xz)+(n-.5)*2.);
     for(int i=0;i<uBrights;i++)k*=mix(1.,smoothstep(.25,1.05,distance(p,uBright[i].xy)/uBright[i].z),uBright[i].w);m*=mix(vec3(1.),uDark,k*uDarkness.y);}
+  vM=m;vP=p;}
+`;
+export const TINT_FS = `
+#ifdef RAINBOW
+${COMMON}
+#define PRISMS ${PRISMS}
+uniform vec4 uPrism[PRISMS],uTint;in vec2 vP;
+#else
+precision highp float;
+#endif
+in vec3 vM;` + OUT + `
+void main(){
+  vec3 m=vM;
+  #ifdef RAINBOW
+  // от кристаллов расходятся лучи, цвет меняется с расстоянием
+  if(uTint.z>0.)for(int i=0;i<PRISMS;i++){vec2 d=vP-uPrism[i].xy;float r=length(d)/max(uPrism[i].z,.01);if(r>1.1)continue;
+    float w=textureLod(tNoise,d/max(length(d),.001)*.07+uPrism[i].xy*.17+uT*.0012,0.).r,s=smoothstep(.5,.62,w)*smoothstep(.1,.35,r)*(1.-smoothstep(.6,1.1,r));
+    m*=1.+uTint.z*uPrism[i].w*s*(1.7*(.5+.5*cos(6.2832*(r*1.4-.1+vec3(0.,.33,.67))))-.15);}
+  #endif
   o=vec4(m,1.);}
 `;

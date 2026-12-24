@@ -1,12 +1,12 @@
 // node tools/icons/run.ts [--force] [--sheet T41/all.png]
-// Картинки интерфейса с моделей: public/icons/<вид>/<имя>.webp и список src/ui/kit/pictures.json. Снимается только то, что изменилось.
+// Картинки интерфейса с моделей: public/icons/<вид>/<имя>.webp и список src/ui/kit/pictures.ts. Снимается только то, что изменилось.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { open, serve } from '../browser.ts';
 import { cameraPrint, jobs, printOf, ROOT, type Job } from './jobs.ts';
 
-const OUT = join(ROOT, 'public/icons'), LIST = join(ROOT, 'src/ui/kit/pictures.json'), MADE = join(import.meta.dirname, 'made.json');
+const OUT = join(ROOT, 'public/icons'), LIST = join(ROOT, 'src/ui/kit/pictures.ts'), MADE = join(import.meta.dirname, 'made.json');
 const nameOf = (j: Job): string => `${j.kind}/${j.id}`;
 const fileOf = (name: string): string => join(OUT, name + '.webp');
 const read = <T>(path: string, or: T): T => (existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as T) : or);
@@ -44,7 +44,7 @@ if (stale.length || o.sheet) {
 for (const name of Object.keys(was)) if (!(name in made)) rmSync(fileOf(name), { force: true });
 const list: Record<string, string[]> = {};
 for (const j of all) (list[j.kind] ??= []).push(j.id);
-writeFileSync(LIST, JSON.stringify(list) + '\n');
+writeFileSync(LIST, `/** Имена снимков с моделей по видам. Пишет tools/icons/run.ts, руками не править. */\nexport const pictures: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(list)};\n`);
 writeFileSync(MADE, JSON.stringify(made, null, 1) + '\n');
 const bytes = all.reduce((n, j) => n + readFileSync(fileOf(nameOf(j))).length, 0);
 console.log(`картинок ${all.length}, переснято ${stale.length}, всего ${(bytes / 1024 / 1024).toFixed(2)} МБ`);

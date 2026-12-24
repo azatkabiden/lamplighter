@@ -13,7 +13,7 @@ const button = (cls: string, label: string, onPress: () => void, ...kids: (Node 
 /** Место артефакта: что стоит, пусто или с какого уровня откроется. */
 export function relicTile(s: Sim, slot: Slot3, onPress: () => void, closed: (why: string) => void): HTMLElement {
   const p = s.w.profile, id = p.artifactSlots[slot], level = HERO.artifactSlotLevels[slot];
-  if (p.level < level) { const n = emptyTile(`Место ${slot + 1}: откроется с ${level} уровня`, 'lock', () => closed(`Место откроется с ${level} уровня`)); n.append(el('b', 'from', `с ${level} ур.`)); return n; }
+  if (p.level < level) { const n = emptyTile(`Место ${slot + 1}: откроется с ${level}-го уровня`, 'lock', () => closed(`Место откроется с ${level}-го уровня`)); n.append(el('b', 'from', `с ${level} ур.`)); return n; }
   return button(`tile nest spot ${id ? 'legendary' : 'vacant'}`, `Место ${slot + 1}: ${data.artifacts[id]?.name ?? 'пусто'}`, onPress, id ? picture('artifact', id, 48) : svg(icons.artifact, 'picture p48'), el('b', 'power', num(slot + 1)));
 }
 
@@ -73,7 +73,7 @@ export function relicBoard(ctx: Ctx) {
           'cooldown' in def ? el('p', 'force', 'Перезарядка ', el('b', '', num(def.cooldown)), ' с') : el('p', 'force', 'Урон вспышки ', el('b', '', num(def.damage))))),
         el('p', 'about legend', def.about), 'joke' in def && def.joke ? el('p', 'joke', def.joke) : null,
         el('p', 'about', art ? 'Сила артефакта растёт вместе с тобой.' : 'Меняет вспышку. Новые линзы хранят боссы.'),
-        art && at < 0 ? el('p', 'beside', `Поставишь, и он ${count(def && 'cooldown' in def ? def.cooldown : 0, WORDS.second)} набирает силу.`) : art && left > 0 ? el('p', 'beside', `Будет готов через ${num(left)} с.`) : null),
+        art && at < 0 ? el('p', 'beside', `Поставишь, и первые ${num(def && 'cooldown' in def ? def.cooldown : 0)} с он набирает силу.`) : art && left > 0 ? el('p', 'beside', `Будет готов через ${num(left)} с.`) : null),
       ] : [el('p', 'empty', 'Артефактов пока нет. Первый прячет страж.')]));
       places.forEach((a, i) => { const slot = i as Slot3, here = p.artifactSlots[slot]; a.set({ hide: !art || !id, why: whySlot(s, { slot, id }), note: here ? `вместо: ${data.artifacts[here]?.name ?? '?'}` : 'пусто' }); });
       drop.set({ hide: !art || !id, why: at >= 0 ? whySlot(s, { slot: at as Slot3, id: '' }) : 'И так не стоит' });

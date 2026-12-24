@@ -28,7 +28,7 @@ const PEOPLE: Record<string, [name: string, what: string]> = {
 const SERVICES: Record<string, [string, string]> = {
   'service:upgrade': ['Улучшение вещей', 'У Захара'], 'service:scrap': ['Разбор вещей', 'В сумке и у Захара'], 'service:transfer': ['Переплавка', 'У Захара'], 'service:shop': ['Лавка', 'У Галки'], 'service:potions': ['Новые зелья', 'У Мяты'],
   'shop:artifacts': ['Артефакты в лавке', 'У Галки'], 'service:recut': ['Перековка чар', 'У Искры'], 'service:trials': ['Испытания дня', 'У Тихона'], 'service:abyss': ['Бездна', 'Спуск у Игната'],
-  'camp:map': ['Карта мира', 'На доске в лагере'], 'camp:dummy': ['Манекен', 'На поляне'], 'slot:2': ['Второе место для артефакта', 'В инвентаре'], 'slot:3': ['Третье место для артефакта', 'В инвентаре'],
+  'camp:map': ['Карта мира', 'На доске в лагере'], 'camp:dummy': ['Чучело', 'На поляне'], 'slot:2': ['Второе место для артефакта', 'В инвентаре'], 'slot:3': ['Третье место для артефакта', 'В инвентаре'],
 };
 export interface Line { icon: HTMLElement; title: string; text: string }
 const sign = (id: string): HTMLElement => svg(icons[id], 'picture p48');

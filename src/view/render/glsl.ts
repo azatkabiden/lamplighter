@@ -1,8 +1,13 @@
 // Шейдеры мира. Полный: свет в пикселе (предметы, герои, враги). Листва: свет в вершине, одна выборка росписи.
 // Включатели: FADE (1: вырезать прозрачные преграды, 2: оставить только их, 3: ослабить стекло, 4: копия целиком прозрачна, доля в iBone), INST (расстановка из атрибутов), SKIN (кости из текстуры), HERO (рукоделие героя), GLASS.
 
+import { SPARE } from './lamps.ts';
+import { materialTable } from './paint.ts';
+
 /** Сколько преград прозрачны одновременно. */
 export const MAX_FADES = 40;
+/** Сколько ламп светит в кадре: предел высокого качества и догорающие. */
+export const MAX_LAMPS = 8 + SPARE;
 
 const HEAD = `
 precision highp float;precision highp int;precision highp sampler2DArray;precision highp sampler2DShadow;
@@ -15,7 +20,7 @@ uniform vec3 uEye;
 
 const LIGHT = `
 uniform vec3 uGaze,uSunDir,uSunCol,uAmb[4],uFill,uLanCol,uFogCol;
-uniform vec4 uLan,uLampPos[8],uLampCol[8];
+uniform vec4 uLan,uLampPos[${MAX_LAMPS}],uLampCol[${MAX_LAMPS}];
 uniform float uFog,uShade;uniform int uLamps;
 uniform mat4 uSunMat,uOldMat,uLiveMat;uniform highp sampler2DShadow tSun,tSunOld,tLive,tLan;uniform vec2 uTexel,uSunMix;
 const vec3 FILL=vec3(.6630,.2368,.7103);
@@ -52,7 +57,7 @@ float lanShade(vec3 d,float l,vec3 n,bool soft){
   if(uTexel.y<=0.)return 1.;
   d+=n*.03;float a=atan(d.x,d.z);vec3 s=vec3(a*.13730265+.5,d.y/l*.5+.5,(l-.03-l*.012)/uLan.w);float k=lanMap(s,soft,l);
   if(abs(a)>2.62){s.x-=sign(a)*.86269807;k*=lanMap(s,soft,l);}return k;}
-vec3 lamps(vec3 p,vec3 n){vec3 c=vec3(0.);for(int i=0;i<uLamps;i++){vec3 d=uLampPos[i].xyz-p;float l=length(d);if(l<uLampPos[i].w)c+=uLampCol[i].rgb*falloff(l,uLampPos[i].w)*max(dot(n,d/l)*.9+.1,0.)*smoothstep(uLampCol[i].w-.1,uLampCol[i].w+.1,1.-max(d.y,-1.8*d.y)/l);}return c;}
+vec3 lamps(vec3 p,vec3 n){vec3 c=vec3(0.);for(int i=0;i<uLamps;i++){vec3 d=uLampPos[i].xyz-p;float l=dot(d,d);if(l>=uLampPos[i].w*uLampPos[i].w)continue;l=sqrt(l);c+=uLampCol[i].rgb*falloff(l,uLampPos[i].w)*max(dot(n,d/l)*.9+.1,0.)*smoothstep(uLampCol[i].w-.1,uLampCol[i].w+.1,1.-max(d.y,-1.8*d.y)/l);}return c;}
 float fogOf(vec3 p){float z=dot(p-uEye,uGaze)*uFog;return 1.-exp(-z*z);}
 `;
 
@@ -135,7 +140,7 @@ void main(){
 `;
 
 const PAINT = `
-uniform highp sampler2DArray tPaint,tBump;uniform sampler2D tNoise;uniform vec4 uMat[100];uniform vec3 uTone[8]; // вода: глубина, мель, струи, пена; мох тёмный, светлый; гриб снизу, сверху
+uniform highp sampler2DArray tPaint,tBump;uniform sampler2D tNoise;${materialTable()}uniform vec3 uTone[8]; // вода: глубина, мель, струи, пена; мох тёмный, светлый; гриб снизу, сверху
 vec3 aoTint(vec3 t,float ao){return mix(t,vec3(1.),smoothstep(.12,.85,ao));}
 `;
 
@@ -204,8 +209,13 @@ in vec3 vWp,vNor,vUvw,vCol,vLamp;in vec4 vBake;in vec4 vTint;in float vMat;
 out vec4 o;
 #if FADE==2||FADE==4
 in float vFade;
+// сквозь бледную преграду ни рельефа, ни мягкого края тени уже не видно
+#define KEEN smoothstep(.4,.8,vFade)
+#define CLEAR (SOFT&&vFade>.4)
 #else
 const float vFade=1.;
+#define KEEN 1.
+#define CLEAR SOFT
 #endif
 void main(){
   vec3 V=uEye-vWp;float dist=length(V);V/=dist;float ao=vBake.x,ed=vBake.y,fog=fogOf(vWp);
@@ -223,7 +233,7 @@ void main(){
   #ifdef HERO
   if(!gl_FrontFacing)N=-N;
   #endif
-  vec4 A=uMat[vId*4],B=uMat[vId*4+1],C=uMat[vId*4+2],D=uMat[vId*4+3];float rough=C.z,metal=C.w;
+  vec4 A=MAT[vId*4],B=MAT[vId*4+1],C=MAT[vId*4+2],D=MAT[vId*4+3];float rough=C.z,metal=C.w;
   vec3 dx=dFdx(vUvw),dy=dFdy(vUvw),gn=abs(normalize(cross(dx,dy)+1e-12));bool done=false;
   #ifdef HERO
   done=craft(c,em,rough,metal,vId,vUvw,ao,ed,vBake.z,gn);
@@ -242,24 +252,26 @@ void main(){
       if(m>0.)c=mix(c,mix(uTone[4],uTone[5]*.9,texture(tNoise,vWp.xz*1.1).b)*(.5+.5*ao),m);}
     else if(moss>0.){float n=texture(tNoise,vWp.xz*.23+vWp.y*.1).r;float m=smoothstep(.62,.74,N.y*.5+(n-.5)*1.5+(P.a-.5)*.3+(1.-ao)*.42+vBake.z*.2+.06)*smoothstep(-.35,.3,N.y)*moss;
       if(m>0.){vec3 g=texture(tPaint,vec3(vWp.xz*.75,9.)).rgb;c=mix(c,mix(uTone[4],uTone[5],smoothstep(.2,.8,g.g))*(.45+.6*ao),m);rough=mix(rough,.97,m);}}
-    if(dist<uDetail&&A.w>0.){ // рельеф мазка: касательные из производных
+    if(dist<uDetail&&A.w>0.&&KEEN>0.){ // рельеф мазка: касательные из производных
       vec2 dq=vec2(dot(dx,top?vec3(1,0,0):gn.x>gn.z?vec3(0,0,1):vec3(1,0,0)),dot(dx,top?vec3(0,0,1):vec3(0,1,0))),eq=vec2(dot(dy,top?vec3(1,0,0):gn.x>gn.z?vec3(0,0,1):vec3(1,0,0)),dot(dy,top?vec3(0,0,1):vec3(0,1,0)));
-      vec3 px=dFdx(vWp),py=dFdy(vWp),r1=cross(py,N),r2=cross(N,px);vec2 b=(texture(tBump,vec3(q*s,layer)).rg*2.-1.)*A.w*(1.-smoothstep(uDetail*.7,uDetail,dist));
+      vec3 px=dFdx(vWp),py=dFdy(vWp),r1=cross(py,N),r2=cross(N,px);vec2 b=(texture(tBump,vec3(q*s,layer)).rg*2.-1.)*A.w*KEEN*(1.-smoothstep(uDetail*.7,uDetail,dist));
       float h1=dot(b,dq),h2=dot(b,eq),dt=dot(px,r1);N=normalize(abs(dt)*N-sign(dt)*clamp(h1*r1+h2*r2,-abs(dt),abs(dt)));}
   }
   #ifdef HERO
   {float bx=dFdx(gB),by=dFdy(gB);if(done&&dist<uDetail){vec3 px=dFdx(vWp),py=dFdy(vWp),r1=cross(py,N),r2=cross(N,px);float dt=dot(px,r1),m=.9*(length(px)+length(py));N=normalize(abs(dt)*N-sign(dt)*(clamp(bx,-m,m)*r1+clamp(by,-m,m)*r2));}}
   #endif
   em+=vCol*gl*(4./255.);
-  float sh=sunShade(vWp,normalize(vNor),SOFT),nl=max(dot(N,uSunDir),0.)*sh;
+  float nl=max(dot(N,uSunDir),0.);if(nl>0.)nl*=sunShade(vWp,normalize(vNor),CLEAR);
   vec3 ld=uLan.xyz-vWp;float ll=length(ld);ld/=ll;vec3 lan=vec3(0.);float ln1=dot(N,ld);
-  if(ll<uLan.w&&ln1>0.)lan=uLanCol*lanFall(ll,uLan.w)*ln1*lanShade(-ld*ll,ll,normalize(vNor),SOFT);
+  if(ll<uLan.w&&ln1>0.)lan=uLanCol*lanFall(ll,uLan.w)*ln1*lanShade(-ld*ll,ll,normalize(vNor),CLEAR&&ll<10.); // дальше фонарь слаб, и мягкость края не видна
   vec3 dir=uSunCol*nl+lan,col=c*(1.-metal)*(ambient(N)+dir+vLamp*(1.-.6*thin))+.045*ambient(N)*ao+c*vec3(1.,.5,.35)*D.w*.12*dir;
-  if(dist<uDetail+6.||metal>.3){vec3 F=mix(vec3(.04),c,metal);float a=rough*rough,a2=a*a;vec3 H=normalize(V+uSunDir);float nh=max(dot(N,H),0.),d=nh*nh*(a2-1.)+1.,vis=.25/mix(.35,1.,rough);
-    vec3 sp=uSunCol*nl*(a2/(d*d))*vis;H=normalize(V+ld);nh=max(dot(N,H),0.);d=nh*nh*(a2-1.)+1.;sp+=lan*(a2/(d*d))*vis;col+=F*sp;
-    if(rough<.75)col+=textureLod(tEnv,reflect(-V,N),rough*5.).rgb*uEnv*(F+max(vec3(1.-rough)-F,0.)*pow(1.-max(dot(N,V),0.),5.))*ao;}
+  if((dist<uDetail+6.&&rough<.93)||metal>.3){vec3 F=mix(vec3(.04),c,metal);float a=rough*rough,a2=a*a;vec3 sp=vec3(0.);
+    if(nl>0.){float nh=max(dot(N,normalize(V+uSunDir)),0.),d=nh*nh*(a2-1.)+1.;sp=uSunCol*(nl*a2/(d*d));}
+    if(lan.r>0.){float nh=max(dot(N,normalize(V+ld)),0.),d=nh*nh*(a2-1.)+1.;sp+=lan*(a2/(d*d));}
+    col+=F*sp*(.25/mix(.35,1.,rough));
+    float graze=1.-max(dot(N,V),0.),g2=graze*graze;graze*=g2*g2;if(rough<.75)col+=textureLod(tEnv,reflect(-V,N),rough*5.).rgb*uEnv*(F+max(vec3(1.-rough)-F,0.)*graze)*ao;}
   #ifdef CHAR
-  float fr=pow(1.-clamp(dot(V,N),0.,1.),3.);col+=uRim.rgb*uRim.a*fr*smoothstep(-.2,.7,N.y+.25)*(.25+c)*ao;
+  float fr=1.-clamp(dot(V,N),0.,1.);fr*=fr*fr;col+=uRim.rgb*uRim.a*fr*smoothstep(-.2,.7,N.y+.25)*(.25+c)*ao;
   // луна за спиной: тонкая кромка по верхнему краю силуэта. Нормаль без рельефа, иначе кромка рвётся на мазки
   {vec3 G=normalize(vNor);col+=uRim.rgb*uRim.a*smoothstep(.34,.86,1.-abs(dot(V,G)))*smoothstep(-.1,.55,dot(G,uMoon))*(vec3(.3,.27,.42)+.8*c)*mix(.4,1.,ao);
   #ifndef HERO
@@ -311,7 +323,7 @@ in float vFade;
 const float vFade=1.;
 #endif
 void main(){
-  int vId=int(vMat+.5);vec4 A=uMat[vId*4],B=uMat[vId*4+1],C=uMat[vId*4+2],D=uMat[vId*4+3];
+  int vId=int(vMat+.5);vec4 A=MAT[vId*4],B=MAT[vId*4+1],C=MAT[vId*4+2],D=MAT[vId*4+3];
   vec4 P=texture(tPaint,vec3(vUv.xy*A.xy,A.z));vec3 c=vCol*P.rgb*2.;
   c=mix(c,vCol*C.x+B.w*vec3(.06,.07,.01),smoothstep(B.x,B.y,vUv.w+(P.a-.5)*B.z)*C.y);c*=aoTint(D.rgb,vUv.z);
   o=vec4((c+.02)*vLight+uFogCol*vFog,vFade);}

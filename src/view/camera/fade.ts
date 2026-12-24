@@ -91,6 +91,11 @@ export function covers(b: Blocker, t: Target, eye: Target): boolean {
   return false;
 }
 
+function hides(b: Blocker, targets: readonly Target[], eye: Target): boolean {
+  for (const t of targets) if (covers(b, t, eye)) return true;
+  return false;
+}
+
 /** Прозрачность преград. Уходят быстро, возвращаются медленнее и с задержкой, чтобы не мигать на краю. */
 export function makeFader() {
   const live = new Map<number, Fade & { wait: number }>(), list: Fade[] = [];
@@ -100,7 +105,7 @@ export function makeFader() {
     update(blockers: readonly Blocker[], targets: readonly Target[], eye: Target, dt: number): readonly Fade[] {
       for (const f of live.values()) f.wait -= dt;
       for (const b of blockers) {
-        if (!targets.some((t) => covers(b, t, eye))) continue;
+        if (!hides(b, targets, eye)) continue;
         const f = live.get(b.id);
         if (f) f.wait = WAIT; else live.set(b.id, { id: b.id, opacity: 1, wait: WAIT });
       }

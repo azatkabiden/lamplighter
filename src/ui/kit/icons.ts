@@ -1,4 +1,4 @@
-import shots from './pictures.json' with { type: 'json' };
+import { pictures } from './pictures.ts';
 import { color } from './tokens.ts';
 
 /**
@@ -101,7 +101,7 @@ export const icons: Record<string, string> = { ...drawn, ...same };
 /** Вид картинки: вещь по семейству или легенде, остальное по id. */
 export type PictureKind = 'item' | 'artifact' | 'lens' | 'potion' | 'foe' | 'person' | 'decor';
 type Finder = (kind: PictureKind, id: string, size: 48 | 96) => string | null;
-const photos: Readonly<Record<string, readonly string[] | undefined>> = shots;
+const photos: Readonly<Record<string, readonly string[] | undefined>> = pictures;
 /** Снимки с моделей, список пишет tools/icons. Один файл на оба размера. */
 const source: { find: Finder } = { find: (kind, id) => (photos[kind]?.includes(id) ? `./icons/${kind}/${id}.webp` : null) };
 /** Свой источник картинок вместо снимков, null: картинки нет, останется рисунок. */

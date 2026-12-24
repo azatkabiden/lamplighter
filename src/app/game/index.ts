@@ -37,7 +37,7 @@ import { drafts, fillWorlds } from './worlds.ts';
 /** Идёт игра: мир, его картинка и куда он пишется (у быстрого входа никуда). */
 interface Live { sim: Sim; stage: Stage; writer: Writer | null }
 
-/** Больше точек видеокарта не потянет за 6,5 мс: на экране Retina плотность чуть ниже родной. */
+/** Больше точек видеокарта не потянет за 6,5 мс: на экране Retina плотность чуть ниже родной, на очень широком меньше единицы. */
 const PIXELS = 3.7e6;
 /** Столько кадров после открытия места картинка уже спокойна: снимок можно делать. */
 const SETTLED = 30;
@@ -146,7 +146,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   let line: Promise<unknown> = Promise.resolve();
   const turn = <T>(job: () => Promise<T>): Promise<T> => { const p = line.then(job, job); line = p.catch(() => {}); return p; };
 
-  function fit(stage: Stage): void { stir(); const w = innerWidth, h = innerHeight; stage.resize(w, h, Math.min(devicePixelRatio, Math.max(1, Math.sqrt(PIXELS / (w * h))))); }
+  function fit(stage: Stage): void { stir(); const w = innerWidth, h = innerHeight; stage.resize(w, h, Math.min(devicePixelRatio, Math.sqrt(PIXELS / (w * h)))); }
   async function show(sim: Sim, progress?: Progress): Promise<Stage> {
     canvas.style.transition = ''; canvas.style.opacity = '0';
     const stage = await openStage(canvas, sim, rig, picture, progress);
@@ -157,11 +157,12 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   function closeAll(): void { hall?.stage.dispose(); live?.stage.dispose(); hall = null; if (live) live = null; }
 
   /** Слушатель мира. Пока мир не на экране, о нём знает только запись. */
-  function ears(writer: () => Writer | null): { hear: (e: GameEvent) => void; of(s: Sim): Sim } {
+  // Писарь приходит сам, а не функцией: мир хранит слушателя, и WebKit через чужое замыкание держал бы всю цепочку прежних мест.
+  function ears(writer: Writer | null): { hear: (e: GameEvent) => void; of(s: Sim): Sim } {
     let mine: Sim | null = null;
-    return { hear(e) { if (mine) owe(mine, e); writer()?.hear(e); if (mine && live?.sim === mine) event(e, mine); }, of(s) { return (mine = s); } };
+    return { hear(e) { if (mine) owe(mine, e); writer?.hear(e); if (mine && live?.sim === mine) event(e, mine); }, of(s) { return (mine = s); } };
   }
-  const world = (make: (o: SimOptions) => Sim, writer: Writer | null): Sim => { const e = ears(() => writer); return e.of(make({ extra, listeners: [e.hear] })); };
+  const world = (make: (o: SimOptions) => Sim, writer: Writer | null): Sim => { const e = ears(writer); return e.of(make({ extra, listeners: [e.hear] })); };
 
   /** Показать мир и отдать его всем экранам. */
   const enter = (sim: Sim, writer: Writer | null, progress?: Progress): Promise<void> => turn(async () => {
@@ -198,14 +199,15 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   }
 
   async function travel(spec: RunSpec): Promise<void> {
-    const from = live!;
+    const { writer } = live!;
     moving = true;
     screens.closeAll();
     settle();
     try {
       await cover(kit, { place: placeOf(spec), title: cardPlace(spec), warm: spec.kind === 'camp' }, async (progress) => {
-        const profile = leave(from.sim), sim = world((o) => createSim(spec, profile, o), from.writer);
-        await enter(sim, from.writer, progress);
+        // прежнее место знает только live: enter закроет его до постройки нового
+        const profile = leave(live!.sim);
+        await enter(world((o) => createSim(spec, profile, o), writer), writer, progress);
       });
       await credits();
     } catch (e) { crash(e); }
@@ -223,7 +225,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
         await enter(world((o) => createSim(firstRun(newSeed()), starter(newProfile()), o), writer), writer, progress);
         return 'ok';
       }
-      const e = ears(() => null), got = await saves.open(slot, { extra, listeners: [e.hear] }, how === 'copy');
+      const e = ears(null), got = await saves.open(slot, { extra, listeners: [e.hear] }, how === 'copy');
       if (got.state !== 'ok') return got.state;
       watch(got.writer);
       const { loaded } = got;
@@ -283,22 +285,27 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   });
   const hallLook = (): { x: number; z: number } => { const me = hall!.sim.hero.actor(); return { x: me.x + HALL.x, z: me.z + HALL.z }; };
 
+  /** Всё записано: гасим звук и просим оболочку закрыться. */
+  async function depart(): Promise<void> {
+    await sound.close();
+    try { await saved.quit(); } catch (e) { sound.reopen(); throw e; }
+  }
   async function finish(): Promise<void> { await settings.flush(); if (live?.writer && !(await live.writer.flush())) throw new Error('Последняя запись не удалась'); }
   /** «Сохранить и выйти» из паузы: приложение закрывается, в браузере возвращаемся в меню. */
   async function saveAndQuit(): Promise<void> {
     await finish();
-    if (info.kind === 'mac') { await saved.quit(); return; }
+    if (info.kind === 'mac') { await depart(); return; }
     if (!live?.writer) { location.reload(); return; }
-    const { writer, stage } = live;
+    const { writer } = live;
     screens.closeAll();
+    live.stage.dispose();
     live = null;
-    stage.dispose();
     fight(false); settle();
     sound.world(null);
     await writer.close();
     await openTitle(kit);
   }
-  const menuHost: MenuHost = { saves, enter: enterSlot, send, quit: async () => { await finish(); await saved.quit(); }, backdrop, line: story.line };
+  const menuHost: MenuHost = { saves, enter: enterSlot, send, quit: async () => { await finish(); await depart(); }, backdrop, line: story.line };
   const kit: MenuKit = { host: menuHost, screens, notices, options };
 
   // ───────────── События мира
@@ -396,7 +403,8 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     if (e.type === 'blur') { input.release(); sound.away(true); if (live && !bot && !moving && !screens.open && !live.sim.w.run.over) hud.pause(); }
     else if (e.type === 'focus') sound.away(false);
     else if (e.type === 'fullscreen') options.fullscreenIs(e.on);
-    else if (info.kind === 'mac') void finish().catch(() => {}).then(() => saved.quit());
+    else if (e.type === 'hidden') sound.hidden(e.on);
+    else if (info.kind === 'mac') void finish().catch(() => {}).then(depart).catch((x: unknown) => console.error(x));
     else { live?.writer?.last(); void settings.flush(true); }
   });
 

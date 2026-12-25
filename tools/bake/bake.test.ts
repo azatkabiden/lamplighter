@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { box, define, at, plank, torus, type Part } from '../../models/kit/index.ts';
 import type { Model } from '../../src/view/render/model.ts';
 import { checkModel } from './check-models.ts';
-import { encode, fingerprint, readBaked, ROOT, sources, targetOf } from './store.ts';
+import { finish } from './thin.ts';
+import { encode, fingerprint, nameOf, readBaked, ROOT, sources, targetOf } from './store.ts';
 
 const spec = async (f: string): Promise<ReturnType<typeof define>> => ((await import(`${ROOT}/${f}`)) as { default: ReturnType<typeof define> }).default;
 /** МБ на папку: доли из docs/ARCHITECTURE.md. */
@@ -22,7 +23,7 @@ test('каждая модель испечена из нынешних исхо�
   for (const [d, mb] of Object.entries(size)) assert.ok(mb < (LIMIT[d] ?? 12), `${d}: ${mb.toFixed(1)} МБ`);
 });
 test('повторная сборка даёт те же байты', async () => {
-  const f = 'models/hero/hook.model.ts', s = await spec(f), pack = (): Buffer => { const r = s.bake(); return encode({ ...r.model, made: { from: fingerprint(f), issues: r.issues } }); };
+  const f = 'models/hero/hook.model.ts', s = await spec(f), pack = (): Buffer => { const r = s.bake(); return encode({ ...finish(nameOf(f), r.model), made: { from: fingerprint(f), issues: r.issues } }); };
   const a = pack();
   assert.ok(a.equals(pack())); assert.ok(a.equals(encode(readBaked(targetOf(f))!)));
 });
@@ -35,7 +36,7 @@ test('сборка ловит висящую деталь и дыру, пасп�
   assert.deepEqual(checkModel(good, S), []);
   const broken = (o: Partial<typeof g>, bones = good.bones): Model => ({ ...good, bones, lods: [{ solid: { ...g, ...o } }] });
   assert.match(checkModel(good, { ...S, size: [2, 1.26, 1.03] }).join(), /ширина/);
-  assert.match(checkModel(good, { ...S, tris: 3000 }).join(), /предел 3000/);
+  assert.match(checkModel(good, { ...S, tris: 2500 }).join(), /предел 2500/);
   assert.match(checkModel(broken({ normal: g.normal.map((v) => v >> 1) }), S).join(), /нормалей/);
   assert.match(checkModel(broken({}, good.bones!.slice(0, 5)), S).join(), /костью/);
   assert.match(checkModel(broken({}, good.bones!.map((q) => (q.name === 'ear.R' ? { ...q, at: [0, 0, 0] as [number, number, number] } : q))), S).join(), /отражения/);

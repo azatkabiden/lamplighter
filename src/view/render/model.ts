@@ -28,6 +28,8 @@ export type Group = {
   /** кость, кость, вес первой 0..255, свободно; только у моделей со скелетом */
   skin?: Uint8Array;
   index: Uint16Array | Uint32Array;
+  /** Те же точки, грани упрощены для теней: у живых и вещей героя, готовит запекание. */
+  dark?: Uint16Array | Uint32Array;
 };
 export type GroupName = 'solid' | 'leaf' | 'glass';
 export type Lod = Partial<Record<GroupName, Group>>;
@@ -51,7 +53,7 @@ export function packModel(m: Model): Uint8Array {
     return { at, count: a.byteLength };
   };
   const lods = m.lods.map((lod) => Object.fromEntries(Object.entries(lod).map(([name, g]) => {
-    const slots: Record<string, Slot | boolean> = { index: put(g.index), wide: g.index instanceof Uint32Array };
+    const slots: Record<string, Slot | boolean> = { index: put(g.index), wide: g.index instanceof Uint32Array, ...(g.dark && { dark: put(g.dark) }) };
     for (const k of Object.keys(FIELDS) as (keyof typeof FIELDS)[]) if (g[k]) slots[k] = put(g[k]);
     return [name, slots];
   })));
@@ -75,7 +77,8 @@ export function unpackModel(buffer: ArrayBuffer, offset = 0): Model {
     const out: Lod = {};
     for (const [name, slots] of Object.entries(lod)) {
       const read = <T>(Type: new (b: ArrayBuffer, at: number, n: number) => T, s: Slot, bytes: number): T => new Type(buffer, offset + start + s.at, s.count / bytes);
-      const g: Record<string, unknown> = { index: slots.wide ? read(Uint32Array, slots.index, 4) : read(Uint16Array, slots.index, 2) };
+      const list = (s: Slot): unknown => (slots.wide ? read(Uint32Array, s, 4) : read(Uint16Array, s, 2)), g: Record<string, unknown> = { index: list(slots.index) };
+      if (slots.dark) g.dark = list(slots.dark);
       for (const [k, Type] of Object.entries(FIELDS)) if (slots[k]) g[k] = read(Type as never, slots[k], (Type as typeof Int16Array).BYTES_PER_ELEMENT);
       out[name as GroupName] = g as Group;
     }

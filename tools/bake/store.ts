@@ -15,7 +15,7 @@ export const nameOf = (file: string): string => file.replace(/^models\//, '').re
 export const targetOf = (file: string): string => join(ROOT, 'public/models', nameOf(file) + '.bin');
 
 const text = new Map<string, string>();
-/** Отпечаток файла вместе со всем, что он импортирует. */
+/** Отпечаток файла вместе со всем, что он импортирует, и последним шагом запекания. */
 export function fingerprint(file: string): string {
   const seen = new Set<string>(), hash = createHash('sha256');
   const visit = (f: string): void => {
@@ -26,6 +26,7 @@ export function fingerprint(file: string): string {
     for (const [, from] of t.matchAll(/^\s*(?:import|export)\s[^;]*?from\s*'(\.[^']+)'/gm)) visit(resolve(dirname(f), from));
   };
   visit(resolve(ROOT, file));
+  visit(join(import.meta.dirname, 'thin.ts'));
   for (const f of [...seen].sort()) hash.update(relative(ROOT, f)).update('\0').update(text.get(f)!).update('\0');
   return hash.digest('hex').slice(0, 16);
 }

@@ -13,7 +13,6 @@ import { BoneTexture, Crowd } from '../../view/render/crowd.ts';
 import type { View } from '../../view/render/index.ts';
 import { UNIT, unpackModel, type Model } from '../../view/render/model.ts';
 import { QUALITY } from '../../view/render/quality.ts';
-import { thinModel } from '../../view/render/thin.ts';
 import { Batch, geometryOf, ITEM, ScatterField, show, type Scatter } from '../../view/render/world.ts';
 import type { Bank } from '../../view/stage/bank.ts';
 import { placeOf } from '../../view/stage/book.ts';
@@ -27,7 +26,7 @@ function model(n: string): Model {
   let m = models.get(n);
   if (!m) {
     if (n.startsWith('@')) m = stub(n);
-    else { const f = readFileSync(join(import.meta.dirname, '../../../public/models', `${n}.bin`)), b = f[0] === 0x1f ? gunzipSync(f) : f; m = thinModel(n, unpackModel(new Uint8Array(b).buffer)); }
+    else { const f = readFileSync(join(import.meta.dirname, '../../../public/models', `${n}.bin`)), b = f[0] === 0x1f ? gunzipSync(f) : f; m = unpackModel(new Uint8Array(b).buffer); }
     models.set(n, m);
   }
   return m;

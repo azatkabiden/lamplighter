@@ -30,7 +30,7 @@ test('пределы паспорта прежние, одетый герой в
   assert.equal(LIMITS.hero, 25000); assert.equal(LIMITS.small, 8000); assert.equal(LIMITS.weapon, 6000);
   assert.deepEqual(BONE_LIMIT, { hero: 40, small: 16 });
   const all = tris('hero/head') + tris('hero/body'); assert.ok(all <= 25000, `треугольников ${all}`);
-  assert.ok(tris('mobs/common/shoroh', 1) < tris('mobs/common/shoroh') * 0.45, 'дальняя ступень Шороха дешевле');
+  assert.ok(tris('mobs/common/shoroh', 1) < tris('mobs/common/shoroh'), 'вторая ступень Шороха дешевле');
   // на Низком все враги второй ступенью: зубы и язык есть и на ней
   for (const lod of [0, 1]) assert.ok(mouth(get('mobs/common/shoroh'), lod) > 40, `ступень ${lod}: зубов ${mouth(get('mobs/common/shoroh'), lod)}`);
 });

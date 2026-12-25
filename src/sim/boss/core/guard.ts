@@ -37,6 +37,13 @@ const SEEN = 6;
 
 const go = (me: Actor, t: Actor, stop: number, speed = 1): void => { Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop, speed }); };
 
+/** Бьёт другое тело: это не стоит столбом, а медленно обходит героя. Упёрлось: в другую сторону. */
+function around(me: Actor, t: Actor, far: number): void {
+  if (me.move.stuck > 0.4) { me.data.side = -(me.data.side ?? 1); me.move.stuck = 0; }
+  const side = (me.data.side ??= me.id % 2 ? 1 : -1) / (far || 1);
+  Object.assign(me.move, { mode: 'dir', x: (me.z - t.z) * side, z: (t.x - me.x) * side, stop: 0, speed: 0.35 });
+}
+
 /** Порядок: атака основы, вплотную к ней удар вблизи, передышка, своя атака, передышка. Не достал за 3 с: следующая. */
 function think(s: Sim, me: Actor, _phase: number, dt: number): void {
   s.reg.mobs[me.def]?.think?.(s, me, dt);
@@ -46,7 +53,8 @@ function think(s: Sim, me: Actor, _phase: number, dt: number): void {
   if (me.restUntil > now) {
     // Второе тело ждёт его для клещей.
     if ((d.called ?? 0) > now) go(me, t, s.nav.sees(me, t) ? 4 : 1);
-    else if (far > 5) go(me, t, 4, 0.7); else me.move.mode = 'stay';
+    else if (far > 5) go(me, t, 4, 0.7); else if (s.w.actors.some((o) => o !== me && !o.dead && o.action && (o.body || o.id) === (me.body || me.id))) around(me, t, far);
+    else me.move.mode = 'stay';
     d.since = now;
     return;
   }

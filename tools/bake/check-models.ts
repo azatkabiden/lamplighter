@@ -5,13 +5,17 @@ import { triangles, UNIT, type Model } from '../../src/view/render/model.ts';
 /** Костей в скелете по видам, см. ARCHITECTURE. */
 export const BONE_LIMIT: Partial<Record<Spec['kind'], number>> = { hero: 40, small: 16 };
 
+/** Лестница ступеней, какой её задал автор: последний шаг запекания потом упрощает первую. */
+export function checkSteps(m: Model): string[] {
+  const tris = m.lods.map(triangles);
+  return tris.flatMap((n, i) => (i && n > tris[i - 1] * 0.75 ? [`ступень ${i} почти не проще прошлой: ${n} и ${tris[i - 1]}`] : []));
+}
 /** Список нарушений; пустой значит модель годна. */
 export function checkModel(m: Model, spec: Pick<Spec, 'kind' | 'size' | 'slack' | 'tris'>): string[] {
   const out: string[] = [], bones = m.bones ?? [], lo = [9, 9, 9], hi = [-9, -9, -9], used = new Set<number>();
   const limit = Math.min(LIMITS[spec.kind], spec.tris ?? Infinity), tris = m.lods.map(triangles);
   if (!m.lods.length || !tris[0]) return ['модель пустая'];
   if (tris[0] > limit) out.push(`треугольников ${tris[0]}, предел ${limit}`);
-  for (let i = 1; i < tris.length; i++) if (tris[i] > tris[i - 1] * 0.75) out.push(`ступень ${i} почти не проще прошлой: ${tris[i]} и ${tris[i - 1]}`);
   for (const [name, g] of Object.entries(m.lods[0])) {
     const n = g.position.length / 4;
     let badNormal = 0, badBone = 0;

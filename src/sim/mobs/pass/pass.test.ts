@@ -95,6 +95,21 @@ test('поле Вьюги гаснет само и даёт окно: стоит
   assert.ok(p.s.w.time - off >= rest + data.attacks['vyuga.field'].windup - 0.05);
 });
 
+test('после сосулек Вьюга рядом с героем плывёт, а не висит столбом', () => {
+  const p = field(), a = foe(p, 'vyuga', 9, 0);
+  a.data.iceAt = 0;
+  assert.ok(until(p, () => a.action?.id === 'vyuga.icicles', 12));
+  assert.ok(until(p, () => !a.action, 4));
+  // герой сам подошёл вплотную
+  a.x = a.px = p.me.x + 2.5; a.z = a.pz = p.me.z;
+  const left = a.data.openAt - p.s.w.time;
+  assert.ok(left > 1.5, `${left}`);
+  let still = 0, most = 0;
+  run(p, left - 0.1, () => { still = hypot(a.vx, a.vz) < 0.3 ? still + 1 / 60 : 0; most = Math.max(most, still); });
+  assert.ok(most < 0.5, `стояла ${most.toFixed(1)} с`);
+  assert.ok(!p.s.w.zones.some((z) => z.def === 'vyuga.field'));
+});
+
 test('две Вьюги рядом дышат вместе: поля гаснут разом, и окно есть и у пары', () => {
   const p = field();
   foe(p, 'vyuga', 3, 0);

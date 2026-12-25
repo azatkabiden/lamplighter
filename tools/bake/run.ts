@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Defined } from '../../models/kit/define.ts';
 import { triangles } from '../../src/view/render/model.ts';
-import { checkModel } from './check-models.ts';
+import { checkModel, checkSteps } from './check-models.ts';
+import { finish } from './thin.ts';
 import { fingerprint, nameOf, readBaked, ROOT, save, sources, targetOf } from './store.ts';
 
 type Job = { file: string; from: string };
@@ -14,10 +15,10 @@ type Done = Job & { error?: string; issues: string[]; tris: number[]; size: numb
 async function bake({ file, from }: Job): Promise<Done> {
   const t = performance.now(), none = { file, from, tris: [], size: 0, parts: '' };
   try {
-    const spec = ((await import(pathToFileURL(join(ROOT, file)).href)) as { default: Defined }).default, r = spec.bake(), issues = [...r.issues, ...checkModel(r.model, spec)];
-    const size = save(targetOf(file), { ...r.model, made: { from, issues } }), sum = new Map<string, number>();
+    const spec = ((await import(pathToFileURL(join(ROOT, file)).href)) as { default: Defined }).default, r = spec.bake(), issues = [...r.issues, ...checkModel(r.model, spec), ...checkSteps(r.model)], model = finish(nameOf(file), r.model);
+    const size = save(targetOf(file), { ...model, made: { from, issues } }), sum = new Map<string, number>();
     for (const p of r.parts) sum.set(p.name, (sum.get(p.name) ?? 0) + p.tris);
-    return { file, from, issues, size, tris: r.model.lods.map(triangles), ms: performance.now() - t, parts: [...sum].map(([n, k]) => `${n} ${k}`).join(', ') };
+    return { file, from, issues, size, tris: model.lods.map(triangles), ms: performance.now() - t, parts: [...sum].map(([n, k]) => `${n} ${k}`).join(', ') };
   } catch (e) { return { ...none, issues: [], ms: performance.now() - t, error: (e as Error).stack ?? String(e) }; }
 }
 

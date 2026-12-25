@@ -1,12 +1,11 @@
 // Загрузка модели из public/models. Сервер игры отдаёт .bin уже распакованным, сервер разработки нет: смотрим на первые байты.
 import { releaseModel, unpackModel, type Model } from '../render/model.ts';
-import { thinModel } from '../render/thin.ts';
 
 const loaded = new Map<string, Promise<Model>>();
 /** Модель по имени: 'hero/head', 'mobs/common/shoroh'. Второй раз файл не читается. root: где лежит папка models. */
 export function loadModel(name: string, root = './models/'): Promise<Model> {
   let p = loaded.get(root + name);
-  if (!p) loaded.set(root + name, (p = read(`${root}${name}.bin`).then((m) => thinModel(name, m)).catch((e: unknown) => { loaded.delete(root + name); throw e; })));
+  if (!p) loaded.set(root + name, (p = read(`${root}${name}.bin`).catch((e: unknown) => { loaded.delete(root + name); throw e; })));
   return p;
 }
 /** Герой в инвентаре живёт дольше места: его вещи забываем, но память у них не отнимаем. */

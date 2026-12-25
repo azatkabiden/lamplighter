@@ -79,7 +79,7 @@ const scatter: ScatterLook[] = [
   { model: 'mines/crystal-2', per: 36, thick: (a) => family(a, 65, 0.72), size: [0.7, 1.8], apart: 0.55, height: 0.8, lean: 0.3, lamp: gleam(9, '#ff7ac8', 0.6) },
   { model: ['mines/lichen-0', 'mines/lichen-1'], per: 150, grass: true, thick: (a) => (dry(a) && a.road > 1 ? edges(a) * 0.5 : 0) * isle(a, 2.6, 66, 0.4) + 0.7 * lip(a) * isle(a, 2, 67, 0.5), size: [0.8, 1.5], height: 0.3, tint: 0.2 },
   { model: ['mines/palecap-0', 'mines/palecap-1'], per: 34, thick: (a) => Math.max(rim(a, 2), calm(a) * 0.4, lip(a)) * isle(a, 2.2, 68, 0.6), size: [0.9, 1.7], apart: 0.45, height: 0.6 },
-  { model: ['mines/chips-0', 'mines/chips-1'], per: 75, thick: (a) => (dry(a) ? Math.max(rim(a, 2.4), 0.45 * ramp(0.7, 0.95, a.road) * (1 - ramp(1.1, 1.8, a.road)), calm(a) * 0.3 * a.patch) : 0), size: [0.8, 1.6], height: 0.15, tint: 0.14 },
+  { model: ['mines/chips-0', 'mines/chips-1'], per: 75, thick: (a) => (dry(a) ? Math.max(rim(a, 2.4) * (1 - 0.9 * ramp(0.8, 2, a.outside)), 0.45 * ramp(0.7, 0.95, a.road) * (1 - ramp(1.1, 1.8, a.road)), calm(a) * 0.3 * a.patch) : 0), size: [0.8, 1.6], height: 0.15, tint: 0.14 },
   // следы работы: у стен и за дорогой, где дерутся чисто
   { model: ['mines/litter-0', 'mines/litter-1', 'mines/litter-2'], per: 13, thick: (a) => work(a) * (0.35 + 0.65 * isle(a, 3.2, 69, 0.45)), size: [0.8, 1.2], apart: 1.9, height: 0.5, shadow: true, tint: 0.14 },
   { model: ['mines/helmet', 'mines/picks'], per: 3.2, thick: work, size: [0.95, 1.2], apart: 3, height: 1 },

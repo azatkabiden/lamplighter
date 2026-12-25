@@ -108,8 +108,8 @@ export function footOf(position: ArrayLike<number>, unit: number): number {
 /** Треугольники для контура: без листов вроде плаща. У листа нет изнанки, и со спины он залился бы краской целиком. */
 export function solidIndex(position: ArrayLike<number>, index: ArrayLike<number>): Uint32Array {
   // одинаковые точки швов считаем одной
-  const same = new Map<string, number>(), at: number[] = [], up: number[] = [];
-  for (let i = 0; i < position.length / 4; i++) { const k = `${position[i * 4]},${position[i * 4 + 1]},${position[i * 4 + 2]}`; if (!same.has(k)) same.set(k, i); at.push(same.get(k)!); up.push(i); }
+  const same = new Map<number, number>(), at: number[] = [], up: number[] = [];
+  for (let i = 0; i < position.length / 4; i++) { const k = ((position[i * 4] + 32768) * 65536 + position[i * 4 + 1] + 32768) * 65536 + position[i * 4 + 2] + 32768; if (!same.has(k)) same.set(k, i); at.push(same.get(k)!); up.push(i); }
   const root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
   for (let i = 0; i < index.length; i += 3) { const a = root(at[index[i]]); up[root(at[index[i + 1]])] = a; up[root(at[index[i + 2]])] = a; }
   // у закрытого тела площади граней гасят друг друга, у листа складываются
@@ -147,7 +147,7 @@ export function coarse(position: ArrayLike<number>, normal: ArrayLike<number>, s
   }
   return Uint32Array.from(out);
 }
-/** Та же сетка на тех же точках, упрощённая для теней. index: уже готовая, у живых её строит thin.ts. */
+/** Та же сетка на тех же точках, упрощённая для теней. index: уже готовая, у живых она лежит в файле модели. */
 export function shadeOf(g: THREE.BufferGeometry, index?: Uint16Array | Uint32Array): THREE.BufferGeometry {
   const { position, normal, aSkin } = g.attributes, out = new THREE.BufferGeometry();
   for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a);

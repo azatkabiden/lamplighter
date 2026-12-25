@@ -1,7 +1,7 @@
 // Лишние треугольники: на ровном месте точка сходится с соседкой, если сдвиг меньше точки экрана и краски те же.
 // Так враг рисуется одной и той же сеткой и рядом, и вдали, а толпа стоит почти вдвое дешевле.
 import { orderIndex } from './order.ts';
-import { MAT, UNIT, type Group, type Model } from './model.ts';
+import { MAT, UNIT, type Group, type GroupName, type Model } from '../../src/view/render/model.ts';
 
 /**
  * shift: насколько поверхность вправе сдвинуться, м. turn: косинус, сильнее грань не поворачивается. dark: сетка только для тени, краски не важны.
@@ -26,21 +26,62 @@ const SUM = 10;
 
 /** Живых в кадре до сорока, коряг и елей до ста, и каждая копия одной и той же ступенью: подробной, у елей второй. */
 const MANY = /^(mobs|boss|people)\/|^forest\/(snag|broken-\d|mush-1)$|^city\/bridge$/, FIR = /\b(fir|fir-\w+)$/;
-/** Эта ступень на месте становится легче; точки прежние, меняется только список граней. */
-export function thinModel(name: string, m: Model): Model {
-  const body = MANY.test(name) && m.lods[0].solid, crown = FIR.test(name) && m.lods[1]?.leaf;
-  if (body) body.index = thinIndex(body, body.index.length / 3 > HEAVY ? BIG : SEEN);
-  if (crown) crown.index = thinIndex(crown, NEEDLES);
-  for (const l of m.lods) for (const g of [l.solid, l.leaf]) if (g) g.index = orderIndex(g);
-  return m;
+/** Тень героя растянута фонарём, ему и его вещам сетка тени точнее. */
+const WORN = /^(hero|armor|melee|ranged|legend)\//;
+
+/** Последний шаг запекания: лишние грани прочь, порядок под видеокарту, сетка тени рядом. В игре на это уходило до 0,4 с с каждого перехода. */
+export function finish(name: string, m: Model): Model {
+  const lods = m.lods.map((l) => ({ ...l })), body = lods[0].solid, crown = lods[1]?.leaf;
+  if (body && MANY.test(name)) lods[0].solid = { ...body, index: thinIndex(body, body.index.length / 3 > HEAVY ? BIG : SEEN) };
+  if (crown && FIR.test(name)) lods[1].leaf = { ...crown, index: thinIndex(crown, NEEDLES) };
+  const shade = lods[Math.min(1, lods.length - 1)], worn = WORN.test(name);
+  if (shade.solid && (m.bones || worn)) shade.solid = { ...shade.solid, dark: orderIndex({ ...shade.solid, index: thinIndex(shade.solid, worn ? DARK_HERO : DARK) }) };
+  // вещи героя в одном экземпляре, а по их точкам меряют хват: порядок не трогаем
+  if (worn) return { ...m, lods };
+  const inner = INNER.test(name);
+  for (const l of lods) for (const k of Object.keys(l) as GroupName[]) {
+    const g = inner && k !== 'glass' && l[k]!.index.length / 3 < DENSE ? { ...l[k]!, index: outside(l[k]!, k === 'leaf') } : l[k]!;
+    l[k] = compact({ ...g, index: orderIndex(g) });
+  }
+  return { ...m, lods };
 }
-/** Сетка живого для теней. Помним: вторая толпа той же модели заводится посреди боя. */
-export function darkIndex(g: Group, hero: boolean): Group['index'] {
-  let i = dark.get(g);
-  if (!i) dark.set(g, (i = thinIndex(g, hero ? DARK_HERO : DARK)));
-  return i;
+/** Стоят десятками, камера их видит только сверху и сбоку, а граней внутри друг друга у них много: до половины. Тяжелее DENSE не берём: такие ступени в россыпь не идут. */
+const INNER = /^mines\/(wall|spire|stalagmite|palecap)-\d|^forest\/(glowcap|cliff|bush|mush|broken)-\d|^forest\/(fir|fir-\w+|birch|aspen|snag)$|^city\/(wall|turret|brickset|cobble)-\d|^city\/bridge$|^swamp\/(bank|deck|sallow)-\d|^pass\/(wall|cliff|rock)-\d/;
+const DENSE = 4000;
+/** Возвышение и число сторон, с которых смотрим на грань. Ниже камера не опускается даже для дальнего края кадра. */
+const LOOKS = [0.1, 0.3, 0.55, 0.9, 1.3].flatMap((e) => Array.from({ length: 20 }, (_, k): [number, number, number] => { const a = ((k + e) * Math.PI) / 10; return [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)]; }));
+/** Места на грани, доли двух сторон. */
+const DOTS = [[1 / 3, 1 / 3], [0.94, 0.03], [0.03, 0.94], [0.03, 0.03], [0.48, 0.48], [0.48, 0.04], [0.04, 0.48], [0.2, 0.2], [0.6, 0.2], [0.2, 0.6]];
+/** Грани, которые видны хоть с одной стороны: спрятанные в соседнем пласте и смотрящие в землю не рисуем вовсе. sheet: лист виден с обеих сторон. */
+export function outside(g: Group, sheet = false): Group['index'] {
+  const P = g.position, count = g.index.length / 3, f = new Float64Array(count * 9); // угол и две стороны
+  for (let t = 0; t < count; t++) for (let k = 0; k < 3; k++) { const a = P[g.index[t * 3] * 4 + k]; f[t * 9 + k] = a * UNIT; f[t * 9 + 3 + k] = (P[g.index[t * 3 + 1] * 4 + k] - a) * UNIT; f[t * 9 + 6 + k] = (P[g.index[t * 3 + 2] * 4 + k] - a) * UNIT; }
+  const blocked = (x: number, y: number, z: number, [dx, dy, dz]: readonly number[], own: number): boolean => {
+    for (let t = 0, o = 0; t < count; t++, o += 9) {
+      if (t === own) continue;
+      const px = dy * f[o + 8] - dz * f[o + 7], py = dz * f[o + 6] - dx * f[o + 8], pz = dx * f[o + 7] - dy * f[o + 6], det = f[o + 3] * px + f[o + 4] * py + f[o + 5] * pz;
+      if (Math.abs(det) < 1e-10) continue;
+      const sx = x - f[o], sy = y - f[o + 1], sz = z - f[o + 2], u = (sx * px + sy * py + sz * pz) / det;
+      if (u < 0 || u > 1) continue;
+      const qx = sy * f[o + 5] - sz * f[o + 4], qy = sz * f[o + 3] - sx * f[o + 5], qz = sx * f[o + 4] - sy * f[o + 3], v = (dx * qx + dy * qy + dz * qz) / det;
+      if (v >= 0 && u + v <= 1 && (f[o + 6] * qx + f[o + 7] * qy + f[o + 8] * qz) / det > 1e-4) return true;
+    }
+    return false;
+  };
+  const open = Array.from({ length: count }, (_, t) => {
+    const o = t * 9, nx = f[o + 4] * f[o + 8] - f[o + 5] * f[o + 7], ny = f[o + 5] * f[o + 6] - f[o + 3] * f[o + 8], nz = f[o + 3] * f[o + 7] - f[o + 4] * f[o + 6];
+    return DOTS.some(([u, v]) => LOOKS.some((d) => (sheet || d[0] * nx + d[1] * ny + d[2] * nz > 0) && !blocked(f[o] + f[o + 3] * u + f[o + 6] * v, f[o + 1] + f[o + 4] * u + f[o + 7] * v, f[o + 2] + f[o + 5] * u + f[o + 8] * v, d, t)));
+  });
+  return g.index.filter((_, i) => open[Math.floor(i / 3)]);
 }
-const dark = new WeakMap<Group, Group['index']>();
+/** Точки в том порядке, в каком их берут грани, ничьих нет. */
+function compact(g: Group): Group {
+  const n = g.position.length / 4, to = new Int32Array(n).fill(-1), from: number[] = [];
+  for (const v of g.index) if (to[v] < 0) { to[v] = from.length; from.push(v); }
+  const pick = <T extends Int16Array | Int8Array | Uint8Array>(a: T): T => { const out = new (a.constructor as new (n: number) => T)(from.length * 4); from.forEach((v, i) => { for (let k = 0; k < 4; k++) out[i * 4 + k] = a[v * 4 + k]; }); return out; };
+  const renumber = (a: Group['index']): Group['index'] => { const out = new (from.length > 65535 ? Uint32Array : Uint16Array)(a.length); a.forEach((v, i) => { out[i] = to[v]; }); return out; };
+  return { position: pick(g.position), normal: pick(g.normal), color: pick(g.color), bake: pick(g.bake), paint: pick(g.paint), ...(g.skin && { skin: pick(g.skin) }), index: renumber(g.index), ...(g.dark && { dark: renumber(g.dark) }) };
+}
 
 export function thinIndex(g: Group, rule = SEEN): Group['index'] {
   const { position: P, normal: N, color: C, bake: B, skin: S } = g, n = P.length / 4, idx = Uint32Array.from(g.index), count = idx.length / 3;

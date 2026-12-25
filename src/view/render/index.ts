@@ -10,7 +10,6 @@ import { LanternShadow, LIVE_REACH, SunShadow } from './shadows.ts';
 import { Batch, bound, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Placement, type Scatter, show, type Shown } from './world.ts';
 import { BoneTexture, Crowd, footOf, shadeOf, Spots, solidIndex } from './crowd.ts';
 import { skyLight, type Mood } from './mood.ts';
-import { darkIndex } from './thin.ts';
 
 export type { Placement, Scatter, Mood };
 export type Lamp = { at: [number, number, number]; color: THREE.ColorRepresentation; power: number; range: number; /** не светит круто вниз и вверх, вверх почти вдвое строже (над лампой крыша): 0 везде, 0.25 узкий пояс, 0.75 только в стороны */ under?: number };
@@ -305,7 +304,8 @@ export function createView(canvas: HTMLCanvasElement, start: { quality: Quality 
   function addCrowd(model: Model, kind: Kind, capacity: number): Crowd {
     const undo = undoer(), sunny: Meshed[] = [], lit: Meshed[] = [], boned = kind !== 'prop', names = boned ? (['solid', 'glass'] as const) : (['solid', 'leaf', 'glass'] as const);
     const lods = model.lods.map((lod) => names.filter((n) => lod[n]).map((n) => ({ n, g: geometryOf(lod[n]!) })));
-    const shade = lods[Math.min(1, lods.length - 1)].filter((x) => x.n !== 'glass').map((x) => shadeOf(x.g, boned ? darkIndex(model.lods[Math.min(1, lods.length - 1)][x.n]!, kind === 'hero') : undefined));
+    const second = Math.min(1, lods.length - 1), easy = (g: Group): Group['index'] | undefined => (boned ? (g.dark ?? (kind === 'hero' ? g.index : undefined)) : undefined);
+    const shade = lods[second].filter((x) => x.n !== 'glass').map((x) => shadeOf(x.g, easy(model.lods[second][x.n]!)));
     const crowd = new Crowd(lods.map((l) => l.map((x) => x.g)), bones, model.radius, capacity, { shade, ghosts: boned ? undefined : lods[0].filter((x) => x.n !== 'glass').map((x) => x.g), foot: (model.bones?.length ?? 0) > 5 ? footOf(model.lods[model.lods.length - 1].solid?.position ?? [], UNIT) : 0, boned });
     crowd.ranks.forEach((rank, i) => rank.geometries.forEach((g, k) => {
       undo.own(g);

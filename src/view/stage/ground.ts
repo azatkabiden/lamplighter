@@ -1,12 +1,11 @@
 // Земля уровня: сетка по плану карты. Высоты общие с теми, по которым ходят, поэтому ноги не тонут и не висят.
-import { orderIndex } from '../render/order.ts';
 import { UNIT, type Group } from '../render/model.ts';
 import type { Shores } from '../world/shores.ts';
 import { FAR, hash, noise, STEP, type Plan } from './plan.ts';
 import type { PlaceLook } from './types.ts';
 
-/** Сторона плитки, клеток; растяжение: точки плитки лежат в ±8 м модели. */
-const TILE = 48, SCALE = 2;
+/** Сторона плитки и полосы граней, клеток; растяжение: точки плитки лежат в ±8 м модели. */
+const TILE = 48, SCALE = 2, BAND = 6;
 const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 type Patch = { kind: string; x: number; z: number; hw: number; hd: number; face: number };
@@ -85,7 +84,7 @@ export function makeLand(plan: Plan, shores: Shores, grounds: readonly Patch[], 
   for (let J = 0; J < h - 1; J += TILE) for (let I = 0; I < w - 1; I += TILE) {
     const nx = Math.min(TILE, w - 1 - I), nz = Math.min(TILE, h - 1 - J), nv = (nx + 1) * (nz + 1), cx = x0 + (I + nx / 2) * STEP, cz = z0 + (J + nz / 2) * STEP;
     const g: Group = { position: new Int16Array(nv * 4), normal: new Int8Array(nv * 4), color: new Uint8Array(nv * 4), bake: new Uint8Array(nv * 4), paint: new Int16Array(nv * 4), index: new Uint16Array(nx * nz * 6) };
-    let v = 0, q = 0, seen = false;
+    let v = 0, seen = false;
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, v += 4) {
       const k = (J + j) * w + I + i, l = (I + i > 0 ? k - 1 : k), r = I + i < w - 1 ? k + 1 : k, a = J + j > 0 ? k - w : k, b = J + j < h - 1 ? k + w : k, sx = (high[l] - high[r]) / (2 * STEP), sz = (high[a] - high[b]) / (2 * STEP), n = 127 / Math.sqrt(sx * sx + 1 + sz * sz);
       g.position[v] = i16(((i - nx / 2) * STEP) * u); g.position[v + 1] = i16(high[k] * u); g.position[v + 2] = i16(((j - nz / 2) * STEP) * u);
@@ -97,14 +96,13 @@ export function makeLand(plan: Plan, shores: Shores, grounds: readonly Patch[], 
       g.paint[v] = Math.min(7.9, road(k)) / UNIT; g.paint[v + 1] = Math.min(7.9, Math.max(-7.9, wet ? wetAt(I + i, J + j, k) : 7.9)) / UNIT; g.paint[v + 2] = Math.min(7.9, plan.pad[k] + 0.9) / UNIT;
       if (plan.outside[k] < plan.margin - 1) seen = true;
       if (i < nx && j < nz) {
-        const c = v / 4, d = c + nx + 1;
+        // клетки идут полосами: видеокарта ещё помнит точки прошлого ряда и не считает их заново
+        const c = v / 4, d = c + nx + 1, band = i - (i % BAND), q = 6 * (band * nz + j * Math.min(BAND, nx - band) + (i % BAND));
         // у обрыва клетка режется вдоль края, иначе косой край идёт лесенкой
         if (rag && Math.abs(high[k] - high[k + w + 1]) < Math.abs(high[k + 1] - high[k + w])) g.index.set([c, d, d + 1, c, d + 1, c + 1], q); else g.index.set([c, d, c + 1, c + 1, d, d + 1], q);
-        q += 6;
       }
     }
     if (!seen) continue;
-    g.index = orderIndex(g);
     tiles.push({ group: g, at: [cx, 0, cz], scale: SCALE });
   }
   return { height: (x, z) => plan.at(top, x, z), walk: (x, z) => plan.at(stand, x, z), tiles };

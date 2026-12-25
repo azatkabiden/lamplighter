@@ -13,7 +13,7 @@ test('у каждой легендарной брони свой облик и �
   assert.equal(new Set(looks.map(([, a]) => a.model)).size, 16);
   for (const [id, a] of looks) { assert.ok(existsSync(file(a.model)) && existsSync(file(a.head!)), id); assert.ok(MODELS.has(a.model), `${id}: нет в MODELS`); }
 });
-test('все шестнадцать вместе с головой не тяжелее 3 МБ', () => {
+test('все шестнадцать вместе с головой не тяжелее 3,5 МБ, вместе с сетками теней', () => {
   const all = new Set(looks.flatMap(([, a]) => [a.model, a.head!]));
-  assert.ok([...all].reduce((n, m) => n + statSync(file(m)).size, 0) <= 3e6);
+  assert.ok([...all].reduce((n, m) => n + statSync(file(m)).size, 0) <= 3.5e6);
 });

@@ -17,7 +17,7 @@ function calm(s: Sim, me: Actor): void {
   me.data.field = 0;
   if (!z || z.dead) return;
   z.dead = true;
-  me.data.openAt = s.w.time + rest;
+  me.data.openAt = me.data.calmAt = s.w.time + rest;
   s.emit('cue', { id: 'vyuga.calm', actor: 0, x: me.x, z: me.z, value: r });
 }
 
@@ -39,6 +39,15 @@ function rain(s: Sim, me: Actor, act: Action): void {
   s.after(act.windup - FALL, 'vyuga.fall', { owner: me.id, x, z, data: { zone } });
 }
 
+/** Медленно плывёт к герою, а рядом вокруг него. */
+function drift(s: Sim, me: Actor, t: Actor, d: number): void {
+  const speed = data.foes.vyuga.numbers.drift, side = (me.data.side ??= me.id % 2 ? 1 : -1);
+  // Упёрлась: плывёт в другую сторону.
+  if (d <= STOP && me.move.stuck > 0.4) { me.data.side = -side; me.move.stuck = 0; }
+  if (d > STOP) Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop: STOP - 0.2, speed });
+  else Object.assign(me.move, { mode: 'dir', x: ((me.z - t.z) / (d || 1)) * side, z: ((t.x - me.x) / (d || 1)) * side, stop: 0, speed });
+}
+
 /** Вьюга: издали роняет три сосульки, ближе раскрывает поле холода на time секунд и медленно плывёт к герою, потом rest секунд отдыхает: это окно для удара. Оглушение и заморозка гасят поле раньше. */
 export const vyuga: Content = {
   mobs: {
@@ -49,14 +58,10 @@ export const vyuga: Content = {
         const d = hypot(t.x - me.x, t.z - me.z);
         if (fieldOf(s, me)) {
           if (d > FAR) calm(s, me);
-          const speed = data.foes.vyuga.numbers.drift, side = (me.data.side ??= me.id % 2 ? 1 : -1);
-          // Упёрлась: плывёт в другую сторону.
-          if (d <= STOP && me.move.stuck > 0.4) { me.data.side = -side; me.move.stuck = 0; }
-          if (d > STOP) Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop: STOP - 0.2, speed });
-          else Object.assign(me.move, { mode: 'dir', x: ((me.z - t.z) / d) * side, z: ((t.x - me.x) / d) * side, stop: 0, speed });
+          drift(s, me, t, d);
         } else if (s.w.time < (me.data.openAt ?? 0)) {
-          // Выдохлась: рядом с героем стоит, иначе удар с места по ней не попадёт.
-          if (d <= STOP) me.move.mode = 'stay';
+          // Поле погасло: рядом с героем стоит, иначе удар с места по ней не попадёт. После сосулек поле ещё нельзя, но она плывёт.
+          if (d <= STOP) { if (s.w.time < (me.data.calmAt ?? 0)) me.move.mode = 'stay'; else drift(s, me, t, d); }
         } else if (d > I.from) {
           // Срок первого раза у соседок разный: не сыплют хором.
           me.data.iceAt ??= s.w.time + I.rest * 0.4 * ((me.id * 0.618) % 1);

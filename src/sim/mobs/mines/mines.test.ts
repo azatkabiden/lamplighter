@@ -156,6 +156,16 @@ test('Хор: три тела с общим здоровьем бьют по о�
   assert.equal(['hor.low', 'hor.mid', 'hor.high'].map((n) => cues(p, n).length).join(), '1,1,1');
 });
 
+test('Хор: пока бьёт один, остальные не стоят столбом у героя дольше трёх секунд', () => {
+  const p = field(), a = guard(p, 'hor', 4), all = p.s.w.actors.filter((b) => b.def === 'hor'), still = new Map(all.map((b) => [b, 0]));
+  let most = 0;
+  run(p, 40, () => {
+    p.me.hp = p.me.maxHp; p.me.safeUntil = 0;
+    for (const b of all) { const t = b.action || hypot(b.vx, b.vz) > 0.2 ? 0 : still.get(b)! + 1 / 60; still.set(b, t); most = Math.max(most, t); }
+  });
+  assert.ok(!a.dead && most < 3, `стоял ${most.toFixed(1)} с`);
+});
+
 test('Хор за стеной: вторые голоса перепрыгивают её и бьют из своего круга, а не издали', () => {
   const p = field(), a = guard(p, 'hor', 4);
   own(p, a, 'hor.beat');

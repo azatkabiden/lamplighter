@@ -146,7 +146,8 @@ export function makeBlows() {
     // Зеркало вернуло выстрел героя, но не сильнее своего предела.
     const back = data.ranged[e.tag] || e.tag === 'bomb';
     const dark = from.perks?.includes('fonarnik.gloom') ? 1 + data.foes.fonarnik.numbers.damage : 1;
-    if (back) return { list: [dark * data.elites.mirror.numbers.damage * (1 + Math.max(...from.boosts)) * Math.max(foeDamage(from.power), foeDamage(run), ...gear.map((g) => (g.ranged?.k ?? 1) * plus(g.mods.damage + g.mods.ranged)))], low: 0 };
+    // Растёт он ростом своего оружия, а бьёт с прибавками вернувшего.
+    if (back) return { list: [foeDamage(from.power), foeDamage(run), ...gear.flatMap((g) => [g.ranged?.k ?? 1, (g.ranged?.k ?? 1) * plus(g.mods.damage + g.mods.ranged)])].flatMap((k) => [...from.boosts].map((v) => dark * data.elites.mirror.numbers.damage * (1 + v) * k)), low: 0 };
     const base = baseOf(e.tag, from);
     if (base === null) return null;
     // Тьма Фонарника усиливает удары тех, кто в ней побывал: прибавка умножается отдельно.
@@ -158,13 +159,15 @@ export function makeBlows() {
     return { list, low: Math.min(...list) };
   }
 
-  /** Надетая броня на конец прошлого шага. */
+  /** Надетая броня с силой и чарами: от них зависит здоровье. */
+  const wearing = ({ w: { profile: p } }: Sim): string => { const it = p.bag.find((x) => x.uid === p.worn.armor); return `${p.worn.armor} ${it?.power} ${it?.charms.map((c) => `${c.pick}:${c.level}`).join()}`; };
+  /** Она же на конец прошлого шага. */
   let armor: string | undefined;
 
   /** Готовые числа: доля урона, который только что нанесли сами враги, и доля здоровья. */
   function ready(s: Sim, e: Hit, to: Body, events: readonly GameEvent[]): number | null {
-    // Броню сменили командой между шагами, события шага о ней молчат: доля идёт уже от нового здоровья.
-    const dressed = e.target === s.w.hero.id && s.w.profile.worn.armor !== armor, whole = dressed ? Math.max(to.maxHp, s.hero.actor().maxHp) : to.maxHp;
+    // Броню или её чару сменили командой между шагами, события шага о ней молчат: доля идёт уже от нового здоровья.
+    const dressed = e.target === s.w.hero.id && wearing(s) !== armor, whole = dressed ? Math.max(to.maxHp, s.hero.actor().maxHp) : to.maxHp;
     if (e.tag === 'fall') return (e.target === s.w.hero.id ? HERO.fallDamage : to.rank === 'plain' ? COMBAT.fall.normal : COMBAT.fall.elite) * whole;
     if (e.tag === 'toad.mouth') return 0.06 * whole;
     if (e.tag === 'cart') {
@@ -263,7 +266,7 @@ export function makeBlows() {
   /** fresh: только новые лица, прежние помнятся такими, какими были до шага. */
   function look(s: Sim, fresh = false): void {
     const seen = new Set<Id>();
-    if (!fresh) armor = s.w.profile.worn.armor;
+    if (!fresh) armor = wearing(s);
     for (const a of s.w.actors) {
       seen.add(a.id);
       if (fresh && bodies.has(a.id)) { bodies.get(a.id)!.boosts.add(a.mods.damage); continue; }

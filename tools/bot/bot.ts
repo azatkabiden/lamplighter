@@ -102,7 +102,9 @@ export function makeBot(kind: string, seed: number, goal: { diff: string; until:
       const close = foes.some((a) => a.rank === 'plain' && hypot(a.x - me.x, a.z - me.z) < 4);
       if (!s.w.hero.useProp && using) { using = 0; useAfter = s.w.time + 6; }
       if (!close && s.w.time >= useAfter && (using || fight.stalled() || (s.w.env.dark && !!s.boss.active() && !foes.some((a) => a.rank !== 'plain')))) {
-        const p = [...eyes.things.values()].filter((t) => t.kind === 'use' && hypot(t.x - me.x, t.z - me.z) < 14).sort((a, b) => hypot(a.x - me.x, a.z - me.z) - hypot(b.x - me.x, b.z - me.z))[0];
+        // До окна за стеной арены по прямой близко, а дойти нельзя.
+        eyes.road.flood(me, 30);
+        const p = [...eyes.things.values()].filter((t) => t.kind === 'use' && hypot(t.x - me.x, t.z - me.z) < 14 && eyes.road.length(t.x, t.z, t.r + 1.2) >= 0).sort((a, b) => hypot(a.x - me.x, a.z - me.z) - hypot(b.x - me.x, b.z - me.z))[0];
         if (p) {
           const at = s.w.hero.useProp === p.id;
           if (at) using = p.id;

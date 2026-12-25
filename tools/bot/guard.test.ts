@@ -418,15 +418,23 @@ test('облако погибшего рядом с Вожаком и болт �
   assert.equal(cloud('elite.leader', 1 + damage), '');
   assert.match(cloud('', 1 + damage), /по формуле/);
   assert.match(cloud('elite.leader', 1 + 2 * damage), /по формуле/);
-  const bolt = (dark: boolean): string => {
+  const bolt = (dark: boolean, own = 0, times = 1): string => {
     const { s, foe } = meet(3, 0), me = s.hero.actor(), blows = makeBlows();
     if (dark) foe.perks.push({ id: 'fonarnik.gloom', level: 1, from: '', data: {} } as never);
+    // Враг растёт быстрее старого оружия.
+    if (own) foe.power = 40;
     blows.enter(s);
-    const gun = s.hero.weapon('ranged')!, k = growth(gun.power) * RARITY[gun.rarity], most = data.elites.mirror.numbers.damage * Math.max(foeDamage(foe.power), foeDamage(s.w.run.power), k * (1 + me.mods.damage + me.mods.rangedDamage));
-    return blows.check(s, [{ type: 'hit', source: foe.id, target: me.id, targetDef: 'hero', tag: 'crossbow', kind: 'ranged', amount: most * (1 + gloom) * (1 - me.mods.taken), absorbed: 0, crit: false, secondary: false, last: false } as GameEvent]);
+    const gun = s.hero.weapon('ranged')!, k = growth(gun.power) * RARITY[gun.rarity], most = data.elites.mirror.numbers.damage * Math.max(foeDamage(foe.power), foeDamage(s.w.run.power), k * (1 + me.mods.damage + me.mods.rangedDamage)), base = own ? data.elites.mirror.numbers.damage * k * own : most;
+    const hit = (): string => blows.check(s, [{ type: 'hit', source: foe.id, target: me.id, targetDef: 'hero', tag: 'crossbow', kind: 'ranged', amount: base * (own ? 1 : 1 + gloom) * (1 - me.mods.taken), absorbed: 0, crit: false, secondary: false, last: false } as GameEvent]);
+    let bad = '';
+    for (let n = 0; n < times && !bad; n++) { s.w.time += 1; bad = hit(); }
+    return bad;
   };
   assert.equal(bolt(true), '');
   assert.match(bolt(false), /по формуле/);
+  // Стрела помнит рост своего оружия, а он бывает и меньше роста врага. Чужое число сторож ловит с двадцать шестого раза.
+  assert.equal(bolt(false, 1, 30), '');
+  assert.match(bolt(false, 0.9, 30), /подряд не сходятся/);
 });
 
 test('перекат, упёршийся в стену, заряд возвращает по праву, а просто лишний заряд нет', () => {
@@ -447,18 +455,19 @@ test('перекат, упёршийся в стену, заряд возвра�
   assert.match(roll(false), /перекатов было/);
 });
 
-test('упал в том же шаге, где надел броню крепче: десятая часть от нового здоровья по праву, без смены брони нет', () => {
-  const fall = (dressed: boolean): string => {
+test('упал в том же шаге, где надел броню крепче или поднял её чару: десятая часть от нового здоровья по праву, без этого нет', () => {
+  const fall = (change: (p: Sim['w']['profile']) => void): string => {
     const { s } = meet(30, 0), me = s.hero.actor(), blows = makeBlows();
     blows.enter(s);
-    if (dressed) s.w.profile.worn.armor = 'другая';
+    change(s.w.profile);
     me.maxHp *= 1.24;
     me.hp = me.maxHp * 0.9;
     const hit = { type: 'hit', source: 0, target: me.id, targetDef: 'hero', tag: 'fall', kind: 'hazard', amount: me.maxHp * 0.1, absorbed: 0, crit: false, secondary: true, last: false, x: me.x, z: me.z, dirX: 0, dirZ: 0 } as never;
     return blows.check(s, [hit]);
   };
-  assert.equal(fall(true), '');
-  assert.match(fall(false), /fall по hero .* не больше/);
+  assert.equal(fall((p) => { p.worn.armor = 'другая'; }), '');
+  assert.equal(fall((p) => { p.bag.find((it) => it.uid === p.worn.armor)!.charms.push({ options: ['tough'], pick: 0, level: 2 } as never); }), '');
+  assert.match(fall(() => {}), /fall по hero .* не больше/);
 });
 
 test('перекат, погасший у стены, защиты не даёт: сторож это знает, а раненого посреди переката ловит', () => {

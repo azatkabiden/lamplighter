@@ -199,3 +199,18 @@ test('Вьюга: ждёт за краем поля, в окно входит и
     assert.ok(swings >= 5 && hits / swings > 0.85, say);
   }
 });
+
+test('босс не слабеет, а рядом за стеной предмет: бот к нему не идёт и бьёт дальше', () => {
+  const s = world(parse('sword bow cloak'), { power: 10, diff: 'dusk', rarity: 'common', seed: 3, walls: true }), me = s.hero.actor(), bot = makeBot('medium', 3, { diff: 'dusk', until: 1 });
+  const foe = s.ai.spawn('rogach', me.x + 2, me.z), it = s.level.prop('city.window', me.x - 5, me.z, { r: 0.5 });
+  foe.rank = 'boss'; foe.tempo = 0;
+  for (const [x, z, x2, z2] of [[-2, -2, 2, -2], [-2, 2, 2, 2], [-2, -2, -2, 2], [2, -2, 2, 2]]) s.level.wall({ x: it.x + x, z: it.z + z, x2: it.x + x2, z2: it.z + z2, r: 0.3, low: false, def: 'test', until: 1e9 });
+  let n = 0, events: Sim['events'] = [];
+  for (let k = 0; k < 40 * 60; k++) {
+    foe.hp = foe.maxHp; me.hp = me.maxHp; s.w.hero.ammo = s.w.hero.flash = 0;
+    s.step(bot.turn(s, events).input);
+    events = [...s.events];
+    if (k > 15 * 60) n += events.filter((e) => e.type === 'touch' && e.actor === me.id).length;
+  }
+  assert.ok(n > 25, `взмахов ${n}`);
+});

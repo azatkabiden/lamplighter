@@ -1,3 +1,3 @@
 // Галька.
-import { pebbles } from './stones.ts';
+import { pebbles } from './tiny.ts';
 export default pebbles(0);

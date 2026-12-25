@@ -1,3 +1,4 @@
+import { kitOf, mindOf } from './mind.ts';
 import type { Content, Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 import { blow } from '../../core/make.ts';
@@ -37,9 +38,14 @@ export function foe(p: Probe, def: string, x: number, z: number, state = 'chase'
   a.ai.state = state;
   return a;
 }
-/** Враг, начавший замах. */
+/** Бьёт только этим ударом, остальные «отдыхают». Без id: основным. */
+export function only(p: Probe, a: Actor, id = data.foes[a.def].attacks[0]): Actor {
+  mindOf(p.s, a).used = kitOf(p.s, a.def).attacks.map((it) => (it.id === id ? -1e6 : 1e6));
+  return a;
+}
+/** Враг, начавший замах основного удара. */
 export function winding(p: Probe, def: string, x = 1.5): Actor {
-  const a = foe(p, def, x, 0);
+  const a = only(p, foe(p, def, x, 0));
   if (!until(p, () => a.action?.phase === 'windup')) throw new Error(`${def} не начал замах`);
   return a;
 }

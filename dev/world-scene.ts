@@ -41,7 +41,7 @@ function soil(world: World, shores: Shores, pathX: (z: number) => number, height
     }
     let o = 0;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * n + i; for (const v of [a, a + n, a + 1, a + 1, a + n, a + n + 1]) g.index[o++] = v; }
-    world.view.addGround([{ group: g, until: 999 }], { at: [cx + S / 2, 0, cz + S / 2], scale: 2 });
+    world.view.addGround(g, { at: [cx + S / 2, 0, cz + S / 2], scale: 2 });
   }
 }
 
@@ -79,7 +79,7 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
     if (!forest && (!keep.test(s.model) || (/pebble|paver|shroom|rock|root/.test(s.model) && !dry(s.m[12], s.m[14])))) continue;
     let model = get(s.model);
     if (gray) { let m = gray.get(model); if (!m) gray.set(model, (m = { ...model, lods: [{ ...model.lods[0], solid: recolor(model.lods[0].solid!, [1, 1, 1], /tower|ruins|rock/.test(s.model) ? 0.75 : 0.35) }] })); model = m; }
-    statics.push({ model, at: new THREE.Matrix4().fromArray(s.m), far: s.far });
+    statics.push({ model, at: new THREE.Matrix4().fromArray(s.m) });
   }
   for (const s of data.scatters) {
     const name = s.lods[0][0], tree = TREES.test(name);
@@ -92,9 +92,9 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
       out.push(...row);
     }
     const k: [number, number, number] = place === 'swamp' ? [0.85, 0.8, 0.55] : place === 'abyss' ? [0.9, 0.16, 0.95] : [1, 1, 1];
-    if (out.length) view.addScatter({ lods: s.lods.map(([n, until]) => ({ group: forest ? get(n).lods[0].leaf! : recolor(get(n).lods[0].leaf!, k, place === 'pass' ? 0.95 : 0), until })), items: Float32Array.from(out), shadow: s.shadow, grass: s.grass, height: s.height });
+    if (out.length) view.addScatter({ lods: s.lods.map(([n]) => (forest ? get(n).lods[0].leaf! : recolor(get(n).lods[0].leaf!, k, place === 'pass' ? 0.95 : 0))), items: Float32Array.from(out), shadow: s.shadow, grass: s.grass, height: s.height });
   }
-  if (forest) for (const g of data.ground) { if (!g.water) view.addGround(g.lods.map((l) => ({ group: unpackModel(bytes(l.model)).lods[0].solid!, until: l.until })), g); }
+  if (forest) for (const g of data.ground) { if (!g.water) view.addGround(unpackModel(bytes(g.lods[0].model)).lods[0].solid!, g); }
   else soil(world, shores, path, (x, z) => (place === 'city' ? -0.02 : (Math.sin(x * 0.7) * Math.cos(z * 0.6) + Math.sin(x * 0.31 + z * 0.4)) * (place === 'pass' ? 0.07 : 0.035)));
 
   // ---------- лампы: общие от эталона и свои ----------
@@ -129,7 +129,7 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
     for (const [x, z] of [[-3.3, 2.8], [5.6, 2.2], [6, -6.2], [-8, -3.6], [-1.6, -14]]) { add(P.lampPost, x, z); post(x, 2.65, z, '#ffab52', 15, 8, x < -3 && z > 0 ? 1 : 0); }
     const items: number[][] = [[], [], []], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (let j = 0; j < 110; j++) for (let i = 0; i < 95; i++) { const x = (i - 47) * 0.5 + (j % 2) * 0.25 + 4, z = 8 - j * 0.38, k = (i * 7 + j * 13) % 11; if (!dry(x, z, 0.4)) continue; q.setFromAxisAngle(up, (k - 5) * 0.06); const v = 0.8 + ((i * 5 + j * 3) % 7) * 0.065; items[k % 3].push(x + (k - 5) * 0.008, ((i * 3 + j * 7) % 5) * 0.007, z, 1, q.x, q.y, q.z, q.w, v, v, v * (0.96 + (k % 3) * 0.05)); }
-    items.forEach((l, i) => view.addScatter({ lods: [{ group: P.cobble(i * 1.7), until: 14 }, { group: P.cobbleFar(i * 1.7), until: 99 }], items: Float32Array.from(l), shadow: false, height: 0.4 }, 'solid'));
+    items.forEach((l, i) => view.addScatter({ lods: [P.cobble(i * 1.7)], items: Float32Array.from(l), shadow: false, height: 0.4 }, 'solid'));
   }
   if (place === 'abyss') { const rocks = [P.cliff(1, [0.15, 0.09, 0.19]), P.cliff(4, [0.12, 0.09, 0.18])], c = P.crystal([0.8, 0.12, 0.35], 3); for (const [i, [x, z, s]] of [[-13, -6, 1.3], [12, 0, 1.1], [14, -12, 1.7], [-4, -19, 1.5], [6, -20, 1.8], [-18, -14, 1.9]].entries()) add(rocks[i % 2], x, z, i, s); for (const [i, [x, z, s]] of [[-6, 3, 0.9], [6.6, 1.6, 0.8], [5, -9, 1.2], [-9, -9, 1.3]].entries()) { add(c, x, z, i, s); lamps.push({ at: [x, 0.9, z], color: '#ff5a70', power: 7, range: 5, cold: 1, warm: 0.8 }); } }
   view.addStatic(statics);

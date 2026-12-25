@@ -4,6 +4,8 @@ import { atan2, cos, hypot, sin, turn } from '../../../core/math.ts';
 import type { Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import { foeDamage, foeHealth } from '../../../data/formulas.ts';
+import { emptyInput } from '../../examples/fight.ts';
+import { loadSim } from '../../sim.ts';
 import { foe, of, probe, run, until, wall, winding, zones, type Probe } from '../../ai/probe.test.ts';
 import { PANIC } from './letuchka.ts';
 
@@ -186,5 +188,76 @@ test('оба стража штолен доводят бой: каждая из 
     run(p, 40, () => { a.hp = a.maxHp; if (!a.action && !p.me.drive) p.s.place(p.me, a.x - 2, a.z); });
     const seen = new Set(of(p, 'windup').filter((e) => e.def === def).map((e) => e.id));
     for (const id of data.guards[def].attacks) assert.ok(seen.has(id), `${def}: нет ${id}`);
+  }
+});
+
+test('Каменщик выбирает удар по дистанции: издали глыба, вблизи взмах и молот, три раза подряд одним не бьёт', () => {
+  const p = field(), a = foe(p, 'kamenschik', 8, 0), far = hypot, at: [string, number][] = [];
+  run(p, 60, () => { const e = p.s.events.find((x) => x.type === 'windup'); if (e?.type === 'windup') at.push([e.id, far(a.x - p.me.x, a.z - p.me.z)]); if (at.length % 5 === 4 && !a.action) p.s.place(a, p.me.x + 8, p.me.z); });
+  for (const id of data.foes.kamenschik.attacks) assert.ok(at.some((x) => x[0] === id), `${id}: ${at.join(' ')}`);
+  for (const [id, d] of at) {
+    if (id === 'kamenschik.throw') assert.ok(d >= 5.5 && d <= 10.5, `глыба с ${d}`);
+    if (id === 'kamenschik.sweep') assert.ok(d < 3.6, `взмах с ${d}`);
+  }
+  for (let i = 2; i < at.length; i++) assert.ok(new Set(at.slice(i - 2, i + 1).map((x) => x[0])).size > 1, `подряд ${at[i][0]}`);
+});
+test('глыба падает в круг, где герой был: ушёл, цел; взмах достаёт и сбоку, но не за спиной', () => {
+  for (const go of [false, true]) {
+    const p = field(), a = foe(p, 'kamenschik', 8, 0);
+    own(p, a, 'kamenschik.throw');
+    const [z] = zones(p, a);
+    near(z.x, p.me.x); near(z.shape.r, data.attacks['kamenschik.throw'].warn!.r!);
+    if (go) p.s.place(p.me, 0, 3);
+    run(p, 1.6);
+    assert.equal(hits(p, 'kamenschik.throw').length, go ? 0 : 1);
+  }
+  for (const [angle, n] of [[0, 1], [1.5, 1], [3.1, 0]]) {
+    const p = field(), a = foe(p, 'kamenschik', 2, 0);
+    own(p, a, 'kamenschik.sweep');
+    run(p, 0.3);
+    p.s.place(p.me, a.x + cos(a.action!.face + angle) * 2, a.z + sin(a.action!.face + angle) * 2);
+    a.data.turn = 0;
+    run(p, 0.8);
+    assert.equal(hits(p, 'kamenschik.sweep').length, n, `угол ${angle}`);
+  }
+});
+test('Осколок кидает три осколка веером, полосы видны заранее; малым нечего кидать', () => {
+  const p = field(), a = foe(p, 'oskolok', 5, 0), fan = data.attacks['oskolok.fan'];
+  own(p, a, fan.id);
+  const lanes = zones(p, a).map((z) => turn(a.action!.face, z.face)).sort((x, y) => x - y);
+  lanes.forEach((v, i) => near(v, (i - 1) * fan.numbers.spread, 0.02));
+  assert.equal(lanes.length, 3);
+  run(p, fan.windup + 0.05);
+  assert.equal(p.s.w.shots.filter((o) => o.def === 'oskolok.shard' && !o.dead).length, 3);
+  run(p, 0.8);
+  assert.equal(hits(p, fan.id).length, 1);
+  assert.equal(p.s.reg.mobs.oskolok.can!(p.s, a, fan.id), true);
+  a.data.shard = 1;
+  assert.equal(p.s.reg.mobs.oskolok.can!(p.s, a, fan.id), false);
+  run(p, 25, () => { if (!a.action) p.s.place(a, p.me.x + 5, p.me.z); });
+  assert.equal(of(p, 'windup').filter((e) => e.actor === a.id && e.id === fan.id).length, 1, 'малый не кидает');
+});
+test('сохранение посреди новых ударов: дальше бой идёт так же', () => {
+  for (const [def, id, x] of [['kamenschik', 'kamenschik.throw', 8], ['kamenschik', 'kamenschik.sweep', 2.5], ['oskolok', 'oskolok.fan', 5], ['ledorub', 'ledorub.leap', 5], ['vyuga', 'vyuga.icicles', 8], ['ten', 'ten.blink', 5], ['maneken', 'maneken.spin', 2], ['fonarnik', 'fonarnik.toss', 7]] as const) for (const time of [0.35, 0.72]) {
+    const p = probe(), a = foe(p, def, x, 0);
+    own(p, a, id);
+    run(p, time);
+    const b = loadSim(p.s.save());
+    for (let i = 0; i < 90; i++) { p.s.step(emptyInput()); b.step(emptyInput()); }
+    const A = p.s.actor(a.id)!, B = b.actor(a.id)!;
+    assert.deepEqual([B.x, B.z, B.action?.id, b.hero.actor().hp], [A.x, A.z, A.action?.id, p.me.hp], `${id} ${time}`);
+  }
+});
+test('новые удары на Тьме и у элитных: замах короче, а попадают в стоящего так же; оглушение гасит их зоны', () => {
+  for (const [def, id, x] of [['kamenschik', 'kamenschik.throw', 8], ['kamenschik', 'kamenschik.sweep', 2.5], ['oskolok', 'oskolok.fan', 5], ['ledorub', 'ledorub.leap', 5], ['vyuga', 'vyuga.icicles', 8], ['ten', 'ten.blink', 5], ['maneken', 'maneken.spin', 2], ['fonarnik', 'fonarnik.toss', 7]] as const) for (const stop of [false, true]) {
+    const p = probe({}, { difficulty: 'dark' }), a = foe(p, def, x, 0);
+    p.s.map.walls.length = 0; p.s.w.navVersion++;
+    p.s.elite.make(a, []);
+    own(p, a, id);
+    assert.ok(a.action!.windup < data.attacks[id].windup, id);
+    run(p, 0.3);
+    if (stop) p.s.combat.status(a, { id: 'stun', chance: 1, stacks: 1, time: 3, power: 0, scripted: true }, p.me.id, 0);
+    run(p, 1.6);
+    assert.equal(hits(p, id).length > 0, !stop, `${id} ${stop ? 'сорван' : 'бьёт'}`);
   }
 });

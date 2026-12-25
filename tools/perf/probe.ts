@@ -28,14 +28,14 @@ export type Probe = { view: View; camera: THREE.PerspectiveCamera; focus: THREE.
 export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: Quality | Level): Probe {
   const view = createView(canvas, { quality, ...FOREST }), models = new Map<string, Model>();
   const get = (n: string): Model => { let m = models.get(n); if (!m) models.set(n, (m = unpackModel(bytes(data.models[n])))); return m; };
-  view.addStatic(data.statics.map((s, id) => ({ model: get(s.model), at: new THREE.Matrix4().fromArray(s.m), far: s.far, id: /^arch/.test(s.model) ? id : undefined })));
-  data.scatters.forEach((s, k) => view.addScatter({ ids: /pine/.test(s.lods[0][0]) ? Array.from({ length: floats(s.items).length / ITEM }, (_, i) => (k + 1) * 1000 + i) : undefined, lods: s.lods.map(([n, until]) => ({ group: get(n).lods[0].leaf!, until })), items: floats(s.items), shadow: s.shadow, grass: s.grass, height: s.height }));
+  view.addStatic(data.statics.map((s, id) => ({ model: get(s.model), at: new THREE.Matrix4().fromArray(s.m), id: /^arch/.test(s.model) ? id : undefined })));
+  data.scatters.forEach((s, k) => view.addScatter({ ids: /pine/.test(s.lods[0][0]) ? Array.from({ length: floats(s.items).length / ITEM }, (_, i) => (k + 1) * 1000 + i) : undefined, lods: s.lods.map(([n]) => get(n).lods[0].leaf!), items: floats(s.items), shadow: s.shadow, grass: s.grass, height: s.height }));
   const pines = data.scatters.flatMap((s, k) => { const p = floats(s.items); return /pine/.test(s.lods[0][0]) ? Array.from({ length: p.length / ITEM }, (_, i): [number, number, number] => [(k + 1) * 1000 + i, p[i * ITEM], p[i * ITEM + 2]]) : []; });
-  for (const g of data.ground) view.addGround(g.lods.map((l) => ({ group: unpackModel(bytes(l.model)).lods[0].solid!, until: l.until })), g);
+  for (const g of data.ground) view.addGround(unpackModel(bytes(g.lods[0].model)).lods[0].solid!, g);
   data.fx.forEach((f, i) => view.addFx({ lies: i === 0, positions: floats(f.positions), colors: floats(f.colors), index: new Uint32Array(bytes(f.index)) }));
   view.addSparks(floats(data.sparks.at), floats(data.sparks.color));
 
-  const crowds = new Map<string, Crowd>(), crowd = (n: string, kind: 'hero' | 'mob'): Crowd => { let c = crowds.get(n); if (!c) crowds.set(n, (c = view.addCrowd(get(n), kind, kind === 'hero' ? 2 : 64, /brute/.test(n) ? { until: [32] } : {}))); return c; };
+  const crowds = new Map<string, Crowd>(), crowd = (n: string, kind: 'hero' | 'mob'): Crowd => { let c = crowds.get(n); if (!c) crowds.set(n, (c = view.addCrowd(get(n), kind, kind === 'hero' ? 2 : 64))); return c; };
   let hero: Actor | null = null;
   for (const a of data.actors) {
     const o = crowd(a.model, a.kind).add(), [x, y, z, s, ...q] = a.item;

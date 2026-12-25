@@ -1,9 +1,10 @@
 import type { Content, Sim } from '../../../core/api.ts';
+import { blow } from '../../../core/make.ts';
 import { atan2, clamp, cos, hypot, sin } from '../../../core/math.ts';
 import type { Actor, Zone } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
-const row = data.attacks['svechkoduv.thread'], { every, shield, heal, elite, radius, targets, time } = data.foes.svechkoduv.numbers;
+const row = data.attacks['svechkoduv.thread'], gust = data.attacks['svechkoduv.gust'], { every, shield, heal, elite, radius, targets, time } = data.foes.svechkoduv.numbers;
 const share = (a: Actor): number => a.hp / a.maxHp;
 
 /** Соседи, которым нужна помощь: сначала самые раненые. Стражу и боссу не помогает. */
@@ -26,13 +27,18 @@ export const svechkoduv: Content = {
     svechkoduv: {
       spawn(s, me) { me.data.near = 6; me.data.far = 9; me.data.next = s.w.time + 2; },
       think(s, me) {
-        if (me.action || s.w.time < me.data.next) return;
+        if (me.action) return;
+        const t = s.ai.target(me);
+        if (t && s.w.time >= Math.max(me.restUntil, me.data.gust ?? 0) && hypot(t.x - me.x, t.z - me.z) < gust.numbers.near && s.nav.sees(me, t) && s.ai.attack(me, gust.id)) { me.data.gust = s.w.time + gust.numbers.rest; return; }
+        if (s.w.time < me.data.next) return;
         const list = wards(s, me);
         if (list.length && s.ai.attack(me, 'svechkoduv.thread', { x: list[0].x, z: list[0].z })) me.data.next = s.w.time + every;
       },
     },
   },
   attacks: {
+    /** Подошли вплотную: дует с шеста, почти не раня. */
+    'svechkoduv.gust': { windup: gust.windup, tail: gust.tail, seat: gust.seat, warn: gust.warn!, blow: blow({ tag: gust.id, base: gust.damage, push: gust.numbers.push }) },
     'svechkoduv.thread': {
       windup: row.windup, tail: row.tail, seat: row.seat,
       start(s, me, act) {

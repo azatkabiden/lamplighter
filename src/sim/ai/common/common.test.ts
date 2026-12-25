@@ -4,7 +4,7 @@ import { status } from '../../../core/make.ts';
 import { hypot, PI } from '../../../core/math.ts';
 import { foeDamage, foeHealth } from '../../../data/formulas.ts';
 import { emptyInput } from '../../examples/fight.ts';
-import { foe, of, probe, run, strike, until, winding, zones } from '../probe.test.ts';
+import { foe, of, only, probe, run, strike, until, winding, zones } from '../probe.test.ts';
 import { OPEN } from './schitnik.ts';
 
 test('таблица общих врагов: вес, здоровье, скорость, урон, замах', () => {
@@ -14,7 +14,7 @@ test('таблица общих врагов: вес, здоровье, скор
     ['schitnik', 'normal', 110, 2.8, 'schitnik.push', 9, 0.7], ['svechkoduv', 'normal', 60, 3.2, 'svechkoduv.thread', 0, 0.8],
   ] as const;
   for (const [def, weight, hp, speed, id, damage, windup] of table) {
-    const p = probe(), a = foe(p, def, def === 'plevun' ? 8 : 1.6, 0), mate = def === 'svechkoduv' ? foe(p, 'schitnik', 4, 2, 'sleep') : null;
+    const p = probe(), a = only(p, foe(p, def, def === 'plevun' ? 8 : def === 'svechkoduv' ? 7 : 1.6, 0)), mate = def === 'svechkoduv' ? foe(p, 'schitnik', 4, 2, 'sleep') : null;
     assert.deepEqual([a.weight, a.maxHp, a.speed], [weight, hp * foeHealth(1), speed]);
     assert.ok(until(p, () => a.action?.id === id, 8), def);
     assert.equal(of(p, 'windup').find((e) => e.actor === a.id)!.time, windup);
@@ -26,7 +26,7 @@ test('таблица общих врагов: вес, здоровье, скор
 });
 
 test('Шорох прыгает до 1,5 м: достаёт с двух с половиной, ходит с табличной скоростью', () => {
-  const p = probe(), a = foe(p, 'shoroh', 9, 0);
+  const p = probe(), a = only(p, foe(p, 'shoroh', 9, 0));
   let top = 0;
   assert.ok(until(p, () => { top = Math.max(top, hypot(a.vx, a.vz)); return !!a.action; }));
   assert.ok(Math.abs(top - 4.2) < 0.1, String(top));
@@ -37,7 +37,7 @@ test('Шорох прыгает до 1,5 м: достаёт с двух с по�
 });
 
 test('Плевун держит 7–10 м, снаряд 9 м/с по нарисованной полосе, его можно отбить', () => {
-  const p = probe(), a = foe(p, 'plevun', 4, 0);
+  const p = probe(), a = only(p, foe(p, 'plevun', 4, 0));
   run(p, 5);
   let min = 99, max = 0;
   run(p, 8, () => { const d = hypot(a.x, a.z); min = Math.min(min, d); max = Math.max(max, d); });

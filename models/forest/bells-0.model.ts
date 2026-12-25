@@ -1,3 +1,3 @@
-// Растение леса: форма в plants.ts.
-import { bells } from './plants.ts';
+// Растение леса: форма в tiny.ts.
+import { bells } from './tiny.ts';
 export default bells(0);

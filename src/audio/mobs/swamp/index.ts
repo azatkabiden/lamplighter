@@ -26,6 +26,9 @@ export const sounds: SoundContent = {
   'utopets.grab': touch(slap(sound().tone(0,.2,240,.6,620,.01).air(0,.2,1250,2.6,.05),.13,.8)),
   'utopets.hold': touch(gulps(sound().air(0,.09,1100,3.6).tone(0,.16,300,.8,130).tone(.12,.8,150,.3,210,.2,13),.15,7,.11,260,.24),.32),
   'utopets.release': touch(sound().tone(0,.12,420,.7,170).air(0,.12,1400,2.4),.2),
+  // вода отходит назад и встаёт стеной
+  'utopets.wave.windup': windup(gulps(sound().air(0,.67,900,2.4,.5).voice(.1,.5,120,84,.4,10).tone(.05,.6,150,.3,240,.4),.05,5,.11,240,.24)),
+  'utopets.wave': touch(slap(sound().air(0,.55,1100,3.4,.06).tone(0,.35,160,.8,64),.05,.8),.33),
   'utopets.voice': voice(gulps(sound().voice(0,.42,104,82,.6,11),.05,4,.1,280,.3),.16),
   'utopets.death': death(gulps(sound().voice(0,.6,150,62,.5,12).air(.1,.5,700,1.8,.05),.18,8,.065,340,.3),.25),
 
@@ -38,6 +41,8 @@ export const sounds: SoundContent = {
   'gnilushka.windup': windup(gulps(sound().air(0,.09,700,2.6).tone(.02,.14,190,.6,110).air(.17,.16,1300,2.4,.05),.36,5,.06,380,.24).voice(.4,.12,330,420,.5,0).voice(.54,.13,370,480,.5,0),.29),
   'gnilushka.splash': touch(gulps(slap(sound(),0,1),.12,6,.075,310,.3),.33),
   'gnilushka.fire': touch(sound().air(0,.7,620,3.2,.05,17).air(0,.12,1500,2.6).tone(0,.4,120,.7,72),.34),
+  'gnilushka.slap.windup': windup(gulps(sound().voice(0,.24,300,250,.45,15).voice(.26,.36,360,590,.45,0).air(.24,.38,1200,1.8,.22),0,4,.06,340,.22)),
+  'gnilushka.slap': touch(gulps(slap(slap(sound(),0,1),.05,.7),.12,5,.06,360,.3),.33),
   'gnilushka.voice': voice(sound().voice(0,.12,310,390,.5,0).voice(.15,.12,330,420,.5,0).voice(.3,.2,360,240,.5,17),.14),
   'gnilushka.death': death(gulps(sound().voice(0,.5,360,120,.5,19).air(.05,.4,900,1.8),.1,7,.06,360,.32),.21),
 

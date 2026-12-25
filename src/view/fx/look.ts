@@ -96,7 +96,7 @@ export interface ZoneLook { kind: ZoneKind; edge?: 'danger' | 'safe' | 'soft'; e
 export type ZoneKind = 'warn' | 'fire' | 'poison' | 'cold' | 'light' | 'tar' | 'pull' | 'dark' | 'wind' | 'plain';
 
 /** Снаряд: голова, хвост, капли по пути. */
-export interface ShotLook { ink: Ink; head?: Shape; size?: number; /** Длина хвоста, м. */ tail?: number; width?: number; spin?: number; every?: readonly Drip[]; y?: number; /** Высота дуги брошенного. */ arc?: number; lamp?: Glow }
+export interface ShotLook { ink: Ink; head?: Shape; size?: number; /** Длина хвоста, м. */ tail?: number; width?: number; spin?: number; every?: readonly Drip[]; y?: number; /** Высота дуги брошенного. */ arc?: number; /** Пятно под брошенным, м. */ spot?: number; lamp?: Glow }
 /** Состояние или черта на теле: капли и рисунок, пока длится. */
 export interface AuraLook { every?: readonly Drip[]; /** Мазки, что висят вокруг тела. */ orbit?: { shape: Shape; ink: Ink; n: number; size: number; y: number; r: number; speed: number; upright?: boolean }; mark?: { shape: Shape; ink: Ink; size: number; spin?: number; alpha?: number }; start?: string; /** Растёт впереди тела к мигу удара: заряд снаряда. Только у черт замаха. */ charge?: { shape: Shape; ink: Ink; size: number; y: number; ahead: number } }
 export interface PropLook { every?: readonly Drip[]; lamp?: Glow; mark?: { shape: Shape; ink: Ink; size: number; spin?: number; alpha?: number }; ray?: { style: RayStyle; ink: Ink; width: number; up: number } }

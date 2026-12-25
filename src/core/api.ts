@@ -13,6 +13,8 @@ export interface MobBehaviour {
   /** Решает, что делать: пишет me.move, зовёт s.ai.attack. Не зовётся в drive, под оглушением и заморозкой. */
   think?(s: Sim, me: Actor, dt: number): void;
   died?(s: Sim, me: Actor, hit: Hit): void;
+  /** Можно ли сейчас выбрать этот удар. Нет: каркас возьмёт другой. */
+  can?(s: Sim, me: Actor, id: string): boolean;
   /** Только страж. Начало боя, все тела уже стоят; me — главное, у остальных body === me.id. */
   start?(s: Sim, me: Actor, again: boolean): void;
   /** Только страж. Бой начат заново после выхода из игры, start не зовётся: вернуть предметы арены. */

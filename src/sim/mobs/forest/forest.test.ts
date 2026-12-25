@@ -4,7 +4,7 @@ import { cos, hypot, sin } from '../../../core/math.ts';
 import type { Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import { foeDamage, foeHealth } from '../../../data/formulas.ts';
-import { foe, of, probe, run, strike, until, wall, winding, zones, type Probe } from '../../ai/probe.test.ts';
+import { foe, of, only, probe, run, strike, until, wall, winding, zones, type Probe } from '../../ai/probe.test.ts';
 import { PATIENCE } from './kustar.ts';
 
 const near = (a: number, b: number, e = 1e-6): void => assert.ok(Math.abs(a - b) <= e, `${a} вместо ${b}`);
@@ -15,7 +15,7 @@ const when = (p: Probe, type: string, id: number): number => p.log.find((l) => l
 test('таблица леса: вес, здоровье, скорость, урон и замах', () => {
   const table = [['kustar', 'normal', 80, 4.5, 'kustar.lunge', 14, 0.5], ['rogach', 'heavy', 210, 2.6, 'rogach.charge', 17, 1], ['sporovik', 'small', 26, 3.4, 'sporovik.cloud', 12, 0.9]] as const;
   for (const [def, weight, hp, speed, id, damage, windup] of table) {
-    const p = probe(), a = foe(p, def, 3, 0);
+    const p = probe(), a = only(p, foe(p, def, 3, 0));
     assert.deepEqual([a.weight, a.maxHp, a.speed], [weight, hp * foeHealth(1), speed]);
     assert.ok(until(p, () => hits(p, a).length > 0, 10), def);
     assert.equal(of(p, 'windup').find((e) => e.actor === a.id)!.id, id);
@@ -80,7 +80,7 @@ test('Рогач: пробегает 9 м, бьёт один раз по пут�
 });
 
 test('Рогач: задев героя, проносится мимо, а не сгребает его до конца полосы', () => {
-  const p = probe(), a = foe(p, 'rogach', 3, 0), h = p.s.hero.actor();
+  const p = probe(), a = only(p, foe(p, 'rogach', 3, 0)), h = p.s.hero.actor();
   assert.ok(until(p, () => hits(p, a).length > 0, 10));
   const x = h.x, z = h.z, dir = a.action!.face;
   run(p, 0.8);

@@ -14,9 +14,6 @@ import type { PlaceLook, ScatterLook, WallPiece } from './types.ts';
 
 /** Строка россыпи рендера: x, y, z, размер, поворот, цвет. */
 const ITEM = 11;
-/** До какого расстояния от камеры годится каждая из ступеней модели. */
-const UNTIL: Record<number, readonly number[]> = { 1: [70], 2: [23, 70], 3: [20, 32, 70], 4: [18, 25, 36, 70] };
-const untilOf = (n: number): readonly number[] => UNTIL[n] ?? Array.from({ length: n }, (_, i) => (i === n - 1 ? 70 : 18 + 7 * i));
 const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
 export const modelsOf = (n: string | readonly string[]): readonly string[] => (typeof n === 'string' ? [n] : n);
 /** Всё, что нужно загрузить для места. */
@@ -30,16 +27,15 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
   if (map.world === 'forest') plan.water.forEach((d, k) => { if (d < -3 || d > 4 || plan.pit[k] < 5) return; const e = shores.edge(plan.x0 + (k % plan.w) * STEP, plan.z0 + Math.floor(k / plan.w) * STEP); plan.water[k] = e < 1.2 ? Math.min(e, 1.2) : Math.max(e, d); });
   const land = makeLand(plan, shores, map.grounds, look.ground, boss), blockers: Blocker[] = [], lamps: WorldLamp[] = [];
   let id = 1;
-  for (const t of land.tiles) view.addGround([{ group: t.group, until: 200 }], { at: t.at, scale: t.scale, water: false });
+  for (const t of land.tiles) view.addGround(t.group, { at: t.at, scale: t.scale });
 
   /** Копии одной модели. Части с листвой и без идут отдельными вызовами. */
-  function lay(model: Model, items: Float32Array, o: { ids?: Int32Array; until?: readonly number[]; height: number; shadow?: boolean; grass?: boolean }): void {
+  function lay(model: Model, items: Float32Array, o: { ids?: Int32Array; step?: number; height: number; shadow?: boolean; grass?: boolean }): void {
     if (!items.length) return;
     for (const kind of ['solid', 'leaf'] as const) {
       const groups = model.lods.map((l) => l[kind]).filter((g): g is Group => !!g);
       if (!groups.length) continue;
-      const until = o.until && o.until.length >= groups.length ? o.until : untilOf(groups.length);
-      view.addScatter({ lods: groups.map((group, i) => ({ group, until: i === groups.length - 1 ? until[until.length - 1] : until[i] })), items, ids: o.ids, shadow: !!o.shadow, height: o.height, grass: o.grass }, kind);
+      view.addScatter({ lods: groups, step: o.step, items, ids: o.ids, shadow: !!o.shadow, height: o.height, grass: o.grass }, kind);
     }
   }
   const row = (to: Float32Array, i: number, x: number, y: number, z: number, size: number, tint: number, warm: number): void => { const a = i * ITEM; to[a] = x; to[a + 1] = y; to[a + 2] = z; to[a + 3] = size; to[a + 4] = q.x; to[a + 5] = q.y; to[a + 6] = q.z; to[a + 7] = q.w; to[a + 8] = tint * (1 + warm); to[a + 9] = tint; to[a + 10] = tint * (1 - warm); };
@@ -120,7 +116,7 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
         const x = rows[a], z = rows[a + 1], { every, at = [0, 0.6, 0], color = '#46d8e0', power = 6, range = 4, ...rest } = l.lamp;
         if (!lamps.some((q) => Math.hypot(q.at[0] - x, q.at[2] - z) < every)) lamps.push({ cold: 1, warm: 1, ...rest, at: [x + at[0], land.height(x, z) + at[1], z + at[2]], color, power, range });
       }
-      lay(bank.get(name), items, { ids, until: l.until, height: l.height ?? 1, shadow: l.shadow, grass: l.grass });
+      lay(bank.get(name), items, { ids, step: l.step, height: l.height ?? 1, shadow: l.shadow, grass: l.grass });
       // строки без номеров рендер уже переписал к себе
       if (!ids) release(items);
     });

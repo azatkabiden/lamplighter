@@ -346,16 +346,17 @@ test('ходьба в ударе 40%, у меча 60%, у кинжалов и п
 test('удар отбивает снаряд Плевуна', () => {
   const s = arena(), me = s.hero.actor();
   const foe = s.ai.spawn('plevun', 9, 0);
-  let parried = 0, shots = 0;
+  let parried = 0, missed = 0;
   for (let n = 0; n < 60 * 30; n++) {
     const danger = s.w.shots.some((o) => o.team === 'foe' && hypot(o.x - me.x, o.z - me.z) < 4);
     for (const e of run(s, 1, { ...(danger ? HOLD : {}), aimX: foe.x, aimZ: foe.z })) {
-      if (e.type === 'shot') shots++;
+      // Крайние плевки веера летят мимо: счёт только тем, что дошли до героя.
       if (e.type === 'shotEnd' && e.why === 'parried') parried++;
+      if (e.type === 'shotEnd' && e.why === 'hit') missed++;
     }
     s.w.actors.forEach((a) => { if (a.team === 'foe') a.hp = a.maxHp; });
   }
-  assert.ok(shots > 3 && parried > shots / 2, `${parried} из ${shots}`);
+  assert.ok(parried > 3 && parried > missed, `отбито ${parried}, пропущено ${missed}`);
 });
 
 test('отбивает только то, что можно, и только в секторе', () => {

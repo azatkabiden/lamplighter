@@ -88,9 +88,9 @@ export function makeMoment(fx: Engine, shelf: Shelf, height: (x: number, z: numb
     // Ком растёт над головой, потом летит и падает точно в миг удара.
     const q = Math.max(0, (g - 0.45) / 0.55), top = 1.9 * body.k;
     pen.x = body.x + (act.x - body.x) * q; pen.z = body.z + (act.z - body.z) * q; pen.y = body.y + top * (1 - q) + (thrown.arc ?? 2) * 4 * q * (1 - q) + 0.1; pen.size = (thrown.size ?? 0.3) * Math.min(1, 0.3 + g * 1.6); pen.turn = tuning.still ? 0 : fx.now * (thrown.spin ?? 0);
-    fx.sprite(thrown.head ?? 'dab', thrown.ink);
+    if (thrown.size !== 0) fx.sprite(thrown.head ?? 'dab', thrown.ink);
     const { x, y, z } = pen;
-    if (q > 0) { pen.y = height(x, z); pen.size = 0.26; pen.alpha = 0.6; pen.turn = pen.spin = 0; fx.decal('dab', 'soot'); if (thrown.every) { here.x = x; here.y = y; here.z = z; here.scale = 1; here.face = act.face; spill(thrown.every); } }
+    if (q > 0) { pen.y = height(x, z); pen.size = thrown.spot ?? 0.26; pen.alpha = thrown.spot ? 0.85 : 0.6; pen.turn = pen.spin = 0; fx.decal('dab', thrown.spot ? 'shadow' : 'soot'); if (thrown.every) { here.x = x; here.y = y; here.z = z; here.scale = 1; here.face = act.face; spill(thrown.every); } }
   }
   function bodies(alpha: number): void {
     const t = w.time;

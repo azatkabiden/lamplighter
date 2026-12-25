@@ -11,7 +11,7 @@ import { look } from './index.ts';
 for (const id of ['snezhnik', 'ledorub', 'vyuga', 'konduktor', 'lavinschik']) test(`${(foes[id] ?? guards[id]).name}: модель по бюджету, движения полные, удар приходится на касание`, () => checkMoves(id, checkModels(id, look.mobs![id])));
 test('каждый сигнал перевала из sim виден и слышен', () => {
   const text = ['snezhnik', 'ledorub', 'vyuga'].map((f) => readFileSync(new URL(`../../../sim/mobs/pass/${f}.ts`, import.meta.url), 'utf8')).join('\n'), cues = new Set([...text.matchAll(/emit\('cue', \{ id: '([\w.]+)'/g)].map((m) => m[1]));
-  assert.equal(cues.size, 6);
+  assert.equal(cues.size, 7);
   for (const c of cues) { assert.ok(look.fx![0].effects![c], `${c} не виден`); assert.ok(look.sounds![`cue.${c}`], `${c} не слышен`); }
 });
 /** Точка модели, привязанная к кости, в миг движения. */

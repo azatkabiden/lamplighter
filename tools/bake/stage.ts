@@ -40,11 +40,11 @@ const isHero = (who: string): boolean => who.split(':')[0] === 'hero';
 export type Stage = { view: View; camera: THREE.PerspectiveCamera; subject: Subject; actsOf: () => readonly string[]; use: (who: string) => Promise<void>; draw: (s: Shot, dt: number) => void };
 export async function createStage(canvas: HTMLCanvasElement, quality: 'low' | 'medium' | 'high', root = '/models/', bare = false): Promise<Stage> {
   const view = createView(canvas, { quality, ...FOREST }), get = (n: string): Promise<Model> => loadModel(n, root), camera = new THREE.PerspectiveCamera(36.5, 16 / 9, 0.5, 120), focus = new THREE.Vector3();
-  view.addGround([{ group: ground(), until: 200 }], { at: [0, 0, 0], scale: 3, water: false });
+  view.addGround(ground(), { scale: 3 });
   if (!bare) {
     const [pine, wall] = await Promise.all([get('forest/pine'), get('forest/wall')]), trees: number[] = [];
     for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 7 + (i % 7) * 1.3, x = Math.cos(a) * r, z = Math.sin(a) * r - 3.5; if (z > 3.4) continue; const h = a * 3; trees.push(x, 0, z, 0.9 + (i % 5) * 0.12, 0, Math.sin(h / 2), 0, Math.cos(h / 2), 1, 1, 1); }
-    view.addScatter({ lods: pine.lods.map((l, i) => ({ group: l.leaf!, until: [22, 32, 90][i] })), items: Float32Array.from(trees), shadow: true, height: 6 });
+    view.addScatter({ lods: pine.lods.map((l) => l.leaf!), items: Float32Array.from(trees), shadow: true, height: 6 });
     view.addStatic([{ model: wall, at: new THREE.Matrix4().makeRotationY(0.35).setPosition(-3.6, 0, -2.6) }, { model: wall, at: new THREE.Matrix4().makeRotationY(-0.5).setPosition(4.2, 0, -3.4) }]);
   }
   let subject: Subject;
@@ -115,7 +115,7 @@ export async function createStage(canvas: HTMLCanvasElement, quality: 'low' | 'm
         if (v) return;
         const leaf = m.lods.filter((l) => l.leaf);
         if (m.lods.some((l) => l.solid || l.glass)) placed.push(view.addStatic([{ model: m, at: new THREE.Matrix4() }]));
-        if (leaf.length) placed.push(view.addScatter({ lods: leaf.map((l, i) => ({ group: l.leaf!, until: [22, 32, 90][i] })), items: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1), shadow: true, height: top }));
+        if (leaf.length) placed.push(view.addScatter({ lods: leaf.map((l) => l.leaf!), items: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1), shadow: true, height: top }));
       },
     };
   }

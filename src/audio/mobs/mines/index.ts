@@ -26,12 +26,20 @@ export const sounds: SoundContent = {
   // половины скрежещут, расходясь, жила звенит
   'oskolok.windup': windup(ring(rubble(sound().air(0,.42,700,2.2,.02,34),0,3,.5),.02,1180,.44,.24).tone(.02,.44,300,.4,420,.05,21),.26),
   'oskolok.lunge': touch(ring(ring(sound().air(0,.05,1900,3),0,1560,.26,.5),.03,2080,.2,.35).tone(0,.09,420,.7,210),.27),
+  // осколки отходят от спины один за другим, каждый звенит выше
+  'oskolok.crackle': windup([0,.12,.24].reduce((p,at,i) => ring(p.air(at,.04,2000,2.4),at,1180+i*260,.24,.32),sound().tone(0,.52,210,.4,390,.2,27)),.26),
+  'oskolok.fan': touch([0,.03,.06].reduce((p,at,i) => ring(p.air(at,.1,1500+i*300,2.6,.01),at,1700+i*280,.16,.35),sound().tone(0,.08,520,.6,260)),.27),
   'oskolok.split': touch(rubble(ring(ring(ring(sound().air(0,.09,1500,3.8),0,1320,.4,.5),.05,1760,.36,.4),.1,2200,.3,.3).tone(0,.2,220,.9,90),.06,7,.8),.32),
   'oskolok.voice': voice(ring(rubble(sound().voice(0,.16,210,170,.5,31),.05,3,.5),.12,1480,.22,.3),.13),
   'oskolok.death': death(rubble(sound().voice(0,.34,240,90,.5,23).air(0,.1,1300,2.6),.04,7,.6),.2),
 
   'kamenschik.windup': windup(rubble(sound().voice(0,.6,78,126,.5,11).air(.1,.72,460,2.2,.4),.02,5,.35,380).tone(.2,.64,118,.4,176,.3,7),.33),
   'kamenschik.slam': touch(rubble(slam(sound(),0,1),.1,6,.6,360),.44),
+  // выворачивает глыбу, хекает, глыба свистит в воздухе
+  'kamenschik.heave': windup(rubble(sound().voice(0,.5,70,112,.5,10).voice(.56,.2,150,90,.6,12).air(.7,.72,380,2.4,.5),.03,7,.5,300),.33),
+  'kamenschik.boulder': touch(rubble(slam(sound().air(0,.16,700,3.2),0,.9),.06,9,.8,300),.42),
+  'kamenschik.drag': windup(sound().voice(0,.4,96,140,.5,12).air(.02,.74,820,2.6,.6,29).tone(.05,.7,240,.35,330,.4,23),.31),
+  'kamenschik.sweep': touch(rubble(sound().air(0,.34,520,3.8,.05).tone(0,.3,130,1,60).tone(.03,.2,820,.3,790),.12,4,.5,420),.4),
   'kamenschik.crack': touch(rubble(sound().air(0,.07,1300,3.6).tone(0,.14,180,.8,80),.03,6,.8,460),.3),
   'kamenschik.voice': voice(rubble(sound().voice(0,.46,92,70,.6,12),.1,4,.4,340),.17),
   'kamenschik.death': death(rubble(slam(sound().voice(0,.6,120,48,.5,11),.42,.8),.5,8,.6,330),.32),

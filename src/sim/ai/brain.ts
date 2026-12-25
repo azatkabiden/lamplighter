@@ -2,6 +2,7 @@ import type { Sim } from '../../core/api.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../core/math.ts';
 import type { Actor } from '../../core/types.ts';
 import { attack, full, giveTurns, going, jam, leaveQueue, progress, queue, stepEchoes } from './attack.ts';
+import { choose } from './common/choose.ts';
 import { LOST, detour, gather, goTo, hide, scatter, trapped, vanish } from './lost.ts';
 import { besieged, clever, farOf, kitOf, mindOf, ringOf, short } from './mind.ts';
 import type { Kit, Mind } from './mind.ts';
@@ -156,8 +157,10 @@ function keepRange(s: Sim, me: Actor, m: Mind, target: Actor, near: number, far:
 
 function fight(s: Sim, me: Actor, m: Mind, kit: Kit, target: Actor, far: number, d: number, reached: boolean): void {
   const ready = me.restUntil <= s.w.time, visible = inView(s, me.x, me.z);
-  if (kit.attacks.length && m.pick < 0) m.pick = kit.attacks.length > 1 ? Math.floor(s.rnd('ai') * kit.attacks.length) : 0;
+  m.pick = kit.attacks.length ? choose(s, me, m, kit, d) : -1;
   const next = kit.attacks[m.pick];
+  // Передумал с дальнего на ближний: в той очереди и встаёт.
+  if (next && m.seat && m.seat !== next.seat) leaveQueue(m);
   // Голодный за углом в двух шагах встаёт в очередь, хоть и не видит: иначе места вечно достаются тем, кто уже на виду.
   const corner = !far && !m.sees && d <= SENSE.engage && s.w.time - m.struckAt > HURRY.after;
   if (next && ready && (reached || corner) && visible) queue(s, m, next.seat);

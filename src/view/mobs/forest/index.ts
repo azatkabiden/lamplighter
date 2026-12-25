@@ -25,6 +25,14 @@ export const look: ViewContent = {
       // куст выдаёт себя: листья сыплются, в глубине мелькают глаза
       'kustar.rustle': { puffs: [leaves(7, { over: 0.6 }), { shape: 'mote', ink: 'teal', n: 2, size: [0.12, 0.05], life: [0.3, 0.5], speed: [0.1, 0.2], from: 0.25, y: [0.35, 0.5] }] },
       'touch.kustar.lunge': { slashes: [{ ink: 'teal', inner: 0.5, r: 1.5, arc: 2.2, sweep: 0.08, life: 0.2, y: 0.6 }], puffs: [leaves(12, { dir: 'along', cone: 1, speed: [2, 5] }), dust(6, 0.4)] },
+      // колючки по кругу: две дуги дают полный оборот
+      'touch.kustar.spin': { slashes: [{ ink: 'teal', inner: 0.55, r: 2, arc: 3.3, sweep: 0.12, life: 0.22, y: 0.7 }, { ink: 'teal', inner: 0.55, r: 2, arc: 6.2, sweep: 0.22, life: 0.2, y: 0.55, delay: 0.06 }], puffs: [leaves(16, { from: 1, speed: [2, 4.5] }), { shape: 'splinter', ink: 'wood', n: 8, size: [0.16, 0.1], life: [0.25, 0.45], speed: [4, 7], from: 0.6, fall: 8, y: [0.5, 0.9], spin: 1.6 }, dust(6, 0.4)] },
+      'touch.rogach.gore': { slashes: [{ ink: 'teal', inner: 0.5, r: 3, arc: 2.6, sweep: 0.1, life: 0.24, y: 0.9 }], puffs: [dust(12, 0.55, { dir: 'along', cone: 1.2, speed: [3, 6], from: 1 }), leaves(10, { dir: 'along', cone: 1.2, speed: [3, 6], from: 1 })] },
+      // удар копыт, а мигом позже из-под них веером летят камни
+      'touch.rogach.stomp': {
+        puffs: [dust(18, 0.75, { from: 0.8, speed: [3, 6] }), { shape: 'chip', ink: 'stone', n: 14, size: [0.26, 0.18], life: [0.35, 0.55], speed: [9, 14], dir: 'along', cone: 0.62, lift: 0.25, drag: 1.5, fall: 9, from: 1.6, y: [0.1, 0.3], spin: 1.8, delay: 0.1 }, dust(12, 0.5, { dir: 'along', cone: 0.65, speed: [8, 12], drag: 3, from: 1.6, delay: 0.1 })],
+        marks: [{ shape: 'crack', ink: 'soot', size: [1.9, 2.2], life: 2.2 }, { shape: 'ring', ink: 'dust', size: [0.6, 2.4], life: 0.28, band: 0.24 }],
+      },
       'touch.rogach.charge': { puffs: [dust(12, 0.6, { dir: 'back', cone: 0.6, speed: [2, 5] }), leaves(6, { dir: 'back', cone: 0.8 })] },
       'rogach.crash': {
         puffs: [dust(16, 0.7), chips(12), { shape: 'chip', ink: 'stone', n: 12, size: [0.2, 0.14], life: [0.4, 0.8], speed: [2.5, 6], lift: 0.7, fall: 12, y: [0.4, 1.4], spin: 1.4 }, { shape: 'star', ink: 'gold', n: 1, size: [1.4, 0.5], life: [0.16, 0.22], y: [1.2, 1.2], key: true }],
@@ -52,6 +60,7 @@ export const look: ViewContent = {
   }],
   sounds: {
     'windup.kustar.lunge': 'kustar.windup', 'touch.kustar.lunge': 'kustar.lunge', 'voice.kustar': 'kustar.voice', 'kill.kustar': 'kustar.death', 'cue.kustar.rustle': 'kustar.rustle',
+    ...Object.fromEntries(['kustar.spin', 'rogach.gore', 'rogach.stomp'].flatMap((id) => [[`windup.${id}`, `${id}.windup`], [`touch.${id}`, id]])),
     'windup.rogach.charge': 'rogach.windup', 'touch.rogach.charge': 'rogach.charge', 'voice.rogach': 'rogach.voice', 'kill.rogach': 'rogach.death', 'cue.rogach.crash': 'rogach.crash',
     'windup.sporovik.cloud': 'sporovik.windup', 'voice.sporovik': 'sporovik.voice', 'kill.sporovik': 'sporovik.death', 'cue.sporovik.swell': 'sporovik.windup', 'cue.sporovik.cloud': 'sporovik.cloud',
     'windup.kosolap.roar': 'kosolap.breath', 'touch.kosolap.roar': 'kosolap.roar', 'voice.kosolap': 'kosolap.voice', 'kill.kosolap': 'kosolap.death',

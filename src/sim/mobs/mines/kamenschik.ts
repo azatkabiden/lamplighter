@@ -6,6 +6,7 @@ import { DT } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
 const row = data.attacks['kamenschik.slam'], slam = blow({ tag: row.id, base: row.damage, heavy: row.heavy, area: true, push: 1.5 });
+const lob = data.attacks['kamenschik.throw'], swing = data.attacks['kamenschik.sweep'];
 const call = data.attacks['prikazchik.whistle'], cart = blow({ tag: call.id, base: call.damage, heavy: call.heavy, push: 2 }), W = data.worlds.mines.numbers;
 /** Трещина бежит от удара столько секунд. */
 const CRACK = 0.15;
@@ -40,7 +41,7 @@ function bump(s: Sim, z: Zone, a: Actor): void {
   s.combat.hit(a, blow({ tag: 'cart', kind: 'hazard', scale: 'percent', base: share, push: 2 }), { source: 0, team: 'none', x: z.x, z: z.z });
 }
 
-/** Каменщик и Приказчик: кувалда в пол, от неё вперёд бежит трещина. Приказчик ещё свистит вагонетку. */
+/** Каменщик и Приказчик: кувалда в пол, от неё вперёд бежит трещина. Каменщик издали бросает глыбу, вблизи метёт кувалдой. Приказчик ещё свистит вагонетку. */
 export const kamenschik: Content = {
   mobs: { kamenschik: { spawn(_s, me) { me.data.turn = 2.4; } }, prikazchik: { spawn(_s, me) { me.data.turn = 2.6; } } },
   attacks: {
@@ -56,6 +57,9 @@ export const kamenschik: Content = {
         s.emit('cue', { id: 'kamenschik.crack', actor: 0, x: me.x + cos(act.face) * row.numbers.crack * 0.8, z: me.z + sin(act.face) * row.numbers.crack * 0.8, value: act.face });
       },
     },
+    /** Глыба летит вторую половину замаха и падает в круг в миг удара. */
+    'kamenschik.throw': { windup: lob.windup, tail: lob.tail, seat: lob.seat, warn: lob.warn!, atTarget: true, blow: blow({ tag: lob.id, kind: 'ranged', base: lob.damage, area: true, push: 1 }) },
+    'kamenschik.sweep': { windup: swing.windup, tail: swing.tail, seat: swing.seat, warn: swing.warn!, blow: blow({ tag: swing.id, base: swing.damage, area: true, push: swing.numbers.push }) },
     'prikazchik.whistle': {
       windup: call.windup, tail: call.tail, seat: 'free',
       start(s, me, act) {

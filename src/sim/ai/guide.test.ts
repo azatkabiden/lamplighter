@@ -5,7 +5,7 @@ import { blow, shape, status } from '../../core/make.ts';
 import { cos, sin } from '../../core/math.ts';
 import { data } from '../../data/index.ts';
 import { modules } from '../modules.ts';
-import { foe, of, probe, run, until, wall } from './probe.test.ts';
+import { foe, only, of, probe, run, until, wall } from './probe.test.ts';
 
 // Пример из описания папки, слово в слово.
 const row = data.attacks['rogach.charge'];
@@ -49,7 +49,7 @@ test('связка: второй удар сразу за первым, пере
   const lunge = (row: typeof one) => ({ windup: row.windup, tail: row.tail, seat: 'melee' as const, warn: row.warn!, blow: blow({ tag: row.id, base: row.damage }) });
   const pair: Content = { mobs: { ledorub: {} }, attacks: { [one.id]: { ...lunge(one), end(s, me) { s.ai.attack(me, two.id); } }, [two.id]: lunge(two) } };
   const p = probe({ extra: probe().s.reg.mobs.ledorub ? [] : [pair] });
-  const a = foe(p, 'ledorub', 4, 0);
+  const a = only(p, foe(p, 'ledorub', 4, 0));
   run(p, 20);
   const seen = p.log.filter((l) => l.e.type === 'windup' && l.e.actor === a.id).map((l) => ({ t: l.t, id: (l.e as { id: string }).id }));
   assert.ok(seen.length >= 8);

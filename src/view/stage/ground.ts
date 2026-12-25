@@ -1,4 +1,5 @@
 // Земля уровня: сетка по плану карты. Высоты общие с теми, по которым ходят, поэтому ноги не тонут и не висят.
+import { orderIndex } from '../render/order.ts';
 import { UNIT, type Group } from '../render/model.ts';
 import type { Shores } from '../world/shores.ts';
 import { FAR, hash, noise, STEP, type Plan } from './plan.ts';
@@ -102,7 +103,9 @@ export function makeLand(plan: Plan, shores: Shores, grounds: readonly Patch[], 
         q += 6;
       }
     }
-    if (seen) tiles.push({ group: g, at: [cx, 0, cz], scale: SCALE });
+    if (!seen) continue;
+    g.index = orderIndex(g);
+    tiles.push({ group: g, at: [cx, 0, cz], scale: SCALE });
   }
   return { height: (x, z) => plan.at(top, x, z), walk: (x, z) => plan.at(stand, x, z), tiles };
 }

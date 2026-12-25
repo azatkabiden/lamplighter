@@ -124,7 +124,8 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
       const p = parts[i];
       if (gone >= 0 || (p.when && !p.when(a, f))) { b.parts[i]?.free(); b.parts[i] = null; continue; }
       const it = (b.parts[i] ??= take(p.model, 'prop')), bone = p.bone ? b.mob?.kind.skeleton.index[p.bone] : undefined;
-      it.actor.visible = true; it.actor.scale = act.scale; it.actor.flash = recoil.flash;
+      it.actor.visible = true; it.actor.scale = act.scale; it.actor.flash = p.move ? 0 : recoil.flash;
+      if (p.move) { p.move(it.actor, a, b, kit.height); continue; }
       { const o = p.at ?? ORIGIN; v1.set(o[0], o[1], o[2]); } q1.copy(act.turn);
       if (bone !== undefined) {
         // мир кости: 3×4 по строкам, из позы покоя в текущую

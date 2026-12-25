@@ -14,7 +14,7 @@ test('звуки топей: не хрипят, не молчат, начина�
 })
 test('замах звучит не дольше самого замаха', () => {
   for (const id of ['utopets','golovastik','gnilushka','omutnik','zvonar']) for (const a of attacksOf(id)) {
-    const s = sounds[a.id] && a.id !== 'utopets.grab' ? sounds[a.id] : sounds[(guards[id] ? id : a.id.split('.')[0])+'.windup']
+    const s = sounds[a.id+'.windup'] ? sounds[a.id+'.windup'] : sounds[a.id] && a.id !== 'utopets.grab' ? sounds[a.id] : sounds[(guards[id] ? id : a.id.split('.')[0])+'.windup']
     if (a.id === 'golovastik.leap') { assert(Math.max(...sounds['golovastik.windup'].patch.layers.map(l => l.at+l.duration)) <= a.windup+.02); continue }
     const time = Math.max(...s.patch.layers.map(l => l.at+l.duration))
     assert(time <= a.windup+.02 && time > a.windup*.7,`${a.id}: ${time}`)

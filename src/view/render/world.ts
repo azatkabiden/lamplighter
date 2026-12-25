@@ -1,4 +1,4 @@
-// Окружение: неподвижные предметы склеены по кускам карты, трава и деревья расставлены копиями с упрощением вдали.
+// Окружение: неподвижные предметы склеены по кускам карты, трава и деревья расставлены копиями.
 import * as THREE from 'three';
 import { MAT, UNIT, type Group, type Model } from './model.ts';
 
@@ -46,22 +46,21 @@ export function bound(g: THREE.BufferGeometry): void {
   g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
 }
 
-/** far: дальше этого расстояния предмет не рисуется, мелочь собирается отдельно от крупного. */
-export type Placement = { model: Model; at: THREE.Matrix4; far?: number; /** номер преграды: по нему setFade делает предмет прозрачным */ id?: number };
+export type Placement = { model: Model; at: THREE.Matrix4; /** номер преграды: по нему setFade делает предмет прозрачным */ id?: number };
 /** Преграда внутри куска: номер и точка основания, по которой её узнаёт шейдер. */
 export type Mark = { id: number; x: number; z: number };
-export type StaticChunk = { geometry: THREE.BufferGeometry; origin: THREE.Vector3; kind: 'solid' | 'glass'; far: number; marks: Mark[] };
+export type StaticChunk = { geometry: THREE.BufferGeometry; origin: THREE.Vector3; kind: 'solid' | 'glass'; marks: Mark[] };
 
 export function mergeStatic(list: Placement[]): StaticChunk[] {
-  const cells = new Map<string, { x: number; z: number; kind: 'solid' | 'glass'; far: number; parts: { g: Group; at: THREE.Matrix4; id?: number }[] }>();
+  const cells = new Map<string, { x: number; z: number; kind: 'solid' | 'glass'; parts: { g: Group; at: THREE.Matrix4; id?: number }[] }>();
   for (const p of list) {
-    const e = p.at.elements, x = Math.floor(e[12] / CHUNK), z = Math.floor(e[14] / CHUNK), far = p.far ?? Infinity;
+    const e = p.at.elements, x = Math.floor(e[12] / CHUNK), z = Math.floor(e[14] / CHUNK);
     for (const kind of ['solid', 'glass'] as const) {
       const g = p.model.lods[0][kind];
       if (!g) continue;
-      const key = `${kind},${x},${z},${far}`;
+      const key = `${kind},${x},${z}`;
       let c = cells.get(key);
-      if (!c) cells.set(key, (c = { x, z, kind, far, parts: [] }));
+      if (!c) cells.set(key, (c = { x, z, kind, parts: [] }));
       c.parts.push({ g, at: p.at, id: p.id });
     }
   }
@@ -94,35 +93,38 @@ export function mergeStatic(list: Placement[]): StaticChunk[] {
     }
     const geometry = geometryOf(out);
     bound(geometry);
-    return { geometry, origin, kind: c.kind, far: c.far, marks };
+    return { geometry, origin, kind: c.kind, marks };
   });
 }
 
 /** Одна строка расстановки: x, y, z, размер, поворот (кватернион), цвет. */
 export const ITEM = 11;
 export type Scatter = {
-  /** от ближнего к дальнему; граница в метрах от камеры */
-  lods: { group: Group; until: number }[];
+  /** ступени модели от подробной к грубой */
+  lods: Group[];
+  /** Какой ступенью рисовать. Одна на всё поле: пока копия в кадре, она не должна меняться. На Низком берётся следующая. */
+  step?: number;
   items: Float32Array;
   /** номера преград по строкам, −1: не преграда */
   ids?: ArrayLike<number>;
   shadow: boolean;
-  /** высота с запасом: по ней отсекается кусок */
+  /** низкую листву (меньше 2 м) шейдер расширяет до точки экрана сам */
   height: number;
-  /** трава подчиняется дальности травы из качества */
+  /** трава: на Низком рисуется не вся */
   grass?: boolean;
 };
+/** Что взять из поля: копии внутри плоскостей, копии ближе near.radius, долю share. */
+export type Pick = { planes?: readonly THREE.Plane[]; near?: THREE.Sphere; share?: number };
 
 const CELL = 4;
-/** Доля пучков, которая остаётся через d метров после начала прореживания. */
-export const density = (d: number): number => Math.max(0.4, 1 - Math.max(0, d) / 25);
 /** Копии одной модели. Видимые строки собираются заново, только когда камера заметно сдвинулась. */
 export class ScatterField {
   readonly #cells: { box: THREE.Box3; from: number; to: number }[] = [];
   readonly #pos: Float32Array;
   readonly #rot: Int16Array;
   readonly #col: Uint8Array;
-  readonly #near: number[] = [];
+  /** Столбик вокруг копии размером 1: середина, половина высоты, радиус. */
+  readonly #post: { mid: number; half: number; wide: number };
   readonly count: number;
   readonly source: Scatter;
 
@@ -134,82 +136,58 @@ export class ScatterField {
     this.#pos = new Float32Array(n * 4);
     this.#rot = new Int16Array(n * 4);
     this.#col = new Uint8Array(n * 4);
+    const { mid, half, wide } = (this.#post = postOf(source.lods[0]));
     let last = NaN;
     order.forEach((o, i) => {
       const a = o * ITEM;
       for (let k = 0; k < 4; k++) { this.#pos[i * 4 + k] = it[a + k]; this.#rot[i * 4 + k] = Math.round(it[a + 4 + k] * 32767); }
       for (let k = 0; k < 3; k++) this.#col[i * 4 + k] = Math.min(255, Math.round(it[a + 8 + k] * 127.5));
       if (key(o) !== last) { last = key(o); this.#cells.push({ box: new THREE.Box3(), from: i, to: i }); }
-      const c = this.#cells.at(-1)!, r = source.height * it[a + 3];
+      const c = this.#cells.at(-1)!, r = (Math.abs(mid) + Math.hypot(half, wide)) * it[a + 3];
       c.to = i + 1;
-      c.box.expandByPoint(new THREE.Vector3(it[a] - r, it[a + 1] - 0.3, it[a + 2] - r)).expandByPoint(new THREE.Vector3(it[a] + r, it[a + 1] + r, it[a + 2] + r));
+      c.box.expandByPoint(new THREE.Vector3(it[a] - r, it[a + 1] - r, it[a + 2] - r)).expandByPoint(new THREE.Vector3(it[a] + r, it[a + 1] + r, it[a + 2] + r));
     });
   }
 
-  /** Раскладывает видимое по пачкам: пачка i берёт строки с расстоянием до until[i]. Трава вдали редеет, а оставшиеся пучки крупнее. */
-  fill(batches: Batch[], until: number[], seen: (b: THREE.Box3) => boolean, eye: THREE.Vector3, from = Infinity): void {
-    for (const b of batches) b.count = 0;
-    const P = this.#pos, near = this.#near, far = until[until.length - 1] ** 2, thin = !!this.source.grass;
-    for (let k = 0; k < until.length; k++) near[k] = until[k] * until[k];
+  /** Собирает в пачку видимые копии: сперва по клеткам, потом каждую отдельно. */
+  fill(b: Batch, seen: (b: THREE.Box3) => boolean, { planes = NONE, near, share = 1 }: Pick = {}): void {
+    b.count = 0;
+    const P = this.#pos, R = this.#rot, C = this.#col, { mid, half, wide } = this.#post;
     for (const c of this.#cells) {
       if (!seen(c.box)) continue;
-      for (let i = c.from; i < c.to; i++) {
-        const j = i * 4, d = (P[j] - eye.x) ** 2 + (P[j + 1] - eye.y) ** 2 + (P[j + 2] - eye.z) ** 2;
-        if (d >= far) continue;
-        let k = 0, size = P[j + 3];
-        if (thin && d > from * from) {
-          const keep = density(Math.sqrt(d) - from), left = keep - ((i * 0.618034) % 1);
-          if (left <= 0) continue;
-          size *= Math.min(1, left / 0.12) * (1.35 - 0.35 * keep); // пучок у порога усыхает, а не пропадает разом
+      next: for (let i = c.from; i < c.to; i++) {
+        if (share < 1 && (i * 0.618034) % 1 > share) continue;
+        const j = i * 4, x = P[j], y = P[j + 1], z = P[j + 2], size = P[j + 3];
+        if (near && (x - near.center.x) ** 2 + (y - near.center.y) ** 2 + (z - near.center.z) ** 2 >= near.radius ** 2) continue;
+        if (planes.length) {
+          // ось столбика наклонена вместе с копией
+          const qx = R[j] / 32767, qy = R[j + 1] / 32767, qz = R[j + 2] / 32767, qw = R[j + 3] / 32767, ax = 2 * (qx * qy - qw * qz), ay = 1 - 2 * (qx * qx + qz * qz), az = 2 * (qy * qz + qw * qx), h = mid * size;
+          for (const { normal: n, constant } of planes) {
+            const along = n.x * ax + n.y * ay + n.z * az;
+            if (n.x * x + n.y * y + n.z * z + along * h + constant < -(half * Math.abs(along) + wide * Math.sqrt(Math.max(0, 1 - along * along))) * size) continue next;
+          }
         }
-        while (d >= near[k]) k++;
-        const b = batches[k], o = b.take() * 4;
-        for (let q = 0; q < 4; q++) { b.pos.array[o + q] = P[j + q]; b.rot.array[o + q] = this.#rot[j + q]; b.col.array[o + q] = this.#col[j + q]; }
-        b.pos.array[o + 3] = size;
+        const o = b.take() * 4;
+        for (let q = 0; q < 4; q++) { b.pos.array[o + q] = P[j + q]; b.rot.array[o + q] = R[j + q]; b.col.array[o + q] = C[j + q]; }
       }
     }
-    fold(batches, FOLD);
-    for (const b of batches) b.flush();
+    b.flush();
   }
 }
-
-/** Лишние треугольники, которые дешевле отдельного вызова: видеокарте это доли процента кадра. */
-export const FOLD = 12_000;
-/** Ступень модели, как её видит fold: сколько копий и треугольников в одной. */
-interface Step<T> { count: number; readonly tris: number; readonly look: Look; join(from: T): void }
-/** Сколько поверхности у ступени и сколько из неё светится, м². */
-export type Look = { area: number; glow: number };
-/** Похожие ступени: такая доля поверхности и света осталась. Иначе переход порога виден: вся дальняя группа разом меняет вид, и заметнее всего огни. */
-const ALIKE = { area: 0.45, glow: 0.7 };
-const looks = new WeakMap<THREE.BufferGeometry, Look>();
-export function lookOf(g: THREE.BufferGeometry): Look {
-  const known = looks.get(g);
-  if (known) return known;
-  const p = g.getAttribute('position').array, bake = g.getAttribute('aBake').array, at = g.index!.array, out = { area: 0, glow: 0 };
-  for (let i = 0; i < at.length; i += 3) {
-    const a = at[i] * 4, b = at[i + 1] * 4, c = at[i + 2] * 4, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
-    const s = (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2) * UNIT * UNIT;
-    out.area += s;
-    if (bake[a + 3] === MAT.glow) out.glow += s;
-  }
-  looks.set(g, out);
-  return out;
+/** Поле копий на экране. steps: обычная ступень и та, что грубее, для Низкого. */
+export type Shown = { field: ScatterField; steps: Batch[] };
+/** Что видно из поля. Ступень и доля травы зависят только от качества: ни шаг героя, ни толпа облик копии не меняют. */
+export function show({ field, steps }: Shown, quality: { step: number; grass: number }, seen: (b: THREE.Box3) => boolean, planes: readonly THREE.Plane[]): void {
+  const now = steps[Math.min(quality.step, steps.length - 1)];
+  for (const b of steps) if (b !== now && b.count) { b.count = 0; b.flush(); }
+  field.fill(now, seen, { planes, share: field.source.grass ? quality.grass : 1 });
 }
-const alike = (near: Look, far: Look): boolean => far.area >= near.area * ALIKE.area && far.glow >= near.glow * ALIKE.glow;
-/** Дальнюю ступень с горсткой копий рисуем вместе с соседней ближней: вид тот же, а вызовом меньше. */
-export function fold<T extends Step<T>>(steps: readonly T[], extra: number, last = steps.length): void {
-  let head: T | null = null;
-  for (let i = 0; i < last; i++) {
-    const s = steps[i];
-    if (!s.count) continue;
-    if (head && s.count * (head.tris - s.tris) < extra && alike(head.look, s.look)) { head.join(s); s.count = 0; } else head = s;
-  }
-}
-
-/** Первые n строк from вслед за at строками to. */
-export function append(to: THREE.InstancedBufferAttribute, at: number, from: THREE.InstancedBufferAttribute, n: number): void {
-  const a = to.array, b = from.array, size = to.itemSize;
-  for (let i = 0; i < n * size; i++) a[at * size + i] = b[i];
+const NONE: readonly THREE.Plane[] = [];
+function postOf(g: Group): { mid: number; half: number; wide: number } {
+  const p = g.position;
+  let low = Infinity, high = -Infinity, wide = 0;
+  for (let i = 0; i < p.length; i += 4) { low = Math.min(low, p[i + 1]); high = Math.max(high, p[i + 1]); wide = Math.max(wide, Math.hypot(p[i], p[i + 2])); }
+  return { mid: ((low + high) / 2) * UNIT, half: ((high - low) / 2) * UNIT, wide: wide * UNIT };
 }
 
 /** Геометрия с копиями: атрибуты расстановки поверх общей модели. */
@@ -219,16 +197,12 @@ export class Batch {
   rot!: THREE.InstancedBufferAttribute;
   col!: THREE.InstancedBufferAttribute;
   count = 0;
-  readonly tris: number;
-  readonly look: Look;
   #room = 0;
 
   /** Видна малая часть карты, поэтому место под копии растёт по надобности: на всю траву оно весило бы 100 МБ. */
   constructor(base: THREE.BufferGeometry, capacity: number) {
     for (const [k, a] of Object.entries(base.attributes)) this.geometry.setAttribute(k, a);
     this.geometry.setIndex(base.index);
-    this.tris = base.index!.count / 3;
-    this.look = lookOf(base);
     this.#grow(Math.min(capacity, 512));
     this.geometry.instanceCount = 0;
   }
@@ -246,14 +220,6 @@ export class Batch {
   }
   /** Место под ещё одну строку, ответ её номер. */
   take(): number { if (this.count === this.#room) this.#grow(this.#room * 2); return this.count++; }
-
-  /** Забрать строки соседней ступени. */
-  join(from: Batch): void {
-    const at = this.count, n = from.count;
-    while (this.#room < at + n) this.#grow(this.#room * 2);
-    append(this.pos, at, from.pos, n); append(this.rot, at, from.rot, n); append(this.col, at, from.col, n);
-    this.count = at + n;
-  }
 
   /** Одна строка прямо из расстановки, для прозрачных преград. */
   put(items: Float32Array, row: number): void {

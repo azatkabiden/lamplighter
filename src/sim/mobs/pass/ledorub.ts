@@ -1,12 +1,12 @@
 import type { AttackBehaviour, Content, Sim } from '../../../core/api.ts';
 import { blow } from '../../../core/make.ts';
-import { atan2, cos, sin } from '../../../core/math.ts';
+import { atan2, cos, hypot, sin } from '../../../core/math.ts';
 import type { Action, Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 import type { AttackDef } from '../../../data/types.ts';
 import { sweep } from '../../../core/lane.ts';
 
-const one = data.attacks['ledorub.lunge'], two = data.attacks['ledorub.second'], run = data.attacks['konduktor.run'];
+const one = data.attacks['ledorub.lunge'], two = data.attacks['ledorub.second'], jump = data.attacks['ledorub.leap'], run = data.attacks['konduktor.run'];
 const ram = blow({ tag: run.id, base: run.damage, heavy: run.heavy, push: 1.5 });
 /** Стоит между пробегами, с. */
 const REST = 0.15;
@@ -40,12 +40,23 @@ function again(s: Sim, me: Actor, act: Action): void {
   s.emit('windup', { actor: me.id, def: me.def, id: act.id, time: act.windup, x: me.x, z: me.z });
 }
 
-/** Ледоруб и Кондуктор: два выпада связкой. Кондуктор ещё пробегает арену трижды, каждый раз через героя и до самой стены. */
+/** Ледоруб и Кондуктор: два выпада связкой. Ледоруб ещё прыгает сверху, и клювы застревают во льду: это окно для ответа. Кондуктор ещё пробегает арену трижды, каждый раз через героя и до самой стены. */
 export const ledorub: Content = {
   mobs: { ledorub: { spawn(_s, me) { me.data.turn = 6; } }, konduktor: { spawn(_s, me) { me.data.turn = 5; } } },
   attacks: {
     'ledorub.lunge': { ...lunge(one), end(s, me) { s.ai.attack(me, two.id); } },
     'ledorub.second': lunge(two),
+    'ledorub.leap': {
+      windup: jump.windup, tail: jump.tail, seat: jump.seat, warn: jump.warn!, atTarget: true, blow: blow({ tag: jump.id, base: jump.damage, area: true, push: 0.6 }),
+      windupStep(s, me, act) {
+        const left = act.windup - act.t;
+        if (act.data.leap || left > jump.numbers.dash) return;
+        act.data.leap = 1;
+        // Герой не ушёл: садится перед ним, а не на него.
+        const t = s.ai.target(me), dx = act.x - me.x, dz = act.z - me.z, far = hypot(dx, dz) || 1, near = t && hypot(t.x - act.x, t.z - act.z) < me.r + t.r ? me.r + t.r : 0, k = Math.max(0, far - near) / far;
+        s.nav.leap(me, me.x + dx * k, me.z + dz * k, Math.max(0.05, left));
+      },
+    },
     'konduktor.run': {
       windup: run.windup, tail: run.numbers.dash + REST + run.tail, seat: 'free', warn: run.warn!,
       start: clip,

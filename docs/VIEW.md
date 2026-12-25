@@ -109,10 +109,10 @@ export const look: ViewContent = { places: { forest: {
   },
   bridge: { model: 'forest/bridge', long: 2, deep: 3, high: 0.4 },
   scatter: [
-    { model: 'forest/pine', per: 9, apart: 1.7, until: [17, 25, 34, 70], height: 6, shadow: true, size: [0.8, 1.25],
+    { model: 'forest/pine', per: 9, apart: 1.7, step: 1, height: 6, shadow: true, size: [0.8, 1.25],
       thick: (a) => (a.wall < 0.3 || a.outside > 0 ? 1 : 0) },                         // только в стенах и за краем
-    { model: ['forest/grass-a', 'forest/grass-b'], per: 420, grass: true, until: [20, 45], height: 0.4, thick: edges },
-    { model: 'forest/mushroom', per: 14, until: [24], height: 0.3, thick: (a) => edges(a) * (a.patch > 0.6 ? 1 : 0.1) },
+    { model: ['forest/grass-a', 'forest/grass-b'], per: 420, grass: true, step: 1, height: 0.4, thick: edges },
+    { model: 'forest/mushroom', per: 14, height: 0.3, thick: (a) => edges(a) * (a.patch > 0.6 ? 1 : 0.1) },
   ],
 } } };
 ```

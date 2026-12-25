@@ -40,11 +40,18 @@ export const sounds: SoundContent = {
   // второй выпад слышно сразу: лязг клюва о клюв
   'ledorub.second': windup(ice(ice(sound().air(.03,.3,1500,2.4,.2),0,1660,.8),.07,1870,.6),.27),
   'ledorub.strike': touch(ice(ice(thud(sound(),0,.7),.01,1420,.9),.06,1870,.5),.31),
+  // приседает, наст хрустит, и взлетает со свистом
+  'ledorub.crouch': windup(creak(sound().voice(0,.34,140,110,.4,22).air(.42,.34,1500,2.8,.3),.02,4,.09,.7,1200),.27),
+  'ledorub.slam': touch(ice(ice(ice(thud(sound(),0,1.1),0,1320,.9),.03,1760,.7),.32,1500,.3),.35),
   'ledorub.voice': voice(ice(sound().voice(0,.12,240,300,.5,28).voice(.14,.12,280,210,.5,28),.04,2500,.2),.13),
   'ledorub.death': death(ice(ice(ice(sound().voice(0,.34,300,110,.5,22),.12,1900,.5),.22,1500,.5),.34,1150,.5),.22),
 
   'vyuga.windup': windup(gust(sound().tone(0,.66,420,.4,760,.3,6),0,.68,700,.9,.8),.28),
   'vyuga.field': touch(gust(ice(ice(sound(),0,1330,.5),.08,1760,.4),0,.9,620,1.1,.08),.32),
+  // тянет ноту вверх, в небе нарастает звон
+  'vyuga.call': windup(ice(ice(sound().tone(0,.7,520,.4,1180,.3,7).tone(.1,.6,784,.25,1568,.3,7).air(0,.7,1400,1.4,.5,9),.3,1900,.25),.5,2200,.25),.27),
+  'vyuga.drop': touch(gust(sound().tone(0,.22,1180,.4,520,.01,7),0,.3,900,.6,.1),.22),
+  'vyuga.icicle': touch(ice(ice(thud(sound().tone(0,.24,1900,.3,900,.02).air(0,.24,2000,1.4,.2),.25,.6),.25,1420,.9),.28,1980,.6),.28),
   'vyuga.calm': touch(gust(sound().tone(0,.6,700,.35,280,.02,6),0,.7,900,.7,.05),.2),
   'vyuga.voice': voice(gust(sound().tone(0,.7,520,.4,640,.2,5).tone(.05,.6,784,.2,940,.2,5),0,.7,800,.5,.5),.13),
   'vyuga.death': death(ice(ice(gust(sound().tone(0,.9,880,.6,210,.02,7),0,.9,900,.8,.1),.5,1500,.4),.62,1150,.4),.22),

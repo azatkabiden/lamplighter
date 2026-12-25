@@ -174,3 +174,51 @@ test('поля нескольких Вьюг не складываются: уд
   assert.ok(at.length >= 6, `${at.length} за 14 с`);
   at.slice(1).forEach((t, i) => assert.ok(t - at[i] > 0.9, `через ${t - at[i]}`));
 });
+
+test('Ледоруб прыгает в круг через головы, садится перед героем и долго открыт', () => {
+  const row = data.attacks['ledorub.leap'], p = field(), a = foe(p, 'ledorub', 5.5, 0);
+  own(p, a, row.id);
+  let high = false;
+  run(p, row.windup + 0.02, () => { high ||= a.layer === 'air'; });
+  assert.ok(high && a.layer === 'ground');
+  near(dist(a, p.me), a.r + p.me.r, 0.2);
+  assert.equal(hits(p, row.id).length, 1);
+  const from = p.s.w.time;
+  assert.ok(until(p, () => of(p, 'windup').length > 1, 6));
+  assert.ok(p.s.w.time - from > row.tail + 0.75, 'окно для ответа');
+  // Ушёл из круга: прыжок мимо.
+  const q = field(), b = foe(q, 'ledorub', 5.5, 0);
+  own(q, b, row.id);
+  q.s.place(q.me, 0, 3);
+  run(q, 1);
+  assert.equal(hits(q, row.id).length, 0);
+});
+test('Вьюга издали роняет три сосульки по очереди, вторая и третья ложатся по ходу героя; потом даёт окно', () => {
+  const row = data.attacks['vyuga.icicles'], p = field(), a = foe(p, 'vyuga', 9, 0), seen: { x: number; z: number; t: number; hero: number }[] = [], ids = new Set<number>();
+  a.data.iceAt = 0;
+  for (let n = 0; n < 60 * 6; n++) {
+    p.me.hp = p.me.maxHp;
+    p.s.step({ ...emptyInput(), moveZ: a.action ? 1 : 0 });
+    for (const z of p.s.w.zones) if (z.owner === a.id && z.def === 'warn' && !ids.has(z.id)) { ids.add(z.id); seen.push({ x: z.x, z: z.z, t: p.s.w.time, hero: p.me.z }); }
+    if (seen.length === 3 && !a.action) break;
+  }
+  assert.equal(seen.length, 3);
+  assert.equal(of(p, 'windup')[0].id, row.id);
+  near(seen[1].t - seen[0].t, row.numbers.gap, 0.05); near(seen[2].t - seen[1].t, row.numbers.gap, 0.05);
+  assert.ok(seen[1].z > seen[1].hero + 1 && seen[2].z > seen[2].hero + 1, 'впереди героя');
+  run(p, 0.5);
+  assert.equal(cues(p, 'vyuga.icicle').length, 3);
+  // Подошёл после сосулек: поле раскроет не сразу.
+  const from = p.s.w.time;
+  p.s.place(p.me, a.x - 3, a.z);
+  assert.ok(until(p, () => of(p, 'windup').some((e) => e.id === 'vyuga.field'), 12));
+  assert.ok(p.s.w.time - from > 2, `окно ${p.s.w.time - from}`);
+});
+test('Вьюгу оглушили: оставшиеся сосульки не падают', () => {
+  const p = field(), a = foe(p, 'vyuga', 9, 0);
+  own(p, a, 'vyuga.icicles');
+  run(p, 0.35);
+  stun(p, a, 3);
+  run(p, 2);
+  assert.equal(hits(p, 'vyuga.icicles').length + cues(p, 'vyuga.icicle').length, 0);
+});

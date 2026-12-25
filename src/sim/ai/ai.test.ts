@@ -86,8 +86,8 @@ test('бьют не больше трёх ближних и двух дальн�
   run(p, 4);
   let most = 0, far = 0, n = 0, ring = 0, moved = 0, tight = 1e9;
   run(p, 15, () => {
-    const all = p.s.w.actors.filter((a) => a.team === 'foe'), seat = (id: string): number => all.filter((a) => a.action?.id === id).length;
-    most = Math.max(most, seat('shoroh.bite')); far = Math.max(far, seat('plevun.spit'));
+    const all = p.s.w.actors.filter((a) => a.team === 'foe'), seat = (kind: string): number => all.filter((a) => a.action && p.s.reg.attacks[a.action.id].seat === kind).length;
+    most = Math.max(most, seat('melee')); far = Math.max(far, seat('ranged'));
     for (const a of all) {
       for (const b of all) if (b.id > a.id && !a.drive && !b.drive) tight = Math.min(tight, hypot(a.x - b.x, a.z - b.z) / (a.r + b.r));
       const m = p.s.w.mod.ai.minds[a.id];
@@ -515,7 +515,7 @@ test('сохранение посреди замаха, эха и рассыпа
   assert.ok(mid > 10 && echo > 1, `замахов ${mid}, эха ${echo}`);
 });
 
-test('память врагов в сохранении: у спящих её нет, в бою до 330 байт на врага', () => {
+test('память врагов в сохранении: у спящих её нет, в бою до 380 байт на врага', () => {
   const p = probe();
   for (let i = 0; i < 60; i++) foe(p, 'shoroh', (i % 10) * 0.8 + 11, Math.floor(i / 10) * 0.8 - 14, 'sleep');
   run(p, 1);
@@ -523,5 +523,5 @@ test('память врагов в сохранении: у спящих её н
   for (let i = 0; i < 20; i++) foe(p, 'shoroh', (i % 5) - 8, Math.floor(i / 5) + 3);
   run(p, 5);
   const { minds } = p.s.w.mod.ai, n = Object.keys(minds).length;
-  assert.ok(n >= 20 && JSON.stringify(minds).length / n < 330, `${JSON.stringify(minds).length / n}`);
+  assert.ok(n >= 20 && JSON.stringify(minds).length / n < 380, `${JSON.stringify(minds).length / n}`);
 });

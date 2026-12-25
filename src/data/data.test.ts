@@ -60,7 +60,8 @@ test('ссылки между таблицами', () => {
   const used = new Set<string>();
   for (const f of [...Object.values(data.foes), ...Object.values(data.guards), ...Object.values(data.bosses)]) for (const a of f.attacks) { has(data.attacks, a, f.id); used.add(a); }
   assert.deepEqual(Object.keys(data.attacks).filter((a) => !used.has(a)), []);
-  for (const f of Object.values(data.foes)) assert.equal(Math.max(...f.attacks.map((a) => data.attacks[a].damage)), f.damage, f.id);
+  // Урон врага в таблице — у первого удара, который ранит; у остальных свой.
+  for (const f of Object.values(data.foes)) assert.equal(f.attacks.map((a) => data.attacks[a].damage).find((d) => d > 0), f.damage, f.id);
   for (const g of Object.values(data.guards)) {
     has(data.foes, g.base, g.id);
     assert.equal(data.levels[g.level].guard, g.id);

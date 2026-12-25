@@ -43,7 +43,7 @@ const far = (a: Around): number => (a.water < 0.5 || a.road < 2 || a.deck || a.p
 const rim = (a: Around, wide = 1.5): number => (!dry(a) || a.road < 1.2 || a.outside > 0 ? 0 : 1 - ramp(0.1, wide, a.wall));
 /** Тротуар: у стен, не на дороге и не посреди боя. */
 const walk = (a: Around): number => (!dry(a) || a.road < 1.5 || a.wall < 0.7 || a.outside > 0 ? 0 : (1 - ramp(1.6, 3.2, a.wall)) * ramp(1.2, 2.6, a.busy));
-const TALL = { until: [14, 28, 80], shadow: true } as const;
+const TALL = { shadow: true } as const;
 
 /** Кварталы: дворы с клумбами, торговые ряды в кирпиче, старая улица в булыжнике. Меняются метров через двадцать. */
 const quarter = (a: Around): number => noise(a.x / 17, a.z / 17, 95);
@@ -57,19 +57,19 @@ const scatter: ScatterLook[] = [
   { model: ['city/turret-0', 'city/turret-1', 'city/turret-2'], per: 7, thick: (a) => far(a) * (1 - 0.8 * isle(a, 6, 91, 0.52)), size: [0.85, 1.15], tint: 0.1, apart: 3, height: 7.5, ...TALL },
   { model: ['city/tree-0', 'city/tree-1'], per: 6, thick: (a) => far(a) * (0.2 + 0.8 * isle(a, 6, 91, 0.5)), size: [0.85, 1.25], tint: 0.14, apart: 2.4, height: 5, ...TALL },
   // путь: светлые плиты; остальная земля у каждого квартала своя
-  { model: ['city/setts-0', 'city/setts-1'], per: 95, thick: (a) => (a.deck || a.pit || a.water < 0.4 || a.road > 1.05 ? 0 : 1), size: [0.85, 1.2], apart: 0.98, until: [20, 60], height: 0.1, tint: 0.12 },
-  { model: ['city/cobble-0', 'city/cobble-1'], per: 26, thick: (a) => open(a) * old(a) * isle(a, 5, 92, 0.36), size: [0.9, 1.1], apart: 1.5, until: [16, 60], height: 0.1, tint: 0.1 },
-  { model: ['city/brickset-0', 'city/brickset-1'], per: 34, thick: (a) => open(a) * rows(a) * isle(a, 6, 96, 0.3), size: [0.95, 1.15], apart: 1.35, until: [16, 60], height: 0.1, tint: 0.12 },
-  { model: ['city/weed-0', 'city/weed-1'], per: 150, grass: true, thick: (a) => (dry(a) && a.road > 1.05 && a.outside <= 0 ? Math.max(Math.max(edges(a) * 0.4, rim(a, 1.2)) * isle(a, 2.2, 93, 0.45), yard(a) * isle(a, 3.4, 97, 0.4) * ramp(0.4, 1.4, a.busy)) : 0), size: [0.8, 1.6], until: [14, 40], height: 0.35, tint: 0.2 },
-  { model: ['city/bed-0', 'city/bed-1'], per: 6, thick: (a) => (dry(a) && a.road > 1.9 && a.wall > 0.9 && a.wall < 4 && a.outside <= 0 ? yard(a) * ramp(1.6, 2.8, a.busy) : 0), size: [0.9, 1.15], apart: 3.6, until: [18, 45], height: 0.6, shadow: true, tint: 0.1 },
-  { model: ['city/leaves-0', 'city/leaves-1'], per: 24, thick: (a) => (dry(a) && a.outside < 1 ? (0.25 + 0.75 * rim(a, 2.6)) * isle(a, 3.4, 94, 0.46) : 0), size: [0.7, 1.3], apart: 1, until: [40], height: 0.1, tint: 0.2 },
+  { model: ['city/setts-0', 'city/setts-1'], per: 95, thick: (a) => (a.deck || a.pit || a.water < 0.4 || a.road > 1.05 ? 0 : 1), size: [0.85, 1.2], apart: 0.98, height: 0.1, tint: 0.12 },
+  { model: ['city/cobble-0', 'city/cobble-1'], step: 1, per: 26, thick: (a) => open(a) * old(a) * isle(a, 5, 92, 0.36), size: [0.9, 1.1], apart: 1.5, height: 0.1, tint: 0.1 },
+  { model: ['city/brickset-0', 'city/brickset-1'], step: 1, per: 34, thick: (a) => open(a) * rows(a) * isle(a, 6, 96, 0.3), size: [0.95, 1.15], apart: 1.35, height: 0.1, tint: 0.12 },
+  { model: ['city/weed-0', 'city/weed-1'], per: 150, grass: true, thick: (a) => (dry(a) && a.road > 1.05 && a.outside <= 0 ? Math.max(Math.max(edges(a) * 0.4, rim(a, 1.2)) * isle(a, 2.2, 93, 0.45), yard(a) * isle(a, 3.4, 97, 0.4) * ramp(0.4, 1.4, a.busy)) : 0), size: [0.8, 1.6], height: 0.35, tint: 0.2 },
+  { model: ['city/bed-0', 'city/bed-1'], per: 6, thick: (a) => (dry(a) && a.road > 1.9 && a.wall > 0.9 && a.wall < 4 && a.outside <= 0 ? yard(a) * ramp(1.6, 2.8, a.busy) : 0), size: [0.9, 1.15], apart: 3.6, height: 0.6, shadow: true, tint: 0.1 },
+  { model: ['city/leaves-0', 'city/leaves-1'], per: 24, thick: (a) => (dry(a) && a.outside < 1 ? (0.25 + 0.75 * rim(a, 2.6)) * isle(a, 3.4, 94, 0.46) : 0), size: [0.7, 1.3], apart: 1, height: 0.1, tint: 0.2 },
   // на порогах погасших домов жгут свечи; после маяка они бледнеют рядом с окнами
-  { model: ['city/candles-0', 'city/candles-1'], per: 9, thick: (a) => (dry(a) && a.road > 1.2 && a.outside <= 0 && a.wall > 0.35 && a.wall < 0.85 ? 1 : 0), size: [1, 1.25], apart: 5, until: [18, 45], height: 0.5, lamp: { every: 2, at: [0, 0.6, 0.4], color: '#ffb35a', power: 9, range: 5, warm: 0.4, flicker: 0.14 } },
-  { model: 'city/lost-0', per: 0.35, thick: (a) => (open(a) && a.wall > 0.8 && a.busy > 2 ? 0.8 : 0), size: [0.95, 1.1], apart: 14, until: [40], height: 0.6, shadow: true },
-  { model: 'city/lost-1', per: 1.6, thick: (a) => (open(a) && a.wall > 0.8 ? 0.3 + 0.7 * rows(a) : 0), size: [0.95, 1.3], apart: 4, until: [40], height: 0.1 },
-  { model: ['city/crates', 'city/tub', 'city/crates'], per: 5, thick: (a) => walk(a) * rows(a), size: [0.95, 1.1], apart: 2.6, until: [45], height: 1.2, shadow: true, tint: 0.08 },
-  { model: ['city/tub', 'city/bench'], per: 3, thick: (a) => walk(a) * (1 - rows(a)), size: [0.95, 1.1], apart: 3.4, until: [45], height: 1.2, shadow: true, tint: 0.08 },
-  { model: 'city/hatch', per: 1.6, thick: (a) => (dry(a) && a.wall > 1.5 && a.outside <= 0 ? 1 : 0), apart: 8, until: [40], height: 0.1 },
+  { model: ['city/candles-0', 'city/candles-1'], per: 9, thick: (a) => (dry(a) && a.road > 1.2 && a.outside <= 0 && a.wall > 0.35 && a.wall < 0.85 ? 1 : 0), size: [1, 1.25], apart: 5, height: 0.5, lamp: { every: 2, at: [0, 0.6, 0.4], color: '#ffb35a', power: 9, range: 5, warm: 0.4, flicker: 0.14 } },
+  { model: 'city/lost-0', per: 0.35, thick: (a) => (open(a) && a.wall > 0.8 && a.busy > 2 ? 0.8 : 0), size: [0.95, 1.1], apart: 14, height: 0.6, shadow: true },
+  { model: 'city/lost-1', per: 1.6, thick: (a) => (open(a) && a.wall > 0.8 ? 0.3 + 0.7 * rows(a) : 0), size: [0.95, 1.3], apart: 4, height: 0.1 },
+  { model: ['city/crates', 'city/tub', 'city/crates'], per: 5, thick: (a) => walk(a) * rows(a), size: [0.95, 1.1], apart: 2.6, height: 1.2, shadow: true, tint: 0.08 },
+  { model: ['city/tub', 'city/bench'], per: 3, thick: (a) => walk(a) * (1 - rows(a)), size: [0.95, 1.1], apart: 3.4, height: 1.2, shadow: true, tint: 0.08 },
+  { model: 'city/hatch', per: 1.6, thick: (a) => (dry(a) && a.wall > 1.5 && a.outside <= 0 ? 1 : 0), apart: 8, height: 0.1 },
 ];
 
 const still = (model: string | readonly string[], tall?: number): ThingLook => ({ model, still: true, tall });
@@ -101,8 +101,8 @@ const CLIMB = [3.5, 15] as const;
 const keepers = new Set(['city/setts-0', 'city/leaves-0', 'city/candles-0']);
 /** Внизу кварталы, на самой башне только дорожка, листья и свечи у стен. */
 const towerScatter: ScatterLook[] = [
-  { model: ['city/below-0', 'city/below-1', 'city/below-2'], per: 1.9, thick: (a) => (a.outside > 4.2 ? 1 : 0), size: [0.95, 1.2], tint: 0.14, apart: 6.6, height: 3.4, until: [40, 95] },
-  { model: ['city/cobble-0', 'city/cobble-1'], per: 26, thick: (a) => open(a) * isle(a, 5, 92, 0.42), size: [0.95, 1.15], apart: 1.5, until: [16, 60], height: 0.1, tint: 0.14 },
+  { model: ['city/below-0', 'city/below-1', 'city/below-2'], per: 1.9, thick: (a) => (a.outside > 4.2 ? 1 : 0), size: [0.95, 1.2], tint: 0.14, apart: 6.6, height: 3.4, },
+  { model: ['city/cobble-0', 'city/cobble-1'], step: 1, per: 26, thick: (a) => open(a) * isle(a, 5, 92, 0.42), size: [0.95, 1.15], apart: 1.5, height: 0.1, tint: 0.14 },
   ...scatter.filter((l) => keepers.has(typeof l.model === 'string' ? l.model : l.model[0])),
 ];
 /** Ребро зала: с дальней стороны целое, с ближней к камере обрубок, чтобы не закрывать бой. */

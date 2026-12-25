@@ -33,7 +33,7 @@ export function resident(who: string, habit: Habit, cat = false): ThingLook {
 }
 
 function live(kit: Kit, t: Thing, who: string, name: string, habit: Habit, cat: boolean): Own<Thing> {
-  const model = kit.model(name), kind = kindOf(who, model.bones!, cat), crowd = kit.view.addCrowd(model, 'hero', 1, { until: [16, 60] }), a = crowd.add(), mob = new Mob(kind, t.id), { index } = kind.skeleton, head = index.head * STEP;
+  const model = kit.model(name), kind = kindOf(who, model.bones!, cat), crowd = kit.view.addCrowd(model, 'hero', 1), a = crowd.add(), mob = new Mob(kind, t.id), { index } = kind.skeleton, head = index.head * STEP;
   const act: MobAct = { id: '', t: 0, touch: 1, total: 2 }, start = habit.tasks[0].at ?? habit.home;
   let x = t.x + start.at[0], z = t.z + start.at[1], turn = start.turn, task = 0, since = 0, playing = '', begun = 0, look = 0, met = false, said = 0;
   a.scale = habit.scale ?? 1;

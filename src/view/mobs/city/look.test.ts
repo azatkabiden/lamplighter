@@ -10,7 +10,7 @@ const ALL = ['ten', 'maneken', 'fonarnik', 'dvornik', 'bliznetsy'];
 for (const id of ALL) test(`${(foes[id] ?? guards[id]).name}: модель по бюджету, движения полные, удар приходится на касание`, () => checkMoves(id, checkModels(id, look.mobs![id])));
 test('каждый сигнал города из sim виден и слышен', () => {
   const text = ['ten', 'maneken', 'fonarnik'].map((f) => readFileSync(new URL(`../../../sim/mobs/city/${f}.ts`, import.meta.url), 'utf8')).join('\n'), cues = new Set([...text.matchAll(/'cue', \{ id: ([^,]+),/g)].flatMap((m) => [...m[1].matchAll(/'([\w.]+)'/g)].map((q) => q[1])));
-  assert.equal(cues.size, 6);
+  assert.equal(cues.size, 7);
   for (const c of cues) { assert.ok(look.fx![0].effects![c], `${c} не виден`); assert.ok(look.sounds![`cue.${c}`], `${c} не слышен`); }
   for (const [id, names] of [['ten', ['roll', 'fade']], ['maneken', ['freeze', 'wake']], ['bliznetsy', ['freeze', 'wake']]] as const) for (const n of names) assert.ok(checkModels(id, look.mobs![id]).clips[n], `${id}: нет ${n}`);
 });

@@ -14,30 +14,27 @@ export type Quality = {
   sunTaps: 1 | 4;
   lanternSize: 0 | 256 | 512;
   lamps: 0 | 4 | 8;
-  /** до какого расстояния от камеры рисуется густая трава */
+  /** какая доля травы рисуется */
   grass: number;
-  /** с какого расстояния она редеет: реже трава, меньше дрожит */
-  thin: number;
-  /** до какого расстояния видны рельеф росписи и блики */
+  /** до какого расстояния видны рельеф росписи и блики: 0 или дальше края кадра, иначе они проступали бы на ходу */
   detail: number;
-  /** множитель расстояний упрощения */
-  lod: number;
+  /** на сколько ступеней модели грубее обычного. От расстояния ступень не зависит */
+  step: 0 | 1;
 };
 export type Level = 'low' | 'medium' | 'high';
 
 export const QUALITY: Record<Level, Quality> = {
-  high: { scale: 1, msaa: 2, fxaa: true, ao: 8, dof: true, bloom: true, sunSize: 3072, sunTaps: 4, lanternSize: 512, lamps: 8, grass: 34, thin: 21, detail: 26, lod: 1 },
-  medium: { scale: 0.85, msaa: 0, fxaa: true, ao: 6, dof: true, bloom: true, sunSize: 2048, sunTaps: 4, lanternSize: 256, lamps: 8, grass: 28, thin: 14, detail: 20, lod: 0.85 },
-  low: { scale: 0.7, msaa: 0, fxaa: true, ao: 0, dof: false, bloom: true, sunSize: 1536, sunTaps: 1, lanternSize: 256, lamps: 4, grass: 24, thin: 14, detail: 0, lod: 0.7 },
+  high: { scale: 1, msaa: 2, fxaa: true, ao: 8, dof: true, bloom: true, sunSize: 3072, sunTaps: 4, lanternSize: 512, lamps: 8, grass: 1, detail: 90, step: 0 },
+  medium: { scale: 0.85, msaa: 0, fxaa: true, ao: 6, dof: true, bloom: true, sunSize: 2048, sunTaps: 4, lanternSize: 256, lamps: 8, grass: 1, detail: 90, step: 0 },
+  low: { scale: 0.7, msaa: 0, fxaa: true, ao: 0, dof: false, bloom: true, sunSize: 1536, sunTaps: 1, lanternSize: 256, lamps: 4, grass: 0.6, detail: 0, step: 1 },
 };
 
-/** Упрощения в порядке ARCHITECTURE: берутся по одному, пока кадр не уложится. */
+/** Упрощения в порядке ARCHITECTURE: берутся по одному, пока кадр не уложится. Состав и сетки видимого не трогают. */
 export const SIMPLIFY: { name: string; set: (q: Quality) => Partial<Quality> }[] = [
   { name: 'затенение только в вершинах', set: () => ({ ao: 0 }) },
   { name: 'без размытия вдали', set: () => ({ dof: false }) },
   { name: 'тень фонаря вполовину', set: () => ({ lanternSize: 256 }) },
   { name: 'точечных ламп 4', set: () => ({ lamps: 4 }) },
-  { name: 'трава вдали реже', set: (q) => ({ grass: q.grass * 0.65 }) },
   { name: 'тень солнца вполовину', set: (q) => ({ sunSize: q.sunSize / 2 }) },
   { name: 'разрешение кадра 85%', set: (q) => ({ scale: q.scale * 0.85 }) },
 ];

@@ -3,7 +3,7 @@ import { blow } from '../../../core/make.ts';
 import { cos, hypot, sin } from '../../../core/math.ts';
 import { data } from '../../../data/index.ts';
 
-const row = data.attacks['kustar.lunge'], { reach } = data.foes.kustar.numbers;
+const row = data.attacks['kustar.lunge'], spin = data.attacks['kustar.spin'], { reach } = data.foes.kustar.numbers;
 /** Ближе этого спящий куст дрожит и приоткрывает глаза, раз в столько секунд. */
 export const RUSTLE = { near: 7.5, every: 1.3 };
 /** Соседи подняли тревогу: сидит в засаде ещё столько секунд, потом выходит сам. */
@@ -29,6 +29,7 @@ export const kustar: Content = {
     },
   },
   attacks: {
+    'kustar.spin': { windup: spin.windup, tail: spin.tail, seat: spin.seat, warn: spin.warn!, blow: blow({ tag: spin.id, base: spin.damage, push: 1 }) },
     'kustar.lunge': {
       windup: row.windup, tail: row.tail, seat: row.seat, warn: row.warn!, blow: blow({ tag: row.id, base: row.damage, push: 0.8 }),
       windupStep(s, me, act) {

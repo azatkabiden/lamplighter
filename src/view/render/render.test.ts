@@ -3,14 +3,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { BoneTexture, coarse, Crowd, FAR_ACTOR, footOf, MAX_ACTORS, MAX_BONES, solidIndex, Spots } from './crowd.ts';
+import { BoneTexture, coarse, Crowd, footOf, MAX_ACTORS, MAX_BONES, solidIndex, Spots } from './crowd.ts';
 import type { Lamp } from './index.ts';
 import { LAMP_FADE, makeLampSlots, SPARE } from './lamps.ts';
 import { MAT, packModel, triangles, UNIT, unpackModel, type Group, type Model } from './model.ts';
 import { FOREST, skyLight } from './mood.ts';
 import { chooseLevel, QUALITY, SIMPLIFY } from './quality.ts';
 import { FADE, REACH, snap, SunShadow } from './shadows.ts';
-import { Batch, CHUNK, CHUNK_SCALE, fold, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Scatter } from './world.ts';
+import { Batch, CHUNK, CHUNK_SCALE, geometryOf, ITEM, mergeStatic, ScatterField, slim, type Scatter } from './world.ts';
 
 /** Один треугольник со стороной 1 м у начала координат. */
 function piece(o: { skin?: boolean; wide?: boolean } = {}): Group {
@@ -21,8 +21,6 @@ function piece(o: { skin?: boolean; wide?: boolean } = {}): Group {
     ...(o.skin ? { skin: new Uint8Array(12).fill(1) } : {}), index: o.wide ? Uint32Array.of(0, 1, 2) : Uint16Array.of(0, 1, 2),
   };
 }
-/** Тот же треугольник много раз: подробную ступень с ней грубая не догонит, и сливать их незачем. */
-const dense = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.setIndex(new THREE.BufferAttribute(new Uint16Array(3 * 20_000), 1));
 const model = (g = piece()): Model => ({ lods: [{ solid: g }], radius: 1 });
 
 test('модель: сборка и разбор возвращают то же самое, в том числе со сдвигом в общем файле', () => {
@@ -46,19 +44,21 @@ test('«Авто» берёт лучшее гладкое, иначе лучше
 
 test('каждое упрощение что-то убавляет и ничего не прибавляет', () => {
   for (const q of Object.values(QUALITY)) for (const s of SIMPLIFY) for (const [k, v] of Object.entries(s.set(q))) assert.ok(Number(v) <= Number(q[k as keyof typeof q]), `${s.name}: ${k}`);
+  // автокачество не вправе менять то, из чего состоит кадр
+  for (const s of SIMPLIFY) for (const k of ['grass', 'step', 'detail']) assert.ok(!(k in s.set(QUALITY.high)), `${s.name}: ${k}`);
   for (const s of SIMPLIFY) assert.ok(Object.entries(s.set(QUALITY.high)).some(([k, v]) => Number(v) < Number(QUALITY.high[k as keyof typeof QUALITY.high])), s.name);
 });
 
-test('склейка: предметы одного куска в одной сетке, точка и опора на своих местах, мелочь отдельно', () => {
+test('склейка: предметы одного куска в одной сетке, точка и опора на своих местах', () => {
   const at = (x: number, z: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, 0.5, z), m = model();
-  const chunks = mergeStatic([{ model: m, at: at(1, 1), id: 4 }, { model: m, at: at(6, 3) }, { model: m, at: at(-1, 1) }, { model: m, at: at(2, 2), far: 20 }]);
-  assert.equal(chunks.length, 3);
+  const chunks = mergeStatic([{ model: m, at: at(1, 1), id: 4 }, { model: m, at: at(6, 3) }, { model: m, at: at(-1, 1) }, { model: m, at: at(2, 2) }]);
+  assert.equal(chunks.length, 2);
   const c = chunks[0], p = c.geometry.getAttribute('position'), step = UNIT * CHUNK_SCALE;
-  assert.equal(p.count, 6);
+  assert.equal(p.count, 9);
   assert.deepEqual(c.origin.toArray(), [CHUNK / 2, 0, CHUNK / 2]);
   const world = (i: number): number[] => [p.getX(i) * step + c.origin.x, p.getY(i) * step, p.getZ(i) * step + c.origin.z];
   world(4).forEach((v, k) => assert.ok(Math.abs(v - [7, 0.5, 3][k]) < 0.001));
-  assert.deepEqual(Array.from(c.geometry.index!.array), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(Array.from(c.geometry.index!.array), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
   // по этой точке шейдер узнаёт преграду, расхождение недопустимо
   assert.deepEqual(c.marks, [{ id: 4, x: p.getW(0) * step + c.origin.x, z: c.geometry.getAttribute('aUvw').getW(0) * step + c.origin.z }]);
   assert.equal(c.geometry.boundingSphere!.containsPoint(new THREE.Vector3(p.getX(4), p.getY(4), p.getZ(4)).multiplyScalar(UNIT)), true);
@@ -67,23 +67,36 @@ test('склейка: предметы одного куска в одной с�
 function scatter(at: [number, number][]): Scatter {
   const items = new Float32Array(at.length * ITEM);
   at.forEach(([x, z], i) => items.set([x, 0, z, 1, 0, 0, 0, 1, 1, 1, 1], i * ITEM));
-  return { lods: [{ group: piece(), until: 10 }, { group: piece(), until: 30 }], items, shadow: false, height: 1 };
+  return { lods: [piece()], items, shadow: false, height: 1 };
 }
 
-test('расстановка: каждая копия попадает ровно в одну пачку, дальние и невидимые пропадают', () => {
-  const s = scatter([[1, 0], [9.9, 0], [10.1, 0], [29, 0], [31, 0], [-20, 0]]), f = new ScatterField(s), b = [dense(geometryOf(piece())), geometryOf(piece())].map((g) => new Batch(g, f.count)), eye = new THREE.Vector3();
-  f.fill(b, [10, 30], () => true, eye);
-  assert.deepEqual(b.map((x) => x.count), [2, 3]);
-  assert.deepEqual(b.map((x) => x.geometry.instanceCount), [2, 3]);
-  f.fill(b, [10, 30], (box) => box.max.x > 0, eye);
-  assert.deepEqual(b.map((x) => x.count), [2, 2]);
-  f.fill(b, [10, 30], () => false, eye);
-  assert.deepEqual(b.map((x) => x.count), [0, 0]);
+test('расстановка: берётся каждая видимая копия, соседка по клетке за краем кадра не рисуется', () => {
+  const f = new ScatterField(scatter([[1, 0], [3.9, 0], [5, 0], [-20, 0]])), b = new Batch(geometryOf(piece()), f.count), all = (): boolean => true, xs = (): number[] => Array.from({ length: b.count }, (_, i) => Math.fround(b.pos.array[i * 4]));
+  f.fill(b, all);
+  assert.equal(b.count, 4);
+  assert.equal(b.geometry.instanceCount, 4);
+  // копия тянется вбок на метр: 1 вся за краем, 3.9 и 5 хотя бы частью внутри
+  f.fill(b, all, { planes: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -4)] });
+  assert.deepEqual(xs(), [3.9, 5].map(Math.fround));
+  f.fill(b, all, { near: new THREE.Sphere(new THREE.Vector3(), 4) });
+  assert.deepEqual(xs(), [1, 3.9].map(Math.fround));
+  f.fill(b, () => false);
+  assert.equal(b.count, 0);
+});
+
+test('наклонённая копия видна, пока в кадре хотя бы макушка', () => {
+  const s = scatter([[0, 0]]), b = new Batch(geometryOf(piece()), 1), tall = piece(), up = Math.SQRT1_2;
+  tall.position = tall.position.map((v, i) => (i % 4 === 1 ? v * 4 : v));
+  s.lods = [tall]; s.items.set([0, 0, -up, up], 4); // лежит макушкой к +X
+  new ScatterField(s).fill(b, () => true, { planes: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -3)] });
+  assert.equal(b.count, 1);
+  new ScatterField(s).fill(b, () => true, { planes: [new THREE.Plane(new THREE.Vector3(-1, 0, 0), -3)] });
+  assert.equal(b.count, 0);
 });
 
 test('прозрачная копия кладётся в пачку теми же числами, что и обычная', () => {
   const s = scatter([[3.25, -2]]), f = new ScatterField(s), a = new Batch(geometryOf(piece()), 1), b = new Batch(geometryOf(piece()), 1);
-  f.fill([a], [99], () => true, new THREE.Vector3());
+  f.fill(a, () => true);
   b.put(s.items, 0);
   for (const k of ['pos', 'rot'] as const) assert.deepEqual(b[k].array, a[k].array);
   assert.deepEqual(Array.from(b.col.array).slice(0, 3), Array.from(a.col.array).slice(0, 3));
@@ -121,7 +134,7 @@ test('толпа: рисуются только видимые, убранный
   assert.throws(() => c.add(), /полна/);
   a.visible = false;
   b.position.set(4, 0, 0);
-  c.update(() => true, new THREE.Vector3());
+  c.update(() => true);
   assert.equal(c.geometries[0].instanceCount, 1);
   assert.equal(c.geometries[0].getAttribute('iPos').getX(0), 4);
   assert.equal(c.geometries[0].getAttribute('iBone').getX(0), b.row);
@@ -129,33 +142,15 @@ test('толпа: рисуются только видимые, убранный
   c.add();
 });
 
-test('толпа: ближние подробной ступенью, дальние грубой, в тень все одной сеткой', () => {
-  const g = (): THREE.BufferGeometry => geometryOf(piece({ skin: true })), c = new Crowd([[dense(g())], [g()]], new BoneTexture(), 1, 8, { shade: [g()] }), counts = (): number[] => c.geometries.map((x) => x.instanceCount);
-  for (const d of [5, FAR_ACTOR - 0.1, FAR_ACTOR + 0.1, 60]) c.add().position.set(d, 0, 0);
-  c.update(() => true, new THREE.Vector3());
-  assert.deepEqual(counts(), [2, 2, 4]);
-  c.update(() => true, new THREE.Vector3(), 0.1); // качество ниже: граница ближе
-  assert.deepEqual(counts(), [0, 4, 4]);
-});
-
-test('горстка дальних копий рисуется с ближними одним вызовом, целая роща отдельно', () => {
-  const step = (count: number, tris: number, glow = 0) => ({ count, tris, look: { area: 1, glow }, join(b: { count: number }) { this.count += b.count; } });
-  const few = [step(3, 2000), step(2, 500), step(1, 100)], many = [step(3, 2000), step(40, 500), step(2, 100)], shade = [step(0, 900), step(2, 400), step(2, 10)];
-  fold(few, 8000); fold(many, 8000); fold(shade, 8000, 2);
-  assert.deepEqual([few, many, shade].map((l) => l.map((s) => s.count)), [[6, 0, 0], [3, 42, 0], [0, 2, 2]]);
-  // вдали цветы погасли: слитая группа вспыхнула бы разом
-  const bells = [step(3, 600, 0.5), step(2, 350, 0.4), step(2, 90, 0.1)];
-  fold(bells, 8000);
-  assert.deepEqual(bells.map((s) => s.count), [5, 0, 2]);
-});
-
-test('слияние ступеней переносит копии целиком', () => {
-  const s = scatter([[1, 0], [12, 0], [-13, 5]]), f = new ScatterField(s), g = geometryOf(piece()), one = new Batch(g, 3), two = [new Batch(g, 3), new Batch(g, 3)], eye = new THREE.Vector3();
-  f.fill([one], [30], () => true, eye);
-  f.fill(two, [10, 30], () => true, eye);
-  assert.deepEqual(two.map((b) => b.count), [3, 0]);
-  const rows = (b: Batch): string[] => [0, 1, 2].map((i) => [b.pos, b.rot, b.col].map((q) => q.array.slice(i * 4, i * 4 + 4).join()).join()).sort();
-  assert.deepEqual(rows(two[0]), rows(one));
+test('толпа: ступень одна на всех, от расстояния и числа живых не зависит, в тень все одной сеткой', () => {
+  const g = (): THREE.BufferGeometry => geometryOf(piece({ skin: true })), c = new Crowd([[g()], [g()]], new BoneTexture(), 1, 50, { shade: [g()] }), counts = (): number[] => c.geometries.map((x) => x.instanceCount);
+  for (const n of [1, 40]) {
+    while (c.actors.length < n) c.add().position.set(5 + c.actors.length * 1.4, 0, 0);
+    c.update(() => true);
+    assert.deepEqual(counts(), [n, 0, n]);
+    c.update(() => true, 1);
+    assert.deepEqual(counts(), [0, n, n]);
+  }
 });
 
 test('лампы: вытесненная гаснет плавно, занявшая место разгорается, вспышка светит сразу', () => {
@@ -192,7 +187,7 @@ test('толпа: перебор вспышки и цвета упирается
   const c = new Crowd([[geometryOf(piece({ skin: true }))]], new BoneTexture(), 1, 1), a = c.add();
   a.flash = 1.02;
   a.tint.setRGB(2.01, 0, -0.5);
-  c.update(() => true, new THREE.Vector3());
+  c.update(() => true);
   assert.deepEqual(Array.from(c.geometries[0].getAttribute('iCol').array), [255, 0, 0, 255]);
 });
 
@@ -214,15 +209,13 @@ test('цвета воды, мха и грибов: без них лес, со с
   for (const i of [0, 1, 2, 3, 6, 7]) assert.deepEqual(own[i].toArray(), plain[i].toArray());
 });
 
-test('трава вдали редеет, оставшиеся пучки крупнее, другие предметы стоят как стояли', () => {
-  const at = Array.from({ length: 400 }, (_, i): [number, number] => [42 + (i % 20) * 0.01, i * 0.001]), b = new Batch(geometryOf(piece()), 400), eye = new THREE.Vector3();
-  new ScatterField({ ...scatter(at), grass: true }).fill([b], [99], () => true, eye, 21);
-  assert.ok(b.count > 120 && b.count < 200, String(b.count));
-  assert.ok(Array.from({ length: b.count }, (_, i) => b.pos.array[i * 4 + 3]).filter((s) => s > 1.1).length > b.count / 2);
-  new ScatterField(scatter(at)).fill([b], [99], () => true, eye, 21);
-  assert.equal(b.count, 400);
-  new ScatterField({ ...scatter(at.map(([x, z]) => [x - 22, z])), grass: true }).fill([b], [99], () => true, eye, 21);
-  assert.equal(b.count, 400);
+test('на Низком травы меньше, и это одни и те же пучки', () => {
+  const f = new ScatterField({ ...scatter(Array.from({ length: 400 }, (_, i): [number, number] => [(i % 20) * 0.5, i * 0.02])), grass: true }), b = new Batch(geometryOf(piece()), 400), at = (): string => Array.from(b.pos.array.slice(0, b.count * 4)).join();
+  f.fill(b, () => true, { share: 0.6 });
+  assert.ok(b.count > 220 && b.count < 260, String(b.count));
+  const was = at();
+  f.fill(b, () => true, { share: 0.6, planes: [new THREE.Plane(new THREE.Vector3(1, 0, 0), 50)] });
+  assert.equal(at(), was);
 });
 
 test('травинка: у каждой вершины записан сдвиг от середины своей ширины', () => {

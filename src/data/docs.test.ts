@@ -221,33 +221,33 @@ const WEIGHTS: Record<string, string> = { мелкий: 'small', обычный:
 test('ENEMIES: враги', () => {
   const a = (id: string, field = 'windup'): string => `/attacks/${id}/${field}`;
   const spec: Record<string, string> = {
-    shoroh: `${a('shoroh.bite', 'numbers/leap')} ${a('shoroh.bite')}`,
-    plevun: `${a('plevun.spit', 'numbers/speed')} ${a('plevun.spit')} near far`,
-    schitnik: `${a('schitnik.push', 'warn/arc')} ${a('schitnik.push')} guard hold -`,
-    svechkoduv: `every heal|shield elite ${a('svechkoduv.thread')}`,
-    kustar: `reach|${a('kustar.lunge', 'warn/len')} ${a('kustar.lunge')}`,
-    rogach: `${a('rogach.charge', 'warn/len')} ${a('rogach.charge')} wallStun`,
+    shoroh: `${a('shoroh.bite', 'numbers/leap')} ${a('shoroh.bite')} ${a('shoroh.leap', 'warn/r')} ${a('shoroh.leap')} ${a('shoroh.leap', 'damage')}`,
+    plevun: `${a('plevun.spit', 'numbers/speed')} ${a('plevun.spit')} near far ${a('plevun.fan', 'numbers/shots')} ${a('plevun.fan', 'numbers/spread')} ${a('plevun.fan', 'numbers/speed')} ${a('plevun.fan')} ${a('plevun.fan', 'damage')} ${a('plevun.shove')} ${a('plevun.shove', 'damage')} ${a('plevun.shove', 'numbers/back')}`,
+    schitnik: `${a('schitnik.push', 'warn/arc')} ${a('schitnik.push')} ${a('schitnik.rush', 'warn/len')} ${a('schitnik.rush')} ${a('schitnik.rush', 'damage')} guard hold -`,
+    svechkoduv: `every heal|shield elite ${a('svechkoduv.thread')} ${a('svechkoduv.gust', 'warn/arc')} ${a('svechkoduv.gust')}`,
+    kustar: `reach|${a('kustar.lunge', 'warn/len')} ${a('kustar.lunge')} ${a('kustar.spin', 'warn/r')} ${a('kustar.spin')} ${a('kustar.spin', 'damage')}`,
+    rogach: `${a('rogach.charge', 'warn/len')} ${a('rogach.charge')} wallStun ${a('rogach.gore', 'warn/arc')} ${a('rogach.gore')} ${a('rogach.gore', 'damage')} ${a('rogach.stomp', 'warn/r')} ${a('rogach.stomp')} ${a('rogach.stomp', 'damage')} ${a('rogach.stomp', 'numbers/stones')}`,
     sporovik: `${a('sporovik.cloud', 'warn/r')} ${a('sporovik.cloud')}`,
-    utopets: `${a('utopets.grab', 'warn/len')} ${a('utopets.grab')} hold|${a('utopets.grab', 'numbers/hold')}`,
+    utopets: `${a('utopets.grab', 'warn/len')} ${a('utopets.grab')} hold|${a('utopets.grab', 'numbers/hold')} ${a('utopets.wave', 'warn/arc')} ${a('utopets.wave')} ${a('utopets.wave', 'damage')}`,
     golovastik: `swarm ${a('golovastik.leap')}`,
-    gnilushka: `${a('gnilushka.puddle', 'warn/r')} ${a('gnilushka.puddle', 'numbers/time')} ${a('gnilushka.puddle')}`,
-    oskolok: `${a('oskolok.lunge')} shardHp`,
-    kamenschik: `${a('kamenschik.slam', 'warn/r')} ${a('kamenschik.slam')}`,
+    gnilushka: `${a('gnilushka.puddle', 'warn/r')} ${a('gnilushka.puddle', 'numbers/time')} ${a('gnilushka.puddle')} ${a('gnilushka.slap', 'warn/r')} ${a('gnilushka.slap')} ${a('gnilushka.slap', 'damage')}`,
+    oskolok: `${a('oskolok.lunge')} shardHp ${a('oskolok.fan', 'numbers/shots')} ${a('oskolok.fan', 'numbers/spread')} ${a('oskolok.fan', 'numbers/speed')} ${a('oskolok.fan')} ${a('oskolok.fan', 'damage')}`,
+    kamenschik: `${a('kamenschik.slam', 'warn/r')} ${a('kamenschik.slam')} ${a('kamenschik.throw', 'warn/r')} ${a('kamenschik.throw')} ${a('kamenschik.throw', 'damage')} ${a('kamenschik.sweep', 'warn/arc')} ${a('kamenschik.sweep')} ${a('kamenschik.sweep', 'damage')}`,
     letuchka: a('letuchka.dive'),
     snezhnik: a('snezhnik.ball'),
-    ledorub: `${a('ledorub.lunge', 'warn/len')}|${a('ledorub.second', 'warn/len')} ${a('ledorub.lunge')} ${a('ledorub.second')}`,
-    vyuga: `${a('vyuga.field', 'warn/r')} ${a('vyuga.field', 'numbers/stacks')}|${a('vyuga.field', 'numbers/every')} ${a('vyuga.field', 'numbers/time')} ${a('vyuga.field', 'numbers/rest')} ${a('vyuga.field')}`,
-    ten: `delay ${a('ten.strike')}`,
-    maneken: `view ${a('maneken.slam')}`,
-    fonarnik: `${a('fonarnik.snuff')} damage`,
+    ledorub: `${a('ledorub.lunge', 'warn/len')}|${a('ledorub.second', 'warn/len')} ${a('ledorub.lunge')} ${a('ledorub.second')} ${a('ledorub.leap', 'warn/r')} ${a('ledorub.leap')} ${a('ledorub.leap', 'damage')}`,
+    vyuga: `${a('vyuga.field', 'warn/r')} ${a('vyuga.field', 'numbers/stacks')}|${a('vyuga.field', 'numbers/every')} ${a('vyuga.field', 'numbers/time')} ${a('vyuga.field', 'numbers/rest')} ${a('vyuga.field')} ${a('vyuga.icicles', 'numbers/count')} ${a('vyuga.icicles', 'numbers/r')} ${a('vyuga.icicles')} ${a('vyuga.icicles', 'damage')}`,
+    ten: `delay ${a('ten.strike')} ${a('ten.blink', 'warn/len')} ${a('ten.blink')} ${a('ten.blink', 'damage')}`,
+    maneken: `view ${a('maneken.slam')} ${a('maneken.spin', 'warn/r')} ${a('maneken.spin')} ${a('maneken.spin', 'damage')}`,
+    fonarnik: `${a('fonarnik.snuff')} damage ${a('fonarnik.toss', 'warn/r')} ${a('fonarnik.toss')} ${a('fonarnik.toss', 'damage')}`,
   };
   const worlds: Record<string, string> = { лес: 'forest', топи: 'swamp', штольни: 'mines', перевал: 'pass', город: 'city' };
   match(ENEMIES, 'Враг', 'foes', (id, row) => {
     const damage = numbers(row['Урон'])[0][0];
     is(`foes/${id}`, { hp: numbers(row['Зд.'])[0][0], damage, speed: numbers(row['Скорость'])[0][0], weight: WEIGHTS[row['Вес']], world: row['Мир'] ? worlds[row['Мир']] : 'all' });
     read(`foes/${id}/numbers`, row['Повадка, замах'] ?? `${row['Атака и замах']} ${row['Как бить']}`, spec[id]);
-    // Помощь, стенка и гашение не ранят.
-    for (const at of data.foes[id].attacks) is(`attacks/${at}/damage`, ['svechkoduv.thread', 'snezhnik.wall', 'fonarnik.snuff'].includes(at) ? 0 : damage);
+    // Помощь, стенка и гашение не ранят. У удара со своим уроном он назван в строке.
+    for (const at of data.foes[id].attacks) if (!spec[id].includes(a(at, 'damage'))) is(`attacks/${at}/damage`, ['svechkoduv.thread', 'snezhnik.wall', 'fonarnik.snuff'].includes(at) ? 0 : damage);
   });
   // Словами: вдвое медленнее, два малых.
   is('foes/golovastik/numbers/land', 0.5);
@@ -257,7 +257,7 @@ test('ENEMIES: враги', () => {
   is('attacks/plevun.spit/numbers/parry', 1);
   is('attacks/sporovik.cloud/numbers/everyone', 1);
   is('attacks/fonarnik.strike/warn/kind', 'sector');
-  for (const at of ['rogach.charge', 'kamenschik.slam', 'maneken.slam']) assert.ok(data.attacks[at].heavy, at);
+  for (const at of ['rogach.charge', 'kamenschik.slam', 'maneken.slam', 'maneken.spin']) assert.ok(data.attacks[at].heavy, at);
 });
 
 test('ENEMIES: стражи', () => {
@@ -551,7 +551,7 @@ test('BALANCE: настоящий вес уровня', () => {
 
 /** Чисел нет в документах: размеры, скорости, хвосты и радиусы выбраны при переносе. Меняются свободно, но новое число должно попасть либо сюда, либо в сверку. */
 const OWN = `
-attacks/*:tail foes/*:r guards/*:r bosses/*:r
+attacks/*:tail attacks/*/numbers:from,to foes/*:r guards/*:r bosses/*:r
 HERO:light,radius
 armor/chain/numbers:push armor/miner/numbers:light
 artifacts/burrow/numbers:reach artifacts/fireflies/numbers:radius artifacts/glow-jar/numbers:reach artifacts/hook/numbers:time artifacts/thunder-jar/numbers:radius
@@ -569,6 +569,11 @@ attacks/snuffer.bolt/numbers:range,speed attacks/snuffer.combo/warn:arc,r attack
 attacks/stump.ring/numbers:gap,radius,width attacks/stump.roll/numbers:dash attacks/stump.roll/warn:w attacks/stump.roots/numbers:len,spread,width attacks/ten.strike/warn:arc,r
 attacks/toad.inhale/numbers:pull,radius attacks/toad.jump/numbers:waveSpeed attacks/toad.spit/numbers:radius,time attacks/toad.tongue/numbers:pull attacks/toad.tongue/warn:w
 attacks/utopets.grab/warn:w attacks/zvonar.bell/numbers:gap,radius,speed
+attacks/shoroh.leap/numbers:dash,rest attacks/plevun.fan/numbers:parry,range,rest attacks/plevun.shove/numbers:push,rest attacks/plevun.shove/warn:arc,r attacks/schitnik.rush/numbers:dash,push,rest
+attacks/schitnik.rush/warn:w attacks/svechkoduv.gust/numbers:near,push,rest attacks/svechkoduv.gust/warn:r attacks/kustar.spin/numbers:rest attacks/rogach.gore/numbers:push,rest attacks/rogach.gore/warn:r
+attacks/rogach.stomp/numbers:delay,len,rest,skip,spread,width attacks/utopets.wave/numbers:push,rest attacks/utopets.wave/warn:r attacks/gnilushka.slap/numbers:push,rest
+attacks/oskolok.fan/numbers:parry,range,rest,width attacks/kamenschik.throw/numbers:rest attacks/kamenschik.sweep/numbers:push,rest attacks/kamenschik.sweep/warn:r attacks/ledorub.leap/numbers:dash,rest
+attacks/vyuga.icicles/numbers:follow,gap,lead,pause,rest attacks/ten.blink/numbers:back,rest,slide attacks/ten.blink/warn:w attacks/maneken.spin/numbers:push,rest attacks/fonarnik.toss/numbers:rest
 bosses/owl/numbers:light bosses/snuffer/numbers:light bosses/toad/numbers:summon
 decor/birdhouse:price decor/kite:price decor/scarecrow:price decor/snowman:price decor/swing:price
 elites/fire-trail/numbers:width elites/icy/numbers:stacks elites/leader/numbers:radius elites/magnet/numbers:pull,radius elites/teleport/numbers:distance

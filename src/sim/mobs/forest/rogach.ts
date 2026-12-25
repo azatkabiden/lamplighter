@@ -6,6 +6,7 @@ import { data } from '../../../data/index.ts';
 import { sweep } from '../../../core/lane.ts';
 
 const row = data.attacks['rogach.charge'], hurt = blow({ tag: row.id, base: row.damage, heavy: row.heavy, push: 1.5 });
+const gore = data.attacks['rogach.gore'], stomp = data.attacks['rogach.stomp'], quake = blow({ tag: stomp.id, base: stomp.damage, area: true, push: 1 });
 const roar = data.attacks['kosolap.roar'];
 /** Сколько сидит оглушённым, врезавшись в стену: у стража своё число. */
 const stunOf = (me: Actor): number => (data.guards[me.def] ?? data.foes[me.def] ?? data.foes.rogach).numbers.wallStun ?? data.foes.rogach.numbers.wallStun;
@@ -38,6 +39,19 @@ export const rogach: Content = {
         const time = stunOf(me);
         s.combat.status(me, status({ id: 'stun', time, scripted: true }), me.id, 0);
         s.emit('cue', { id: 'rogach.crash', actor: me.id, x: me.x + cos(act.face) * me.r, z: me.z + sin(act.face) * me.r, value: time });
+      },
+    },
+    /** Вблизи метёт рогами широкой дугой и отбрасывает. */
+    'rogach.gore': { windup: gore.windup, tail: gore.tail, seat: gore.seat, warn: gore.warn!, blow: blow({ tag: gore.id, base: gore.damage, push: gore.numbers.push }) },
+    /** Встаёт на дыбы и бьёт копытами: круг под собой, а следом из-под копыт летят камни тремя дорожками. Между дорожками чисто. */
+    'rogach.stomp': {
+      windup: stomp.windup, tail: stomp.tail, seat: stomp.seat, warn: stomp.warn!, blow: quake,
+      start(s, me, act) {
+        const { stones, spread, skip, len, width, delay } = stomp.numbers, hitAt = s.w.time + act.windup + delay;
+        for (let i = 0; i < stones; i++) {
+          const face = act.face + (i - (stones - 1) / 2) * spread;
+          s.addZone({ def: 'warn', owner: me.id, team: me.team, x: me.x + cos(face) * skip, z: me.z + sin(face) * skip, face, shape: { kind: 'line', len, w: width }, hitAt, until: hitAt + 0.3, swing: act.swing, blow: quake, mul: act.power });
+        }
       },
     },
     /** Рёв зовёт Шорохов. Живых рядом с ним не больше трёх: иначе за толпой до него самого не добраться. */

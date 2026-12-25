@@ -1,6 +1,5 @@
 // Герой и враги: каждая модель рисуется одним вызовом на все копии, кости всех копий лежат в общей текстуре.
 import * as THREE from 'three';
-import { append, fold, FOLD, lookOf, type Look } from './world.ts';
 import { UNIT } from './model.ts';
 
 export const MAX_BONES = 48;
@@ -59,7 +58,7 @@ export type Actor = { readonly row: number; readonly position: THREE.Vector3; re
 
 const byte = (v: number): number => Math.min(255, Math.max(0, v));
 
-/** Копии, которые рисуются одной сеткой: свой список на каждую ступень и отдельный на тени. */
+/** Копии, которые рисуются одной сеткой: ступень или тени. */
 class Ranks {
   readonly pos: THREE.InstancedBufferAttribute;
   readonly rot: THREE.InstancedBufferAttribute;
@@ -67,8 +66,6 @@ class Ranks {
   readonly row: THREE.InstancedBufferAttribute;
   readonly geometries: THREE.InstancedBufferGeometry[];
   count = 0;
-  readonly tris: number;
-  readonly look: Look;
 
   constructor(bases: THREE.BufferGeometry[], capacity: number) {
     this.pos = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
@@ -76,8 +73,6 @@ class Ranks {
     this.col = new THREE.InstancedBufferAttribute(new Uint8Array(capacity * 4), 4, true);
     this.row = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
     for (const a of [this.pos, this.rot, this.col, this.row]) a.setUsage(THREE.DynamicDrawUsage);
-    this.tris = bases.reduce((n, b) => n + (b.index?.count ?? 0) / 3, 0);
-    this.look = bases.reduce<Look>((n, b) => { const l = lookOf(b); return { area: n.area + l.area, glow: n.glow + l.glow }; }, { area: 0, glow: 0 });
     this.geometries = bases.map((b) => {
       const g = new THREE.InstancedBufferGeometry();
       for (const [k, a] of Object.entries(b.attributes)) g.setAttribute(k, a);
@@ -96,22 +91,11 @@ class Ranks {
     this.row.array[n] = row;
   }
 
-  join(from: Ranks): void {
-    const at = this.count, n = from.count;
-    append(this.pos, at, from.pos, n); append(this.rot, at, from.rot, n); append(this.col, at, from.col, n); append(this.row, at, from.row, n);
-    this.count = at + n;
-  }
-
   flush(): void {
     for (const g of this.geometries) g.instanceCount = this.count;
     if (this.count) this.pos.needsUpdate = this.rot.needsUpdate = this.col.needsUpdate = this.row.needsUpdate = true;
   }
 }
-
-/** Дальше этого от камеры враг рисуется второй ступенью, метры. Герой при обычной камере в 21,5 м: все, кто дерётся рядом с ним, и сзади до 3,7 м, в ближней ступени. */
-export const FAR_ACTOR = 24.5;
-/** В кадре больше from живых: ближние ступени врагов и растений кончаются раньше, обратно при меньше till. В такой толпе разницы не видно, а кадр держится в миллионе треугольников. near: доля дальности для врагов, plants: для растений. */
-export const THRONG = { from: 24, till: 18, near: 0.8, plants: 0.75 };
 
 /** Ширина пятна под ногами по модели: четыре пятых вершин внутри, торчащее оружие не считается. */
 export function footOf(position: ArrayLike<number>, unit: number): number {
@@ -141,9 +125,9 @@ export function solidIndex(position: ArrayLike<number>, index: ArrayLike<number>
   return Uint32Array.from(out);
 }
 
-/** Клетка, в которой точки теневой сетки сливаются в одну, м. Герою такая груба: фонарь у него в руке, и тень рядом растянута. */
+/** Клетка, в которой точки теневой сетки предмета сливаются в одну, м. */
 const SHADE_CELL = 0.12;
-/** Сетка для теней и маски силуэта: точки одной кости из одной клетки сливаются, схлопнувшиеся грани пропадают. Точки, что смотрят в разные стороны, остаются врозь: иначе тонкие ноги и клинки остались бы без тени. */
+/** Сетка предмета для теней: точки одной кости из одной клетки сливаются, схлопнувшиеся грани пропадают. Точки, что смотрят в разные стороны, остаются врозь: иначе тонкие ноги и клинки остались бы без тени. */
 export function coarse(position: ArrayLike<number>, normal: ArrayLike<number>, skin: ArrayLike<number> | undefined, index: ArrayLike<number>, cell: number): Uint32Array {
   const first = new Map<number, number>(), at = new Uint32Array(position.length / 4), step = (v: number): number => (Math.floor(v / cell) + 256) & 511;
   for (let i = 0, o = 0; i < at.length; i++, o += 4) {
@@ -163,11 +147,11 @@ export function coarse(position: ArrayLike<number>, normal: ArrayLike<number>, s
   }
   return Uint32Array.from(out);
 }
-/** Та же сетка на тех же точках, упрощённая для теней. */
-export function shadeOf(g: THREE.BufferGeometry): THREE.BufferGeometry {
+/** Та же сетка на тех же точках, упрощённая для теней. index: уже готовая, у живых её строит thin.ts. */
+export function shadeOf(g: THREE.BufferGeometry, index?: Uint16Array | Uint32Array): THREE.BufferGeometry {
   const { position, normal, aSkin } = g.attributes, out = new THREE.BufferGeometry();
   for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a);
-  return out.setIndex(new THREE.BufferAttribute(coarse(position.array, normal.array, aSkin?.array, g.index!.array, SHADE_CELL / UNIT), 1));
+  return out.setIndex(new THREE.BufferAttribute(index ?? coarse(position.array, normal.array, aSkin?.array, g.index!.array, SHADE_CELL / UNIT), 1));
 }
 
 /** Пятна под ногами всех живых одним вызовом. Тень фонаря и солнца ложится вбок, а это показывает, где тело стоит. */
@@ -209,17 +193,15 @@ export class Crowd {
   readonly capacity: number;
   /** Радиус пятна под ногами, 0: без пятна (вещь в руках). */
   readonly foot: number;
-  readonly #until: number[];
   /** Со своей строкой костей. */
   readonly boned: boolean;
 
-  /** lods: сетки каждой ступени; shade: что рисовать в тень; until: до какого расстояния от камеры ступень годится. */
-  constructor(lods: THREE.BufferGeometry[][], bones: BoneTexture, radius: number, capacity: number, o: { shade?: THREE.BufferGeometry[]; ghosts?: THREE.BufferGeometry[]; until?: number[]; boned?: boolean; foot?: number } = {}) {
+  /** lods: сетки каждой ступени; shade: что рисовать в тень. */
+  constructor(lods: THREE.BufferGeometry[][], bones: BoneTexture, radius: number, capacity: number, o: { shade?: THREE.BufferGeometry[]; ghosts?: THREE.BufferGeometry[]; boned?: boolean; foot?: number } = {}) {
     this.foot = o.foot ?? 0;
     this.capacity = capacity;
     this.bones = bones;
     this.radius = radius;
-    this.#until = o.until ?? [];
     this.boned = o.boned ?? true;
     this.ranks = [...lods, o.shade ?? []].map((b) => new Ranks(b, capacity));
     this.ghosts = o.ghosts ? new Ranks(o.ghosts, capacity) : null;
@@ -239,33 +221,23 @@ export class Crowd {
     if (this.boned) this.bones.give(a.row);
   }
 
-  /** Сколько живых попадает в кадр. */
-  count(seen: (center: THREE.Vector3, radius: number) => boolean): number {
-    let n = 0;
-    for (const a of this.actors) if (a.visible && seen(a.position, this.radius * a.scale)) n++;
-    return n;
-  }
-
   /** Есть ли кто-то ближе far к точке: дальше тень рисовать незачем. */
   within(at: THREE.Vector3, far: number): boolean {
     for (const a of this.actors) if (a.visible && a.position.distanceTo(at) < far + this.radius * a.scale) return true;
     return false;
   }
 
-  update(seen: (center: THREE.Vector3, radius: number) => boolean, eye: THREE.Vector3, scale = 1, spots?: Spots): void {
-    const last = this.ranks.length - 1;
+  /** step: какой ступенью рисовать всех. По расстоянию не выбираем: смена на глазах видна. */
+  update(seen: (center: THREE.Vector3, radius: number) => boolean, step = 0, spots?: Spots): void {
+    const last = this.ranks.length - 1, k = Math.min(step, last - 1);
     for (const r of this.ranks) r.count = 0;
     if (this.ghosts) this.ghosts.count = 0;
     for (const a of this.actors) {
       if (!a.visible || !seen(a.position, this.radius * a.scale + 3)) continue;
       if (spots && this.foot) spots.put(a, this.foot);
-      const d = a.position.distanceTo(eye);
-      let k = 0;
-      while (k < last - 1 && d >= (this.#until[k] ?? FAR_ACTOR) * scale) k++;
       if (a.opacity < 1 && this.ghosts) this.ghosts.put(a, a.opacity); else this.ranks[k].put(a);
       this.ranks[last].put(a);
     }
-    fold(this.ranks, FOLD / 2, last);
     for (const r of this.ranks) r.flush();
     this.ghosts?.flush();
   }

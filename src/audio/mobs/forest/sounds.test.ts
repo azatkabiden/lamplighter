@@ -13,7 +13,7 @@ test('звуки леса: не хрипят, не молчат, начинаю�
   }
 })
 test('замах звучит не дольше самого замаха', () => {
-  const own: Record<string,string> = {'kosolap.roar':'kosolap.breath','matka.ring':'matka.ring','guard.swing':'kosolap.windup'}
+  const own: Record<string,string> = {'kustar.spin':'kustar.spin.windup','rogach.gore':'rogach.gore.windup','rogach.stomp':'rogach.stomp.windup','kosolap.roar':'kosolap.breath','matka.ring':'matka.ring','guard.swing':'kosolap.windup'}
   for (const id of ['kustar','rogach','sporovik','kosolap','matka']) for (const a of attacksOf(id)) {
     const s = sounds[own[a.id] ?? a.id.split('.')[0]+'.windup']
     const time = Math.max(...s.patch.layers.map(l => l.at+l.duration))

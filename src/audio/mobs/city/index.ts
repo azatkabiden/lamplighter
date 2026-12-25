@@ -29,6 +29,10 @@ const tune = (p: Patch, at: number, notes: readonly number[], gap: number, level
 export const sounds: SoundContent = {
   'ten.windup': windup(whisper(sound().tone(0,.42,240,.4,420,.12,13),0,.43,900,.9,.8),.26),
   'ten.strike': touch(steel(whisper(sound(),0,.16,1300,1.1,.06),.01,1240,.6,.22),.28),
+  // стекает вниз: тон падает, шёпот уходит в землю и поднимается снова
+  'ten.sink': windup(whisper(whisper(sound().tone(0,.4,420,.45,110,.03,11).tone(.5,.32,110,.45,360,.26,13),0,.42,800,.9,.1),.42,.42,1100,1,.9),.27),
+  'ten.stab': touch(steel(whisper(sound().tone(0,.14,380,.6,140),0,.2,1500,1.2,.04),0,1480,.7,.26),.3),
+  'ten.mark': touch(whisper(sound().tone(0,.3,180,.4,120,.03,9),0,.36,520,.7,.2),.2),
   'ten.roll': touch(whisper(sound().tone(0,.3,300,.5,120,.02,9),0,.34,600,1.1,.1),.24),
   'ten.fade': touch(whisper(sound().tone(0,.4,900,.45,340,.004,31).tone(0,.3,1410,.25,500,.004,27),0,.42,1500,.7,.04),.26),
   'ten.voice': voice(whisper(whisper(sound(),0,.22,1100,.7),.26,.3,800,.7),.13),
@@ -36,6 +40,9 @@ export const sounds: SoundContent = {
 
   'maneken.windup': windup(creak(creak(knock(sound(),0,420,.6),.04,.3,190,.9),.34,.32,240,1,1.7),.33),
   'maneken.slam': touch(knock(knock(sound().tone(0,.36,118,1.2,62).air(0,.24,460,3.2),.01,340,1),.06,280,.7),.43),
+  // пружина заводится: щелчки всё чаще
+  'maneken.coil': windup([0,.2,.36,.49,.59,.67,.74].reduce((p,at,i) => knock(p,at,320+i*35,.5+i*.05),creak(sound(),.02,.78,170,.7,2)),.32),
+  'maneken.spin': touch(knock([0,.16,.32].reduce((p,at,i) => p.air(at,.15,640-i*90,3.6-i*.8,.05),sound().tone(0,.3,130,.9,70)),.02,300,.9),.4),
   // замер: два сухих щелчка
   'maneken.freeze': touch(knock(knock(sound(),0,520,.8),.09,430,.8),.24),
   'maneken.wake': touch(knock(creak(sound(),0,.26,210,.8,.7),.24,380,.6),.22),
@@ -44,6 +51,9 @@ export const sounds: SoundContent = {
 
   'fonarnik.windup': windup(creak(steel(sound(),0,520,.4,.2),.03,.44,310,.9,1.6),.27),
   'fonarnik.strike': touch(steel(sound().air(0,.16,1100,3,.012),.02,680,.8,.3),.29),
+  // фонарь гудит над головой кругами и улетает
+  'fonarnik.whirl': windup(creak([0,.18,.34].reduce((p,at,i) => p.air(at,.16,700+i*160,2.4,.07),sound().air(.5,.48,900,1.8,.1,15).tone(.5,.48,520,.3,240,.05,12)),0,.4,280,.7,1.5),.28),
+  'fonarnik.crash': touch(whisper(steel(steel(sound().air(0,.08,2300,3.8).tone(0,.2,160,.8,70),0,1650,.6,.2),.05,2150,.4,.2),.04,.5,560,1,.08),.33),
   // долгий вдох: успей сбить
   'fonarnik.breath': windup(sound().air(0,1.44,1000,2.6,1.1).air(.4,1.04,1700,1.4,.8,13).tone(.02,1.42,190,.3,330,.9,6),.27),
   'fonarnik.out': touch(whisper(sound().air(0,.12,2100,3.4).tone(0,.5,520,.5,130,.004),.02,.6,700,.9,.05),.28),

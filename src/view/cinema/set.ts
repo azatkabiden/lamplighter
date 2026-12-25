@@ -99,14 +99,13 @@ export async function openSet(canvas: HTMLCanvasElement, place: Place, moods: { 
     }
     if (solid.length) placed.push(view.addStatic(solid));
     for (const [name, items] of leaves) {
-      const lods = model(name).lods.filter((l) => l.leaf), last = lods.length - 1;
-      placed.push(view.addScatter({ lods: lods.map((l, i) => ({ group: l.leaf!, until: i === last ? 160 : [26, 45, 80][i] })), items: Float32Array.from(items), shadow: !name.includes('grass'), height: name.includes('grass') || name.includes('flower') || name.includes('clover') ? 0.8 : 9 }));
+      placed.push(view.addScatter({ lods: model(name).lods.flatMap((l) => l.leaf ?? []), items: Float32Array.from(items), shadow: !name.includes('grass'), height: name.includes('grass') || name.includes('flower') || name.includes('clover') ? 0.8 : 9 }));
     }
     return { remove: () => { for (const p of placed) p.remove(); } };
   }
   return {
     view, air, camera, model, env, put,
-    ground(size: number, n: number, height: (x: number, z: number) => number, path: (x: number, z: number) => number, dx = 0): Placed { return view.addGround([{ group: soil(size, n, height, path), until: 500 }], { at: [dx, 0, 0], scale: SCALE, water: false }); },
+    ground(size: number, n: number, height: (x: number, z: number) => number, path: (x: number, z: number) => number, dx = 0): Placed { return view.addGround(soil(size, n, height, path), { at: [dx, 0, 0], scale: SCALE }); },
     /** Подвижная вещь без своих движений: фонарь. */
     thing(name: string): Actor { const a = view.addCrowd(model(name), 'hero', 1).add(); a.visible = false; return a; },
     prop(name: string): Actor { return view.addCrowd(model(name), 'prop', 1).add(); },

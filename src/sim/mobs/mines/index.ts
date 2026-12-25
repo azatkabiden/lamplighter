@@ -11,4 +11,4 @@ const join = <K extends keyof Content>(k: K): Content[K] => Object.assign({}, ..
  * kamenschik.crack (трещина дошла, value куда смотрит), prikazchik.cart (вагонетка выехала, value секунд), prikazchik.crash (врезалась),
  * letuchka.panic (мечется на свету value секунд). Малый Осколок: data.shard = 1.
  */
-export const content: Content = { mobs: join('mobs'), attacks: join('attacks'), timers: join('timers'), zones: join('zones') };
+export const content: Content = { mobs: join('mobs'), attacks: join('attacks'), timers: join('timers'), zones: join('zones'), shots: join('shots') };

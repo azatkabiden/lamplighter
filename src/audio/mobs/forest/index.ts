@@ -23,12 +23,21 @@ export const sounds: SoundContent = {
   'kustar.rustle': {patch: leaves(sound(),0,9,.066,1.6), peak: .15, bus: 'ambient', priority: 2},
   'kustar.windup': windup(leaves(sound(),0,6,.05,1.5).voice(.05,.42,236,372,.4,26).tone(.02,.4,420,.24,690,.12)),
   'kustar.lunge': touch(leaves(sound().air(0,.17,1500,3.2,.01).tone(0,.15,410,.6,170),.05,4,.045,1.5)),
+  // ветки скручиваются с хрустом, потом свист
+  'kustar.spin.windup': windup(leaves(sound().tone(0,.5,190,.4,310,.15,21).air(.05,.5,700,1.6,.35),0,8,.065,1.4)),
+  'kustar.spin': touch(leaves(sound().air(0,.42,1350,3,.03,12).tone(0,.3,340,.4,180),.03,6,.05,1.4)),
   'kustar.voice': voice(leaves(sound().voice(0,.3,270,190,.6,31),.02,4,.06,.9)),
   'kustar.death': death(leaves(sound().voice(0,.5,290,120,.45,21),.08,9,.055,1.5)),
 
   // роет землю дважды, потом ревёт на разгоне
   'rogach.windup': windup(sound().air(0,.17,560,3,.03).tone(0,.13,170,.7,96).air(.24,.17,600,3,.03).tone(.24,.13,180,.75,98).voice(.3,.48,92,158,.5,17).tone(.3,.46,250,.4,410,.16),.34),
   'rogach.charge': touch([0,.13,.26,.4,.54].reduce((p,at)=>p.tone(at,.12,138,.9,74).air(at,.09,680,1.9),sound().air(0,.68,500,1.7,.1)),.33),
+  // сопит, отводя рога, и метёт
+  'rogach.gore.windup': windup(sound().voice(0,.42,86,122,.5,14).air(.06,.6,520,2.2,.35).tone(.3,.42,230,.4,330,.16),.33),
+  'rogach.gore': touch(sound().air(0,.3,820,3.6,.02).tone(0,.24,180,.8,84).tone(.02,.1,520,.5,330),.34),
+  // встаёт с рёвом, замирает и рушится
+  'rogach.stomp.windup': windup(sound().voice(0,.72,96,214,.6,19).tone(.02,.68,192,.4,420,.2).air(.1,.7,700,2,.4).air(.8,.2,430,2.2,.14),.35),
+  'rogach.stomp': touch([.16,.21,.27].reduce((p,at,i) => p.air(at,.08,1000+i*160,1.8).tone(at,.07,360+i*50,.4,190),sound().tone(0,.45,118,1.3,44).air(0,.14,900,3.6).air(.03,.5,420,3)),.42),
   'rogach.crash': touch(sound().air(0,.1,1300,4).tone(0,.32,150,1.1,60).air(.03,.5,480,3).tone(.02,.12,410,.8,260).air(.16,.1,1100,1.6).air(.29,.09,1240,1.2).air(.41,.07,1350,.8),.42),
   'rogach.voice': voice(sound().voice(0,.42,112,78,.65,15).air(0,.34,430,1.7,.05),.17),
   'rogach.death': death(sound().voice(0,.75,118,52,.5,13).tone(.42,.4,120,1,52).air(.42,.38,520,2.6),.28),

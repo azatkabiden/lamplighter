@@ -4,6 +4,7 @@ import { atan2, hypot } from '../../core/math.ts';
 import type { Action, Actor, Id, Vec, Zone } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
 import { DIFFICULTY } from '../../data/rules.ts';
+import { used as remember } from './common/choose.ts';
 import { kitOf, mindOf, short } from './mind.ts';
 import type { Echo, Mind } from './mind.ts';
 import { inView } from './view.ts';
@@ -134,6 +135,7 @@ export function attack(s: Sim, me: Actor, id: string, at?: Vec): boolean {
   leaveQueue(m);
   m.missed = m.since = m.hideAt = m.rolls = m.still = m.asideUntil = 0;
   m.pick = -1;
+  remember(s, m, kitOf(s, me.def), id);
   m.struckAt = short(s.w.time);
   const windup = windupOf(s, me, a);
   begin(s, me, a, { id, step: 0, phase: 'windup', t: 0, windup, total: windup + a.tail, speed: 1, held: 0, area: 1, power: 1, swing: s.newId(), face: atan2(target.z - me.z, target.x - me.x), x: target.x, z: target.z, zone: 0, data: {} });

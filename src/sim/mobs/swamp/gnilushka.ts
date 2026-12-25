@@ -4,7 +4,7 @@ import { hypot } from '../../../core/math.ts';
 import type { Zone } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
-const row = data.attacks['gnilushka.puddle'], N = row.numbers, r = row.warn!.r!;
+const row = data.attacks['gnilushka.puddle'], slap = data.attacks['gnilushka.slap'], N = row.numbers, r = row.warn!.r!;
 /** Тик лужи, с. Горит столько секунд. */
 const EVERY = 0.5, BURN = 3;
 const splash = blow({ tag: row.id, base: row.damage, element: 'poison', area: true });
@@ -23,6 +23,8 @@ function ignite(s: Sim, z: Zone): void {
 export const gnilushka: Content = {
   mobs: { gnilushka: {} },
   attacks: {
+    /** Герой рядом: бьёт гнилыми ладонями оземь, брызги травят. */
+    'gnilushka.slap': { windup: slap.windup, tail: slap.tail, seat: slap.seat, warn: slap.warn!, blow: blow({ tag: slap.id, base: slap.damage, element: 'poison', area: true, push: slap.numbers.push, statuses: [status({ id: 'poison' })] }) },
     'gnilushka.puddle': {
       windup: row.windup, tail: row.tail, seat: row.seat, warn: row.warn!, atTarget: true,
       windupStep(s, me, act) {

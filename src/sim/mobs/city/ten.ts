@@ -1,8 +1,10 @@
-import type { Content } from '../../../core/api.ts';
+import type { Content, Sim } from '../../../core/api.ts';
 import { blow } from '../../../core/make.ts';
-import { hypot } from '../../../core/math.ts';
+import { atan2, cos, hypot, sin } from '../../../core/math.ts';
+import type { Actor, Vec } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
+const blink = data.attacks['ten.blink'], B = blink.numbers, stab = blow({ tag: blink.id, base: blink.damage, push: 0.5 });
 const row = data.attacks['ten.strike'], { delay } = data.foes.ten.numbers;
 /** Повторяет перекат, если герой не дальше стольких метров. После него бьёт, если достаёт: передышка после прошлого удара короче, но есть. */
 const NEAR = 9;
@@ -10,10 +12,23 @@ const NEAR = 9;
 const GIVE = 6;
 const BREATH = 0.5;
 
+/** Повороты от прямой за спину героя: сзади, потом сбоку. */
+const SIDES = [0, 1, -1, 1.7, -1.7];
+/** Где вырасти: за спиной или сбоку, в тени, без стены между местом, героем и самой Тенью. null: негде. */
+function behind(s: Sim, me: Actor, t: Actor): Vec | null {
+  const from = atan2(t.z - me.z, t.x - me.x);
+  for (const turn of SIDES) {
+    const a = from + turn * (me.id % 2 ? 1 : -1), x = t.x + cos(a) * B.back, z = t.z + sin(a) * B.back;
+    if (s.nav.free(x, z, me.r) && !s.level.lit(x, z) && s.nav.ray(x, z, t.x, t.z, true) === 1 && s.nav.ray(me.x, me.z, x, z, true) === 1) return { x, z };
+  }
+  return null;
+}
+
 /** Тень: катится туда же, куда катился герой, и бьёт. На любом свету мира замирает: фонарь героя не в счёт. */
 export const ten: Content = {
   mobs: {
     ten: {
+      can(s, me, id) { const t = s.ai.target(me); return id !== blink.id || (!me.data.lit && !!t && !!behind(s, me, t)); },
       spawn(s, me) { me.data.turn = 8; s.addPerk(me, 'ten.light'); },
       think(s, me) {
         const h = s.hero.actor(), d = me.data, t = s.ai.target(me), mind = s.w.mod.ai.minds[me.id];
@@ -61,5 +76,25 @@ export const ten: Content = {
       s.emit('cue', { id: 'ten.roll', actor: me.id, x: me.x + t.x, z: me.z + t.z, value: t.data.time });
     },
   },
-  attacks: { 'ten.strike': { windup: row.windup, tail: row.tail, seat: row.seat, warn: row.warn!, blow: blow({ tag: row.id, base: row.damage }) } },
+  attacks: {
+    'ten.strike': { windup: row.windup, tail: row.tail, seat: row.seat, warn: row.warn!, blow: blow({ tag: row.id, base: row.damage }) },
+    /** Оседает в лужу, а полоса сразу лежит от того места, где вырастет, через героя. */
+    'ten.blink': {
+      windup: blink.windup, tail: blink.tail, seat: blink.seat,
+      start(s, me, act) {
+        const prey = s.ai.target(me), t = prey ?? act, at = (prey && behind(s, me, prey)) ?? { x: me.x, z: me.z }, face = atan2(t.z - at.z, t.x - at.x), hitAt = s.w.time + act.windup;
+        Object.assign(act.data, { x: at.x, z: at.z, face });
+        s.addZone({ def: 'warn', owner: me.id, team: me.team, x: at.x, z: at.z, face, shape: blink.warn!, hitAt, until: hitAt + 0.3, swing: act.swing, blow: stab, mul: act.power });
+        s.emit('cue', { id: 'ten.mark', actor: 0, x: at.x, z: at.z, value: act.windup });
+      },
+      windupStep(s, me, act) {
+        const left = act.windup - act.t;
+        if (act.data.gone || left > B.slide) return;
+        act.data.gone = 1;
+        s.nav.dash(me, act.data.x, act.data.z, Math.max(0.05, left - 0.05), true);
+        me.face = act.face = act.data.face;
+      },
+      touch() {},
+    },
+  },
 };

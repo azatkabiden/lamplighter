@@ -203,3 +203,48 @@ test('Шорох не стоит столбом за замершим Манек
   assert.ok(a.data.still && most < 2.2, `стоял ${most}`);
   assert.ok(of(p, 'windup').filter((e) => e.actor === b.id).length >= 4);
 });
+
+test('Тень исчезает и бьёт из-за спины: метка и полоса видны с начала замаха, в конце она там', () => {
+  const row = data.attacks['ten.blink'], p = field(), a = foe(p, 'ten', 5, 0);
+  own(p, a, row.id);
+  const z = p.s.w.zones.find((o) => o.owner === a.id && o.def === 'warn')!;
+  run(p, 0.02);
+  const [mark] = cues(p, 'ten.mark');
+  assert.ok(z.x < -1.5 && z.hitAt > p.s.w.time + 0.75, 'за спиной героя');
+  assert.deepEqual([mark.x, mark.z], [z.x, z.z]);
+  run(p, row.windup);
+  near(hypot(a.x - z.x, a.z - z.z), 0, 0.3);
+  near(hits(p, row.id)[0].amount, row.damage * foeDamage(1));
+});
+test('Тень не вырастает на свету и за стеной, со света не прыгает, свет срывает удар', () => {
+  const p = field(), a = foe(p, 'ten', 5, 0), can = (): boolean => p.s.reg.mobs.ten.can!(p.s, a, 'ten.blink');
+  assert.ok(can());
+  // Окно за спиной героя: берёт место сбоку, а не там.
+  const l = lamp(p, -3.5, 0, 'city.window');
+  l.light = 2;
+  assert.ok(p.s.level.lit(-2.2, 0));
+  own(p, a, 'ten.blink');
+  assert.ok(!p.s.level.lit(a.action!.data.x, a.action!.data.z));
+  const lit = lamp(p, a.x, a.z, 'city.window');
+  run(p, 0.1);
+  assert.ok(!a.action && !p.s.w.zones.some((z) => z.owner === a.id && !z.dead && z.def === 'warn'));
+  assert.ok(!can(), 'сама на свету');
+  lit.light = 0; l.light = 9;
+  assert.ok(!can(), 'вокруг героя светло');
+});
+test('Манекен вплотную раскручивается, под взглядом нет', () => {
+  const p = field(), a = foe(p, 'maneken', 2, 0), look = (face: number) => (): void => { p.s.w.hero.aimX = p.me.x + Math.cos(face) * 5; p.s.w.hero.aimZ = p.me.z + Math.sin(face) * 5; p.me.face = face; };
+  run(p, 25, look(0));
+  const can = (): boolean => p.s.reg.mobs.maneken.can!(p.s, a, 'maneken.spin');
+  assert.ok(!of(p, 'windup').some((e) => e.id === 'maneken.spin') && !can(), 'под взглядом не кружится');
+  run(p, 0.2, look(Math.PI));
+  assert.ok(can());
+  assert.ok(until(p, () => { look(Math.PI)(); return hits(p, 'maneken.spin').length > 0; }, 25));
+});
+test('Фонарник издали кидает тёмный фонарь в круг, вблизи бьёт шестом', () => {
+  const p = field(), a = foe(p, 'fonarnik', 7.5, 0), at: [string, number][] = [];
+  run(p, 40, () => { for (const e of p.s.events) if (e.type === 'windup') at.push([e.id, dist(a, p.me)]); if (at.length % 3 === 2 && !a.action) p.s.place(a, p.me.x + 7, p.me.z); });
+  assert.ok(at.some((x) => x[0] === 'fonarnik.toss') && at.some((x) => x[0] === 'fonarnik.strike'));
+  for (const [id, d] of at) assert.ok(id === 'fonarnik.toss' ? d > 4.4 : d < 2.6, `${id} с ${d}`);
+  assert.ok(hits(p, 'fonarnik.toss').length > 0);
+});

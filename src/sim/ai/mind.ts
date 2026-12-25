@@ -20,6 +20,8 @@ export interface Mind {
   missed: number;
   /** Каким ударом собрался бить: номер в Kit.attacks, −1 — ещё не выбрал. */
   pick: number;
+  /** Когда начал каждый из ударов Kit.attacks, номер последнего и сколько раз подряд: по ним выбирает следующий. У кого удар один, пусто. */
+  used: number[]; last: number; row: number;
   /** Когда в последний раз был у цели или сам приблизился к ней, лучшее расстояние с тех пор и где стоял. */
   reachAt: number; best: number; fromX: number; fromZ: number;
   /** Когда начал последнюю атаку или погоню. */
@@ -50,10 +52,13 @@ declare module '../../core/types.ts' {
 export const short = (v: number): number => Math.floor(v * 1000 + 0.5) / 1000;
 
 export function mindOf(s: Sim, me: Actor): Mind {
-  return (s.w.mod.ai.minds[me.id] ??= {
-    turn: 0, want: -1, since: 0, seat: '', side: me.id % 2 ? 1 : -1, flipAt: 0, sees: false, blindAt: 0, missed: 0, pick: -1,
+  const m = (s.w.mod.ai.minds[me.id] ??= {
+    turn: 0, want: -1, since: 0, seat: '', side: me.id % 2 ? 1 : -1, flipAt: 0, sees: false, blindAt: 0, missed: 0, pick: -1, used: [], last: -1, row: 0,
     reachAt: short(s.w.time), best: 1e9, fromX: 0, fromZ: 0, struckAt: short(s.w.time), way: null, hideAt: 0, rolls: 0, lost: null, alertAt: 0, steadyUntil: 0, still: 0, stillX: 0, stillZ: 0, asideUntil: 0,
   });
+  // Сохранение прежней версии этих полей не знает.
+  if (!m.used) { m.used = []; m.last = -1; m.row = 0; }
+  return m;
 }
 /** На каком расстоянии ждёт: только что бил — до 5 м, дальше всё ближе, до 3,4 м. Так голодные стоят впереди сытых. */
 export const ringOf = (s: Sim, me: Actor, m: Mind): number => 4.6 + 0.4 * ((me.id * 0.618) % 1) - 1.2 * Math.min(1, (s.w.time - m.struckAt) / 6);
@@ -61,7 +66,7 @@ export const ringOf = (s: Sim, me: Actor, m: Mind): number => 4.6 + 0.4 * ((me.i
 /** Повадка вида из таблиц. Собирается один раз. */
 export interface Kit {
   /** Удары с местом в очереди: их начинает сам каркас. */
-  attacks: { id: string; seat: 'melee' | 'ranged'; reach: number }[];
+  attacks: { id: string; seat: 'melee' | 'ranged'; reach: number; from: number; rest: number }[];
   /** Самый дальний из ударов. */
   reach: number;
   near: number; far: number;
@@ -79,8 +84,8 @@ export function kitOf(s: Sim, def: string): Kit {
     const a = s.reg.attacks[id];
     // Второй удар связки начинает end первого, сам по себе он не выбирается.
     if (!a || a.seat === 'free' || data.attacks[id]?.numbers.follow) continue;
-    const w = a.warn, own = a.atTarget || !w ? 0 : w.kind === 'line' ? w.len : w.r;
-    kit.attacks.push({ id, seat: a.seat, reach: row.numbers.reach ?? (a.seat === 'ranged' ? far || 10 : own || far || 2) });
+    const w = a.warn, { from = 0, to, rest = 0 } = data.attacks[id]?.numbers ?? {}, own = a.atTarget || !w ? 0 : w.kind === 'line' ? w.len : w.r;
+    kit.attacks.push({ id, seat: a.seat, from, rest, reach: to ?? row.numbers.reach ?? (a.seat === 'ranged' ? far || 10 : own || far || 2) });
   }
   for (const a of kit.attacks) kit.reach = Math.max(kit.reach, a.reach);
   all.set(def, kit);

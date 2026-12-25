@@ -176,7 +176,11 @@ export interface MobLook {
   make?: (kit: Kit, a: Foe) => Own<Foe>;
   uses?: readonly string[];
 }
-export interface MobPart { model: string; bone?: string; at?: V3; when?: (a: Foe, f: Frame) => boolean }
+export interface MobPart {
+  model: string; bone?: string; at?: V3; when?: (a: Foe, f: Frame) => boolean;
+  /** Летит сама, отдельно от тела: брошенная глыба. it уже стоит на месте врага, at это он сам, height высота земли. */
+  move?: (it: Copy['actor'], a: Foe, at: { readonly x: number; readonly z: number }, height: Kit['height']) => void;
+}
 
 /** Своя вещь или свой враг. Сцена зовёт update каждый кадр, free при уходе. */
 export interface Own<T> {
@@ -222,15 +226,15 @@ export interface Around {
   /** Плавный шум 0…1, соседи похожи: им собирают в пятна. */
   readonly patch: number;
 }
-/** Россыпь: трава, грибы, деревья, камни. Один вызов на ступень модели. */
+/** Россыпь: трава, грибы, деревья, камни. Один вызов на модель. */
 export interface ScatterLook {
   model: ModelName;
   /** Штук на 100 м² там, где thick равно 1. */
   per: number;
   /** Густота 0…1 в точке. «У боя реже, по краям гуще» это edges(a). */
   thick: (a: Around) => number;
-  /** До какого расстояния от камеры годится каждая ступень модели. Герой в 21 м. */
-  until?: readonly number[];
+  /** Ступень модели, одна на всю россыпь: от расстояния она не зависит, иначе облик менялся бы на глазах. Обычно 0, самая подробная. На Низком берётся следующая. */
+  step?: number;
   size?: readonly [number, number];
   /** Высота с запасом, м. */
   height?: number;

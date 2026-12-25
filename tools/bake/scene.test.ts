@@ -11,7 +11,6 @@ import { PAWS } from '../../src/view/anim/shoroh.ts';
 import { pose, solve, STEP, world } from '../../src/view/anim/skeleton.ts';
 import { guard } from '../../src/view/hero/avoid.ts';
 import { createHero, Hero, movesOf, type HeroInput } from '../../src/view/hero/index.ts';
-import { FAR_ACTOR } from '../../src/view/render/crowd.ts';
 import { UNIT, type Model } from '../../src/view/render/model.ts';
 import { BONE_LIMIT } from './check-models.ts';
 import { fakeView } from './fake.ts';
@@ -32,8 +31,7 @@ test('пределы паспорта прежние, одетый герой в
   assert.deepEqual(BONE_LIMIT, { hero: 40, small: 16 });
   const all = tris('hero/head') + tris('hero/body'); assert.ok(all <= 25000, `треугольников ${all}`);
   assert.ok(tris('mobs/common/shoroh', 1) < tris('mobs/common/shoroh') * 0.45, 'дальняя ступень Шороха дешевле');
-  // рядом с героем враг не меняется на глазах: зубы и язык есть на обеих ступенях, а граница за спиной героя
-  const eye = [0, 14, 16.4]; assert.ok(Math.hypot(0, eye[1], eye[2] + 3) < FAR_ACTOR, 'ближняя ступень кончается у героя');
+  // на Низком все враги второй ступенью: зубы и язык есть и на ней
   for (const lod of [0, 1]) assert.ok(mouth(get('mobs/common/shoroh'), lod) > 40, `ступень ${lod}: зубов ${mouth(get('mobs/common/shoroh'), lod)}`);
 });
 test('смена вещей и уход героя не оставляют толп', () => {

@@ -4,7 +4,7 @@ import { atan2, cos, hypot, sin, TAU } from '../../../core/math.ts';
 import type { Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
-const row = data.attacks['utopets.grab'], ring = data.attacks['omutnik.hands'];
+const row = data.attacks['utopets.grab'], wave = data.attacks['utopets.wave'], ring = data.attacks['omutnik.hands'];
 const grab = blow({ tag: row.id, base: row.damage }), slap = blow({ tag: ring.id, base: ring.damage, heavy: ring.heavy, push: 1 });
 
 /** Рука разжалась: пойманного больше не тянет. */
@@ -43,6 +43,8 @@ export const utopets: Content = {
   },
   attacks: {
     'utopets.grab': { windup: row.windup, tail: row.tail, seat: row.seat, warn: row.warn!, blow: grab },
+    /** Обеими руками гонит воду перед собой. */
+    'utopets.wave': { windup: wave.windup, tail: wave.tail, seat: wave.seat, warn: wave.warn!, blow: blow({ tag: wave.id, base: wave.damage, area: true, push: wave.numbers.push }) },
     /** Четыре руки крестом: одна бьёт туда, где стоит герой, между ними чисто. */
     'omutnik.hands': {
       windup: ring.windup, tail: ring.tail, seat: 'free',

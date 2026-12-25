@@ -4,7 +4,7 @@ import { atan2, turn } from '../../../core/math.ts';
 import type { Actor } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
-const row = data.attacks['maneken.slam'], pincer = data.attacks['bliznetsy.pincer'];
+const row = data.attacks['maneken.slam'], spin = data.attacks['maneken.spin'], pincer = data.attacks['bliznetsy.pincer'];
 
 /** На сколько герой отвёрнут от него. */
 const off = (s: Sim, a: Actor): number => { const h = s.hero.actor(); return Math.abs(turn(h.face, atan2(a.z - h.z, a.x - h.x))); };
@@ -21,6 +21,8 @@ export const maneken: Content = {
   mobs: {
     maneken: {
       spawn(_s, me) { me.data.turn = 7; },
+      // Под взглядом не закружится: на это надо ожить.
+      can: (_s, me, id) => id !== spin.id || !me.data.still,
       think(s, me) { if (!me.action && me.ai.state === 'chase') still(s, me, off(s, me) < data.foes.maneken.numbers.view / 2 && s.nav.sees(s.hero.actor(), me)); },
     },
     bliznetsy: {
@@ -37,6 +39,7 @@ export const maneken: Content = {
   },
   attacks: {
     'maneken.slam': { windup: row.windup, tail: row.tail, seat: row.seat, warn: row.warn!, blow: blow({ tag: row.id, base: row.damage, heavy: row.heavy, push: 1.5 }) },
+    'maneken.spin': { windup: spin.windup, tail: spin.tail, seat: spin.seat, warn: spin.warn!, blow: blow({ tag: spin.id, base: spin.damage, heavy: spin.heavy, area: true, push: spin.numbers.push }) },
     'bliznetsy.pincer': { windup: pincer.windup, tail: pincer.tail, seat: 'free', warn: pincer.warn!, atTarget: true, blow: blow({ tag: pincer.id, base: pincer.damage, heavy: pincer.heavy, push: 1 }) },
   },
 };

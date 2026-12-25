@@ -320,7 +320,7 @@ test('стрелок, зажатый героем в угол, уходит вб
     const a = foe(p, 'svechkoduv', 2.2, 0.1);
     a.hp = a.maxHp = 1e9;
     let still = 0, most = 0, x = a.x, z = a.z;
-    run(p, 10, () => { still = hypot(a.x - x, a.z - z) < 0.002 ? still + 1 : 0; most = Math.max(most, still); x = a.x; z = a.z; });
+    run(p, 10, () => { still = !a.action && hypot(a.x - x, a.z - z) < 0.002 ? still + 1 : 0; most = Math.max(most, still); x = a.x; z = a.z; });
     assert.ok(most < 60, `угол ${half}: стоял ${most / 60} с`);
   }
 });

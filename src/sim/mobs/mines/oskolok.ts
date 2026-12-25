@@ -7,6 +7,9 @@ import { foeHealth } from '../../../data/formulas.ts';
 import { FOES } from '../../../data/rules.ts';
 
 const row = data.attacks['oskolok.lunge'], { shards, shardHp } = data.foes.oskolok.numbers;
+const fan = data.attacks['oskolok.fan'], shard = blow({ tag: fan.id, kind: 'ranged', base: fan.damage });
+/** Наклоны осколков от прямой: средний первым. */
+const RAYS = [0, 1, -1].map((k) => k * fan.numbers.spread);
 const beat = data.attacks['hor.beat'], ring = blow({ tag: beat.id, base: beat.damage, heavy: beat.heavy, area: true });
 
 /** Погибший раскалывается: малые той же породы разлетаются в стороны, дальше они не делятся и наград не дают. */
@@ -38,7 +41,11 @@ function choir(s: Sim, me: Actor): Actor[] {
 /** Осколок и Хор. Хор поёт втроём: первый бьёт где стоит, второй и третий прыгают к герою через полсекунды один за другим. */
 export const oskolok: Content = {
   mobs: {
-    oskolok: { died: split },
+    oskolok: {
+      died: split,
+      // Малому кидать нечего: он сам осколок. Призванные боссом не кидают: издали бьёт он сам.
+      can: (_s, me, id) => id !== fan.id || !(me.data.shard || me.master),
+    },
     hor: {
       spawn(_s, me) { me.data.turn = 5; },
       // Поют по очереди и в связках: пока замахивается другой, этот молчит.
@@ -57,6 +64,17 @@ export const oskolok: Content = {
         if (d > 0.1) s.nav.dash(me, me.x + c * d, me.z + n * d, row.numbers.dash);
       },
     },
+    /** Три осколка веером. Полосы лежат с начала замаха и едут с ним, между крайними и средней можно встать. */
+    'oskolok.fan': {
+      windup: fan.windup, tail: fan.tail, seat: fan.seat, warn: { kind: 'line', len: fan.numbers.range, w: fan.numbers.width },
+      start(s, me, act) {
+        const hitAt = s.w.time + act.windup;
+        for (const turn of RAYS.slice(1)) s.addZone({ def: 'warn', owner: me.id, team: me.team, x: me.x, z: me.z, face: act.face + turn, shape: { kind: 'line', len: fan.numbers.range, w: fan.numbers.width }, hitAt, until: hitAt + 0.1, swing: act.swing });
+      },
+      touch(s, me, act) {
+        for (const turn of RAYS) s.ranged.fire({ def: 'oskolok.shard', owner: me.id, team: me.team, x: me.x, z: me.z, face: act.face + turn, speed: fan.numbers.speed, maxDist: Math.min(fan.numbers.range, s.w.env.shootRange), parry: true, swing: act.swing, mul: act.power, blow: shard });
+      },
+    },
     'hor.beat': {
       windup: beat.windup, tail: beat.tail, seat: 'free', warn: beat.warn!, blow: ring,
       start(s, me, act) {
@@ -71,6 +89,7 @@ export const oskolok: Content = {
       },
     },
   },
+  shots: { 'oskolok.shard': {} },
   timers: {
     'hor.note'(s, t) {
       const lead = s.actor(t.target), b = s.actor(t.owner), prey = lead && s.ai.target(lead);

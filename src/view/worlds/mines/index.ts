@@ -36,52 +36,54 @@ const isle = (a: Around, step: number, seed: number, edge: number): number => ra
 const dry = (a: Around): boolean => a.water > 0.3 && !a.deck && !a.pit;
 /** Каменные столбы до кровли: в толще стен и за краем. */
 const deep = (a: Around): number => (a.water < 0.5 || a.road < 2 || a.deck || a.pit ? 0 : a.outside > 0.3 ? (a.outside < 20 ? 1 : 0.5) : a.wall < -0.3 ? 0.9 : 0);
+/** В глубине породы землю закрывают столбы и темнота: мелочи там почти нет. */
+const dark = (a: Around): number => 1 - 0.7 * ramp(2.5, 5, a.outside);
 /** Под стенами и за краем. */
-const rim = (a: Around, wide = 1.5): number => (!dry(a) || a.road < 1.2 ? 0 : a.outside > 0 ? 0.8 : 1 - ramp(0.1, wide, a.wall));
+const rim = (a: Around, wide = 1.5): number => (!dry(a) || a.road < 1.2 ? 0 : a.outside > 0 ? 0.8 * dark(a) : 1 - ramp(0.1, wide, a.wall));
 /** Друза живёт там, где шум высок: пятном метра в два, дальше пусто. */
 const family = (a: Around, seed: number, edge: number): number => rim(a, 1.6) * (a.outside > 0 ? 0.5 : 1) * isle(a, 4.2, seed, edge);
 const calm = (a: Around): number => (a.road < 1.15 || !dry(a) ? 0 : ramp(0.8, 2.6, a.busy));
 /** Где работали: полоса от стены до двух с половиной метров, не на дороге и не посреди боя. */
 const work = (a: Around): number => (!dry(a) || a.road < 1.5 || a.wall < 0.7 || a.outside > 0 ? 0 : (1 - ramp(1.8, 3.6, a.wall)) * ramp(1.2, 2.6, a.busy));
 const lip = (a: Around): number => (a.pit || a.deck || a.road < 1 || a.water > 0.9 || a.water < -0.3 ? 0 : 1);
-const SPIRE = { until: [13, 26, 75], height: 5.4, shadow: true, sink: 0.1 } as const;
+const SPIRE = { height: 5.4, shadow: true, sink: 0.1 } as const;
 const gleam = (every: number, color: string, y: number): NonNullable<ScatterLook['lamp']> => ({ every, at: [0, y, 0.45], color, power: 9, range: 5.5, warm: 0.7 });
 
 /** Кромка обрыва: рваная полоса у самой пропасти, не на настиле. wide: где край осыпался широко, где его почти нет. */
 const brink = (a: Around, from: number, to: number): number => (a.pit && !a.deck && a.wall > 0.2 && a.water > from && a.water < to ? 1 : 0);
 const wide = (a: Around): number => noise(a.x / 2.6, a.z / 2.6, 77);
-const EDGE = { until: [22, 60], shadow: true, tint: 0.16 } as const;
+const EDGE = { shadow: true, tint: 0.16 } as const;
 /** Край пропасти: большие плиты редко, между ними горсти, проплешины с крошкой. Та же кромка у Бездны. */
 export const ledge: ScatterLook[] = [
   { model: 'mines/brink-2', per: 60, thick: (a) => brink(a, 0.25, 0.75) * (wide(a) > 0.5 ? 1 : 0.12), size: [0.7, 1.25], apart: 2.3, height: 0.6, ...EDGE },
   { model: ['mines/brink-0', 'mines/brink-1'], per: 420, thick: (a) => brink(a, 0.14, 0.24 + 0.7 * wide(a)) * (wide(a) > 0.4 ? 1 : 0.22), size: [0.45, 1.2], apart: 0.72, height: 0.4, ...EDGE },
-  { model: 'mines/brink-3', per: 170, thick: (a) => brink(a, 0.1, 1.5) * (1 - 0.7 * ramp(0.4, 1.5, a.water)), size: [0.7, 1.5], apart: 0.5, height: 0.2, ...EDGE, until: [16, 40], shadow: false },
+  { model: 'mines/brink-3', per: 170, thick: (a) => brink(a, 0.1, 1.5) * (1 - 0.7 * ramp(0.4, 1.5, a.water)), size: [0.7, 1.5], apart: 0.5, height: 0.2, ...EDGE, shadow: false },
 ];
 /** Дно обрыва. */
 const chasm = (a: Around): number => (a.pit && !a.deck && a.water < -1.5 ? 1 : 0);
 
 const scatter: ScatterLook[] = [
   // путь вымощен светлыми плитами, по полу пятнами лежат тёмные
-  { model: ['mines/flags-0', 'mines/flags-1'], per: 75, thick: (a) => (a.deck || a.pit || a.water < 0.4 || a.road > 0.8 ? 0 : 1), size: [0.75, 1.1], apart: 1.05, until: [20, 60], height: 0.2, tint: 0.14 },
-  { model: 'mines/flags-2', per: 14, thick: (a) => (dry(a) && a.road > 2 && a.wall > 0.8 && a.outside <= 0 ? isle(a, 4.6, 71, 0.45) : 0), size: [0.8, 1.35], apart: 2.3, until: [20, 60], height: 0.2, tint: 0.2 },
+  { model: ['mines/flags-0', 'mines/flags-1'], per: 75, thick: (a) => (a.deck || a.pit || a.water < 0.4 || a.road > 0.8 ? 0 : 1), size: [0.75, 1.1], apart: 1.05, height: 0.2, tint: 0.14 },
+  { model: 'mines/flags-2', per: 14, thick: (a) => (dry(a) && a.road > 2 && a.wall > 0.8 && a.outside <= 0 ? isle(a, 4.6, 71, 0.45) : 0), size: [0.8, 1.35], apart: 2.3, height: 0.2, tint: 0.2 },
   ...ledge,
   // со дна светят большие друзы: видно, что внизу пусто и глубоко
-  { model: 'mines/crystal-lit', per: 5, thick: chasm, size: [0.9, 1.7], apart: 3.2, until: [60], height: 2, lamp: { every: 5, at: [0, 2, 0.6], color: '#7a6cff', power: 26, range: 9, warm: 0.8 } },
+  { model: 'mines/crystal-lit', per: 5, thick: chasm, size: [0.9, 1.7], apart: 3.2, height: 2, lamp: { every: 5, at: [0, 2, 0.6], color: '#7a6cff', power: 26, range: 9, warm: 0.8 } },
   { model: ['mines/spire-0', 'mines/spire-1'], per: 7, thick: (a) => deep(a) * (a.patch < 0.75 ? 1 : 0.4), size: [0.8, 1.2], tint: 0.12, apart: 2.4, ...SPIRE },
   { model: 'mines/spire-2', per: 4, thick: (a) => deep(a) * ramp(0.3, 0.7, a.patch), size: [0.75, 1.1], tint: 0.12, apart: 2, ...SPIRE },
-  { model: ['mines/block-0', 'mines/block-1'], per: 14, thick: (a) => Math.max(rim(a) * (0.3 + a.patch), 0.4 * lip(a) * isle(a, 3, 61, 0.55)), size: [0.4, 0.95], apart: 1, until: [14, 24, 60], height: 0.9, shadow: true, sink: 0.12, tint: 0.14 },
-  { model: ['mines/stalagmite-0', 'mines/stalagmite-1'], per: 20, thick: (a) => Math.max(rim(a, 1.3), lip(a) * 0.5) * isle(a, 2.4, 62, 0.45), size: [0.65, 1.15], apart: 0.9, until: [14, 24, 60], height: 1.4, shadow: true, tint: 0.12 },
+  { model: ['mines/block-0', 'mines/block-1'], per: 14, thick: (a) => Math.max(rim(a) * (0.3 + a.patch), 0.4 * lip(a) * isle(a, 3, 61, 0.55)), size: [0.4, 0.95], apart: 1, height: 0.9, shadow: true, sink: 0.12, tint: 0.14 },
+  { model: ['mines/stalagmite-0', 'mines/stalagmite-1'], per: 20, thick: (a) => Math.max(rim(a, 1.3), lip(a) * 0.5) * isle(a, 2.4, 62, 0.45), size: [0.65, 1.15], apart: 0.9, height: 1.4, shadow: true, tint: 0.12 },
   // друзы: тесными семьями у стен, на семью один цвет и лампа; по полу не рассыпаны, иначе похожи на добычу
-  { model: 'mines/crystal-0', per: 42, thick: (a) => family(a, 63, 0.64), size: [0.6, 1.75], apart: 0.62, until: [15, 25, 60], height: 1.2, shadow: true, lean: 0.3, lamp: gleam(9, '#9a7cff', 0.9) },
-  { model: 'mines/crystal-1', per: 42, thick: (a) => Math.max(family(a, 64, 0.68), 0.6 * lip(a) * isle(a, 3.4, 64, 0.68)), size: [0.6, 1.7], apart: 0.6, until: [15, 25, 60], height: 1, shadow: true, lean: 0.3, lamp: gleam(9, '#4fc4ff', 0.8) },
-  { model: 'mines/crystal-2', per: 36, thick: (a) => family(a, 65, 0.72), size: [0.7, 1.8], apart: 0.55, until: [15, 25, 60], height: 0.8, lean: 0.3, lamp: gleam(9, '#ff7ac8', 0.6) },
-  { model: ['mines/lichen-0', 'mines/lichen-1'], per: 150, grass: true, thick: (a) => (dry(a) && a.road > 1 ? edges(a) * 0.5 : 0) * isle(a, 2.6, 66, 0.4) + 0.7 * lip(a) * isle(a, 2, 67, 0.5), size: [0.8, 1.5], until: [13, 22, 45], height: 0.3, tint: 0.2 },
-  { model: ['mines/palecap-0', 'mines/palecap-1'], per: 34, thick: (a) => Math.max(rim(a, 2), calm(a) * 0.4, lip(a)) * isle(a, 2.2, 68, 0.6), size: [0.9, 1.7], apart: 0.45, until: [14, 45], height: 0.6 },
-  { model: ['mines/chips-0', 'mines/chips-1'], per: 95, thick: (a) => (dry(a) ? Math.max(rim(a, 2.4), 0.45 * ramp(0.7, 0.95, a.road) * (1 - ramp(1.1, 1.8, a.road)), calm(a) * 0.3 * a.patch) : 0), size: [0.8, 1.6], until: [15, 34], height: 0.15, tint: 0.14 },
+  { model: 'mines/crystal-0', per: 42, thick: (a) => family(a, 63, 0.64), size: [0.6, 1.75], apart: 0.62, height: 1.2, shadow: true, lean: 0.3, lamp: gleam(9, '#9a7cff', 0.9) },
+  { model: 'mines/crystal-1', per: 42, thick: (a) => Math.max(family(a, 64, 0.68), 0.6 * lip(a) * isle(a, 3.4, 64, 0.68)), size: [0.6, 1.7], apart: 0.6, height: 1, shadow: true, lean: 0.3, lamp: gleam(9, '#4fc4ff', 0.8) },
+  { model: 'mines/crystal-2', per: 36, thick: (a) => family(a, 65, 0.72), size: [0.7, 1.8], apart: 0.55, height: 0.8, lean: 0.3, lamp: gleam(9, '#ff7ac8', 0.6) },
+  { model: ['mines/lichen-0', 'mines/lichen-1'], per: 150, grass: true, thick: (a) => (dry(a) && a.road > 1 ? edges(a) * 0.5 : 0) * isle(a, 2.6, 66, 0.4) + 0.7 * lip(a) * isle(a, 2, 67, 0.5), size: [0.8, 1.5], height: 0.3, tint: 0.2 },
+  { model: ['mines/palecap-0', 'mines/palecap-1'], per: 34, thick: (a) => Math.max(rim(a, 2), calm(a) * 0.4, lip(a)) * isle(a, 2.2, 68, 0.6), size: [0.9, 1.7], apart: 0.45, height: 0.6 },
+  { model: ['mines/chips-0', 'mines/chips-1'], per: 75, thick: (a) => (dry(a) ? Math.max(rim(a, 2.4), 0.45 * ramp(0.7, 0.95, a.road) * (1 - ramp(1.1, 1.8, a.road)), calm(a) * 0.3 * a.patch) : 0), size: [0.8, 1.6], height: 0.15, tint: 0.14 },
   // следы работы: у стен и за дорогой, где дерутся чисто
-  { model: ['mines/litter-0', 'mines/litter-1', 'mines/litter-2'], per: 13, thick: (a) => work(a) * (0.35 + 0.65 * isle(a, 3.2, 69, 0.45)), size: [0.8, 1.2], apart: 1.9, until: [45], height: 0.5, shadow: true, tint: 0.14 },
-  { model: ['mines/helmet', 'mines/picks'], per: 3.2, thick: work, size: [0.95, 1.2], apart: 3, until: [40], height: 1 },
-  { model: 'mines/seam', per: 3.6, thick: (a) => (dry(a) && a.road > 1.6 && a.wall > 1.1 && a.outside <= 0 ? ramp(1.5, 3, a.busy) * isle(a, 5, 70, 0.5) : 0), size: [0.9, 1.5], apart: 4.5, until: [45], height: 0.3, lamp: { every: 6, at: [0, 0.45, 0], color: '#7a5cff', power: 5, range: 4, warm: 0.5 } },
+  { model: ['mines/litter-0', 'mines/litter-1', 'mines/litter-2'], per: 13, thick: (a) => work(a) * (0.35 + 0.65 * isle(a, 3.2, 69, 0.45)), size: [0.8, 1.2], apart: 1.9, height: 0.5, shadow: true, tint: 0.14 },
+  { model: ['mines/helmet', 'mines/picks'], per: 3.2, thick: work, size: [0.95, 1.2], apart: 3, height: 1 },
+  { model: 'mines/seam', per: 3.6, thick: (a) => (dry(a) && a.road > 1.6 && a.wall > 1.1 && a.outside <= 0 ? ramp(1.5, 3, a.busy) * isle(a, 5, 70, 0.5) : 0), size: [0.9, 1.5], apart: 4.5, height: 0.3, lamp: { every: 6, at: [0, 0.45, 0], color: '#7a5cff', power: 5, range: 4, warm: 0.5 } },
 ];
 
 const still = (model: string | readonly string[], tall?: number): ThingLook => ({ model, still: true, tall });

@@ -67,7 +67,7 @@ test('Быстрый: ходьба и темп +25%, замах прежний',
   near(a.mods.move, 0.25);
   near(a.mods.attackSpeed, 0.25);
   const seen = run(s, 4).filter((e) => e.type === 'windup');
-  assert.ok(seen.length > 0 && seen.every((e) => e.time === data.attacks['plevun.spit'].windup));
+  assert.ok(seen.length > 0 && seen.every((e) => e.time === data.attacks[e.id].windup));
 });
 
 test('Огненный след: полоса 4 с, внахлёст жжёт 4 в секунду, а не вдвое', () => {

@@ -41,7 +41,7 @@ function makeScene(root: string, quality: Level): Scene {
   // края растворяются в панели: своего фона у блока нет
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none;opacity:0;transition:opacity .25s;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%)';
   const view = createView(canvas, { quality, paint: 256, ...MOOD });
-  view.addGround([{ group: floor(), until: 200 }], { water: false }); view.setWarm(1);
+  view.addGround(floor()); view.setWarm(1);
   view.setLamps([{ at: [-2.6, 2.6, 2.4], color: '#ffb870', power: 16, range: 9 }]);
   return { canvas, view, camera: new THREE.PerspectiveCamera(FRAME.fov, 1, 0.5, 60), hero: null, root, quality };
 }

@@ -232,7 +232,7 @@ try {
         camera.position.copy(sky).y += 4;
         camera.up.set(0, 0, -1);
         camera.lookAt(sky);
-        const empty = grab(), tuft = v.addScatter({ lods: [{ group: P.probe.model('nat_mgrass1:leaf').lods[0].leaf!, until: 999 }], items: new Float32Array([sky.x, sky.y, sky.z, 2, 0, 0, 0, 1, 2, 0.2, 2]), shadow: false, height: 1.9 });
+        const empty = grab(), tuft = v.addScatter({ lods: [P.probe.model('nat_mgrass1:leaf').lods[0].leaf!], items: new Float32Array([sky.x, sky.y, sky.z, 2, 0, 0, 0, 1, 2, 0.2, 2]), shadow: false, height: 1.9 });
         const middle = (x: number, z: number, k: number): number[] => {
           v.setWind(x, z, k);
           const a = grab(), sum = [0, 0, 0];
@@ -250,7 +250,7 @@ try {
         camera.quaternion.copy(pose[1]);
 
         // убранное с копиями уносит свою тень само: рядом нет ничего, что перестроило бы её заодно
-        const crate = v.addScatter({ lods: [{ group: P.probe.model('prop_chest:clean').lods[0].solid!, until: 999 }], items: new Float32Array([focus.x + 2, 0, focus.z + 1, 1.6, 0, 0, 0, 1, 1, 1, 1]), shadow: true, height: 1 }, 'solid');
+        const crate = v.addScatter({ lods: [P.probe.model('prop_chest:clean').lods[0].solid!], items: new Float32Array([focus.x + 2, 0, focus.z + 1, 1.6, 0, 0, 0, 1, 1, 1, 1]), shadow: true, height: 1 }, 'solid');
         for (let i = 0; i < 6; i++) P.probe.frame(1);
         crate.remove();
         for (let i = 0; i < 6; i++) P.probe.frame(1);
@@ -264,7 +264,7 @@ try {
         sparks.refresh();
         const spark1 = grab();
         must(differ(spark0, seen) > 0.01 && differ(spark0, spark1) > 0.01, 'искры видны и двигаются');
-        const things = [sparks, v.addStatic([{ model: chest, at: m(2.4) }]), v.addScatter({ lods: [{ group: chest.lods[0].solid!, until: 999 }], items: item, shadow: true, grass: false, height: 1 }, 'solid')], prop = v.addCrowd(chest, 'prop', 2), box = prop.add();
+        const things = [sparks, v.addStatic([{ model: chest, at: m(2.4) }]), v.addScatter({ lods: [chest.lods[0].solid!], items: item, shadow: true, grass: false, height: 1 }, 'solid')], prop = v.addCrowd(chest, 'prop', 2), box = prop.add();
         box.position.set(focus.x - 2.4, 0, focus.z + 1);
         const full = grab('things');
         box.position.x -= 1;

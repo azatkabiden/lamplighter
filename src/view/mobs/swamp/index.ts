@@ -25,6 +25,9 @@ export const look: ViewContent = {
   fx: [{
     effects: {
       'touch.utopets.grab': { aim: 'face', puffs: [drops(3, { on: 'line', per: true, from: 0 }), mud(6, 0.35)] },
+      // стена брызг дугой перед ним
+      'touch.utopets.wave': { slashes: [{ ink: 'teal', inner: 0.6, r: 3.2, arc: 2.1, sweep: 0.14, life: 0.28, y: 0.4 }], puffs: [drops(22, { dir: 'along', cone: 1, speed: [4, 8], from: 0.8, size: [0.2, 0.07] }), { shape: 'puff', ink: 'teal', n: 9, size: [0.35, 0.9], life: [0.25, 0.5], speed: [4, 6.5], dir: 'along', cone: 0.9, drag: 3.5, from: 0.8, y: [0.1, 0.5] }], marks: [{ shape: 'splash', ink: 'teal', size: [1, 1.6], life: 0.8, alpha: 0.45 }] },
+      'touch.gnilushka.slap': { puffs: [goo(14, { from: 0.8, speed: [2.5, 4.5] }), drops(14, { ink: 'poison', speed: [3, 6] }), bubbles(5, { over: 0.3, from: 1.2 })], marks: [{ shape: 'ring', ink: 'poison', size: [0.4, 2.4], life: 0.3, band: 0.3 }, { shape: 'splash', ink: 'slime', size: [1.4, 1.9], life: 1, alpha: 0.55 }] },
       'utopets.hold': { puffs: [drops(12, { from: 0.1 }), { shape: 'star', ink: 'teal', n: 1, size: [0.9, 0.3], life: [0.14, 0.2], y: [0.6, 0.6], key: true }], marks: [{ shape: 'ring', ink: 'teal', size: [0.5, 1.1], life: 0.4, band: 0.12 }] },
       'utopets.release': { puffs: [drops(6)] },
       'touch.golovastik.leap': { slashes: [{ ink: 'teal', inner: 0.5, r: 1, arc: 1.4, sweep: 0.06, life: 0.15, y: 0.35 }], puffs: [drops(6, { size: [0.11, 0.04], dir: 'along', cone: 0.9 })] },
@@ -54,6 +57,7 @@ export const look: ViewContent = {
   }],
   sounds: {
     'windup.utopets.grab': 'utopets.windup', 'touch.utopets.grab': 'utopets.grab', 'cue.utopets.hold': 'utopets.hold', 'cue.utopets.release': 'utopets.release', 'voice.utopets': 'utopets.voice', 'kill.utopets': 'utopets.death',
+    ...Object.fromEntries(['utopets.wave', 'gnilushka.slap'].flatMap((id) => [[`windup.${id}`, `${id}.windup`], [`touch.${id}`, id]])),
     'windup.golovastik.leap': 'golovastik.windup', 'touch.golovastik.leap': 'golovastik.leap', 'voice.golovastik': 'golovastik.voice', 'kill.golovastik': 'golovastik.death',
     'windup.gnilushka.puddle': 'gnilushka.windup', 'cue.gnilushka.splash': 'gnilushka.splash', 'cue.gnilushka.fire': 'gnilushka.fire', 'voice.gnilushka': 'gnilushka.voice', 'kill.gnilushka': 'gnilushka.death',
     'windup.omutnik.hands': 'omutnik.hands', 'touch.omutnik.hands': 'omutnik.slap', 'voice.omutnik': 'omutnik.voice', 'kill.omutnik': 'omutnik.death',

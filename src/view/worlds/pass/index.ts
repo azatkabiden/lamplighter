@@ -40,7 +40,7 @@ const rim = (a: Around, wide = 1.5): number => (!dry(a) || a.road < 1.2 ? 0 : a.
 const calm = (a: Around): number => (a.road < 1.15 || !dry(a) ? 0 : ramp(0.8, 2.6, a.busy));
 /** Где отдыхали: у стен, не на дороге и не посреди боя. */
 const camp = (a: Around): number => (!dry(a) || a.road < 1.5 || a.wall < 0.7 || a.outside > 0 ? 0 : (1 - ramp(1.8, 3.6, a.wall)) * ramp(1.2, 2.6, a.busy));
-const TREE = { until: [13, 26, 75], shadow: true, sink: 0.1 } as const;
+const TREE = { shadow: true, sink: 0.1 } as const;
 
 /** Участки: пустошь с вереском, глубокий снег, привалы лыжников. Меняются метров через пятнадцать. */
 const land = (a: Around): number => noise(a.x / 15, a.z / 15, 87);
@@ -56,23 +56,23 @@ const scatter: ScatterLook[] = [
   { model: ['pass/peak-0', 'pass/peak-1'], per: 3.4, thick: (a) => deep(a) * (1 - 0.7 * isle(a, 7, 81, 0.45)), size: [0.8, 1.25], tint: 0.08, apart: 3, height: 7.5, ...TREE },
   { model: ['pass/pine-0', 'pass/pine-1', 'pass/pine-2'], per: 9, thick: (a) => deep(a) * (0.25 + 0.75 * isle(a, 7, 81, 0.42)), size: [0.75, 1.15], tint: 0.12, apart: 1.7, height: 6, lean: 0.05, ...TREE },
   // за стеной тёплые окна: видно, что здесь живут
-  { model: ['pass/chalet-0', 'pass/chalet-1'], per: 0.8, thick: (a) => (a.outside > 3 && a.outside < 13 && a.water > 1 && !a.pit ? 1 : 0), size: [0.95, 1.2], apart: 9, until: [16, 30, 80], height: 4, shadow: true, sink: 0.05, lamp: { every: 1, at: [0, 1.4, 2.1], color: '#ffa552', power: 22, range: 9 } },
-  { model: ['pass/boulder-0', 'pass/boulder-1'], per: 13, thick: (a) => rim(a) * (0.25 + a.patch), size: [0.5, 1.05], apart: 1.1, until: [14, 24, 60], height: 1.1, shadow: true, sink: 0.1, tint: 0.1 },
-  { model: ['pass/drift-0', 'pass/drift-1'], per: 15, thick: (a) => Math.max(rim(a, 2.2) * (1 - 0.6 * heath(a)), 0.7 * calm(a) * deepSnow(a) * isle(a, 4, 82, 0.45)), size: [0.7, 1.5], apart: 1.6, until: [14, 26, 60], height: 0.6, sink: 0.05 },
-  { model: ['pass/ice-0', 'pass/ice-1'], per: 26, thick: (a) => rim(a, 1.6) * (a.outside > 0 ? 0.4 : 1) * isle(a, 4, 83, 0.62) * (1 - heath(a)), size: [0.7, 1.5], apart: 0.8, until: [15, 26, 60], height: 1.3, shadow: true, lean: 0.2, lamp: { every: 10, at: [0, 0.8, 0.45], color: '#6fd0ff', power: 5, range: 4.5, warm: 0.8 } },
+  { model: ['pass/chalet-0', 'pass/chalet-1'], per: 0.8, thick: (a) => (a.outside > 3 && a.outside < 13 && a.water > 1 && !a.pit ? 1 : 0), size: [0.95, 1.2], apart: 9, height: 4, shadow: true, sink: 0.05, lamp: { every: 1, at: [0, 1.4, 2.1], color: '#ffa552', power: 22, range: 9 } },
+  { model: ['pass/boulder-0', 'pass/boulder-1'], per: 13, thick: (a) => rim(a) * (0.25 + a.patch), size: [0.5, 1.05], apart: 1.1, height: 1.1, shadow: true, sink: 0.1, tint: 0.1 },
+  { model: ['pass/drift-0', 'pass/drift-1'], per: 15, thick: (a) => Math.max(rim(a, 2.2) * (1 - 0.6 * heath(a)), 0.7 * calm(a) * deepSnow(a) * isle(a, 4, 82, 0.45)), size: [0.7, 1.5], apart: 1.6, height: 0.6, sink: 0.05 },
+  { model: ['pass/ice-0', 'pass/ice-1'], per: 26, thick: (a) => rim(a, 1.6) * (a.outside > 0 ? 0.4 : 1) * isle(a, 4, 83, 0.62) * (1 - heath(a)), size: [0.7, 1.5], apart: 0.8, height: 1.3, shadow: true, lean: 0.2, lamp: { every: 10, at: [0, 0.8, 0.45], color: '#6fd0ff', power: 5, range: 4.5, warm: 0.8 } },
   // тропа: тёплые плиты, вдоль неё вехи с фонарями
-  { model: ['pass/pave-0', 'pass/pave-1'], per: 34, thick: (a) => (a.deck || a.pit || a.water < 0.4 || a.road > 0.85 ? 0 : 0.35 + 0.65 * isle(a, 3.5, 88, 0.36)), size: [0.75, 1.15], apart: 1.2, until: [20, 60], height: 0.2, tint: 0.14 },
-  { model: ['pass/post-0', 'pass/post-1'], per: 9, thick: side, size: [0.92, 1.05], apart: 8.5, until: [18, 50], height: 2.3, shadow: true, lean: 0.05, lamp: { every: 2, at: [0.36, 1.6, 0.2], color: '#ffa552', power: 9, range: 6, flicker: 0.08 } },
+  { model: ['pass/pave-0', 'pass/pave-1'], per: 34, thick: (a) => (a.deck || a.pit || a.water < 0.4 || a.road > 0.85 ? 0 : 0.35 + 0.65 * isle(a, 3.5, 88, 0.36)), size: [0.75, 1.15], apart: 1.2, height: 0.2, tint: 0.14 },
+  { model: ['pass/post-0', 'pass/post-1'], per: 9, thick: side, size: [0.92, 1.05], apart: 8.5, height: 2.3, shadow: true, lean: 0.05, lamp: { every: 2, at: [0.36, 1.6, 0.2], color: '#ffa552', power: 9, range: 6, flicker: 0.08 } },
   // пустошь: вереск, можжевельник, плитняк с лишайником
-  { model: ['pass/scree-0', 'pass/scree-1'], per: 11, thick: (a) => (dry(a) && a.road > 1.2 && a.outside < 4 ? heath(a) * isle(a, 4.2, 89, 0.42) : 0), size: [0.75, 1.3], apart: 1.7, until: [20, 55], height: 0.3, ...LOW },
-  { model: 'pass/heather-0', per: 46, thick: (a) => (dry(a) && a.road > 1.1 && a.outside < 3 ? heath(a) * fight(a) * isle(a, 3.2, 90, 0.44) * (0.35 + 0.65 * Math.max(rim(a, 3), calm(a))) : 0), size: [0.75, 1.4], apart: 0.8, until: [14, 26, 60], height: 0.45, ...LOW, shadow: false },
-  { model: 'pass/heather-1', per: 30, thick: (a) => (dry(a) && a.road > 1.05 && a.outside < 3 ? Math.max(heath(a) * fight(a) * isle(a, 2.8, 91, 0.5), 0.8 * rim(a, 2) * isle(a, 3.1, 92, 0.55)) : 0), size: [0.7, 1.3], apart: 0.8, until: [14, 26, 60], height: 0.45, ...LOW, shadow: false },
-  { model: 'pass/juniper', per: 16, thick: (a) => Math.max(rim(a, 2.4) * (0.3 + 0.7 * heath(a)), 0.25 * heath(a) * calm(a)) * isle(a, 3.6, 93, 0.42), size: [0.7, 1.3], apart: 1.2, until: [14, 26, 60], height: 0.8, ...LOW },
-  { model: ['pass/straw-0', 'pass/straw-1'], per: 130, grass: true, thick: (a) => (dry(a) && a.road > 1.05 ? Math.max(rim(a, 2.6), calm(a) * 0.6) : 0) * isle(a, 2.3, 84, 0.56), size: [0.8, 1.4], until: [13, 22, 45], height: 0.6, tint: 0.15 },
-  { model: 'pass/rowan', per: 9, thick: (a) => rim(a, 2) * isle(a, 5, 85, 0.42), size: [0.85, 1.3], apart: 1.8, until: [15, 26, 60], height: 1.4, shadow: true },
-  { model: 'pass/tracks', per: 9, thick: (a) => (dry(a) && a.wall > 0.8 && a.outside <= 0 && a.road > 1 ? (0.3 + 0.7 * isle(a, 5, 86, 0.5)) * (1 - 0.7 * heath(a)) : 0), size: [0.9, 1.15], apart: 2.4, until: [40], height: 0.1 },
-  { model: ['pass/skis', 'pass/thermos', 'pass/sled'], per: 3.4, thick: camp, size: [0.95, 1.15], apart: 4, until: [40], height: 1.8, shadow: true },
-  { model: 'pass/ice-lamp', per: 5, thick: camp, size: [0.9, 1.2], apart: 5, until: [45], height: 0.8, lamp: { every: 4, at: [0, 0.7, 0.4], color: '#ffa552', power: 9, range: 6, flicker: 0.08 } },
+  { model: ['pass/scree-0', 'pass/scree-1'], per: 11, thick: (a) => (dry(a) && a.road > 1.2 && a.outside < 4 ? heath(a) * isle(a, 4.2, 89, 0.42) : 0), size: [0.75, 1.3], apart: 1.7, height: 0.3, ...LOW },
+  { model: 'pass/heather-0', per: 46, thick: (a) => (dry(a) && a.road > 1.1 && a.outside < 3 ? heath(a) * fight(a) * isle(a, 3.2, 90, 0.44) * (0.35 + 0.65 * Math.max(rim(a, 3), calm(a))) : 0), size: [0.75, 1.4], apart: 0.8, height: 0.45, ...LOW, shadow: false },
+  { model: 'pass/heather-1', per: 30, thick: (a) => (dry(a) && a.road > 1.05 && a.outside < 3 ? Math.max(heath(a) * fight(a) * isle(a, 2.8, 91, 0.5), 0.8 * rim(a, 2) * isle(a, 3.1, 92, 0.55)) : 0), size: [0.7, 1.3], apart: 0.8, height: 0.45, ...LOW, shadow: false },
+  { model: 'pass/juniper', per: 16, thick: (a) => Math.max(rim(a, 2.4) * (0.3 + 0.7 * heath(a)), 0.25 * heath(a) * calm(a)) * isle(a, 3.6, 93, 0.42), size: [0.7, 1.3], apart: 1.2, height: 0.8, ...LOW },
+  { model: ['pass/straw-0', 'pass/straw-1'], per: 130, grass: true, thick: (a) => (dry(a) && a.road > 1.05 ? Math.max(rim(a, 2.6), calm(a) * 0.6) : 0) * isle(a, 2.3, 84, 0.56), size: [0.8, 1.4], height: 0.6, tint: 0.15 },
+  { model: 'pass/rowan', per: 9, thick: (a) => rim(a, 2) * isle(a, 5, 85, 0.42), size: [0.85, 1.3], apart: 1.8, height: 1.4, shadow: true },
+  { model: 'pass/tracks', per: 9, thick: (a) => (dry(a) && a.wall > 0.8 && a.outside <= 0 && a.road > 1 ? (0.3 + 0.7 * isle(a, 5, 86, 0.5)) * (1 - 0.7 * heath(a)) : 0), size: [0.9, 1.15], apart: 2.4, height: 0.1 },
+  { model: ['pass/skis', 'pass/thermos', 'pass/sled'], per: 3.4, thick: camp, size: [0.95, 1.15], apart: 4, height: 1.8, shadow: true },
+  { model: 'pass/ice-lamp', per: 5, thick: camp, size: [0.9, 1.2], apart: 5, height: 0.8, lamp: { every: 4, at: [0, 0.7, 0.4], color: '#ffa552', power: 9, range: 6, flicker: 0.08 } },
 ];
 
 const still = (model: string | readonly string[], tall?: number): ThingLook => ({ model, still: true, tall });

@@ -5,7 +5,7 @@ import type { Actor, Prop } from '../../../core/types.ts';
 import { FOREVER } from '../../../core/types.ts';
 import { data } from '../../../data/index.ts';
 
-const row = data.attacks['fonarnik.strike'], snuff = data.attacks['fonarnik.snuff'], sweep = data.attacks['dvornik.sweep'];
+const row = data.attacks['fonarnik.strike'], toss = data.attacks['fonarnik.toss'], snuff = data.attacks['fonarnik.snuff'], sweep = data.attacks['dvornik.sweep'];
 const { dark, damage } = data.foes.fonarnik.numbers;
 /** Огонь замечает на стольких метрах, гасит не чаще раза в столько секунд. Не дошёл за столько: бросает. */
 const SEEK = { r: 14, every: 6, guard: 8, give: 5 };
@@ -66,6 +66,8 @@ export const fonarnik: Content = {
   perks: { 'fonarnik.gloom': { dealing(s, me, _p, hit) { if (gloomy(s, me)) hit.mul *= 1 + damage; } } },
   attacks: {
     'fonarnik.strike': { windup: row.windup, tail: row.tail, seat: row.seat, warn: row.warn!, blow: blow({ tag: row.id, base: row.damage, push: 0.5 }) },
+    /** Тёмный фонарь летит вторую половину замаха и разбивается в круге. */
+    'fonarnik.toss': { windup: toss.windup, tail: toss.tail, seat: toss.seat, warn: toss.warn!, atTarget: true, blow: blow({ tag: toss.id, kind: 'ranged', base: toss.damage, area: true, push: 0.5 }) },
     'fonarnik.snuff': {
       windup: snuff.windup, tail: snuff.tail, seat: 'free',
       touch(s, me, act) { for (const p of s.w.props) if (burning(p) && hypot(p.x - act.x, p.z - act.z) < 0.5 && hypot(p.x - me.x, p.z - me.z) <= snuff.numbers.reach + p.r + 0.5) out(s, p); },

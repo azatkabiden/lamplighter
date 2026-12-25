@@ -55,8 +55,8 @@ const tamed = (s: ScatterLook): ScatterLook => {
 
 /** Обжитая поляна: низкая ровная травка и клевер, где лес оставил голую землю. */
 const lawn: readonly ScatterLook[] = [
-  { model: 'forest/grass-0', per: 560, grass: true, thick: (a) => glade(a) * (1 - 0.6 * a.patch), size: [0.5, 0.95], until: [13, 22, 60], height: 0.35, lean: 0.1, tint: 0.14 },
-  { model: ['forest/clover', 'forest/flower-0'], per: 75, thick: (a) => glade(a) * (1 - a.patch), size: [0.8, 1.25], until: [16, 48], height: 0.4 },
+  { model: 'forest/grass-0', per: 560, grass: true, thick: (a) => glade(a) * (1 - 0.6 * a.patch), size: [0.5, 0.95], step: 1, height: 0.35, lean: 0.1, tint: 0.14 },
+  { model: ['forest/clover', 'forest/flower-0'], per: 75, thick: (a) => glade(a) * (1 - a.patch), size: [0.8, 1.25], height: 0.4 },
 ];
 
 // ───────────── Свет: чем больше зажжено маяков, тем теплее вечер

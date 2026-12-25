@@ -13,7 +13,7 @@ test('звуки штолен: не хрипят, не молчат, начин�
   }
 })
 /** Чем звучит замах, если не общим звуком врага. */
-const OWN: Record<string,string> = {'prikazchik.whistle': 'prikazchik.breath', 'hor.beat': 'hor.low'}
+const OWN: Record<string,string> = {'prikazchik.whistle': 'prikazchik.breath', 'hor.beat': 'hor.low', 'oskolok.fan': 'oskolok.crackle', 'kamenschik.throw': 'kamenschik.heave', 'kamenschik.sweep': 'kamenschik.drag'}
 test('замах звучит не дольше самого замаха', () => {
   for (const id of ['oskolok','kamenschik','letuchka','prikazchik','hor']) for (const a of attacksOf(id)) {
     const s = sounds[OWN[a.id] ?? id+'.windup'], time = Math.max(...s.patch.layers.map(l => l.at+l.duration))

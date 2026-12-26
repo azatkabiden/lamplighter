@@ -142,7 +142,9 @@ export function makeStory(view: TalkView, o: StoryOptions) {
           break;
         }
         case 'pickup': if (e.kind === 'note') queue.add({ id: `note.${e.ref}`, who: 'note', kind: 'note', lines: [textOf(`note.${e.ref}`)].filter(Boolean), weight: 70, ttl: NOTE_TTL }); break;
-        case 'unlock': case 'levelUp': case 'achievement': case 'beacon': case 'secret': case 'rest': queue.hold(SETTLE); break;
+        case 'unlock': case 'levelUp': case 'achievement': case 'lit': case 'secret': case 'rest': queue.hold(SETTLE); break;
+        // босс ещё прощается: слова ждут маяка
+        case 'beacon': queue.hold(e.wait + SETTLE); break;
         case 'runOver': {
           part.sad = e.result !== 'win';
           // Маяк не зажжён: спасать придётся снова, и слово прозвучит тогда.

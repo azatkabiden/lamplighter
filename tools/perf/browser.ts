@@ -1,8 +1,8 @@
 // Общее для замеров: сервер Vite со служебными адресами и Chromium без окна (SwiftShader).
+import { CHROME } from '../chrome.ts';
 import { createServer, type Plugin, type ViteDevServer } from 'vite';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 export const root = join(import.meta.dirname, '../..');
@@ -101,10 +101,7 @@ export async function serve(): Promise<{ url: string; server: ViteDevServer }> {
 }
 
 export async function launch(width: number, height: number): Promise<{ browser: Browser; page: Page; problems: string[] }> {
-  const dir = join(homedir(), '.cache/ms-playwright');
-  const v = (existsSync(dir) ? readdirSync(dir) : []).filter((d) => d.startsWith('chromium_headless_shell-')).sort().at(-1) ?? '';
-  const bin = ['chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-linux/headless_shell'].map((p) => join(dir, v, p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
-  const browser = await chromium.launch({ executablePath: bin, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars'] });
+  const browser = await chromium.launch({ executablePath: CHROME, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars'] });
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultNavigationTimeout(200000); // занятая машина грузит страницу долго
   const problems: string[] = [];

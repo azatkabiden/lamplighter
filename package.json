@@ -1,6 +1,6 @@
 {
   "name": "fonarshchik",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:web": "vite build --mode web --outDir dist-web",
     "check": "node tools/check.ts",
     "test": "node --test \"src/**/*.test.ts\" \"tools/**/*.test.ts\" \"models/**/*.test.ts\""
   },

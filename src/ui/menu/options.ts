@@ -24,7 +24,7 @@ const volume = (id: OptionId, label: string): OptionDef => ({ id, tab: 'sound', 
 /** Новая настройка: строка здесь, поле в Values и дело в EFFECTS. */
 export const OPTIONS: readonly OptionDef[] = [
   { id: 'quality', tab: 'picture', label: 'Качество', note: 'Авто подбирает само, замер идёт в меню', effect: 'quality', kind: 'choice', value: 'auto', items: [{ id: 'auto', label: 'Авто' }, { id: 'low', label: 'Низкое' }, { id: 'medium', label: 'Среднее' }, { id: 'high', label: 'Высокое' }] },
-  { id: 'fps', tab: 'picture', label: 'Предел кадров', note: 'Меньше кадров: тише вентилятор, дольше батарея', effect: 'fps', kind: 'choice', value: '120', items: [{ id: '60', label: '60' }, { id: '120', label: '120' }, { id: 'free', label: 'Без предела' }] },
+  { id: 'fps', tab: 'picture', label: 'Предел кадров', note: '60: ноутбук греется вдвое меньше, тише вентилятор', effect: 'fps', kind: 'choice', value: '120', items: [{ id: '60', label: '60' }, { id: '120', label: '120' }, { id: 'free', label: 'Без предела' }] },
   { id: 'fullscreen', tab: 'picture', label: 'Полный экран', effect: 'fullscreen', kind: 'toggle', value: false },
   { id: 'blur', tab: 'picture', label: 'Размытие вдали', note: 'На низком качестве его нет', effect: 'quality', kind: 'toggle', value: true },
   { id: 'scale', tab: 'picture', label: 'Масштаб интерфейса', effect: 'look', kind: 'slider', value: 100, min: 80, max: 140, step: 5, late: true },

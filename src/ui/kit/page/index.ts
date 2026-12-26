@@ -24,7 +24,7 @@ const PITCH = Math.atan2(12.75, Math.hypot(2.6, 18.3)), FAR = Math.hypot(2.2, 13
  */
 export function start(t: Tools): void {
   const q = new URLSearchParams(location.search), id = q.get('state') ?? 'fight-full';
-  document.body.style.backgroundImage = `url(${q.get('bg') === 'light' ? '/shots/T02/look-1.jpg' : '/references/img/F2-0.jpg'})`;
+  document.body.style.backgroundImage = `url(${q.get('bg') === 'light' ? '/references/img/F2-1.jpg' : '/references/img/F2-0.jpg'})`;
   const ui = mount([hudCss]);
   ui.look({ scale: Number(q.get('scale') ?? 1), bigText: q.has('big'), scheme: (q.get('scheme') ?? 'plain') as Scheme, calm: q.has('calm'), less: q.has('less'), panels: Number(q.get('panels') ?? PANELS) });
   let sim: Sim | null = null, hud: Hud | null = null;

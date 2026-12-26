@@ -73,7 +73,7 @@ export const states: State[] = [
 export function start(): void {
   Object.assign(data.pieces, byId((['forest', 'swamp', 'mines', 'pass', 'city'] as const).flatMap((w) => sampleOf(w))));
   const q = new URLSearchParams(location.search), state = states.find((x) => x.id === q.get('state')) ?? states[0];
-  if (q.get('bg') === 'light') document.body.style.backgroundImage = 'url(/shots/T02/look-1.jpg)';
+  if (q.get('bg') === 'light') document.body.style.backgroundImage = 'url(/references/img/F2-1.jpg)';
   // Снег: самый светлый мир, хуже для тёмной подложки не бывает.
   if (q.get('bg') === 'snow') document.body.style.background = 'linear-gradient(#f6f9ff,#d3e0f0)';
   const ui = mount([hudCss, talkCss]), log: string[] = [], sound = (n: string): void => { log.push(n); };

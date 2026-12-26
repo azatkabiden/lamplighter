@@ -213,7 +213,7 @@ export function createFx(view: View, o: FxOptions = {}) {
     heroDown() { fx.cancelSlashes(0); const a = hero(); if (a) play('heroDown', a.x, a.z); },
     revive(e) { play('revive', e.x, e.z); },
     rest(e) { const p = w!.props.find((q) => q.id === e.prop); if (p) play('rest', p.x, p.z); on('rest.hero', hero()); },
-    beacon() {
+    lit() {
       const it = w!.props.find((q) => q.def === 'beacon') ?? hero(), { light } = moment;
       if (!it) return;
       light.on = true; light.x = it.x; light.z = it.z; light.at = fx.now; light.wake = 0;

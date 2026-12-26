@@ -14,8 +14,6 @@ log="$root/build/swiftc.log"
 fail() { echo "$1" >&2; exit 1; }
 
 [ "$(uname -s)" = Darwin ] || fail 'Сборка идёт только на Mac.'
-# uname под Rosetta отвечает x86_64 и на Apple Silicon.
-[ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] || fail 'Нужен Mac с Apple Silicon.'
 version=$(sw_vers -productVersion)
 [ "${version%%.*}" -ge 14 ] || fail "Нужна macOS 14 или новее, здесь $version."
 xcode-select -p >/dev/null 2>&1 || fail 'Нужны инструменты Apple. Выполни xcode-select --install и повтори.'
@@ -26,9 +24,13 @@ cp "$here/Info.plist" "$app/Contents/Info.plist"
 cp "$here/icon.icns" "$app/Contents/Resources/icon.icns"
 cp -R "$root/dist" "$app/Contents/Resources/dist"
 
+# Одно приложение для обоих видов Mac: Apple Silicon и Intel.
 compile() {
-  xcrun swiftc -O -parse-as-library -swift-version 5 -target arm64-apple-macosx14.0 "$@" \
-    -framework AppKit -framework WebKit "$here/Shell.swift" "$here/Store.swift" -o "$bin"
+  for cpu in arm64 x86_64; do
+    xcrun swiftc -O -parse-as-library -swift-version 5 -target "$cpu-apple-macosx14.0" "$@" \
+      -framework AppKit -framework WebKit "$here/Shell.swift" "$here/Store.swift" -o "$work/$cpu" || return 1
+  done
+  lipo -create "$work/arm64" "$work/x86_64" -output "$bin"
 }
 echo 'Собираю оболочку...'
 if ! compile >"$log" 2>&1; then

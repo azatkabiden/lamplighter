@@ -442,7 +442,7 @@ test('GAME: герой, сложности, Бездна, испытания, л
     dusk: { elites: [3, 4], traits: [1, 1], big: 0, windup: 1, minWindup: 0, above: 0 }, night: { elites: [5, 6], traits: [1, 2], big: 1, windup: 0.9, minWindup: 0.35, above: 7 }, dark: { elites: [6, 7], traits: [2, 2], big: 2, windup: 0.8, minWindup: 0.35, above: 7 },
   });
   is('FOES/boss', { darkRest: 1 - numbers(part(GAME, 'передышки на', 'короче'))[0][0], reviveHeal: 0.15 });
-  is('LEVEL', { beaconWalk: 60, warmTime: 4, beaconSafe: 3 });
+  is('LEVEL', { beaconWalk: 60, warmTime: 4, beaconSafe: 3, farewell: { guard: 2.5, boss: 5.2, snuffer: 0 } });
   is('ABYSS/climb', { first: 50, step: 4, until: 19, then: 0.4 });
   is('EARLY', { '1-2': 0.9, '1-3': 0.75 });
   is('FIRST_RUN', { alive: 5, few: 3, lessons: 3, damage: 0.6 });

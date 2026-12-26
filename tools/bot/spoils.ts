@@ -33,7 +33,7 @@ export const SPOILS: Spoil[] = [
   ['22 загрузка лечит врагов', 'sim.ts', 'w.shots = w.shots.map(', 'for (const a of w.actors) a.hp = a.maxHp;\n  w.shots = w.shots.map('],
   ['23 возврат лечит героя и заряжает вспышку', 'hero/life.ts', RESUME, '  toRest(s, me); me.hp = me.maxHp; s.w.hero.flash = 100;\n}\n\nfunction revive', 'mess,chaos'],
   ['24 возврат теряет артефакты', 'hero/life.ts', RESUME, "  toRest(s, me); s.w.profile.artifacts = []; s.w.profile.artifactSlots = ['', '', ''];\n}\n\nfunction revive", 'camp,mess'],
-  ['25 маяк не загорается', 'campaign/index.ts', "&& (e.rank === 'boss' || e.rank === 'guard')) beacon(s);", "&& (e.rank === 'boss' || e.rank === 'guard')) return;"],
+  ['25 маяк не загорается', 'campaign/index.ts', "&& (e.rank === 'boss' || e.rank === 'guard')) beacon(s, ", "&& (e.rank === 'boss' || e.rank === 'guard') && s.w.time < 0) beacon(s, "],
   ['26 страж и босс стоят', 'boss/core/fight.ts', 'if (s.ai.target(me)) b.think(', 'if (s.w.time < 0) b.think(', 'boss,final'],
   ['27 страж не появляется', 'level/rooms.ts', "if (r.state !== 'fight' && me.hp > 0 && plan.boss.tags", 'if (s.w.time < 0 && plan.boss.tags'],
   ['28 нет награды за первую победу над боссом', 'campaign/index.ts', 'if (first) prize(s);', '', 'final,dark'],

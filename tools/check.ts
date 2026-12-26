@@ -98,6 +98,8 @@ function checkImports(file: string, code: string, bad: (line: number, text: stri
     const to = posix.join(posix.dirname(file), path), target = layerOf(to) || to;
     // Бот в игре: режим --bot и страница повтора.
     if (layer === 'app' && to === 'tools/bot/index.ts') continue;
+    // Запуск браузера общий у тестов и инструментов.
+    if (isTest && (to === 'tools/browser.ts' || to === 'tools/chrome.ts')) continue;
     if (!rule.from.includes(target) && !(typeOnly && rule.typesFrom?.includes(target))) {
       bad(line, rule.typesFrom?.includes(target) ? `слой ${layer} берёт из ${target} только типы: ${path}` : `слою ${layer} нельзя ${target}: ${path}`);
     }

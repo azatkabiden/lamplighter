@@ -187,6 +187,18 @@ test('показ маяка: камера мягко доходит до нег�
   assert.equal(rig.away, false, 'маяк рядом и так виден');
 });
 
+test('гибель босса: камера плавно сдвигается к нему, героя не теряет и управление не отбирает', () => {
+  for (const x of [6, 14]) {
+    const rig = makeRig(), at: number[] = [];
+    rig.update(hero(0, 0), 0);
+    rig.watch(x, 0, 5);
+    let fast = 0;
+    for (let i = 0; i < 380; i++) { rig.update(hero(0, 0), 1 / 60); assert.equal(rig.away, false); if (i) fast = Math.max(fast, Math.abs(rig.focus.x - at[i - 1])); at.push(rig.focus.x); }
+    assert.ok(at[180] > 3 && at[180] <= 6 && at.at(-1) === 0, `${at[180]}, ${at.at(-1)}`);
+    assert.ok(fast < 0.3, `рывок ${fast} м за кадр`);
+  }
+});
+
 test('угроза перед врагом бледнеет не до конца, а погасла: как всё', () => {
   const fader = makeFader(), cart: Blocker = { id: 7, x: 0, z: 2, r: 1.2, y1: 6, seen: 0.65 }, step = (): number => { let v = 1; for (let i = 0; i < 60; i++) v = fader.update([cart], [chest], eye, 1 / 60)[0].opacity; return v; };
   assert.equal(step(), 0.65);

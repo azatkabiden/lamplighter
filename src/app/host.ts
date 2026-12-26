@@ -1,7 +1,7 @@
 /** Договор: docs/CONTRACTS.md, раздел «Host». */
 export type HostCode = 'badkey' | 'toobig' | 'nospace' | 'io' | 'badop';
 export interface Backup { n: number; time: number; size: number }
-export interface HostInfo { kind: 'mac' | 'serve' | 'memory'; version: 1; os: string; savesDir: string; recovered: boolean; bot: string | null }
+export interface HostInfo { kind: 'mac' | 'desktop' | 'serve' | 'web' | 'memory'; version: 1; os: string; savesDir: string; recovered: boolean; bot: string | null }
 export type HostEvent = { type: 'before-quit' } | { type: 'blur' } | { type: 'focus' } | { type: 'fullscreen'; on: boolean } | { type: 'hidden'; on: boolean };
 
 export interface Host {
@@ -86,6 +86,42 @@ export function serveHost(base = ''): Host {
   };
 }
 
+/** Игра на сайте: сохранения лежат в самом браузере (IndexedDB). Копии и порядок записи как у оболочек. */
+export function webHost(name = 'fonarshchik'): Host {
+  type Entry = { text: string; time: number };
+  const COPIES = 3, page = serveHost();
+  let opened: Promise<IDBDatabase> | null = null;
+  const db = (): Promise<IDBDatabase> => (opened ??= new Promise((ok, no) => {
+    const r = indexedDB.open(name, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('saves'); };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = r.onblocked = () => { opened = null; no(new HostError('io')); };
+  }));
+  const failed = (e: DOMException | null): HostError => new HostError(e?.name === 'QuotaExceededError' ? 'nospace' : 'io');
+  /** Одна запись целиком или никак: чтение и замена в одной транзакции. */
+  async function work<T>(key: string, mode: IDBTransactionMode, job: (s: IDBObjectStore, now: Entry[]) => T): Promise<T> {
+    if (!/^[a-z0-9-]{1,32}$/.test(key)) throw new HostError('badkey');
+    const tx = (await db()).transaction('saves', mode, { durability: 'strict' }), store = tx.objectStore('saves'), was = store.get(key);
+    let out: T;
+    was.onsuccess = () => { out = job(store, (was.result as Entry[] | undefined) ?? []); };
+    return new Promise((ok, no) => { tx.oncomplete = () => ok(out); tx.onabort = tx.onerror = () => no(failed(tx.error)); });
+  }
+  return {
+    async info() { await db(); return { kind: 'web', version: 1, os: '', savesDir: 'память браузера', recovered: false, bot: null }; },
+    load: (key, backup = 0) => work(key, 'readonly', (_s, l) => l[backup]?.text ?? null),
+    async save(key, text) {
+      if (new Blob([text]).size > 8 * 1024 * 1024) throw new HostError('toobig');
+      await work(key, 'readwrite', (s, l) => { s.put([{ text, time: Date.now() }, ...l].slice(0, COPIES + 1), key); });
+    },
+    remove: (key) => work(key, 'readwrite', (s) => { s.delete(key); }),
+    backups: (key) => work(key, 'readonly', (_s, l) => l.slice(1).map((f, i) => ({ n: i + 1, time: f.time, size: f.text.length }))),
+    fullscreen: page.fullscreen,
+    // вкладку страница закрыть не может: меню само прощается
+    quit: async () => {},
+    listen: page.listen,
+  };
+}
+
 /** Для тестов и разработки без оболочки. */
 export function memoryHost(): Host {
   const files = new Map<string, { text: string; time: number }[]>();
@@ -108,8 +144,9 @@ export function memoryHost(): Host {
 
 /** dev: страницу отдаёт сервер разработки, про /api он не знает, и сохранения живут в памяти. В готовой игре это сбой: память молча потеряла бы всё. */
 export async function findHost(dev = !!import.meta.env?.DEV): Promise<Host> {
-  const handler = (globalThis as { webkit?: { messageHandlers?: { host?: { postMessage: Post } } } }).webkit?.messageHandlers?.host;
+  const shell = globalThis as { webkit?: { messageHandlers?: { host?: { postMessage: Post } } }; fonarHost?: { postMessage: Post } }, handler = shell.webkit?.messageHandlers?.host ?? shell.fonarHost;
   if (handler) return macHost((m) => handler.postMessage(m), window);
+  if (import.meta.env?.MODE === 'web') return web();
   const host = serveHost();
   for (let n = 0; ; n++) {
     try {
@@ -123,11 +160,24 @@ export async function findHost(dev = !!import.meta.env?.DEV): Promise<Host> {
   }
 }
 
+/** Вторая вкладка с той же игрой затирала бы прогресс первой: она ждёт, пока первую закроют. */
+async function web(): Promise<Host> {
+  const host = webHost();
+  try { await host.info(); } catch { lost(); throw new HostError('io'); }
+  void navigator.storage?.persist?.().catch(() => {});
+  if (navigator.locks) await new Promise<void>((ok) => {
+    const note = setTimeout(() => say('Игра уже открыта в другой вкладке. Закрой её, и эта продолжит сама.'), 1500);
+    void navigator.locks.request('fonarshchik', () => { clearTimeout(note); document.querySelector('body > p[role=alert]')?.remove(); ok(); return new Promise(() => {}); });
+  });
+  return host;
+}
+
 const WAITS = [200, 500, 1000, 2000];
-function lost(): void {
+function lost(): void { say('Нет связи с сохранениями, поэтому игра не началась. Прогресс на диске цел. Закрой игру и запусти её снова.'); }
+function say(text: string): void {
   const p = document.createElement('p');
   p.setAttribute('role', 'alert');
   p.style.cssText = 'position:fixed;inset:0;margin:0;display:grid;place-content:center;text-align:center;padding:24px;background:#1b1512;color:#f3e3c3;font:20px/1.5 system-ui;z-index:9999';
-  p.textContent = 'Нет связи с сохранениями, поэтому игра не началась. Прогресс на диске цел. Закрой игру и запусти её снова.';
+  p.textContent = text;
   document.body.append(p);
 }

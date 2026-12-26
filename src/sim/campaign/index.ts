@@ -20,6 +20,10 @@ interface State {
   news: string[];
   /** Конец прогулки после маяка, 0 — маяк не горит. */
   walkUntil: number;
+  /** Маяк загорится в это время: сначала босс доигрывает гибель. Нет или 0 — ждать нечего. */
+  lightAt?: number;
+  /** Маяк этого уровня горит впервые. */
+  first?: boolean;
   /** Есть, когда вылазка кончилась. */
   summary: Summary | null;
   /** Уже просили app увезти: второе нажатие не шлёт второй travel. */
@@ -81,23 +85,35 @@ function calm(s: Sim): void {
   for (const list of [s.w.shots, s.w.zones]) for (const o of list) if (o.team === 'foe') o.dead = true;
 }
 
-function beacon(s: Sim): void {
-  const { run, profile, env, mod, time } = s.w;
+/** Маяк загорелся: тепло пошло, камера уходит к нему. */
+function shine(s: Sim): void {
+  const { run, env, mod, time } = s.w, me = s.hero.actor();
+  mod.campaign.lightAt = 0;
+  env.warmTarget = 1;
+  // героя в это время ничто не тронет
+  me.wardUntil = Math.max(me.wardUntil, time + LEVEL.beaconSafe);
+  s.emit('lit', { level: run.level, first: !!mod.campaign.first });
+}
+
+/** Уровень пройден сразу, а маяк загорится через wait секунд, когда босс на x, z договорит своё. */
+function beacon(s: Sim, wait = 0, { x, z }: { x: number; z: number } = s.hero.actor()): void {
+  const { run, profile, mod, time } = s.w;
   if (run.kind !== 'campaign' || run.done || run.over) return;
   const first = data.levels[run.level]?.number === profile.beacons[run.difficulty];
   run.done = true;
-  env.warmTarget = 1;
-  mod.campaign.walkUntil = time + LEVEL.beaconWalk;
+  mod.campaign.walkUntil = time + wait + LEVEL.beaconWalk;
+  mod.campaign.lightAt = time + wait;
+  mod.campaign.first = first;
   if (first) profile.beacons[run.difficulty]++;
   s.meta.count('runs', 1);
   // Угольки маяка кладёт loot.
-  s.emit('beacon', { level: run.level, difficulty: run.difficulty, first });
+  s.emit('beacon', { level: run.level, difficulty: run.difficulty, first, wait, x, z });
   sync(s);
   if (first) prize(s);
   calm(s);
-  // камера уходит к маяку: героя в это время ничто не тронет
   const me = s.hero.actor();
-  me.wardUntil = Math.max(me.wardUntil, time + LEVEL.beaconSafe);
+  me.wardUntil = Math.max(me.wardUntil, time + wait + LEVEL.beaconSafe);
+  if (!wait) shine(s);
 }
 
 function over(s: Sim, result: Summary['result']): void {
@@ -109,6 +125,7 @@ function over(s: Sim, result: Summary['result']): void {
     else if (run.kind === 'abyss') s.meta.count('runs', 1);
     run.done = true;
   }
+  if (s.w.mod.campaign.lightAt) shine(s);
   // Разбор до счёта потерь и до итогов: на кону то, что есть у героя.
   if (run.kind === 'abyss') s.loot.settleScrap();
   // Маяк уже горит: что бы ни случилось потом, это победа.
@@ -194,10 +211,15 @@ export const campaign: Module<'campaign'> = {
     m.away = false;
     sync(s);
   },
-  steps: { settle(s) { const { run, mod, time } = s.w; if (run.done && !run.over && run.kind === 'campaign' && time >= mod.campaign.walkUntil) over(s, 'win'); } },
+  steps: { settle(s) {
+    const { run, mod, time } = s.w, { lightAt } = mod.campaign;
+    if (!run.done || run.over || run.kind !== 'campaign') return;
+    if (lightAt && time >= lightAt) shine(s);
+    if (time >= mod.campaign.walkUntil) over(s, 'win');
+  } },
   on: {
     // У призванных и первой половины двойника награды нет: бой ещё идёт.
-    kill(s, e) { if (e.reward > 0 && (e.rank === 'boss' || e.rank === 'guard')) beacon(s); },
+    kill(s, e) { if (e.reward > 0 && (e.rank === 'boss' || e.rank === 'guard')) beacon(s, e.def === 'snuffer' ? LEVEL.farewell.snuffer : LEVEL.farewell[e.rank], e); },
     spawn(s, e) { if (s.w.run.done && s.w.run.kind === 'campaign' && s.actor(e.actor)?.team === 'foe') calm(s); },
     levelUp: sync,
     achievement(s, e) { s.w.mod.campaign.news.push(`achievement:${e.id}`); },

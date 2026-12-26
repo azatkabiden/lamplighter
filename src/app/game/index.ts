@@ -45,6 +45,8 @@ const SETTLED = 30;
 const CALM = 1000, REST = 500;
 /** Кадров в секунду в меню и на спокойной паузе или в забытом окне: процессор отдыхает. */
 const MENU_FPS = 30, REST_FPS = 5;
+/** Там, где нет боя и спешить некуда: в лагере и когда герой столько мс стоит без дела. Вдвое меньше кадров — вдвое меньше тепла. */
+const QUIET_FPS = 60, QUIET = 4000;
 /** Камера меню левее костра: слева на экране стоят кнопки. */
 const HALL = { x: -4.5, z: 0.5 };
 const SHOPS: Partial<Record<Who, ScreenId>> = { zahar: 'forge', galka: 'shop', myata: 'herbs', iskra: 'gems' };
@@ -65,7 +67,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   /** Идёт смена места: кадры не рисуются и мир стоит. */
   let moving = false, pending: RunSpec | null = null, broken = false, shown = 0;
   /** До этого времени пауза рисуется каждый кадр; когда рисовали; окно без фокуса; когда по пределу кадров пора рисовать следующий; будильник до него. */
-  let calmAt = 0, painted = 0, away = false, due = -Infinity, nap = 0;
+  let calmAt = 0, painted = 0, away = false, due = -Infinity, nap = 0, busyAt = 0;
   const stir = (): void => {
     calmAt = performance.now() + CALM;
     if (nap) { clearTimeout(nap); nap = 0; due = -Infinity; requestAnimationFrame(frame); }
@@ -126,6 +128,8 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   const info = await saved.info(), saves = makeSaves(saved), settings = await loadSettings(saved), botText = info.bot ?? query.get('bot');
   if (botText) bot = readBot(botText);
   let botRest = 0;
+  /** Своё приложение, а не вкладка: звук без нажатия, выход закрывает окно. */
+  const native = info.kind === 'mac' || info.kind === 'desktop';
 
   let fps = 0, pace = 1, auto = false, measured = settings.get('auto') as Level | undefined;
   const repaint = (o: Partial<StageSettings>): void => { Object.assign(picture, o); live?.stage.set(o); hall?.stage.set(o); stir(); };
@@ -299,7 +303,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   /** «Сохранить и выйти» из паузы: приложение закрывается, в браузере возвращаемся в меню. */
   async function saveAndQuit(): Promise<void> {
     await finish();
-    if (info.kind === 'mac') { await depart(); return; }
+    if (native) { await depart(); return; }
     if (!live?.writer) { location.reload(); return; }
     const { writer } = live;
     screens.closeAll();
@@ -371,10 +375,16 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     shown++;
     if (pending) void travel(pending);
   }
+  /** Лагерь или долгая остановка без боя. */
+  function quiet(now: number): boolean {
+    const { w } = live!.sim, me = live!.sim.hero.actor();
+    if (Math.hypot(me.x - me.px, me.z - me.pz) > 1e-3 || w.hero.combatUntil > w.time || rig.away || w.mod.campaign.lightAt) busyAt = now;
+    return w.run.kind === 'camp' || now - busyAt > QUIET;
+  }
   function frame(now: number): void {
     if (broken) return;
     // Кадры приходят с дрожью в пару миллисекунд: без запаса предел 60 на экране в 60 Гц терял бы кадры.
-    const idling = !live || loop.paused, limit = idling && (away || (live && now > calmAt)) ? REST_FPS : live ? fps : Math.min(fps || MENU_FPS, MENU_FPS), early = limit > 0 && now < due - 4;
+    const idling = !live || loop.paused, limit = idling && (away || (live && now > calmAt)) ? REST_FPS : live ? (quiet(now) ? Math.min(fps || QUIET_FPS, QUIET_FPS) : fps) : Math.min(fps || MENU_FPS, MENU_FPS), early = limit > 0 && now < due - 4;
     if (!early) due = limit ? Math.max(due, now - 1000 / limit) + 1000 / limit : now;
     // до далёкого кадра страница спит: одни проверки 120 раз в секунду стоят дороже самой паузы
     if (idling && due - now > 16) nap = window.setTimeout(() => { nap = 0; requestAnimationFrame(frame); }, due - now - 10);
@@ -409,13 +419,13 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     else if (e.type === 'focus') sound.away(false);
     else if (e.type === 'fullscreen') options.fullscreenIs(e.on);
     else if (e.type === 'hidden') sound.hidden(e.on);
-    else if (info.kind === 'mac') void finish().catch(() => {}).then(depart).catch((x: unknown) => console.error(x));
+    else if (native) void finish().catch(() => {}).then(depart).catch((x: unknown) => console.error(x));
     else { live?.writer?.last(); void settings.flush(true); }
   });
 
   if (dev) Object.assign(window, { __game: { options, sound, loop, rig, picture, story, screens } });
   options.start();
-  if (info.kind === 'mac') sound.wake();
+  if (native) sound.wake();
   if (bot && info.bot && saved.press) {
     const spot: Point = { x: 0, y: 0, seen: false };
     hands = makeHands(input.controls.keys, (x, z) => { host.project(x, 0, z, spot); return { x: Math.min(innerWidth - 2, Math.max(1, spot.x)), y: Math.min(innerHeight - 2, Math.max(1, spot.y)) }; });

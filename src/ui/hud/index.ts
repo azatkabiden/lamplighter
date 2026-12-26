@@ -45,7 +45,7 @@ export function makeHud(root: HTMLElement, kit: Kit) {
 
   /** Прогулка после маяка: сколько осталось до итогов. */
   function note(w: Sim['w']): string {
-    if (!w.run.done || w.run.over || w.run.kind !== 'campaign') return '';
+    if (!w.run.done || w.run.over || w.run.kind !== 'campaign' || w.mod.campaign.lightAt) return '';
     const left = Math.min(LEVEL.beaconWalk, Math.ceil((w.mod.campaign?.walkUntil ?? 0) - w.time));
     if (left !== walk) { walk = left; walkText = left > 0 ? `Маяк горит. Домой через ${num(left)}\u00a0с` : ''; }
     return walkText;

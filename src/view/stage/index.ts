@@ -79,7 +79,7 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     const fired: GameEvent[] = [];
     fx.lead(muzzle.leads);
     /** Картинка смотрит на мир через feel.world: при ударе он ненадолго отстаёт от sim. */
-    const feel = makeFeel(w, { shake: rig.shake, moves: () => rig.shaking && !o.calm, play: (e) => { if (e.type === 'beacon' && !o.calm) { const b = map.spots.find((p) => p.kind === 'beacon'); if (b) rig.show(b.x, b.z); } if (muzzle.hear(e, heroNow(), s.hero.weapon('ranged')?.family)) fired.push(e); else fx.on(e); mobs.on(e); things.on(e); wearer.hear(e, past); } }), shown = feel.world;
+    const feel = makeFeel(w, { shake: rig.shake, moves: () => rig.shaking && !o.calm, play: (e) => { if (e.type === 'beacon' && e.wait && !o.calm) rig.watch(e.x, e.z, e.wait); if (e.type === 'lit' && !o.calm) { const b = map.spots.find((p) => p.kind === 'beacon'); if (b) rig.show(b.x, b.z); } if (muzzle.hear(e, heroNow(), s.hero.weapon('ranged')?.family)) fired.push(e); else fx.on(e); mobs.on(e); things.on(e); wearer.hear(e, past); } }), shown = feel.world;
     const heroNow = (): Actor => { for (const a of shown.actors) if (a.id === shown.hero.id) return a as Actor; return s.hero.actor(); };
     const past: Sim = Object.create(s, { w: { value: shown }, hero: { value: Object.create(s.hero, { actor: { value: heroNow } }) } });
     let owned = w.profile.decor.length;

@@ -24,7 +24,7 @@
 
 ```ts
 interface HostInfo {
-  kind: 'mac' | 'serve' | 'memory';
+  kind: 'mac' | 'desktop' | 'serve' | 'web' | 'memory';
   version: 1;            // версия этого договора
   os: string;            // 'macos' | 'linux' | …
   savesDir: string;      // показывается в сообщении об ошибке
@@ -37,7 +37,11 @@ interface HostInfo {
 
 **Mac.** `window.webkit.messageHandlers.host.postMessage(сообщение)` возвращает промис (`WKScriptMessageHandlerWithReply`, обычный мир страницы). Ошибка: промис отклоняется строкой или `Error` с тем же кодом в `message` (так делает WebKit), `host.ts` принимает оба вида (`badkey`, `toobig`, `nospace`, `io`). Незнакомый `op`: код `badop`.
 
-**Оболочка → страница (Mac):** `window.dispatchEvent(new CustomEvent('host', { detail }))`, где `detail`:
+**Windows и Linux (`shell/desktop`, Electron).** Те же сообщения и события, что у Mac, через `window.fonarHost.postMessage`; `kind: 'desktop'`, нажатий бота нет. Запись в `store.js`, порядок тот же. `--selftest [снимок.png]` открывает первый уровень, проверяет запись и картинку.
+
+**Сайт (`npm run build:web`).** Оболочки нет, `webHost` держит сохранения и три копии в IndexedDB браузера. Вторая вкладка ждёт, пока закроют первую.
+
+**Оболочка → страница (Mac, Windows, Linux):** `window.dispatchEvent(new CustomEvent('host', { detail }))`, где `detail`:
 - `{type:'before-quit'}`: Cmd+Q, красная кнопка, выключение. Страница сохраняет, гасит и закрывает звук (не дольше 0,6 с) и сама зовёт `quit`. Оболочка ждёт ответа 3,5 с, потом закрывается.
 - `{type:'hidden', on}`: окно свернули или развернули. Свёрнутая игра молчит даже со «Звуком в фоне».
 - `{type:'blur'}`, `{type:'focus'}`: окно потеряло или получило фокус.
@@ -63,7 +67,7 @@ interface HostInfo {
 | `src/sim/sim.ts` | `createSim`, `loadSim` (точная копия; с `resume: true` продолжение вылазки: модули по порядку получают `resume`), `fingerprint`, `newProfile`, шаг |
 | `src/sim/examples/` | наброски на контрактах: три легендарные вещи, плот, клеть |
 
-`src/core` меняет только ведущий. Не хватает поля: `data: Record<string, number>` есть у существ, снарядов, зон, предметов, платформ, таймеров, черт и ударов; своё состояние модуля лежит в `s.w.mod.<имя>`, прогресс в `s.w.profile.parts.<имя>`. Типы к ним модуль дописывает у себя:
+Не хватает поля в `src/core`: `data: Record<string, number>` есть у существ, снарядов, зон, предметов, платформ, таймеров, черт и ударов; своё состояние модуля лежит в `s.w.mod.<имя>`, прогресс в `s.w.profile.parts.<имя>`. Типы к ним модуль дописывает у себя:
 
 ```ts
 declare module '../../core/types.ts' { interface ModuleState { loot: { shop: Item[] } } }

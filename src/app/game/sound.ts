@@ -123,7 +123,7 @@ export function makeSound(seed: number) {
       case 'achievement': case 'secret': play('upgrade'); break;
       case 'heroDown': play('death'); break;
       case 'revive': case 'rest': play('campfire'); break;
-      case 'beacon': play('beacon'); music?.stinger('beacon'); break;
+      case 'lit': play('beacon'); music?.stinger('beacon'); break;
       case 'bossStart': boss = e.def; if (e.def in bpm) theme = e.def as Theme; tune(); music?.setBossPhase(1); music?.stinger('danger'); break;
       case 'phase': own(`phase.${boss}`); music?.setBossPhase(Math.min(3, e.phase + 1) as 1 | 2 | 3); break;
       case 'bossEnd': boss = ''; music?.setBossPhase(undefined); theme = home(s); tune(); break;

@@ -680,7 +680,7 @@ test('засчитанное маяком или «забрать» второй
   for (const o of [{}, ABYSS]) {
     const a = lab(o).s;
     steps(a, 1);
-    if (o === ABYSS) a.emit('runOver', { result: 'win' }); else a.emit('beacon', { level: a.w.run.level, difficulty: a.w.run.difficulty, first: false });
+    if (o === ABYSS) a.emit('runOver', { result: 'win' }); else a.emit('beacon', { level: a.w.run.level, difficulty: a.w.run.difficulty, first: false, wait: 0, x: 0, z: 0 });
     steps(a, 1);
     const was = structuredClone(count(a));
     assert.ok(was.dry === 1 && was.shop);

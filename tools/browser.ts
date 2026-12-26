@@ -1,10 +1,10 @@
 // Общее для снимков и сверок: сервер разработки и Chromium без окна на SwiftShader.
-import { existsSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
 import { createServer } from 'vite';
+import { CHROME } from './chrome.ts';
 
 export const ROOT = resolve(import.meta.dirname, '..');
 
@@ -21,10 +21,8 @@ export async function serve(): Promise<{ url: string; close: () => Promise<void>
 
 /** problems собирает ошибки консоли, предупреждения и неотданные файлы. */
 export async function open(width = 1280, height = 720, scale = 1): Promise<{ browser: Browser; page: Page; problems: string[] }> {
-  const dir = join(homedir(), '.cache/ms-playwright/chromium-1260');
-  const bin = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((p) => join(dir, p)).concat('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').find(existsSync);
-  if (!bin) throw new Error(`Нет Chromium в ${dir}`);
-  const launch = (): Promise<Browser> => chromium.launch({ executablePath: bin, timeout: 40_000, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars', '--mute-audio'] });
+  if (!CHROME) throw new Error('Нет Chromium: поставь его или укажи путь в FONAR_CHROME');
+  const launch = (): Promise<Browser> => chromium.launch({ executablePath: CHROME, timeout: 40_000, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars', '--mute-audio'] });
   // Обновление Chrome на диске или занятая машина роняют запуск: один повтор.
   const browser = await launch().catch(async () => { await new Promise((ok) => setTimeout(ok, 2000)); return launch(); });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });

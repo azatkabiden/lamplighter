@@ -30,6 +30,8 @@ export function run(cmd: string, args: string[], cwd: string, limit = 900): Prom
   });
 }
 
+/** Больше двух браузеров разом Mac не любит: видеокарта одна. */
+const BROWSERS = 2;
 /** Кто с Chrome, занимает два места из десяти. Кто меряет миллисекунды, идёт в конце, когда машина свободна. */
 type Kind = 'chrome' | 'quiet' | 'plain';
 const kindOf = (root: string, file: string): Kind => {
@@ -45,7 +47,7 @@ export async function pool(root: string, files: string[], o: PoolOptions): Promi
   try { times = JSON.parse(readFileSync(memo, 'utf8')) as Record<string, number>; } catch { /* первый прогон */ }
   const kinds = new Map(files.map((f) => [f, kindOf(root, f)])), left = [...files].sort((a, b) => (times[b] ?? 20) - (times[a] ?? 20)), bad: { file: string; text: string }[] = [], going = new Map<string, number>(), from = performance.now();
   const since = (t: number): number => Math.round((performance.now() - t) / 1000);
-  let used = 0, done = 0, wake = (): void => {};
+  let used = 0, browsers = 0, done = 0, wake = (): void => {};
   const one = async (file: string): Promise<void> => {
     const at = performance.now();
     going.set(file, at);
@@ -61,11 +63,11 @@ export async function pool(root: string, files: string[], o: PoolOptions): Promi
   for (const quiet of [false, true]) {
     const list = left.filter((f) => (kinds.get(f) === 'quiet') === quiet), room = quiet ? Math.min(2, slots) : slots;
     while (list.length || used) {
-      const i = list.findIndex((f) => used + (kinds.get(f) === 'chrome' ? 2 : 1) <= Math.max(room, used ? 0 : 2));
+      const i = list.findIndex((f) => (kinds.get(f) !== 'chrome' || browsers < BROWSERS) && used + (kinds.get(f) === 'chrome' ? 2 : 1) <= Math.max(room, used ? 0 : 2));
       if (i < 0) { await new Promise<void>((ok) => { wake = ok; }); continue; }
       const [file] = list.splice(i, 1), cost = kinds.get(file) === 'chrome' ? 2 : 1;
-      used += cost;
-      void one(file).finally(() => { used -= cost; wake(); });
+      used += cost; browsers += cost - 1;
+      void one(file).finally(() => { used -= cost; browsers -= cost - 1; wake(); });
     }
   }
   clearInterval(beat);

@@ -43,7 +43,7 @@ export const DIFFICULTY: Record<Difficulty, { name: string; elites: [number, num
   dark: { name: 'Тьма', elites: [6, 7], traits: [2, 2], big: 2, windup: 0.8, minWindup: 0.35, above: 7 },
 };
 /** WORLDS, «Как строится уровень». */
-export const LEVEL = { pieces: [9, 12], secrets: [1, 3], chests: [5, 7], rests: [2, 3], foes: { small: 70, normal: 35, heavy: 6 }, fight: [6, 12], waves: [2, 3], passage: 3, beaconWalk: 60, beaconSafe: 3, warmTime: 4, arena: 20 };
+export const LEVEL = { pieces: [9, 12], secrets: [1, 3], chests: [5, 7], rests: [2, 3], foes: { small: 70, normal: 35, heavy: 6 }, fight: [6, 12], waves: [2, 3], passage: 3, beaconWalk: 60, beaconSafe: 3, farewell: { guard: 2.5, boss: 5.2, snuffer: 0 }, warmTime: 4, arena: 20 };
 
 /** BALANCE, «Лут». chance: обычная, редкая, легендарная. power: разброс Силы от Р. */
 export const LOOT = {

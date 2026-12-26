@@ -20,6 +20,8 @@ const LAG = 0.09, LOOK_TIME = 0.35, ZOOM_TIME = 1.2, SHAKE_TIME = 0.35;
 const JUMP = 5;
 /** Показ маяка: проезд туда, взгляд, обратно, с. Кадр севернее подножия, чтобы башня вошла целиком. Маяк ближе NEAR и так в кадре. FAR: насколько дальше отходит камера, чтобы шпиль не ушёл под надпись. */
 const TOUR = { there: 0.8, stay: 1.2, back: 0.8, north: 4, near: 4, far: 1.18 };
+/** Гибель босса: кадр сдвигается к нему на долю part пути, но не дальше far, за time секунд, и так же плавно отпускает. */
+const WATCH = { part: 0.6, far: 6, time: 0.8 };
 const ease = (v: number): number => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k); };
 
 const SIN = Math.sin(PITCH), COS = Math.cos(PITCH), TAN = Math.tan((FOV * Math.PI) / 360);
@@ -41,6 +43,7 @@ export function makeRig() {
   const lookX = spring(0), lookZ = spring(0), zoom = spring(1);
   let time = 0, power = 0, left = 0, shakeX = 0, shakeY = 0;
   let tour = Infinity, tourX = 0, tourZ = 0, d = DISTANCE;
+  let watch = Infinity, watchFor = 0, watchX = 0, watchZ = 0;
 
   const rig = {
     /** Настройка «тряска». */
@@ -56,12 +59,14 @@ export function makeRig() {
       if (next > now) { power = next; left = SHAKE_TIME; }
     },
     /** Следующий кадр сразу на месте, без проезда. */
-    cut(): void { started = false; tour = Infinity; },
+    cut(): void { started = false; tour = watch = Infinity; },
     /** Мягко посмотреть на место и вернуться к герою. */
     show(px: number, pz: number): void {
       tourX = px; tourZ = pz - TOUR.north;
       if (Math.hypot(tourX - heroX, tourZ - heroZ) > TOUR.near) tour = 0;
     },
+    /** Смотреть и на героя, и на место погибшего босса столько секунд. Управление не отбирает. */
+    watch(px: number, pz: number, seconds: number): void { watchX = px; watchZ = pz; watchFor = seconds; watch = 0; },
     /** Герой пока не в кадре. На обратном пути уже можно идти. */
     get away(): boolean { return tour < TOUR.there + TOUR.stay; },
     /** dt — настоящее время кадра, с. */
@@ -103,6 +108,9 @@ export function makeRig() {
       d = DISTANCE * (zoom.x + (TOUR.far - zoom.x) * Math.max(0, go));
       rig.focus.x = x + lookX.x;
       rig.focus.z = z + lookZ.x;
+      watch += dt;
+      const held = ease(watch / WATCH.time) - ease((watch - watchFor) / WATCH.time);
+      if (held > 0) { const dx = watchX - x, dz = watchZ - z, len = Math.hypot(dx, dz), k = len > 0 ? held * Math.min(WATCH.part, WATCH.far / len) : 0; rig.focus.x += dx * k; rig.focus.z += dz * k; }
       if (go > 0) { rig.focus.x += (tourX - rig.focus.x) * go; rig.focus.z += (tourZ - rig.focus.z) * go; }
       rig.eye.x = rig.focus.x + shakeX;
       rig.eye.y = CHEST + d * SIN + shakeY * COS;

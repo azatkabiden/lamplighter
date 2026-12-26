@@ -43,7 +43,10 @@ export interface EventMap {
   heroDown: { triesLeft: number };
   revive: { x: number; z: number };
   rest: { prop: Id };
-  beacon: { level: string; difficulty: Difficulty; first: boolean };
+  /** Уровень пройден. wait: через сколько секунд загорится маяк (событие lit), до этого босс погибает на x, z. */
+  beacon: { level: string; difficulty: Difficulty; first: boolean; wait: number; x: number; z: number };
+  /** Маяк загорелся. */
+  lit: { level: string; first: boolean };
   runOver: { result: 'win' | 'lost' | 'left' };
   /** Просьба к app сменить место. */
   travel: { spec: RunSpec };

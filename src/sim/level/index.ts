@@ -121,7 +121,7 @@ export const level: Module<'level'> = {
   },
   on: {
     spawn(s, e) { soften(s, e.actor); },
-    beacon(s) { for (const p of s.w.props) if (p.def === 'beacon') { p.light = 20; s.level.setProp(p, 'lit'); } },
+    lit(s) { for (const p of s.w.props) if (p.def === 'beacon') { p.light = 20; s.level.setProp(p, 'lit'); } },
   },
   content: { props, perks },
 };

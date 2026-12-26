@@ -1,0 +1,44 @@
+{
+  "name": "fonarshchik",
+  "productName": "Fonarshchik",
+  "version": "1.0.0",
+  "description": "Фонарщик: уютная экшен-RPG с видом сверху",
+  "homepage": "https://github.com/azatkabiden/lamplighter",
+  "author": "Azat Kabiden",
+  "private": true,
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "win": "electron-builder --win --publish never",
+    "linux": "electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "local.fonarshchik",
+    "productName": "Fonarshchik",
+    "directories": { "output": "../../build/desktop" },
+    "files": ["main.js", "store.js", "preload.cjs"],
+    "extraResources": [{ "from": "../../dist", "to": "dist" }],
+    "electronLanguages": ["ru", "en-US"],
+    "icon": "icon.png",
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }],
+      "artifactName": "Fonarshchik-Windows.${ext}"
+    },
+    "nsis": { "oneClick": true, "perMachine": false, "shortcutName": "Фонарщик", "artifactName": "Fonarshchik-Windows-Setup.${ext}" },
+    "linux": {
+      "target": [{ "target": "AppImage", "arch": ["x64"] }, { "target": "tar.gz", "arch": ["x64"] }],
+      "artifactName": "Fonarshchik-Linux.${ext}",
+      "executableName": "fonarshchik",
+      "maintainer": "Azat Kabiden",
+      "category": "Game",
+      "desktop": { "entry": { "Name": "Фонарщик", "Comment": "Уютная экшен-RPG" } }
+    },
+    "afterPack": "./pack.cjs"
+  }
+}

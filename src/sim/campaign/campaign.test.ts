@@ -34,7 +34,7 @@ const place = (g: Game): [string, string, string] => { const { run } = g.s.w; re
 /** Герой добил стража или босса уровня: для кампании это событие kill. */
 function victory(g: Game): void {
   const { run, hero } = g.s.w;
-  g.s.emit('kill', { source: hero.id, target: 0, def: 'x', rank: data.levels[run.level].boss ? 'boss' : 'guard', weight: 'heavy', kind: 'melee', tag: 'x', reward: 1, charge: 1, power: run.power, x: 0, z: 0, elite: [] });
+  g.s.emit('kill', { source: hero.id, target: -1, def: 'x', rank: data.levels[run.level].boss ? 'boss' : 'guard', weight: 'heavy', kind: 'melee', tag: 'x', reward: 1, charge: 1, power: run.power, x: 0, z: 0, elite: [] });
   steps(g, 1);
 }
 const die = (g: Game): void => { g.s.hero.actor().hp = 0; };
@@ -175,6 +175,7 @@ test('повтор: маяк зажигается, вылазка засчита
   const g = level('1-3', at(5)), p = g.s.w.profile, arts = [...p.artifacts];
   victory(g);
   assert.deepEqual(of(g, 'beacon').map((e) => e.first), [false]);
+  steps(g, 330);
   assert.equal(g.s.w.env.warmTarget, 1);
   assert.equal(of(g, 'pickup').filter((e) => e.kind === 'item').length, 0);
   assert.deepEqual([p.beacons.dusk, p.artifacts, p.counters.runs, of(g, 'unlock').length], [5, arts, 1, 0]);
@@ -217,14 +218,45 @@ test('спасение: засчитано с маяком, до него жит
   assert.equal(who(on({ ...spec, difficulty: 'night', power: 45 }, at(15))), 'chest');
 });
 
+test('маяк ждёт, пока босс погибнет: победа засчитана сразу, свет и тепло потом', () => {
+  for (const [id, wait] of [['1-1', 2.5], ['1-3', 5.2]] as const) {
+    const g = id === '1-1' ? start(firstRun(1)) : level(id, at(2)), { s } = g; steps(g, 2);
+    const from = s.w.time, lamp = (): string => s.w.props.find((p) => p.def === 'beacon')!.state;
+    const was = lamp(), done = s.w.profile.beacons.dusk;
+    victory(g);
+    assert.deepEqual([s.w.run.done, s.w.profile.beacons.dusk - done, of(g, 'beacon')[0].wait], [true, 1, wait], id);
+    while (!of(g, 'lit').length && s.w.time < from + 9) {
+      assert.deepEqual([lamp(), s.w.env.warmTarget], [was, 0], `${id}: загорелся раньше`);
+      // всё это время герой цел, даже если на него падает босс
+      assert.ok(s.hero.actor().wardUntil > s.w.time, id);
+      steps(g, 1);
+    }
+    assert.ok(Math.abs(s.w.time - from - wait) < 0.06, `${id}: ${s.w.time - from}`);
+    assert.deepEqual([lamp(), s.w.env.warmTarget, of(g, 'lit').length], ['lit', 1, 1], id);
+    steps(g, 200);
+    assert.equal(of(g, 'lit').length, 1, 'второй раз не загорается');
+  }
+});
+
+test('маяк ждёт: уход домой и сохранение посреди гибели босса ничего не теряют', () => {
+  const g = level('1-3', at(2));
+  victory(g); steps(g, 60);
+  const text = g.s.save();
+  send(g, { type: 'goHome' });
+  assert.deepEqual([g.s.w.run.over, of(g, 'lit').length, g.s.w.profile.beacons.dusk], ['win', 1, 3]);
+  const seen: GameEvent[] = [], back = loadSim(text, { resume: true, listeners: [(e) => seen.push(e)] });
+  for (let i = 0; i < 300; i++) back.step(emptyInput());
+  assert.deepEqual([seen.filter((e) => e.type === 'lit').length, back.w.env.warmTarget, back.w.profile.beacons.dusk], [1, 1, 3]);
+});
+
 test('прогулка: ровно 60 с без врагов, потом итоги сами', () => {
   const g = start(firstRun(1)), { s } = g;
   s.ai.spawn('shoroh', 6, 0);
   const embers = s.w.profile.embers;
   victory(g);
   assert.equal(s.ai.alive(), 0);
-  assert.equal(s.w.env.warmTarget, 1);
-  for (let n = 0; n < 3598; n++) { steps(g, 1); assert.equal(s.ai.alive(), 0); }
+  // 2,5 с страж погибает, потом загорается маяк и начинается минута прогулки
+  for (let n = 0; n < 3598 + 150; n++) { steps(g, 1); assert.equal(s.ai.alive(), 0); }
   assert.deepEqual([s.w.run.over, s.w.env.warm], ['', 1]);
   steps(g, 3);
   assert.equal(s.w.run.over, 'win');

@@ -364,7 +364,7 @@ test('маяк: горящий при загрузке светит с перв�
   fx.frame(idle.w, 1, 1 / 60, eye); fx.frame(idle.w, 1, 1 / 60, eye);
   assert.equal(rays(fx), 0, 'не горит');
   idle.level.setProp(idle.w.props[0], 'lit');
-  fx.on(ev({ type: 'beacon', level: '1-1' }));
+  fx.on(ev({ type: 'lit', x: 2, z: -4 }));
   let first = -1;
   for (let i = 1; i <= 90; i++) { fx.frame(idle.w, 1, 1 / 60, eye); if (first < 0 && rays(fx)) first = i / 60; }
   assert.ok(near(first, 0.95, 0.04), `лучи через ${first}`);

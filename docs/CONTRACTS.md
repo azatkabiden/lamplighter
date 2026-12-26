@@ -24,7 +24,7 @@
 
 ```ts
 interface HostInfo {
-  kind: 'mac' | 'desktop' | 'serve' | 'web' | 'memory';
+  kind: 'mac' | 'desktop' | 'serve' | 'memory';
   version: 1;            // версия этого договора
   os: string;            // 'macos' | 'linux' | …
   savesDir: string;      // показывается в сообщении об ошибке
@@ -38,8 +38,6 @@ interface HostInfo {
 **Mac.** `window.webkit.messageHandlers.host.postMessage(сообщение)` возвращает промис (`WKScriptMessageHandlerWithReply`, обычный мир страницы). Ошибка: промис отклоняется строкой или `Error` с тем же кодом в `message` (так делает WebKit), `host.ts` принимает оба вида (`badkey`, `toobig`, `nospace`, `io`). Незнакомый `op`: код `badop`.
 
 **Windows и Linux (`shell/desktop`, Electron).** Те же сообщения и события, что у Mac, через `window.fonarHost.postMessage`; `kind: 'desktop'`, нажатий бота нет. Запись в `store.js`, порядок тот же. `--selftest [снимок.png]` открывает первый уровень, проверяет запись и картинку.
-
-**Сайт (`npm run build:web`).** Оболочки нет, `webHost` держит сохранения и три копии в IndexedDB браузера. Вторая вкладка ждёт, пока закроют первую.
 
 **Оболочка → страница (Mac, Windows, Linux):** `window.dispatchEvent(new CustomEvent('host', { detail }))`, где `detail`:
 - `{type:'before-quit'}`: Cmd+Q, красная кнопка, выключение. Страница сохраняет, гасит и закрывает звук (не дольше 0,6 с) и сама зовёт `quit`. Оболочка ждёт ответа 3,5 с, потом закрывается.

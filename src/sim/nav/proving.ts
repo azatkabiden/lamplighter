@@ -7,7 +7,7 @@ import type { Actor, GameMap, Ground, Platform, Prop, TempWall, Wall, Weight } f
 import { FOREVER } from '../../core/types.ts';
 import { nav } from './index.ts';
 
-/** Полигон для проверок nav: карта, стены, предметы и платформы без остальных модулей. */
+/** Test ground for nav checks: map, walls, objects and platforms without other modules. */
 
 export const wall = (x: number, z: number, x2: number, z2: number, r = 0.3, low = false): Wall => ({ x, z, x2, z2, r, low });
 export const water = (x: number, z: number, hw: number, hd: number, o: Partial<Ground> = {}): Ground => ({ kind: 'deep', x, z, hw, hd, face: 0, level: 0, ...o });
@@ -16,7 +16,7 @@ export const mapOf = (w: number, d: number, walls: Wall[] = [], grounds: Ground[
 
 const part = <K extends keyof Apis>(name: K, api: (s: Sim) => Partial<Apis[K]>, rest: Partial<Module> = {}): Module => ({ name, api, ...rest }) as unknown as Module;
 
-/** lead двигает врагов вместо ai: зовётся каждый шаг до nav. */
+/** lead moves foes instead of ai: called every tick before nav. */
 export function yard(map: GameMap, lead: (s: Sim) => void = () => {}): Module[] {
   return [
     part('level', (s) => ({
@@ -71,9 +71,9 @@ export function put(s: Sim, x: number, z: number, o: Partial<Actor> = {}): Actor
   return a;
 }
 
-// ───────────── Случайные места
+// ───────────── Random spots
 
-/** Камни, стенки и колонны вразброс, проход между любыми двумя от 3 м. */
+/** Scattered rocks, walls and columns, passage between any two at least 3 m. */
 export function arena(rng: RngState): GameMap {
   const w = range(rng, 24, 44), d = range(rng, 20, 34), walls: Wall[] = [];
   for (let i = 0; i < 200 && walls.length < 14; i++) {
@@ -89,7 +89,7 @@ export function arena(rng: RngState): GameMap {
   }
   return mapOf(w, d, walls);
 }
-/** Лабиринт: сетка комнатушек, проходы от 3,2 м, несколько петель. */
+/** Maze: a grid of small rooms, passages from 3.2 m, a few loops. */
 export function maze(rng: RngState): GameMap {
   const nx = int(rng, 4, 7), nz = int(rng, 3, 5), step = range(rng, 3.8, 5.5), w = nx * step, d = nz * step, walls: Wall[] = [];
   const root = Array.from({ length: nx * nz }, (_, i) => i);
@@ -99,7 +99,7 @@ export function maze(rng: RngState): GameMap {
   for (let i = sides.length - 1; i > 0; i--) { const j = int(rng, 0, i); [sides[i], sides[j]] = [sides[j], sides[i]]; }
   for (const [a, b] of sides) {
     const ra = top(a), rb = top(b);
-    // Часть лишних стен убрана: есть петли.
+    // Some extra walls removed: there are loops.
     if (ra !== rb || int(rng, 0, 3) === 0) { root[ra] = rb; continue; }
     const x = (b % nx) * step - w / 2, z = Math.floor(b / nx) * step - d / 2;
     walls.push(b === a + 1 ? wall(x, z, x, z + step, 0.3) : wall(x, z, x + step, z, 0.3));
@@ -107,7 +107,7 @@ export function maze(rng: RngState): GameMap {
   return mapOf(w, d, walls);
 }
 
-/** Мир крупной вылазки: ряд кусков 36 × 28 с воротами по 4 м и мелочью внутри. */
+/** World of a large run: a row of 36 × 28 pieces with 4 m gates and clutter inside. */
 export function level(rng: RngState, pieces = 12): GameMap {
   const cols = Math.min(4, pieces), rows = Math.floor((pieces - 1) / cols) + 1, W = 36, D = 28, w = cols * W, d = rows * D, walls: Wall[] = [], grounds: Ground[] = [];
   for (let z = 0; z < rows; z++) for (let x = 0; x < cols; x++) {
@@ -124,14 +124,14 @@ export function level(rng: RngState, pieces = 12): GameMap {
   return mapOf(w, d, walls, grounds);
 }
 
-/** Независимая от nav формула: расстояние от точки до оси стены. */
+/** Formula independent of nav: distance from a point to the wall axis. */
 export function distance(w: Wall, x: number, z: number): number {
   const dx = w.x2 - w.x, dz = w.z2 - w.z, len = dx * dx + dz * dz, t = len > 0 ? Math.max(0, Math.min(1, ((x - w.x) * dx + (z - w.z) * dz) / len)) : 0;
   return hypot(x - w.x - dx * t, z - w.z - dz * t);
 }
 
 const SIZES: [Weight, number, number][] = [['small', 0.35, 4.2], ['small', 0.35, 5], ['normal', 0.45, 3], ['normal', 0.45, 4.6], ['heavy', 0.75, 2.4], ['heavy', 0.94, 2.6]];
-/** count существ разного размера на свободных местах. */
+/** count actors of varied size on free spots. */
 export function crowdIn(s: Sim, rng: RngState, count: number): Actor[] {
   const out: Actor[] = [], b = s.map.bounds;
   for (let i = 0; out.length < count && i < 20000; i++) {

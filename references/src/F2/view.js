@@ -1,11 +1,11 @@
-// Просмотр одной модели на столе: ?m=имя&cam=x,y,z&at=x,y,z&fov=
+// View one model on a table: ?m=name&cam=x,y,z&at=x,y,z&fov=
 import * as THREE from 'three';
 import { unpack } from './core.js';
 import { makeTextures, patch } from './paint.js';
 import { envMap } from './env.js';
 const Q = new URLSearchParams(location.search), W = +(Q.get('w') || 1280), H = +(Q.get('h') || 720), DPR = +(Q.get('dpr') || 2);
 const v3 = (k, d) => new THREE.Vector3(...(Q.get(k) || d).split(',').map(Number));
-export async function loadModel(n) { const r = await fetch('/m/' + n + '.bin'); if (!r.ok) throw new Error('нет модели ' + n); const o = unpack(await r.arrayBuffer()), g = {}; for (const [k, a] of Object.entries(o)) { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(a.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(a.nor, 3)); b.setAttribute('color', new THREE.BufferAttribute(a.col, 3)); b.setAttribute('aBake', new THREE.BufferAttribute(a.bake, 4)); b.setAttribute('aUvw', new THREE.BufferAttribute(a.uvw, 3)); b.setIndex(new THREE.BufferAttribute(a.idx, 1)); g[k] = b; } return g; }
+export async function loadModel(n) { const r = await fetch('/m/' + n + '.bin'); if (!r.ok) throw new Error('no model ' + n); const o = unpack(await r.arrayBuffer()), g = {}; for (const [k, a] of Object.entries(o)) { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(a.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(a.nor, 3)); b.setAttribute('color', new THREE.BufferAttribute(a.col, 3)); b.setAttribute('aBake', new THREE.BufferAttribute(a.bake, 4)); b.setAttribute('aUvw', new THREE.BufferAttribute(a.uvw, 3)); b.setIndex(new THREE.BufferAttribute(a.idx, 1)); g[k] = b; } return g; }
 export async function view() {
   const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(DPR); r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; document.body.appendChild(r.domElement);
   const T = makeTextures(r), s = new THREE.Scene(); s.background = new THREE.Color('#3b4560'); s.environment = envMap(r, 1); s.environmentIntensity = 0.7;

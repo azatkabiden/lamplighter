@@ -1,4 +1,4 @@
-// Сохранения и файлы игры. Договор: docs/CONTRACTS.md, раздел «Host». Порядок записи тот же, что в serve.py.
+// Saves and game files. Contract: docs/CONTRACTS.md, section "Host". Same order of writing as in serve.py.
 import Darwin
 import Foundation
 
@@ -15,10 +15,10 @@ final class Store: @unchecked Sendable {
 
     init(dir: String) { self.dir = dir }
 
-    /// mine: папка наша, taken: ею занята другая игра, shut: её не создать или в неё не записать, внутри причина от системы.
+    /// mine: the folder is ours; taken: another game holds it; shut: it cannot be created or written to, the system's reason is inside.
     enum Lock: Equatable { case mine, taken, shut(String) }
 
-    /// Занять папку. Замок держится, пока жив процесс.
+    /// Take the folder. The lock holds while the process lives.
     func lock() -> Lock {
         do {
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: nil)
@@ -38,7 +38,7 @@ final class Store: @unchecked Sendable {
     func load(_ key: String, backup: Int) throws -> String? {
         let file = try path(key, backup)
         guard exists(file) else { return nil }
-        // Битые байты заменяются, а не прячут файл: сумму проверяет страница.
+        // Broken bytes are replaced rather than hiding the file: the page checks the sum.
         return String(decoding: try read(file), as: UTF8.self)
     }
 
@@ -65,7 +65,7 @@ final class Store: @unchecked Sendable {
     }
 
     func remove(_ key: String) throws {
-        // Копии раньше текущего: обрыв не оставит удалённую игру «восстановимой из копии».
+        // Copies go before the current file: a cut will not leave a removed game "restorable from a copy".
         for n in stride(from: Store.copies, through: 0, by: -1) {
             if unlink(try path(key, n)) != 0 {
                 let e = errno
@@ -84,13 +84,13 @@ final class Store: @unchecked Sendable {
         return out
     }
 
-    /// Текущий файл становится копией 1, но сам остаётся на месте до замены.
+    /// The current file becomes copy 1 but stays in place until replaced.
     private func shift(_ key: String) throws {
         let cur = try path(key), first = try path(key, 1)
         guard exists(cur) else { return }
-        // Прошлая запись оборвалась между сдвигом и заменой: копия уже снята.
+        // The last write was cut between the shift and the replacement: the copy is already made.
         if exists(first), let a = inode(cur), let b = inode(first), a == b { return }
-        // Сдвигаем только до первого пропуска, чтобы после обрыва не терять старые копии.
+        // Shift only up to the first gap, so that old copies survive a cut.
         var n = 1
         while n < Store.copies, exists(try path(key, n)) { n += 1 }
         while n > 1 {
@@ -100,7 +100,7 @@ final class Store: @unchecked Sendable {
         if link(cur, first) != 0 {
             let e = errno
             if e == ENOSPC || e == EDQUOT { throw HostError("nospace") }
-            // Диск без жёстких ссылок.
+            // A disk without hard links.
             let part = "\(dir)/\(key).copy.tmp"
             try write(try read(cur), to: part)
             try move(part, first)
@@ -122,7 +122,7 @@ final class Store: @unchecked Sendable {
             }
             done += n
         }
-        // Обычный fsync на Mac не доводит данные до диска.
+        // On Mac an ordinary fsync does not bring the data to the disk.
         if fcntl(fd, F_FULLFSYNC) != 0 && fsync(fd) != 0 { throw HostError.disk(errno) }
     }
 
@@ -150,7 +150,7 @@ final class Store: @unchecked Sendable {
     }
 }
 
-/// Файлы игры внутри приложения.
+/// Game files inside the app.
 struct Site {
     let root: String
 
@@ -162,7 +162,7 @@ struct Site {
         "woff2": "font/woff2", "wasm": "application/wasm",
     ]
 
-    /// `path` уже без %-кодов: так его отдаёт URL.path.
+    /// `path` has no %-codes left: URL.path gives it that way.
     func file(_ path: String) -> (data: Data, type: String)? {
         let parts = path.split(separator: "/").map(String.init)
         guard !parts.contains(".."), !path.contains("\0") else { return nil }
@@ -184,7 +184,7 @@ struct Site {
         let flags = b[3]
         var at = 10
         if flags & 4 != 0 { at += 2 + Int(b[at]) + Int(b[at + 1]) << 8 }
-        for bit: UInt8 in [8, 16] where flags & bit != 0 {  // имя и примечание, оба до нуля
+        for bit: UInt8 in [8, 16] where flags & bit != 0 {  // name and comment, both end with a zero
             while at < b.count, b[at] != 0 { at += 1 }
             at += 1
         }
@@ -193,7 +193,7 @@ struct Site {
         guard at < end else { return nil }
         let size = (0..<4).reduce(0) { $0 | Int(b[end + 4 + $1]) << (8 * $1) }
         if size == 0 { return Data() }
-        // «zlib» у Apple означает голый deflate, без заголовка.
+        // Apple's "zlib" means bare deflate without a header.
         guard let out = try? NSData(data: Data(b[at..<end])).decompressed(using: .zlib) else { return nil }
         let plain = Data(referencing: out)
         return plain.count == size ? plain : nil

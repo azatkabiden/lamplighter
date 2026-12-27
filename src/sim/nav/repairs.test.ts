@@ -18,13 +18,13 @@ const walk = (a: Actor, x: number, z: number): void => { Object.assign(a.move, {
 const aside = (s: Sim): Actor => { const h = s.hero.actor(); h.layer = 'under'; return h; };
 const raft = (s: Sim, o: Partial<Platform> = {}): Platform => s.level.platform({ def: 'raft', path: [{ x: 0, z: 0 }, { x: 12, z: 0 }], hw: 3, hd: 3, moving: true, ...o });
 
-// ───────────── Загрузка и поиск
+// ───────────── Loading and search
 
-test('загрузка на каждом шаге поисков ничего не меняет', () => {
+test('loading at every search step changes nothing', () => {
   const rng = makeRng(7, 'load'), map = maze(rng);
   const lead = (s: Sim): void => {
     const t = s.w.tick, all = s.w.actors;
-    // Много просьб в один шаг: бюджет кончается посреди очереди.
+    // Many requests in one tick: budget runs out mid-queue.
     if (t % 40 === 1) all.forEach((a, i) => { const to = all[(i * 7 + t) % all.length]; Object.assign(a.move, { mode: 'to', x: to.ai.homeX, z: to.ai.homeZ, stop: 0.3 }); });
     if (t % 90 === 30) s.level.wall({ def: 'seed', x: all[3].x + 1, z: all[3].z - 1, x2: all[3].x + 1, z2: all[3].z + 1, until: FOREVER });
     if (t % 90 === 80) for (const w of s.w.walls) w.dead = true;
@@ -37,22 +37,22 @@ test('загрузка на каждом шаге поисков ничего н
   for (let n = 0; n < 400; n++) {
     b = loadSim(a.save(), { modules: yard(map, lead) });
     a.step(i); b.step(i);
-    assert.equal(b.save(), a.save(), `шаг ${n}`);
+    assert.equal(b.save(), a.save(), `tick ${n}`);
     const job = a.w.mod.nav.job;
-    if (job) { assert.ok(job.n >= 0, `раскрыто ${job.n} клеток`); counts.add(job.n); }
+    if (job) { assert.ok(job.n >= 0, `expanded ${job.n} cells`); counts.add(job.n); }
   }
-  assert.ok(counts.size > 3, 'поиски прерывались');
+  assert.ok(counts.size > 3, 'searches were interrupted');
 });
 
-test('distance верна в тот же шаг, когда стена выросла или пропала', () => {
+test('distance is right on the same step a wall appears or vanishes', () => {
   const box = [wall(4, -2, 8, -2), wall(4, 2, 8, 2), wall(8, -2, 8, 2)];
   const from = { x: 0, z: 0 }, into = { x: 6, z: 0 }, other = { x: 0, z: 6 }, corner = { x: 7, z: 1.3 };
   const seen: string[] = [], s = start(mapOf(24, 16, box), (it) => {
-    // Зовёт до шага nav, как ai: сетка уже новая, память прошлая.
+    // Called before the nav tick, like ai: grid already new, memory old.
     if (it.w.tick > 1) seen.push(`${it.nav.distance(corner, other) < FOREVER} ${it.nav.distance(from, other) < FOREVER} ${it.nav.distance(into, { x: 5, z: 1 }) < FOREVER}`);
   });
   aside(s);
-  // Запертый внутри и рвущийся внутрь заполняют память о глухих местах.
+  // One locked inside and one straining inside fill the memory of dead spots.
   const a = put(s, 0, 0), b = put(s, 6, 0);
   for (let k = 0; k < 6; k++) {
     const gate = s.level.wall({ def: 'gate', x: 4, z: -2, x2: 4, z2: 2 });
@@ -65,13 +65,13 @@ test('distance верна в тот же шаг, когда стена выро�
     assert.ok(a.x < 4 && b.x > 4);
     s.level.dropWall(gate.id);
     seen.length = 0;
-    if (k) assert.ok(s.w.mod.nav.sealed.length, 'глухое место запомнено');
+    if (k) assert.ok(s.w.mod.nav.sealed.length, 'dead end remembered');
     run(s, 1);
-    assert.equal(s.w.mod.nav.sealed.length, 0, 'проход открыт: память сброшена');
+    assert.equal(s.w.mod.nav.sealed.length, 0, 'passage open: memory reset');
     run(s, 49);
     assert.deepEqual([...new Set(seen)], ['true true true']);
   }
-  // Ворота снова закрыты, а внутрь зовут уже другого: путь снаружи не должен пропасть.
+  // Gates closed again, and another is called inside: the outside path mustn't be lost.
   s.level.wall({ def: 'gate', x: 4, z: -2, x2: 4, z2: 2 });
   s.place(a, 0, 0);
   Object.assign(a.move, { mode: 'to', x: -9, z: 6, stop: 0.2 });
@@ -79,16 +79,16 @@ test('distance верна в тот же шаг, когда стена выро�
   assert.ok(hypot(a.x + 9, a.z - 6) < 0.6);
 });
 
-// ───────────── Вода у стены
+// ───────────── Water by a wall
 
-test('стена не выталкивает в воду: враг сам, герой сразу после возврата; толчок может', () => {
-  // Косая стена подходит к воде: шаг вдоль неё уводит за край.
+test('a wall does not push into water: a foe itself, the hero right after returning; a push can', () => {
+  // A slanted wall approaches water: a step along it leads over the edge.
   const map = mapOf(30, 30, [wall(-6, 3, 3, -0.6)], [water(4, 0, 2, 12)]);
   for (let k = 0; k < 24; k++) {
     const s = start(map), h = aside(s), a = put(s, 1, -1 - k * 0.08, { speed: 5 }), t = 0.15 + k * 0.05;
     walk(a, cos(t), sin(t));
     run(s, 90);
-    assert.equal(a.hp, 100, `враг упал сам, угол ${t}`);
+    assert.equal(a.hp, 100, `foe fell by itself, angle ${t}`);
     a.dead = true;
     h.layer = 'ground';
     h.move.mode = 'stay';
@@ -96,7 +96,7 @@ test('стена не выталкивает в воду: враг сам, ге�
     s.w.mod.nav.dry = s.w.time + 0.5;
     walk(h, cos(t), sin(t));
     run(s, 29);
-    assert.equal(h.hp, h.maxHp, `герой упал в защищённое время, угол ${t}`);
+    assert.equal(h.hp, h.maxHp, `hero fell during protection, angle ${t}`);
   }
   const s = start(map);
   aside(s);
@@ -106,17 +106,17 @@ test('стена не выталкивает в воду: враг сам, ге�
   assert.equal(a.hp, 75);
 });
 
-test('герой: разгон об стену рядом с водой не роняет, толпа и ветер не роняют босса', () => {
+test('hero: momentum off a wall near water does not drop, crowd and wind do not drop a boss', () => {
   const s = start(mapOf(30, 30, [wall(-3, 2, 3, 2)], [water(5, 0, 2, 12)]));
   aside(s);
   const boss = put(s, 1, 0, { r: 1.2, rank: 'boss' });
   s.w.zones.push(Object.assign(blankZone(), { id: s.newId(), x: 0, z: 0, shape: shape({ r: 20 }), windX: 6, windZ: 2, until: FOREVER }));
   let falls = 0, far = 0;
   run(s, 300, () => { falls += s.events.filter((e) => e.type === 'fall').length; far = Math.max(far, boss.x); assert.equal(s.nav.ground(boss.x, boss.z), 'floor'); });
-  assert.ok(falls === 0 && far > 2.5 && boss.x > 2.5, `стоит у края: ${boss.x}`);
+  assert.ok(falls === 0 && far > 2.5 && boss.x > 2.5, `stands at the edge: ${boss.x}`);
 });
 
-test('ветер у пропасти роняет героя не чаще раза в 1,2 с: и стоящего, и идущего поперёк, и рвущегося в воду', () => {
+test('wind at a chasm drops the hero at most once per 1.2 s: standing, crossing or heading into water', () => {
   for (const [x, z] of [[0, 0], [0, 1], [0.7, 0.7], [0.35, 0.35], [0.3, -0.3], [1, 0], [-0.3, 0.9], [0.2, 0.4]]) for (let q = 0; q < 6; q++) {
     const s = start(mapOf(40, 40, [], [water(5 + q * 0.007, 0, 2, 19, { kind: 'pit' })])), h = s.hero.actor(), at: number[] = [];
     s.place(h, 2.4, 0);
@@ -124,12 +124,12 @@ test('ветер у пропасти роняет героя не чаще ра�
     s.w.zones.push(Object.assign(blankZone(), { id: s.newId(), x: 0, z: 0, shape: shape({ r: 60 }), windX: 1.4, windZ: 1.4, until: FOREVER }));
     walk(h, x, z);
     run(s, 420, () => { if (s.events.some((e) => e.type === 'fall')) at.push(s.w.time); if (Math.abs(h.z) > 15) s.place(h, 2.4, 0); });
-    assert.ok(at.every((t, k) => !k || t - at[k - 1] > 1.19), `ход ${x}, ${z}: ${at.map((t) => t.toFixed(2))}`);
-    if (x === 1) assert.ok(at.length > 2, 'сам шагнуть в пропасть он волен');
+    assert.ok(at.every((t, k) => !k || t - at[k - 1] > 1.19), `move ${x}, ${z}: ${at.map((t) => t.toFixed(2))}`);
+    if (x === 1) assert.ok(at.length > 2, 'free to step into the chasm on your own');
   }
 });
 
-test('враг не ждёт за спиной бьющего босса, а обходит его', () => {
+test('a foe does not wait behind a striking boss, it goes around', () => {
   const s = start(mapOf(40, 40)), h = s.hero.actor();
   h.layer = 'ground';
   s.place(h, 0, 0);
@@ -141,7 +141,7 @@ test('враг не ждёт за спиной бьющего босса, а о�
   assert.ok(hypot(a.x, a.z) < 1.5, `(${a.x}, ${a.z})`);
 });
 
-test('ветер ведёт босса вдоль берега, а не упирает', () => {
+test('wind carries a boss along the shore instead of pinning it', () => {
   const s = start(mapOf(30, 30, [], [water(5, 0, 2, 12)]));
   aside(s);
   const boss = put(s, 1, 0, { r: 1.2, rank: 'boss' });
@@ -150,31 +150,31 @@ test('ветер ведёт босса вдоль берега, а не упир
   assert.ok(boss.hp === 100 && boss.x < 3 && boss.z > 7, `(${boss.x}, ${boss.z})`);
 });
 
-test('возврат не ближе полуметра к воде, где бы ни шла граница клеток', () => {
+test('return is no closer than half a meter to water, wherever the cell border runs', () => {
   for (let k = 0; k < 30; k++) {
     const edge = 2 + k * 0.037, s = start(mapOf(30, 20, [], [water(edge + 2, 0, 2, 9, { kind: 'pit' })])), h = s.hero.actor();
     walk(h, 1, 0);
     let back = false;
     for (let n = 0; n < 90 && !back; n++) run(s, 1, () => { back = s.events.some((e) => e.type === 'fall'); });
-    assert.ok(back && h.x <= edge - 0.499, `край ${edge}, вернулся в ${h.x}`);
+    assert.ok(back && h.x <= edge - 0.499, `edge ${edge}, returned at ${h.x}`);
   }
 });
 
-test('берег считается точно на всю ширину шага быстрого', () => {
-  // Самый быстрый шаг врага под усилением: за раз больше 0,1 м.
+test("the shore is computed exactly across a fast one's full step width", () => {
+  // Fastest buffed foe step: over 0.1 m at once.
   for (let k = 0; k < 40; k++) {
     const s = start(mapOf(40, 20, [], [water(6 + k * 0.03, 0, 2, 9, { kind: 'pit' })]));
     aside(s);
     const a = put(s, 0, 0, { speed: 24 });
     walk(a, 1, 0);
     run(s, 60);
-    assert.equal(a.hp, 100, `вода с ${4 + k * 0.03}`);
+    assert.equal(a.hp, 100, `water from ${4 + k * 0.03}`);
   }
 });
 
-// ───────────── Стены
+// ───────────── Walls
 
-test('временная стена, выросшая на существе, не проталкивает сквозь постоянную', () => {
+test('a temporary wall grown on a creature does not push it through a permanent one', () => {
   const fixed = wall(0, -5, 0, 5, 0.15);
   for (const who of ['foe', 'hero']) for (let k = 0; k < 40; k++) {
     const s = start(mapOf(20, 20, [fixed])), a = who === 'hero' ? s.hero.actor() : (aside(s), put(s, 0, 0));
@@ -182,54 +182,54 @@ test('временная стена, выросшая на существе, н�
     const c = cos(k * 0.157), n = sin(k * 0.157), x = a.x - 0.3 + (k % 5) * 0.08;
     s.level.wall({ def: 'seed', x: x - n, z: -c, x2: x + n, z2: c, r: 0.4 });
     run(s, 5, () => {
-      assert.ok(a.x < 0, `${who} ${k}: перебросило на ${a.x}`);
+      assert.ok(a.x < 0, `${who} ${k}: thrown over to ${a.x}`);
       assert.ok(distance(fixed, a.x, a.z) >= fixed.r + a.r - 0.01);
     });
   }
 });
 
-test('скольжение мелкое: тонкую стену не перепрыгнуть и толчком', () => {
+test('sliding is fine-grained: a push cannot jump a thin wall', () => {
   const thin = wall(0, -8, 0, 8, 0.05);
   for (let k = 0; k < 60; k++) {
     const s = start(mapOf(30, 20, [thin]));
     aside(s);
     const a = put(s, -2 - k * 0.05, 0, { r: 0.35 });
     a.kx = 60 + k * 40;
-    run(s, 40, () => assert.ok(a.x < 0, `толчок ${60 + k * 40}`));
+    run(s, 40, () => assert.ok(a.x < 0, `push ${60 + k * 40}`));
   }
 });
 
-test('шажок скольжения мельче тела: в один рывок стену не перешагнуть', () => {
+test('slide substep is smaller than the body: one dash cannot step over a wall', () => {
   for (let k = 0; k < 40; k++) {
     const s = start(mapOf(30, 20, [wall(0, -8, 0, 8, 0.05)]));
     aside(s);
     const a = put(s, -0.42 - k * 0.025, 0, { r: 0.35 });
     a.kx = 88;
     run(s, 1);
-    assert.ok(Math.abs(a.x + 0.4) < 0.01, `не доехал до стены: с ${-0.42 - k * 0.025} в ${a.x}`);
+    assert.ok(Math.abs(a.x + 0.4) < 0.01, `did not reach the wall: from ${-0.42 - k * 0.025} to ${a.x}`);
   }
 });
 
-// ───────────── Прыжок
+// ───────────── Jump
 
-test('прыжок не уводит туда, откуда нет хода, а через пропасть с обходом летит', () => {
-  // За стеной глухая комната.
+test('a jump does not go where there is no way back, but flies a chasm that can be walked around', () => {
+  // A sealed room behind the wall.
   const room = [wall(4, -10, 4, 10), wall(0, 8, 0, 8.1)];
   const s = start(mapOf(24, 20, room));
   aside(s);
   const a = put(s, 0, 0);
   s.nav.leap(a, 8, 0, 0.3);
   run(s, 30);
-  assert.ok(a.x < 4 && a.x > 2.5, `приземлился в ${a.x}`);
+  assert.ok(a.x < 4 && a.x > 2.5, `landed at ${a.x}`);
   assert.ok(s.nav.free(a.x, a.z, a.r));
-  // В стене есть проход: перелетает.
+  // The wall has a passage: flies over.
   const open = start(mapOf(24, 20, [wall(4, -10, 4, 6)]));
   aside(open);
   const b = put(open, 0, 0);
   open.nav.leap(b, 8, 0, 0.3);
   run(open, 30);
   assert.ok(Math.abs(b.x - 8) < 0.01);
-  // Пропасть: с обходом летит, на остров без обхода нет, на платформу и с неё да.
+  // Chasm: with a way around it flies, to an island without one no, onto and off a platform yes.
   const pit = start(mapOf(24, 20, [], [water(5, -2, 2, 8, { kind: 'pit' })]));
   aside(pit);
   const c = put(pit, 0, 0);
@@ -241,7 +241,7 @@ test('прыжок не уводит туда, откуда нет хода, а 
   const d = put(far, 0, 0);
   far.nav.leap(d, 9, 0, 0.3);
   run(far, 30);
-  assert.ok(d.x < 3 && d.hp === 100, `остался на своём берегу: ${d.x}`);
+  assert.ok(d.x < 3 && d.hp === 100, `stayed on own shore: ${d.x}`);
   const p = raft(far, { path: [{ x: 5, z: 0 }], hw: 1.5, hd: 1.5, moving: false });
   far.nav.leap(d, 5, 0, 0.3);
   run(far, 30);
@@ -251,7 +251,7 @@ test('прыжок не уводит туда, откуда нет хода, а 
   assert.ok(Math.abs(d.x - 9) < 0.01);
 });
 
-test('прыжок сорван над стеной: остаётся на своей стороне и не в стене', () => {
+test('jump cancelled over a wall: stays on own side and not in the wall', () => {
   const w = wall(4, -10, 4, 10, 1.5);
   for (let k = 1; k < 30; k++) {
     const s = start(mapOf(24, 20, [wall(4, -10, 4, 6, 1.5)]));
@@ -262,14 +262,14 @@ test('прыжок сорван над стеной: остаётся на св�
     if (a.x > 2 && a.x < 3.9) {
       a.drive = null;
       run(s, 1);
-      assert.ok(distance(w, a.x, a.z) >= w.r + a.r - 0.01 && a.x < 4, `шаг ${k}: ${a.x}`);
+      assert.ok(distance(w, a.x, a.z) >= w.r + a.r - 0.01 && a.x < 4, `step ${k}: ${a.x}`);
     }
   }
 });
 
-// ───────────── Платформа
+// ───────────── Platform
 
-test('рывок по едущей платформе той же длины, прыжок на неё попадает в то же место палубы', () => {
+test('dash on a moving platform has the same length, a jump onto it lands on the same deck spot', () => {
   const s = start(mapOf(60, 30, [], [water(0, 0, 20, 8, { kind: 'pit' })]));
   aside(s);
   const p = raft(s, { path: [{ x: -8, z: 0 }, { x: 12, z: 0 }], speed: 4 }), a = put(s, -9, 0);
@@ -277,7 +277,7 @@ test('рывок по едущей платформе той же длины, п
   const x = a.x - p.x;
   s.nav.dash(a, a.x + 2, a.z + 1, 0.4);
   run(s, 26);
-  assert.ok(Math.abs(a.x - p.x - x - 2) < 0.01 && Math.abs(a.z - 1) < 0.01, `сдвиг ${a.x - p.x - x}`);
+  assert.ok(Math.abs(a.x - p.x - x - 2) < 0.01 && Math.abs(a.z - 1) < 0.01, `shift ${a.x - p.x - x}`);
   const b = put(s, p.x, 9.5);
   const spot = { x: p.x + 1, z: -1 }, deck = 1;
   s.nav.leap(b, spot.x, spot.z, 0.5);
@@ -285,7 +285,7 @@ test('рывок по едущей платформе той же длины, п
   assert.ok(Math.abs(b.x - p.x - deck) < 0.01 && Math.abs(b.z + 1) < 0.01 && b.platform === p.id && b.hp === 100);
 });
 
-test('платформа привезла место прыжка к стене: приземлился рядом, а не в ней', () => {
+test('platform brought the jump spot to a wall: landed beside it, not in it', () => {
   const w = wall(5, -6, 5, 6);
   for (let k = 0; k < 12; k++) {
     const s = start(mapOf(60, 30, [w], [water(0, 0, 20, 5)]));
@@ -294,12 +294,12 @@ test('платформа привезла место прыжка к стене:
     const a = put(s, 1, 6);
     s.nav.leap(a, 1.9 + k * 0.1, 0, 0.5);
     let landed = 0;
-    run(s, 40, () => { if (a.layer === 'ground') { landed++; assert.ok(distance(w, a.x, a.z) >= w.r + a.r - 0.01, `${k}: в стене (${a.x})`); } });
+    run(s, 40, () => { if (a.layer === 'ground') { landed++; assert.ok(distance(w, a.x, a.z) >= w.r + a.r - 0.01, `${k}: in the wall (${a.x})`); } });
     assert.ok(landed);
   }
 });
 
-test('груз платформы: неподвижное едет, самоходное, ведомое, с data.raft и береговое нет', () => {
+test('platform cargo: still, self-moving and driven ride, data.raft and shore ones do not', () => {
   const s = start(mapOf(60, 30, [], [water(0, 0, 8, 8)]));
   aside(s);
   const p = raft(s, { path: [{ x: -8, z: 0 }, { x: 8, z: 0 }], speed: 4 });
@@ -313,14 +313,14 @@ test('груз платформы: неподвижное едет, самохо
   assert.ok(went > 3);
   assert.ok(Math.abs(still.x + 8 - went) < 1e-9 && Math.abs(box.x + 9 - went) < 1e-9 && Math.abs(solid.x + 6.5 - went) < 1e-9);
   assert.deepEqual([follows.x, own.x, flying.x, mine.x, shore.x], [-8, -8, -8, -8, 9]);
-  assert.ok(Math.abs(a.x + 7.2 - went) < 0.25, 'предмет рядом не сталкивает попутчика');
-  // Поставленное на ходу едет, а груз переживает загрузку и продолжение.
+  assert.ok(Math.abs(a.x + 7.2 - went) < 0.25, 'a nearby prop does not knock off a rider');
+  // Things placed on the move ride, and cargo survives loading and continuing.
   const late = prop(p.x, -1), x = late.x - p.x;
   run(s, 1);
   const next = loadSim(s.save(), { modules: yard(s.map), resume: true }), q = next.w.platforms[0];
   run(next, 30);
   assert.ok(Math.abs(next.prop(late.id)!.x - q.x - x) < 1e-9);
-  // Доехала до берегового и назад: его не увозит, а высаженное остаётся там, где вышло.
+  // Reached the shore one and back: it isn't carried off, and the unloaded stays where it got off.
   run(s, 150);
   box.x = 12.5;
   run(s, 1);
@@ -330,8 +330,8 @@ test('груз платформы: неподвижное едет, самохо
   assert.ok(s.w.mod.nav.cargo.length < 8);
 });
 
-test('борт у стены: пассажир отходит по палубе, в стену не вдавлен', () => {
-  // Берег сужается: корма толкает вперёд, стена вбок.
+test('rail at a wall: the passenger steps along the deck, not pressed into the wall', () => {
+  // Shore narrows: the stern pushes forward, the wall sideways.
   const s = start(mapOf(60, 30, [wall(0, 3.5, 5, -0.5)], [water(0, 0, 25, 3.2)]));
   aside(s);
   const p = raft(s, { path: [{ x: -8, z: 0 }, { x: 20, z: 0 }], closed: true });
@@ -339,7 +339,7 @@ test('борт у стены: пассажир отходит по палубе,
   run(s, 600, () => { for (const a of all) { assert.ok(distance(s.map.walls[0], a.x, a.z) >= 0.3 + a.r - 0.03); assert.ok(Math.abs(a.x - p.x) <= p.hw && Math.abs(a.z - p.z) <= p.hd); } });
 });
 
-test('едущий твёрдый груз не перестраивает сетку каждый шаг', () => {
+test('moving solid cargo does not rebuild the grid every step', () => {
   const s = start(mapOf(60, 30, [], [water(0, 0, 20, 8)]));
   aside(s);
   raft(s);
@@ -350,16 +350,16 @@ test('едущий твёрдый груз не перестраивает се�
   const { version } = grid;
   run(s, 60, () => {
     grid.sync();
-    // Начало следующего шага: прошлое место уже равно нынешнему.
+    // Start of next tick: previous position already equals current.
     for (const it of s.w.props) { it.px = it.x; it.pz = it.z; }
     grid.sync();
     assert.equal(grid.version, version);
   });
 });
 
-// ───────────── Возврат из воды
+// ───────────── Return from water
 
-test('возврат: не в стену, выросшую на краю, и не в чужое тело', () => {
+test('return: not into a wall grown on the edge, nor into another body', () => {
   for (const blocked of ['wall', 'bodies']) {
     const s = start(mapOf(30, 20, [], [water(5, 0, 2, 9, { kind: 'pit' })])), h = s.hero.actor();
     s.place(h, 2, 0);
@@ -371,37 +371,37 @@ test('возврат: не в стену, выросшую на краю, и н�
     let back = false;
     for (let k = 0; k < 10 && !back; k++) run(s, 1, () => { back = s.events.some((e) => e.type === 'fall'); });
     assert.ok(back, blocked);
-    assert.ok(s.nav.free(h.x, h.z, h.r - 0.01), `${blocked}: место занято (${h.x}, ${h.z})`);
-    for (const o of others) assert.ok(hypot(o.x - h.x, o.z - h.z) >= o.r + h.r - 0.01, 'в чужом теле');
+    assert.ok(s.nav.free(h.x, h.z, h.r - 0.01), `${blocked}: spot taken (${h.x}, ${h.z})`);
+    for (const o of others) assert.ok(hypot(o.x - h.x, o.z - h.z) >= o.r + h.r - 0.01, 'inside another body');
   }
 });
 
-// ───────────── Герой в толпе
+// ───────────── Hero in a crowd
 
-test('герой не проваливается в запертых врагов', () => {
+test('hero does not sink into trapped foes', () => {
   const s = start(mapOf(30, 20, [wall(-10, 1.3, 10, 1.3), wall(-10, -1.3, 10, -1.3), wall(-10, -1.3, -10, 1.3), wall(10, -1.3, 10, 1.3)])), h = s.hero.actor();
   s.place(h, -5, 0);
-  // Один большой встречный во весь проход: ни стоя, ни навстречу он героя сквозь себя не пустит.
+  // One big oncoming one fills the passage: neither standing nor head-on will it let the hero through.
   const a = put(s, 0, 0, { r: 0.94, weight: 'heavy' }), b = put(s, 2, 0, { r: 0.94, weight: 'heavy' });
   for (const it of [a, b]) Object.assign(it.move, { mode: 'to', x: -9, z: 0, stop: 0.2 });
   walk(h, 1, 0);
   const firm = (): void => {
-    for (const it of [a, b]) assert.ok(hypot(it.x - h.x, it.z - h.z) > it.r + h.r - 0.12, 'герой внутри врага');
-    assert.ok(h.x < a.x, 'герой прошёл насквозь');
-    assert.ok(!s.w.mod.nav.agents[a.id].trouble?.soft, 'из-за героя не протискиваются');
+    for (const it of [a, b]) assert.ok(hypot(it.x - h.x, it.z - h.z) > it.r + h.r - 0.12, 'hero inside a foe');
+    assert.ok(h.x < a.x, 'hero passed right through');
+    assert.ok(!s.w.mod.nav.agents[a.id].trouble?.soft, 'no squeezing past because of the hero');
   };
   run(s, 400, firm);
-  // Упёрся в боковую стену, а враги жмут его в тупик.
+  // Pressed against a side wall while foes push into a dead end.
   walk(h, 0, -1);
   run(s, 600, firm);
-  assert.ok(h.move.stuck > 3, 'упёрся');
-  // Даже тот, кто протискивается сквозь своих.
+  assert.ok(h.move.stuck > 3, 'bumped into it');
+  // Even one squeezing through its own.
   s.w.mod.nav.agents[a.id].trouble = { detour: 0, again: 0, soft: s.w.time + 9, avoid: [] };
   run(s, 120, () => assert.ok(hypot(a.x - h.x, a.z - h.z) > a.r + h.r - 0.12));
 });
 
-test('великан дошёл и отдыхает поодаль: мелкий за ним не ждёт в очереди, а обходит или протискивается', () => {
-  // В поле и в проходе, где рядом с великаном мелкому не хватает 10 см.
+test('giant arrived and rests aside: a small one does not queue behind, it goes around or squeezes', () => {
+  // In the field and in a passage where a small one lacks 10 cm beside a giant.
   for (const [half, limit] of [[9, 3], [1.9, 4]] as const) {
     const s = start(mapOf(30, 20, [wall(-14, half + 0.3, 14, half + 0.3), wall(-14, -half - 0.3, 14, -half - 0.3)]));
     s.place(s.hero.actor(), 13, 0);
@@ -409,25 +409,25 @@ test('великан дошёл и отдыхает поодаль: мелкий
     Object.assign(big.move, { mode: 'to', x: 3.2, z: 0, stop: 3.2 });
     Object.assign(small.move, { mode: 'to', x: 3.2, z: 0, stop: 0.5 });
     run(s, limit * 60);
-    assert.ok(small.x > 1.5, `проход ${half}: стоит в (${small.x}; ${small.z})`);
+    assert.ok(small.x > 1.5, `gap ${half}: stands at (${small.x}; ${small.z})`);
   }
 });
 
-test('замерший без дела поодаль от цели очереди не держит: за ним не ждут, а обходят', () => {
+test('one frozen idle away from the goal holds no queue: others go around', () => {
   const s = start(mapOf(30, 20, []));
   s.place(s.hero.actor(), 0, 0);
   const still = put(s, -2.6, 0, { r: 0.94, weight: 'heavy' }), foe = put(s, -4.1, 0.1, { r: 0.45 });
   still.move.mode = 'stay';
   Object.assign(foe.move, { mode: 'to', x: 0, z: 0, stop: 1.8 });
   run(s, 1);
-  // Упёрся в него и встал в очередь.
+  // Ran into it and queued up.
   Object.assign(s.w.mod.nav.agents[foe.id], { rest: QUEUED, gain: 0, tx: 0, tz: 0 });
   run(s, 180);
-  assert.ok(hypot(foe.x, foe.z) < 2, `стоит в (${foe.x}; ${foe.z})`);
+  assert.ok(hypot(foe.x, foe.z) < 2, `stands at (${foe.x}; ${foe.z})`);
 });
 
-test('замерший на месте идущего держит очередь недолго: через секунду его обходят, и великан великана тоже', () => {
-  // Манекен под взглядом и Щитник; отдыхающий близнец и второй.
+test("one frozen in a walker's way holds the queue briefly: after a second it is bypassed, giant by giant too", () => {
+  // Watched mannequin and Shieldbearer; resting twin and the other.
   for (const [at, r, from, foeR, stop, rank] of [[[0.25, 1.68], 0.94, [1.93, 2.07], 0.45, 1.8, 'normal'], [[0.48, 1.47], 0.8, [1.01, 3.07], 0.8, 1.86, 'guard']] as const) {
     const s = start(mapOf(30, 20, []));
     s.place(s.hero.actor(), 0, 0);
@@ -438,13 +438,13 @@ test('замерший на месте идущего держит очеред�
     run(s, 1);
     Object.assign(s.w.mod.nav.agents[foe.id], { rest: QUEUED, gain: 0, tx: 0, tz: 0 });
     run(s, 40);
-    assert.ok(hypot(foe.x - from[0], foe.z - from[1]) < 0.1, `${rank} не подождал`);
+    assert.ok(hypot(foe.x - from[0], foe.z - from[1]) < 0.1, `${rank} did not wait`);
     run(s, 200);
-    assert.ok(hypot(foe.x, foe.z) < stop + 0.35, `${rank} стоит в (${foe.x}; ${foe.z})`);
+    assert.ok(hypot(foe.x, foe.z) < stop + 0.35, `${rank} stands at (${foe.x}; ${foe.z})`);
   }
 });
 
-test('вернувшийся на берег враг не падает снова 0,8 с: ни от ветра, ни от толчков, ни от толпы', () => {
+test('a foe back on shore does not fall again for 0.8 s: not from wind, pushes or crowd', () => {
   const s = start(mapOf(30, 20, [], [water(10, 0, 10, 9)]));
   aside(s);
   const foe = put(s, -0.6, 0, { hp: 1e6, maxHp: 1e6 }), falls: number[] = [];
@@ -453,6 +453,6 @@ test('вернувшийся на берег враг не падает снов
     foe.kx = 30; foe.kz = 0;
     for (const e of s.events) if (e.type === 'fall' && e.actor === foe.id) falls.push(s.w.time);
   });
-  assert.ok(falls.length > 3, 'толчок всё ещё роняет');
-  for (let i = 1; i < falls.length; i++) assert.ok(falls[i] - falls[i - 1] > 0.79, `снова через ${falls[i] - falls[i - 1]}`);
+  assert.ok(falls.length > 3, 'push still knocks off');
+  for (let i = 1; i < falls.length; i++) assert.ok(falls[i] - falls[i - 1] > 0.79, `again after ${falls[i] - falls[i - 1]}`);
 });

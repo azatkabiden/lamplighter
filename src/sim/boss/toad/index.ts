@@ -1,4 +1,4 @@
-// Царь-Жаба. Числа атак лежат в data/bosses.ts, здесь порядок боя и всё, что делает её остров.
+// Toad King. Attack numbers are in data/bosses.ts, this is the fight flow and everything its island does.
 import type { Content, Sim } from '../../../core/api.ts';
 import { blow, shape, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../../core/math.ts';
@@ -12,31 +12,31 @@ const slime = blow({ tag: 'toad.puddle', kind: 'zone', element: 'poison', base: 
 const blast = blow({ tag: 'toad.gas', kind: 'hazard', element: 'fire', base: swamp.gasDamage, area: true, hitsAir: true });
 const gulp = blow({ tag: 'toad.mouth', kind: 'hazard', scale: 'percent', base: N.mouth, hitsAir: true });
 
-/** Чего нет в таблице. Секунды и метры. */
+/** Things not in the table. Seconds and meters. */
 const T = {
-  /** Приседает, потом летит остаток замаха. */
+  /** Crouches, then flies the rest of the windup. */
   crouch: 0.32, change: 3.2, home: 0.9,
-  /** Садится не на героя, а рядом: вплотную отпрыгивает, издалека не долетает. От края тени до него шаг-другой. */
+  /** Lands not on the hero but beside: jumps back up close, falls short from afar. A step or two from the shadow edge. */
   short: 4,
-  /** Садится там, где есть место шагнуть на столько метров, и ищет его к середине острова с таким шагом. */
+  /** Lands where there's room to step this many meters, searching toward the island center with this step. */
   room: 0.6, seek: 0.5,
-  /** Неповоротливая: после связки отдувается дольше обычного. Секунд по фазам. */
+  /** Sluggish: puffs longer than usual after a combo. Seconds by phase. */
   puff: [1.5, 1.6, 1.4],
-  /** Держит это расстояние: издалека подползает, вплотную пятится вокруг героя. */
+  /** Keeps this distance: creeps up from afar, backs around the hero up close. */
   near: 5.5, crawl: 0.45,
   flight: 0.4, aside: 3.1,
   inner: 1.4, ring: 0.8, waveFar: 14,
-  /** Дать разобраться с выводком, прежде чем прыгать. */
+  /** Give time to deal with the brood before jumping. */
   brood: 2,
   recall: 26, call: 2.5, eat: 0.32,
   gas: 5.5, gasMost: 3, gasR: 0.6, fuse: 0.7, chain: 0.2, drift: 3.2,
-  /** Пасть видна спереди: вспышка в спину не в счёт. */
+  /** The mouth shows from the front: a flash in the back doesn't count. */
   open: TAU / 6, choke: 1.8,
-  /** Обманка не ближе и не дальше этого от настоящей тени. */
+  /** The decoy is no closer or farther than this from the real shadow. */
   decoy: [5.5, 8],
   flood: 1.5, floodSpeed: 0.55, ebb: 0.4, asleep: 1.6,
 };
-/** Связки по фазам, идут по кругу: их можно выучить. */
+/** Combos by phase, cycled: learnable. */
 const PLANS = [
   [['toad.tongue'], ['toad.jump'], ['toad.tongue', 'toad.spit']],
   [['toad.tongue'], ['toad.jump'], ['toad.spit', 'toad.tongue'], ['toad.jump'], ['toad.spit']],
@@ -45,9 +45,9 @@ const PLANS = [
 
 const tricky = (s: Sim): boolean => s.difficulty.rules() !== 'dusk';
 const cue = (s: Sim, me: Actor, id: string, x = me.x, z = me.z, value = 0): void => s.emit('cue', { id, actor: me.id, x, z, value });
-const brood = (s: Sim, me: Actor): Actor[] => s.w.actors.filter((a) => a.master === me.id && a.def === 'golovastik' && !a.dead);
+const brood = (s: Sim, me: Actor): Actor[] => s.w.actors.filter((a) => a.master === me.id && a.def === 'tadpole' && !a.dead);
 const from = (me: Actor) => ({ source: me.id, team: me.team, x: me.x, z: me.z });
-/** Где пасть: перед телом. */
+/** Where the mouth is: in front of the body. */
 const mouth = (me: Actor): Vec => ({ x: me.x + cos(me.face) * me.r, z: me.z + sin(me.face) * me.r });
 
 function begin(s: Sim, me: Actor, again: boolean): void {
@@ -56,18 +56,18 @@ function begin(s: Sim, me: Actor, again: boolean): void {
   wake(s, me, again);
 }
 function call(s: Sim, me: Actor): void {
-  s.boss.summon(me, 'golovastik', N.summon);
+  s.boss.summon(me, 'tadpole', N.summon);
   cue(s, me, 'toad.call');
   me.data.eatAt = s.w.time + N.eatAfter;
 }
-/** Пузырь всплывает у края острова, подальше от других. */
+/** A bubble surfaces at the island edge, away from others. */
 function bubble(s: Sim, me: Actor): void {
   const a = s.rnd('boss') * TAU, r = (row.arena / 2) * (0.66 + 0.2 * s.rnd('boss')) * (s.w.env.waterTarget > 0 ? 0.85 : 1), at = s.nav.nearest(me.ai.homeX + cos(a) * r, me.ai.homeZ + sin(a) * r, T.gasR);
   if (things(s, 'toad.gas').some((p) => hypot(p.x - at.x, p.z - at.z) < 4)) return;
   s.level.prop('toad.gas', at.x, at.z, { r: T.gasR, face: a });
   cue(s, me, 'toad.bubble', at.x, at.z);
 }
-/** Куда сесть: не в щель между маяком и водой, откуда ей не выйти, и не на героя. */
+/** Where to land: not in the gap between beacon and water where it can't get out, and not on the hero. */
 function perch(s: Sim, me: Actor, x: number, z: number): Vec {
   const t = s.hero.actor(), at = s.nav.nearest(x, z, me.r), dx = me.ai.homeX - at.x, dz = me.ai.homeZ - at.z, len = hypot(dx, dz);
   for (let d = 0; d <= len; d += T.seek) {
@@ -77,7 +77,7 @@ function perch(s: Sim, me: Actor, x: number, z: number): Vec {
   }
   return at;
 }
-/** Прыгнула: тень уже стоит там, где она приземлится. */
+/** Jumped: the shadow is already where it will land. */
 function hop(s: Sim, me: Actor, act: Action): void {
   act.data.flew = 1;
   s.nav.leap(me, act.x, act.z, act.windup - act.t);
@@ -94,7 +94,7 @@ export const content: Content = {
       phase(s, me, n) {
         me.data.plan = me.data.eatAt = me.data.mouth = 0;
         change(s, me, T.change);
-        // На новую фазу прыгает в середину: видно со всех сторон, и вода её не застанет.
+        // On a new phase jumps to the middle: visible from all sides, and water won't catch it.
         s.nav.leap(me, me.ai.homeX, me.ai.homeZ, T.home);
         if (n === 1) { call(s, me); me.restUntil += T.brood; me.data.gasAt = s.w.time + T.change; }
         if (n === 2 && s.difficulty.rules() === 'dark') { s.level.water(T.flood, T.floodSpeed); cue(s, me, 'toad.flood'); }
@@ -109,7 +109,7 @@ export const content: Content = {
         if (phase === 1 && !d.comboAt) {
           const left = brood(s, me).length;
           if (d.eatAt && !left) { d.eatAt = 0; d.callAt = now + T.recall; }
-          // Срок вышел: кого не добили, того съест. Ждать передышки не станет.
+          // Time's up: it eats whoever wasn't finished off. Won't wait for a breather.
           if (d.eatAt && now >= d.eatAt && s.ai.attack(me, 'toad.gulp')) { d.eatAt = 0; d.callAt = now + T.recall; return; }
           if (!d.eatAt && now >= (d.callAt ?? 0) && me.restUntil <= now) { call(s, me); me.restUntil = now + T.call; return; }
         }
@@ -124,7 +124,7 @@ export const content: Content = {
       windup: tongue.windup, tail: tongue.tail, seat: 'free', warn: tongue.warn!,
       touch(s, me, act) {
         const { len, w } = tongue.warn!, x = cos(act.face), z = sin(act.face), free = s.nav.ray(me.x, me.z, me.x + x * len!, me.z + z * len!, true), hits: number[] = [];
-        // За камнем не достанет. Виду нужно знать, докуда долетел кончик.
+        // Can't reach behind a rock. The view needs to know how far the tip got.
         act.data.far = free * len!;
         s.combat.strike(shape({ kind: 'line', len: act.data.far, w: w! }), me.x, me.z, act.face, lick, { ...from(me), swing: act.swing, hits });
         const a = hits.map((id) => s.actor(id)).find((it) => it && !it.dead);
@@ -143,18 +143,18 @@ export const content: Content = {
         act.x = at.x; act.z = at.z;
         if (zone) { zone.x = at.x; zone.z = at.z; }
         if (!tricky(s)) return;
-        // Вторая тень ничего не весит. Настоящую выдаёт сама Жаба: она летит туда.
+        // The second shadow weighs nothing. The Toad itself gives away the real one: it flies there.
         const a = s.rnd('boss') * TAU, off = T.decoy[0] + (T.decoy[1] - T.decoy[0]) * s.rnd('boss'), hitAt = s.w.time + act.windup, to = s.nav.nearest(at.x + cos(a) * off, at.z + sin(a) * off, me.r);
         s.addZone({ def: 'warn', owner: me.id, team: me.team, x: to.x, z: to.z, shape: jump.warn!, hitAt, until: hitAt + 0.1, swing: act.swing, data: { decoy: 1 } });
       },
       windupStep(s, me, act) { if (!act.data.flew && act.t >= T.crouch) hop(s, me, act); },
       touch(s, me, act) {
-        // Кого придавила, того волна уже не заденет.
+        // The wave won't touch whoever got crushed.
         const hits: number[] = [];
         s.combat.strike(shape(jump.warn!), me.x, me.z, 0, land, { ...from(me), swing: act.swing, hits });
-        // Топнула рядом с пузырём: лопнет ей в морду.
+        // Stomped next to a bubble: it pops in its face.
         for (const p of things(s, 'toad.gas')) if (hypot(p.x - me.x, p.z - me.z) < jump.warn!.r!) light(s, p, T.fuse);
-        // В тройном прыжке волну даёт только последний.
+        // In a triple jump only the last one sends a wave.
         if (s.boss.phase(me) === 0 || (s.boss.phase(me) === 2 && me.data.link)) return;
         const { waveSpeed } = jump.numbers;
         s.addZone({ def: 'toad.wave', owner: me.id, team: me.team, x: me.x, z: me.z, shape: { kind: 'ring', r: T.inner + T.ring, r0: T.inner }, grow: waveSpeed, hits, blow: wave, swing: act.swing, until: s.w.time + (T.waveFar - T.inner) / waveSpeed });
@@ -165,7 +165,7 @@ export const content: Content = {
       start(s, me, act) {
         const { puddles, radius } = spit.numbers, hitAt = s.w.time + act.windup + T.flight, x = -sin(act.face), z = cos(act.face);
         for (let i = 0; i < puddles; i++) {
-          // Средний на героя, крайние по бокам и чуть дальше: уйти можно к ней или назад.
+          // Middle one at the hero, outer ones to the sides and a bit farther: escape toward it or back.
           const k = i - (puddles - 1) / 2, at = { x: act.x + x * k * T.aside + cos(act.face) * Math.abs(k) * 1.2, z: act.z + z * k * T.aside + sin(act.face) * Math.abs(k) * 1.2 };
           act.data[`x${i}`] = at.x; act.data[`z${i}`] = at.z;
           s.addZone({ def: 'warn', owner: me.id, team: me.team, x: at.x, z: at.z, shape: { r: radius }, hitAt, until: hitAt + 0.1 });
@@ -180,7 +180,7 @@ export const content: Content = {
       },
       cancel(s, me) { for (const z of s.w.zones) if (z.owner === me.id && z.def === 'warn') z.dead = true; },
     },
-    // Вдох: тянет к себе, пасть открыта. Бомба или вспышка в неё бьёт на 6%.
+    // Inhale: pulls toward itself, mouth open. A bomb or flash into it deals 6%.
     'toad.inhale': {
       windup: inhale.windup, tail: inhale.tail, seat: 'free',
       start(s, me, act) {
@@ -191,7 +191,7 @@ export const content: Content = {
       windupStep(s, me, act, dt) {
         const t = s.ai.target(me), at = mouth(me);
         if (t) me.face = act.face += Math.max(-1.1 * dt, Math.min(1.1 * dt, turn(me.face, atan2(t.z - me.z, t.x - me.x))));
-        // Газ тоже летит в пасть. Успей лопнуть его у самой морды.
+        // Gas flies into the mouth too. Pop it right at its face.
         for (const p of things(s, 'toad.gas')) {
           const x = at.x - p.x, z = at.z - p.z, far = hypot(x, z);
           if (far < 0.5) { if (p.state !== 'idle') continue; p.dead = true; cue(s, me, 'toad.burp', at.x, at.z); continue; }
@@ -203,7 +203,7 @@ export const content: Content = {
       touch(_s, me) { me.data.mouth = 0; },
       cancel(_s, me) { me.data.mouth = 0; },
     },
-    // Собственный выводок: по одному, языком.
+    // Own brood: one at a time, by tongue.
     'toad.gulp': {
       windup: 0.9, tail: 0.5, seat: 'free',
       start(s, me, act) { act.total = act.windup + (brood(s, me).length + 1) * T.eat + 0.3; },
@@ -239,7 +239,7 @@ export const content: Content = {
   zones: { 'toad.wave': {}, 'toad.wind': {}, 'toad.puddle': {} },
   props: {
     'toad.gas': {
-      // Как во всём болоте: огонь, искра и вспышка поджигают, простой удар нет.
+      // As everywhere in the swamp: fire, spark and flash ignite, a plain hit doesn't.
       hit(s, p, { blow: b }) { if (b.kind === 'flash' || b.element === 'fire' || b.element === 'shock' || b.statuses.some((it) => it.id === 'fire')) light(s, p, b === blast ? T.chain : T.fuse); },
       expire(s, p) {
         if (p.state !== 'hot') return;
@@ -261,7 +261,7 @@ export const content: Content = {
         cue(s, me, 'toad.choke');
         s.combat.hit(me, gulp, { source: hit.source, team: 'hero', x: me.x, z: me.z });
         if (me.dead) return;
-        // Поперхнулась: вдох сорван, есть миг для ударов.
+        // Choked: inhale broken, a moment to hit.
         s.ai.interrupt(me);
         me.data.comboAt = me.data.link = 0;
         me.data.chokeAt = s.w.time;
@@ -272,7 +272,7 @@ export const content: Content = {
   mobs: {
     toad: {
       spawn(s, me) { s.addPerk(me, 'toad.mouth'); },
-      // Отпустила болото: вода уходит, на острове сидит добрая жаба.
+      // Let go of the swamp: the water recedes, a kind toad sits on the island.
       died(s, me) { for (const p of things(s, 'toad.gas')) p.dead = true; if (s.w.env.waterTarget > 0) s.level.water(0, T.ebb); settle(s, me, T.asleep); },
     },
   },
@@ -281,6 +281,6 @@ export const content: Content = {
 function light(s: Sim, p: Prop, fuse: number): void {
   if (p.state !== 'idle') return;
   s.level.setProp(p, 'hot', fuse);
-  // Круг взрыва виден, пока пузырь дрожит, и едет вместе с ним.
+  // The blast circle shows while the bubble shivers, and moves with it.
   p.data.zone = s.addZone({ def: 'warn', owner: 0, team: 'none', x: p.x, z: p.z, shape: { r: swamp.gasRadius }, hitAt: p.until, until: p.until + 0.1 }).id;
 }

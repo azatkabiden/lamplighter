@@ -1,4 +1,4 @@
-// Превращает модели и расстановку эталона F2 в формат нового рендера: .cache/T02/probe-0.json, probe-1.json.
+// Converts F2 reference models and placement into the new renderer format: .cache/T02/probe-0.json, probe-1.json.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GLOW, MAT, PAINT_PERIOD, packModel, UNIT, type Group, type Lod, type Model } from '../../src/view/render/model.ts';
@@ -19,7 +19,7 @@ const RULES: Record<string, Rule> = {
 const swayOf = (name: string, x: number, y: number, z: number): number =>
   /grass|fern|flower|tuft|clover|dock|bells|reed/.test(name) ? Math.max(0, y) * 0.1 : /pine|far|horizon/.test(name) ? Math.hypot(x, z) * 0.012 + Math.max(0, y) * 0.003 : 0;
 
-/** Связные куски: сдвиг росписи внутри куска один, его можно свернуть по периоду. */
+/** Connected pieces: paint offset is one within a piece, can be wrapped by period. */
 function pieces(n: number, idx: ArrayLike<number>): Int32Array {
   const p = Int32Array.from({ length: n }, (_, i) => i);
   const root = (i: number): number => { while (p[i] !== i) i = p[i] = p[p[i]]; return i; };
@@ -68,14 +68,14 @@ function convert(name: string, parts: [string, Old][], mossy: boolean): Group {
   return out;
 }
 
-/** Упрощение вдали: часть лап или травинок, оставшиеся лапы шире. */
+/** Far simplification: part of boughs or blades, remaining boughs wider. */
 function thin(g: Old, keepIf: (i: number) => boolean, wider = 0.3): Old {
   const n = g.pos.length / 3, piece = pieces(n, g.idx), order = [...new Set(piece)], keep = new Set(order.filter((_, i) => i === 0 || keepIf(i))), idx: number[] = [], pos = g.pos.slice();
   for (let i = 0; i < g.idx.length; i += 3) if (keep.has(piece[g.idx[i]])) idx.push(g.idx[i], g.idx[i + 1], g.idx[i + 2]);
   for (const id of order.slice(1)) {
     const own: number[] = [];
     piece.forEach((p, i) => { if (p === id) own.push(i); });
-    // ширина лапы лежит поперёк направления от ствола
+    // bough width lies across the direction from trunk
     const c = [0, 2].map((k) => own.reduce((s, i) => s + g.pos[i * 3 + k], 0) / own.length), l = Math.hypot(c[0], c[1]);
     if (l < 0.15) continue;
     const s = [-c[1] / l, c[0] / l];
@@ -86,7 +86,7 @@ function thin(g: Old, keepIf: (i: number) => boolean, wider = 0.3): Old {
   return { pos: cut(pos, 3), nor: cut(g.nor, 3), col: cut(g.col, 3), bake: cut(g.bake, 4), uvw: cut(g.uvw, 3), idx: index };
 }
 
-/** Вторая ступень живого: вершины в одной ячейке сливаются, пустые треугольники выпадают. Замена ступеням, которые модель игры печёт сама. */
+/** Second level of a living one: vertices in one cell merge, empty triangles drop. Stand-in for levels the game model bakes itself. */
 function coarse(g: Group, cell: number): Group {
   const n = g.position.length / 4, first = new Map<string, number>(), to = new Int32Array(n), keep: number[] = [], idx: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -106,7 +106,7 @@ function coarse(g: Group, cell: number): Group {
   return { position: pick(g.position), normal: pick(g.normal), color: pick(g.color), bake: pick(g.bake), paint: pick(g.paint), ...(g.skin ? { skin: pick(g.skin) } : {}), index: Uint16Array.from(idx) };
 }
 
-/** Условный скелет для нагрузки: 16 костей по самым удалённым точкам, у каждой точки две ближние. */
+/** Dummy skeleton for load: 16 bones at the farthest points, each point has two nearest. */
 function rig(g: Group, count: number): { skin: Uint8Array; bones: Model['bones'] } {
   const n = g.position.length / 4, P = g.position, at = (i: number): number[] => [P[i * 4] * UNIT, P[i * 4 + 1] * UNIT, P[i * 4 + 2] * UNIT], d2 = (a: number[], b: number[]): number => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
   const centers = [[0, 0.5, 0]], far = Array.from({ length: n }, (_, i) => d2(at(i), centers[0]));
@@ -126,7 +126,7 @@ function rig(g: Group, count: number): { skin: Uint8Array; bones: Model['bones']
 const files = readdirSync(join(cache, 'm')).filter((f) => f.endsWith('.bin')).map((f) => f.slice(0, -4));
 const raw = Object.fromEntries(files.map((n) => { const b = readFileSync(join(cache, 'm', n + '.bin')); return [n, unpack(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer)]; }));
 function model(name: string, base: string): Model {
-  // имя с «~» это та же модель, прореженная вдвое
+  // name with "~" is the same model thinned twice
   const half = name.endsWith('~');
   name = name.replace('~', '');
   const src = Object.entries(raw[name]).map(([k, g]) => [k, /horizon/.test(name) ? (half ? thin(g, (i) => i % 4 === 1, 0.8) : thin(g, (i) => i % 2 > 0)) : half ? thin(g, (i) => i % 2 === 0) : g] as [string, Old]);
@@ -134,7 +134,7 @@ function model(name: string, base: string): Model {
   if (base === 'leaf') lod.leaf = convert(name, src, false);
   else {
     lod.solid = convert(name, solid, base === 'std');
-    if (/shroom/.test(name)) lod.solid = coarse(lod.solid, 0.02); // с высоты камеры гриб в палец занимает десяток пикселей
+    if (/shroom/.test(name)) lod.solid = coarse(lod.solid, 0.02); // from camera height a finger-sized mushroom takes a dozen pixels
     if (glass.length) lod.glass = convert(name, glass, false);
   }
   const m: Model = { lods: [lod], radius: 2.5 };
@@ -151,7 +151,7 @@ function model(name: string, base: string): Model {
 type Rec = { kind: 'put' | 'many' | 'lod'; n?: string; m?: number[]; base: string; names?: [string, number][]; list?: number[][]; shadow?: boolean };
 type Dump = { rec: Rec[]; own: { attrs: Record<string, number[]>; index: number[] }[]; fx: { attrs: Record<string, number[]>; index: number[] | null; points: boolean }[]; cam: ProbeData['cam']; lamp: number[]; head: number[]; posts: number[][] };
 
-/** Эталон не рисовал ели за краем кадра, и тени от них нет. Чтобы свет совпал, убираем их и здесь. */
+/** The reference didn't draw firs past the frame edge, and they cast no shadow. To match light, remove them here too. */
 function inFrame(c: ProbeData['cam'], m: number[]): boolean {
   const sub = (a: number[], b: number[]): number[] => a.map((v, i) => v - b[i]), dot = (a: number[], b: number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a: number[]): number[] => a.map((v) => v / Math.hypot(...a));
   const f = unit(sub(c.t, c.p)), r = unit([-f[2], 0, f[0]]), u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
@@ -159,7 +159,7 @@ function inFrame(c: ProbeData['cam'], m: number[]): boolean {
   return z > -R && Math.abs(dot(p, r)) < z * tx + R * Math.hypot(1, tx) && Math.abs(dot(p, u)) < z * ty + R * Math.hypot(1, ty);
 }
 
-/** Матрица 4×4 без сдвига осей в строку расстановки. */
+/** 4×4 matrix without axis shear into a placement row. */
 function item(m: number[]): number[] {
   const s = Math.hypot(m[0], m[1], m[2]), r = (c: number, k: number): number => m[c * 4 + k] / s;
   const [a, b, c, d, e, f, g, h, i] = [r(0, 0), r(1, 0), r(2, 0), r(0, 1), r(1, 1), r(2, 1), r(0, 2), r(1, 2), r(2, 2)], t = a + e + i;
@@ -215,7 +215,7 @@ for (const shot of [0, 1]) {
       if (r.base === 'mob' || r.base === 'hero') out.actors.push({ model: use(r.n!, r.base), kind: r.base, item: item([...r.m!, 1, 1, 1]) });
       else out.statics.push({ model: use(r.n!, r.base), m: r.m! });
     } else if (r.base === 'leaf') {
-      // ступени подобраны так, чтобы подмену не было видно; пределы пробы мерит verify.ts в семи местах
+      // levels chosen so swapping isn't visible; probe limits are measured by verify.ts in seven places
       const steps = (n: string, until: number): [string, number][] => {
         if (/mgrass|mfern|clover/.test(n)) return [[n, 19], [n + '~', Math.min(until, /clover/.test(n) ? 25 : /grass/.test(n) ? 28 : 99)]];
         if (/horizon/.test(n)) return [[n, 34], [n + '~', until]];
@@ -231,9 +231,9 @@ for (const shot of [0, 1]) {
       out.sparks = { at: b64(Float32Array.from({ length: n * 4 }, (_, i) => (i % 4 === 3 ? f.attrs.sz[i >> 2] : f.attrs.position[(i >> 2) * 3 + (i % 4)]))), color: b64(Float32Array.from(f.attrs.color)) };
     } else out.fx.push({ positions: b64(Float32Array.from(f.attrs.position)), colors: b64(Float32Array.from(f.attrs.rgba)), index: b64(Uint32Array.from(f.index!)) });
   }
-  // запас для нагрузки: в тёплом кадре врагов нет, а толпа нужна
+  // load margin: the warm frame has no foes, but a crowd is needed
   for (const n of ['mob_a', 'mob_b', 'mob_c']) use(n, 'mob');
   const text = JSON.stringify(out);
   writeFileSync(join(cache, `probe-${shot}.json`), text);
-  console.log(`probe-${shot}: ${(text.length / 1e6).toFixed(1)} МБ, предметов ${out.statics.length}, живых ${out.actors.length}`);
+  console.log(`probe-${shot}: ${(text.length / 1e6).toFixed(1)} MB, props ${out.statics.length}, alive ${out.actors.length}`);
 }

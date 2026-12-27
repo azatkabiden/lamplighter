@@ -3,14 +3,14 @@ import { data } from '../../data/index.ts';
 import { EARLY, FIRST_RUN } from '../../data/rules.ts';
 
 const SOFT = 'level.soft', MILD = 'level.early';
-/** Самая первая вылазка: учит, а не давит. Кончается с первым маяком, повторы 1-1 обычные. */
+/** The very first run: teaches, doesn't crush. Ends with the first beacon, 1-1 replays are normal. */
 export const isFirst = (s: Sim): boolean => s.w.run.kind === 'campaign' && s.w.run.level === '1-1' && s.w.profile.beacons.dusk === 0;
-/** 1-2 и 1-3 до своего маяка: врагов столько же, но самые больные удары слабее. */
+/** 1-2 and 1-3 before their beacon: same number of foes, but the most painful hits are weaker. */
 const isEarly = ({ w: { run, profile } }: Sim): boolean => run.kind === 'campaign' && run.difficulty === 'dusk' && run.level in EARLY && profile.beacons.dusk <= data.levels[run.level].number;
 
-/** Сколько врагов боя стоят разом. */
+/** How many fight foes stand at once. */
 export const crowdOf = (room: number): number => (room <= FIRST_RUN.lessons ? FIRST_RUN.few : FIRST_RUN.alive);
-/** Кто выйдет вместо врага из карты: тяжёлых в первых кусках нет. */
+/** Who comes instead of a map foe: no heavies in the first pieces. */
 export const foeOf = (id: string, room: number): string => (room <= FIRST_RUN.lessons && data.foes[id]?.weight === 'heavy' ? FIRST_RUN.instead : id);
 export const traitsOf = (list: string[]): string[] => [...new Set(list.map((id) => FIRST_RUN.trait[id] ?? id))];
 export function soften(s: Sim, id: number): void {

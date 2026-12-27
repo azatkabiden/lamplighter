@@ -13,8 +13,8 @@ export type { AbyssPart, AbyssRun, MetaPart, Trial, TrialsDay } from './needs.ts
 export type { PageId } from './pages.ts';
 
 /**
- * Книга, испытания, Бездна, украшения. Стили: mount([hudCss, metaCss]).
- *   const meta = makeMeta(kit); … meta.world(s) на каждом новом месте; meta.refresh() после команды clock.
+ * Book, trials, Abyss, decorations. Styles: mount([hudCss, metaCss]).
+ *   const meta = makeMeta(kit); … meta.world(s) at each new place; meta.refresh() after the clock command.
  */
 export function makeMeta(parts: MetaKit) {
   const memory = newMemory();
@@ -28,7 +28,7 @@ export function makeMeta(parts: MetaKit) {
     abyss: at((w) => openAbyss(w, kit)),
     abyssRest: at((w) => openAbyssRest(w, kit)),
     decor: at((w) => openDecor(w, kit)),
-    /** Доска рисуется и под сундуком, вопросом или паузой: вернулись, а на ней уже новый день. */
+    /** The board is drawn under a chest, question or pause too: came back and a new day is on it. */
     refresh(): void { day?.refresh(); },
   };
 }

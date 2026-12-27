@@ -1,11 +1,11 @@
-// Готовые сетки: полотнища ткани, пряди, жгуты, листья. Координаты росписи в метрах, без растяжения.
+// Ready meshes: cloth panels, strands, cords, leaves. Painting coordinates in meters, without stretching.
 import { clamp, M, mix, ss, TAU, V, type Frame, type V3 } from './math.ts';
 
-/** nor нормаль, paint роспись, ao своё затенение, edge ребро, gap щель. */
+/** nor normal, paint painting, ao own occlusion, edge edge, gap gap. */
 export type Mesh = { pos: number[]; nor: number[]; paint: number[]; ao: number[]; edge: number[]; gap: number[]; idx: number[] };
 export const empty = (): Mesh => ({ pos: [], nor: [], paint: [], ao: [], edge: [], gap: [], idx: [] });
 
-/** Нормали по весу граней со склейкой одинаковых точек, выпуклость и вогнутость. */
+/** Face-weighted normals with welding of identical points, convexity and concavity. */
 export function finish(m: Mesh, curv = 2.4): Mesh {
   const n = m.pos.length / 3, key = new Map<string, number>(), id = new Int32Array(n);
   let count = 0;
@@ -20,7 +20,7 @@ export function finish(m: Mesh, curv = 2.4): Mesh {
 }
 const len = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** Полотнище: fn(u, v) даёт [x, y, z, затенение]. Края u = 0, u = 1 и низ v = 1 подвёрнуты валиком толщиной hem. Роспись: вдоль края, от низа, от бока. */
+/** Panel: fn(u, v) gives [x, y, z, shading]. Edges u = 0, u = 1 and bottom v = 1 are rolled into a hem of thickness hem. Painting: along the edge, from the bottom, from the side. */
 export function sheet(fn: (u: number, v: number) => V3, nu: number, nv: number, o: { hem?: number; hemN?: number; curv?: number; closed?: boolean; lining?: number } = {}): Mesh {
   const m = empty(), W = nu + 1, G: V3[] = [];
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) G.push(fn(i / nu, j / nv));
@@ -49,7 +49,7 @@ export function sheet(fn: (u: number, v: number) => V3, nu: number, nv: number, 
   return m;
 }
 
-/** Жгут вдоль точек: sec(доля длины, угол) даёт сечение [вбок, вверх, затенение]. up куда смотрит верх сечения. u0, v0, z сдвигают роспись. */
+/** Cord along points: sec(length share, angle) gives the section [sideways, up, shading]. up is where the section top faces. u0, v0, z shift the painting. */
 export function rope(P: readonly V3[], S: number, sec: (t: number, a: number, i: number) => V3, o: { closed?: boolean; up?: V3 | ((t: number, p: V3) => V3); u0?: number; v0?: number; z?: number; curv?: number } = {}): Mesh {
   const n = P.length, m = empty(), L = [0];
   for (let i = 1; i < n; i++) L.push(L[i - 1] + len(P[i], P[i - 1]));
@@ -62,7 +62,7 @@ export function rope(P: readonly V3[], S: number, sec: (t: number, a: number, i:
   return finish(m, o.curv ?? 1.2);
 }
 
-/** Лист или травинка со сгибом посередине. w половина ширины, prof её ход по длине, up куда смотрит лицо. Для группы leaf. */
+/** Leaf or grass blade with a center fold. w half width, prof its course along the length, up where the face looks. For group leaf. */
 export function strip(P: readonly V3[], w: number, up: V3, o: { prof?: (t: number) => number; fold?: number; ao?: number } = {}): Mesh {
   const m = empty(), n = P.length;
   P.forEach((p, i) => {
@@ -72,7 +72,7 @@ export function strip(P: readonly V3[], w: number, up: V3, o: { prof?: (t: numbe
   });
   return m;
 }
-/** Рубленая хвойная прядь: острый гребень и две плоские боковины. */
+/** Hewn conifer strand: a sharp ridge and two flat sides. */
 export function needle(P: readonly V3[], w: number, up: V3, ao: [number, number]): Mesh {
   const m = empty(), n = P.length;
   P.forEach((p, i) => {
@@ -84,6 +84,6 @@ export function needle(P: readonly V3[], w: number, up: V3, ao: [number, number]
 }
 
 export const join = (...ms: Mesh[]): Mesh => { const o = empty(); for (const m of ms) { const b = o.pos.length / 3; for (const k of ['pos', 'nor', 'paint', 'ao', 'edge', 'gap'] as const) for (const v of m[k]) o[k].push(v); for (const t of m.idx) o.idx.push(b + t); } return o; };
-/** Копия на новом месте. */
+/** Copy in a new spot. */
 export const placed = (m: Mesh, X: Frame): Mesh => { const o: Mesh = { ...m, pos: [], nor: [] }; for (let i = 0; i < m.pos.length; i += 3) { o.pos.push(...M.pt(X, [m.pos[i], m.pos[i + 1], m.pos[i + 2]])); o.nor.push(...M.dir(X, [m.nor[i], m.nor[i + 1], m.nor[i + 2]])); } return o; };
 export const mirrored = (m: Mesh): Mesh => { const o: Mesh = { ...m, pos: m.pos.map((v, i) => (i % 3 ? v : -v)), nor: m.nor.map((v, i) => (i % 3 ? v : -v)), idx: [] }; for (let t = 0; t < m.idx.length; t += 3) o.idx.push(m.idx[t], m.idx[t + 2], m.idx[t + 1]); return o; };

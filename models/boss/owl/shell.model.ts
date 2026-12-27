@@ -1,3 +1,3 @@
-// Ледяная Сова: лёд на спине второй фазы
+// Ice Owl: second phase ice on the back
 import { shell } from './glow.ts';
 export default shell;

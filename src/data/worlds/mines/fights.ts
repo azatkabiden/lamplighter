@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Боевые куски штолен. Порядок решает, на каких уровнях кусок встретится: docs/PIECES.md. */
+/** Mine combat pieces. Order decides at which levels a piece is met: docs/PIECES.md. */
 export const fights = [
-  // Длинный зал на целиках: стрелки прячутся за столбами, Каменщику есть где развернуться.
+  // Long hall on pillars: shooters hide behind columns, the Stonemason has room to turn.
   piece('mines', {
     id: 'mines.gallery', role: 'fight', size: [40, 24], exits: 'w2 e2 n3',
     map: [
@@ -38,7 +38,7 @@ export const fights = [
       ['foe 8,12 30,18', 'foe 20,20 far', 'chest 4,6', 'note 36,19'],
     ],
   }),
-  // Перекрёсток штреков вокруг большого целика: бой идёт по кругу, из штреков подходят новые.
+  // Drift crossing around a big pillar: the fight goes in a circle, newcomers come from the drifts.
   piece('mines', {
     id: 'mines.crossdrift', role: 'fight', size: [32, 32], exits: 'w3 e2 n2 s3',
     map: [
@@ -74,7 +74,7 @@ export const fights = [
       ['foe 8,19 23,19', 'foe 15,6 far', 'chest 28,26', 'note 28,12'],
     ],
   }),
-  // Откаточное кольцо вокруг целика: по рельсам ходит вагонетка, стой на пути врага, а не на своём.
+  // Haulage ring around a pillar: a minecart runs the rails, stand on the foe's track, not yours.
   piece('mines', {
     id: 'mines.ringdrift', role: 'fight', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -113,7 +113,7 @@ export const fights = [
       ['foe 19,26 4,12', 'foe 24,4 far', 'chest 5,6', 'note 28,24'],
     ],
   }),
-  // Расселина через весь зал и два моста: на мостах тесно, под ногами у врагов пропасть.
+  // A crevice across the hall and two bridges: tight on the bridges, chasm under foes' feet.
   piece('mines', {
     id: 'mines.bridges', role: 'fight', size: [40, 24], exits: 'w1 e3 n3 s2',
     map: [
@@ -148,7 +148,7 @@ export const fights = [
       ['foe 23,6 14,19', 'foe 30,22 far', 'chest 33,16', 'note 3,7'],
     ],
   }),
-  // Кристальный грот с озёрами: светло только там, где ударил, озёра режут поле надвое.
+  // Crystal grotto with lakes: light only where you hit, lakes cut the field in two.
   piece('mines', {
     id: 'mines.grotto', role: 'fight', size: [40, 32], exits: 'w2 e3 n2 s4',
     map: [
@@ -188,7 +188,7 @@ export const fights = [
       ['foe 20,18 28,23', 'foe 12,5 far', 'chest 5,12', 'note 35,23'],
     ],
   }),
-  // Обвалы нарезали зал на закутки: каждый угол держится отдельно, стрелкам нет простора.
+  // Rockfalls cut the hall into nooks: each corner holds apart, shooters have no range.
   piece('mines', {
     id: 'mines.rubble', role: 'fight', size: [32, 32], exits: 'w3 e2 n2 s3',
     map: [
@@ -229,7 +229,7 @@ export const fights = [
       ['foe 19,20 13,6', 'foe 5,17 far', 'chest 26,26', 'note 7,7'],
     ],
   }),
-  // Два ствола посреди зала: отброс в яму решает бой быстрее меча.
+  // Two shafts mid hall: knockback into the pit settles a fight faster than a sword.
   piece('mines', {
     id: 'mines.shafts', role: 'fight', size: [32, 24], exits: 'w2 e2 s3',
     map: [
@@ -262,7 +262,7 @@ export const fights = [
       ['foe 13,15 24,10', 'foe 6,4 far', 'chest 28,20', 'note 27,4'],
     ],
   }),
-  // Крепёжный зал: костры из шпал в шахматном порядке, за каждым можно переждать кирку.
+  // Timbered hall: tie cribs in a checkerboard, you can wait out a pickaxe behind each.
   piece('mines', {
     id: 'mines.cribs', role: 'fight', size: [32, 24], exits: 'w2 e1 n2 s3',
     map: [
@@ -301,7 +301,7 @@ export const fights = [
       ['foe 14,7 19,14', 'foe 28,13 far', 'chest 12,20', 'note 5,6'],
     ],
   }),
-  // Сортировочный двор: два пути поперёк боя, сигнал горит, и лучше стоять между ними.
+  // Sorting yard: two tracks across the fight, the signal is lit, better stand between them.
   piece('mines', {
     id: 'mines.sidings', role: 'fight', size: [40, 32], exits: 'w3 e2 n4 s2',
     map: [

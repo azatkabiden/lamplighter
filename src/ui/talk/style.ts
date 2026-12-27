@@ -1,13 +1,13 @@
-/** Всё своё начинается с talk-: у меню и экранов вещей есть свои подсказки. Доски в бою нет, как и у экрана боя: тёмная тень и обводка. */
+/** Everything own starts with talk-: menu and item screens have their own tooltips. No board in combat, like the combat screen: dark shadow and outline. */
 export const talkCss = `
 .talk{position:absolute;inset:0;z-index:2;--say:max(14px,calc(1.4rem*var(--big)));--line:max(14px,calc(1.2rem*var(--big)));--rim:0 0 .1rem var(--night),0 0 .2rem var(--night),0 .1rem .4rem var(--night);--board:calc(.634 + .286*var(--panels));--faint:min(1,calc(var(--panels) + .45))}
-/* Заметность панелей та же, что у экрана боя, но тает только подложка: слова читаются и на снегу. */
+/* Panels are as visible as on the combat screen, but only the backing fades: words read on snow too. */
 .ui.less .talk{--board:.72;--faint:.75}
 .talk-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ui:has(.tight) .talk{--say:max(14px,calc(1.15rem*var(--big)));--line:max(14px,calc(1.08rem*var(--big)))}
 .ui:has(.screen) .talk{visibility:hidden}
 
-/* Подсказка у места */
+/* Hint at a spot */
 .talk-hint{position:absolute;left:0;top:0;display:flex;align-items:center;gap:.7rem;width:max-content;padding:.25rem 1rem .25rem .3rem;font-size:var(--say);font-weight:700;line-height:1.2;white-space:nowrap;text-shadow:var(--rim);background:rgb(19 12 17/var(--board));border-radius:.8rem;will-change:transform;animation:talk-in .18s ease-out}
 .talk-hint .key{font-size:var(--say);text-shadow:none}
 .talk-hint .talk-keys{display:flex;gap:.25rem}
@@ -18,7 +18,7 @@ export const talkCss = `
 .talk-hint.done{color:var(--brass-light)}
 .talk-hint.done .talk-tick{display:block;animation:talk-pop .2s ease-out}
 
-/* Реплика и записка: справа внизу, зеркально сообщениям. Героя и метки у края не трогает. */
+/* Line and note: bottom right, mirroring messages. Leaves hero and edge marks alone. */
 .talk-line{position:absolute;right:6rem;bottom:calc(var(--floor,9rem) + 1rem);width:max-content;max-width:min(33rem,50vw - 13rem);display:flex;align-items:center;gap:.6rem;padding:.35rem .7rem;border-radius:1rem;background:rgb(19 12 17/var(--board));font-size:var(--line);line-height:1.2;text-shadow:var(--rim);animation:talk-in .18s ease-out}
 .talk-line .picture{flex:none;width:2.6rem;height:2.6rem;opacity:var(--faint)}
 .talk-line p{min-width:0;font-weight:600;text-wrap:pretty;overflow-wrap:anywhere}
@@ -33,7 +33,7 @@ export const talkCss = `
 .talk-foot .talk-next{margin-left:0}
 .talk-sign{padding:0 .8rem;border-bottom:.15rem solid currentColor;border-radius:0 0 100% 20%/0 0 .5rem .2rem}
 
-/* Разговор */
+/* Conversation */
 .panel.talk-chat{width:60rem}
 .talk-chat .talk-who{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s4);align-items:center}
 .talk-chat .talk-said{min-height:10rem;display:grid;align-content:center;font-size:var(--t-l);line-height:1.3}

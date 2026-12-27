@@ -1,4 +1,5 @@
-/** Договор: docs/CONTRACTS.md, раздел «Host». */
+/** Contract: docs/CONTRACTS.md, section "Host". */
+import { t } from '../core/text.ts';
 export type HostCode = 'badkey' | 'toobig' | 'nospace' | 'io' | 'badop';
 export interface Backup { n: number; time: number; size: number }
 export interface HostInfo { kind: 'mac' | 'desktop' | 'serve' | 'memory'; version: 1; os: string; savesDir: string; recovered: boolean; bot: string | null }
@@ -6,14 +7,14 @@ export type HostEvent = { type: 'before-quit' } | { type: 'blur' } | { type: 'fo
 
 export interface Host {
   info(): Promise<HostInfo>;
-  /** null — такого сохранения или копии нет. */
+  /** null — no such save or copy. */
   load(key: string, backup?: number): Promise<string | null>;
   save(key: string, text: string, last?: boolean): Promise<void>;
   remove(key: string): Promise<void>;
   backups(key: string): Promise<Backup[]>;
   fullscreen(on: boolean): Promise<boolean>;
   quit(): Promise<void>;
-  /** Только Mac с --bot: настоящее нажатие клавиши или мыши (сообщения press и mouse). */
+  /** Only Mac with --bot: a real key or mouse press (messages press and mouse). */
   press?(p: object): void;
   listen(on: (e: HostEvent) => void): void;
 }
@@ -23,7 +24,7 @@ export class HostError extends Error {
   constructor(code: HostCode) { super(code); this.code = code; }
 }
 const CODES: readonly string[] = ['badkey', 'toobig', 'nospace', 'io', 'badop'];
-/** WebKit отдаёт причину то строкой, то объектом Error. */
+/** WebKit gives the reason sometimes as a string, sometimes as an Error object. */
 export function toHostError(e: unknown): HostError {
   const text = e instanceof Error ? e.message : String(e);
   return new HostError((CODES.find((c) => text.includes(c)) ?? 'io') as HostCode);
@@ -41,7 +42,7 @@ export function macHost(post: Post, target: EventTarget): Host {
     backups: async (key) => (await ask({ op: 'backups', key })) as Backup[],
     fullscreen: async (on) => (await ask({ op: 'fullscreen', on })) as boolean,
     quit: async () => void (await ask({ op: 'quit' })),
-    press(p) { void ask(p).catch((e: unknown) => console.error(`оболочка не нажала ${JSON.stringify(p)}: ${String(e)}`)); },
+    press(p) { void ask(p).catch((e: unknown) => console.error(`the shell did not press ${JSON.stringify(p)}: ${String(e)}`)); },
     listen(on) { target.addEventListener('host', (e) => on((e as CustomEvent<HostEvent>).detail)); },
   };
 }
@@ -49,7 +50,7 @@ export function macHost(post: Post, target: EventTarget): Host {
 export function serveHost(base = ''): Host {
   const ask = async (method: string, path: string, body?: string, keepalive = false, signal?: AbortSignal): Promise<Response> => {
     let r: Response;
-    // Браузер не пускает keepalive с телом больше 64 КБ.
+    // The browser refuses keepalive with a body over 64 KB.
     const alive = keepalive && (body?.length ?? 0) < 20000;
     try { r = await fetch(base + path, { method, body, keepalive: alive, signal, cache: 'no-store', headers: method === 'GET' ? {} : { 'X-Host': '1' } }); } catch { throw new HostError('io'); }
     if (r.ok || r.status === 404) return r;
@@ -59,7 +60,7 @@ export function serveHost(base = ''): Host {
   return {
     async info() {
       const r = await ask('GET', '/api/info', undefined, false, AbortSignal.timeout(5000));
-      // Сервер разработки отвечает 404 или страницей игры.
+      // The dev server answers 404 or with the game page.
       if (r.status === 404 || r.headers.get('Content-Type')?.includes('text/html')) throw new HostError('badop');
       return r.json() as Promise<HostInfo>;
     },
@@ -70,7 +71,7 @@ export function serveHost(base = ''): Host {
     async fullscreen(on) {
       if (on) {
         await document.documentElement.requestFullscreen();
-        // Esc ставит паузу, а из полного экрана выводит долгое нажатие. Умеет только Chromium.
+        // Esc pauses, and a long press exits fullscreen. Only Chromium can do this.
         const { keyboard } = navigator as Navigator & { keyboard?: { lock?(keys: string[]): Promise<void> } };
         await keyboard?.lock?.(['Escape']).catch(() => {});
       } else if (document.fullscreenElement) await document.exitFullscreen();
@@ -86,7 +87,7 @@ export function serveHost(base = ''): Host {
   };
 }
 
-/** Для тестов и разработки без оболочки. */
+/** For tests and development without a shell. */
 export function memoryHost(): Host {
   const files = new Map<string, { text: string; time: number }[]>();
   const check = (key: string): void => { if (!/^[a-z0-9-]{1,32}$/.test(key)) throw new HostError('badkey'); };
@@ -106,7 +107,7 @@ export function memoryHost(): Host {
   };
 }
 
-/** dev: страницу отдаёт сервер разработки, про /api он не знает, и сохранения живут в памяти. В готовой игре это сбой: память молча потеряла бы всё. */
+/** dev: the dev server serves the page, it knows nothing of /api, and saves live in memory. In the finished game this is a failure: memory would silently lose everything. */
 export async function findHost(dev = !!import.meta.env?.DEV): Promise<Host> {
   const shell = globalThis as { webkit?: { messageHandlers?: { host?: { postMessage: Post } } }; fonarHost?: { postMessage: Post } }, handler = shell.webkit?.messageHandlers?.host ?? shell.fonarHost;
   if (handler) return macHost((m) => handler.postMessage(m), window);
@@ -128,6 +129,6 @@ function lost(): void {
   const p = document.createElement('p');
   p.setAttribute('role', 'alert');
   p.style.cssText = 'position:fixed;inset:0;margin:0;display:grid;place-content:center;text-align:center;padding:24px;background:#1b1512;color:#f3e3c3;font:20px/1.5 system-ui;z-index:9999';
-  p.textContent = 'Нет связи с сохранениями, поэтому игра не началась. Прогресс на диске цел. Закрой игру и запусти её снова.';
+  p.textContent = t("The game can't reach its saves, so it didn't start. Progress on disk is safe. Close the game and launch it again.");
   document.body.append(p);
 }

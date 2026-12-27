@@ -1,4 +1,4 @@
-// Наполнение карты: земля, стены, россыпь, мосты. Кладётся один раз при открытии уровня.
+// Map filling: ground, walls, scatter, bridges. Placed once on level open.
 import * as THREE from 'three';
 import type { GameMap } from '../../core/types.ts';
 import type { Blocker } from '../camera/index.ts';
@@ -12,24 +12,24 @@ import { hash, layWall, makePlan, ROW, scatter, STEP, type Laid, type Plan } fro
 import { blockerOf, hides, shapeOf } from './shape.ts';
 import type { PlaceLook, ScatterLook, WallPiece } from './types.ts';
 
-/** Строка россыпи рендера: x, y, z, размер, поворот, цвет. */
+/** Renderer scatter row: x, y, z, size, rotation, color. */
 const ITEM = 11;
 const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
 export const modelsOf = (n: string | readonly string[]): readonly string[] => (typeof n === 'string' ? [n] : n);
-/** Всё, что нужно загрузить для места. */
+/** Everything to load for a place. */
 export function placeModels(l: PlaceLook): string[] {
   return [...(l.walls?.high ?? []), ...(l.walls?.low ?? []), ...(l.walls?.post ?? []), ...(l.walls?.edge ?? []), ...(l.walls?.face ?? []), ...(l.bridge ? [l.bridge] : []), ...(l.rail ? [l.rail] : [])].map((p) => p.model).concat((l.scatter ?? []).flatMap((s) => modelsOf(s.model)), l.uses ?? []);
 }
 
 export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, shores: Shores, seed: number): { plan: Plan; land: Land; blockers: Blocker[]; lamps: WorldLamp[] } {
   const plan = makePlan(map, look.ground?.fall ? 46 : undefined), boss = map.spots.find((s) => s.kind === 'boss');
-  // пруд нарисован круглее своих прямоугольников: глина, трава и осока идут за нарисованным берегом
+  // pond is drawn rounder than its rectangles: clay, grass and sedge follow the drawn shore
   if (map.world === 'forest') plan.water.forEach((d, k) => { if (d < -3 || d > 4 || plan.pit[k] < 5) return; const e = shores.edge(plan.x0 + (k % plan.w) * STEP, plan.z0 + Math.floor(k / plan.w) * STEP); plan.water[k] = e < 1.2 ? Math.min(e, 1.2) : Math.max(e, d); });
   const land = makeLand(plan, shores, map.grounds, look.ground, boss), blockers: Blocker[] = [], lamps: WorldLamp[] = [];
   let id = 1;
   for (const t of land.tiles) view.addGround(t.group, { at: t.at, scale: t.scale });
 
-  /** Копии одной модели. Части с листвой и без идут отдельными вызовами. */
+  /** Copies of one model. Parts with and without foliage go as separate calls. */
   function lay(model: Model, items: Float32Array, o: { ids?: Int32Array; step?: number; height: number; shadow?: boolean; grass?: boolean }): void {
     if (!items.length) return;
     for (const kind of ['solid', 'leaf'] as const) {
@@ -40,13 +40,13 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
   }
   const row = (to: Float32Array, i: number, x: number, y: number, z: number, size: number, tint: number, warm: number): void => { const a = i * ITEM; to[a] = x; to[a + 1] = y; to[a + 2] = z; to[a + 3] = size; to[a + 4] = q.x; to[a + 5] = q.y; to[a + 6] = q.z; to[a + 7] = q.w; to[a + 8] = tint * (1 + warm); to[a + 9] = tint; to[a + 10] = tint * (1 - warm); };
 
-  /** Куски вдоль отрезков: по виду модели в одну россыпь. */
+  /** Chunks along segments: by model kind into one scatter. */
   function along(list: readonly WallPiece[], laid: readonly (Laid & { y?: number })[], blocks: boolean, up = 0): void {
     list.forEach((p, n) => {
       const mine = laid.filter((l) => l.piece === n), items = new Float32Array(mine.length * ITEM), ids = blocks ? new Int32Array(mine.length) : undefined;
       mine.forEach((l, i) => {
         q.setFromEuler(e.set(0, l.turn, 0));
-        // низ чуть в земле: на кочках не видно щели
+        // bottom slightly in the ground: no gap on bumps
         row(items, i, l.x, (l.y ?? land.height(l.x, l.z)) - 0.06 + up, l.z, l.size, 0.92 + 0.16 * hash(i, n, seed), 0.04 * (hash(i, n, seed + 1) - 0.5));
         if (!ids) return;
         ids[i] = id;
@@ -64,11 +64,11 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
       if (round && walls.post) post.push(...layWall(w, walls.post, seed + i)); else if (w.low) low.push(...layWall(w, walls.low ?? walls.high, seed + i)); else high.push(...layWall(w, walls.high, seed + i));
     });
     if (walls.edge && walls.face) {
-      // обрыв с двух сторон: стены нет вовсе; с одной: парапет, а под ним лицо башни до самого дна
+      // cliff on both sides: no wall at all; on one: a parapet, and below it the tower face to the very bottom
       const { edge, face } = walls, hollow = (x: number, z: number): boolean => land.height(x, z) < -1.5, brink: Laid[] = [], front: (Laid & { y: number })[] = [];
       const stay = high.filter((l) => {
         const nx = Math.sin(l.turn), nz = Math.cos(l.turn), away = look.ground?.round && boss ? Math.hypot(l.x - boss.x, l.z - boss.z) : 0;
-        // граница куска касается круга арены: вторая, прямая стена за парапетом лишняя
+        // chunk border touches the arena circle: the second straight wall behind the parapet is extra
         if (away > look.ground?.round! + 0.37 && away < 19 && Math.abs(nx * (l.x - boss!.x) + nz * (l.z - boss!.z)) > away * 0.8) return false;
         const a = hollow(l.x + nx * 2.3, l.z + nz * 2.3), b = hollow(l.x - nx * 2.3, l.z - nz * 2.3);
         if (a && b) return false;
@@ -84,7 +84,7 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
     }
     along(walls.high, high, walls.blocks !== false); along(walls.low ?? walls.high, low, false); if (walls.post) along(walls.post, post, walls.blocks !== false);
   }
-  /** Доски и рельсы по прямоугольнику вдоль его длинной стороны. */
+  /** Planks and rails over a rectangle along its long side. */
   const strips = (kind: string, p: WallPiece | undefined): void => {
     if (!p) return;
     const laid: Laid[] = [];
@@ -117,7 +117,7 @@ export function fillMap(view: View, bank: Bank, map: GameMap, look: PlaceLook, s
         if (!lamps.some((q) => Math.hypot(q.at[0] - x, q.at[2] - z) < every)) lamps.push({ cold: 1, warm: 1, ...rest, at: [x + at[0], land.height(x, z) + at[1], z + at[2]], color, power, range });
       }
       lay(bank.get(name), items, { ids, step: l.step, height: l.height ?? 1, shadow: l.shadow, grass: l.grass });
-      // строки без номеров рендер уже переписал к себе
+      // rows without numbers the renderer already copied to itself
       if (!ids) release(items);
     });
     release(rows);

@@ -17,14 +17,14 @@ import { DIFFICULTIES } from '../bot/words.ts';
 import type { Out } from './stands.ts';
 
 const SLOTS: readonly Slot[] = ['melee', 'ranged', 'armor'];
-/** Кто тратит. Первые трое ходят по лагерю как боты. Скряга платит, только когда вещь отстала от уровня. */
+/** Who spends. The first three walk the camp as bots. The miser pays only when an item lags the level. */
 export const SPENDERS = ['weak', 'medium', 'strong', 'miser'];
-/** Врагов на Ночи и Тьме больше: BALANCE обещает до +25% угольков. */
+/** More foes on Night and Darkness: BALANCE promises up to +25% embers. */
 const RICH: Record<Difficulty, number> = { dusk: 1, night: 1.15, dark: 1.25 };
 
 /**
- * Кампания без боёв: 45 вылазок подряд без неудач, доход по таблице, находки из настоящего плана, лагерь и лавка настоящие.
- * top: наибольший запас после лагеря, в доходах вылазки, без первых трёх. dry: сколько вылазок подряд не хватало даже на одно улучшение.
+ * Campaign without fights: 45 runs in a row without failures, income by table, finds from the real plan, real camp and shop.
+ * top: largest stock after camp, in run incomes, excluding the first three. dry: runs in a row lacking even one upgrade.
  */
 export function purse(who: string, seed: number): Out {
   const p = starter(newProfile()), rng = makeRng(seed, 'purse'), skill = skills[who] ?? skills.medium, miser = who === 'miser', stock: number[] = [];
@@ -56,7 +56,7 @@ export function purse(who: string, seed: number): Out {
   return { top: Math.max(...late), last: late.at(-1)!, dry: longest, over: over / late.length };
 }
 
-/** Сколько угольков вернётся с одного потраченного. Больше единицы: печатный станок. */
+/** How many embers come back from one spent. Above one: a money printer. */
 export function trade(_: string): Out {
   let shop = 0, upgrade = 0;
   for (let power = 1; power <= 140; power++) for (const rarity of ['common', 'rare', 'legendary'] as const) {

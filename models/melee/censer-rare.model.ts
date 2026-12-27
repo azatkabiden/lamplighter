@@ -1,3 +1,3 @@
-// Редкое кадило: тёмная чаша с золотыми лучами, восемь окон.
+// Rare censer: a dark bowl with golden rays, eight windows.
 import { thurible } from './thurible.ts';
 export default thurible(true);

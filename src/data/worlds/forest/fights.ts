@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Боевые куски леса. Порядок решает, на каких уровнях кусок встретится: docs/PIECES.md. */
+/** Forest combat pieces. Order decides at which levels a piece is met: docs/PIECES.md. */
 export const fights = [
-  // Ручей наискосок: мостик и брод, за стрелками придётся идти в обход. Врага можно столкнуть в воду.
+  // Stream diagonally: footbridge and ford, you must go around to reach shooters. A foe can be pushed into water.
   piece('forest', {
     id: 'forest.brook', role: 'fight', size: [40, 24], exits: 'w2 e2 n3',
     map: [
@@ -30,7 +30,7 @@ export const fights = [
       ['foe 22,19 9,20', 'foe 5,7 far', 'chest 34,3', 'note 20,20.5'],
     ],
   }),
-  // Каменный круг: бой крутится вокруг стоящих камней, между ними проходы.
+  // Stone circle: the fight turns around standing stones, passages between them.
   piece('forest', {
     id: 'forest.stones', role: 'fight', size: [32, 32], exits: 'n2 s3 w3 e2',
     map: [
@@ -62,7 +62,7 @@ export const fights = [
       ['foe 16,29 24,6', 'foe 4,20 far', 'chest 8,27', 'chest 16,27'],
     ],
   }),
-  // Бурелом: поваленные стволы низкие, стрелять через них можно, а обходить приходится.
+  // Windfall: fallen trunks are low, you can shoot over but must walk around.
   piece('forest', {
     id: 'forest.windfall', role: 'fight', size: [32, 24], exits: 'w1 e3 s2',
     map: [
@@ -90,7 +90,7 @@ export const fights = [
       ['foe 12,20 20,13', 'foe 14,4 far', 'chest 28,2.5', 'note 5,13', 'note 3,20'],
     ],
   }),
-  // Развалины часовни: проломы на все четыре стороны, внутри алтарь, снаружи кольцо вокруг стен.
+  // Chapel ruins: breaches to all four sides, an altar inside, a ring around the walls outside.
   piece('forest', {
     id: 'forest.chapel', role: 'fight', size: [32, 32], exits: 'w2 e2 n3 s3',
     map: [
@@ -122,7 +122,7 @@ export const fights = [
       ['foe 19,13 12,27', 'foe 5,23 far', 'chest 29,3', 'chest 12,11', 'note 29,28'],
     ],
   }),
-  // Лощина змейкой: два каменных языка, широкие петли и узкая щель напрямик.
+  // Snaking hollow: two stone tongues, wide loops and a narrow slit straight through.
   piece('forest', {
     id: 'forest.gorge', role: 'fight', size: [40, 24], exits: 'w1 e3 s2',
     map: [
@@ -150,7 +150,7 @@ export const fights = [
       ['foe 5,11 35,21', 'foe 3,13 far', 'chest 37,16', 'note 24,22', 'note 4,2', 'note 3,20'],
     ],
   }),
-  // Два омута и перешеек между ними: по кругу у воды или напрямик.
+  // Two pools and an isthmus between: around by the water or straight.
   piece('forest', {
     id: 'forest.pools', role: 'fight', size: [32, 32], exits: 'n1 s4 e2 w3',
     map: [
@@ -182,7 +182,7 @@ export const fights = [
       ['foe 27,21 4,8', 'foe 17,11 far', 'chest 13,29', 'chest 29,6', 'secret 24,4 sound'],
     ],
   }),
-  // Дуб-великан: середина занята стволом, корни делят поляну на четыре дольки.
+  // Giant oak: the trunk takes the middle, roots split the glade into four slices.
   piece('forest', {
     id: 'forest.roots', role: 'fight', size: [32, 32], exits: 'n2 s3 w2 e3',
     map: [
@@ -204,7 +204,7 @@ export const fights = [
       ['foe 22,27 8,6', 'foe 4,4 far', 'chest 29,28', 'note 28,3'],
     ],
   }),
-  // Уступы: низкие гряды лесенкой, между ними зигзаг, в верхней есть пролом напрямик.
+  // Ledges: low ridges in steps, a zigzag between them, the upper one has a straight breach.
   piece('forest', {
     id: 'forest.terraces', role: 'fight', size: [24, 32], exits: 'n1 s3 e2',
     map: [
@@ -236,7 +236,7 @@ export const fights = [
       ['foe 13,5 9,22', 'foe 20,28 far', 'chest 2.5,11', 'note 12,29', 'note 3,27'],
     ],
   }),
-  // Большая поляна: поваленный великан посередине и кусты, в которых прячутся и враги, и герой.
+  // Big glade: a fallen giant in the middle and bushes where foes and hero hide.
   piece('forest', {
     id: 'forest.meadow', role: 'fight', size: [40, 32], exits: 'w3 e2 n2 s4',
     map: [

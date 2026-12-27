@@ -4,20 +4,20 @@ import type { Actor, Hit } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 
 const { daggers, scythe, axe } = data.melee, { crossbow, sling: bomb } = data.ranged;
-/** Особенность действует только на сам удар, а не на эхо и взрывы. */
+/** The special applies only to the hit itself, not echoes and blasts. */
 const own = (id: string, hit: Hit): boolean => hit.blow.tag === id && !hit.secondary;
 const gap = (hit: Hit, target: Actor): number => hypot(target.x - hit.x, target.z - hit.z);
 
 /**
- * Особенности семейств, которым мало строки таблицы. Остальные целиком в числах: третий удар меча шире, круг молота,
- * линия копья, топор на месте (walk 0), тление кадила (statuses удара). Здесь же осколки арбалета и край взрыва пращи.
+ * Family specials a table row isn't enough for. The rest is all numbers: sword's third hit wider, hammer circle,
+ * spear line, axe in place (walk 0), censer smolder (hit statuses). Also crossbow shards and sling blast edge.
  */
 export const families: Content = {
   perks: {
     'family.daggers': {
       dealing(s, _me, _perk, hit, target) {
         if (!own('daggers', hit)) return;
-        // Угол от спины цели до того, кто бьёт.
+        // Angle from the target's back to the attacker.
         const behind = Math.abs(turn(target.face, atan2(target.z - hit.z, target.x - hit.x))) <= daggers.numbers.backArc / 2;
         if (behind || s.combat.has(target, 'stun')) hit.cond += daggers.numbers.bonus;
       },
@@ -29,14 +29,14 @@ export const families: Content = {
       },
     },
     'family.axe': {
-      // Стоит под ударами, поэтому держит их лучше.
+      // Stands under hits, so takes them better.
       taking(_s, me, _perk, hit) { if (me.action?.id === 'axe' && hit.blow.kind !== 'status') hit.mul *= 1 - axe.numbers.steady; },
       dealing(_s, _me, _perk, hit, target) {
         if (own('axe', hit) && target.weight === 'heavy' && gap(hit, target) > axe.numbers.from) hit.cond += axe.numbers.bonus;
       },
     },
     'family.crossbow': {
-      // Третий болт очереди: осколки достают тех, кто стоит рядом с раненым.
+      // Third bolt of the burst: shards reach those next to the wounded one.
       shotHit(s, me, _perk, shot, target) {
         if (!shot.data.splash || shot.def !== 'crossbow' || shot.blow.secondary) return;
         shot.data.splash = 0;
@@ -47,7 +47,7 @@ export const families: Content = {
       },
     },
     'family.sling': {
-      // Осколки и отскоки взрываются по тому же правилу: у каждого свой радиус.
+      // Shards and bounces explode by the same rule: each with its own radius.
       dealing(s, _me, _perk, hit, target) {
         if (hit.blow.tag !== 'bomb' || !hit.via) return;
         const shot = s.w.shots.find((it) => it.id === hit.via), area = shot?.data.area;

@@ -1,12 +1,12 @@
-// Титры: один раз на сохранение, в лагере после последнего маяка. Долг лежит в прогрессе и пишется вместе с маяком:
-// закрыли игру по дороге домой, титры пойдут при следующем входе в лагерь.
+// Credits: once per save, in camp after the last beacon. The debt lives in progress and is written together with the beacon:
+// close the game on the way home, and the credits play on the next entry to camp.
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 
 const LAST = '5-3';
-declare module '../../core/types.ts' { interface ProfileParts { /** due: ещё не показаны. Нет раздела: до последнего маяка не дошли или дошли до появления раздела. */ credits?: 'due' | 'seen' } }
+declare module '../../core/types.ts' { interface ProfileParts { /** due: not shown yet. No section: the last beacon was not reached, or was reached before the section existed. */ credits?: 'due' | 'seen' } }
 
-/** Последний маяк зажжён впервые. Звать до записи. */
+/** The last beacon lit for the first time. Call before writing. */
 export function owe(s: Sim, e: GameEvent): void {
   if (e.type === 'beacon' && e.first && e.level === LAST) s.w.profile.parts.credits ??= 'due';
 }

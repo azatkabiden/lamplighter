@@ -1,5 +1,5 @@
-// Мерцание и цена скрипта. node dev/world-motion.ts [места через запятую]
-// Мерцание: доля точек, которые за три соседних кадра (1/60 с) скакнули туда и обратно больше чем на 20 из 255.
+// Flicker and script cost. node dev/world-motion.ts [places, comma separated]
+// Flicker: share of pixels that over three adjacent frames (1/60 s) jumped there and back by more than 20 of 255.
 import { open, serve } from '../tools/browser.ts';
 
 const places = (process.argv[2] ?? 'forest,swamp,mines,pass,city').split(','), server = await serve(), { browser, page, problems } = await open(640, 360);
@@ -30,5 +30,5 @@ try {
   }
 } finally { await browser.close(); await server.close(); }
 if (problems.length) { console.error([...new Set(problems)].slice(0, 4).join('\n')); process.exitCode = 1; }
-// Сервер разработки изредка не закрывается сам.
+// The dev server occasionally fails to close by itself.
 process.exit();

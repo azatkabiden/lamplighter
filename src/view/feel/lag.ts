@@ -1,12 +1,12 @@
-// Остановка кадра. sim идёт своим шагом и ничего о ней не знает: картинка смотрит на снимки прошлых шагов, а потом догоняет настоящее.
+// Frame freeze. sim runs at its own pace and knows nothing about it: the picture looks at snapshots of past ticks, then catches up to the present.
 import type { GameEvent } from '../../core/events.ts';
 import { DT, type World, type WorldView } from '../../core/types.ts';
 
-/** Догоняет за столько секунд. Скорость в замедлении. Больше LIMIT отставать нельзя: дальше обычные удары картинку не держат. */
+/** Catches up over this many seconds. Speed during slow motion. Can't lag more than LIMIT: beyond that ordinary hits don't hold the picture. */
 export const BACK = 0.08, SLOW = 0.3, LIMIT = 0.1;
 type Snap = { time: number; w: WorldView; events: GameEvent[] };
 
-/** Копия того, что меняется от шага к шагу и видно на экране. */
+/** Copy of what changes tick to tick and is visible on screen. */
 function copy(w: World): WorldView {
   return {
     ...w, env: { ...w.env }, hero: { ...w.hero, held: { ...w.hero.held } },
@@ -16,34 +16,34 @@ function copy(w: World): WorldView {
   };
 }
 
-/** play получает события тогда, когда до них дошла картинка, и может попросить stop. */
+/** play gets events when the picture reaches them, and may request a stop. */
 export function makeLag(w: World, play: (e: GameEvent) => void) {
   const shown = { ...w } as { -readonly [K in keyof WorldView]: WorldView[K] }, past: Snap[] = [];
   let fresh: GameEvent[] = [], at = w.time, live = w.time, seen = w.time, hold = 0, slow = 0, back = 0;
   const look = (from: WorldView): void => { Object.assign(shown, from); };
 
   return {
-    /** Мир, каким его видно сейчас. Объект всегда один и тот же. */
+    /** The world as currently seen. Always the same object. */
     shown: shown as WorldView,
-    /** На сколько секунд картинка отстала. */
+    /** How many seconds the picture is behind. */
     get behind(): number { return past.length ? live - at : 0; },
-    /** Остановиться на time, потом slow в замедлении. Не складывается: берётся большее. */
+    /** Freeze for time, then slow in slow motion. Doesn't stack: the larger wins. */
     stop(time: number, still = 0): void {
       if (time <= 0 && still <= 0) return;
-      // запас отставания общий: частые удары не уводят картинку в прошлое
+      // the lag budget is shared: frequent hits don't drag the picture into the past
       if (time < 0.1) time = Math.min(time, Math.max(0, LIMIT - (past.length ? live - at : 0)));
       hold = Math.max(hold, time); slow = Math.max(slow, still); back = BACK;
     },
-    /** Событие мира, внутри шага. */
+    /** World event, inside a tick. */
     on(e: GameEvent): void { if (past.length) { fresh.push(e); return; } look(w); play(e); },
-    /** Шаг мира закончен. */
+    /** World tick finished. */
     step(): void {
       live = w.time;
       if (!past.length) { if (hold <= 0 && slow <= 0) return; at = w.time; }
       past.push({ time: w.time, w: copy(w), events: fresh });
       fresh = [];
     },
-    /** Кадр: сколько прошло настоящего времени и доля шага. k: доля шага картинки, dt: её время. */
+    /** Frame: real time elapsed and tick fraction. k: picture's tick fraction, dt: its time. */
     frame(dt: number, alpha: number): { k: number; dt: number } {
       const now = w.time - (1 - alpha) * DT, was = at, gone = now - seen;
       live = seen = now;
@@ -59,7 +59,7 @@ export function makeLag(w: World, play: (e: GameEvent) => void) {
         const held = hold;
         for (const e of past[0].events) play(e);
         past[0].events = [];
-        // новый удар держит картинку на своём шаге
+        // a new hit holds the picture on its own tick
         if (hold > held) { at = past[0].time; break; }
       }
       look(past[0].w);

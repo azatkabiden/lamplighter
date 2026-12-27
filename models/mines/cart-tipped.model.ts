@@ -1,3 +1,3 @@
-// Железо и дерево штолен: форма в iron.ts.
+// Mine iron and wood: shape in iron.ts.
 import { cartTipped } from './iron.ts';
 export default cartTipped;

@@ -1,4 +1,4 @@
-// Вёрстка каждого состояния во всех окнах: зовут layout и layout-camp. Снимки: SHOTS=1 node --test src/ui/items/layout.test.ts src/ui/items/layout-camp.test.ts кладёт листы в shots/T34.
+// Layout of each state in all windows: called by layout and layout-camp. Shots: SHOTS=1 node --test src/ui/items/layout.test.ts src/ui/items/layout-camp.test.ts puts sheets into shots/T34.
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import type { Shape } from './stand.test.ts';
 const SHOTS = process.env.SHOTS, only = process.env.ONLY;
 const SHAPES: Record<string, Shape> = { 1280: [1280, 720, 1, false], 1728: [1728, 1117, 1, false], 2560: [2560, 1440, 1, false], 1024: [1024, 600, 1, false], '1280-120': [1280, 720, 1.2, false], '1280-large': [1280, 720, 1.4, true] };
 
-/** Состояния из some во всех окнах. part: буква в имени листа. */
+/** States of some in all windows. part: letter in the sheet name. */
 export async function shapes(part: string, some: (s: State) => boolean): Promise<void> {
   const wrong: string[] = [], shots: Record<string, [string, string][]> = {};
   await each(async (s, page) => {
@@ -23,7 +23,7 @@ export async function shapes(part: string, some: (s: State) => boolean): Promise
     await page.setViewportSize({ width: 1280, height: 720 });
   }, some);
   if (SHOTS) {
-    // Листы по шесть: снимки на диск поодиночке не кладём.
+    // Sheets of six: don't write shots to disk one by one.
     const dir = join(ROOT, only ? '.cache/T34/shots' : 'shots/T34'), rank = new Map(states.map((s, i) => [s.id, i]));
     mkdirSync(dir, { recursive: true });
     for (const [name, all] of Object.entries(shots)) {

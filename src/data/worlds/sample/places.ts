@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Места топей и штолен для пробных миров: на них видно и проверяется механика, пока нет настоящих кусков. По одному на уровень. */
+/** Marsh and mine spots for test worlds: mechanics are seen and checked on them until there are real pieces. One per level. */
 export const swampPlaces = [
-  // Плот через омут, на том берегу лодка Мяты. Обход по берегу длиннее.
+  // Raft across the pool, Mint's boat on the far side. The way by the shore is longer.
   piece('swamp', {
     id: 'swamp.sample.raft', role: 'special', size: [40, 32], exits: 'w1 e4 e1 s1',
     map: ['', '', '', '........~~~~~~~~~~~~~~~~~~~~~~~~', '.......~~~~~~~~~~~~~~~~~~~~~~~~~~', '.......~~~~~~~~~~~~~~~~~~~~~~~~~~', '.......~~~~~~~~~~~~~~~~~~~~~~~~~~', '........~~~~~~~~~~~~~~~~~~~~~~~~', '..........~~~~~~~~~~~~~~~~~~~~~', '............~~~~~~~~~~~~~~~~~', '', '', '', '', '#', ''],
@@ -13,7 +13,7 @@ export const swampPlaces = [
     ],
     layouts: [['foe 35,24 far', 'chest 5,29', 'note 4,20'], ['foe 5,20 far', 'chest 5,29', 'note 28,4'], ['foe 34,26 far', 'chest 18,29', 'note 36,21']],
   }),
-  // Три колокола вокруг часовни. Первый открывает дорогу по дну, остальные две другие.
+  // Three bells around a chapel. The first opens the road along the bottom, the other two others.
   piece('swamp', {
     id: 'swamp.sample.bells', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: ['', '', '', '', '..........~~~~~~~~~~~~~~~~~~~~', '..........~~~~~~~~~~~~~~~~~~~~', '..........~~~~~~~~~~~~~~~~~~~~', '..........~~~~~~~~~~~~~~~~~~~~', '..........~~~~~~~~~~~~~~~~~~~~', '..........~~~~~~~~~~~~~~~~~~~~', '..........~~~~~~~~~~~~~~~~~~~~', '', '', '', '', ''],
@@ -21,7 +21,7 @@ export const swampPlaces = [
     spots: ['foe 6,6 20,5 34,6 6,25 20,28 34,25 5,10 35,20', 'prop 6,15 20,25 34,12 swamp.bell solid r=0.8', 'prop 34,28 36.5,28 swamp.gas r=0.6'],
     layouts: [['foe 28,26 far', 'chest 36,3', 'note 4,28'], ['foe 12,26 far', 'chest 4,28', 'note 36,3'], ['foe 28,4 far', 'chest 4,4', 'note 36,22']],
   }),
-  // Ночной омут: брод из ступеней, рой ждёт у берега.
+  // Night pool: a ford of steps, the swarm waits by the shore.
   piece('swamp', {
     id: 'swamp.sample.ford', role: 'special', size: [40, 32], exits: 'w2 e3 n1 s4',
     map: ['', '', '', '..........~~~~~~~~~~~~~~~~~~~~', '..........~~~~~~~~~~~~~~~~~~~~', '..........~~~~~~~~~~~~~~~~~~~~', '..........~~~~~~~~~~~~~~~~~~~~', '..........,,,,,,,,,,,,~~~~~~~~', '..........,,,,,,,,,,,,~~~~~~~~', '..........~~~~~~~~,,,,,,,,,,,,', '..........~~~~~~~~,,,,,,,,,,,,', '..........~~~~~~~~~~~~~~~~~~~~', '', '', '', ''],
@@ -31,14 +31,14 @@ export const swampPlaces = [
 ];
 
 export const minesPlaces = [
-  // Клеть над шахтой: две площадки посередине и дальний край. Там же застряла клеть Искры.
+  // Cage over a shaft: two decks in the middle and a far edge. Spark's cage is stuck there too.
   piece('mines', {
     id: 'mines.sample.shaft', role: 'special', size: [40, 32], exits: 'w1 e4 e1 s1',
     map: ['', '', '', '........oooooooooooooooooooooooo', '........ooooo....ooooooo....oooo', '........ooooo....ooooooo....oooo', '........oooooooooooooooooooooooo', '........oooooooooooooooooooooooo', '........oooooooooooooooooooooooo', '', '', '', '', '', '', ''],
     spots: ['foe 12,3 22,3 32,3 4,21 10,23 17,24 28,23 26,29', 'platform 5.5,14 cage a w=4 d=4', 'path 15,14 a n=1', 'path 26,14 a n=2', 'path 34.5,14 a n=3', 'prop 37,18 mines.rescue solid r=1.3', 'rescue 37,21', 'prop 3,9 20,20 30,20 mines.crystal solid r=0.8'],
     layouts: [['foe 35,25 far', 'chest 5,29', 'note 4,26'], ['foe 5,25 far', 'chest 5,29', 'note 28,4'], ['foe 34,27 far', 'chest 18,29', 'note 36,24']],
   }),
-  // Поющая жила: стена делит зал, песня открывает ход посередине, обходы с краёв.
+  // Singing Vein: a wall splits the hall, the song opens a way in the middle, ways around at the edges.
   piece('mines', {
     id: 'mines.sample.choir', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
@@ -46,7 +46,7 @@ export const minesPlaces = [
     spots: ['foe 6,6 13,5 34,6 6,25 14,27 34,25 28,15 33,20', 'prop 9,13 mines.singer.0 solid r=0.6', 'prop 12,11 mines.singer.1 solid r=0.6', 'prop 15,13 mines.singer.2 solid r=0.6', 'prop 12,19 mines.singer.3 solid r=0.6', 'block 20,15.5 w=4 d=1.2 mines.song-gate', 'prop 25,9 27,23 mines.crystal solid r=0.8'],
     layouts: [['foe 28,26 far', 'chest 36,3', 'note 4,28'], ['foe 28,4 far', 'chest 4,29', 'note 36,3'], ['foe 26,28 far', 'chest 4,4', 'note 36,28']],
   }),
-  // Забой: рельсы через весь зал, стрелка уводит вагонетку в завал посреди стены.
+  // Face: rails across the hall, the switch sends the minecart into a rockfall mid wall.
   piece('mines', {
     id: 'mines.sample.rails', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],

@@ -1,4 +1,4 @@
-// Мир, story и тихий экран одной строкой. Сам ничего не проверяет.
+// World, story and a quiet screen in one line. Checks nothing itself.
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 import type { Profile } from '../../core/types.ts';

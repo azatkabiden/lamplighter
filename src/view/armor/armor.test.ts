@@ -4,7 +4,7 @@ import test from 'node:test';
 import { data } from '../../data/index.ts';
 import { look } from './index.ts';
 
-test('у каждого комплекта есть обычный и редкий облик, и модели испечены', () => {
+test('every set has a common and rare look, and models are baked', () => {
   const kinds = Object.keys(data.armor);
   assert.deepEqual(Object.keys(look.armor!).sort(), kinds.flatMap((k) => [k, `${k}.rare`]).sort());
   const models = Object.values(look.armor!).map((a) => a.model);

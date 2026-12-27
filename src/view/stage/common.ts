@@ -1,8 +1,8 @@
-// Вид по умолчанию: заготовки и общие вещи. Любая папка содержимого перекрывает его своей записью.
+// Default look: placeholders and common things. Any content folder overrides it with its entry.
 import type { MobLook, Pose3, Thing, ThingLook, ViewContent, PlaceLook, Frame } from './types.ts';
 import { edges } from './types.ts';
 import { shared } from '../worlds/forest/shared.ts';
-import { shorohKind } from '../anim/shoroh.ts';
+import { rustleKind } from '../anim/rustle.ts';
 
 const open = (t: Thing, f: Frame, time: number): number => (t.state === 'open' ? Math.min(1, (f.time - t.since) / time) : 0);
 const flicker = (out: Pose3, t: Thing, f: Frame): void => { const k = Math.sin(f.clock * 11 + t.id) * 0.5 + Math.sin(f.clock * 17.3 + t.id * 2) * 0.5; out.scale = 1 + 0.07 * k; out.yaw = f.clock * 1.4; };
@@ -11,8 +11,8 @@ const still = (model: string, tall?: number): ThingLook => ({ model, still: true
 const boards: ThingLook = { model: '@boards', fit: 'width', size: 1 };
 const fires = (at: number): ThingLook['lamp'] => ({ at: [0, at, 0], color: '#ff9d4d', power: 16, range: 8, flicker: 0.14 });
 
-const shoroh: MobLook = { model: 'mobs/common/shoroh', kind: shorohKind, tall: 1.1 };
-/** Лес из готовых моделей T03 и заготовок. Остальные миры берут его же, пока у них нет своего. */
+const rustle: MobLook = { model: 'mobs/common/rustle', kind: rustleKind, tall: 1.1 };
+/** Forest from ready T03 models and placeholders. Other worlds take it too until they have their own. */
 const woods: PlaceLook = {
   ground: { bumps: 0.06, road: 2.1 },
   walls: {
@@ -33,7 +33,7 @@ const woods: PlaceLook = {
 };
 
 export const common: ViewContent = {
-  mobs: { shoroh, 'shoroh.*': shoroh },
+  mobs: { rustle, 'rustle.*': rustle },
   props: {
     chest: { model: '@chest', parts: [{ model: '@chest-lid', at: [0, 0.52, -0.3], move(out, t, f) { out.pitch = -1.9 * open(t, f, 0.35); } }] },
     lantern: { model: '@lantern', still: true, parts: [{ model: '@lantern-fire', states: ['lit'], move: flicker }], lamp: { lit: { at: [0.45, 1.75, 0], color: '#ffa552', power: 13, range: 7.5, flicker: 0.1 } } },
@@ -47,7 +47,7 @@ export const common: ViewContent = {
     thicket: { model: '@bush', fit: 'radius', size: 0.8, move(out, t, f) { out.scale *= t.state === 'open' ? 0.4 : 1; out.roll = 0.02 * Math.sin(f.clock * 2 + t.id); } },
     rescue: { model: '@cart' }, descent: { model: '@ring', still: true, lamp: { at: [0, 0.5, 0], color: '#8a6cff', power: 7, range: 5 } },
     trunk: { model: '@trunk', still: true },
-    // 'cold': меню до первого маяка
+    // 'cold': menu before the first beacon
     'camp.fire': { model: '@hearth', parts: [{ model: '@fire', states: ['idle'], move: flicker }], lamp: { idle: { at: [0, 1, 0], color: '#ff9d4d', power: 34, range: 13, flicker: 0.12 } } },
     'camp.chest': { model: '@chest', parts: [{ model: '@chest-lid', at: [0, 0.52, -0.3] }] }, 'camp.board': still('@board'), 'camp.anvil': still('@anvil'), 'camp.dummy': { model: '@dummy' }, 'camp.trials': still('@signpost'), 'camp.book': still('@stump'), 'camp.decor': still('@bench'), 'camp.talk.*': {}, 'camp.abyss': { model: '@ring', still: true, lamp: { at: [0, 0.5, 0], color: '#8a6cff', power: 9, range: 6 } },
     ...shared.props,
@@ -58,7 +58,7 @@ export const common: ViewContent = {
     'camp.tent': still('@tent', 1.9), 'camp.shelter': still('@awning', 2), 'camp.forge': still('@forge', 3.9), 'camp.wagon': still('@wagon', 2.8), 'camp.greenhouse': still('@glasshouse', 3), 'camp.workshop': still('@house', 3.2), 'camp.tower': still('@tower', 6), 'camp.hill': still('@hill', 1.7),
   },
   platforms: { '*': { model: '@raft', fit: 'radius', size: 0.5 } },
-  // у остальных зон только рисунок на земле
+  // other zones only have a ground drawing
   zones: { bush: { model: '@bush', fit: 'radius', size: 0.8, move(out, t, f) { out.roll = 0.025 * Math.sin(f.clock * 1.7 + t.id); } } },
   decor: { logs: still('@logs'), bench: still('@bench'), stump: still('@stump'), signpost: still('@signpost'), tent: still('@tent'), cart: still('@cart'), 'decor.*': { model: '@bench', still: true }, 'decor.pond': {}, lights: {}, paths: {}, square: {}, crystals: {}, bridge: {} },
   people: { '*': { model: '@person', move(out, t, f) { out.scale = 1 + 0.012 * Math.sin(f.clock * 2.1 + t.id); } }, cat: { model: '@cat', move(out, t, f) { out.yaw = 0.35 * Math.sin(f.clock * 0.7 + t.id); } } },

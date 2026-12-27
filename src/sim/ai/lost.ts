@@ -7,30 +7,30 @@ import { mindOf, pieceOf, short } from './mind.ts';
 import type { Kit, Mind } from './mind.ts';
 import { watched } from './view.ts';
 
-/** Не достал: через detour секунд ищет обход, через scatter рассыпается и появляется рядом. */
-export const LOST = { detour: 6, scatter: 12, /** Столько гонится без единого удара, даже если герой пробегал рядом. */ tired: 20, /** На глазах у героя рассыпается, только если застрял или прошло столько без удара. */ watched: 30, /** Столько упирался без движения: по-настоящему застрял, а не ждёт в толпе. */ jam: 3, /** Столько мечется за забором, хотя дорога вроде есть. */ fence: 13, /** И столько из них подряд не видит цель: мелькнувшее дерево не забор. */ blind: 2, /** Сколько лежит угольками. */ gone: 0.6, /** Столько ждёт угольками, пока место не скроется с глаз. */ wait: 6, /** Столько уходит из кадра, прежде чем рассыпаться на виду. */ hide: 5, /** После стольких рассыпаний без удара появляется там, откуда ударить можно точно. */ rolls: 2 };
+/** Out of reach: after detour seconds searches a way around, after scatter scatters and appears nearby. */
+export const LOST = { detour: 6, scatter: 12, /** Chases this long without a single hit, even if the hero ran past. */ tired: 20, /** Scatters before the hero's eyes only if stuck or this long without a hit. */ watched: 30, /** Pushed this long without moving: truly stuck, not waiting in a crowd. */ jam: 3, /** Darts this long behind a fence though there seems to be a road. */ fence: 13, /** And this much of it in a row without seeing the target: a tree flashing by is no fence. */ blind: 2, /** How long it lies as embers. */ gone: 0.6, /** Waits this long as embers until the spot is out of sight. */ wait: 6, /** Leaves the frame this long before scattering in view. */ hide: 5, /** After this many scatterings without a hit appears where it can surely strike from. */ rolls: 2 };
 
-/** На самом деле застрял: упёрся и не идёт или дороги к цели нет. Путь дорог, поэтому дважды в секунду и только через забор. */
+/** Actually stuck: jammed and not moving, or no road to the target. Path is costly, so twice a second and only through a fence. */
 export function trapped(s: Sim, me: Actor, m: Mind, target: Vec): boolean {
   if (me.move.stuck >= LOST.jam || (m.blindAt > 0 && s.w.time - m.blindAt > LOST.blind && s.w.time - m.struckAt > LOST.fence)) return true;
   return (s.w.tick + me.id) % 30 === 0 && s.nav.ray(me.x, me.z, target.x, target.z, true) < 1 && s.nav.distance(me, target) > 40;
 }
 
-/** Долгий поиск места: не больше одного на шаг на всех. */
+/** Long spot search: no more than one per tick for all. */
 function maySearch(s: Sim): boolean {
   if (s.w.mod.ai.searched === s.w.tick) return false;
   s.w.mod.ai.searched = s.w.tick;
   return true;
 }
 
-/** Пройдёт ли тело по прямой: луч тонкий, а плечи задевают угол. */
+/** Whether the body passes straight: a ray is thin, and shoulders snag a corner. */
 function wide(s: Sim, r: number, from: Vec, to: Vec, far = FOREVER): boolean {
   const dx = to.x - from.x, dz = to.z - from.z, d = hypot(dx, dz);
   for (let k = 0.5; k < Math.min(d, far); k += 0.5) if (!s.nav.free(from.x + (dx * k) / d, from.z + (dz * k) / d, r - 0.1)) return false;
   return true;
 }
 
-/** Обходная точка: до неё дойти по прямой, а оттуда до цели ближе всего. */
+/** Detour point: reachable straight, and from it closest to the target. */
 export function detour(s: Sim, me: Actor, m: Mind, target: Vec): void {
   if (!maySearch(s)) return;
   const now = s.w.time;
@@ -39,8 +39,8 @@ export function detour(s: Sim, me: Actor, m: Mind, target: Vec): void {
     const a = (i / 12) * TAU, x = me.x + cos(a) * d, z = me.z + sin(a) * d;
     if (!s.nav.free(x, z, me.r) || !wide(s, me.r, me, { x, z })) continue;
     const straight = hypot(target.x - x, target.z - z), open = s.nav.ray(x, z, target.x, target.z, true) === 1;
-    // Без прямого прохода считаем путь вдвое длиннее: точка всё равно может вывести из угла.
-    // Случайная доля: если прошлая точка не помогла, следующая будет другой.
+    // Without a straight passage count the path twice as long: the point may still lead out of a corner.
+    // Random share: if the last point did not help, the next is different.
     const cost = (d + (open ? straight : 10 + straight * 2)) * (1 + s.rnd('ai'));
     if (cost < best) { best = cost; wayX = x; wayZ = z; }
   }
@@ -48,8 +48,8 @@ export function detour(s: Sim, me: Actor, m: Mind, target: Vec): void {
 }
 
 /**
- * Где появиться рядом с целью: сначала там, где игрок не увидит, и в своём куске. Когда два раза подряд появился и не ударил,
- * места с прямым проходом до удара важнее: путь считается по телу героя, и тяжёлому за углом он обещает то, куда не пролезть.
+ * Where to appear near the target: first where the player will not see, and in own piece. After appearing twice in a row without striking,
+ * spots with a straight passage to the hit matter more: the path is computed for the hero's body, and behind a corner promises a heavy one what it cannot squeeze through.
  */
 function corner(s: Sim, me: Actor, m: Mind, kit: Kit, target: Vec): Vec | null {
   const spots: { x: number; z: number; d: number; rank: number }[] = [], piece = pieceOf(s, me), sure = m.rolls >= LOST.rolls;
@@ -58,21 +58,21 @@ function corner(s: Sim, me: Actor, m: Mind, kit: Kit, target: Vec): Vec | null {
     if (!s.nav.free(x, z, me.r + 0.1)) continue;
     let rank = (watched(s, x, z) ? 4 : 0) + (piece && !within(piece, x, z) ? 2 : 0);
     if (sure && !(s.nav.ray(x, z, target.x, target.z, true) === 1 && wide(s, me.r, { x, z }, target, d - kit.reach * 0.75))) rank += 8;
-    // При прочих равных за поворотом: оттуда выходят, а не возникают в чистом поле.
+    // All else equal, behind a turn: from there one walks out rather than pops up in an open field.
     if (s.nav.ray(target.x, target.z, x, z, false) === 1) rank++;
     spots.push({ x, z, d, rank });
   }
   spots.sort((a, b) => a.rank - b.rank || a.d - b.d);
   const tries: number[] = Array(16).fill(0);
   for (const p of spots) {
-    // Поиск пути дорогой: на каждый вид мест не больше восьми.
+    // Pathfinding is costly: no more than eight spots per kind.
     if (tries[p.rank]++ >= 8) continue;
     if (s.nav.distance(p, target) < 40) return { x: p.x, z: p.z };
   }
   return null;
 }
 
-/** Уйти из кадра: ближайшее место, где игрок не увидит. Идти некуда: застрявший рассыпается сразу, а кто гонится свободно, гонится дальше и через hide секунд ищет снова. */
+/** Leave the frame: the nearest spot the player will not see. Nowhere to go: a stuck one scatters at once, a freely chasing one chases on and searches again after hide seconds. */
 export function hide(s: Sim, me: Actor, m: Mind, kit: Kit, target: Vec, stuck: boolean): void {
   if ((!stuck && m.way && m.way.next > s.w.time) || !maySearch(s)) return;
   let tries = 0;
@@ -87,11 +87,11 @@ export function hide(s: Sim, me: Actor, m: Mind, kit: Kit, target: Vec, stuck: b
   m.way = { x: short(me.x), z: short(me.z), until: 0, next: short(s.w.time + LOST.hide), home: false };
 }
 
-/** searched: место уже искали на этом шаге. */
+/** searched: a spot was already sought this tick. */
 export function scatter(s: Sim, me: Actor, m: Mind, kit: Kit, target: Vec, searched = false): void {
   if (!searched && !maySearch(s)) return;
   const at = corner(s, me, m, kit, target);
-  // До цели не дойти ниоткуда (плот, запертая комната): домой.
+  // The target is unreachable from anywhere (raft, locked room): go home.
   if (at) vanish(s, me, m, at);
   else goTo(s, me, 'home');
 }
@@ -105,11 +105,11 @@ export function vanish(s: Sim, me: Actor, m: Mind, at: Vec): void {
   goTo(s, me, 'scatter');
 }
 
-/** Лежит угольками, потом собирается на новом месте. */
+/** Lies as embers, then reassembles in a new spot. */
 export function gather(s: Sim, me: Actor, m: Mind, kit: Kit): void {
   me.move.mode = 'stay';
   if (s.w.time - me.ai.since < LOST.gone) return;
-  // Собраться на глазах нельзя: раз в четверть секунды ищет другое место. Искать может один за шаг, остальные ждут.
+  // Cannot reassemble in sight: every quarter second searches another spot. One may search per tick, the rest wait.
   const hero = s.ai.target(me) ?? s.hero.actor();
   if (m.way && !m.way.home && s.w.time - me.ai.since < LOST.gone + LOST.wait && watched(s, m.way.x, m.way.z)) {
     if ((s.w.tick + me.id) % 15 !== 0 || !maySearch(s)) return;
@@ -125,7 +125,7 @@ export function gather(s: Sim, me: Actor, m: Mind, kit: Kit): void {
   s.emit('cue', { id: 'foe.gather', actor: me.id, x: me.x, z: me.z, value: 0 });
 }
 
-/** Сменить состояние. В покое память не нужна, а погоню и дорогу домой начинают с чистой. */
+/** Change state. At rest memory is not needed, and chase and the way home start clean. */
 export function goTo(s: Sim, me: Actor, state: string): void {
   me.ai.state = state;
   me.ai.since = s.w.time;

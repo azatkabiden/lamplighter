@@ -1,9 +1,10 @@
+import type { Lang } from '../../core/text.ts';
 import type { Command } from '../../core/commands.ts';
 import type { Button, Difficulty, RunKind, World5 } from '../../core/types.ts';
 import type { Look, makeNotices, MenuKey, Screens } from '../kit/index.ts';
 import type { Options } from './options.ts';
 
-// Чужие слои интерфейсу закрыты: здесь описано то, что от них нужно. Формы совпадают с app/save и app/input, объекты передаются как есть.
+// Other layers are closed to the interface: what's needed from them is described here. Shapes match app/save and app/input, objects passed as is.
 
 export type SlotNumber = 1 | 2 | 3;
 export interface Card { kind: RunKind; level: string; difficulty: Difficulty; heroLevel: number; seconds: number; createdAt: number; beacons: Record<Difficulty, number> }
@@ -16,7 +17,7 @@ export interface SavesPort { list(): Promise<SlotInfo[]>; remove(slot: SlotNumbe
 
 export type Action = 'up' | 'left' | 'down' | 'right' | Button | MenuKey;
 export interface Controls { keys: Record<Action, string>; mode: 'hold' | 'press'; assist: boolean }
-/** makeInput и функции рядом с ним. */
+/** makeInput and the functions beside it. */
 export interface KeysPort {
   read(raw: unknown): Controls;
   doubles(keys: Controls['keys']): { code: string; actions: Action[] }[];
@@ -25,53 +26,55 @@ export interface KeysPort {
   cancelCapture(): void;
 }
 /** loadSettings(host). */
-export interface Store { get(section: string): unknown; set(section: string, value: unknown): void; /** Дописать на диск то, что ещё ждёт своей очереди. */ flush?(): Promise<void> }
+export interface Store { get(section: string): unknown; set(section: string, value: unknown): void; /** Write to disk what's still queued. */ flush?(): Promise<void> }
 
 export type Bus = 'music' | 'combat' | 'ambient' | 'ui' | 'voices';
-/** Куда действует каждая настройка. Всё зовётся при запуске и при каждой перемене. */
+/** Where each setting acts. All called on start and on every change. */
 export interface Gear {
-  /** world.setQuality(level, { dof }), без мира view.setQuality; auto: замер view.auto. blur: поле dof качества. */
+  /** world.setQuality(level, { dof }), without a world view.setQuality; auto: view.auto measurement. blur: quality dof field. */
   quality(level: 'auto' | 'low' | 'medium' | 'high', blur: boolean): void;
-  /** Предел кадров, 0: без предела. */
+  /** Frame cap, 0: unlimited. */
   fps(limit: 0 | 60 | 120): void;
-  /** host.fullscreen: каким экран стал на самом деле. Отклонено: браузер не дал. */
+  /** host.fullscreen: what the screen actually became. Rejected: browser didn't allow. */
   fullscreen(on: boolean): Promise<boolean>;
-  /** ui.look, схема и calm ещё и картинке: fx.set({ scheme, lessMotion }). */
+  /** ui.look, scheme and calm also for the picture: fx.set({ scheme, lessMotion }). */
   look(o: Look): void;
-  /** Готовая доля громкости 0…1, общая уже учтена: mixer.buses[bus].gain. */
+  /** Ready volume share 0…1, master already included: mixer.buses[bus].gain. */
   volume(bus: Bus, gain: number): void;
-  /** Играть звук, когда окно не в фокусе. */
+  /** Play sound when window unfocused. */
   background(on: boolean): void;
   controls(c: Controls): void;
   shake(on: boolean): void;
   lessFlashes(on: boolean): void;
   numbers(on: boolean): void;
   hints(on: boolean): void;
-  /** Контур врагов и опасных зон. */
+  /** Outline of foes and danger zones. */
   outline(on: boolean): void;
-  /** 0,8…1 для makePace. */
+  /** 0.8…1 for makePace. */
   pace(speed: number): void;
+  /** Another language: the game saves and reloads. */
+  lang(id: Lang): void;
 }
 
 export type Place = World5 | 'camp' | 'abyss';
-/** ok: мир построен и показан. Остальное словами покажет меню. */
+/** ok: world built and shown. The menu puts the rest into words. */
 export type Entered = 'ok' | 'busy' | 'empty' | 'taken' | 'broken' | 'future' | 'error';
-/** progress: доля сделанного, если она известна. */
+/** progress: share done, if known. */
 export type Progress = (share: number) => void;
 
 export interface MenuHost {
   saves: SavesPort;
-  /** saves.open(slot), saves.open(slot, o, true) для copy, saves.create(slot) для new; потом построить мир и включить экран боя. */
+  /** saves.open(slot), saves.open(slot, o, true) for copy, saves.create(slot) for new; then build the world and enable the combat screen. */
   enter(slot: SlotNumber, how: 'continue' | 'copy' | 'new', progress: Progress): Promise<Entered>;
   /** s.command. */
   send(c: Command): void;
-  /** Закрыть игру. Последняя запись не удалась (writer.flush() отдал false) или оболочка не закрылась: бросить ошибку, иначе меню скажет «Прогресс сохранён». Настройки меню дописало само. */
+  /** Close the game. Last write failed (writer.flush() returned false) or shell didn't close: throw, else the menu says "Progress saved". The menu flushed settings itself. */
   quit(): Promise<void>;
-  /** Живой вид или снимок за меню: лагерь этапа 0…5, null: до первого маяка, мёртвый костёр. Отдаёт функцию «убрать». */
+  /** Live view or shot behind the menu: camp of stage 0…5, null: before the first beacon, dead fire. Returns a "remove" function. */
   backdrop?(stage: number | null): () => void;
-  /** Снимок места для карточек и загрузки, иначе свой рисунок. */
+  /** Place shot for cards and loading, else own drawing. */
   picture?(place: Place, warm: boolean): string | null;
-  /** Строка жителя на загрузке, иначе совет о мире. */
+  /** Resident line on loading, else a world tip. */
   line?(place: Place): { who: string; text: string } | null;
 }
 export interface MenuKit { host: MenuHost; screens: Screens; notices: ReturnType<typeof makeNotices>; options: Options }

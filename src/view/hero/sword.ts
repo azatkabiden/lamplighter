@@ -1,10 +1,10 @@
-// Меч: быстрые косые порезы на вытянутой руке, третий с выпадом и во всю ширину. Клинок ведёт кисть, корпус догоняет.
+// Sword: quick slanted cuts with outstretched arm, third with a lunge at full width. The hand drives the blade, torso follows.
 import { HOLDS } from './holds.ts';
 import { addMoves } from './moves.ts';
 
 const B = HOLDS.sword.base, STEP = { L: [0.2, 0.3, 0.15], R: [-0.24, -0.26, -0.7] } as const, LUNGE = { L: [0.22, 0.28, 0.1], R: [-0.25, -0.2, -0.75] } as const;
 addMoves(B, {
-  // сверху справа вниз налево
+  // upper right down to the left
   'sword.0': { fade: 0.08, keys: [
     { at: -1 },
     { at: -0.5, hips: [-0.009, -0.025, -0.034], hipTurn: [0, -0.204, 0], lean: [-0.017, -0.357, 0.034], head: [-0.034, 0.468, 0], right: { at: [-0.63, 0.87, 0.02], dir: [-0.52, 0.78, -0.35], face: [0.62, 0, -0.78] }, stand: STEP },
@@ -14,7 +14,7 @@ addMoves(B, {
     { at: 0.55, hips: [0.009, -0.043, 0.043], lean: [0.102, 0.306, -0.017], right: { at: [-0.2, 0.8, 0.55], dir: [0.87, 0.42, 0.26], face: [0.35, -0.1, -0.93] }, hit: 0 },
     { ...B, at: 1 },
   ] },
-  // обратный, снизу слева вверх направо
+  // reverse, lower left up to the right
   'sword.1': { fade: 0.08, keys: [
     { at: -1, lean: [0.102, 0.306, -0.017], head: [-0.128, -0.34, 0], right: { at: [-0.22, 0.76, 0.56], dir: [0.9, 0.33, 0.3], face: [0.35, -0.1, -0.93] }, stand: STEP },
     { at: -0.5, hips: [0.017, -0.068, 0], hipTurn: [0.034, 0.289, 0], lean: [0.136, 0.374, -0.025], head: [-0.136, -0.468, 0], right: { at: [-0.16, 0.64, 0.55], dir: [0.99, 0.11, 0.1], face: [0.2, -0.1, -0.97] }, left: { at: [0.7, 1.02, 0.03], dir: [-0.97, 0, -0.25] }, hit: 1 },
@@ -24,7 +24,7 @@ addMoves(B, {
     { at: 0.55, hips: [-0.009, -0.025, 0.017], lean: [0.017, -0.238, 0.034], right: { at: [-0.69, 0.88, 0.23], dir: [-0.4, 0.91, 0.07], face: [0.76, 0.41, 0.51] }, hit: 0 },
     { ...B, at: 1 },
   ] },
-  // выпад: клинок отведён за спину и проходит всю дугу на прямой руке
+  // lunge: blade drawn behind the back and passes the whole arc on a straight arm
   'sword.2': { fade: 0.1, keys: [
     { at: -1, hips: [-0.007, -0.014, -0.014], lean: [0, -0.136, 0.02], right: { at: [-0.44, 0.91, 0.33], dir: [-0.34, 0.94, 0.03], face: [0.76, 0.41, 0.51] } },
     { at: -0.45, hips: [-0.02, -0.068, -0.068], hipTurn: [0.014, -0.34, 0], lean: [0.027, -0.422, 0.027], head: [-0.041, 0.544, 0], right: { at: [-0.6, 0.69, -0.25], dir: [-0.47, 0.62, -0.63], face: [-0.5, 0.1, 0.86] }, left: { at: [0.42, 1.01, 0.64], dir: [-0.88, 0, 0.48] }, stand: STEP },

@@ -1,4 +1,4 @@
-// Живое поведение: разговор с клавиатуры, раскладка, бой вокруг подсказки, гибель, экраны, площадь.
+// Live behavior: conversation from keyboard, layout, fight around hint, death, screens, area.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { go, page, problems, run, shape, stand } from './stand.test.ts';
@@ -8,18 +8,18 @@ const top = (): Promise<string> => run((ui) => ui.screens.top?.id ?? ''), said =
 const focus = (): Promise<string> => page.evaluate(() => document.activeElement?.textContent ?? '');
 const seen = (q: string): Promise<boolean> => run((_ui, sel) => { const n = document.querySelector(sel); return !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden'; }, q);
 
-test('разговор с клавиатуры: дело сразу, дальше, выход', async () => {
+test('talk by keyboard: action at once, next, exit', async () => {
   await go('chat-zahar');
-  assert.equal(await focus(), 'Улучшить вещь');
+  assert.equal(await focus(), 'Upgrade an item');
   const first = await said(), told = (): Promise<string[]> => run((ui) => ui.s.w.profile.parts.story.said);
-  assert.deepEqual((await told()).length, 1, 'помнит только увиденное');
+  assert.deepEqual((await told()).length, 1, 'remembers only the seen');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   assert.notEqual(await said(), first);
   assert.deepEqual((await told()).length, 2);
   await page.keyboard.press('Enter');
-  // Реплики кончились: выбор ушёл на дело, а не потерялся.
-  assert.equal(await focus(), 'Улучшить вещь');
+  // Lines ran out: selection went to the action, not lost.
+  assert.equal(await focus(), 'Upgrade an item');
   await page.keyboard.press('Enter');
   assert.equal(await top(), '');
   assert.deepEqual(await run((ui) => ui.log.filter((x: string) => x.startsWith('deed'))), ['deed:zahar']);
@@ -28,7 +28,7 @@ test('разговор с клавиатуры: дело сразу, дальш�
   assert.equal(await top(), '');
 });
 
-test('E листает и окно: до последней фразы, потом выходит, дело не жмёт', async () => {
+test('E flips the window too: to the last phrase, then leaves without pressing the action', async () => {
   await go('chat-zahar');
   const count = await page.evaluate(() => document.querySelectorAll('.talk-beads i').length), seen = new Set([await said()]);
   assert.ok(count > 1);
@@ -39,7 +39,7 @@ test('E листает и окно: до последней фразы, пото
   assert.deepEqual(await run((ui) => ui.log.filter((x: string) => x.startsWith('deed'))), []);
 });
 
-test('раскладка сменилась: подписи подсказки, реплики и разговора новые без пересборки', async () => {
+test('layout changed: hint, line and talk labels are new without rebuilding', async () => {
   const keys = (q: string): Promise<string[]> => run((_ui, sel) => [...document.querySelectorAll(`${sel} .key`)].map((n) => n.textContent!), q), swap = (on: boolean): Promise<void> => run((ui, v) => ui.keys(v), on);
   await go('hint-walk');
   assert.deepEqual(await keys('.talk-hint'), ['W', 'A', 'S', 'D']);
@@ -53,7 +53,7 @@ test('раскладка сменилась: подписи подсказки, 
   assert.ok((await keys('.talk-line'))[0].length > 3);
 });
 
-test('бой вокруг: плашка обходит героя и врагов на каждом кадре и не дрожит', async () => {
+test('fight around: the plate avoids hero and foes every frame and does not jitter', async () => {
   await go('hint-crowd');
   await shape(1280, 720, 1.4, true);
   const { hit, moves } = await run((ui) => {
@@ -70,16 +70,16 @@ test('бой вокруг: плашка обходит героя и враго�
     return { hit, moves };
   });
   assert.equal(hit, 0);
-  assert.ok(moves > 0 && moves < 20, `прыжков ${moves} за 8 с`);
+  assert.ok(moves > 0 && moves < 20, `${moves} jumps in 8 s`);
 });
 
-test('открытый экран и итоги прячут всё, после экрана реплика на месте; гибель и новый мир её убирают', async () => {
+test('an open screen and results hide all, after the screen the line is back; death and a new world remove it', async () => {
   await go('say-rescue');
   assert.ok(await seen('.talk-line'));
   const text = await page.evaluate(() => document.querySelector('.talk-line')!.textContent);
   await run((ui) => ui.hud.pause());
   assert.equal(await seen('.talk-line'), false);
-  // Мир под экраном мог идти: время реплики стоит.
+  // World under the screen could go on: line time stands.
   await run((ui) => ui.run(20));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.screen'));
@@ -98,11 +98,11 @@ test('открытый экран и итоги прячут всё, после 
   assert.equal(await seen('.talk-line'), false);
 });
 
-test('площадь на 1728×1117: подсказка с экраном боя в 4%, обычная реплика до 1%, самая длинная до 1,5%', async () => {
+test('area at 1728×1117: hint with combat screen within 4%, usual line up to 1%, longest up to 1.5%', async () => {
   const share = async (state: string, q: string): Promise<number> => { await go(state); await shape(1728, 1117, 1, false); return run((_ui, sel) => { const r = document.querySelector(sel)!.getBoundingClientRect(); return (r.width * r.height) / innerWidth / innerHeight * 100; }, q); };
   const hud = await (async () => { await go('hint-use'); await shape(1728, 1117, 1, false); return run(() => ['.compass', '.purse', '.weapons', '.life', '.arts', '.talk-hint'].reduce((sum, q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return sum + (r.width * r.height * (q === '.compass' ? Math.PI / 4 : 1)) / innerWidth / innerHeight * 100; }, 0)); })();
   const hint = await share('hint-use', '.talk-hint'), line = await share('say-rescue', '.talk-line'), long = await share('say-long', '.talk-line');
-  console.log(`площадь: экран боя с подсказкой ${hud.toFixed(2)}%, подсказка ${hint.toFixed(2)}%, реплика ${line.toFixed(2)}%, самая длинная ${long.toFixed(2)}%`);
+  console.log(`area: combat screen with hint ${hud.toFixed(2)}%, hint ${hint.toFixed(2)}%, line ${line.toFixed(2)}%, longest ${long.toFixed(2)}%`);
   assert.ok(hud <= 4 && hint < 0.5 && line <= 1 && long <= 1.5);
   assert.deepEqual(problems, []);
 });

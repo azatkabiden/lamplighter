@@ -8,7 +8,7 @@ const FREE = { potion: true, rest: true, hit: false, spark: false, zone: false, 
 
 const sum = (list: number[]): number => { let n = 0; for (const v of list) n += v; return n; };
 
-/** Сколько ещё можно вылечить в эту секунду, долей здоровья. Окно скользит по шагам: ни в одну секунду потолок не превышен. */
+/** How much more can be healed this second, as health fraction. The window slides by ticks: the cap is never exceeded in any second. */
 function room(s: Sim, hit: boolean): number {
   const st = s.w.mod.combat, now = s.w.tick;
   if (now - st.healTick > 60) st.healTick = now - 60;
@@ -20,7 +20,7 @@ function room(s: Sim, hit: boolean): number {
 function give(s: Sim, a: Actor, amount: number, why: HealCtx['why']): number {
   if (amount <= 0) return 0;
   const before = a.hp;
-  // Ровно до предела: сложение с округлением оставило бы 99,999…
+  // Exactly to the cap: rounding in addition would leave 99.999…
   const top = Math.min(a.maxHp, a.hpCap);
   a.hp = before + amount >= top ? Math.max(before, top) : before + amount;
   const got = a.hp - before;
@@ -28,7 +28,7 @@ function give(s: Sim, a: Actor, amount: number, why: HealCtx['why']): number {
   return got;
 }
 
-/** Потолки действуют на героя: враги лечатся по своим правилам. */
+/** Caps apply to the hero: foes heal by their own rules. */
 export function healActor(s: Sim, a: Actor, want: number, why: HealCtx['why']): number {
   if (a.hp <= 0 || a.dead || want <= 0) return 0;
   const missing = Math.min(a.maxHp, a.hpCap) - a.hp;
@@ -38,7 +38,7 @@ export function healActor(s: Sim, a: Actor, want: number, why: HealCtx['why']): 
   const got = give(s, a, Math.min(want, allowed), why), share = got / a.maxHp;
   st.healAll[s.w.tick % 60] += share;
   if (why === 'hit') st.healHit[s.w.tick % 60] += share;
-  // Искра лечит 6%, а потолок 5% в секунду: остаток приходит чуть позже, находка не пропадает.
+  // The spark heals 6% and the cap is 5% per second: the rest arrives a bit later, the find isn't lost.
   if (why === 'spark') st.healLater += (Math.min(want, missing) - got) / a.maxHp;
   return got;
 }

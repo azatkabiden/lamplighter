@@ -1,4 +1,4 @@
-// Модели уровня и их копии. Копия без костей после ухода прячется и ждёт следующего, с костями отдаёт строку костей: их на всех 128.
+// Level models and their copies. A boneless copy hides after leaving and waits for the next, a boned one returns its bone row: 128 for all.
 import { loadModel } from '../anim/load.ts';
 import type { View } from '../render/index.ts';
 import type { Crowd } from '../render/crowd.ts';
@@ -7,9 +7,9 @@ import { warn } from './book.ts';
 import { isStub, stub } from './stub.ts';
 import type { Copy } from './types.ts';
 
-/** Сколько копий модели помещается в один вызов. Не хватило: рядом заводится ещё одна толпа. */
+/** How many model copies fit in one call. Not enough: another crowd is made beside. */
 const ROOM = { mob: 24, prop: 48 };
-/** Столько файлов читаются сразу: все разом держали бы и сжатое, и распакованное целого уровня. */
+/** This many files are read at once: all at once would hold both compressed and unpacked for a whole level. */
 const AT_ONCE = 12;
 type Kind = 'mob' | 'prop';
 export type Bank = ReturnType<typeof makeBank>;
@@ -21,14 +21,14 @@ export function makeBank(view: View, root = './models/') {
     const m = models.get(name);
     if (m) return m;
     if (isStub(name)) return stub(name);
-    // списком уровня не предусмотрена: пока заготовка, к следующему разу загрузится
-    if (!asked.has(name)) { asked.add(name); warn(`модели ${name} нет в списке уровня`); void load([name]).then(() => { if (models.has(name)) late++; }); }
+    // not in the level list: placeholder for now, loads by next time
+    if (!asked.has(name)) { asked.add(name); warn(`model ${name} is not in the level's list`); void load([name]).then(() => { if (models.has(name)) late++; }); }
     return stub(fallback);
   };
   async function load(names: Iterable<string>): Promise<void> {
     const line = [...new Set(names)].filter((n) => n && !isStub(n) && !models.has(n));
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-      for (let n = line.pop(); n; n = line.pop()) try { models.set(n, await loadModel(n, root)); } catch (e) { asked.add(n); warn(`модель ${n} не загрузилась: ${e instanceof Error ? e.message : String(e)}`); }
+      for (let n = line.pop(); n; n = line.pop()) try { models.set(n, await loadModel(n, root)); } catch (e) { asked.add(n); warn(`model ${n} failed to load: ${e instanceof Error ? e.message : String(e)}`); }
     }));
   }
   function copy(name: string, kind: Kind, fallback?: string): Copy {
@@ -50,10 +50,10 @@ export function makeBank(view: View, root = './models/') {
     return it;
   }
   return {
-    /** Растёт, когда доехала модель не из списка уровня: заготовки пора заменить. */
+    /** Grows when a model outside the level list arrives: time to replace placeholders. */
     get late(): number { return late; },
     get, load, copy, has: (n: string): boolean => models.has(n) || isStub(n),
-    /** Завести толпу заранее, под экраном загрузки. */
+    /** Create a crowd ahead, under the loading screen. */
     warm(name: string, kind: Kind): void { copy(name, kind).free(); },
     stats: () => ({ models: models.size, crowds: [...crowds.values()].reduce((n, l) => n + l.length, 0) }),
     dispose(): void { for (const l of crowds.values()) for (const c of l) view.removeCrowd(c.crowd); crowds.clear(); models.clear(); },

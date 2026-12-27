@@ -11,17 +11,17 @@ import { inView } from './view.ts';
 
 export const SEATS = { melee: 3, ranged: 2 };
 type Seat = keyof typeof SEATS;
-/** Сверх мест подходят ещё двое ближних: пока кто-то идёт сквозь толпу, место не пустует. Бить сверх мест они не начнут. */
+/** Two more nearest approach beyond the slots: while one pushes through the crowd, a slot is not empty. They will not strike beyond the slots. */
 const SPARE = { melee: 2, ranged: 0 };
-/** Сколько живёт право на атаку. */
+/** How long a right to attack lives. */
 const TURN = 3;
 const EPS = 1e-9;
 
-// ───────────── Очередь
+// ───────────── Queue
 
 const isFoe = (s: Sim, a: Actor): boolean => a.team === 'foe' && !a.dead && a.id !== s.w.hero.id;
 
-/** Сколько бьёт, а с walking ещё и сколько получили право, но идут. */
+/** How many are striking, with walking also how many got the right but are still walking. */
 function taken(s: Sim, seat: Seat, except: Actor, walking: boolean): number {
   let n = 0;
   for (const a of s.w.actors) {
@@ -32,10 +32,10 @@ function taken(s: Sim, seat: Seat, except: Actor, walking: boolean): number {
   return n;
 }
 
-/** Все места заняты бьющими: подошедший запасной ударить пока не может. */
+/** All slots are taken by strikers: an arriving reserve cannot strike yet. */
 export const full = (s: Sim, me: Actor, seat: Seat): boolean => taken(s, seat, me, false) >= SEATS[seat];
 
-/** Встать в очередь. Каким ударом бить, решает сразу: подходить надо на его длину. */
+/** Join the queue. Which strike is decided at once: approach to its length. */
 export function queue(s: Sim, m: Mind, seat: Seat): void {
   m.since ||= m.struckAt || short(s.w.time);
   if (m.want < 0) m.want = m.since;
@@ -46,14 +46,14 @@ export function leaveQueue(m: Mind | undefined): void { if (m) { m.want = -1; m.
 const line: { melee: Actor[]; ranged: Actor[] } = { melee: [], ranged: [] };
 const used = { melee: 0, ranged: 0, free: 0 };
 
-/** Кто сейчас идёт бить: ждущие уступают им дорогу. Собирается заново каждый шаг. */
+/** Who is going to strike now: the waiting give them way. Rebuilt every tick. */
 export const going: Actor[] = [];
-/** Кто-то не может пробиться к герою: когда бил самый голодный из них, FOREVER — таких нет. Недавно бившие отступают и освобождают проход. */
+/** Someone cannot get through to the hero: when the hungriest of them last struck, FOREVER — none. Recent strikers back off and free the passage. */
 export const jam = { since: FOREVER };
-/** Толпа расступается после стольких неудач подряд или стольких секунд без удара рядом с героем. Бивший меньше sated секунд назад ждёт. */
+/** The crowd parts after this many failures in a row or this many seconds without a hit near the hero. One who struck less than sated seconds ago waits. */
 const PARDON = { missed: 2, wait: 6, near: 9, sated: 4 };
 
-/** Раздать свободные места тем, кто ждёт дольше. */
+/** Give free slots to those waiting longest. */
 export function giveTurns(s: Sim): void {
   const now = s.w.time, { minds } = s.w.mod.ai;
   going.length = line.melee.length = line.ranged.length = used.melee = used.ranged = 0;
@@ -70,7 +70,7 @@ export function giveTurns(s: Sim): void {
     if (!m.seat) continue;
     if (m.turn > now) { used[m.seat]++; if (m.seat === 'melee') going.push(a); continue; }
     if (m.turn > 0) {
-      // Не дошёл из-за толпы: место в очереди прежнее. Раз за разом не доходит: в конец.
+      // Did not arrive because of the crowd: keeps the queue place. Fails again and again: to the end.
       m.turn = 0; m.pick = -1;
       if (++m.missed > 3) m.since = short(now);
       m.want = m.since;
@@ -84,12 +84,12 @@ function give(s: Sim, seat: Seat): void {
   const list = line[seat], now = s.w.time, { minds } = s.w.mod.ai;
   let free = SEATS[seat] + SPARE[seat] - used[seat];
   if (free <= 0 || !list.length) return;
-  // Проход занят: недавно бивший уступает, пока другие не пробились.
+  // Passage taken: a recent striker yields until others get through.
   if (seat === 'melee' && jam.since < FOREVER) for (let i = list.length - 1; i >= 0; i--) if (now - minds[list[i].id].struckAt < PARDON.sated) list.splice(i, 1);
   list.sort((a, b) => minds[a.id].want - minds[b.id].want || a.id - b.id);
   for (; free > 0 && list.length; free--) {
     let i = 0;
-    // Тьма: охотнее бьют вместе разные виды, но никого не обходят дольше двух секунд.
+    // Darkness: different kinds more readily strike together, but nobody is passed over longer than two seconds.
     if (s.difficulty.rules() === 'dark' && now - minds[list[0].id].want < 2) {
       const other = list.findIndex((a) => !s.w.actors.some((o) => o.def === a.def && isFoe(s, o) && (o.action || minds[o.id]?.turn > now)));
       if (other > 0) i = other;
@@ -111,21 +111,21 @@ function seated(s: Sim, me: Actor, seat: Seat): boolean {
   return false;
 }
 
-// ───────────── Атака
+// ───────────── Attack
 
-/** Ночь и Тьма: замах короче, но не ниже minWindup. */
+/** Night and Darkness: shorter windup, but not below minWindup. */
 function windupOf(s: Sim, me: Actor, a: AttackBehaviour): number {
   const { windup: k, minWindup } = DIFFICULTY[s.difficulty.rules()], own = me.team === 'foe' && me.rank !== 'boss';
   return (own ? Math.max(Math.min(a.windup, minWindup), a.windup * k) : a.windup) * (1 + me.mods.windup);
 }
 
-/** Начать атаку. Отказ: занят, отдыхает, за краем экрана, нет места в очереди. */
+/** Start an attack. Refused: busy, resting, off screen, no slot in the queue. */
 export function attack(s: Sim, me: Actor, id: string, at?: Vec): boolean {
   const a = s.reg.attacks[id], target = at ?? s.ai.target(me);
-  if (!a) throw new Error(`Нет атаки ${id}`);
+  if (!a) throw new Error(`No attack ${id}`);
   if (me.action || me.dead || me.tempo === 0 || !target || me.ai.state === 'scatter') return false;
   if (a.seat !== 'free' && me.restUntil > s.w.time) return false;
-  // Босс всегда на своей арене, и камера там отъезжает.
+  // A boss is always on its arena, and the camera pulls back there.
   if (me.team === 'foe' && me.rank !== 'boss') {
     if (!inView(s, me.x, me.z)) return false;
     if (a.seat === 'ranged' && hypot(target.x - me.x, target.z - me.z) > s.w.env.shootRange) return false;
@@ -152,22 +152,22 @@ function begin(s: Sim, me: Actor, a: AttackBehaviour, act: Action): void {
   a.start?.(s, me, act);
 }
 
-/** Предупреждение: зона на земле и событие со звуком. */
+/** Warning: a ground zone and an event with sound. */
 function warn(s: Sim, me: Actor, a: AttackBehaviour, act: Action): void {
   if (a.warn) {
     const p = a.atTarget ? act : me, hitAt = s.w.time + act.windup;
     act.zone = s.addZone({ def: 'warn', owner: me.id, team: me.team, x: p.x, z: p.z, face: act.face, shape: a.warn, hitAt, until: hitAt + 0.5, swing: act.swing }).id;
-    // Картинке: за стеной эту зону не рисовать. Полосу рывка бьёт само тело, её обрежет только конец рывка.
+    // For the picture: do not draw this zone behind a wall. The dash strip is hit by the body itself, only the dash end trims it.
     if (!a.ground && (a.blow || a.warn.kind !== 'line')) s.zone(act.zone)!.data.shade = 1;
   }
   s.emit('windup', { actor: me.id, def: me.def, id: act.id, time: act.windup, x: me.x, z: me.z });
 }
 
-/** Не сработавшие зоны идут вместе с атакой, даже если время врага замедлили. Сработавшие живут обычным временем. */
+/** Unfired zones go with the attack even if the foe's time is slowed. Fired ones live in normal time. */
 function pace(s: Sim, act: Action, rate: number): void {
   for (const z of s.w.zones) if (z.swing === act.swing) z.tempo = z.hitAt > 0 ? rate : 1;
 }
-/** Зона замаха едет с врагом, а начался рывок: стоит. */
+/** A windup zone travels with the foe, once the dash starts it stays. */
 function followZone(s: Sim, me: Actor, act: Action, a: AttackBehaviour, rate: number): void {
   pace(s, act, rate);
   for (const z of s.w.zones) if (z.swing === act.swing && z.hitAt > 0) z.until = Math.max(z.until, s.w.time + 0.5);
@@ -176,14 +176,14 @@ function followZone(s: Sim, me: Actor, act: Action, a: AttackBehaviour, rate: nu
   if (zone) { zone.x = me.x; zone.z = me.z; zone.face = act.face; }
 }
 
-/** Полоса рывка живёт вместе с ним, даже если его замедлили. */
+/** The dash strip lives along with the dash, even if it is slowed. */
 function keepLane(s: Sim, me: Actor, act: Action): void {
   const zone = s.zone(act.zone);
   if (!zone?.data.run) return;
   if (me.drive) zone.until = Math.max(zone.until, s.w.time + 0.1); else zone.dead = true;
 }
 
-/** Удар: свой touch или blow по нарисованной зоне. */
+/** Hit: own touch or blow over the drawn zone. */
 function land(s: Sim, me: Actor, a: AttackBehaviour, act: Action): void {
   act.phase = 'tail';
   const zone = s.zone(act.zone);
@@ -192,7 +192,7 @@ function land(s: Sim, me: Actor, a: AttackBehaviour, act: Action): void {
   const { drive } = me;
   if (a.touch) a.touch(s, me, act);
   else if (a.blow && zone) targets = s.combat.strike(zone.shape, zone.x, zone.z, zone.face, a.blow, { source: me.id, team: me.team, x: me.x, z: me.z, swing: act.swing, mul: act.power });
-  // Удар начал рывок: полоса лежит, пока он опасен.
+  // The hit started a dash: the strip lies while it is dangerous.
   if (zone && me.drive?.mode === 'dash' && me.drive !== drive) zone.data.run = 1; else if (zone) zone.dead = true;
   act.data.targets = targets;
   s.fire(me, 'swingDone', act);
@@ -212,13 +212,13 @@ export function progress(s: Sim, me: Actor, act: Action, dt: number): void {
   pace(s, act, rate);
   keepLane(s, me, act);
   if (rate <= 0) return;
-  // «Быстрый» ускоряет хвост и передышку, замах не меняется.
+  // "Swift" speeds up recovery and breather, windup unchanged.
   const haste = 1 + Math.max(0, Math.min(0.5, me.mods.attackSpeed));
   act.t += dt * rate * haste;
   a.tailStep?.(s, me, act, dt);
   if (me.action !== act || act.t < act.total - EPS) return;
   pace(s, act, 1);
-  // Связка: end сразу начинает следующий удар на том же месте в очереди.
+  // Chain: end starts the next strike at once on the same queue slot.
   if (a.seat !== 'free') { const m = mindOf(s, me); m.seat = a.seat; m.turn = short(s.w.time + 0.01); }
   me.action = null;
   a.end?.(s, me, act);
@@ -227,9 +227,9 @@ export function progress(s: Sim, me: Actor, act: Action, dt: number): void {
   if (!me.action) me.restUntil = Math.max(me.restUntil, s.w.time + (0.8 + 0.8 * s.rnd('ai')) / haste);
 }
 
-// ───────────── Срыв и повтор
+// ───────────── Break and repeat
 
-/** Замах сорван: cancel атаки, гаснут её зоны, которые ещё не ударили, и её будущее эхо. */
+/** Windup broken: attack's cancel, its unfired zones and its future echo go out. */
 export function drop(s: Sim, me: Actor, act: Action): void {
   if (act.phase !== 'tail') s.reg.attacks[act.id].cancel?.(s, me, act);
   for (const z of s.w.zones) if (z.id === act.zone || (z.swing === act.swing && z.hitAt > 0)) z.dead = true;
@@ -243,7 +243,7 @@ export function interrupt(s: Sim, me: Actor): void {
   drop(s, me, act);
   s.emit('interrupted', { actor: me.id, id: act.id });
   leaveQueue(s.w.mod.ai.minds[me.id]);
-  // Иначе сбитый мелкий начал бы новый замах в тот же миг.
+  // Otherwise a knocked small foe would start a new windup at once.
   me.restUntil = Math.max(me.restUntil, s.w.time + 0.5);
 }
 
@@ -252,14 +252,14 @@ export function repeat(s: Sim, me: Actor, act: Action, delay: number): void {
   s.w.mod.ai.echoes.push({ owner: me.id, of: act.swing, at: s.w.time + delay, go: 0, act: copy });
 }
 
-/** Эхо занятого зовёт крючки атаки ради её зон, но тело занято: ни поворота, ни рывка. */
+/** A busy one's echo calls attack hooks for their zones, but the body is busy: no turn, no dash. */
 function aside(me: Actor, run: () => void): void {
   const { face, drive, action } = me;
   run();
   me.face = face; me.drive = drive; me.action = action;
 }
 
-/** Свободный враг повторяет атаку целиком. Занятый продолжает своё, а эхо идёт само: зона видна, удар настоящий. */
+/** A free foe repeats the whole attack. A busy one goes on with its own, and the echo goes by itself: zone visible, hit real. */
 export function stepEchoes(s: Sim, dt: number): void {
   const list = s.w.mod.ai.echoes;
   if (!list.length) return;
@@ -279,7 +279,7 @@ export function stepEchoes(s: Sim, dt: number): void {
       act.t += dt * me.tempo * act.speed;
       if (me.tempo > 0) aside(me, () => a.windupStep?.(s, me, act, dt));
       if (act.t < act.windup - EPS) continue;
-      // Удар в точку: касание считается оттуда, где нарисована зона.
+      // Hit at a point: contact counts from where the zone is drawn.
       const { x, z, drive } = me;
       if (a.atTarget) { me.x = act.x; me.z = act.z; }
       land(s, me, a, act);
@@ -295,7 +295,7 @@ export function stepEchoes(s: Sim, dt: number): void {
   s.w.mod.ai.echoes = s.w.mod.ai.echoes.filter((e) => !over.has(e));
 }
 
-/** Удар сбивает замах: мелкому любой в первые 60%, обычному с базой от 25 не чаще раза в 3 с. Остальных прерывает только оглушение. */
+/** A hit breaks a windup: any for a small foe in the first 60%, for an ordinary one with base 25 or more, at most once per 3 s. Others are interrupted only by stun. */
 export const flinch: PerkBehaviour = {
   taken(s, me, _perk, hit) {
     const act = me.action, kind = hit.blow.kind;

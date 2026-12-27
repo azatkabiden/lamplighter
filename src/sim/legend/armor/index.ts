@@ -16,23 +16,23 @@ const back = second('third-blow', { kind: 'echo', scale: 'raw', area: false, hit
 const spark = second('short-circuit', { kind: 'echo', scale: 'hero', element: 'shock', base: circuit.damage, area: false, hitsAir: true });
 
 const hurt = (hit: Hit): boolean => hit.amount + hit.absorbed > 0;
-/** Удар героя оружием, а не огонь, лужа или эхо. */
+/** A hero weapon hit, not fire, puddle or echo. */
 const own = (hit: Hit): boolean => !hit.secondary && (hit.blow.kind === 'melee' || hit.blow.kind === 'ranged');
-/** Сдвинулся: идёт, катится или его толкнули. Плот под ногами не в счёт. */
+/** Moved: walking, rolling or pushed. A raft underfoot doesn't count. */
 const moves = (a: Actor): boolean => hypot(a.vx, a.vz) > 0.1 || hypot(a.kx, a.kz) > 0.5 || (a.drive !== null && a.drive.t < a.drive.time);
-/** Зоне на герое хватает его роста: она нужна, чтобы свойство было видно. */
+/** For a zone on the hero its height is enough: needed so the property is visible. */
 const BODY = 0.7;
 
-/** Держится, пока верно условие: срок короткий и каждый шаг отодвигается, поэтому забытой зоны не останется. */
+/** Holds while the condition is true: a short duration pushed back every tick, so no forgotten zone remains. */
 const HELD = 1;
 const keep = (s: Sim, me: Actor, id: string): void => { for (const z of mine(s, me, id)) z.until = s.w.time + HELD; };
 
 const perks: Record<string, PerkBehaviour> = {
-  // ───────────── Плащи
+  // ───────────── Cloaks
   'first-fire': {
     ...fades('first-fire'),
     flash(s, me) { aura(s, me, 'first-fire', fire.time, BODY, { light: true }); cue(s, 'first-fire', me); },
-    // Лечит раз за взмах: иначе широкий удар по толпе поднимал бы с одного здоровья.
+    // Heals once per swing: otherwise a wide hit on a crowd would restore from one health.
     dealt(s, me, perk, hit, target) {
       if (!own(hit) || !on(s, me, 'first-fire')) return;
       s.combat.status(target, lit, me.id, 0);
@@ -41,7 +41,7 @@ const perks: Record<string, PerkBehaviour> = {
       s.combat.heal(me, me.maxHp * fire.heal, 'hit');
     },
   },
-  // Пока второй заряд в запасе, плащ горит.
+  // While the second charge is in reserve, the cloak glows.
   'ignat-cloak': {
     ...fades('ignat-cloak'),
     mods(_s, _me, _perk, m) { m.flashFlat += ignat.charges; },
@@ -53,7 +53,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Стёганки
+  // ───────────── Jackets
   draft: {
     dodgeStart(s, me) {
       const def = name('draft');
@@ -85,7 +85,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Панцири
+  // ───────────── Shells
   'stone-word': {
     ...fades('stone-word'),
     equip(s, _me, perk) { perk.data.at = s.w.time; },
@@ -109,11 +109,11 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Кольчуги
-  // Отбрасывает сам комплект, вещь учит его звенеть чаще и вязче.
+  // ───────────── Mails
+  // The set itself knocks back, the item teaches it to ring more often and stickier.
   'evening-bell': {
     dealt(s, me, _perk, hit, target) { if (hit.blow.tag === 'kit.chain') s.combat.status(target, hum, me.id, 0); },
-    // Черта комплекта сработала раньше: его перезарядка только что началась.
+    // The set trait fired earlier: its cooldown just started.
     taken(s, me, perk) {
       const key = `${perk.from}:ring`, left = (s.w.cooldowns[key]?.ready ?? 0) - s.w.time;
       if (left <= bell.cooldown) return;
@@ -121,7 +121,7 @@ const perks: Record<string, PerkBehaviour> = {
       cue(s, 'evening-bell', me, chain.radius);
     },
   },
-  // После второго удара кольчуга гудит: следующий вернётся.
+  // After the second hit the mail hums: the next comes back.
   'third-blow': {
     ...fades('third-blow'),
     taken(s, me, perk, hit, source) {
@@ -129,7 +129,7 @@ const perks: Record<string, PerkBehaviour> = {
       if (!hurt(hit) || kind === 'status' || kind === 'zone' || kind === 'hazard') return;
       d.count = Math.min(third.every, (d.count ?? 0) + 1);
       if (d.count === third.every - 1) { aura(s, me, 'third-blow', HELD, BODY); cue(s, 'third-blow.ready', me); }
-      // Бить некого (стрелок уже погиб): счёт подождёт живого.
+      // Nobody to hit (shooter already dead): the count waits for a living one.
       if (d.count < third.every || !source || source.team === me.team || !s.combat.canHit(me.team, source, back)) return;
       d.count = 0;
       end(s, me, 'third-blow');
@@ -138,12 +138,12 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Охотничьи куртки
+  // ───────────── Hunter's coats
   'wolf-shadow': {
     ...fades('wolf-shadow'),
     step(s, me) { keep(s, me, 'wolf-shadow'); },
     dodgeStart(s, me) { aura(s, me, 'wolf-shadow', HELD, BODY); },
-    // Выстрел это всё, что вылетело с одного нажатия: стрелы веера и болты очереди. Осколки приходят позже и свою прибавку уже несут.
+    // A shot is everything flying from one press: fan arrows and burst bolts. Shards come later and already carry their bonus.
     shotFire(s, me, perk, shot) {
       if (shot.blow.kind !== 'ranged' || shot.blow.secondary || shot.data.second === 1) return;
       const d = perk.data, now = s.w.time, left = s.w.mod.ranged.burst;
@@ -166,7 +166,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Робы травника
+  // ───────────── Herbalist's robes
   'mint-wind': {
     potion(s, me) {
       s.combat.cleanse(me);
@@ -186,7 +186,7 @@ const perks: Record<string, PerkBehaviour> = {
     step(s, me) { if (me.shield <= 0) end(s, me, 'tea-for-two'); },
   },
 
-  // ───────────── Шахтёрские куртки
+  // ───────────── Miner's jackets
   'last-lamp': {
     ...fades('last-lamp'),
     step(s, me) {
@@ -201,7 +201,7 @@ const perks: Record<string, PerkBehaviour> = {
   },
   bedrock: {
     mods(_s, _me, perk, m) { m.health += Math.min(rock.max, rock.health * (perk.data.count ?? 0)); },
-    // Призванные награды не дают: на них не накопишь.
+    // Summons give no reward: can't farm on them.
     kill(s, me, perk, _hit, victim) {
       const count = perk.data.count ?? 0;
       if (victim.rank !== 'elite' || victim.reward <= 0 || count * rock.health >= rock.max) return;
@@ -210,7 +210,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Мантии
+  // ───────────── Mantles
   'short-circuit': {
     artifact(s, me) {
       const near = foes(s, me, me.x, me.z, circuit.radius, spark), far = (a: Actor): number => hypot(a.x - me.x, a.z - me.z);
@@ -221,7 +221,7 @@ const perks: Record<string, PerkBehaviour> = {
       }
     },
   },
-  // Помнит времена двух прошлых применений.
+  // Remembers the times of the last two uses.
   'fox-stars': {
     artifact(s, me, perk, ctx) {
       const d = perk.data, now = s.w.time, never = -fox.window - 1, before = d.before ?? never, last = d.last ?? never;
@@ -241,7 +241,7 @@ const perks: Record<string, PerkBehaviour> = {
 export const content: Content = {
   perks: Object.fromEntries(Object.entries(perks).map(([id, perk]) => [name(id), perk])),
   timers: {
-    // Не гибель: двойник рассеялся.
+    // Not a death: the double dispersed.
     [name('draft')](s, t) { const a = s.actor(t.owner); if (a && !a.dead) { a.dead = true; cue(s, 'draft.end', a); } },
   },
 };

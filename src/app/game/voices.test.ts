@@ -6,7 +6,7 @@ import { makeVoices } from './voices.ts';
 
 const until = async (ready: () => boolean): Promise<void> => { for (let i = 0; i < 400 && !ready(); i++) await new Promise((ok) => setTimeout(ok, 5)); assert.ok(ready()); };
 
-test('варианты звука живут одно место: на новом от каждого остаётся один, а прозвучавший снова получает все', async () => {
+test('sound variants live for one place: at a new one each keeps one, a played one gets all again', async () => {
   for (const id of [...catalog.keys()].slice(3)) catalog.delete(id);
   const [first, second] = [...catalog.keys()], context = { createBuffer: (_: number, length: number) => ({ length, copyToChannel() {} }) } as unknown as AudioContext;
   const { buffers, played, trim } = makeVoices(context), count = (id: string): number => buffers.get(id)?.length ?? 0;
@@ -17,7 +17,7 @@ test('варианты звука живут одно место: на ново�
   played(second);
   trim();
   await new Promise((ok) => setTimeout(ok, 60));
-  assert.deepEqual([...buffers.values()].map((l) => l.length), [1, 1, 1], 'начатое для прежнего места тоже отменено');
+  assert.deepEqual([...buffers.values()].map((l) => l.length), [1, 1, 1], 'what was started for the old place is cancelled too');
   assert.equal(buffers.get(first)![0], main);
   played(first);
   await until(() => count(first) === pitches.length);

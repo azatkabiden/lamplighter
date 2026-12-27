@@ -7,17 +7,17 @@ import { foeDamage } from '../../data/formulas.ts';
 import { fly, meet } from './flight.ts';
 import { dry, dummy, hurt, of, range, run, shot, sum, tap, UNIT, wear } from './stand.test.ts';
 
-test('цель не проскочить ни на какой скорости, стоит она или бежит', () => {
+test('no skipping past a target at any speed, standing or running', () => {
   const s = range('bow'), r = makeRng(5, 'meet');
   for (let n = 0; n < 600; n++) {
     const face = rnd(r, -3, 3), d = rnd(r, 2, 9), speed = rnd(r, 5, 400), side = rnd(r, -0.45, 0.45);
     const a = dummy(s, cos(face) * d - sin(face) * side, sin(face) * d + cos(face) * side, { r: 0.35 });
-    // Навстречу, вбок или прочь: рывок до 13 м/с.
+    // Head-on, sideways or away: charge up to 13 m/s.
     const dash = n % 2 ? rnd(r, 0, 13) : 0, to = rnd(r, -3, 3);
     let time = 0, hit = false, passed = false;
     if (dash) s.nav.dash(a, a.x + cos(to) * dash, a.z + sin(to) * dash, 1, true);
     const it = shot(s, { face, speed, maxDist: 14, r: 0.15 });
-    // Независимый счёт: тот же полёт мелкими долями шага.
+    // Independent count: same flight in small tick fractions.
     while (!it.dead && time++ < 200) {
       const ax = it.x, az = it.z, id = it.id;
       const seen = run(s, 1), over = of(seen, 'shotEnd').find((e) => e.shot === id);
@@ -29,14 +29,14 @@ test('цель не проскочить ни на какой скорости, 
       }
       if (over) break;
     }
-    assert.ok(!passed, `зерно ${n}: прошёл сквозь цель на ${speed.toFixed(0)} м/с`);
-    if (!dash) assert.ok(hit, `зерно ${n}: стоящую цель не задел`);
+    assert.ok(!passed, `seed ${n}: passed through the target at ${speed.toFixed(0)} m/s`);
+    if (!dash) assert.ok(hit, `seed ${n}: missed a standing target`);
     a.dead = true;
     run(s, 1);
   }
 });
 
-test('стену и её угол не проскочить ни на какой скорости', () => {
+test('no skipping past a wall or its corner at any speed', () => {
   const s = range('bow'), r = makeRng(9, 'wall');
   for (let n = 0; n < 400; n++) {
     s.map.walls.length = 0;
@@ -45,16 +45,16 @@ test('стену и её угол не проскочить ни на какой
     const w = { x, z, x2: x + cos(turn) * len, z2: z + sin(turn) * len, r: thick, low: false };
     if (hypot(w.x2, w.z2) < 1.5) continue;
     s.map.walls.push(w);
-    // Чуть внутрь угла: самый опасный случай.
+    // Slightly inside the corner: the riskiest case.
     const face = at + (rnd(r, -1, 1) * thick * 0.95) / d, speed = rnd(r, 5, 600);
     const id = shot(s, { face, speed, maxDist: 12 }).id;
     const over = of(run(s, 200, {}), 'shotEnd').find((e) => e.shot === id)!;
-    assert.equal(over.why, 'wall', `зерно ${n}, ${speed.toFixed(0)} м/с`);
+    assert.equal(over.why, 'wall', `seed ${n}, ${speed.toFixed(0)} m/s`);
     assert.ok(hypot(over.x, over.z) <= hypot(x, z) + thick + 2);
   }
 });
 
-test('враг за стеной цел, низкая стена снаряду не мешает', () => {
+test('a foe behind a wall is safe, a low wall does not stop projectiles', () => {
   const s = range('bow'), a = dummy(s, 5);
   s.map.walls.push({ x: 3, z: -1, x2: 3, z2: 1, r: 0.2, low: false });
   assert.deepEqual(hurt([...tap(s), ...run(s, 40)], a), []);
@@ -63,7 +63,7 @@ test('враг за стеной цел, низкая стена снаряду 
   assert.deepEqual(hurt([...tap(s), ...run(s, 40)], a), [20]);
 });
 
-test('дуга летит над стенами и врагами', () => {
+test('the arc flies over walls and foes', () => {
   const s = range('bow'), way = dummy(s, 3), at = dummy(s, 6);
   s.map.walls.push({ x: 4, z: -2, x2: 4, z2: 2, r: 0.3, low: false });
   shot(s, { total: 0.5, tx: 6, tz: 0, data: { area: 1 } });
@@ -73,7 +73,7 @@ test('дуга летит над стенами и врагами', () => {
   assert.equal(of(seen, 'shotEnd')[0].why, 'landed');
 });
 
-test('рикошет: от стены по нормали, к соседу с долей урона и вторичным', () => {
+test('ricochet: off a wall along the normal, to a neighbor with reduced damage and secondary', () => {
   const s = range('bow');
   s.map.walls.push({ x: 5, z: -4, x2: 5, z2: 4, r: 0.5, low: false });
   const it = shot(s, { face: 0.5, bounce: 1, data: { share: 0.6 } }), vz = it.vz;
@@ -86,21 +86,21 @@ test('рикошет: от стены по нормали, к соседу с д
   const seen = run(s, 40);
   assert.deepEqual([a.maxHp - a.hp, b.maxHp - b.hp], [10, 6]);
   assert.deepEqual(of(seen, 'hit').map((e) => e.secondary), [false, true]);
-  // Соседа нет: обычный конец.
+  // No neighbor: normal end.
   b.dead = true;
   run(s, 1);
   shot(s, { bounce: 1, data: { share: 0.6 } });
   assert.equal(of(run(s, 40), 'shotEnd')[0].why, 'hit');
 });
 
-test('пробой: по одному разу каждому и ровно столько, сколько сказано', () => {
+test('pierce: once each and exactly as many as stated', () => {
   const s = range('bow'), list = [2, 3, 4, 5].map((x) => dummy(s, x));
   shot(s, { pierce: 2, speed: 300 });
   run(s, 5);
   assert.deepEqual(list.map((a) => a.maxHp - a.hp), [10, 10, 10, 0]);
 });
 
-test('перекат: снаряд летит дальше и ранит того, кто за спиной', () => {
+test('roll: the projectile flies on and hurts whoever is behind', () => {
   const s = range('bow'), me = s.hero.actor(), pal = dummy(s, -3, 0, { team: 'hero' });
   const it = shot(s, { team: 'foe', x: 4, face: Math.PI, owner: 0 });
   me.safeUntil = s.w.time + 0.3;
@@ -109,14 +109,14 @@ test('перекат: снаряд летит дальше и ранит тог�
   assert.equal(of(seen, 'blocked').filter((e) => e.target === me.id).length, 1);
   assert.equal(pal.maxHp - pal.hp, 10);
   assert.ok(it.dead || !s.w.shots.length);
-  // Неуязвимость кончилась, пока снаряд внутри: всё равно увернулся.
+  // Invulnerability ended while the projectile was inside: still dodged.
   shot(s, { team: 'foe', x: 1.5, face: Math.PI, speed: 2 });
   me.safeUntil = s.w.time + 0.6;
   run(s, 90);
   assert.equal(me.hp, me.maxHp);
 });
 
-test('отражение: летит обратно чужим, рост и счёт выстрела того, кто отразил', () => {
+test("reflection: flies back as another's, growth and shot count of the reflector", () => {
   const mirror: Content['perks'] = { 'try.mirror': { shotMeet(s, me, _p, it) { s.ranged.reflect(it, me); } } };
   const s = range('bow', { extra: [{ perks: mirror }] }), me = s.hero.actor(), foe = dummy(s, 5, 0, { power: 21 });
   s.addPerk(me, 'try.mirror');
@@ -127,7 +127,7 @@ test('отражение: летит обратно чужим, рост и сч
   assert.ok(Math.abs(foe.maxHp - foe.hp - 10 * foeDamage(1)) < 1e-6, `${foe.maxHp - foe.hp}`);
   assert.equal(of(seen, 'blocked')[0].why, 'mirror');
   assert.notEqual(it.swing, swing);
-  // Диск героя, отражённый врагом: летит в героя, заряд вернётся сам.
+  // Hero disc reflected by a foe: flies at the hero, the charge returns itself.
   s.dropPerk(me, 'try.mirror');
   s.addPerk(foe, 'try.mirror');
   wear(s, 'disc');
@@ -140,7 +140,7 @@ test('отражение: летит обратно чужим, рост и сч
   assert.equal(s.w.hero.ammo, 3);
 });
 
-test('одной цели от одного выстрела со всеми осколками не больше 120%', () => {
+test('one target takes no more than 120% from one shot with all shards', () => {
   const s = range('bow'), a = dummy(s, 3), me = s.hero.actor();
   const swing = s.newId(), from = { owner: me.id, swing, blow: dry({ scale: 'ranged', base: 20 }) };
   for (let n = 0; n < 5; n++) shot(s, { ...from, mul: 0.45, face: (n - 2) * 0.05 });
@@ -150,7 +150,7 @@ test('одной цели от одного выстрела со всеми о�
   assert.equal(sum(hurt(run(s, 30), b)), 20);
 });
 
-test('урон запечён: гибель хозяина, смена вещи и прибавки в полёте его не меняют', () => {
+test('damage is baked: owner death, item swap and buffs in flight do not change it', () => {
   let bonus = 0.5;
   const s = range('bow', { extra: [{ perks: { 'try.add': { mods(_s, _me, _p, m) { m.rangedDamage += bonus; } } } }] }), a = dummy(s, 9);
   s.addPerk(s.hero.actor(), 'try.add');
@@ -171,7 +171,7 @@ test('урон запечён: гибель хозяина, смена вещи 
   assert.ok(Math.abs(of(run(s, 60), 'hit').find((e) => e.target === me.id)!.amount - 10 * foeDamage(21)) < 1e-9);
 });
 
-test('снаряды врагов замедляются вместе с врагами, свои нет', () => {
+test('foe projectiles slow with foes, yours do not', () => {
   const s = range('bow');
   s.w.env.foeTempo = 0.5;
   const foe = shot(s, { team: 'foe', x: 5, z: 5 }), own = shot(s, { x: 5, z: 7 });
@@ -179,7 +179,7 @@ test('снаряды врагов замедляются вместе с вра�
   assert.ok(Math.abs(foe.x - 6) < 1e-9 && Math.abs(own.x - 7) < 1e-9);
 });
 
-test('предмет: слышит удар с уроном, сплошной останавливает, хлипкий пропускает', () => {
+test('prop: hears a hit with damage, a solid one stops, a flimsy one lets through', () => {
   const got: number[] = [];
   const s = range('bow', { extra: [{ props: { bell: { hit(_s, _p, h) { got.push(h.amount / UNIT); } } } }] }), a = dummy(s, 6), by = dummy(s, 3.3, 0.6);
   const p = s.level.prop('bell', 3, 0);
@@ -192,21 +192,21 @@ test('предмет: слышит удар с уроном, сплошной о
   assert.equal(got.length, 2);
 });
 
-test('осколок, рождённый в полёте, ждёт следующего шага, цепочка не бесконечна в одном шаге', () => {
+test('a shard born in flight waits for the next step, the chain is not endless in one step', () => {
   const s = range('bow', { extra: [{ shots: { split: { end(it, o) { it.ranged.fire({ def: 'split', owner: 0, team: 'hero', x: o.x, z: o.z, face: 0, speed: 20, maxDist: 0.01, blow: o.blow }); } } } }] });
   shot(s, { def: 'split', maxDist: 0.01 });
   const seen = run(s, 10);
   assert.equal(of(seen, 'shot').length, 10);
 });
 
-test('в толпе разного роста задеты ровно те, кого находит полный перебор', () => {
+test('in a mixed-height crowd exactly those found by full search are hit', () => {
   const r = makeRng(3, 'crowd');
   let hits = 0;
   for (let n = 0; n < 60; n++) {
     const s = range('bow'), list = [];
     s.w.props.length = 0;
     for (let i = 0; i < 40; i++) list.push(dummy(s, rnd(r, -9, 9), rnd(r, -9, 9), { r: i % 10 ? rnd(r, 0.2, 0.6) : rnd(r, 1, 2.5) }));
-    // Стоят на месте: проверяется только отбор, без толкотни и шагов.
+    // Stand still: only selection is checked, no crush or steps.
     for (const a of list) { a.px = a.x; a.pz = a.z; }
     for (let shots = 0; shots < 10; shots++) {
       const x = rnd(r, -9, 9), z = rnd(r, -9, 9), face = rnd(r, -3, 3), d = 8;
@@ -215,7 +215,7 @@ test('в толпе разного роста задеты ровно те, ко
       for (let k = 0; k < 200 && !it.dead; k++) fly(s, 1 / 60);
       const dx = cos(face) * d, dz = sin(face) * d;
       const all: number[] = list.filter((a) => meet(x - a.x, z - a.z, dx, dz, a.r + it.r, a.r) >= 0).map((a) => a.id);
-      assert.deepEqual([...it.hits].sort((a, b) => a - b), all, `зерно ${n}, выстрел ${shots}`);
+      assert.deepEqual([...it.hits].sort((a, b) => a - b), all, `seed ${n}, shot ${shots}`);
       hits += all.length;
     }
   }

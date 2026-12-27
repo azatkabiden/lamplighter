@@ -1,7 +1,7 @@
-// Заставка и титры. Свой холст поверх всего: игра под ним стоит и ничего не слышит.
-//   const film = openCinema(document.body, 'intro', { quality: 'high' });
-//   await film.done;                           досмотрели, пропустили или картинка не открылась: играем дальше
-// Пропуск в любой миг, даже пока грузится: Esc сразу, любая клавиша или кнопка мыши удержанием.
+// Intro and credits. Own canvas on top of everything: the game underneath is stopped and hears nothing.
+// const film = openCinema(document.body, 'intro', { quality: 'high' });
+// await film.done;                           watched, skipped or the picture failed to open: play on
+// Skip at any moment, even while loading: Esc at once, any key or mouse button by holding.
 import * as text from '../../data/text/cinema.ts';
 import { smooth } from '../anim/vec.ts';
 import * as campfire from './camp.ts';
@@ -10,10 +10,10 @@ import { openSet, type CinemaSet, type SetOptions } from './set.ts';
 
 export type FilmName = 'intro' | 'credits';
 export type FilmEnd = 'end' | 'skip' | 'error';
-export interface FilmOptions extends SetOptions { /** стоять на месте и ждать seek */ hold?: boolean }
+export interface FilmOptions extends SetOptions { /** stand still and wait for seek */ hold?: boolean }
 export interface Film { ready: Promise<void>; done: Promise<FilmEnd>; readonly time: number; readonly total: number; seek(t: number): void; skip(): void }
 
-/** Уход в темноту и выход из неё между картинками, с. Сколько держать для пропуска, мс. */
+/** Fade to dark and back between pictures, s. How long to hold to skip, ms. */
 const FADE = 0.55, HOLD = 650, PIXELS = 3.7e6;
 const CSS = `.film{position:fixed;inset:0;z-index:900;background:#05060d;overflow:hidden;color:#ffeccb;font:600 clamp(20px,2.7vh,34px)/1.4 Podkova,ui-serif,Georgia,serif;cursor:none;user-select:none;text-shadow:0 2px 10px #000a,0 0 2px #000c}
 .film canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -43,24 +43,24 @@ export function openCinema(parent: HTMLElement, name: FilmName, o: FilmOptions):
     if (over) return;
     over = true; off.abort(); set?.dispose(); set = null; root.remove(); finish(how);
   }
-  const fail = (e: unknown): void => { if (over) return; console.error('заставка:', e); end('error'); };
+  const fail = (e: unknown): void => { if (over) return; console.error('cutscene:', e); end('error'); };
 
-  // Нажатия дальше картинки не идут: под ней меню или игра.
+  // Presses don't pass beyond the picture: the menu or game is underneath.
   const down = new Set<string>(), drop = (id: string): void => { down.delete(id); if (!down.size) held = -1; };
   const hear = (type: string, act: (e: Event) => void): void => addEventListener(type, (e) => { if (e instanceof KeyboardEvent && (e.metaKey || e.key === 'F11')) return; e.stopImmediatePropagation(); if (e.cancelable && type !== 'pointerdown') e.preventDefault(); act(e); }, { capture: true, passive: false, signal: off.signal });
-  // клавиша, которой выбрали «Новая игра», ещё зажата и повторяется: она не считается
+  // the key that picked "New game" is still held and repeating: it doesn't count
   hear('keydown', (e) => { const k = e as KeyboardEvent; if (k.repeat) return; if (k.code === 'Escape') { end('skip'); return; } if (!down.size) held = performance.now(); down.add(k.code); });
   hear('keyup', (e) => drop((e as KeyboardEvent).code));
   hear('pointerdown', () => { if (!down.size) held = performance.now(); down.add('mouse'); });
   for (const t of ['pointerup', 'pointercancel']) hear(t, () => drop('mouse'));
   for (const t of ['click', 'wheel', 'contextmenu', 'mousedown', 'mouseup']) hear(t, () => {});
   addEventListener('blur', () => { down.clear(); held = -1; }, { signal: off.signal });
-  canvas.addEventListener('webglcontextlost', () => fail(new Error('видеокарта потеряла картинку')), { signal: off.signal });
+  canvas.addEventListener('webglcontextlost', () => fail(new Error('the video card lost the picture')), { signal: off.signal });
 
   const fit = (): void => { if (!set) return; const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, Math.sqrt(PIXELS / (w * h))); set.size(w * d, h * d); };
   addEventListener('resize', fit, { signal: off.signal });
 
-  /** Кадр в миг t: какая картинка, свет, подпись. */
+  /** Frame at time t: which picture, light, caption. */
   function paint(t: number, dt: number): void {
     let i = 0, from = 0;
     while (i < shots.length - 1 && t >= from + shots[i].time) from += shots[i++].time;
@@ -91,14 +91,14 @@ export function openCinema(parent: HTMLElement, name: FilmName, o: FilmOptions):
     if (over) { opened.dispose(); return; }
     set = opened; shots = name === 'intro' ? snow.intro(set) : [campfire.camp(set)]; total = shots.reduce((n, p) => n + p.time, 0);
     fit();
-    // первый кадр собирает шейдеры в темноте, счёт времени после него
+    // the first frame compiles shaders in the dark, time is counted after it
     paint(0, 0); set.view.sync(); last = 0;
   })().catch(fail);
   requestAnimationFrame(loop);
   return { ready, done, get time() { return time; }, get total() { return total; }, skip: () => end('skip'), seek(t) { if (!set) return; time = t; for (let i = 0; i < 3; i++) paint(t, i ? 1 / 60 : 1); } };
 }
 
-/** Бегущие строки: выезжают снизу и уходят вверх, в конце остаётся одна фраза. */
+/** Scrolling lines: come in from the bottom and go up, one phrase remains at the end. */
 function titles(root: HTMLElement): (t: number, all: number) => void {
   const roll = add(root, 'div', 'roll'), last = add(root, 'div', 'last', text.credits.end), START = 1.5, STOP = 9;
   add(roll, 'h1', '', text.credits.title);

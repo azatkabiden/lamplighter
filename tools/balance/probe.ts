@@ -4,36 +4,36 @@ import type { Out } from './stands.ts';
 import { est, ratio } from './stats.ts';
 import type { Est } from './stats.ts';
 
-/** law: граница из BALANCE; note: своя мерка симулятора; edge: внутри, но без запаса. */
+/** law: bound from BALANCE; note: simulator's own measure; edge: inside, but no margin. */
 export type Level = 'law' | 'note' | 'edge';
 export interface Finding { id: string; level: Level; title: string; got: Est | null; text: string; lo: number; hi: number; off: number; repeat: string; advice: string }
-/** Строка полной таблицы. */
+/** Full table row. */
 export interface Row { id: string; what: string; v: number; err: number; n: number; cv: number; lo: number; hi: number }
 
 export interface Side { stand: string; build: string; field: string }
 export interface Probe {
   id: string; what: string; law: boolean; lo?: number; hi?: number; place?: Place;
   a: Side;
-  /** С чем сравнивать. Нет: значение само по себе. */
+  /** What to compare with. None: the value stands alone. */
   b?: Side;
-  /** Меньше значит лучше: отношение переворачивается. */
+  /** Less is better: the ratio flips. */
   flip?: boolean;
   n: number; max: number;
   repeat: string;
-  /** Что менять, если значение вышло. */
+  /** What to change if the value went out. */
   advice?: (v: number, bound: number) => string;
 }
-/** Номер первого зерна перепроверки: с первыми прогонами она не пересекается. */
+/** First recheck seed number: it doesn't overlap the first runs. */
 const FRESH = 50_000;
-/** Во сколько раз раздвинуть 95% интервал, чтобы вышло 99%. */
+/** How many times to widen the 95% interval to get 99%. */
 const WIDE = 1.31;
-/** Настолько числа расходятся от шага в 1/60 с и округления. */
+/** Numbers diverge this much from the 1/60 s step and rounding. */
 const ROUND = 0.003;
-/** Ближе этой доли к границе запаса нет. */
+/** Closer than this fraction to the bound means no margin. */
 const CLOSE = 0.015;
 
-export const pct = (v: number): string => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.0995 ? 1 : 0)}%`.replace('.', ',');
-export const num = (v: number, k = 2): string => v.toFixed(k).replace('.', ',').replace('-', '−');
+export const pct = (v: number): string => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(Math.abs(v) < 0.0995 ? 1 : 0)}%`;
+export const num = (v: number, k = 2): string => v.toFixed(k).replace('-', '−');
 
 export function makeDesk(m: Meter) {
   const rows: Row[] = [], findings: Finding[] = [];
@@ -44,7 +44,7 @@ export function makeDesk(m: Meter) {
   }
   const { lo: LO, hi: HI } = { lo: -Infinity, hi: Infinity };
   const side = (p: Probe, e: Est): -1 | 0 | 1 => (e.v + e.err * WIDE < (p.lo ?? LO) * (1 - ROUND) ? -1 : e.v - e.err * WIDE > (p.hi ?? HI) * (1 + ROUND) ? 1 : 0);
-  /** Интервал накрыл границу: одного замера мало. */
+  /** Interval covers the bound: one measurement isn't enough. */
   const vague = (p: Probe, e: Est): boolean => [p.lo, p.hi].some((x) => x !== undefined && Math.abs(e.v - x) < e.err * WIDE && Math.abs(e.v - x) > CLOSE * x);
 
   function add(p: Pick<Probe, 'id' | 'what' | 'law' | 'lo' | 'hi' | 'repeat' | 'advice'>, e: Est, out: -1 | 0 | 1, text = ''): void {
@@ -55,8 +55,8 @@ export function makeDesk(m: Meter) {
     rows, findings, measure, add,
     log(p: Pick<Probe, 'id' | 'what' | 'lo' | 'hi'>, e: Est): void { rows.push({ id: p.id, what: p.what, ...e, lo: p.lo ?? LO, hi: p.hi ?? HI }); },
     /**
-     * Измерить и решить. Сомнение снимается новыми прогонами, пока не кончится предел. Находка только тогда, когда
-     * за границей весь интервал, и свежие зёрна это подтвердили: иначе из сотни честных замеров один всегда был бы «имбой».
+     * Measure and decide. Doubt is removed by new runs until the limit ends. A finding only when
+     * the whole interval is past the bound and fresh seeds confirmed it: else one of a hundred honest measurements would always be "imba".
      */
     async judge(p: Probe): Promise<Est> {
       let n = p.n, e = await measure(p, n);

@@ -8,13 +8,13 @@ import type { SimOptions } from '../sim.ts';
 
 export const emptyInput = (): Input => ({ moveX: 0, moveZ: 0, aimX: 1, aimZ: 0, held: buttons(false), pressed: [], commands: [], assist: true });
 
-/** Арена без волн: враги только те, кого поставили. */
+/** Arena without waves: only placed foes. */
 export const quiet = (o: SimOptions = {}, spec: Partial<RunSpec> = {}): Sim =>
   createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [], ...spec }, starter(newProfile()), o);
 
 /**
- * Долгий бой: герой с сильной бронёй бьётся по простому правилу, без случайности. Уровень 'test' это арена с волнами:
- * дорогу по настоящей карте это правило не находит.
+ * Long fight: a hero with strong armor fights by a simple rule, no randomness. Level 'test' is an arena with waves:
+ * this rule can't find the way on a real map.
  */
 export function longFight(seed: number, o: SimOptions = {}, level = 'test'): Sim {
   const profile = starter(newProfile());
@@ -42,7 +42,7 @@ export function fightInput(s: Sim, i: Input): Input {
     i.aimZ = best.z;
     if (len > 1.8) {
       const x = (best.x - me.x) / len, z = (best.z - me.z) / len;
-      // Каждые три секунды секунду идёт вбок: так обходит камни.
+      // Every three seconds walks sideways for a second: that gets around rocks.
       const aside = s.w.tick % 180 < 60;
       i.moveX = aside ? -z : x;
       i.moveZ = aside ? x : z;

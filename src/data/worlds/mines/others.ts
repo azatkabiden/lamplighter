@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Развилки: кристаллы или вагонетка. */
+/** Forks: crystals or minecart. */
 export const forks = [
-  // Два штрека: по верхнему светят кристаллы, по нижнему ходит вагонетка.
+  // Two drifts: crystals glow along the upper, a minecart runs the lower.
   piece('mines', {
     id: 'mines.drifts', role: 'fork', size: [40, 24], exits: 'w2 e1 e3 n2',
     map: [
@@ -38,7 +38,7 @@ export const forks = [
       ['foe 21,6 24,21', 'foe 36,6 far', 'chest 5,4', 'note 24,22'],
     ],
   }),
-  // Стрелка на развилке: переведи рычаг, и вагонетка уйдёт вниз, а не по прямой.
+  // Switch at the fork: throw the lever and the minecart goes down, not straight.
   piece('mines', {
     id: 'mines.junction', role: 'fork', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -81,10 +81,10 @@ export const forks = [
   }),
 ];
 
-/** Уникальные места по уровням: клеть и Искра (3-1), поющая жила (3-2), забой со стрелкой (3-3). */
+/** Unique spots by level: cage and Spark (3-1), Singing Vein (3-2), face with a switch (3-3). */
 export const specials = [
-  // 3-1: провал от стены до стены, на тот берег только клетью: три остановки, три боя. Выход всегда e3.
-  // На том берегу клеть Искры, заклинило.
+  // 3-1: chasm wall to wall, across only by cage: three stops, three fights. Exit is always e3.
+  // On the far side Spark's cage, jammed.
   piece('mines', {
     id: 'mines.hoist', role: 'special', size: [40, 32], exits: 'w1 w3 s1 e3',
     map: [
@@ -127,7 +127,7 @@ export const specials = [
       ['foe 7,29 3,24', 'foe 35,3 far', 'chest 36,8', 'note 6,3'],
     ],
   }),
-  // 3-2: жила поёт. Повтори мелодию из четырёх нот, и стена посередине разойдётся: короткий путь и кладовая.
+  // 3-2: the vein sings. Repeat the four-note melody and the wall in the middle parts: a shortcut and a storeroom.
   piece('mines', {
     id: 'mines.vein', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: [
@@ -169,7 +169,7 @@ export const specials = [
       ['foe 23,17 17,7', 'foe 35,20 far', 'chest 36,4', 'secret 34,29 bush', 'door 34,26@90 w=4 bush', 'note 6,26'],
     ],
   }),
-  // 3-3: забой с рельсовым кольцом. Стрелка уводит вагонетку в завал, и открывается ход сквозь целик.
+  // 3-3: face with a rail ring. The switch sends the minecart into the rockfall, and a way through the pillar opens.
   piece('mines', {
     id: 'mines.face', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: [
@@ -216,9 +216,9 @@ export const specials = [
   }),
 ];
 
-/** Выработка стража и зал Слепого Бура. */
+/** Guardian working and Blind Drill hall. */
 export const arenas = [
-  // Выработка стража: целики по углам, середина пустая.
+  // Guardian working: pillars in the corners, empty middle.
   piece('mines', {
     id: 'mines.works', role: 'arena', size: [32, 32], exits: 'w2 s3',
     map: [
@@ -253,7 +253,7 @@ export const arenas = [
       ['block 10,8 mines.crib w=1.7 d=1.7', 'block 21,23 mines.crib w=1.7 d=1.7'],
     ],
   }),
-  // Круглый зал Бура, тридцать метров: четыре колокола-лампы и кристаллы под самой кровлей.
+  // Drill's round hall, thirty meters: four bell lamps and crystals right under the roof.
   piece('mines', {
     id: 'mines.bore', role: 'arena', size: [40, 32], exits: 'w2',
     map: [

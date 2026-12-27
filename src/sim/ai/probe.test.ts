@@ -9,7 +9,7 @@ import { content } from '../content.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
 import type { SimOptions } from '../sim.ts';
 
-/** Общее для тестов ai, самих тестов здесь нет. Арена, где герой не умирает, и события по шагам. */
+/** Shared by ai tests, no tests here. An arena where the hero doesn't die, and events per tick. */
 export interface Probe { s: Sim; me: Actor; log: { t: number; e: GameEvent }[] }
 
 export function probe(o: SimOptions = {}, spec: Partial<RunSpec> = {}): Probe {
@@ -23,7 +23,7 @@ export function run(p: Probe, seconds: number, each?: () => void | boolean): voi
     if (each?.() === true) return;
   }
 }
-/** Крутить, пока не случится. Не случилось: false. */
+/** Run until it happens. Didn't happen: false. */
 export function until(p: Probe, done: () => boolean, limit = 15): boolean {
   let ok = false;
   run(p, limit, () => (ok = done()));
@@ -32,24 +32,24 @@ export function until(p: Probe, done: () => boolean, limit = 15): boolean {
 export const of = <T extends GameEvent['type']>(p: Probe, type: T): Extract<GameEvent, { type: T }>[] =>
   p.log.map((l) => l.e).filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);
 
-/** Враг, который уже в бою. */
+/** A foe already in combat. */
 export function foe(p: Probe, def: string, x: number, z: number, state = 'chase'): Actor {
   const a = p.s.ai.spawn(def, x, z);
   a.ai.state = state;
   return a;
 }
-/** Бьёт только этим ударом, остальные «отдыхают». Без id: основным. */
+/** Uses only this attack, the others "cool down". No id: the main one. */
 export function only(p: Probe, a: Actor, id = data.foes[a.def].attacks[0]): Actor {
   mindOf(p.s, a).used = kitOf(p.s, a.def).attacks.map((it) => (it.id === id ? -1e6 : 1e6));
   return a;
 }
-/** Враг, начавший замах основного удара. */
+/** A foe that started the main attack's windup. */
 export function winding(p: Probe, def: string, x = 1.5): Actor {
   const a = only(p, foe(p, def, x, 0));
-  if (!until(p, () => a.action?.phase === 'windup')) throw new Error(`${def} не начал замах`);
+  if (!until(p, () => a.action?.phase === 'windup')) throw new Error(`${def} did not start the windup`);
   return a;
 }
-/** Удар героя по врагу с точным уроном. */
+/** Hero hit on a foe with exact damage. */
 export function strike(p: Probe, a: Actor, o: Partial<Blow> = {}, from: { x: number; z: number } = p.me): number {
   return p.s.combat.hit(a, blow({ tag: 'test', scale: 'raw', base: 5, ...o }), { source: p.me.id, team: 'hero', x: from.x, z: from.z });
 }
@@ -59,10 +59,10 @@ export const wall = (p: Probe, x: number, z: number, x2: number, z2: number, low
 };
 export const zones = (p: Probe, a: Actor): Zone[] => p.s.w.zones.filter((z) => z.owner === a.id && !z.dead);
 
-/** Камера из src/view/camera: слою sim её не взять, поэтому числа здесь, а совпадение с тем файлом проверяет cases.test.ts. */
+/** Camera from src/view/camera: the sim layer can't import it, so the numbers are here and cases.test.ts checks they match that file. */
 export const PITCH = Math.atan2(14.2 - 1.45, Math.hypot(2.6, 18.3)), FOV = 36.5, CHEST = 0.9, DISTANCE = Math.hypot(2.7 - 0.5, 14.2 - CHEST, 16 + 0.4);
 const up = Math.sin(PITCH), along = Math.cos(PITCH), HALF = Math.tan((FOV * Math.PI) / 360);
-/** Видит ли игрок врага на этом месте хотя бы по пояс: экран 16:9, луч к глазу камеры не упирается в стену высотой 1,8 м. */
+/** Whether the player sees at least the upper body of a foe there: 16:9 screen, the ray to the camera eye doesn't hit a 1.8 m wall. */
 export function visible(s: Sim, x: number, z: number): boolean {
   const h = s.hero.actor(), dx = x - h.x, dz = z - h.z, belt = 0.6, wall = 1.8, y = belt - CHEST;
   const depth = DISTANCE - dz * along - y * up, high = y * along - dz * up;
@@ -71,7 +71,7 @@ export function visible(s: Sim, x: number, z: number): boolean {
   return s.nav.ray(x, z, x - dx * k, z + (DISTANCE * along - dz) * k, false) === 1;
 }
 
-/** Повадок мира ещё нет: вместо них простой удар по строке таблицы. Появится настоящая, встанет она. */
+/** No world behaviors yet: a simple hit from the table row instead. A real one takes its place when it appears. */
 export function standIns(): Content {
   const out: Required<Pick<Content, 'mobs' | 'attacks'>> = { mobs: {}, attacks: {} };
   for (const foe of Object.values(data.foes)) {

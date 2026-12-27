@@ -8,32 +8,32 @@ import { alarm, step } from './brain.ts';
 import { besieged } from './mind.ts';
 
 /**
- * Каркас повадок. Врагу мира обычно хватает строки data.foes, строк data.attacks и удара: сон, замечание, путь,
- * кружение, очередь, замах с зоной, передышку, прерывание и возврат домой ведёт каркас.
+ * Behavior frame. A world foe usually needs a data.foes row, data.attacks rows and a strike: the frame runs sleep, noticing, path,
+ * circling, queue, windup with zone, breather, interrupts and going home.
  *
- * Состояния me.ai.state: sleep, idle (бродит) → notice → chase; home, scatter (рассыпался). 'boss': каркас не вмешивается.
- * numbers.far в таблице делает врага стрелком: держит near…far. numbers.reach: с какого расстояния бьёт, иначе по зоне.
- * Атаки с местом melee и ranged каркас начинает сам. Атаки free (поддержка) зовёт think.
- * think идёт после движения каркаса и может его переписать. Поставил move.mode = 'stay': враг намеренно стоит и не бьёт.
- * Настройка под себя в spawn: me.data.notice (на каком расстоянии замечает), near, far, turn (поворот, рад/с).
- * near без far не действует: расстояние держит только стрелок.
- * Засада (Кустарь в кусте): в spawn поставить me.ai.state = 'sleep' и me.data.notice = 4, иначе часть бродит и выдаёт себя.
- * Связка (Ледоруб): end первого удара зовёт s.ai.attack(me, 'ledorub.second'), второму в data.attacks стоит numbers.follow: 1.
- * Место в очереди остаётся за врагом, передышка одна, после последнего. Без follow каркас начнёт второй удар и сам по себе.
- * blow не бьёт сквозь стену, даже выросшую во время замаха. Удару по земле, которому она не помеха, поставить ground: true.
- * ground стоит у того, что вылезает из-под земли: stump.fist, drill.surface, snuffer.burrow. У kamenschik.slam его нет, стена закрывает.
- * В touch и tailStep стену проверяет сама атака.
- * died срабатывает от любой гибели, и от самоподрыва через s.combat.kill тоже: взрыв писать в одном месте, а не в двух.
- * Нужна новая волна сразу в бой: s.ai.spawn(…).ai.state = 'chase'.
+ * States me.ai.state: sleep, idle (wanders) → notice → chase; home, scatter (scattered). 'boss': the frame does not interfere.
+ * numbers.far in the table makes a foe a shooter: keeps near…far. numbers.reach: distance it hits from, otherwise by zone.
+ * Attacks with melee and ranged slots the frame starts itself. free attacks (support) are called by think.
+ * think runs after the frame's movement and may overwrite it. Set move.mode = 'stay': the foe stands on purpose and does not strike.
+ * Self tuning in spawn: me.data.notice (noticing distance), near, far, turn (rotation, rad/s).
+ * near without far has no effect: only a shooter keeps distance.
+ * Ambush (Bushling in a bush): in spawn set me.ai.state = 'sleep' and me.data.notice = 4, otherwise some wander and give themselves away.
+ * Chain (Icepick): end of the first strike calls s.ai.attack(me, 'icepick.second'), the second has numbers.follow: 1 in data.attacks.
+ * The queue slot stays with the foe, one breather after the last. Without follow the frame starts the second strike on its own too.
+ * blow does not hit through a wall, even one grown during windup. Give a ground hit it does not block ground: true.
+ * ground is set on what comes out from under the ground: stump.fist, drill.surface, snuffer.burrow. stonemason.slam lacks it, a wall blocks.
+ * In touch and tailStep the attack checks the wall itself.
+ * died fires on any death, self-detonation via s.combat.kill included: write the blast in one place, not two.
+ * Need a new wave straight into combat: s.ai.spawn(…).ai.state = 'chase'.
  *
- * Пример: Рогач целиком.
+ * Example: the whole Antlerback.
  *
- *   const row = data.attacks['rogach.charge'];
+ *   const row = data.attacks['antlerback.charge'];
  *   const hurt = blow({ tag: row.id, base: row.damage, heavy: row.heavy, push: 1.5 });
  *   export const content: Content = {
- *     mobs: { rogach: { spawn(_s, me) { me.data.turn = 2.5; } } },
+ *     mobs: { antlerback: { spawn(_s, me) { me.data.turn = 2.5; } } },
  *     attacks: {
- *       'rogach.charge': {
+ *       'antlerback.charge': {
  *         windup: row.windup, tail: row.tail, seat: 'melee', warn: row.warn!,
  *         touch(s, me, act) {
  *           s.nav.dash(me, me.x + cos(act.face) * 9, me.z + sin(act.face) * 9, row.numbers.dash);
@@ -94,7 +94,7 @@ function api(s: Sim): AiApi {
   return it;
 }
 
-/** Куст прячет стоящих внутри. Чужую невидимость не трогает. */
+/** A bush hides those inside. Leaves others' invisibility alone. */
 function hide(s: Sim): void {
   const m = s.w.mod.ai, cover = s.w.zones.filter((z) => z.cover && !z.dead);
   if (!cover.length && !m.covered.length) return;
@@ -109,7 +109,7 @@ const reveal = (s: Sim, a: Actor | null, time: number): void => { if (a) a.revea
 export const ai: Module<'ai'> = {
   name: 'ai', api,
   start(s) { s.w.mod.ai = { minds: {}, covered: [], searched: 0, echoes: [] }; },
-  // Продолжение вылазки: герой уже на привале, начатые замахи сняты.
+  // Run resume: hero already at the campfire, started windups removed.
   resume(s) {
     for (const a of s.w.actors) if (a.id !== s.w.hero.id) interrupt(s, a);
     for (const e of s.w.mod.ai.echoes) { const a = s.actor(e.owner); if (a && e.go) drop(s, a, e.act); }
@@ -125,7 +125,7 @@ export const ai: Module<'ai'> = {
     status(s, e) {
       const a = e.on && (e.status === 'stun' || e.status === 'frozen') ? s.actor(e.target) : null;
       if (!a || a.id === s.w.hero.id || a.action?.phase !== 'windup') return;
-      // Стража и босса заморозка не сбивает, только оглушение.
+      // Freeze does not break a guardian or boss, only stun.
       if (e.status === 'frozen' && (a.rank === 'guard' || a.rank === 'boss')) return;
       interrupt(s, a);
     },
@@ -135,7 +135,7 @@ export const ai: Module<'ai'> = {
       for (const a of [...s.near(e.x, e.z, e.r)]) {
         if (a.team !== 'foe') continue;
         reveal(s, a, 4);
-        // Теневой щит простых врагов гаснет. Щит элитного ломает его свойство.
+        // Ordinary foes' shadow shield goes out. An elite's shield is broken by its trait.
         if (a.rank === 'plain' && a.shield > 0) { a.shield = 0; a.shieldUntil = 0; s.emit('shield', { target: a.id, amount: 0, broken: true }); }
       }
     },

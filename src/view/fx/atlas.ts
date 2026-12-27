@@ -1,4 +1,4 @@
-// Мазки кисти: рисуются формулами один раз. Каналы: форма, тон внутри мазка (светлое и тёмное), зерно, по которому мазок распадается.
+// Brush strokes: drawn by formulas once. Channels: shape, tone within the stroke (light and dark), seed by which the stroke breaks apart.
 
 export const SMALL = ['dab', 'glow', 'flame', 'chip', 'splinter', 'puff', 'star', 'streak', 'leaf', 'flake', 'drop', 'bubble', 'arc', 'feather', 'five', 'mote'] as const;
 export const LARGE = ['ring', 'scorch', 'crack', 'splash', 'burst', 'medal', 'pool', 'frost', 'claw', 'puddle', 'swirl', 'wave'] as const;
@@ -12,7 +12,7 @@ const clamp = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const step = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hash = (x: number, y: number): number => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const wrap = (n: number, period: number): number => (period ? ((n % period) + period) % period : n);
-/** Гладкий шум; period сворачивает его в плитку. */
+/** Smooth noise; period wraps it into a tile. */
 function noise(x: number, y: number, period = 0): number {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
   const l = wrap(ix, period), r = wrap(ix + 1, period), t = wrap(iy, period), m = wrap(iy + 1, period);
@@ -22,7 +22,7 @@ function noise(x: number, y: number, period = 0): number {
 const fbm = (x: number, y: number, period = 0): number => noise(x, y, period) * 0.55 + noise(x * 2, y * 2, period * 2) * 0.3 + noise(x * 4, y * 4, period * 4) * 0.15;
 const rough = (a: number, r: number, k: number, seed: number): number => (noise(Math.cos(a) * k + seed, Math.sin(a) * k + seed + r) - 0.5) * 2;
 
-/** x, y в −1…1, y вверх. Возвращает форму и тон. */
+/** x, y in −1…1, y up. Returns shape and tone. */
 type Paint = (x: number, y: number, r: number, a: number, out: [number, number]) => void;
 const lobe = (x: number, y: number, cx: number, cy: number, r: number): number => 1 - Math.hypot(x - cx, y - cy) / r;
 
@@ -30,7 +30,7 @@ const PAINT: Record<Shape, Paint> = {
   dab(x, y, r, a, o) { const d = 1 - r / (0.82 + rough(a, 0, 1.6, 3) * 0.12); o[0] = step(0, 0.25, d); o[1] = step(0.05, 0.75, d + (y - x) * 0.12 + (noise(x * 3, y * 9) - 0.5) * 0.35); },
   glow(_x, _y, r, _a, o) { const d = clamp(1 - r); o[0] = d * d * (1.4 - 0.4 * d); o[1] = d * d; },
   flame(x, y, _r, _a, o) {
-    // язык: широкий низ, острый загнутый верх, внутри светлая капля
+    // tongue: wide bottom, sharp curled top, a light drop inside
     const t = (y + 0.85) / 1.75, bend = Math.sin(t * 3.4) * 0.16 * t, w = 0.5 * Math.pow(clamp(t * 3.2), 0.5) * Math.pow(clamp(1 - t), 0.8) * 1.5, d = 1 - Math.abs(x - bend) / Math.max(w, 0.001);
     o[0] = t > 0 && t < 1 ? step(0, 0.3, d) : 0;
     o[1] = step(0.1, 0.85, d * (1.25 - t) + (noise(x * 5, y * 2.2) - 0.5) * 0.45);
@@ -40,7 +40,7 @@ const PAINT: Record<Shape, Paint> = {
   puff(x, y, _r, _a, o) {
     const d = Math.max(lobe(x, y, 0, -0.12, 0.68), lobe(x, y, -0.4, -0.2, 0.48), lobe(x, y, 0.42, -0.16, 0.46), lobe(x, y, -0.14, 0.32, 0.5), lobe(x, y, 0.27, 0.26, 0.42));
     o[0] = step(0, 0.22, d + (fbm(x * 3 + 7, y * 3) - 0.5) * 0.12);
-    // свет сверху слева, как на лепной вате
+    // light from the top left, as on molded cotton
     o[1] = step(-0.35, 0.7, y * 0.7 - x * 0.35 + (fbm(x * 2.4, y * 2.4 + 3) - 0.5) * 0.9);
   },
   star(x, y, r, a, o) { const k = Math.pow(Math.abs(Math.cos(a * 2)), 7), s = 0.17 + 0.78 * k * (Math.abs(x) > Math.abs(y) ? 1 : 0.8), d = 1 - r / s; o[0] = step(0, 0.35, d); o[1] = step(0, 0.9, d + 0.25 - r * 0.5); },
@@ -54,7 +54,7 @@ const PAINT: Record<Shape, Paint> = {
   five(_x, _y, r, a, o) { const f = Math.abs((((a - Math.PI / 2) / TAU) * 5 + 5.5) % 1 - 0.5) * 2, d = 0.86 - 0.42 * f - r; o[0] = step(0, 0.1, d); o[1] = clamp(0.3 + d * 1.6 + ((((a / TAU) * 10 + 20) % 2) < 1 ? 0.25 : 0)); },
   mote(_x, _y, r, _a, o) { const core = step(0.5, 0.12, r), halo = Math.pow(clamp(1 - r), 1.8) * 0.7; o[0] = Math.max(core, halo); o[1] = clamp(core * 1.1 + 0.1); },
 
-  // край кольца 0,92: размер рисунка равен радиусу, запас на рваный край
+  // ring edge 0.92: drawing size equals the radius, margin for a ragged edge
   ring(x, y, r, a, o) { const w = 0.07 + rough(a, 0, 2.6, 5) * 0.045, d = 1 - Math.abs(r - (0.9 - w * 0.5)) / Math.max(w, 0.022); o[0] = Math.max(step(0, 0.45, d) * step(0.16, 0.42, noise(a * 3 + 40, r * 26) + 0.25), r < 0.9 ? Math.pow(r / 0.9, 6) * 0.26 : 0); o[1] = clamp((r - 0.72) * 4.2 + (noise(x * 4, y * 4) - 0.5) * 0.5); },
   scorch(x, y, r, a, o) { const e = 0.62 + rough(a, 0, 3.4, 11) * 0.24; o[0] = step(0, 0.4, 1 - r / e) * (0.65 + 0.35 * fbm(x * 5, y * 5)) + (noise(x * 11, y * 11) > 0.8 && r < 0.85 ? 0.35 : 0); o[1] = clamp(fbm(x * 6 + 3, y * 6) * 1.3 - 0.35 + r * 0.3); },
   crack(x, y, r, _a, o) {
@@ -72,7 +72,7 @@ const PAINT: Record<Shape, Paint> = {
   splash(x, y, r, a, o) { const k = 0.42 + 0.42 * Math.pow(noise(Math.cos(a) * 3.3 + 9, Math.sin(a) * 3.3 + 9), 1.4) + (hash(Math.floor((a / TAU) * 17 + 17), 2) > 0.62 ? 0.12 : 0), d = 1 - r / k; o[0] = Math.max(step(0, 0.16, d), noise(x * 9 + 5, y * 9) > 0.79 && r < 0.92 ? 0.9 : 0); o[1] = clamp(0.4 + (y - x) * 0.35 + (d < 0.22 ? 0.4 : 0) + (noise(x * 5, y * 5) - 0.5) * 0.3); },
   burst(_x, _y, r, a, o) { const n = 13, i = Math.floor((a / TAU) * n + n), f = Math.abs((((a / TAU) * n + n) % 1) - 0.5) * 2, len = 0.5 + 0.44 * hash(i % n, 21), w = 0.75 * (1 - r / len), d = r < len ? w - f + step(0.35, 0, r) * 0.8 : -1; o[0] = step(0, 0.25, d) * step(0, 0.14, r + 0.05); o[1] = clamp(1.25 - r * 1.35); },
   medal(_x, _y, r, a, o) {
-    // круг света: два тонких обода и лепестки фонаря
+    // circle of light: two thin rims and the lantern's petals
     const line = (at: number, w: number): number => step(w, w * 0.4, Math.abs(r - at)), p = Math.abs((((a / TAU) * 12 + 12) % 1) - 0.5) * 2, petal = step(0, 0.14, 0.16 * (1 - p * p) - Math.abs(r - 0.68)), dots = step(0.05, 0.02, Math.hypot((p - 1) * 0.2, r - 0.45));
     o[0] = Math.max(line(0.93, 0.028), line(0.84, 0.014), petal * 0.85, dots, line(0.3, 0.02) * 0.7, Math.pow(clamp(1 - r), 1.6) * 0.5); o[1] = clamp(0.95 - petal * 0.4 - Math.abs(r - 0.6) * 0.6);
   },
@@ -105,7 +105,7 @@ export function paintAtlas(): Uint8Array {
 }
 
 export const GRAIN = 128;
-/** Плитка: облака, ячейки, штрихи вдоль x, крупные пятна. */
+/** Tile: clouds, cells, strokes along x, large blotches. */
 export function paintGrain(): Uint8Array {
   const data = new Uint8Array(GRAIN * GRAIN * 4), cells = 8;
   for (let y = 0; y < GRAIN; y++) for (let x = 0; x < GRAIN; x++) {
@@ -121,6 +121,6 @@ export function paintGrain(): Uint8Array {
   return data;
 }
 
-/** Знаки чисел и доля места в строке. Буквы для «тыс.», «млн», «млрд» мельче цифр. */
-export const GLYPHS = '0123456789+!,.тысмлнрд';
-export const ADVANCE = [...GLYPHS].map((c) => ('0' <= c && c <= '9' ? 0.68 : c === '+' ? 0.7 : c === '!' ? 0.4 : c === ',' || c === '.' ? 0.32 : c === 'ы' || c === 'м' ? 0.6 : 0.48));
+/** Number glyphs and share of line space. Letters for "K", "M", "B" are smaller than digits. */
+export const GLYPHS = '0123456789+!,.тысмлнрдKMB';
+export const ADVANCE = [...GLYPHS].map((c) => ('0' <= c && c <= '9' ? 0.68 : c === '+' ? 0.7 : c === '!' ? 0.4 : c === ',' || c === '.' ? 0.32 : c === 'ы' || c === 'м' || c === 'M' ? 0.6 : 0.48));

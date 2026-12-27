@@ -9,10 +9,10 @@ import type { RngState } from '../../core/rng.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
 import { visible } from './probe.test.ts';
 
-/** Проверка честности: виден ли враг в кадре по настоящей перспективе камеры, а не по VIEW. Герой в центре, экран 16:10. */
+/** Honesty check: whether a foe is visible in frame by the camera's real perspective, not by VIEW. Hero in the center, 16:10 screen. */
 const D = Math.PI / 180, PITCH = 34.6 * D, HALF = Math.tan((36.5 / 2) * D), DIST = 21.2, SHIFT = 1.5;
 
-/** dx, dz от героя. Курсор уводит камеру на 1,5 м в самую неудобную сторону, тело ростом 1,2 м видно хотя бы по пояс. */
+/** dx, dz from the hero. The cursor moves the camera 1.5 m to the most awkward side, a 1.2 m body is visible at least to the waist. */
 function onScreen(dx: number, dz: number, aspect = 1.6): boolean {
   for (const [sx, sz] of [[0, 0], [SHIFT, 0], [-SHIFT, 0], [0, SHIFT], [0, -SHIFT]]) {
     const x = dx - sx, z = dz - sz, y = 0.6;
@@ -22,14 +22,14 @@ function onScreen(dx: number, dz: number, aspect = 1.6): boolean {
   return true;
 }
 
-/** FIRST: с какого зерна начать. */
+/** FIRST: which seed to start from. */
 const FIGHTS = Number(process.env.FIGHTS ?? 1000), FIRST = Number(process.env.FIRST ?? 0), THREADS = 3, SECONDS = 40;
-const KINDS = ['shoroh', 'shoroh', 'shoroh', 'plevun', 'schitnik', 'svechkoduv'];
+const KINDS = ['rustle', 'rustle', 'rustle', 'spitter', 'shieldbearer', 'candlesnuff'];
 
-interface Totals { fights: number; foes: number; attacks: number; hits: number; interrupted: number; scattered: number; /** Рассыпались на глазах, из них ближе 8 м; собрались на глазах. */ seen: number; close: number; gathered: number; home: number; wait: number; still: number; idle: number; bad: string[] }
+interface Totals { fights: number; foes: number; attacks: number; hits: number; interrupted: number; scattered: number; /** Scattered in sight, of them closer than 8 m; reassembled in sight. */ seen: number; close: number; gathered: number; home: number; wait: number; still: number; idle: number; bad: string[] }
 const zero = (): Totals => ({ fights: 0, foes: 0, attacks: 0, hits: 0, interrupted: 0, scattered: 0, seen: 0, close: 0, gathered: 0, home: 0, wait: 0, still: 0, idle: 0, bad: [] });
 
-/** Бот-мишень: бродит, стоит, бегает вдоль стен, иногда бьёт и катается. В каждом четвёртом бою стоит столбом. */
+/** Target bot: wanders, stands, runs along walls, sometimes hits and rolls. In every fourth fight stands like a post. */
 function makeBot(rng: RngState, still: boolean): (s: Sim, i: Input) => void {
   let until = 0, dir = 0, go = 0, hit = false;
   return (s, i) => {
@@ -49,8 +49,8 @@ function makeBot(rng: RngState, still: boolean): (s: Sim, i: Input) => void {
 
 function fight(seed: number, out: Totals): void {
   const rng = makeRng(seed, 'battle'), s = quiet({}, { seed, difficulty: pick(rng, ['dusk', 'night', 'dark']) });
-  const say = (text: string): void => { if (out.bad.length < 20) out.bad.push(`бой ${seed}, ${s.w.time.toFixed(2)} с: ${text}`); };
-  // Стены со щелями, куст и низкие заборы.
+  const say = (text: string): void => { if (out.bad.length < 20) out.bad.push(`fight ${seed}, ${s.w.time.toFixed(2)} s: ${text}`); };
+  // Walls with gaps, a bush and low fences.
   for (let n = int(rng, 0, 4); n > 0; n--) {
     const x = range(rng, -14, 14), z = range(rng, -11, 11), a = range(rng, 0, TAU), len = range(rng, 2, 9);
     if (hypot(x, z) > 3) s.map.walls.push({ x, z, x2: x + cos(a) * len, z2: z + sin(a) * len, r: 0.5, low: chance(rng, 0.3) });
@@ -64,7 +64,7 @@ function fight(seed: number, out: Totals): void {
     out.foes++;
   }
   const bot = makeBot(rng, seed % 4 === 0), i = emptyInput();
-  interface Watch { warned: number; time: number; /** Сколько стоящий рядом герой ждёт удара. */ bored: number; attacked: number; queued: number; x: number; z: number; moved: number; since: number }
+  interface Watch { warned: number; time: number; /** How long a hero standing nearby waits for a hit. */ bored: number; attacked: number; queued: number; x: number; z: number; moved: number; since: number }
   const seen = new Map<number, Watch>();
   for (let n = 0; n < SECONDS * 60; n++) {
     bot(s, i);
@@ -80,34 +80,34 @@ function fight(seed: number, out: Totals): void {
       if (a.action || a.ai.state !== 'chase' || a.tempo === 0 || hypot(a.x - w.x, a.z - w.z) > 0.4) { w.x = a.x; w.z = a.z; w.moved = now; }
       const d = hypot(me.x - a.x, me.z - a.z);
       if (d > 8) w.bored = 0;
-      else if (a.def !== 'svechkoduv' && hypot(me.vx, me.vz) < 0.1) w.bored += 1 / 60;
+      else if (a.def !== 'candlesnuff' && hypot(me.vx, me.vz) < 0.1) w.bored += 1 / 60;
       out.idle = Math.max(out.idle, w.bored);
       out.still = Math.max(out.still, now - w.moved);
       const m = s.w.mod.ai.minds[a.id];
-      // Непрерывно стоит в очереди без права на удар.
+      // Stands continuously in the queue without a right to strike.
       w.queued = m && m.want >= 0 && m.turn === 0 ? w.queued + 1 / 60 : 0;
       out.wait = Math.max(out.wait, w.queued);
-      if (w.bored > 15) { say(`${a.def} ${a.id} не бьёт стоящего рядом героя 15 с`); w.bored = 0; }
-      if (now - w.attacked > 30 && a.def !== 'svechkoduv') { say(`${a.def} ${a.id} не бьёт 30 с`); w.attacked = now; }
-      if (now - w.moved > 6) { say(`${a.def} ${a.id} стоит 6 с (${a.move.mode} ${a.move.stop.toFixed(1)}, упёрся ${a.move.stuck.toFixed(1)}, видит ${s.w.mod.ai.minds[a.id]?.sees}) в (${a.x.toFixed(1)}; ${a.z.toFixed(1)}), герой (${me.x.toFixed(1)}; ${me.z.toFixed(1)})`); w.moved = now; }
-      if (w.queued > 10) { say(`${a.def} ${a.id} ждёт очереди 10 с`); w.queued = 0; }
+      if (w.bored > 15) { say(`${a.def} ${a.id} does not hit a hero standing next to it for 15 s`); w.bored = 0; }
+      if (now - w.attacked > 30 && a.def !== 'candlesnuff') { say(`${a.def} ${a.id} does not strike for 30 s`); w.attacked = now; }
+      if (now - w.moved > 6) { say(`${a.def} ${a.id} stands 6 s (${a.move.mode} ${a.move.stop.toFixed(1)}, stuck ${a.move.stuck.toFixed(1)}, sees ${s.w.mod.ai.minds[a.id]?.sees}) at (${a.x.toFixed(1)}; ${a.z.toFixed(1)}), hero (${me.x.toFixed(1)}; ${me.z.toFixed(1)})`); w.moved = now; }
+      if (w.queued > 10) { say(`${a.def} ${a.id} waits in queue 10 s`); w.queued = 0; }
     }
-    if (busy.melee > 3 || busy.ranged > 2) say(`бьют ${busy.melee} и ${busy.ranged}`);
+    if (busy.melee > 3 || busy.ranged > 2) say(`attacking ${busy.melee} and ${busy.ranged}`);
     for (const e of s.events) {
       if (e.type === 'windup') {
         const w = seen.get(e.actor)!;
         out.attacks++;
         Object.assign(w, { warned: now, time: e.time, bored: 0, attacked: now });
-        if (!onScreen(e.x - me.x, e.z - me.z)) say(`${e.def} начал атаку за краем экрана: (${(e.x - me.x).toFixed(1)}; ${(e.z - me.z).toFixed(1)})`);
-        if (e.time < 0.35 - 1e-9) say(`${e.id}: замах ${e.time}`);
+        if (!onScreen(e.x - me.x, e.z - me.z)) say(`${e.def} started an attack off screen: (${(e.x - me.x).toFixed(1)}; ${(e.z - me.z).toFixed(1)})`);
+        if (e.time < 0.35 - 1e-9) say(`${e.id}: windup ${e.time}`);
         const act = s.actor(e.actor)?.action;
-        if (act && !s.w.zones.some((z) => z.swing === act.swing && z.hitAt > now)) say(`${e.id}: нет зоны на земле`);
+        if (act && !s.w.zones.some((z) => z.swing === act.swing && z.hitAt > now)) say(`${e.id}: no zone on the ground`);
       } else if (e.type === 'touch' && e.actor !== me.id) {
         const w = seen.get(e.actor)!;
-        if (w.warned < 0 || now - w.warned < w.time - 1.5 / 60) say(`${e.id}: удар через ${(now - w.warned).toFixed(2)} с вместо ${w.time}`);
+        if (w.warned < 0 || now - w.warned < w.time - 1.5 / 60) say(`${e.id}: hit after ${(now - w.warned).toFixed(2)} s instead of ${w.time}`);
       } else if (e.type === 'hit' && e.target === me.id) {
         out.hits++;
-        if (!(seen.get(e.source)?.warned ?? -1)) say(`урон ${e.tag} без замаха`);
+        if (!(seen.get(e.source)?.warned ?? -1)) say(`damage ${e.tag} without windup`);
       } else if (e.type === 'interrupted') out.interrupted++;
       else if (e.type === 'cue' && (e.id === 'foe.scatter' || e.id === 'foe.gather')) {
         const away = e.id === 'foe.scatter';
@@ -128,7 +128,7 @@ if (!isMainThread && workerData?.battles) {
   for (let seed = workerData.from; seed < workerData.to; seed++) fight(seed, out);
   parentPort!.postMessage(out);
 } else {
-  test('1000 случайных боёв с ботом-мишенью', { timeout: 600000 }, async () => {
+  test('1000 random fights with a target bot', { timeout: 600000 }, async () => {
     const parts = await Promise.all(Array.from({ length: THREADS }, (_, k) => new Promise<Totals>((done, fail) => {
       const w = new Worker(new URL(import.meta.url), { workerData: { battles: true, from: FIRST + Math.floor((k * FIGHTS) / THREADS) + 1, to: FIRST + Math.floor(((k + 1) * FIGHTS) / THREADS) + 1 } });
       w.on('message', done).on('error', fail);
@@ -142,8 +142,8 @@ if (!isMainThread && workerData?.battles) {
     console.log(JSON.stringify({ ...all, bad: all.bad.length }));
     assert.deepEqual(all.bad, []);
     assert.equal(all.fights, FIGHTS);
-    // Рассыпаться на глазах можно, только если по-настоящему застрял.
-    assert.ok(all.seen <= 0.15 * all.scattered && all.close <= 0.015 * FIGHTS && all.gathered <= 0.01 * FIGHTS, `на виду ${all.seen} из ${all.scattered}, ближе 8 м ${all.close}, собрались ${all.gathered}`);
-    assert.ok(all.attacks > FIGHTS * 20 && all.hits > FIGHTS, 'враги бьют и попадают');
+    // Scattering in sight is allowed only if truly stuck.
+    assert.ok(all.seen <= 0.15 * all.scattered && all.close <= 0.015 * FIGHTS && all.gathered <= 0.01 * FIGHTS, `in sight ${all.seen} of ${all.scattered}, closer than 8 m ${all.close}, gathered ${all.gathered}`);
+    assert.ok(all.attacks > FIGHTS * 20 && all.hits > FIGHTS, 'foes strike and hit');
   });
 }

@@ -1,4 +1,4 @@
-// Страница просмотра: dev/models.html. Любая модель, камера, свет и движение по кадрам. Адрес помнит выбор: ?who=hero&act=hammer.0&t=0.3&cam=hands&warm=1
+// Preview page: dev/models.html. Any model, camera, light and frame-by-frame motion. The URL remembers the choice: ?who=hero&act=hammer.0&t=0.3&cam=hands&warm=1
 import { CAMS, createStage, type Shot } from './stage.ts';
 
 const Q = new URLSearchParams(location.search), canvas = document.querySelector('canvas')!, panel = document.querySelector<HTMLElement>('#panel')!, still = Q.has('still'), STEP = 1 / 60;
@@ -7,7 +7,7 @@ const stage = await createStage(canvas, (Q.get('q') as 'high' | null) ?? 'high',
 const size = (w: number, h: number): void => { const d = still ? 1 : devicePixelRatio; canvas.width = w * d; canvas.height = h * d; stage.view.resize(w * d, h * d); stage.camera.aspect = w / h; };
 
 let at = -1, was = '';
-/** Довести движение до секунды t ровными шагами: тот же кадр при любой скорости машины. */
+/** Advance the motion to second t in even steps: same frame at any machine speed. */
 function seek(t: number): void {
   const key = shot.who + shot.act;
   if (key !== was || t < at - 1e-6 || at < 0) { stage.subject.restart(shot.act); was = key; at = 0; }
@@ -26,15 +26,15 @@ if (!still) {
   const pick = (name: string, list: readonly string[], value: string, on: (v: string) => void): HTMLSelectElement => { const l = el('label', name), s = el('select'); for (const v of list) s.add(new Option(v, v, false, v === value)); s.onchange = () => { on(s.value); save(); }; l.append(s); panel.append(l); return s; };
   const save = (): void => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(shot)) p.set(k, typeof v === 'number' ? String(+v.toFixed(3)) : v); history.replaceState(null, '', '?' + p); };
   const fill = (): void => { acts.replaceChildren(...stage.actsOf().map((v) => new Option(v, v, false, v === shot.act))); };
-  pick('Кто', ['hero', ...models.filter((m) => /^(melee|ranged)\//.test(m) && m !== 'melee/hammer').map((m) => 'hero:' + m), ...models], shot.who, async (v) => { await viewer.use(v); shot.act = 'idle'; shot.t = 0; fill(); });
-  const acts = pick('Движение', [], shot.act, (v) => { shot.act = v; shot.t = 0; });
-  pick('Камера', Object.keys(CAMS), shot.cam, (v) => { shot.cam = v; shot.turn = 0; shot.zoom = 1; });
-  pick('Свет', ['холод', 'тепло'], shot.warm ? 'тепло' : 'холод', (v) => { shot.warm = v === 'тепло' ? 1 : 0; });
-  pick('Скорость', ['1', '0.5', '0.25', '0.1'], '1', (v) => { speed = +v; });
-  const time = el('input'), row = el('div'), info = el('pre'), play = el('button', 'Пауза'), back = el('button', '−1 кадр'), next = el('button', '+1 кадр'), lab = el('label', 'Время');
+  pick('Who', ['hero', ...models.filter((m) => /^(melee|ranged)\//.test(m) && m !== 'melee/hammer').map((m) => 'hero:' + m), ...models], shot.who, async (v) => { await viewer.use(v); shot.act = 'idle'; shot.t = 0; fill(); });
+  const acts = pick('Motion', [], shot.act, (v) => { shot.act = v; shot.t = 0; });
+  pick('Camera', Object.keys(CAMS), shot.cam, (v) => { shot.cam = v; shot.turn = 0; shot.zoom = 1; });
+  pick('Light', ['cold', 'warmth'], shot.warm ? 'warmth' : 'cold', (v) => { shot.warm = v === 'warmth' ? 1 : 0; });
+  pick('Speed', ['1', '0.5', '0.25', '0.1'], '1', (v) => { speed = +v; });
+  const time = el('input'), row = el('div'), info = el('pre'), play = el('button', 'Paused'), back = el('button', '−1 frame'), next = el('button', '+1 frame'), lab = el('label', 'Time');
   time.type = 'range'; time.min = '0'; time.step = String(STEP); row.id = 'row'; lab.append(time); row.append(play, back, next); panel.append(lab, row, info);
-  const hold = (t: number): void => { playing = false; play.textContent = 'Пуск'; shot.t = Math.max(0, t); save(); };
-  play.onclick = () => { playing = !playing; play.textContent = playing ? 'Пауза' : 'Пуск'; };
+  const hold = (t: number): void => { playing = false; play.textContent = 'Play'; shot.t = Math.max(0, t); save(); };
+  play.onclick = () => { playing = !playing; play.textContent = playing ? 'Paused' : 'Play'; };
   back.onclick = () => hold(shot.t - STEP); next.onclick = () => hold(shot.t + STEP); time.oninput = () => hold(+time.value);
   addEventListener('keydown', (e) => { if (e.target instanceof HTMLSelectElement) return; if (e.code === 'Space') { e.preventDefault(); play.click(); } if (e.key === ',') back.click(); if (e.key === '.') next.click(); });
   canvas.onpointermove = (e) => { if (e.buttons) { shot.turn -= e.movementX * 0.008; save(); } };
@@ -52,7 +52,7 @@ if (!still) {
     cpu += (performance.now() - a - cpu) * 0.05;
     time.max = String(end); time.value = String(shot.t);
     const s = stage.view.stats();
-    info.textContent = `${shot.t.toFixed(3)} с, касание ${m.touch.toFixed(3)}\nскрипт ${cpu.toFixed(2)} мс, вызовов ${s.calls}\nпробел пауза, , и . по кадру,\nмышь крутит, колесо ближе`;
+    info.textContent = `${shot.t.toFixed(3)} s, contact ${m.touch.toFixed(3)}\nscript ${cpu.toFixed(2)} ms, calls ${s.calls}\nspace pause, , and . by frame,\nmouse rotates, wheel zooms`;
   };
   requestAnimationFrame(loop);
 } else panel.hidden = true;

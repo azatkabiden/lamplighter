@@ -27,7 +27,7 @@ import { look as legendArmor } from '../legend/armor/index.ts';
 import { look as camp } from '../camp/index.ts';
 import { look as decor } from '../decor/index.ts';
 
-/** Папки с видом содержимого. Пустые ждут своих тикетов, список менять не нужно. При равных ключах важнее та, что ниже. */
+/** Content look folders. Empty ones await their tickets, the list needn't change. With equal keys the lower one wins. */
 export const content: readonly ViewContent[] = [
   mobsCommon,
   mobsForest,
@@ -57,6 +57,6 @@ export const content: readonly ViewContent[] = [
   decor,
 ];
 
-/** Папки одного мира и босса: чужие модели уровень не загружает. */
+/** Folders of one world and boss: the level doesn't load others' models. */
 export const WORLD_OF: ReadonlyMap<ViewContent, World5> = new Map([[mobsForest, 'forest'], [worldsForest, 'forest'], [mobsSwamp, 'swamp'], [worldsSwamp, 'swamp'], [mobsMines, 'mines'], [worldsMines, 'mines'], [mobsPass, 'pass'], [worldsPass, 'pass'], [mobsCity, 'city'], [worldsCity, 'city']]);
 export const BOSS_OF: ReadonlyMap<ViewContent, string> = new Map([[bossStump, 'stump'], [bossToad, 'toad'], [bossDrill, 'drill'], [bossOwl, 'owl'], [bossSnuffer, 'snuffer']]);

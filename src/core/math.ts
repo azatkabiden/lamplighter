@@ -1,4 +1,4 @@
-// Синус, степень и подобное движки считают по-разному, поэтому здесь только простая арифметика.
+// Engines compute sine, power and the like differently, so only simple arithmetic here.
 export const PI = 3.141592653589793;
 export const TAU = PI * 2;
 const HALF = PI / 2;
@@ -9,7 +9,7 @@ export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 export const round = (v: number): number => Math.floor(v + 0.5);
 export const hypot = (x: number, z: number): number => Math.sqrt(x * x + z * z);
 
-/** Угол в пределах −π…π. */
+/** Angle within −π…π. */
 export function wrap(a: number): number {
   return a - TAU * Math.floor((a + PI) / TAU);
 }
@@ -27,7 +27,7 @@ export const cos = (a: number): number => sin(a + HALF);
 export function atan(v: number): number {
   if (v < 0) return -atan(-v);
   if (v > 1) return HALF - atan(1 / v);
-  // Дважды делим угол пополам, дальше ряд сходится быстро.
+  // Halve the angle twice, then the series converges fast.
   let x = v / (1 + Math.sqrt(1 + v * v));
   x = x / (1 + Math.sqrt(1 + x * x));
   const q = x * x;
@@ -36,7 +36,7 @@ export function atan(v: number): number {
   return 4 * x * sum;
 }
 
-/** Угол вектора: atan2(z, x). Направление угла a: (cos a, sin a). */
+/** Vector angle: atan2(z, x). Direction of angle a: (cos a, sin a). */
 export function atan2(y: number, x: number): number {
   if (x > 0) return atan(y / x);
   if (x < 0) return y >= 0 ? atan(y / x) + PI : atan(y / x) - PI;
@@ -77,8 +77,8 @@ export function pow(base: number, e: number): number {
   return exp(e * log(base));
 }
 
-/** Кратчайшая разница углов: на сколько повернуть from, чтобы получить to. */
+/** Shortest angle difference: how far to turn from to get to. */
 export const turn = (from: number, to: number): number => wrap(to - from);
 
-/** Доля пути за шаг dt при скорости сближения k: одинакова при любом шаге. */
+/** Share of the way in a tick dt at approach speed k: the same for any tick. */
 export const damp = (k: number, dt: number): number => 1 - exp(-k * dt);

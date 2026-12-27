@@ -1,112 +1,112 @@
-# Миры, уровни, боссы
+# Worlds, levels, bosses
 
-## Как строится уровень
+## How a level is built
 
-Уровень собирается из кусков мира по зерну. Один и тот же каркас: вход → 2–3 боевых куска → привал → развилка (короткий опасный путь с сундуком или длинный спокойный) → уникальное место уровня → элитный → привал → арена.
+A level is assembled from world pieces by a seed. The frame is always the same: entrance → 2–3 combat pieces → campfire → fork (a short dangerous path with a chest or a long calm one) → the level's special place → elite → campfire → arena.
 
-- Кусок: 24 × 24 до 40 × 32 м, 2–4 выхода, отмеченные места для врагов, сундуков, секретов, света. **У каждого мира 21 кусок:** 9 боевых, у каждого 3 расстановки врагов и мелочей, 5 проходов (в них вход и привалы, у каждого своя главная вещь в кадре), 2 развилки, 3 уникальных места (по одному на уровень), 2 арены (стража и босса). Элитный занимает боевой кусок. Соседние уровни делят не больше половины боевых кусков. Внутри уровня кусок с той же расстановкой не повторяется, а один и тот же кусок не идёт подряд.
-- На уровне 9–12 кусков, 1–3 секрета, 5–7 сундуков, 2–3 фонаря-привала (точка возврата, лечит полностью один раз).
-- Врагов на Сумерках около 70 мелких, 35 обычных, 6 тяжёлых, 3–4 элитных и страж или босс. Одновременно живых не больше 40.
-- Напряжение волной: лёгкий бой, толпа, передышка, связка видов, элитный, секрет, финал. Бой в 6–12 врагов, в каждом боевом куске, на развилке и в уникальном месте 2–3 боя по очереди, дверей-ловушек не больше двух на уровень.
-- Секреты: треснувшая стена, тропа за кустами, рычаг, погасший фонарь, который надо зажечь вспышкой или удержанием E 1 с, следы, звук из-под земли.
-- Карта всегда проходима, ширина прохода от 3 м, тупик длиннее 15 м обязан вести к награде. С места, где стоит игрок, видно, куда идти: фонари горят в сторону маяка.
-- Вода, пропасть и лава не убивают: герой возвращается на край и теряет 10% здоровья. Врага туда можно столкнуть: мелкий гибнет, обычный и тяжёлый теряют 25%, элитный 10%, страж и босс не падают.
-- **Повтор уровня:** плот, клеть и лавина вдвое короче.
-- **Урон атак** (для Силы 0, растёт как у врагов): если не сказано иначе, у босса сектор, веер, снаряд и волна 14; прыжок, рывок, пике, круг и кулак 28. У стража 12 и 22. Лужи и огонь на земле 4 в секунду, газ и камни с потолка 14, метель не ранит, а копит холод.
-- **Призванные** боссом и стражем, а также малые осколки не дают угольков, опыта и вещей, вспышку заряжают вдвое меньше. Призванных одновременно не больше 6. Двойник даёт одну награду, с последней половины.
+- A piece: 24 × 24 to 40 × 32 m, 2–4 exits, marked spots for foes, chests, secrets, light. **Each world has 21 pieces:** 9 combat ones, each with 3 layouts of foes and small things, 5 passages (entrance and campfires among them, each with its own main thing in the frame), 2 forks, 3 special places (one per level), 2 arenas (guardian and boss). The elite takes a combat piece. Neighboring levels share at most half of the combat pieces. Within a level a piece with the same layout does not repeat, and the same piece does not come twice in a row.
+- A level has 9–12 pieces, 1–3 secrets, 5–7 chests, 2–3 campfires (return point, heals fully once).
+- Foes on Dusk: about 70 small, 35 normal, 6 heavy, 3–4 elites and a guardian or a boss. At most 40 alive at once.
+- Tension goes in waves: easy fight, crowd, breather, a mix of kinds, elite, secret, finale. A fight has 6–12 foes, each combat piece, fork and special place holds 2–3 fights in turn, at most two trap doors per level.
+- Secrets: a cracked wall, a path behind the bushes, a lever, a dead lamp to light with a flash or by holding E for 1 s, tracks, a sound from underground.
+- The map can always be passed, passages are at least 3 m wide, a dead end longer than 15 m must lead to a reward. From where the player stands it is clear where to go: lanterns burn toward the beacon.
+- Water, chasms and lava do not kill: the hero returns to the edge and loses 10% of health. A foe can be pushed in: a small one dies, normal and heavy ones lose 25%, an elite 10%, guardian and boss do not fall.
+- **Repeating a level:** the raft, the cage and the avalanche are half as long.
+- **Attack damage** (for Power 0, grows as for foes): unless said otherwise, a boss's arc, fan, projectile and wave deal 14; leap, dash, dive, circle and fist 28. A guardian's 12 and 22. Puddles and fire on the ground 4 per second, gas and rocks from the ceiling 14, a blizzard does not wound but builds up cold.
+- **Those summoned** by a boss or a guardian, and the small Shards, give no embers, XP or items, and charge the flash half as much. Summoned at once: at most 6. Twin gives one reward, from the last half.
 
-## 1. Сумеречный лес
+## 1. Dusk Forest
 
-**Облик:** эталон F2: ели, грибы, камень, ручьи. Холодный: синий туман. Тёплый: золотой закат.
-**Механика:** кусты прячут врагов. Листья дрожат, глаза видны на свету, вспышка выдаёт всех. Герой в кустах не виден врагам, пока не ударит.
-**Враги:** Кустарь, Рогач, Споровик.
+**Look:** the F2 reference: firs, mushrooms, stone, streams. Cold: blue fog. Warm: golden sunset.
+**Mechanic:** bushes hide foes. Leaves tremble, eyes show in the light, a flash reveals everyone. A hero in the bushes is not seen by foes until striking.
+**Foes:** Bushling, Antlerback, Sporeling.
 
-| Уровень | С | Место и настроение | Уникальное | Страж |
+| Level | P | Place and mood | Special | Guardian |
 |---|---|---|---|---|
-| 1-1 Старая тропа | 1 | тропа, мостики, первый маяк. Учит всему | спасение Захара из опрокинутой телеги | Косолап |
-| 1-2 Грибная низина | 4 | низина со светящимися грибами в рост человека | шляпки пружинят и отбрасывают врагов, споры лечат на свету; повозка Галки в паутине спор: спасение Галки | Матка спор |
-| 1-3 Сторожка лесника | 7 | старый бор, буря, сломанные стволы | кольцо из шести сторожевых огней: зажги четыре, чтобы открыть поляну | босс |
+| 1-1 Old Trail | 1 | trail, footbridges, the first beacon. Teaches everything | rescue of Zahar from a tipped cart | Old Bruin |
+| 1-2 Mushroom Hollow | 4 | a hollow with glowing mushrooms as tall as a person | caps bounce and throw foes back, spores heal in the light; Galka's wagon in a spore web: rescue of Galka | Spore Mother |
+| 1-3 Forester's Lodge | 7 | old pine wood, storm, broken trunks | a ring of six watch fires: light four to open the clearing | boss |
 
-**Пень-Дед.** Старый пень, на котором лес держал обиду. Поляна 26 м с четырьмя поваленными стволами.
-1. *100–65%.* Корни: 3 полосы на земле, 0,8 с. Удар кулаком: круг 4 м, 0,9 с. Шишки: 5 снарядов веером, 0,7 с.
-2. *65–30%.* Катится через арену по видимой линии, 1,1 с; врезается в ствол, теряет его и сидит оглушённым 4 с. Зовёт 4 Шороха.
-3. *30–0%.* Кольцо корней с двумя проходами, 1,2 с, три раза подряд. Из него растёт молодой побег: ударь побег, получит двойной урон.
-- *Ночь:* пни-двойники, настоящий с огоньком в дупле. *Тьма:* стволы загораются и оставляют огонь.
+**Old Man Stump.** An old stump the forest kept its grudge on. A clearing of 26 m with four fallen trunks.
+1. *100–65%.* Roots: 3 strips on the ground, 0.8 s. Fist: circle 4 m, 0.9 s. Cones: 5 projectiles in a fan, 0.7 s.
+2. *65–30%.* Rolls across the arena along a visible line, 1.1 s; crashes into a trunk, loses it and sits stunned for 4 s. Calls 4 Rustles.
+3. *30–0%.* A ring of roots with two gaps, 1.2 s, three times in a row. A young sprout grows from it: hit the sprout and he takes double damage.
+- *Night:* decoy stumps, the real one has a light in its hollow. *Darkness:* trunks catch fire and leave flames behind.
 
-## 2. Туманные топи
+## 2. Misty Marshes
 
-**Облик:** чёрная вода, ивы, мостки, кувшинки, затонувшие крыши. Холодный: зелёный туман. Тёплый: розовый рассвет.
-**Механика:** мелкая вода замедляет на 25% (врагов тоже, кроме болотных). Пузыри газа взрываются от огня и искр: круг 3 м, урон всем, вспыхивают цепочкой.
-**Враги:** Утопец, Головастик, Гнилушка.
+**Look:** black water, willows, boardwalks, water lilies, sunken roofs. Cold: green fog. Warm: pink dawn.
+**Mechanic:** shallow water slows by 25% (foes too, except swamp ones). Gas bubbles blow up from fire and sparks: circle 3 m, damage to everyone, they go off in a chain.
+**Foes:** Drowner, Tadpole, Rotling.
 
-| Уровень | С | Место | Уникальное | Страж |
+| Level | P | Place | Special | Guardian |
 |---|---|---|---|---|
-| 2-1 Гнилые мостки | 10 | мостки над водой, лодки | плот сам плывёт через омут, держи его 60 с; спасение Мяты | Омутник |
-| 2-2 Затонувшая часовня | 14 | крыши и колокольня в воде | три колокола опускают и поднимают воду | Звонарь |
-| 2-3 Светлячковый омут | 17 | ночь, тысячи светлячков | светлячки идут за фонарём и показывают безопасный брод | босс |
+| 2-1 Rotten Boardwalk | 10 | boardwalks over water, boats | the raft crosses the pool by itself, hold it for 60 s; rescue of Mint | Pool Lurker |
+| 2-2 Sunken Chapel | 14 | roofs and a bell tower in the water | three bells lower and raise the water | Bellringer |
+| 2-3 Firefly Pool | 17 | night, thousands of fireflies | fireflies follow the lantern and show the safe ford | boss |
 
-**Царь-Жаба.** Проглотил болотный маяк, светится изнутри. Остров 28 м, вокруг вода.
-1. *100–65%.* Язык: линия 10 м, 0,7 с; попал, подтянет. Прыжок: тень на земле 5 м, 1,0 с. Плевок: 3 лужи яда, 0,8 с.
-2. *65–30%.* Глотает своих головастиков, если не убить их за 6 с, и лечится на 3% за каждого, но не выше порога фазы. Прыжок даёт кольцевую волну: перекатись. Газ всплывает у краёв: взрыв рядом с пастью оглушает на 4 с.
-3. *30–0%.* Раздувается и вдыхает 3 с, тянет к себе; брошенная бомба или вспышка в открытую пасть наносит 6% здоровья (не чаще раза в 12 с). Три прыжка подряд.
-- *Ночь:* вторая тень-обманка у прыжка. *Тьма:* вода поднимается, остров меньше на четверть.
+**Toad King.** Swallowed the swamp beacon and glows from within. An island of 28 m, water all around.
+1. *100–65%.* Tongue: line 10 m, 0.7 s; if it hits, it pulls you in. Leap: a shadow on the ground 5 m, 1.0 s. Spit: 3 poison puddles, 0.8 s.
+2. *65–30%.* Swallows his tadpoles unless they are killed within 6 s, and heals 3% for each, but not above the phase threshold. The leap makes a ring wave: roll through it. Gas rises at the edges: a blast near the mouth stuns for 4 s.
+3. *30–0%.* Swells and inhales for 3 s, pulls you in; a bomb or a flash into the open mouth deals 6% of health (no more than once per 12 s). Three leaps in a row.
+- *Night:* a second, decoy shadow of the leap. *Darkness:* the water rises, the island is a quarter smaller.
 
-## 3. Кристальные штольни
+## 3. Crystal Mines
 
-**Облик:** рельсы, крепи, кристаллы, подземные озёра. Холодный: фиолетовая тьма. Тёплый: лампы и радуга от кристаллов.
-**Механика:** темно, видно на 9 м вокруг героя, у фонарей и кристаллов. Удар по кристаллу зажигает его на 12 с. Вагонетки ходят по рельсам по сигналу лампы: сбивают всех, врагу 40% здоровья, элитному 10%, стражу и боссу 6%, герою 25%.
-**Враги:** Осколок, Каменщик, Летучка.
+**Look:** rails, pit props, crystals, underground lakes. Cold: violet darkness. Warm: lamps and rainbows from the crystals.
+**Mechanic:** it's dark, you see 9 m around the hero, near lanterns and crystals. A hit lights a crystal for 12 s. Minecarts run on the rails at a lamp signal: they run everyone over, a foe loses 40% of health, an elite 10%, guardian and boss 6%, the hero 25%.
+**Foes:** Shard, Stonemason, Flitter.
 
-| Уровень | С | Место | Уникальное | Страж |
+| Level | P | Place | Special | Guardian |
 |---|---|---|---|---|
-| 3-1 Подъёмник | 20 | клети, шахты, лебёдки | едущая клеть: 3 остановки, 3 боя; спасение Искры | Приказчик |
-| 3-2 Поющая жила | 23 | поющие кристаллы | повтори мелодию из 4 нот, откроется короткий путь и секрет | Хор |
-| 3-3 Глубокий забой | 26 | рельсовое кольцо, обвалы | стрелки путей: направь вагонетку в завал | босс |
+| 3-1 The Hoist | 20 | cages, shafts, winches | a moving cage: 3 stops, 3 fights; rescue of Spark | Overseer |
+| 3-2 Singing Vein | 23 | singing crystals | repeat a tune of 4 notes and a short way and a secret open | The Choir |
+| 3-3 The Deep Face | 26 | a ring of rails, cave-ins | track switches: send a minecart into the rubble | boss |
 
-**Слепой Бур.** Огромный крот в шахтёрской каске, идёт на шум. Круглый зал 30 м, четыре колокола-лампы.
-1. *100–65%.* Копает под полом, земля вспучивается, выныривает: круг 4 м, 0,9 с. Когти: сектор 120°, 0,7 с. Камни с потолка: 5 теней, 1,0 с.
-2. *65–30%.* Ударь в колокол: идёт на него, врезается, сидит оглушённым 4 с. Каждый колокол бьёт дважды. Осколков 3.
-3. *30–0%.* Роет сразу по кругу и насквозь, 2 линии по 1,0 с. Пол трескается, кристаллы под ним светятся и показывают путь.
-- *Ночь:* ложные бугры. *Тьма:* гасит кристаллы вокруг себя, видно только каску.
+**Blind Drill.** A huge mole in a miner's helmet, drawn to noise. A round hall of 30 m, four bell lamps.
+1. *100–65%.* Digs under the floor, the ground swells, he surfaces: circle 4 m, 0.9 s. Claws: arc 120°, 0.7 s. Rocks from the ceiling: 5 shadows, 1.0 s.
+2. *65–30%.* Ring a bell: he goes for it, crashes into it and sits stunned for 4 s. Each bell rings twice. Shards: 3.
+3. *30–0%.* Digs in a circle and straight through at once, 2 lines of 1.0 s each. The floor cracks, the crystals under it glow and show the way.
+- *Night:* false mounds. *Darkness:* puts out the crystals around him, only the helmet shows.
 
-## 4. Снежный перевал
+## 4. Snowy Pass
 
-**Облик:** снег, канатные дороги, флажки, ледяные мосты. Холодный: белая мгла. Тёплый: северное сияние и огни в окнах.
-**Механика:** порывы метели раз в 20–30 с, 3 с, видны заранее по флажкам и снегу, толкают 2 м/с. На ветру копится холод, жаровни снимают его и поджигают оружие на 8 с.
-**Враги:** Снежник, Ледоруб, Вьюга.
+**Look:** snow, cableways, flags, ice bridges. Cold: white haze. Warm: northern lights and lit windows.
+**Mechanic:** blizzard gusts every 20–30 s, for 3 s, flags and snow show them in advance, they push at 2 m/s. Cold builds up in the wind, braziers clear it and light your weapon for 8 s.
+**Foes:** Snowling, Icepick, Blizzard.
 
-| Уровень | С | Место | Уникальное | Страж |
+| Level | P | Place | Special | Guardian |
 |---|---|---|---|---|
-| 4-1 Канатная станция | 29 | станция, вагончики | бой в едущем вагончике; спасение Тихона | Кондуктор |
-| 4-2 Белый скат | 32 | склон, ледяные мосты | лавина: 40 с бежишь вниз от укрытия к укрытию | Старый лавинщик |
-| 4-3 Обсерватория | 36 | купол, зеркала, телескоп | поверни 3 зеркала, луч топит ледяную дверь | босс |
+| 4-1 Cable Station | 29 | station, cable cars | a fight in a moving cable car; rescue of Tikhon | Conductor |
+| 4-2 White Slope | 32 | slope, ice bridges | the avalanche: for 40 s you run down from shelter to shelter | Old Avalancher |
+| 4-3 Observatory | 36 | dome, mirrors, telescope | turn 3 mirrors, the beam melts the ice door | boss |
 
-**Ледяная Сова.** Хранила звёзды и замёрзла вместе с ними. Крыша обсерватории 28 м, три жаровни.
-1. *100–65%.* Пике по линии, 0,9 с. Веер из 7 перьев, 0,7 с. Крыло: сектор 150°, 0,8 с.
-2. *65–30%.* Взлетает и гасит жаровни, буран сужает видимость. Зажги жаровню вспышкой, огнём или удержанием E 1 с: светлый круг, где не мёрзнешь. Перья торчат во льду, взрываются через 2 с.
-3. *30–0%.* Три пике крестом, 0,8 с каждое. После третьего застревает во льду на 4 с.
-- *Ночь:* ледяные зеркала показывают ложную сову. *Тьма:* жаровня горит только 10 с.
+**Ice Owl.** Kept the stars and froze along with them. The observatory roof of 28 m, three braziers.
+1. *100–65%.* Dive along a line, 0.9 s. A fan of 7 feathers, 0.7 s. Wing: arc 150°, 0.8 s.
+2. *65–30%.* Takes off and puts out the braziers, a snowstorm narrows the view. Light a brazier with a flash, fire or by holding E for 1 s: a circle of light where you do not freeze. Feathers stick in the ice and explode after 2 s.
+3. *30–0%.* Three dives crosswise, 0.8 s each. After the third she gets stuck in the ice for 4 s.
+- *Night:* ice mirrors show a false owl. *Darkness:* a brazier burns for only 10 s.
 
-## 5. Город погасших окон
+## 5. City of Dark Windows
 
-**Облик:** узкие улицы, крыши, часовая башня, трамвайные пути, мокрая мостовая. Холодный: серо-синий дождь, окна синеватые, горит примерно каждое восьмое. Тёплый: вечер, от маяка по окнам за полторы секунды проходит волна света, и горят все.
-**Механика:** герой отбрасывает живую тень: через 1,5 с она повторяет последний удар его серии на том же месте. Урон герою 10, не чаще раза в 2 с, врагов не ранит. Пока он стоит в свете окна, тени нет, а враги слабее на 15%. Окна зажигаются вспышкой или удержанием E 1 с, горят 20 с. На земле видно, где ударит тень.
-**Враги:** Тень, Манекен, Фонарник.
+**Look:** narrow streets, roofs, a clock tower, tram tracks, wet cobbles. Cold: gray-blue rain, bluish windows, about one in eight is lit. Warm: evening, a wave of light runs from the beacon over the windows in a second and a half, and all of them are lit.
+**Mechanic:** the hero casts a living shadow: after 1.5 s it repeats the last hit of the hero's combo in the same place. Damage to the hero 10, no more than once per 2 s, it does not wound foes. While the hero stands in window light there is no shadow, and foes are weaker by 15%. Windows are lit with a flash or by holding E for 1 s and burn for 20 s. The ground shows where the shadow will strike.
+**Foes:** Shade, Mannequin, Lampthief.
 
-| Уровень | С | Место | Уникальное | Страж |
+| Level | P | Place | Special | Guardian |
 |---|---|---|---|---|
-| 5-1 Нижние улицы | 39 | переулки, бельё, лужи | трамвай едет, когда включишь его свет | Дворник |
-| 5-2 Часовая площадь | 42 | площадь с огромными часами | стрелка часов метёт площадь, бой идёт по секторам | Близнецы |
-| 5-3 Башня | 45 | подъём по винтовой башне | этажи прежних миров, по одному бою | босс |
+| 5-1 Lower Streets | 39 | alleys, laundry, puddles | the tram moves while its light is on | Street Sweeper |
+| 5-2 Clock Square | 42 | a square with a huge clock | the clock hand sweeps the square, the fight goes by sectors | The Twins |
+| 5-3 The Tower | 45 | a climb up a spiral tower | floors from past worlds, a fight on each | boss |
 
-Часть улиц поднята на крыши: кровля под ногами, провал двора вместо стен, мостки и трубы. В 5-3 над этажами, наверху винтовой лестницы, стоит с фонарём Гасильщик в маске (лицо Игната видно только в финале): встречает словом, ждёт, пока погаснут четыре рамы, и уходит открыть зал. Вход в 5-3 всегда через башенные ворота. Подъём сделан видом: пол ровный, а город под парапетом с каждым куском уходит ниже, от 3,5 до 15 м. Сверху зал фонарей: открытая круглая комната с рёбрами, витражами и восемью лампами.
+Some streets are raised to the roofs: roofing underfoot, a drop into the courtyard instead of walls, footbridges and chimneys. In 5-3, above the floors, at the top of the spiral stairs, The Snuffer stands with a lantern in a mask (Ignat's face is seen only in the finale): he greets with a word, waits until four frames go out, and leaves to open the hall. The entrance to 5-3 is always through the tower gate. The climb is made by the view: the floor is flat, and the city below the parapet sinks lower with each piece, from 3.5 to 15 m. At the top is the hall of lanterns: an open round room with ribs, stained glass and eight lamps.
 
-**Гасильщик.** Игнат, прошлый фонарщик. Зал фонарей 30 м, восемь ламп.
-1. *100–70%.* Бьёт гасилом как герой: серия из 3 ударов, 0,5 с замах каждого; перекат; выстрел тьмой, 0,6 с. Гасит лампу раз в 12 с.
-2. *70–35%.* Зал тёмен. Лампу зажигает вспышка или удержание E 1 с, горит 15 с. На свету он уязвим, в темноте получает на 40% меньше. Призывает 2 Тени.
-3. *35–0%.* Повторяет по одной атаке каждого прошлого босса: корни, прыжок, норы, пике. Последние 5%: перестаёт нападать, герой подносит фонарь (E), и это конец боя.
-- *Ночь:* гасит сразу две лампы. *Тьма:* тень самого Игната бьёт с задержкой.
+**The Snuffer.** Ignat, the last lamplighter. The hall of lanterns of 30 m, eight lamps.
+1. *100–70%.* Strikes with his snuffer like the hero: a combo of 3 hits, 0.5 s windup each; a roll; a shot of darkness, 0.6 s. Puts out a lamp every 12 s.
+2. *70–35%.* The hall is dark. A flash or holding E for 1 s lights a lamp, it burns for 15 s. In the light he is vulnerable, in the dark he takes 40% less. Summons 2 Shades.
+3. *35–0%.* Repeats one attack of each past boss: roots, leap, burrows, dive. The last 5%: he stops attacking, the hero offers the lantern (E), and that is the end of the fight.
+- *Night:* snuffs two lamps at once. *Darkness:* Ignat's Shadow strikes with a delay.
 
-## Общие правила боссов
+## Common boss rules
 
-Бой 90–150 с при рекомендованной Силе. Передышка между связками 1,5–2,5 с. На каждую атаку есть ответ без особых вещей. Смена фазы: 1,5 с неуязвимости с короткой сценой, снаряды на поле исчезают. Повторный бой пропускает вступление. Кроме линзы, на первой победе падает редкая вещь.
+A fight takes 90–150 s at the recommended Power. The pause between combos is 1.5–2.5 s. Every attack has an answer without special items. Phase change: 1.5 s of invulnerability with a short scene, projectiles on the field disappear. A repeat fight skips the entrance. Besides the lens, the first win drops a rare item.

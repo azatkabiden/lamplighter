@@ -7,11 +7,11 @@ import { data } from '../../data/index.ts';
 import { HERO } from '../../data/rules.ts';
 
 const ROLL = HERO.dodge;
-/** Поворот, рад/с; до предмета под E, м от края до края. */
+/** Turn, rad/s; to an object under E, m edge to edge. */
 const TURN = 18, USE_REACH = 1.2;
-/** После удара или выстрела лицо держится прицела столько, с; потом поворот к бегу разгоняется за EASE, с. */
+/** After an attack or shot the face holds the aim this long, s; then turning to run accelerates over EASE, s. */
 const KEEP = 0.6, EASE = 0.3;
-/** Перекат короче этого, м, не состоялся. */
+/** A roll shorter than this, m, didn't happen. */
 const ROLL_MISS = 0.3;
 
 export function halt(me: Actor): void {
@@ -19,7 +19,7 @@ export function halt(me: Actor): void {
   me.move.x = me.move.z = 0;
 }
 
-/** Разгон и остановка за env.accel секунд. */
+/** Acceleration and stop over env.accel seconds. */
 export function walk(s: Sim, me: Actor, i: Input, dt: number): void {
   const m = me.move, len = hypot(i.moveX, i.moveZ), k = len > 1 ? 1 / len : 1;
   const x = i.moveX * k, z = i.moveZ * k, left = hypot(x - m.x, z - m.z), max = dt / s.w.env.accel;
@@ -28,11 +28,11 @@ export function walk(s: Sim, me: Actor, i: Input, dt: number): void {
   m.z = left > max ? m.z + ((z - m.z) / left) * max : z;
   m.speed = me.action ? (data.melee[me.action.id]?.walk ?? HERO.attackWalk) + me.mods.attackMove : 1;
 
-  // Вне боя герой бежит лицом по ходу, но бьёт и стреляет по прицелу: между ударами и болтами он туда и смотрит.
+  // Out of combat the hero runs facing forward but attacks and shoots at the aim: looks there between hits and bolts.
   const now = s.w.time, h = s.w.hero, st = (s.w.mod.hero ??= { wait: null, at: 0 }), was = st.aim ?? -1;
   if (me.action || h.held.melee || h.held.ranged || me.restUntil > now) st.aim = now + KEEP;
   else if (s.hero.inCombat()) st.aim = Math.max(was, now);
-  // В ударе и перекате лицом управляют они.
+  // During an attack and roll they control facing.
   if (me.action || me.drive) return;
   const until = st.aim ?? -1, fight = until >= now, dx = fight ? h.aimX - me.x : x, dz = fight ? h.aimZ - me.z : z, most = TURN * dt * (fight ? 1 : clamp((now - until) / EASE, 0, 1));
   if (hypot(dx, dz) > 0.1) me.face += clamp(turn(me.face, atan2(dz, dx)), -most, most);
@@ -41,7 +41,7 @@ export function walk(s: Sim, me: Actor, i: Input, dt: number): void {
 export const dodgeMax = (me: Actor): number => ROLL.charges + me.mods.dodgeFlat;
 const refillTime = (me: Actor): number => ROLL.refill / (1 + me.mods.dodgeRate);
 
-/** Заряды возвращаются по одному. refillAt = 0: все на месте. */
+/** Charges return one at a time. refillAt = 0: all present. */
 export function refill(s: Sim, me: Actor): void {
   const d = s.w.hero.dodge, max = dodgeMax(me), now = s.w.time;
   if (d.charges < max && d.refillAt && now >= d.refillAt) { d.charges++; d.refillAt = 0; }
@@ -50,7 +50,7 @@ export function refill(s: Sim, me: Actor): void {
 
 export function dodge(s: Sim, me: Actor, i: Input): void {
   const h = s.w.hero, d = me.drive;
-  // Из хватки и крюка перекат вырывает.
+  // A roll breaks out of a grab and hook.
   if ((d && d.mode !== 'pull' && d.t < d.time) || h.dodge.charges < 1 || !takePress(h, 'dodge', s.w.time)) return;
   let dx = i.moveX, dz = i.moveZ;
   if (hypot(dx, dz) < 0.1) { dx = h.aimX - me.x; dz = h.aimZ - me.z; }
@@ -65,7 +65,7 @@ export function dodge(s: Sim, me: Actor, i: Input): void {
   me.data.rollSafe = me.safeUntil;
   s.nav.dash(me, me.x + dx * ROLL.distance, me.z + dz * ROLL.distance, ROLL.time, true);
   me.safeUntil = Math.max(me.safeUntil, s.w.time + ROLL.safe);
-  // Пара dodgeStart и dodgeEnd держится на этой метке: drive могут забрать стена, крюк, гибель.
+  // The dodgeStart and dodgeEnd pair relies on this mark: a wall, hook or death can take over drive.
   me.data.roll = 1;
   s.emit('dodge', { actor: me.id, dirX: dx, dirZ: dz });
   s.fire(me, 'dodgeStart');
@@ -77,7 +77,7 @@ export function endRoll(s: Sim, me: Actor): void {
   s.fire(me, 'dodgeEnd');
 }
 
-/** После движения: сквозь кого прошёл перекат и не кончился ли он. */
+/** After movement: whom the roll passed through and whether it ended. */
 export function rolled(s: Sim, me: Actor): void {
   const d = me.drive;
   if (!me.data.roll || me.hp <= 0) return;
@@ -87,7 +87,7 @@ export function rolled(s: Sim, me: Actor): void {
     s.fire(me, 'dodgePass', a);
   }
   if (d?.mode !== 'dash' || d.t >= d.time) {
-    // Не сдвинулся, у стены или в углу: перекат не состоялся. Вместе с зарядом уходит и защита, иначе у стены герой был бы неуязвим даром.
+    // Didn't move, at a wall or in a corner: the roll didn't happen. Protection goes with the charge, or the hero would be invulnerable at a wall for free.
     if (d?.mode === 'dash' && hypot(me.x - d.x0, me.z - d.z0) < ROLL_MISS) {
       s.w.hero.dodge.charges = Math.min(dodgeMax(me), s.w.hero.dodge.charges + 1);
       if (me.safeUntil <= s.w.time + ROLL.safe) me.safeUntil = Math.max(me.data.rollSafe, 0);
@@ -96,17 +96,17 @@ export function rolled(s: Sim, me: Actor): void {
   }
 }
 
-/** Нет ли стены между героем и точкой предмета радиуса r. Стена, в которой стоит сам предмет, со стороны героя не мешает. */
+/** Whether there's no wall between the hero and an object point of radius r. The wall the object stands in doesn't block from the hero's side. */
 function reach(s: Sim, me: Actor, q: Vec, r: number): boolean {
   const dx = me.x - q.x, dz = me.z - q.z, d = hypot(dx, dz);
   if (d <= r) return true;
   const edge = r / d, out = 0.05 / d;
   if (s.nav.ray(me.x, me.z, q.x + dx * edge, q.z + dz * edge, true) === 1) return true;
-  // Дверь и рычаг в стене: луч изнутри стены наружу она не держит. Сдвиг: середина двери лежит ровно на оси стены.
+  // A door and lever in a wall: a ray from inside the wall outward isn't blocked by it. Shift: the door middle lies exactly on the wall axis.
   return s.nav.ray(q.x + dx * out, q.z + dz * out, me.x, me.z, true) === 1;
 }
 
-/** Куда целит E: у длинного предмета (data.ax, data.az: половина его оси) ближайшая точка оси, у круглого центр. */
+/** Where E aims: a long object (data.ax, data.az: half its axis), nearest axis point; a round one, its center. */
 function aim(p: Prop, me: Actor): Vec {
   const { ax = 0, az = 0 } = p.data, len = ax * ax + az * az;
   if (!len) return p;
@@ -114,13 +114,13 @@ function aim(p: Prop, me: Actor): Vec {
   return { x: p.x + ax * t, z: p.z + az * t };
 }
 
-/** Зазор по E от героя до края предмета, м. Infinity: дальше most или за стеной. */
+/** E gap from hero to object edge, m. Infinity: farther than most or behind a wall. */
 export function useGap(s: Sim, me: Actor, p: Prop, most = USE_REACH): number {
   const q = aim(p, me), d = hypot(q.x - me.x, q.z - me.z) - p.r - me.r;
   return d < most && reach(s, me, q, p.r) ? d : Infinity;
 }
 
-/** Действие по E: ближайший доступный предмет. useLeft < 0: удержание уже потрачено, ждём отпускания или нового нажатия. */
+/** E action: nearest available object. useLeft < 0: hold already spent, wait for release or a new press. */
 export function use(s: Sim, me: Actor, dt: number): void {
   const h = s.w.hero, fresh = h.buffered.use === s.w.time;
   let best = 0, dist = USE_REACH;
@@ -145,7 +145,7 @@ export function use(s: Sim, me: Actor, dt: number): void {
     if (!h.held.use || me.data.roll) { h.useLeft = hold; return; }
     h.buffered.use = -1;
     h.useLeft = Math.max(0, h.useLeft - dt);
-    // Сумма шагов по 1/60 не попадает ровно в ноль.
+    // A sum of 1/60 ticks doesn't land exactly on zero.
     if (h.useLeft > 1e-9) return;
   } else if (!takePress(h, 'use', s.w.time)) return;
   h.useLeft = -1;

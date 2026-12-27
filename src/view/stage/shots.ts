@@ -1,4 +1,4 @@
-// Снаряды с моделью. Хвост, свет и искры к ним рисуют эффекты, у кого записи нет, рисуют целиком они.
+// Projectiles with a model. Effects draw their tail, light and sparks; those without an entry are drawn wholly by effects.
 import * as THREE from 'three';
 import type { DeepReadonly, Shot, WorldView } from '../../core/types.ts';
 import { DT } from '../../core/types.ts';
@@ -8,7 +8,7 @@ import type { Leads } from './muzzle.ts';
 import type { Copy, Frame, Kit, Own, ShotLook } from './types.ts';
 
 type Flying = { def: string; look: ShotLook | null; copy: Copy | null; own: Own<DeepReadonly<Shot>> | null; seen: number };
-/** Вершина дуги над прямой, м: как у эффектов. */
+/** Arc apex above the straight line, m: as in effects. */
 const ARC = 2, HIGH = 1.05;
 export function makeShots(kit: Kit, bank: Bank, leads: Leads) {
   const all = new Map<number, Flying>(), at = { x: 0, y: 0, z: 0, turn: 0 }, q1 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -19,7 +19,7 @@ export function makeShots(kit: Kit, bank: Bank, leads: Leads) {
       for (const s of w.shots) {
         if (s.dead) continue;
         let it = all.get(s.id);
-        // Снаряд сменил имя: вид тоже новый.
+        // Projectile changed name: new look too.
         if (it && it.def !== s.def) { it.copy?.free(); it.own?.free(); it = undefined; }
         if (!it) {
           const look = find('shots', s.def, kit.place) ?? null;
@@ -36,7 +36,7 @@ export function makeShots(kit: Kit, bank: Bank, leads: Leads) {
         if (it.own) { it.own.update(s, at, f); continue; }
         const a = it.copy!.actor, spin = L.spin, r = spin ? s.t * spin.speed * Math.PI * 2 : 0;
         a.visible = true; a.scale = L.scale ?? 1; a.position.set(at.x, at.y, at.z);
-        // у дуги нос идёт по касательной
+        // on an arc the nose follows the tangent
         const pitch = s.total && !spin && long > 0.01 ? -Math.atan2(ARC * 4 * (1 - 2 * part), long / Math.max(0.05, 1 - part)) : 0;
         a.turn.setFromEuler(e1.set(pitch, at.turn, 0));
         if (spin) a.turn.multiply(q1.setFromAxisAngle(spin.how === 'roll' ? Z : spin.how === 'flat' ? Y : X, r));

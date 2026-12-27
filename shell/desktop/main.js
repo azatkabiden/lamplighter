@@ -1,5 +1,5 @@
-// Оболочка для Windows и Linux: окно, файлы игры, сохранения. На Mac игра живёт в своей, см. shell/mac.
-// Ключи: --selftest [снимок.png] открывает уровень, проверяет запись и картинку и выходит с кодом 0 или 1.
+// Shell for Windows and Linux: window, game files, saves. On Mac the game lives in its own, see shell/mac.
+// Flags: --selftest [shot.png] opens a level, checks saving and the picture and exits with code 0 or 1.
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,19 +7,18 @@ import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = fs.realpathSync(app.isPackaged ? path.join(process.resourcesPath, 'dist') : path.join(here, '../../dist'));
-const TITLE = 'Фонарщик', HOME = 'game://app/', testAt = process.argv.indexOf('--selftest'), testing = testAt > 0;
+const TITLE = 'Lamplighter', HOME = 'game://app/', testAt = process.argv.indexOf('--selftest'), testing = testAt > 0;
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml', woff2: 'font/woff2', wasm: 'application/wasm' };
 
 function savesFolder() {
   if (process.env.FONAR_SAVES) return path.resolve(process.env.FONAR_SAVES);
-  if (testing) return path.join(app.getPath('temp'), `fonarshchik-test-${process.pid}`);
-  if (process.platform === 'win32') return path.join(app.getPath('appData'), 'Fonarshchik');
-  if (process.platform === 'darwin') return path.join(app.getPath('appData'), TITLE);
+  if (testing) return path.join(app.getPath('temp'), `lamplighter-test-${process.pid}`);
+  if (process.platform !== 'linux') return path.join(app.getPath('appData'), TITLE);
   const base = process.env.XDG_DATA_HOME ?? '';
-  return path.join(path.isAbsolute(base) ? base : path.join(app.getPath('home'), '.local/share'), 'fonarshchik');
+  return path.join(path.isAbsolute(base) ? base : path.join(app.getPath('home'), '.local/share'), 'lamplighter');
 }
 const store = new Store(savesFolder());
-// Кеш браузера лежит отдельно от сохранений. По этой же папке система узнаёт вторую копию игры.
+// Browser cache lives apart from saves. The system also recognizes a second copy of the game by this folder.
 app.setPath('userData', path.join(store.dir, 'browser'));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('force_high_performance_gpu');
@@ -29,6 +28,8 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'game', privileges: { standard: 
 /** @type {BrowserWindow} */
 let win;
 let saved = false, waiting = false, recovered = false, crashes = [];
+// Messages of the shell itself follow the system language: the page and its settings may be the very thing that failed.
+const say = (en, ru) => (app.getPreferredSystemLanguages()[0]?.startsWith('ru') ? ru : en);
 const placeFile = path.join(store.dir, '.window.json');
 
 const emit = (detail) => { if (win && !win.isDestroyed()) win.webContents.executeJavaScript(`dispatchEvent(new CustomEvent('host',{detail:${JSON.stringify(detail)}}))`).catch(() => {}); };
@@ -52,7 +53,7 @@ function answer(m) {
   }
 }
 
-/** Страница всё записала, или ждать её больше нельзя. */
+/** The page has written everything, or there is no waiting for it any longer. */
 function finish() { saved = true; app.quit(); }
 
 function place() {
@@ -79,7 +80,7 @@ function open() {
   win.on('enter-full-screen', () => emit({ type: 'fullscreen', on: true }));
   win.on('leave-full-screen', () => emit({ type: 'fullscreen', on: false }));
   win.on('close', (e) => {
-    if (!testing) try { fs.mkdirSync(store.dir, { recursive: true }); fs.writeFileSync(placeFile, JSON.stringify(win.getNormalBounds())); } catch { /* место окна не стоит ошибки */ }
+    if (!testing) try { fs.mkdirSync(store.dir, { recursive: true }); fs.writeFileSync(placeFile, JSON.stringify(win.getNormalBounds())); } catch { /* window position is not worth an error */ }
     if (saved) return;
     e.preventDefault();
     if (waiting) return;
@@ -98,8 +99,8 @@ function open() {
     if (saved || waiting) { finish(); return; }
     crashes = [...crashes.filter((t) => Date.now() - t < 60_000), Date.now()];
     if (crashes.length > 3 || testing) {
-      if (testing) { console.error('страница упала'); app.exit(1); return; }
-      dialog.showErrorBox('Картинка не запускается', `Игра несколько раз подряд остановилась. Обнови драйвер видеокарты. Сохранения целы: ${store.dir}`);
+      if (testing) { console.error('the page crashed'); app.exit(1); return; }
+      dialog.showErrorBox(say('The picture won\'t start', "Graphics won't start"), say('The game stopped several times in a row. Update your graphics driver. Your saves are safe: ', 'Игра несколько раз подряд остановилась. Обнови драйвер видеокарты. Сохранения целы: ') + store.dir);
       finish();
       return;
     }
@@ -113,22 +114,22 @@ async function selftest(page) {
   const shot = process.argv[testAt + 1], errors = [], sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   page.setAudioMuted(true);
   page.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
-  setTimeout(() => { console.error('не уложилась в 4 минуты', errors); app.exit(1); }, 240_000);
+  setTimeout(() => { console.error('did not finish in 4 minutes', errors); app.exit(1); }, 240_000);
   try {
     const ask = (m) => page.executeJavaScript(`fonarHost.postMessage(${JSON.stringify(m)})`);
     await page.loadURL(`${HOME}?level=1-1&quality=low&seed=3`);
-    await ask({ op: 'save', key: 'slot3', text: 'огонь' });
-    if ((await ask({ op: 'load', key: 'slot3' })) !== 'огонь') throw new Error('сохранение не прочиталось');
+    await ask({ op: 'save', key: 'slot3', text: 'é' });
+    if ((await ask({ op: 'load', key: 'slot3' })) !== 'é') throw new Error('the save did not read back');
     await ask({ op: 'remove', key: 'slot3' });
     while (!(await page.executeJavaScript('!!window.__ready'))) await sleep(500);
     const image = await page.capturePage(), bitmap = image.toBitmap(), seen = new Set();
     for (let i = 0; i < bitmap.length; i += 4 * 997) seen.add((bitmap[i] >> 4) * 256 + (bitmap[i + 1] >> 4) * 16 + (bitmap[i + 2] >> 4));
     if (shot && !shot.startsWith('-')) fs.writeFileSync(shot, image.toPNG());
     const gpu = await page.executeJavaScript(`(() => { const gl = document.createElement('canvas').getContext('webgl2'), x = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER); })()`);
-    console.log(`картинка ${image.getSize().width}×${image.getSize().height}, оттенков ${seen.size}, рисует ${gpu}`);
-    if (seen.size < 40) throw new Error('картинка пустая');
+    console.log(`picture ${image.getSize().width}×${image.getSize().height}, ${seen.size} shades, drawn by ${gpu}`);
+    if (seen.size < 40) throw new Error('the picture is empty');
     if (errors.length) throw new Error(errors.join('\n'));
-    console.log('верно');
+    console.log('ok');
     app.exit(0);
   } catch (e) { console.error(e, errors); app.exit(1); }
 }
@@ -140,7 +141,7 @@ else {
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     protocol.handle('game', serve);
-    // Записи синхронные: порядок сохраняется сам, а страница ждёт ответа и не мешает кадрам.
+    // Writes are synchronous: order keeps itself, and the page waits for the reply without disturbing frames.
     ipcMain.handle('host', (_e, message) => answer(message));
     open();
   });

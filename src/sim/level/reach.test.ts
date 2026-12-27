@@ -9,10 +9,10 @@ import { useGap } from '../hero/move.ts';
 import { starter } from '../loot/index.ts';
 import { createSim, newProfile } from '../sim.ts';
 
-/** Зазор от края предмета, с которого E обязана доставать, м. */
+/** Gap from object edge at which E must reach, m. */
 const GAP = 1.15;
 
-/** Расстояние от точки до края предмета: у телеги это стена, стоящая ровно на ней, у остальных круг радиуса r. */
+/** Distance from a point to object edge: for a cart it's a wall standing exactly on it, for others a circle of radius r. */
 function bodyOf(s: Sim, p: Prop): (x: number, z: number) => number {
   const own = s.w.walls.filter((w) => !w.dead && hypot((w.x + w.x2) / 2 - p.x, (w.z + w.z2) / 2 - p.z) < 0.1);
   if (!own.length) return (x, z) => hypot(x - p.x, z - p.z) - p.r;
@@ -22,7 +22,7 @@ function bodyOf(s: Sim, p: Prop): (x: number, z: number) => number {
   }));
 }
 
-test('E достаёт до любого дела с любой доступной стороны: все уровни и лагерь', () => {
+test('E reaches every object from any open side: all levels and camp', () => {
   const bad = new Map<string, string>(), met = new Set<string>();
   for (const [level, def] of [...Object.entries(data.levels), ['camp', { number: 15 }] as const]) {
     for (const seed of [1, 2, 3, 4]) {
@@ -38,7 +38,7 @@ test('E достаёт до любого дела с любой доступно
         const body = bodyOf(s, p);
         for (let k = 0; k < 24; k++) {
           const c = Math.cos((k * Math.PI) / 12), n = Math.sin((k * Math.PI) / 12);
-          // Снаружи внутрь не заглянуть: идём от предмета, первое свободное место должно быть вплотную к нему.
+          // Can't peek in from outside: go from the object, the first free spot must be right against it.
           let touched = false;
           for (let d = 0; d < 6; d += 0.1) {
             const x = p.x + c * d, z = p.z + n * d, gap = body(x, z) - me.r;
@@ -47,12 +47,12 @@ test('E достаёт до любого дела с любой доступно
             if (!touched && gap > 0.35) break;
             touched = true;
             me.x = x; me.z = z;
-            if (useGap(s, me, p) === Infinity) bad.set(p.def, `${level}, зерно ${seed}: сторона ${k * 15}°, от края ${gap.toFixed(2)} м`);
+            if (useGap(s, me, p) === Infinity) bad.set(p.def, `${level}, seed ${seed}: side ${k * 15}°, ${gap.toFixed(2)} m from edge`);
           }
         }
       }
     }
   }
-  for (const id of ['chest', 'lever', 'rest', 'forest.lift', 'swamp.bell', 'swamp.rescue', 'mines.rescue', 'mines.signal', 'pass.rescue', 'city.tram-light']) assert.ok(met.has(id), `не встретился ${id}`);
+  for (const id of ['chest', 'lever', 'rest', 'forest.lift', 'swamp.bell', 'swamp.rescue', 'mines.rescue', 'mines.signal', 'pass.rescue', 'city.tram-light']) assert.ok(met.has(id), `not met ${id}`);
   assert.deepEqual(Object.fromEntries(bad), {});
 });

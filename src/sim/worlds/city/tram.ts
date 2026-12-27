@@ -5,17 +5,17 @@ import { ferry } from '../common/ferry.ts';
 import { kindles } from '../common/fire.ts';
 
 export const TRAM = 'city.tram', LIGHT = 'city.tram-light';
-/** Пульт служит трамваю, если стоит у его остановки не дальше этого, м. */
+/** A panel serves the tram if it stands no farther than this from its stop, m. */
 const NEAR = 8, GLOW = 5;
 const serves = (s: Sim, q: Prop, p: Platform): boolean => p.path.some((at) => hypot(q.x - at.x, q.z - at.z) < NEAR);
 const lit = (s: Sim, p: Platform): boolean => s.w.props.some((q) => q.def === LIGHT && q.state === 'lit' && !q.dead && serves(s, q, p));
 
-/** 5-1: трамвай стоит, пока тёмный. Времени в таблице нет: 40 с, на повторе вдвое короче. */
+/** 5-1: the tram stands while dark. No time in the table: 40 s, twice shorter on replay. */
 export const tram = ferry({
   map: 'tram', id: TRAM, time: 40, repeat: 0.5, omen: 'city.creak', climb: 'city.climb', ready: lit,
-  waves: [['ten', 'ten'], ['fonarnik', 'ten'], ['maneken'], ['ten', 'ten', 'fonarnik']],
+  waves: [['shade', 'shade'], ['lampthief', 'shade'], ['mannequin'], ['shade', 'shade', 'lampthief']],
 });
-/** Свет общий на весь путь: зажёг у любой остановки, загорелись все, и дальше трамвай ходит всегда. */
+/** Light is shared for the whole way: lit at any stop, all light, and the tram runs ever after. */
 export const tramLight: PropBehaviour = { usable: (_s, p) => p.state === 'idle', hold: 0.6, use: kindle, hit(s, p, hit) { if (kindles(hit)) kindle(s, p); } };
 function kindle(s: Sim, p: Prop): void {
   if (p.state !== 'idle') return;

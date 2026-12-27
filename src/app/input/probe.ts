@@ -1,4 +1,4 @@
-// Пробная страница: настоящие ввод, цикл, бой и камера на простых фигурах. Её же водит probe.test.ts.
+// Test page: real input, loop, combat and camera on plain shapes. probe.test.ts drives it too.
 import * as THREE from 'three';
 import { quiet } from '../../sim/examples/fight.ts';
 import { makeFader, makeRig, sightTargets } from '../../view/camera/index.ts';
@@ -8,7 +8,7 @@ import { makeInput } from './index.ts';
 
 const sim = quiet(), rig = makeRig(), fader = makeFader(), me = sim.hero.actor();
 me.safeUntil = 1e9;
-sim.ai.spawn('shoroh', 2.5, -2);
+sim.ai.spawn('rustle', 2.5, -2);
 const canvas = document.querySelector('canvas')!, renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
 scene.background = new THREE.Color(0x141a2c);
@@ -19,7 +19,7 @@ grid.position.y = 0.01;
 scene.add(sun, new THREE.HemisphereLight(0x8fa8e8, 0x2a2438, 1.5), floor, grid);
 const add = (g: THREE.BufferGeometry, color: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> => { const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, transparent: true })); scene.add(m); return m; };
 const body = new THREE.CapsuleGeometry(0.4, 0.9, 6, 16), actors = new Map(sim.w.actors.map((a) => [a.id, add(body, a === me ? 0xc8402f : 0x7a4fa8)]));
-/** Маленькая метка там, куда целит мир. */
+/** Small marker where the world aims. */
 const mark = add(new THREE.CircleGeometry(0.1, 24).rotateX(-Math.PI / 2), 0x40ff80);
 
 const trees = [[0.6, 2.2], [2.5, -0.2], [-4, 3], [-6, -4], [7, -5]].map(([x, z], id) => {

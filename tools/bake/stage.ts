@@ -1,4 +1,4 @@
-// Сцена просмотра: лесная поляна из готовых моделей, свет холодный или тёплый, герой, враг или любая модель.
+// Preview stage: forest glade from ready models, cold or warm light, hero, foe or any model.
 import * as THREE from 'three';
 import { createView, type Placed, type View } from '../../src/view/render/index.ts';
 import { UNIT, type Group, type Model } from '../../src/view/render/model.ts';
@@ -10,16 +10,16 @@ import { MOBS } from './mobs.ts';
 import { scenes } from './scenes.ts';
 import { heroTiming } from './timing.ts';
 
-// удары семейств из своих файлов рядом с holds.ts
+// family hits from own files next to holds.ts
 import.meta.glob(['../../src/view/hero/*.ts', '!**/*.test.ts'], { eager: true });
 
-/** Что показывать. who: 'hero' с молотом, 'hero:melee/sword' с другой вещью, 'hero:hero/knight' в броне (можно обе через двоеточие, и голову: имя на /head), враг из MOBS или имя модели. act: движение, t секунд от его начала. */
+/** What to show. who: 'hero' with hammer, 'hero:melee/sword' with another item, 'hero:hero/knight' in armor (both via colon, and head: name ending /head), foe from MOBS or model name. act: motion, t seconds from its start. */
 export type Shot = { who: string; act: string; t: number; cam: string; warm: number; turn: number; zoom: number };
-export type Subject = { acts: readonly string[]; /** Длительность движения и момент касания, с. */ timing: (act: string) => { touch: number; total: number }; step: (act: string, t: number, dt: number) => void; restart: (act: string) => void; at: THREE.Vector3; height: number; fire?: number[] };
+export type Subject = { acts: readonly string[]; /** Motion duration and contact moment, s. */ timing: (act: string) => { touch: number; total: number }; step: (act: string, t: number, dt: number) => void; restart: (act: string) => void; at: THREE.Vector3; height: number; fire?: number[] };
 
-/** Бег для просмотра, м/с. С ударом через плюс: back+flash это вспышка на бегу назад. */
+/** Run for preview, m/s. With a hit via plus: back+flash is a flash while running back. */
 const GAITS: Record<string, [number, number]> = { walk: [0, 1.6], run: [0, 5.2], side: [5.2, 0], back: [0, -5.2], diagonal: [-3.7, 3.7], away: [3.7, -3.7] };
-/** Камеры относительно героя: место, цель, угол, доля резкости. Первые три повторяют кадры F2. */
+/** Cameras relative to the hero: position, target, angle, focus share. The first three repeat F2 frames. */
 export const CAMS: Record<string, { p: number[]; t: number[]; f: number; blur: number }> = {
   game: { p: [0, 14, 16.4], t: [0, 0.9, 0], f: 36.5, blur: 0.55 }, hero: { p: [0.28, 2.95, 6.55], t: [-0.22, 1.21, 0.1], f: 31, blur: 1 }, face: { p: [2.35, 1.45, 1.6], t: [-0.19, 1.79, -0.32], f: 35, blur: 1 },
   close: { p: [0, 7, 8.2], t: [0, 0.9, 0], f: 30, blur: 0.4 }, front: { p: [0, 1.5, 5.4], t: [0, 0.95, 0], f: 30, blur: 0 }, left: { p: [5.4, 1.5, 0], t: [0, 0.95, 0], f: 30, blur: 0 }, right: { p: [-5.4, 1.5, 0], t: [0, 0.95, 0], f: 30, blur: 0 }, rear: { p: [0, 1.7, -5.4], t: [0, 0.95, 0], f: 30, blur: 0 },
@@ -34,7 +34,7 @@ function ground(): Group {
   return g;
 }
 
-/** Показан сам герой, а не его часть отдельно. */
+/** The hero itself is shown, not a part separately. */
 const isHero = (who: string): boolean => who.split(':')[0] === 'hero';
 
 export type Stage = { view: View; camera: THREE.PerspectiveCamera; subject: Subject; actsOf: () => readonly string[]; use: (who: string) => Promise<void>; draw: (s: Shot, dt: number) => void };
@@ -55,9 +55,9 @@ export async function createStage(canvas: HTMLCanvasElement, quality: 'low' | 'm
     const [head, body, lantern, hook, item, weapon] = await Promise.all([worn.find((n) => n.endsWith('/head')) ?? 'hero/head', worn.find((n) => n !== held && !n.endsWith('/head') && !n.startsWith('artifacts/')) ?? 'hero/body', 'hero/lantern', 'hero/hook', worn.find((n) => n.startsWith('artifacts/')) ?? 'hero/flask', held].map(get));
     const h = createHero(view, { head, body, lantern, hook, weapon: null, item });
     h.arm(family, hold?.right === 'string' ? null : weapon, hold?.offhand ? weapon : null);
-    // '@имя сцены' из scenes.ts без запятых и частоты: те же движения подряд, что и в проверке хвата
-    const plain = (n: string): string => n.replaceAll(',', ''), sceneOf = (act: string) => { const s = scenes(movesOf(family).filter((m) => m.includes('.')), true).find((x) => x.fps === 60 && plain(x.name) === `${act.slice(1)} 60 к/с`); if (!s) throw new Error(`нет сцены «${act.slice(1)}»`); return s; };
-    let scene = '', steps = sceneOf('@покой и поворот').steps;
+    // '@scene name' from scenes.ts without commas and rate: the same motion sequence as in the grip check
+    const plain = (n: string): string => n.replaceAll(',', ''), sceneOf = (act: string) => { const s = scenes(movesOf(family).filter((m) => m.includes('.')), true).find((x) => x.fps === 60 && plain(x.name) === `${act.slice(1)} 60 fps`); if (!s) throw new Error(`no scene “${act.slice(1)}”`); return s; };
+    let scene = '', steps = sceneOf('@idle and turn').steps;
     const at = new THREE.Vector3(), input = { x: 0, z: 0, face: 0, vx: 0, vz: 0, act: null as null | { id: string; t: number; touch: number; total: number } };
     return {
       acts: ['idle', ...Object.keys(GAITS), ...movesOf(family), 'hurt', ...Object.keys(GESTURES), ...['flash', 'potion', 'throw', 'boost', 'dig'].map((g) => 'run+' + g), 'back+flash', 'side+flash', 'away+flash', 'side+potion'], timing: (a) => (a[0] === '@' ? { touch: 0, total: sceneOf(a).steps.reduce((n, s) => n + (s.until ?? s.total), 0) } : heroTiming(a.slice(a.indexOf('+') + 1))), at, height: 1.8, fire: h.fire,
@@ -80,7 +80,7 @@ export async function createStage(canvas: HTMLCanvasElement, quality: 'low' | 'm
       hide(v) { h.show(!v); },
     };
   }
-  /** Враг: бежит, бьёт и гибнет по тем же часам, что в игре. */
+  /** Foe: runs, hits and dies on the same clock as in game. */
   async function makeMob(name: string, make: (typeof MOBS)[string]): Promise<Subject & { hide: (v: boolean) => void }> {
     const m = await get(name), kind = make.kind(m.bones!), crowd = view.addCrowd(m, 'mob', 48), a = crowd.add(), mob = new Mob(kind), at = new THREE.Vector3(), times = (act: string): { touch: number; total: number } => make.times[act] ?? { touch: 1, total: act === 'run' ? 1.2 : kind.breath };
     return {
@@ -105,7 +105,7 @@ export async function createStage(canvas: HTMLCanvasElement, quality: 'low' | 'm
     for (const g of Object.values(m.lods[0])) for (let i = 1; i < g.position.length; i += 4) { low = Math.min(low, g.position[i] * UNIT); top = Math.max(top, g.position[i] * UNIT); }
     const base = { acts: ['idle'], timing: () => ({ touch: 1, total: 2 }), at, height: Math.max(m.radius, top - low), step() {}, restart() {} };
     if (m.bones) { const a = view.addCrowd(m, 'hero', 1).add(); a.position.y = 0.02 - low; return { ...base, hide(v) { a.visible = !v; } }; }
-    // неподвижное кладётся при показе и убирается целиком: спрятать его рендер не умеет
+    // static is put on show and removed whole: the renderer can't hide it
     let placed: Placed[] = [];
     return {
       ...base,

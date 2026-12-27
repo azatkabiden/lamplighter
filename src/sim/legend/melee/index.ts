@@ -12,7 +12,7 @@ const needle = numbers('needle'), hitch = numbers('hitch'), harvest = numbers('h
 const easter = numbers('easter-smoke'), stars = numbers('constellation'), fists = numbers('ember-fists'), clap = numbers('thunderclap');
 
 const EVERY = 0.5;
-// Кадило на орбите жжёт, как зона: прямой удар дважды в секунду сбивал бы мелким каждый замах.
+// An orbiting censer burns like a zone: a direct hit twice a second would break every windup of small foes.
 const ground = second('forge', { kind: 'zone', element: 'fire', base: forge.damage * EVERY });
 const wave = second('dawn', { element: 'light' }), voices = second('whisper'), spear = second('needle', { area: false });
 const share = second('hitch', { scale: 'raw' }), echo = second('two-smokes'), orbit = second('constellation', { kind: 'zone' });
@@ -24,13 +24,13 @@ const middle = ring.reduce((sum, h) => sum + h.damage, 0) / ring.length;
 const big = (a: Actor): boolean => a.rank === 'guard' || a.rank === 'boss';
 
 const perks: Record<string, PerkBehaviour> = {
-  // ───────────── Молоты
+  // ───────────── Hammers
   forge: {
     swingDone(s, me, _perk, act) {
       if (last(act)) puddle(s, me, 'forge', forge.time, forge.radius, { blow: ground, hitAt: s.w.time + EVERY, data: { every: EVERY } });
     },
   },
-  // Пока держат кнопку, замах третьего удара длится, а круг и урон растут. Зона показывает, докуда достанет.
+  // While the button is held, the third hit's windup lasts and circle and damage grow. The zone shows how far it reaches.
   'deep-breath': {
     ...fades('deep-breath'),
     swingHold(s, me, perk, act) {
@@ -53,7 +53,7 @@ const perks: Record<string, PerkBehaviour> = {
       end(s, me, 'deep-breath');
       cue(s, 'deep-breath', me, act.data.reach);
     },
-    // Замах сорван перекатом: круг гаснет вместе с ним.
+    // Windup broken by a roll: the circle goes with it.
     step(s, me, perk) {
       if (!perk.data.zone || me.action?.data.breath === perk.data.zone) return;
       perk.data.zone = 0;
@@ -61,7 +61,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Мечи
+  // ───────────── Swords
   dawn: {
     swingDone(s, me, _perk, act) {
       if (!last(act)) return;
@@ -69,7 +69,7 @@ const perks: Record<string, PerkBehaviour> = {
         def: name('dawn'), owner: me.id, team: me.team, x: me.x, z: me.z, face: act.face, speed: dawn.speed, maxDist: dawn.reach, r: dawn.width / 2, pierce: 99,
         blow: wave, mul: strength(act) * dawn.share,
       });
-      // Кого уже ранил сам удар, того волна обходит.
+      // The wave skips whoever the hit itself already wounded.
       for (const e of s.events) if (e.type === 'hit' && e.tag === act.id && e.source === me.id && !e.secondary) shot.hits.push(e.target);
     },
   },
@@ -77,7 +77,7 @@ const perks: Record<string, PerkBehaviour> = {
     ...fades('debt'),
     dodgeThrough(s, me) { aura(s, me, 'debt', debt.window, me.r); cue(s, 'debt', me); },
     swingTouch(s, me, _perk, act) { if (on(s, me, 'debt')) { act.power *= debt.mul; act.data.debt = 1; } },
-    // Промах долга не гасит.
+    // A miss doesn't clear the debt.
     swingDone(s, me, _perk, act) {
       if (!act.data.debt || !act.data.targets) return;
       end(s, me, 'debt');
@@ -85,7 +85,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Кинжалы. В perk.data по ключу цели время последней раны.
+  // ───────────── Daggers. perk.data holds the time of the last wound per target key.
   whisper: {
     dealt(s, _me, perk, hit, target) { if (first('whisper', hit)) perk.data[`t${target.id}`] = s.w.time; },
     swingDone(s, me, perk, act) {
@@ -109,7 +109,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Копья
+  // ───────────── Spears
   needle: {
     swingDone(s, me, _perk, act) {
       if (!last(act)) return;
@@ -133,7 +133,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Косы
+  // ───────────── Scythes
   harvest: {
     swingDone(s, me, _perk, act) {
       if (!last(act)) return;
@@ -157,8 +157,8 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Топоры
-  // target: чью зарубку ведём, count: сколько ударов подряд она получила. Пока её задевают, соседи счёт не сбивают.
+  // ───────────── Axes
+  // target: whose notch we track, count: how many hits in a row it got. While it keeps being hit, neighbors don't break the count.
   woodcutter: {
     dealing(_s, _me, perk, hit, target) {
       if (first('woodcutter', hit) && perk.data.target === target.id) hit.cond += Math.min(wood.max, perk.data.count * wood.damage);
@@ -187,7 +187,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Кадила
+  // ───────────── Censers
   'easter-smoke': {
     swingDone(s, me) { puddle(s, me, 'easter-smoke', easter.time, easter.radius); },
     taking(s, me, _perk, hit, source) {
@@ -197,7 +197,7 @@ const perks: Record<string, PerkBehaviour> = {
   },
   constellation: {
     ...fades('constellation'),
-    // Зона, но кадила: чары на урон ближнего боя действуют и на неё.
+    // A zone, but the censer's: melee damage charms apply to it too.
     dealing(_s, me, _perk, hit) { if (hit.blow.tag === orbit.tag) hit.add += me.mods.meleeDamage; },
     comboEnd(s, me) {
       cue(s, 'constellation', me);
@@ -205,7 +205,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Перчатки
+  // ───────────── Gloves
   'ember-fists': {
     ...fades('ember-fists'),
     comboEnd(s, me) { aura(s, me, 'ember-fists', fists.time, me.r); cue(s, 'ember-fists', me); },
@@ -228,7 +228,7 @@ export const content: Content = {
   perks: Object.fromEntries(Object.entries(perks).map(([id, b]) => [name(id), b])),
   shots: {
     [name('dawn')]: {},
-    // Задетые по пути туда второй раз не получают. Отражённое зеркалом копьё уже чужое и не возвращается.
+    // Those hit on the way there aren't hit again. A spear reflected by a mirror is someone else's and doesn't return.
     [name('needle')]: { end(_s, shot, why) { if (why !== 'caught' && shot.team === 'hero') shot.returning = shot.ghost = true; } },
   },
   zones: {

@@ -5,9 +5,9 @@ import { PI } from '../../core/math.ts';
 import { quiet } from '../examples/fight.ts';
 import { arena, held, probe, run, strike, wear } from './probe.test.ts';
 
-const near = (a: number, b: number, eps = 1e-6): void => assert.ok(Math.abs(a - b) <= eps, `${a} вместо ${b}`);
+const near = (a: number, b: number, eps = 1e-6): void => assert.ok(Math.abs(a - b) <= eps, `${a} instead of ${b}`);
 
-test('ходьба 5,2 м/с, разгон и остановка 0,1 с, движение с первого шага', () => {
+test('walk 5.2 m/s, speed-up and stop 0.1 s, moves from the first tick', () => {
   const s = arena(), me = s.hero.actor();
   run(s, 1, { moveX: 1 });
   assert.ok(me.x > 0);
@@ -23,7 +23,7 @@ test('ходьба 5,2 м/с, разгон и остановка 0,1 с, дви�
   assert.equal(me.x, x);
 });
 
-test('по диагонали не быстрее', () => {
+test('not faster diagonally', () => {
   const s = arena(), me = s.hero.actor();
   run(s, 10, { moveX: 1, moveZ: 1 });
   const { x, z } = me;
@@ -31,14 +31,14 @@ test('по диагонали не быстрее', () => {
   near(Math.sqrt((me.x - x) ** 2 + (me.z - z) ** 2), 1.04);
 });
 
-test('гололёд: разгон за env.accel', () => {
+test('black ice: speed-up over env.accel', () => {
   const s = arena(), me = s.hero.actor();
   s.w.env.accel = 0.5;
   run(s, 15, { moveX: 1 });
   near(me.move.x, 0.5);
 });
 
-test('во время удара 40% скорости, у меча 60%, у кинжалов и перчаток 80%, у топора 0', () => {
+test('40% speed during a strike, 60% with a sword, 80% with daggers and gloves, 0 with an axe', () => {
   for (const [family, share] of [['hammer', 0.4], ['sword', 0.6], ['daggers', 0.8], ['gloves', 0.8], ['axe', 0]] as const) {
     const s = arena(), me = s.hero.actor();
     wear(s, 'melee', family);
@@ -49,7 +49,7 @@ test('во время удара 40% скорости, у меча 60%, у ки�
   }
 });
 
-test('лицом по ходу вне боя, к курсору в бою; стоя вне боя не вертится', () => {
+test('faces movement out of combat, the cursor in combat; standing out of combat does not spin', () => {
   const s = arena(), me = s.hero.actor();
   run(s, 20, { moveZ: 1, aimX: 9, aimZ: 0 });
   near(me.face, PI / 2);
@@ -60,29 +60,29 @@ test('лицом по ходу вне боя, к курсору в бою; ст�
   assert.ok(Math.abs(me.face) > 3.1);
 });
 
-test('после удара и выстрела вне боя лицо держится прицела 0,6 с и пока зажата кнопка, потом плавно возвращается к бегу', () => {
+test('after a strike or shot out of combat keeps facing the aim 0.6 s and while held, then turns back smoothly', () => {
   for (const [slot, family] of [['ranged', 'crossbow'], ['ranged', 'bow'], ['melee', 'sword']] as const) for (const long of [false, true]) {
     const s = arena(), me = s.hero.actor(), side = { moveZ: 1, aimX: 500, aimZ: 0 };
     wear(s, slot, family);
     run(s, 20, side);
     near(me.face, PI / 2);
     run(s, 1, { ...side, pressed: [slot], held: held(slot) });
-    // первый болт или замах мог уйти на следующем шаге
+    // the first bolt or windup could go out on the next tick
     let idle = 0;
     for (let k = 0; k < 60; k++) {
       run(s, 1, { ...side, held: long ? held(slot) : held() });
-      if (k > 12) assert.ok(Math.abs(me.face) < 0.2, `${family}, шаг ${k}: лицо ушло на ${me.face.toFixed(2)}`);
+      if (k > 12) assert.ok(Math.abs(me.face) < 0.2, `${family}, tick ${k}: face went to ${me.face.toFixed(2)}`);
       idle = me.action || me.restUntil > s.w.time ? 0 : idle + 1;
       if (!long && idle > 30) break;
     }
     let most = 0, last = me.face, n = 0;
     for (; n < 120 && PI / 2 - me.face > 1e-6; n++) { run(s, 1, side); most = Math.max(most, Math.abs(me.face - last)); last = me.face; }
     near(me.face, PI / 2);
-    assert.ok(most < 0.31, `${family}: за шаг повернулся на ${most.toFixed(2)}`);
+    assert.ok(most < 0.31, `${family}: turned ${most.toFixed(2)} in one tick`);
   }
 });
 
-test('перекат: 4 м за 0,38 с, по ходу, а без хода к курсору', () => {
+test('roll: 4 m in 0.38 s, along movement, without it toward the cursor', () => {
   for (const i of [{ moveX: 0, moveZ: -1, aimX: 5, aimZ: 0 }, { aimX: 0, aimZ: -5 }]) {
     const s = arena(), me = s.hero.actor();
     run(s, 22, { ...i, pressed: ['dodge'] });
@@ -93,25 +93,25 @@ test('перекат: 4 м за 0,38 с, по ходу, а без хода к к
   }
 });
 
-test('перекат с курсором на самом герое идёт туда, куда он смотрит', () => {
+test('a roll with the cursor on the hero goes where they look', () => {
   const s = arena(), me = s.hero.actor();
   me.face = PI / 2;
   run(s, 23, { aimX: 0, aimZ: 0, pressed: ['dodge'] });
   near(me.z, 4);
 });
 
-test('неуязвимость только первые 0,25 с переката', () => {
+test('invulnerable only the first 0.25 s of a roll', () => {
   for (const [steps, hurt] of [[1, false], [14, false], [16, true], [21, true]] as const) {
     const s = arena(), me = s.hero.actor();
     run(s, steps, { pressed: ['dodge'] });
     strike(s, 10);
     const seen = run(s, 1);
-    assert.equal(me.hp < me.maxHp, hurt, `шаг ${steps}`);
+    assert.equal(me.hp < me.maxHp, hurt, `tick ${steps}`);
     assert.equal(seen.some((e) => e.type === 'dodgedThrough'), !hurt);
   }
 });
 
-test('перекат сквозь врага: крючок один раз на врага, dodgeStart и dodgeEnd парой', () => {
+test('roll through a foe: hook once per foe, dodgeStart and dodgeEnd in pairs', () => {
   const calls: string[] = [];
   const spy: PerkBehaviour = {
     dodgeStart() { calls.push('start'); }, dodgeEnd() { calls.push('end'); }, dodgePass(_s, _me, _p, a) { calls.push(`pass ${a.x}`); }, dodgeThrough() { calls.push('through'); },
@@ -125,7 +125,7 @@ test('перекат сквозь врага: крючок один раз на 
   assert.deepEqual(calls, ['start', 'through', `pass ${foes[0].x}`, `pass ${foes[1].x}`, 'end']);
 });
 
-test('два заряда, каждый возвращается за 2,5 с по очереди', () => {
+test('two charges, each returns in 2.5 s in turn', () => {
   const s = arena(), h = s.w.hero;
   run(s, 23, { pressed: ['dodge'] });
   run(s, 23, { pressed: ['dodge'], aimX: -9 });
@@ -145,30 +145,30 @@ test('два заряда, каждый возвращается за 2,5 с п�
   assert.equal(h.dodge.charges, 2);
 });
 
-test('нажатое в любой миг переката срабатывает, как только он кончился: удар, выстрел, вспышка, второй перекат', () => {
+test('pressed any moment of a roll fires once it ends: strike, shot, flash, second roll', () => {
   for (const [button, type] of [['melee', 'swing'], ['ranged', 'shot'], ['flash', 'flash'], ['dodge', 'dodge']] as const) for (const at of [1, 8, 15, 22]) {
     const s = arena();
     s.w.hero.flash = 100;
     run(s, at, { pressed: ['dodge'] });
     const early = run(s, 24 - at, { pressed: [button], aimX: -9 }).filter((e) => e.type === type).length, seen = run(s, 2, { aimX: -9 }).filter((e) => e.type === type).length;
-    assert.equal(early + seen, 1, `${button} на шаге ${at}: ${early}, ${seen}`);
+    assert.equal(early + seen, 1, `${button} at tick ${at}: ${early}, ${seen}`);
   }
 });
 
-test('помнится одно последнее нажатие, и только пока идёт действие и 0,15 с после', () => {
+test('one last press is remembered, only during an action and 0.15 s after', () => {
   const s = arena();
   run(s, 2, { pressed: ['dodge'] });
   run(s, 2, { pressed: ['melee'] });
   const seen = [...run(s, 1, { pressed: ['ranged'] }), ...run(s, 40)];
   assert.deepEqual(['shot', 'swing'].map((t) => seen.filter((e) => e.type === t).length), [1, 0]);
-  // Второй перекат без заряда: ждёт конца первого и ещё 0,15 с, а не до самого возврата заряда.
+  // A second roll without a charge: waits for the first to end plus 0.15 s, not until the charge returns.
   const t = arena();
   t.w.hero.dodge.charges = 1;
   run(t, 3, { pressed: ['dodge'] });
   assert.equal([...run(t, 1, { pressed: ['dodge'], aimX: -9 }), ...run(t, 200)].filter((e) => e.type === 'dodge').length, 0);
 });
 
-test('перекат в стену: ближе 25° к прямому гаснет и возвращает заряд вместе с защитой, под углом едет вдоль неё не меньше 60%', () => {
+test('roll into a wall: within 25° of head-on stops and returns the charge with protection, at an angle slides at 60% or more', () => {
   const roll = (deg: number, x = 0.8): { far: number; charges: number; safe: boolean; steps: number } => {
     const s = arena(), me = s.hero.actor(), a = (deg / 180) * PI;
     s.map.walls.push({ x: 1.5, z: -9, x2: 1.5, z2: 9, r: 0.3, low: false });
@@ -182,10 +182,10 @@ test('перекат в стену: ближе 25° к прямому гасне
   };
   for (const deg of [0, 10, 20]) { const r = roll(deg); assert.ok(r.far < 0.3 && r.charges === 2 && !r.safe, `${deg}°: ${JSON.stringify(r)}`); }
   for (const deg of [30, 45, 60, 80]) { const r = roll(deg); assert.ok(r.far > 2.4 && r.charges === 1, `${deg}°: ${JSON.stringify(r)}`); }
-  assert.equal(roll(0, -1).charges, 1, 'докатился до стены: перекат был');
+  assert.equal(roll(0, -1).charges, 1, 'rolled into the wall: the roll happened');
 });
 
-test('нажатие в последний кадр переката: следующий начинается без паузы', () => {
+test('press on the last frame of a roll: the next starts without a pause', () => {
   const s = arena();
   run(s, 22, { pressed: ['dodge'] });
   run(s, 1, { pressed: ['dodge'], aimX: -9 });
@@ -194,7 +194,7 @@ test('нажатие в последний кадр переката: следу
   assert.ok(seen.some((e) => e.type === 'dodge'));
 });
 
-test('перекат прерывает удар до касания и после', () => {
+test('roll cuts a strike before and after contact', () => {
   for (const steps of [3, 14]) {
     const s = arena(), me = s.hero.actor();
     run(s, steps, { pressed: ['melee'] });
@@ -204,7 +204,7 @@ test('перекат прерывает удар до касания и посл
   }
 });
 
-test('перекат вырывает из хватки, но не прерывает чужой рывок', () => {
+test("roll breaks free of a grab but does not interrupt another's dash", () => {
   const s = arena(), me = s.hero.actor();
   s.nav.pull(me, 3, 0, 1);
   assert.ok(run(s, 1, { moveX: -1, pressed: ['dodge'] }).some((e) => e.type === 'dodge'));
@@ -213,7 +213,7 @@ test('перекат вырывает из хватки, но не прерыв�
   assert.ok(!run(b, 1, { moveX: -1, pressed: ['dodge'] }).some((e) => e.type === 'dodge'));
 });
 
-test('E: нажатие, удержание, сброс при отпускании, второй раз только после отпускания', () => {
+test('E: press, hold, reset on release, second time only after release', () => {
   const s = arena(), h = s.w.hero;
   const lever = s.level.prop('test-lever', 1, 0), button = s.level.prop('button', 0, -1.6);
   run(s, 1);
@@ -240,7 +240,7 @@ test('E: нажатие, удержание, сброс при отпускан�
   assert.equal(h.useProp, 0);
 });
 
-test('заморозка: ни шага, ни переката, нажатие дождётся конца', () => {
+test('freeze: no step or roll, the press waits for the end', () => {
   const s = arena(), me = s.hero.actor();
   s.combat.status(me, { id: 'frozen', chance: 1, stacks: 1, time: 0.2, power: 0, scripted: false }, 0, 0);
   run(s, 8, { moveX: 1 });
@@ -250,7 +250,7 @@ test('заморозка: ни шага, ни переката, нажатие �
 });
 
 
-test('E сквозь стену не действует: сундук вплотную за ней, рычаг на той её стороне', () => {
+test('E does not act through a wall: a chest right behind it, a lever on its other side', () => {
   for (const x of [1.6, 1.3]) for (const low of [false, true]) {
     const s = arena(), h = s.w.hero;
     s.level.wall({ def: 'try', x: 0.8, z: -3, x2: 0.8, z2: 3, r: 0.3, low });
@@ -260,20 +260,20 @@ test('E сквозь стену не действует: сундук вплот
   }
 });
 
-test('E: сундук у стены, рычаг на стене и дверь в стене работают, прямо и сбоку', () => {
-  for (const [name, x, r] of [['сундук', 1, 0.5], ['рычаг на грани', 1.5, 0.4], ['рычаг в стене', 1.7, 0.25], ['дверь', 1.8, 0.5], ['широкая дверь', 1.8, 2]] as const) {
+test('E: a chest at a wall, a lever on a wall and a door in a wall work, head-on and from the side', () => {
+  for (const [name, x, r] of [['chestBox', 1, 0.5], ['lever on the face', 1.5, 0.4], ['lever in the wall', 1.7, 0.25], ['door', 1.8, 0.5], ['wide door', 1.8, 2]] as const) {
     for (const z of [0, 1.2]) {
       const s = arena();
       s.level.wall({ def: 'try', x: 1.8, z: -3, x2: 1.8, z2: 3, r: 0.3 });
       const p = s.level.prop('button', x, 0, { r });
       s.place(s.hero.actor(), 0.5, z);
       run(s, 1, { pressed: ['use'] });
-      assert.equal(p.uses, 1, `${name}, сбоку ${z}`);
+      assert.equal(p.uses, 1, `${name}, from side ${z}`);
     }
   }
 });
 
-test('E: дверь открывается с обеих сторон, за стеной выбирается доступный предмет, а не ближний', () => {
+test('E: a door opens from both sides, behind a wall the reachable object is picked, not the nearest', () => {
   for (const x of [0.5, 3.1]) {
     const s = arena();
     s.level.wall({ def: 'try', x: 1.8, z: -3, x2: 1.8, z2: 3, r: 0.3 });
@@ -290,7 +290,7 @@ test('E: дверь открывается с обеих сторон, за ст
   assert.equal(s.w.hero.useProp, open.id);
 });
 
-test('E: одно удержание, одно дело; второе после отпускания или нового нажатия', () => {
+test('E: one hold, one action; a second after release or a new press', () => {
   const s = arena(), a = s.level.prop('test-lever', 1, 0), b = s.level.prop('test-lever', -1.2, 0), c = s.level.prop('button', 0, 1.6);
   run(s, 31, { pressed: ['use'], held: held('use') });
   assert.equal(a.uses, 1);
@@ -299,7 +299,7 @@ test('E: одно удержание, одно дело; второе после
   assert.deepEqual([s.w.hero.useProp, b.uses, c.uses], [b.id, 0, 0]);
   run(s, 1);
   run(s, 15, { held: held('use') });
-  // Полдела на b, и он пропал: на соседа удержание не переходит.
+  // Halfway done on b and it vanished: the hold doesn't carry to the neighbor.
   b.dead = true;
   const d = s.level.prop('test-lever', 1, 0);
   run(s, 60, { held: held('use') });
@@ -308,7 +308,7 @@ test('E: одно удержание, одно дело; второе после
   assert.equal(d.uses, 1);
 });
 
-test('E: после нажатой кнопки удержание не начинает соседний рычаг, и падение этого не сбрасывает', () => {
+test('E: after a pressed button holding does not start a neighbor lever, and a fall does not reset this', () => {
   const s = arena(), c = s.level.prop('button', 0.9, 0), a = s.level.prop('test-lever', -1.2, 0);
   run(s, 2, { pressed: ['use'], held: held('use') });
   assert.equal(c.uses, 1);
@@ -321,7 +321,7 @@ test('E: после нажатой кнопки удержание не начи
   assert.equal(a.uses, 1);
 });
 
-test('E: середина предмета за стеной, а край со стороны героя: достаёт', () => {
+test("E: object middle behind a wall but its edge on the hero's side: reaches", () => {
   const s = arena();
   s.level.wall({ def: 'try', x: 1.5, z: -3, x2: 1.5, z2: 3, r: 0.3 });
   const p = s.level.prop('button', 1.7, 0, { r: 0.9 });
@@ -329,18 +329,18 @@ test('E: середина предмета за стеной, а край со �
   assert.equal(p.uses, 1);
 });
 
-test('E: предмет ровно на оси стены и тоньше неё достаётся с обеих сторон', () => {
+test('E: an object exactly on the wall axis and thinner than it is reached from both sides', () => {
   for (const x of [0, 3]) {
     const s = arena();
     s.level.wall({ def: 'try', x: 1.5, z: -3, x2: 1.5, z2: 3, r: 0.3 });
     const p = s.level.prop('button', 1.5, 0, { r: 0.2 });
     s.place(s.hero.actor(), x, 0);
     run(s, 1, { pressed: ['use'] });
-    assert.equal(p.uses, 1, `герой в ${x}`);
+    assert.equal(p.uses, 1, `hero at ${x}`);
   }
 });
 
-test('E: рычаг пропал через 3 шага удержания: то же нажатие соседнюю кнопку не нажимает', () => {
+test('E: lever vanished after 3 ticks of holding: the same press does not press the next button', () => {
   const s = arena(), lever = s.level.prop('test-lever', 1, 0), near = s.level.prop('button', 0, -1.6);
   run(s, 3, { pressed: ['use'], held: held('use') });
   lever.dead = true;
@@ -348,7 +348,7 @@ test('E: рычаг пропал через 3 шага удержания: то 
   assert.deepEqual([s.w.hero.useProp, near.uses], [near.id, 0]);
 });
 
-test('перекат во внутренний угол: заряд цел, и даром неуязвимым он не делает', () => {
+test('roll into an inner corner: charge intact, and no free invulnerability', () => {
   for (const deg of [30, 45, 60]) {
     const s = arena(), me = s.hero.actor(), a = (deg / 180) * PI, move = { moveX: Math.cos(a), moveZ: Math.sin(a) };
     s.map.walls.push({ x: 1.5, z: -9, x2: 1.5, z2: 1.5, r: 0.3, low: false }, { x: -9, z: 1.5, x2: 1.5, z2: 1.5, r: 0.3, low: false });
@@ -359,6 +359,6 @@ test('перекат во внутренний угол: заряд цел, и �
     while (me.data.roll && steps++ < 40) run(s, 1, move);
     assert.ok(Math.hypot(me.x - 0.75, me.z - 0.75) < 0.3, `${deg}°: ${me.x}, ${me.z}`);
     assert.equal(s.w.hero.dodge.charges, 2, `${deg}°`);
-    assert.ok(steps < 8 && me.safeUntil <= s.w.time, `${deg}°: шагов ${steps}`);
+    assert.ok(steps < 8 && me.safeUntil <= s.w.time, `${deg}°: ticks ${steps}`);
   }
 });

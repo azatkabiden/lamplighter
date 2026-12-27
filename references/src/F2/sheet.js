@@ -1,6 +1,6 @@
-// Готовые сетки: полотнища ткани, пряди, вязаные жгуты. Координаты росписи в метрах, без искажений.
+// Ready meshes: cloth panels, strands, knitted cords. Painting coordinates in meters, undistorted.
 import { V, clamp, mix, bez } from './core.js';
-export function finish(m) { // нормали по весу граней, склейка одинаковых точек, выпуклость и вогнутость
+export function finish(m) { // face-weighted normals, welding of identical points, convexity and concavity
   const n = m.pos.length / 3, key = new Map(), id = new Int32Array(n), rep = []; for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((q) => Math.round(m.pos[i * 3 + q] * 2e4)).join(); let g = key.get(k); if (g === undefined) { key.set(k, (g = rep.length)); rep.push(i); } id[i] = g; }
   const N = new Float64Array(rep.length * 3), P = (i) => [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]], C = new Float64Array(rep.length), W = new Float64Array(rep.length);
   for (let t = 0; t < m.idx.length; t += 3) { const a = P(m.idx[t]), b = P(m.idx[t + 1]), c = P(m.idx[t + 2]), q = V.cross(V.sub(b, a), V.sub(c, a)); for (let k = 0; k < 3; k++) { const g = id[m.idx[t + k]]; N[g * 3] += q[0]; N[g * 3 + 1] += q[1]; N[g * 3 + 2] += q[2]; } }
@@ -8,20 +8,20 @@ export function finish(m) { // нормали по весу граней, скл
   for (let t = 0; t < m.idx.length; t += 3) for (let k = 0; k < 3; k++) { const a = m.idx[t + k], b = m.idx[t + (k + 1) % 3], d = V.sub(P(b), P(a)), l = V.len(d); if (l < 1e-6) continue; for (const [u, s] of [[id[a], 1], [id[b], -1]]) { C[u] += (s * (d[0] * N[u * 3] + d[1] * N[u * 3 + 1] + d[2] * N[u * 3 + 2])) / l; W[u]++; } }
   m.nor = []; m.ed = []; m.cv = []; const k = m.curv ?? 2.4; for (let i = 0; i < n; i++) { const g = id[i], c = W[g] ? C[g] / W[g] : 0; m.nor.push(N[g * 3], N[g * 3 + 1], N[g * 3 + 2]); m.ed.push(clamp(-c * k - 0.05)); m.cv.push(clamp(c * k)); } return m;
 }
-// полотнище: fn(u,v) → точка [x,y,z,затенение]; кромки по u=0, u=1 и v=1 подвёрнуты валиком
+// panel: fn(u,v) → point [x,y,z,shading]; edges at u=0, u=1 and v=1 are rolled into a hem
 export function sheet(fn, nu, nv, o = {}) {
   const m = { pos: [], uvw: [], ao: [], idx: [], curv: o.curv }, W = nu + 1, G = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) G.push(fn(i / nu, o.vmap ? o.vmap(j / nv) : j / nv));
   const at = (i, j) => G[i + j * W], D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), Lu = [0]; for (let i = 1; i <= nu; i++) Lu.push(Lu[i - 1] + D(at(i, nv), at(i - 1, nv)));
   for (let j = 0; j <= nv; j++) { const row = [0]; for (let i = 1; i <= nu; i++) row.push(row[i - 1] + D(at(i, j), at(i - 1, j))); for (let i = 0; i <= nu; i++) { let dv = 0; for (let k = j; k < nv; k++) dv += D(at(i, k), at(i, k + 1)); const p = at(i, j); m.pos.push(p[0], p[1], p[2]); m.ao.push(p[3] ?? 1); m.uvw.push(Lu[i], dv, o.closed || o.side === false ? 9 : Math.min(row[i], row[nu] - row[i])); } }
   const fl = o.flip; for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = i + j * W, b = a + 1, c = a + W, d = c + 1; const q = (i + j) & 1 ? [a, c, b, b, c, d] : [a, c, d, a, d, b]; fl ? m.idx.push(q[0], q[2], q[1], q[3], q[5], q[4]) : m.idx.push(...q); }
-  finish(m); const r = o.hem ?? 0.011; if (r) { // валик подгиба
+  finish(m); const r = o.hem ?? 0.011; if (r) { // hem roll
     const path = []; if (!o.closed && o.side !== false) for (let j = 0; j < nv; j++) path.push([0, j]); for (let i = 0; i <= nu; i++) path.push([i, nv]); if (!o.closed && o.side !== false) for (let j = nv - 1; j >= 0; j--) path.push([nu, j]);
     const S = o.hemN || 5, b0 = m.pos.length / 3, cen = path.map(([i, j]) => at(i, j)), len = [0]; for (let k = 1; k < path.length; k++) len.push(len[k - 1] + D(cen[k], cen[k - 1]));
     const pos = [], nor = [], n0 = m.pos.length / 3; path.forEach(([i, j], k) => { const g = i + j * W, N = [m.nor[g * 3], m.nor[g * 3 + 1], m.nor[g * 3 + 2]], T = V.norm(V.sub(cen[Math.min(k + 1, cen.length - 1)], cen[Math.max(0, k - 1)])), B = V.norm(V.cross(T, N)); for (let q = 0; q <= S; q++) { const a = (q / S) * 6.28318, d = V.add(V.mul(N, Math.cos(a)), V.mul(B, Math.sin(a))), p = V.add(cen[k], V.mul(d, r)); m.pos.push(...p); m.nor.push(...d); m.uvw.push(len[k], 0.0065 + 0.004 * Math.cos(a), 9); m.ao.push(1); m.ed.push(0.25); m.cv.push(0); } if (k) for (let q = 0; q < S; q++) { const a = b0 + (k - 1) * (S + 1) + q, b = a + S + 1; m.idx.push(a, a + 1, b + 1, a, b + 1, b); } });
   }
   return m;
 }
-// жгут вдоль точек: sec(t, угол) → [вбок, вверх]; up задаёт верх сечения
+// cord along points: sec(t, angle) → [sideways, up]; up sets the section top
 export function rope(P, S, sec, o = {}) {
   const n = P.length, m = { pos: [], uvw: [], ao: [], idx: [], curv: o.curv ?? 1.2 }, L = [0]; for (let i = 1; i < n; i++) L.push(L[i - 1] + V.len(V.sub(P[i], P[i - 1])));
   for (let i = 0; i < n; i++) { const t = L[i] / L[n - 1], a = o.closed ? P[(i - 1 + n - 1) % (n - 1)] : P[Math.max(0, i - 1)], b = o.closed ? P[(i + 1) % (n - 1)] : P[Math.min(n - 1, i + 1)], T = V.norm(V.sub(b, a)), up = typeof o.up === 'function' ? o.up(t, P[i]) : o.up || [0, 1, 0], s = V.norm(V.cross(T, up)), u = V.cross(s, T); let w = 0, prev = null;

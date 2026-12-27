@@ -1,3 +1,4 @@
+import { SAVE_VERSION } from '../core/version.ts';
 import type { Apis, Module, Phase, Registry, Sim, ZoneSpec } from '../core/api.ts';
 import { PHASES } from '../core/api.ts';
 import type { Command, Input } from '../core/commands.ts';
@@ -12,10 +13,11 @@ import { content } from './content.ts';
 import { makeGrid } from './grid.ts';
 import { modules as allModules } from './modules.ts';
 
-export const SAVE_VERSION = 1;
+export { SAVE_VERSION };
+
 const AFTER_SHOT: ReadonlySet<string> = new Set(['shotMeet', 'shotHit', 'shotEnd', 'shotReturn']);
 export type Listener = (e: GameEvent) => void;
-export interface SimOptions { listeners?: Listener[]; modules?: Module[]; extra?: Module['content'][]; /** Только loadSim: продолжить вылазку. Без него мир восстанавливается точь-в-точь (повтор, сверка). */ resume?: boolean }
+export interface SimOptions { listeners?: Listener[]; modules?: Module[]; extra?: Module['content'][]; /** Only loadSim: resume a run. Without it the world restores exactly (replay, check). */ resume?: boolean }
 
 const REGISTRIES: readonly (keyof Registry)[] = [
   'perks', 'mobs', 'attacks', 'bosses', 'shots', 'zones', 'props', 'platforms', 'timers', 'artifacts', 'lenses', 'potions', 'conditions', 'levels',
@@ -25,7 +27,7 @@ function register(parts: (Module['content'] | undefined)[]): Registry {
   const reg = Object.fromEntries(REGISTRIES.map((k) => [k, {}])) as unknown as Registry;
   for (const part of parts) for (const kind of REGISTRIES) for (const [id, value] of Object.entries(part?.[kind] ?? {})) {
     const table = reg[kind] as Record<string, unknown>;
-    if (id in table) throw new Error(`Повтор ${kind}.${id}`);
+    if (id in table) throw new Error(`Repeat ${kind}.${id}`);
     table[id] = value;
   }
   return reg;
@@ -58,11 +60,11 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
   let delivered = 0, delivering = false;
   const queued: Command[] = [];
   let map: GameMap;
-  let started = 0, stepping = false; // первый id этого шага
+  let started = 0, stepping = false; // first id of this tick
 
   const steps = Object.fromEntries(PHASES.map((p) => [p, modules.filter((m) => m.steps?.[p]).map((m) => m.steps![p]!)])) as Record<Phase, NonNullable<NonNullable<Module['steps']>[Phase]>[]>;
 
-  /** Убрать мёртвых, сохранив порядок. Объекты уходят в запас. */
+  /** Remove the dead, keeping order. Objects go to the pool. */
   function sweep<T extends { dead: boolean }>(list: T[], pool: T[] | null, gone?: (t: T) => void): void {
     let n = 0;
     for (const item of list) {
@@ -80,8 +82,8 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
     delivering = true;
     try {
       while (delivered < events.length) {
-        if (delivered > 20000) throw new Error(`События порождают друг друга: ${events[delivered].type}`);
-        // Сдвиг до раздачи: упавший слушатель не получит то же событие снова.
+        if (delivered > 20000) throw new Error(`Events spawn each other: ${events[delivered].type}`);
+        // Shift before dispatch: a failed listener won't get the same event again.
         const e = events[delivered++];
         for (const m of modules) (m.on?.[e.type] as ((s: Sim, e: GameEvent) => void) | undefined)?.(s, e);
         for (const l of listeners) l(e);
@@ -100,10 +102,10 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
     for (let c = queued.shift(); c; c = queued.shift()) { command(c); deliver(); }
   }
 
-  /** Призванные из крючков в этом шаге: всё, что они заводят себе при рождении, их собственная атака, а не ответ на удар. */
+  /** Summoned from hooks on this tick: all they set up at birth, their own attack, not an answer to a hit. */
   const newborn = new Set<Id>();
   const chainOf = (owner: Id): number => (newborn.has(owner) ? 0 : w.chain);
-  /** Рождённое в крючке удара вторично, а из крючков вторичного нового урона уже не выходит. */
+  /** Born in a hit hook is secondary, and no new damage comes out of secondary hooks. */
   function born(o: Shot | Zone): void {
     o.chain = chainOf(o.owner);
     if (!o.chain || !o.blow) return;
@@ -112,7 +114,7 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
   }
 
   function runTimers(): void {
-    // Таймер, заведённый в этом шаге, ждёт следующего даже с нулевой задержкой: иначе два таймера зациклят шаг.
+    // A timer set on this tick waits for the next even with zero delay: else two timers loop the tick.
     const last = started;
     for (const t of w.timers) {
       if (t.id >= last) break;
@@ -162,7 +164,7 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
     reg, events,
 
     step(input: Input) {
-      // Что случилось между шагами (s.emit из app, замена вещи на паузе), сначала раздать.
+      // What happened between ticks (s.emit from app, item swap on pause) is dispatched first.
       deliver();
       events.length = 0;
       delivered = 0;
@@ -171,12 +173,12 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
       try { advance(input); } finally { stepping = false; }
       runQueued();
     },
-    // Из слушателя посреди шага команда ждёт его конца.
+    // From a listener mid-tick the command waits for its end.
     command(c: Command) { queued.push(c); runQueued(); },
     save() {
       if (!stepping) deliver();
       return JSON.stringify({ v: SAVE_VERSION, map: hashText(JSON.stringify(map)), w }, (key, value) => {
-        if (typeof value === 'number' && !Number.isFinite(value)) throw new Error(`В мире ${value} в поле ${key}`);
+        if (typeof value === 'number' && !Number.isFinite(value)) throw new Error(`In world ${value} in field ${key}`);
         return key === 'mods' ? Object.fromEntries(Object.entries(value as object).filter(([, v]) => v !== 0)) : value;
       });
     },
@@ -184,7 +186,7 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
     emit(type, data) { events.push({ type, ...data } as GameEvent); },
     fire(a, hook, ...args) {
       if (!a.perks.length) return;
-      // Рождённое из попадания и конца снаряда вторично, а вторичный снаряд нового урона не рождает.
+      // Born from a projectile hit or end is secondary, and a secondary projectile spawns no new damage.
       const was = w.chain;
       const shot = AFTER_SHOT.has(hook) ? (args[0] as Shot) : null;
       if (shot) w.chain = Math.max(was, shot.chain || shot.blow.secondary || shot.data.second === 1 ? 2 : 1);
@@ -244,9 +246,9 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
     },
     addPerk(a, id, level = 1, from = '') {
       const behaviour: PerkBehaviour | undefined = reg.perks[id];
-      if (!behaviour) throw new Error(`Нет черты ${id}`);
+      if (!behaviour) throw new Error(`No perk ${id}`);
       const perk = { id, level, from, data: {} };
-      // Новый массив, а не push: крючок может менять черты прямо во время обхода.
+      // New array, not push: a hook may change traits during iteration.
       a.perks = [...a.perks, perk];
       behaviour.equip?.(s, a, perk);
     },
@@ -268,7 +270,7 @@ function build(w: World, o: SimOptions): { s: Sim; start: () => void; resume: ()
   const apis = s as unknown as Record<string, unknown>;
   for (const m of modules) apis[m.name] = m.api(s);
   for (const a of w.actors) byId.set(a.id, a);
-  // Отдельный объект: генератор не должен зависеть от хода вылазки.
+  // Separate object: the generator mustn't depend on run flow.
   const { kind, level, difficulty, power, seed, conditions } = w.run;
   map = s.level.build({ kind, level, difficulty, power, seed, conditions });
   return {
@@ -284,7 +286,7 @@ export function createSim(spec: RunSpec, profile: Profile, o: SimOptions = {}): 
   return s;
 }
 
-/** Карта строится заново по зерну. Генератор изменился — ошибка 'map', app/save завершает вылазку. */
+/** The map is rebuilt from the seed. Generator changed: error 'map', app/save ends the run. */
 export function loadSim(text: string, o: SimOptions = {}): Sim {
   const saved = JSON.parse(text) as { v: number; map: number; w: World };
   if (saved.v !== SAVE_VERSION) throw new Error('version');

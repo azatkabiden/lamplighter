@@ -1,9 +1,9 @@
-// Общие вещи: фонарь, молот, кисти рук, складчатые оболочки.
+// Common items: lantern, hammer, hands, pleated shells.
 import { V, M, node, at, tm, mirror, flip, U, sub, isect, cut, offset, disp, ball, ell, box, poly, fell, cone, tube, bez, prism, limb, torus, smax, smin, mix, clamp, ss, hex, rng, noise3 } from './core.js';
 export const C = { steel: '#a7b0c0', dark: '#4a4650', gold: '#d9a441', brass: '#c98f3c', wood: '#7b4d30', leather: '#74452b', leather2: '#573324', cloak: '#c4472f', cloak2: '#8a2c2a', scarf: '#eab13f', tunic: '#39727c', skin: '#eeb58c', hair: '#55301f', bone: '#e9dfc4' };
 export const tw = (a) => Math.asin(0.93 * Math.sin(a)) / 1.194;
 const TAU = 6.28318;
-// складчатая оболочка вокруг оси Y
+// pleated shell around the Y axis
 export function foldShell({ y0, y1, r0, r1, sx = 1, sz = 1, n = 9, amp = [0.005, 0.03], th = 0.014, ph = 0, a0 = -9, a1 = 9, hem = () => 0, bend = () => 0, pow = 1, k = 0.012 }) {
   const ms = Math.min(sx, sz), R = Math.max(r0, r1) * Math.max(sx, sz) + amp[1] + 0.1, c = [0, (y0 + y1) / 2, bend(1) / 2], H = Math.abs(y1 - y0) / 2;
   const nd = node((x, y, z) => {
@@ -13,7 +13,7 @@ export function foldShell({ y0, y1, r0, r1, sx = 1, sz = 1, n = 9, amp = [0.005,
   }, c, Math.hypot(R, H + 0.1) + Math.abs(bend(1)) / 2);
   nd.lip = 1.5; return nd;
 }
-// рубленая прядь: сечение ромбом, гребень смотрит от центра O
+// hewn strand: diamond section, ridge faces away from center O
 export function blade(ctl, w, h, O = [0, 0, 0], N = 12, prof = (t) => Math.sin(Math.PI * (0.2 + 0.8 * t)) ** 0.75) {
   const P = bez(ctl, N), rad = Math.max(w, h) + 0.02; let c = V.mul(P.reduce((a, b) => V.add(a, b), [0, 0, 0]), 1 / P.length), R = 0; for (const q of P) R = Math.max(R, V.len(V.sub(q, c)) + rad);
   const T = P.map((q, i) => V.norm(V.sub(P[Math.min(N, i + 1)], P[Math.max(0, i - 1)]))), S = P.map((q, i) => V.norm(V.cross(T[i], V.sub(q, O)))), Q = P.map((q, i) => V.cross(S[i], T[i]));
@@ -21,7 +21,7 @@ export function blade(ctl, w, h, O = [0, 0, 0], N = 12, prof = (t) => Math.sin(M
     const m = (A, k) => A[bi][k] + (A[bi + 1][k] - A[bi][k]) * bt, ox = x - m(P, 0), oy = y - m(P, 1), oz = z - m(P, 2), u = Math.abs(ox * m(S, 0) + oy * m(S, 1) + oz * m(S, 2)), v0 = ox * m(Q, 0) + oy * m(Q, 1) + oz * m(Q, 2), v = Math.abs(v0), pr = Math.max(0.04, prof((bi + bt) / N)), ww = w * pr, hh = h * pr;
     const al = ox * m(T, 0) + oy * m(T, 1) + oz * m(T, 2); const dd = smax((u * hh + v * ww - ww * hh) / Math.hypot(ww, hh), u - ww * 0.86, 0.006); return smax(dd, Math.abs(al) - 0.004, 0.004) * 0.85; }, c, R);
 }
-// правая кисть, сжатая вокруг рукояти: ось рукояти Y, предплечье приходит с -Z
+// right hand closed around a grip: grip axis Y, forearm comes from -Z
 export function fist(rh = 0.032, left = false, solid = false) {
   const r = 0.0275, R = rh + r * 0.86, fing = [];
   for (let i = 0; i < 4; i++) { const y = 0.069 - i * 0.047, q = [1.0, 1.07, 1.0, 0.9][i], an = [-1.75, -0.75, 0.55, 1.75].map((a) => a + (i - 1.5) * 0.06); fing.push(tube(an.map((a, j) => [Math.sin(a) * R * (j === 1 ? 1.13 : 1.06), y + (j - 1) * 0.002, Math.cos(a) * R * 1.05]), [r * 1.1 * q, r * 1.08 * q, r * q, r * 0.86 * q], 1, 0.004)); }
@@ -29,16 +29,16 @@ export function fist(rh = 0.032, left = false, solid = false) {
   const thumb = tube([[0.03, 0.03, -(rh + 0.045)], [rh + 0.035, 0.066, -0.012], [rh * 0.6 + 0.02, 0.083, rh + 0.03], [-0.012, 0.081, rh + 0.043]], [0.034, 0.032, 0.029, 0.023], 1, 0.008);
   let g = U(0.007, palm, ...fing, thumb); const hole = node((x, y, z) => Math.hypot(x, z) - rh * 0.93, [0, 0, 0], 0.3); g = solid ? U(0.03, g, at(ell(0.05, 0.09, 0.05), [0, 0, 0])) : sub(0.004, g, hole); return left ? flip(g) : g;
 }
-// молот: рукоять по Y, хват в начале координат, боёк на высоте H
+// hammer: grip along Y, hold at the origin, head at height H
 export function hammer(X, { H = 0.66, L = 0.42 } = {}) {
   const b = (n, o) => ({ n: tm(n, X), X, ...o }), p = [];
   p.push(b(at(prism(H + L - 0.05, 0.036, 0.031, 8, 0.012), [0, -L, 0]), { mat: 'wood', col: C.wood, h: 0.011, tris: 150, wear: 0.02 }));
   const wrap = disp(at(prism(0.34, 0.0425, 0.0415, 9, 0.012), [0, -0.17, 0]), (x, y, z) => 0.0042 * tw((y * 9 + Math.atan2(x, z) / TAU) * TAU * 2.4), 0.006); p.push(b(wrap, { mat: 'leather', col: C.leather2, h: 0.008, tris: 520, wear: 0.012 }));
   p.push(b(at(fell(0.058, 0.05, 0.058, 16, 0.014, 3), [0, -L - 0.005, 0]), { mat: 'metal', col: C.gold, h: 0.01, tris: 110, wear: 0.02 }));
   for (const y of [-0.19, 0.19]) p.push(b(at(torus(0.043, 0.012, 0.014, 0.006), [0, y, 0]), { mat: 'metal', col: C.gold, h: 0.008, tris: 110, wear: 0.012 }));
-  // боёк: восьмигранный брус вдоль X с фасками
+  // head: octagonal beveled beam along X
   const hx = 0.33, q = 0.19, oct = (a, r, k) => poly([[1, 0, 0, a], [-1, 0, 0, a], [0, 1, 0, r], [0, -1, 0, r], [0, 0, 1, r], [0, 0, -1, r], [0, 1, 1, r * 1.76], [0, 1, -1, r * 1.76], [0, -1, 1, r * 1.76], [0, -1, -1, r * 1.76]], k, Math.hypot(a, r * 1.4));
-  let core = oct(0.2, q * 0.93, 0.022); const pan = mirror(node((x, y, z) => 1, [9, 9, 9], 0)); // тело между окантовками
+  let core = oct(0.2, q * 0.93, 0.022); const pan = mirror(node((x, y, z) => 1, [9, 9, 9], 0)); // body between the bindings
   const recess = at(box(0.088, 0.088, 0.05, 0.02), [0, 0, 0], [0, 0, 0.7854]); core = sub(0.012, core, at(recess, [0, 0, q + 0.012]), at(recess, [0, 0, -q - 0.012]));
   p.push(b(at(core, [0, H, 0]), { mat: 'metal', col: C.steel, h: 0.013, tris: 420, wear: 0.03 }));
   for (const s of [-1, 1]) {
@@ -51,7 +51,7 @@ export function hammer(X, { H = 0.66, L = 0.42 } = {}) {
   p.push(b(at(fell(0.055, 0.035, 0.055, 12, 0.012, 9), [0, H + q + 0.012, 0]), { mat: 'metal', col: C.gold, h: 0.01, tris: 70, wear: 0.02 }));
   return p;
 }
-// фонарь висит под точкой X (верх кольца в начале координат)
+// lantern hangs under point X (ring top at the origin)
 export function lantern(X, s = 1, { h = 0.009, lod = 1 } = {}) {
   X = M.mul(X, { ...M.id(), s }); const b = (n, o) => ({ n: tm(n, X), X, ...o }), p = [], N = 6, R = 0.125, y1 = -0.2, y0 = -0.5, T = (n) => Math.round(n * lod); h *= s;
   const hexp = (r0, r1, a, c, k = 0.012) => at(prism(c - a, r0, r1, N, k, { ph: TAU / 12 }), [0, a, 0]);

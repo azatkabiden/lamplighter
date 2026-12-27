@@ -1,3 +1,3 @@
-// Растение топей: форма в plants.ts.
+// Marsh plant: shape in plants.ts.
 import { lilies } from './plants.ts';
 export default lilies(1);

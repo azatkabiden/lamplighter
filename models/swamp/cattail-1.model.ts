@@ -1,3 +1,3 @@
-// Растение топей: форма в plants.ts.
+// Marsh plant: shape in plants.ts.
 import { cattail } from './plants.ts';
 export default cattail(1);

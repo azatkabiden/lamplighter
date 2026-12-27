@@ -1,9 +1,9 @@
-// То, что летит и кружит само: брошенное копьё и звезда на орбите.
+// What flies and circles on its own: a thrown spear and an orbiting star.
 import { Vector3 } from 'three';
 import type { Ink } from '../../fx/inks.ts';
 import type { ShotLook, ThingLook } from '../../stage/types.ts';
 
-/** Оружие стоит вдоль Y, а летит носом по +Z: кладём. middle: середина древка, м. Обратно летит тем же концом вперёд. */
+/** The weapon stands along Y but flies nose to +Z: lay it down. middle: shaft middle, m. Flies back same end first. */
 export const thrown = (model: string, middle: number): ShotLook => ({
   model, uses: [model],
   make(kit) {
@@ -21,7 +21,7 @@ export const thrown = (model: string, middle: number): ShotLook => ({
 });
 
 const UP = new Vector3(0, 1, 0), TURNS = 1.1, WIDE = 0.72, SIZE = 2.4;
-/** Кружит вокруг героя, за ней тянется лента. Радиус от зоны, поэтому видно, докуда достаёт. */
+/** Circles the hero with a ribbon trailing. Radius from the zone, so you see how far it reaches. */
 export const orbit = (model: string, ink: Ink): ThingLook => ({
   uses: [model],
   make(kit) {

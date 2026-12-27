@@ -1,36 +1,37 @@
+import { t } from '../../core/text.ts';
 import type { Sim } from '../../core/api.ts';
 import type { Command } from '../../core/commands.ts';
 import { STORAGE } from '../../data/rules.ts';
 import { button, confirm, count, el, icons, roll, svg, WORDS } from '../kit/index.ts';
 import type { makeNotices, Screens } from '../kit/index.ts';
 
-/** То же, что у экрана боя: сюда можно отдать его kit целиком. */
+/** Same as the combat screen: its kit can be given whole. */
 export interface MetaKit {
-  host: { /** Подпись клавиши по её месту: input.label. */ key(code: string): string; send(c: Command): void };
+  host: { /** Key label by its position: input.label. */ key(code: string): string; send(c: Command): void };
   screens: Screens;
   notices: ReturnType<typeof makeNotices>;
 }
 
-/** То же и ответ, тот ли ещё мир: команда из старого экрана в новый не уходит. */
+/** Same, and answers whether the world is still the same: a command from an old screen doesn't go into a new one. */
 export interface Kit extends MetaKit { here(s: Sim): boolean }
 
-export const closeButton = ({ host, screens }: MetaKit, id: string, label = 'Закрыть'): HTMLButtonElement =>
+export const closeButton = ({ host, screens }: MetaKit, id: string, label = t('Close')): HTMLButtonElement =>
   button({ label, kind: 'quiet', key: () => host.key('Escape'), onPress: () => { screens.sound('ui.back'); screens.close(id); } });
 
-/** Почему нельзя выйти в вылазку. '' — можно. */
+/** Why you can't set out on a run. '' means you can. */
 export function blocked(s: Sim): string {
   const p = s.w.profile, scrap = p.parts.loot?.scrap?.uids ?? [], over = p.wagon.filter((it) => !scrap.includes(it.uid)).length - STORAGE.wagon;
-  return over > 0 ? `В повозке Галки слишком много вещей. Разбери ещё ${count(over, WORDS.item)}, и дорога откроется.` : '';
+  return over > 0 ? t`Too many items in Galka's wagon. Salvage ${count(over, WORDS.item)} and the road will open.` : '';
 }
 export const warning = (text: string): HTMLElement => el('p', 'warning', svg(icons.warn, 'glyph'), el('span', '', text));
 
-/** Прокручивается всё тело щита: сверху и снизу видно, что есть ещё. */
+/** The whole panel body scrolls: top and bottom show there's more. */
 export function rolling(root: HTMLElement): HTMLElement { roll(root.querySelector<HTMLElement>('.body')!); return root; }
 
 const waiting = new WeakSet<Screens>();
 /**
- * Уехать. Новое место закроет экран само; остались на месте, значит, отказ.
- * Пока ждём, кнопка не гаснет, а только молчит: с погасшей выбор ушёл бы на соседнюю, и второй Enter отправил бы не туда.
+ * Leave. The new place closes the screen itself; staying put means refusal.
+ * While waiting the button isn't disabled, only silent: with a disabled one selection would go to a neighbor, and a second Enter would send the wrong way.
  */
 export function launch(s: Sim, { host, screens, notices, here }: Kit, go: HTMLButtonElement, c: Command): void {
   if (waiting.has(screens)) return;
@@ -43,18 +44,18 @@ export function launch(s: Sim, { host, screens, notices, here }: Kit, go: HTMLBu
     go.removeAttribute('aria-busy');
     if (!here(s) || s.w.mod.campaign?.away) return;
     screens.sound('ui.error');
-    notices.show({ id: 'launch', kind: 'error', title: 'Дорога не открылась', text: 'Ничего не потеряно. Попробуй ещё раз.' });
+    notices.show({ id: 'launch', kind: 'error', title: t("The road didn't open"), text: t('Nothing was lost. Try again.') });
   }, 400);
 }
 
 const ASK = 'meta-ask';
-/** Вопрос экранов «надолго». Смена места закрывает его первым, и это отказ. */
+/** Question of "for long" screens. Changing place closes it first, and that's a refusal. */
 export const ask = ({ screens }: Kit, o: Omit<Parameters<typeof confirm>[1], 'id'>): Promise<boolean> => confirm(screens, { ...o, id: ASK });
-/** Все экраны папки, верхние первыми. */
+/** All screens of the folder, top ones first. */
 export const IDS = [ASK, 'trials-chest', 'trials', 'abyss', 'abyss-rest', 'decor', 'book'];
 
 const TURN: Record<string, number> = { ArrowUp: -0.6, KeyW: -0.6, PageUp: -0.8, ArrowDown: 0.6, KeyS: 0.6, PageDown: 0.8 };
-/** Карточка длиннее окна: кнопка под ней всегда видна, а стрелки сначала дочитывают карточку и лишь потом уходят. */
+/** Card longer than window: the button under it is always visible, and arrows first read the card out and only then leave. */
 export function readCard(e: KeyboardEvent): boolean {
   const by = TURN[e.code], text = document.activeElement?.closest('.trial,.offer')?.querySelector('[data-roll]');
   if (!by || !text || e.metaKey || e.ctrlKey || e.altKey) return false;

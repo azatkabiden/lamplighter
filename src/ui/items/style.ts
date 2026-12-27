@@ -1,4 +1,4 @@
-/** Стили экранов вещей. Всё внутри .items: чужих экранов не касается. Прокручиваются только сетки, полки и лист, низ с кнопками стоит. */
+/** Item screen styles. All inside .items: other screens untouched. Only grids, shelves and sheet scroll, the button bottom stays. */
 export const itemsCss = `
 .panel.items{width:min(128rem,100vw - 3rem);height:min(76rem,100vh - 3rem);max-width:none;max-height:none}
 .panel.items>.head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.2rem var(--s3);padding:0 .4rem .2rem}
@@ -26,7 +26,7 @@ export const itemsCss = `
 .items .deed{flex:0 1 auto;min-width:0}
 .items .deed .label{line-height:1.15;text-wrap:balance}
 .items .deed.main{min-width:18rem}
-/* Нельзя, но нажать можно: кнопка скажет почему. Выбор с неё не уходит. */
+/* Not allowed, but can be pressed: the button says why. The selection stays on it. */
 .ui .items .deed[aria-disabled]{border-image-source:var(--m-button-off);color:var(--faint);text-shadow:none;filter:none}
 .items .deed[aria-disabled] .glyph{opacity:.5}
 .items .deed[aria-disabled] .label small{color:var(--straw)}
@@ -41,7 +41,7 @@ export const itemsCss = `
 @keyframes pop-a{30%{transform:scale(1.16);filter:brightness(1.6)}}@keyframes pop-b{30%{transform:scale(1.16);filter:brightness(1.6)}}
 .calm .items [data-play]{animation:none}
 
-/* Сетки и лист */
+/* Grids and sheet */
 .items .things{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 38rem;gap:var(--s2) var(--s3);min-height:0}
 .items .things>.list{grid-area:2/1}
 .items .things>.side,.items .things>.gem-side{grid-area:1/2/3/3}
@@ -68,7 +68,7 @@ export const itemsCss = `
 .items .glance{display:grid}
 .items [data-spot=lens-heat] svg{filter:hue-rotate(165deg) saturate(2.5)}.items [data-spot=lens-tide] svg{filter:hue-rotate(-40deg) saturate(1.4)}.items [data-spot=lens-prism] svg{filter:hue-rotate(80deg) saturate(1.6)}.items [data-spot=lens-rime] svg{filter:saturate(.35) brightness(1.2)}.items [data-spot=lens-sunrise] svg{filter:hue-rotate(200deg) saturate(2) brightness(1.15)}
 
-/* Герой */
+/* Hero */
 .items.in-bag>.body{display:grid;grid-template-columns:32rem minmax(0,1fr);gap:var(--s4)}
 .items .work{display:flex;flex-direction:column;gap:var(--s2);min-height:0;min-width:0}
 .items .hero-side{display:flex;flex-direction:column;gap:var(--s2);min-height:0}
@@ -83,7 +83,7 @@ export const itemsCss = `
 .items .body-facts span{color:var(--straw);font-size:var(--t-s)}
 .items .body-facts b{font-size:var(--t-l);line-height:1.1}
 
-/* Чары */
+/* Charms */
 .items .charm-board{display:flex;flex-direction:column;gap:var(--s2);min-height:0}
 .items .charm-head{display:flex;align-items:center;gap:var(--s3)}
 .items .charm-head p{color:var(--straw)}
@@ -112,7 +112,7 @@ export const itemsCss = `
 .items .option:focus::after,.items .step:focus::after,.items .ware:focus::after{content:'';position:absolute;inset:-.5rem;pointer-events:none;border:.35rem solid var(--ink);outline:.25rem solid var(--lamp);border-radius:1.2rem}
 .items .charm-board>.empty{margin:auto;color:var(--straw)}
 
-/* Кузница */
+/* Forge */
 .items .work-order{display:grid;gap:.6rem;margin-top:var(--s3);padding-top:var(--s3);border-top:.2rem dashed var(--ink-soft)}
 .items .change{display:flex;align-items:center;gap:1rem;font-size:var(--t-l)}
 .items .change span{margin-right:auto}
@@ -139,7 +139,7 @@ export const itemsCss = `
 .items .sum{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
 .items .ledger{margin:.4rem 0}
 
-/* Прилавок, склянки, камни */
+/* Counter, vials, gems */
 .items .counter-top{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 38rem;gap:var(--s4)}
 .items .shelf{display:grid;grid-auto-rows:max-content;gap:1rem;align-content:start;min-height:0}
 .items .counter-top .shelf{padding:.4rem}
@@ -175,7 +175,7 @@ export const itemsCss = `
 .items .stone small{color:var(--straw)}
 .items .ware.picked small{color:var(--cream)}
 
-/* Тесно: крупный масштаб или маленькое окно. Размер надписей не трогаем: уже столбцы, остальное прокручивается. */
+/* Tight: big scale or small window. Don't touch label size: narrower columns, the rest scrolls. */
 .screen{container-type:size}
 @container (max-width:110rem){
 .items.in-bag>.body{grid-template-columns:27rem minmax(0,1fr);gap:var(--s3)}

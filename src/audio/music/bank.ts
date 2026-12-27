@@ -13,7 +13,7 @@ const hz = 22050
 const tau = Math.PI*2
 const {sin,exp,min} = Math
 
-/** Фон места играет по кругу. Конец буфера вплавлен в начало, поэтому на стыке нет провала. */
+/** Place ambience loops. The buffer end is blended into the start, so there is no dip at the seam. */
 export const SEAM = .5
 function wrap(pcm:Float32Array,rate=hz) {
   const n=Math.round(rate*SEAM), from=pcm.length-n
@@ -26,11 +26,11 @@ export function sample(bank:Bank, voice:Instrument, pitch:number) {
   return {buffer:bank.get(voice)![index],rate:2**((pitch-base-index*7)/12)}
 }
 
-/** Струна щипком (Карплус — Стронг): шум ходит по кругу длиной в период и сам теряет верх, как настоящая жила. */
+/** Plucked string (Karplus–Strong): noise circles with the period length and loses its top by itself, like real gut. */
 function string(pcm:Float32Array,freq:number,random:ReturnType<typeof makeRng>,soft:boolean) {
   const damp=soft ? .5:.38, period=hz/freq-damp, size=Math.ceil(period)+2
   const line=new Float32Array(size), fall=10**(-3/((soft ? 3.4:2.3)*(220/freq)**.35*freq))
-  // Мягкий палец: чем выше струна, тем меньше сглаживаем. Второй шум в пятой доле струны даёт место щипка.
+  // Soft finger: the higher the string, the less we smooth. A second noise a fifth of the string along gives the pluck point.
   const passes=soft?3:1
   for(let i=0;i<size;i++) line[i]=next(random)*2-1
   for(let k=0;k<passes;k++) for(let i=1;i<size;i++) line[i]=.5*(line[i]+line[i-1])
@@ -44,7 +44,7 @@ function string(pcm:Float32Array,freq:number,random:ReturnType<typeof makeRng>,s
     was=now
     line[at]=y
     at=(at+1)%size
-    // Дека: тёплый отзвук около 200 Гц.
+    // Soundboard: a warm resonance near 200 Hz.
     body+=.057*(y-body-box)
     box+=.057*body
     pcm[i]=y+.9*body
@@ -77,7 +77,7 @@ function* synth(ctx:BaseAudioContext,bank:Bank) {
         continue
       }
       let low=0, mid=0, high=0, spark=0
-      // счёт в обычной функции: внутри генератора каждый отсчёт оставлял мусор
+      // compute in a plain function: inside a generator every sample left garbage
       const fill=(from:number,to:number)=>{
         for(let i=from;i<to;i++) {
           const t=i/hz, p=t*tau*freq
@@ -169,7 +169,7 @@ function* synth(ctx:BaseAudioContext,bank:Bank) {
 
 export async function prepareMusic(ctx:BaseAudioContext,measure?:(ms:number)=>void) {
   const bank:Bank=new Map()
-  // Таймеры во вложенных вызовах получают лишние 4 мс на каждую порцию.
+  // Timers in nested calls get an extra 4 ms per portion.
   const {port1,port2}=new MessageChannel()
   let start=performance.now()
   for(const _ of synth(ctx,bank)) {

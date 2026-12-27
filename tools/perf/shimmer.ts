@@ -1,6 +1,6 @@
-// Дрожь краёв: камера едет вбок по четверти точки экрана, считаем долю точек, яркость которых скачет туда и обратно.
-// Плавный сдвиг картинки в счёт не идёт: берётся вторая разность трёх соседних кадров.
-// node tools/perf/shimmer.ts [q=high,medium] [msaa=0|2] [shot=1] [w=2560 h=1440] [crop=x,y,ширина,высота out=имя] [mask=1: где дрожит, красным]
+// Edge shimmer: camera slides sideways by quarter screen points, count the share of points whose brightness jumps back and forth.
+// Smooth picture motion doesn't count: the second difference of three adjacent frames is taken.
+// node tools/perf/shimmer.ts [q=high,medium] [msaa=0|2] [shot=1] [w=2560 h=1440] [crop=x,y,width,height out=name] [mask=1: where it shimmers, red]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { buildProbe } from './probe.ts';

@@ -1,4 +1,4 @@
-// Светлячок в полёте и на земле: лежит на брюшке, крылья раскрыты, голова вперёд по +Z.
+// Firefly in flight and on the ground: lies on its belly, wings spread, head forward along +Z.
 import { at, define } from '../../kit/index.ts';
 import { bug } from './bug.ts';
 

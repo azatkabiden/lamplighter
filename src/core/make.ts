@@ -2,11 +2,11 @@ import type { Actor, Blow, Button, Hero, Mods, Shape, Shot, StatusSpec, Zone } f
 import { BUTTONS, FOREVER, STATS } from './types.ts';
 import { atan2, cos, sin, turn } from './math.ts';
 
-/** Пустые объекты со всеми полями. Собирать только так: порядок полей входит в отпечаток. */
+/** Empty objects with all fields. Build only this way: field order goes into the fingerprint. */
 
 export const shape = (o: Partial<Shape>): Shape => ({ kind: 'circle', r: 1, r0: 0, arc: 0, len: 0, w: 0, gaps: [], ...o });
 
-/** Удар. Готовый Blow не меняют: он общий у атаки, снаряда и зоны. */
+/** Hit. A ready Blow is not changed: it is shared by attack, projectile and zone. */
 export const blow = (o: Partial<Blow> & { tag: string }): Blow => ({
   kind: 'melee', element: 'none', scale: 'foe', base: 0, secondary: false, area: false, heavy: false, hitsAir: false,
   push: 0, critBonus: 0, step: -1, last: false, statuses: [], ...o,
@@ -15,7 +15,7 @@ export const status = (o: Partial<StatusSpec> & { id: StatusSpec['id'] }): Statu
 
 export const emptyMods = (): Mods => Object.fromEntries(STATS.map((k) => [k, 0])) as Mods;
 
-// Литерал, а не Object.assign на пустой объект: иначе движок хранит поля словарём и чтение вдвое медленнее.
+// A literal, not Object.assign onto an empty object: otherwise the engine stores fields as a dictionary and reads are twice as slow.
 export const blankActor = (): Actor => ({
   id: 0, def: '', team: 'foe', rank: 'plain', weight: 'normal', power: 0, bornAt: 0,
   x: 0, z: 0, face: 0, px: 0, pz: 0, pface: 0, vx: 0, vz: 0, fx: 0, fz: 0, kx: 0, kz: 0,
@@ -40,7 +40,7 @@ export const blankZone = (): Zone => ({
 });
 
 const ACTOR = blankActor(), SHOT = blankShot(), ZONE = blankZone();
-/** Вернуть объект из запаса в исходный вид, вложенное оставить своим. */
+/** Return an object from the pool to initial state, keeping its own nested ones. */
 export function resetActor(a: Actor): Actor {
   const { statuses, mods, move, ai } = a;
   statuses.length = 0;
@@ -55,14 +55,14 @@ export const resetZone = (o: Zone): Zone => Object.assign(o, ZONE, { data: {} })
 
 export const buttons = <T>(v: T): Record<Button, T> => Object.fromEntries(BUTTONS.map((b) => [b, v])) as Record<Button, T>;
 
-/** Нажатие ждёт 0,15 с. Возвращает true один раз и забывает его. */
+/** A press waits 0.15 s. Returns true once and forgets it. */
 export function takePress(h: Hero, b: Button, time: number): boolean {
   if (h.buffered[b] < 0 || time - h.buffered[b] > 0.15) return false;
   h.buffered[b] = -1;
   return true;
 }
 
-/** Задевает ли круг (px, pz, r) фигуру, стоящую в (x, z) лицом face. */
+/** Whether circle (px, pz, r) touches a shape standing at (x, z) facing face. */
 export function inside(s: Shape, x: number, z: number, face: number, px: number, pz: number, r: number): boolean {
   const dx = px - x, dz = pz - z;
   const d = Math.sqrt(dx * dx + dz * dz);

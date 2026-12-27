@@ -5,7 +5,7 @@ import { lessons, stepLessons } from './lessons.ts';
 import { mushroom, spores, stepSpores } from './spores.ts';
 import { closeGlade, watchfire } from './watchfires.ts';
 
-/** Сумеречный лес: кусты и засады, уроки и телега 1-1, грибная низина 1-2, сторожевые огни 1-3. */
+/** Dusk Forest: bushes and ambushes, lessons and cart of 1-1, mushroom hollow 1-2, watchfires 1-3. */
 export const content: Content = {
   levels: {
     forest: { step: hideouts },
@@ -16,9 +16,9 @@ export const content: Content = {
   zones: { bush, spores },
   props: {
     mushroom, watchfire, 'forest.lift': cart.lift, 'forest.cocoon': web.cocoon,
-    // Мишень: стрела качнула, урок сделан.
+    // Target: the arrow rocked it, lesson done.
     target: { hit(s, p, hit) { if (hit.blow.kind === 'ranged' && p.state === 'idle') s.level.setProp(p, 'open'); } },
-    // Чужое кострище у входа в 1-1: первая E.
+    // Another's fire pit at the 1-1 entrance: first E.
     'forest.firepit': { usable: (_s, p) => p.state === 'idle', use(s, p) { p.light = 7; s.level.setProp(p, 'lit'); } },
   },
 };

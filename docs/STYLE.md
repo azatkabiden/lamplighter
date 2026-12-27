@@ -1,34 +1,34 @@
-# Облик
+# Look
 
-**Эталон: F2.** Кадры `references/img/F2-0, F2-1, F2-hero, F2-face, F2-ruins`, код `references/src/F2`. Новое ставится рядом с эталоном и не должно быть хуже.
+**Reference: F2.** Frames `references/img/F2-0, F2-1, F2-hero, F2-face, F2-ruins`, code `references/src/F2`. New things are put next to the reference and must not be worse.
 
-## Что делает стиль
+## What makes the style
 
-- **Расписная миниатюра:** рубленые крупные формы со скруглёнными фасками, светлые потёртые рёбра, тёмные щели, роспись крупным мазком. Волокна дерева, трещины камня, вязка, вышивка. Мелкого шума нет.
-- **Герой:** большая голова, крупные глаза, красный капюшон, жёлтый шарф. Их видно в любой толпе и с любой бронёй. Лицо чистое, без фактуры.
-- **Угасшие:** тёмно-лиловое тело, бирюзовые глаза, светлые рога и клыки, розовый язык. Обаятельные и страшноватые. Цвет тела и глаз один во всех мирах, материал свой.
-- **Свет:** холодный мир, тёплое пятно вокруг героя. Тёплый свет значит безопасность и награду, бирюзовый значит Угасшие.
-- **Густота:** у боя спокойнее, по краям гуще. Герой и враги читаются за полсекунды.
-- **Опасность** на земле: алая зона с заполнением до момента удара, контур виден на любом фоне и при любой схеме цветов.
+- **Painted miniature:** large chopped shapes with rounded bevels, light worn edges, dark crevices, painting in broad strokes. Wood grain, cracks in stone, knitting, embroidery. No fine noise.
+- **Hero:** big head, large eyes, red hood, yellow scarf. They are visible in any crowd and with any armor. The face is clean, without texture.
+- **The Faded:** dark purple body, turquoise eyes, light horns and fangs, pink tongue. Charming and a little scary. Body and eye color are the same in all worlds, the material is each world's own.
+- **Light:** a cold world, a warm spot around the hero. Warm light means safety and reward, turquoise means the Faded.
+- **Density:** calmer around combat, denser at the edges. The hero and foes read in half a second.
+- **Danger** on the ground: a scarlet zone that fills up until the moment of the strike, its outline is visible on any background and with any color scheme.
 
-## Доделать в эталоне (T03)
+## To finish in the reference (T03)
 
-Нос и взгляд анфас, засвет щеки от фонаря, блики на ночной воде, грани на силуэте накидки. Хват из `references/src/grip`.
+Nose and gaze from the front, lantern overexposure on the cheek, glints on night water, facets on the cape silhouette. Grip from `references/src/grip`.
 
-## Миры
+## Worlds
 
-| Мир | Холодный | Тёплый | Материалы | Мелочи по краям |
+| World | Cold | Warm | Materials | Small things at the edges |
 |---|---|---|---|---|
-| Лес | синий, изумруд | золото, охра | кора, мох, камень | грибочки, ягоды, папоротник, пеньки, гнёзда |
-| Топи | зелёно-чёрный, бледный туман | розовый, персик | мокрое дерево, тина, черепица | кувшинки, камыш, улитки, лодочные фонари |
-| Штольни | фиолетовый, уголь | янтарь, радужные блики | сланец, крепи, ржавое железо, кристалл | каски, кирки, вагонетки, свечи, канарейка |
-| Перевал | бело-голубой | сияние: зелень и малина, огни | снег, лёд, шерсть, крашеное дерево | флажки, лыжи, термосы, сосульки, следы |
-| Город | серо-синий, мокрый блеск | оранжевые окна, сливовое небо | булыжник, кирпич, жесть, стекло | вывески, бельё, цветы на окнах, коты на крышах |
+| Forest | blue, emerald | gold, ochre | bark, moss, stone | mushrooms, berries, fern, stumps, nests |
+| Marshes | green-black, pale fog | pink, peach | wet wood, slime, roof tiles | water lilies, reeds, snails, boat lanterns |
+| Mines | violet, coal | amber, rainbow glints | slate, props, rusty iron, crystal | helmets, picks, minecarts, candles, a canary |
+| Pass | white and light blue | aurora: green and raspberry, lights | snow, ice, wool, painted wood | flags, skis, thermoses, icicles, tracks |
+| City | gray-blue, wet shine | orange windows, plum sky | cobblestone, brick, tin, glass | signs, laundry, flowers on windowsills, cats on roofs |
 
-## Правила моделей
+## Model rules
 
-- Детали стыкуются или сплавлены, ничего не протыкает друг друга и не висит. Симметричное симметрично.
-- Конструкции построены по правде: кладка с перевязкой, арка из клиньев, балка на опоре.
-- Растения и ткани живут: ветер, шаги, удары, взмах плаща.
-- Каждая модель смотрится с игровой камеры и крупно, в холодном и тёплом свете.
-- Картинки в интерфейсе (вещи, портреты) снимаются с самих моделей при сборке.
+- Parts join or are fused, nothing pokes through anything or hangs in the air. What is symmetric is symmetric.
+- Structures are built truthfully: bonded masonry, an arch of wedges, a beam on a support.
+- Plants and cloth live: wind, steps, strikes, a swing of the cloak.
+- Every model looks good from the game camera and close up, in cold and warm light.
+- Interface pictures (items, portraits) are shot from the models themselves during the build.

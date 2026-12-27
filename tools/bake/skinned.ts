@@ -1,11 +1,11 @@
-// Точки модели на костях: для проверок позы без рендера.
+// Model points on bones: for pose checks without rendering.
 import { UNIT, type Model } from '../../src/view/render/model.ts';
 import { RIG } from '../../src/view/hero/body.ts';
 
-/** Место, нормаль, две кости и вес первой. at и n: где они в этом кадре, в осях героя. */
+/** Position, normal, two bones and first weight. at and n: where they are this frame, in hero axes. */
 export type Cloud = { count: number; p: Float32Array; pn: Float32Array; bones: Uint8Array; w: Float32Array; at: Float32Array; n: Float32Array };
-export type Vertex = { x: number; y: number; z: number; nx: number; ny: number; nz: number; a: string; b: string; /** Вес кости a. */ w: number; mat: number };
-/** Собрать вершины, которые прошли отбор; every через сколько брать. */
+export type Vertex = { x: number; y: number; z: number; nx: number; ny: number; nz: number; a: string; b: string; /** Weight of bone a. */ w: number; mat: number };
+/** Collect vertices passing the filter; every: take every n-th. */
 export function cloud(m: Model, pick: (v: Vertex) => boolean = () => true, every = 1): Cloud {
   const p: number[] = [], pn: number[] = [], bones: number[] = [], w: number[] = [];
   let k = 0;
@@ -17,7 +17,7 @@ export function cloud(m: Model, pick: (v: Vertex) => boolean = () => true, every
   const n = w.length;
   return { count: n, p: Float32Array.from(p), pn: Float32Array.from(pn), bones: Uint8Array.from(bones), w: Float32Array.from(w), at: new Float32Array(n * 3), n: new Float32Array(n * 3) };
 }
-/** Поставить точки по костям. */
+/** Place points by bones. */
 export function pose(c: Cloud, w: ArrayLike<number>, normals = false): void {
   const R = RIG.rest;
   for (let i = 0; i < c.count; i++) for (let r = 0; r < 3; r++) {
@@ -31,7 +31,7 @@ export function pose(c: Cloud, w: ArrayLike<number>, normals = false): void {
     c.at[q + r] = v; if (normals) c.n[q + r] = m;
   }
 }
-/** Номера k ближайших точек b для каждой точки a в покое, ближе far. */
+/** Indices of the k nearest b points for each a point at rest, closer than far. */
 export function near(a: Cloud, b: Cloud, k: number, far: number): Int32Array {
   const out = new Int32Array(a.count * k).fill(-1);
   for (let i = 0; i < a.count; i++) {

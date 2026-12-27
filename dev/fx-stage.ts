@@ -1,4 +1,4 @@
-// Сцена просмотра эффектов: предметы F2, настоящий бой sim, фигуры эталона на местах существ.
+// Effect viewer scene: F2 items, a real sim fight, reference figures in place of creatures.
 import * as THREE from 'three';
 import type { Input } from '../src/core/commands.ts';
 import type { EventMap, EventType, GameEvent } from '../src/core/events.ts';
@@ -17,20 +17,20 @@ import { buildProbe, type Probe, type ProbeData } from '../tools/perf/probe.ts';
 
 export interface Play {
   s: Sim; me: Actor; input: Input; fx: Fx;
-  /** Мишень, что стоит и терпит. */
+  /** A target that stands and takes it. */
   foe(x: number, z: number, o?: Partial<Actor>, def?: string): Actor;
   emit<K extends EventType>(type: K, data: Partial<EventMap[K]>): void;
   at(t: number, f: () => void): void;
-  /** Каждый шаг. */
+  /** Every tick. */
   each: ((t: number) => void) | null;
   arm(slot: 'melee' | 'ranged', family: string): void;
 }
-export interface Scene { shots: number[]; /** Середина окна, м. */ x?: number; z?: number; /** Окно в точках кадра 1920×1080. */ size?: [number, number]; warm?: number; weapon?: ['melee' | 'ranged', string]; quietHero?: boolean; /** Земля под снегом: самый светлый фон, какой будет в игре. */ snow?: boolean; make(p: Play): void }
+export interface Scene { shots: number[]; /** Window center, m. */ x?: number; z?: number; /** Window in 1920×1080 frame pixels. */ size?: [number, number]; warm?: number; weapon?: ['melee' | 'ranged', string]; quietHero?: boolean; /** Ground under snow: the lightest background the game will have. */ snow?: boolean; make(p: Play): void }
 
 const FULL: [number, number] = [1920, 1080];
 const bytes = (s: string): ArrayBuffer => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 
-/** Без искр у фонаря из эталона: здесь их рисуют эффекты. */
+/** No sparks at the reference lantern: here the effects draw them. */
 function calm(sparks: ProbeData['sparks']): ProbeData['sparks'] {
   const at = new Float32Array(bytes(sparks.at));
   for (let i = 0; i < at.length; i += 4) if (Math.hypot(at[i] + 0.4, at[i + 2] - 1) < 2.6 || (Math.hypot(at[i], at[i + 2]) < 3 && at[i + 1] < 2)) at[i + 3] = 0;
@@ -39,12 +39,12 @@ function calm(sparks: ProbeData['sparks']): ProbeData['sparks'] {
   return { ...sparks, at: btoa(text) };
 }
 
-/** Снежная земля под эффектами: освещена тем же светом, что и сцена. */
+/** Snowy ground under the effects: lit by the same light as the scene. */
 function snowField(view: Probe['view']): THREE.Mesh {
   const g = new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2).translate(0, 0.03, 0);
   const m = new THREE.Mesh(g, new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3, uniforms: view.shared, transparent: true, depthWrite: false,
-    // Тот же рисунок на экране, но на двадцатую долю ближе к глазу: кочки и трава его не прячут.
+    // Same picture on screen, but a twentieth closer to the eye: bumps and grass do not hide it.
     vertexShader: 'precision highp float;in vec3 position;out vec3 p;uniform vec3 uEye;uniform mat4 projectionMatrix,viewMatrix;void main(){p=position;gl_Position=projectionMatrix*viewMatrix*vec4(mix(uEye,p,.95),1.);}',
     fragmentShader: `${LAYER_GLSL}in vec3 p;out vec4 o;void main(){vec3 n=vec3(0.,1.,0.),d=uLan.xyz-p;float l=length(d),g=texture(tNoise,p.xz*.09).g;vec3 light=ambient(n)+uSunCol*uSunDir.y*sunShade(p,n,true)+lamps(p,n);if(l<uLan.w)light+=uLanCol*lanFall(l,uLan.w)*d.y/l;o=vec4(vec3(.6,.65,.72)*mix(.86,1.,g)*light,1.);}`,
   }));
@@ -97,7 +97,7 @@ export function openStage(canvas: HTMLCanvasElement, data: ProbeData, quality: L
     }
     for (const [id, it] of bodies) if (it.seen !== frameNo) { it.c.remove(it.b); bodies.delete(id); }
   }
-  /** Прожить до времени to шагами мира. */
+  /** Step the world until time to. */
   function run(to: number): void {
     while (t < to - 1e-6) {
       t += 1 / 60;
@@ -108,7 +108,7 @@ export function openStage(canvas: HTMLCanvasElement, data: ProbeData, quality: L
       fx.frame(play.s.w, 1, 1 / 60, camera.position);
     }
   }
-  /** Нарисовать кадр; window: окно внутри 1920×1080, иначе весь. */
+  /** Draw a frame; window: a window inside 1920×1080, otherwise the whole frame. */
   function draw(window?: { x: number; z: number; size: [number, number] }, focusHero = true): void {
     people();
     const w = window?.size[0] ?? canvas.width, h = window?.size[1] ?? canvas.height;
@@ -130,7 +130,7 @@ export function openStage(canvas: HTMLCanvasElement, data: ProbeData, quality: L
   }
   return {
     view, camera, start, run, draw, get fx() { return fx; }, get play() { return play; }, get scene() { return scene; }, get time() { return t; },
-    /** Раскадровка в одну картинку. */
+    /** Storyboard as one image. */
     sheet(name: string, next: Scene, how: FxOptions = {}, cols = 4, scale = 1): HTMLCanvasElement {
       const size = next.size ?? [470, 390], rows = Math.ceil(next.shots.length / cols), out = document.createElement('canvas'), g = out.getContext('2d')!, W = Math.round(size[0] * scale), H = Math.round(size[1] * scale);
       out.width = W * Math.min(cols, next.shots.length); out.height = H * rows;
@@ -140,7 +140,7 @@ export function openStage(canvas: HTMLCanvasElement, data: ProbeData, quality: L
         run(at); draw({ x: next.x ?? 0, z: next.z ?? 0, size }, false);
         const x = (i % cols) * W, y = Math.floor(i / cols) * H;
         g.drawImage(canvas, x, y, W, H);
-        g.font = '12px sans-serif'; g.fillStyle = '#000a'; g.fillRect(x, y, 78, 17); g.fillStyle = '#fff'; g.fillText(`${i ? '' : name.slice(0, 5) + ' '}${at.toFixed(2)} с`, x + 4, y + 13);
+        g.font = '12px sans-serif'; g.fillStyle = '#000a'; g.fillRect(x, y, 78, 17); g.fillStyle = '#fff'; g.fillText(`${i ? '' : name.slice(0, 5) + ' '}${at.toFixed(2)} s`, x + 4, y + 13);
       });
       return out;
     },

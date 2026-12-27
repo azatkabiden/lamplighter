@@ -1,39 +1,40 @@
-/** Дело уровня словами: что закрыто, чем открыть, сколько осталось. Где оно и сколько сделано, читает ui/hud/task.ts. */
+/** Level task in words: what is closed, what opens it, how much is left. Where it is and how much is done is read by ui/hud/task.ts. */
+import { t } from '../core/text.ts';
 export interface TaskDef {
-  /** Знак на метке и карте и что это такое. */
+  /** Sign on the marker and map and what it is. */
   icon: string; mark: string;
-  /** Перед счётом: «Огни: 2 из 4», «Плот: ещё 42 с». */
+  /** Before the count: "Fires: 2 of 4", "Raft: 42 s more". */
   score: string;
-  /** Что сделать, пока не сделано, и что вышло. */
+  /** What to do until done, and what came of it. */
   say: string; done: string;
-  /** Уже едет или бежит: вместо say. */
+  /** Already riding or running: instead of say. */
   way?: string;
 }
 const task = (icon: string, mark: string, score: string, say: string, done: string, way?: string): TaskDef => ({ icon, mark, score, say, done, way });
 
 export const tasks = {
-  cart: task('lift', 'Телега Захара', '', 'Захара придавило. Подними телегу', 'Захар свободен'),
-  cocoon: task('person', 'Кокон', '', 'Галка в паутине. Разруби кокон', 'Кокон порван'),
-  help: task('person', 'Кто-то ждёт помощи', '', 'Рядом ждут помощи', 'Помощь пришла'),
-  fires: task('fire', 'Сторожевой огонь', 'Огни', 'Шиповник закрыл поляну. Зажги сторожевые огни', 'Шиповник разошёлся, поляна открыта'),
-  raft: task('ride', 'Плот', 'Плот', 'Встань на плот, он переплывёт омут', 'Омут позади', 'Отбивайся, пока не причалит'),
-  boat: task('person', 'Лодка Мяты', '', 'Лодка Мяты застряла. Помоги', 'Мята свободна'),
-  bells: task('bell', 'Колокол', 'Колокола', 'Каждый звон опускает воду и открывает гать', 'Вода ушла, гати открыты'),
-  swarm: task('fireflies', 'Светлячки', '', 'Иди за светлячками: они знают брод', 'Брод пройден'),
-  cage: task('ride', 'Клеть', 'Остановки', 'Встань в клеть. На остановках отбейся', 'Провал позади'),
-  lift: task('person', 'Клеть Искры', '', 'Клеть Искры заклинило. Помоги', 'Искра свободна'),
-  song: task('crystal', 'Поющий кристалл', 'Ноты', 'Повтори мелодию, и стена разойдётся', 'Стена разошлась'),
-  points: task('lever', 'Рычаг стрелки', '', 'Завал закрыл короткий ход. Переведи стрелку', ''),
-  wagon: task('ride', 'Сигнал вагонетки', '', 'Стрелка смотрит в завал. Пусти вагонетку', 'Завал пробит'),
-  gondola: task('ride', 'Вагончик', 'Вагончик', 'Встань в вагончик, он пойдёт над пропастью', 'Пропасть позади', 'Отбивайся, пока не доедет'),
-  cabin: task('person', 'Вагончик Тихона', '', 'Тихона занесло снегом. Помоги', 'Тихон свободен'),
-  slope: task('shelter', 'Укрытие', 'Лавина', 'Сойдёт лавина. Спасают снежные навесы с фонарём', 'Гора затихла', 'Беги от укрытия к укрытию'),
-  mirrors: task('mirror', 'Зеркало', 'Зеркала', 'Доведи луч до ледяной двери', 'Дверь растаяла'),
-  light: task('lamp-off', 'Свет трамвая', '', 'Трамвай стоит, пока тёмный. Включи свет', ''),
-  tram: task('ride', 'Трамвай', 'Трамвай', 'Свет горит. Встань в трамвай', 'Улица позади', 'Отбивайся, пока не доедет'),
-  clock: task('clock', 'Часы', '', 'Стрелка метёт площадь. Уходи с полосы', ''),
-  tower: task('frame', 'Рама', 'Рамы', 'Подойди к горящей раме и отбейся', 'Ворота башни открыты'),
+  cart: task('lift', t("Zahar's cart"), '', t('Zahar is pinned. Lift the cart'), t('Zahar is free')),
+  cocoon: task('person', t('Cocoon'), '', t("Galka's caught in a web. Cut the cocoon"), t('The cocoon is torn')),
+  help: task('person', t('Someone needs help'), '', t('Someone nearby needs help'), t('Help has arrived')),
+  fires: task('fire', t('Watch fire'), t('Fires'), t('Briars block the clearing. Light the watch fires'), t('The briars parted, the clearing is open')),
+  raft: task('ride', t('Raft'), t('Raft'), t('Step on the raft, it will cross the pool'), t('Past the pool'), t('Fight them off until it lands')),
+  boat: task('person', t("Mint's boat"), '', t("Mint's boat is stuck. Help out"), t('Mint is free')),
+  bells: task('bell', t('Bell'), t('Bells'), t('Each ring lowers the water and opens a causeway'), t("The water's gone, the causeways are open")),
+  swarm: task('fireflies', t('Fireflies'), '', t('Follow the fireflies: they know the ford'), t('Ford crossed')),
+  cage: task('ride', t('Cage'), t('Stops'), t('Step into the cage. Fight them off at the stops'), t('Past the chasm')),
+  lift: task('person', t("Spark's cage"), '', t("Spark's cage is jammed. Help out"), t('Spark is free')),
+  song: task('crystal', t('Singing crystal'), t('Notes'), t('Repeat the tune and the wall will part'), t('The wall has parted')),
+  points: task('lever', t('Switch lever'), '', t('Rubble blocks the shortcut. Throw the switch'), ''),
+  wagon: task('ride', t('Minecart signal'), '', t('The switch points at the rubble. Send the minecart'), t('The rubble is smashed')),
+  gondola: task('ride', t('Cable car'), t('Cable car'), t('Step into the cable car, it will cross the gorge'), t('Past the gorge'), t('Fight them off until it arrives')),
+  cabin: task('person', t("Tikhon's cable car"), '', t('Tikhon is snowed in. Help out'), t('Tikhon is free')),
+  slope: task('shelter', t('Shelter'), t('Avalanche'), t('An avalanche is coming. Snow ledges with a lantern are safe'), t('The mountain is quiet'), t('Run from shelter to shelter')),
+  mirrors: task('mirror', t('Mirror'), t('Mirrors'), t('Guide the beam to the ice door'), t('The door has melted')),
+  light: task('lamp-off', t('Tram light'), '', t("The tram won't go while it's dark. Turn on the light"), ''),
+  tram: task('ride', t('Tram'), t('Tram'), t('The light is on. Step into the tram'), t('Past the street'), t('Fight them off until it arrives')),
+  clock: task('clock', t('Clock'), '', t('The hand sweeps the square. Get out of its path'), ''),
+  tower: task('frame', t('Frame'), t('Frames'), t('Go to the burning frame and fight them off'), t('The tower gates are open')),
 } satisfies Record<string, TaskDef>;
 export type TaskId = keyof typeof tasks;
-/** Дела на уровне нет или оно сделано ещё до прихода. */
-export const HOMEWARD = 'Дойди до маяка и зажги его';
+/** No task on the level or it is done before arrival. */
+export const HOMEWARD = t('Reach the beacon and light it');

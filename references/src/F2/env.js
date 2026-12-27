@@ -1,4 +1,4 @@
-// Процедурное окружение для бликов металла: небо, тёплые и холодные пятна.
+// Procedural environment for metal highlights: sky, warm and cold spots.
 import * as THREE from 'three';
 export function envMap(renderer, lit) {
   const s = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { l: { value: lit } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 d;uniform float l;

@@ -1,28 +1,33 @@
-# Документация «Фонарщика»
+# Lamplighter documentation
 
-Одно решение записано в одном месте. Если документы расходятся, прав тот, что указан здесь.
+Each decision is written down in one place. If documents disagree, the one listed here is right.
 
-| Вопрос | Документ |
+| Question | Document |
 |---|---|
-| Правила игры, герой, управление, прогресс, лагерь, Бездна, испытания | [GAME.md](GAME.md) |
-| Миры, 15 уровней, генератор, боссы | [WORLDS.md](WORLDS.md) |
-| Как рисовать куски миров: формат, места, проверка | [PIECES.md](PIECES.md) |
-| Все враги, стражи, элитные свойства | [ENEMIES.md](ENEMIES.md) |
-| Оружие, броня, артефакты, чары, линзы | [ITEMS.md](ITEMS.md) |
-| Формулы, экономика, границы баланса | [BALANCE.md](BALANCE.md) |
-| Сюжет и все тексты | [STORY.md](STORY.md) |
-| Экраны, подсказки, настройки | [UI.md](UI.md) |
-| Музыка и звуки | [AUDIO.md](AUDIO.md) |
-| Плеер музыки и как добавить тему | [MUSIC.md](MUSIC.md) |
-| Облик, эталон F2, миры | [STYLE.md](STYLE.md) |
-| Как герой держит вещи | [GRIP.md](GRIP.md) |
-| Рендер, формат моделей, земля и вода | [RENDER.md](RENDER.md) |
-| Как содержимое попадает на экран, быстрый вход и снимки | [VIEW.md](VIEW.md) |
-| Код, слои, бюджеты | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Проверка и что значит «готово» | [QA.md](QA.md) |
+| Game rules, hero, controls, progress, camp, the Abyss, trials | [GAME.md](GAME.md) |
+| Worlds, 15 levels, generator, bosses | [WORLDS.md](WORLDS.md) |
+| How to draw world pieces: format, spots, checks | [PIECES.md](PIECES.md) |
+| All foes, guardians, elite traits | [ENEMIES.md](ENEMIES.md) |
+| Weapons, armor, artifacts, charms, lenses | [ITEMS.md](ITEMS.md) |
+| Formulas, economy, balance limits | [BALANCE.md](BALANCE.md) |
+| Story and all texts | [STORY.md](STORY.md) |
+| Screens, hints, settings | [UI.md](UI.md) |
+| Music and sounds | [AUDIO.md](AUDIO.md) |
+| Music player and how to add a theme | [MUSIC.md](MUSIC.md) |
+| Look, the F2 reference, worlds | [STYLE.md](STYLE.md) |
+| How the hero holds items | [GRIP.md](GRIP.md) |
+| Render, model format, ground and water | [RENDER.md](RENDER.md) |
+| How content reaches the screen, quick entry and screenshots | [VIEW.md](VIEW.md) |
+| Code, layers, budgets | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Checks and what "done" means | [QA.md](QA.md) |
 
-Главные числа лежат в `src/data`, ITEMS и ENEMIES обновляются по ним. Совпадение проверяет тест.
+The main numbers live in `src/data`, ITEMS and ENEMIES are updated from them. A test checks that they match.
 
-## Чего в игре нет
+## Platforms and languages
 
-Сетевой игры, геймпада, других языков, iPhone и Android, покупок, редактора, прыжков и вращения камеры.
+Released as apps for Windows, Linux and Mac. There is no browser release.
+Two languages, English and Russian: Settings → Game, the first launch follows the system. The code holds the English text, `src/lang/ru.ts` is the translation.
+
+## What the game does not have
+
+Online play, gamepad, iPhone and Android, purchases, an editor, jumping and camera rotation.

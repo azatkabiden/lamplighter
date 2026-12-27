@@ -16,36 +16,36 @@ import { TRIALS } from '../../src/data/rules.ts';
 export interface Result {
   plan: Plan;
   win: boolean;
-  /** Игровых секунд и шагов. */
+  /** Game seconds and ticks. */
   seconds: number; steps: number;
-  /** Вылазки: уровень, исход, сколько шла, с какой попытки, герой, угольки и Сила в конце. */
+  /** Runs: level, outcome, duration, attempt, hero, embers and Power at end. */
   runs: { level: string; diff: string; over: string; seconds: number; deaths: number; hero: number; power: number; need: number; earned: number; embers: number }[];
-  /** Кто убил: метка последнего удара. */
+  /** Who killed: tag of the last hit. */
   deaths: Record<string, number>;
   kills: number;
   found: Found | null;
-  /** Бои с одним врагом дольше двух минут: сведение для баланса. */
+  /** Fights with one foe longer than two minutes: balance info. */
   long: { def: string; seconds: number }[];
-  /** Средний шаг самого sim, мс. Зависит от машины, поэтому это не находка, а предупреждение. */
+  /** Mean tick of sim itself, ms. Machine-dependent, so a warning, not a finding. */
   ms: number;
-  /** Что встретилось за прогон. */
+  /** What was met during the run. */
   met: Met;
-  /** Запись ввода: есть, если просили или сторож что-то нашёл. */
+  /** Input record: present if asked or the watchdog found something. */
   record: string;
 }
 
 const blank = (plan: Plan): Result => ({ plan, win: false, seconds: 0, steps: 0, runs: [], deaths: {}, kills: 0, found: null, long: [], ms: 0, met: {}, record: '' });
 
-/** Шаг step так и не кончился. */
-export const hung = (plan: Plan, step: number, seconds: number): Result => ({ ...blank(plan), steps: step, seconds: step / 60, found: { kind: 'hang', step, what: `шаг ${step} не кончился за ${seconds} с`, stack: '' } });
+/** Tick step never ended. */
+export const hung = (plan: Plan, step: number, seconds: number): Result => ({ ...blank(plan), steps: step, seconds: step / 60, found: { kind: 'hang', step, what: `step ${step} did not finish in ${seconds} s`, stack: '' } });
 
-/** Цель места достигнута. */
+/** Place goal reached. */
 function reached(g: Game, plan: Plan, waves: number, runs: number): boolean {
   const { s } = g;
-  // Хулигану цели не нужно: играет, пока не кончится время.
+  // Hooligan needs no goal: plays until time runs out.
   if (plan.bot === 'hooligan') return false;
   if (plan.scene === 'abyss') return s.w.run.kind === 'camp' && runs > 0;
-  // Три испытания и сундук дня.
+  // Three trials and the daily chest.
   if (plan.scene === 'trial') return s.w.run.kind === 'camp' && runs >= TRIALS.power.length && !s.w.profile.parts.trials?.chests.length;
   if (tour(plan)) return s.w.run.kind === 'camp' && s.w.profile.beacons[plan.diff] >= plan.until;
   if (plan.scene === 'test') return waves > WAVES;
@@ -55,10 +55,10 @@ function reached(g: Game, plan: Plan, waves: number, runs: number): boolean {
   return s.w.run.over === 'win';
 }
 
-/** С такими дальше играть нечего: мир сломан или стоит. */
+/** No point playing on with these: the world is broken or stuck. */
 const DEAD: readonly string[] = ['crash', 'nan', 'outside', 'stuck', 'endless', 'late', 'hang', 'record'];
 
-/** Один прогон: по шагам, чтобы повтор мог остановиться в любом месте. turns — готовые ходы вместо бота, changed — что изменилось после их записи. through — сюда складываются находки, после которых прогон идёт дальше. */
+/** One run: stepwise so a replay can stop anywhere. turns — ready moves instead of a bot, changed — what changed since recording. through — findings go here and the run continues. */
 export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, changed = '', through: Found[] | null = null) {
   const guard = makeGuard(plan), g = makeGame(plan, guard.watch), cover = makeCover(), tape = makeRecorder(), goal = { diff: plan.diff, until: plan.until, scene: plan.scene };
   const bot = turns ? null : plan.bot === 'hooligan' ? makeHooligan(plan.seed, goal) : makeBot(plan.bot, plan.seed, goal);
@@ -84,7 +84,7 @@ export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, change
     game: g, result,
     get end(): boolean { return end; },
     get goal(): string { return bot?.goal ?? ''; },
-    /** Один ход. false — прогон кончился. */
+    /** One move. false — run over. */
     step(): boolean {
       if (end) return false;
       const n = g.steps;
@@ -92,7 +92,7 @@ export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, change
         const it = turns?.next(), turn = bot ? bot.turn(g.s, events) : it && !it.done ? it.value : null;
         if (!turn) end = true;
         else if (turn.mark !== undefined && turn.mark !== markOf(g.s)) {
-          result.found = { kind: 'record', step: n, what: `игра разошлась с записью между шагами ${same} и ${n}${changed ? `: с тех пор изменились ${changed}` : ''}`, stack: '' };
+          result.found = { kind: 'record', step: n, what: `the game diverged from the recording between steps ${same} and ${n}${changed ? `: since then changed ${changed}` : ''}`, stack: '' };
         } else {
           if (turn.mark !== undefined) same = n;
           guard.before(g.s, turn, n);
@@ -108,9 +108,9 @@ export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, change
         result.found = guard.early ? { ...guard.early, step: n, stack: '' } : { kind: 'crash', step: n, what: String(e), stack: (e as Error).stack ?? '' };
       }
       if (through && result.found && !DEAD.includes(result.found.kind)) { through.push(result.found); result.found = null; guard.forgive(); }
-      // Хулигану идти некуда, остальные обязаны дойти или честно проиграть.
+      // Hooligan has nowhere to go, the rest must arrive or lose honestly.
       const late = g.steps >= plan.min * 3600;
-      if (late && !end && !result.found && plan.bot !== 'hooligan') result.found = { kind: 'late', step: n, what: `не дошёл за ${plan.min} мин: ${g.s.w.run.kind} ${g.s.w.run.level}, цель «${bot?.goal ?? ''}», маяков ${g.s.w.profile.beacons[plan.diff]}`, stack: '' };
+      if (late && !end && !result.found && plan.bot !== 'hooligan') result.found = { kind: 'late', step: n, what: `did not reach in ${plan.min} min: ${g.s.w.run.kind} ${g.s.w.run.level}, goal “${bot?.goal ?? ''}”, beacons ${g.s.w.profile.beacons[plan.diff]}`, stack: '' };
       const over = g.s.w.run.over;
       if (result.found || (!tour(plan) && plan.bot !== 'hooligan' && (over === 'lost' || over === 'left')) || late) end = true;
       result.steps = g.steps;
@@ -125,10 +125,10 @@ export function makePlay(plan: Plan, turns: Iterator<Turn> | null = null, change
   return play;
 }
 
-/** Прогон до конца. code — отпечаток исходников для записи, seen зовётся перед каждым ходом. */
+/** Run to the end. code — source fingerprint for the record, seen is called before each move. */
 export function playAll(plan: Plan, keep = false, code = '-', seen: (step: number) => void = () => {}): Result {
   let p: ReturnType<typeof makePlay>;
-  // Уровень не собрался: это тоже находка, до первого шага.
+  // Level didn't build: also a finding, before the first tick.
   try { p = makePlay(plan); } catch (e) { return { ...blank(plan), found: { kind: 'crash', step: 0, what: String(e), stack: (e as Error).stack ?? '' } }; }
   do seen(p.game.steps); while (p.step());
   if (keep || p.result.found) p.result.record = p.record(code);

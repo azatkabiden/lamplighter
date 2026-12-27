@@ -1,4 +1,4 @@
-/** Папки и файлы тикета от корня проекта. Проверка --ticket смотрит только их. */
+/** Ticket folders and files from project root. --ticket check looks only at them. */
 const world = (n: number, id: string, boss: string): Record<string, string[]> => ({
   [`T${n}`]: [`models/${id}`, ...(id === 'forest' ? ['models/common'] : [])],
   [`T${n + 1}`]: [`src/data/worlds/${id}`],
@@ -34,5 +34,5 @@ export const tickets: Record<string, string[]> = {
   T93: ['src/data', 'src/sim/level', 'src/sim/difficulty', 'src/sim/abyss', 'src/sim/boss/core', 'tools/balance'],
 };
 
-/** Проверки не на Node: они идут для своего тикета и в полном прогоне. */
+/** Non-Node checks: run for their ticket and in a full run. */
 export const extra: Record<string, string[][]> = { T21: [['python3', 'shell/test_serve.py']], T29: [['node', 'dev/fx.test.ts']] };

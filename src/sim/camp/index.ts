@@ -1,21 +1,21 @@
 import type { Content, PropBehaviour, Sim } from '../../core/api.ts';
 import { tag } from '../../data/worlds/format.ts';
 
-/** Предмет лагеря открывает экран: app слушает cue с этим именем. need: без этого открытия предмет молчит. */
+/** A camp object opens a screen: app listens for a cue with this name. need: without this unlock the object is silent. */
 const opens = (id: string, need = ''): PropBehaviour => ({
   usable: (s) => !need || s.campaign.unlocked(need),
   use: (s, p, by) => s.emit('cue', { id, actor: by.id, x: p.x, z: p.z, value: 0 }),
 });
-const PEOPLE = ['zahar', 'galka', 'myata', 'iskra', 'tihon', 'ignat'];
-export const CATS = ['ugolyok', 'penka', 'sugrob', 'svechka'];
-/** E гладит кота. actor 0: сигнал без существа достаётся вещам в этой точке, то есть самому коту. */
+const PEOPLE = ['zahar', 'galka', 'mint', 'spark', 'tikhon', 'ignat'];
+export const CATS = ['cinder', 'foam', 'snowdrift', 'candle'];
+/** E pets the cat. actor 0: an actorless signal goes to objects at this point, i.e. the cat itself. */
 const pet: PropBehaviour = { use: (s, p) => s.emit('cue', { id: p.def, actor: 0, x: p.x, z: p.z, value: 0 }) };
 const talk = (who: string): PropBehaviour => ({ usable: (s) => s.campaign.unlocked(`person:${who}`), use: (s) => s.emit('say', { who, id: 'talk' }) });
 
-/** Книга и украшения без своего места на карте: стоят по сторонам доски. */
+/** Book and decorations without a map spot of their own: stand beside the board. */
 const BY_BOARD = [['camp.book', -2.2], ['camp.decor', 2.4]] as const;
 
-/** Жители и коты стоят на своих местах карты, разговор и глажка это предмет у их ног. */
+/** Residents and cats stand at their map spots; talking and petting is an object at their feet. */
 function start(s: Sim): void {
   const { stage } = s.w.mod.campaign;
   for (const spot of s.level.spot('npc')) {
@@ -23,7 +23,7 @@ function start(s: Sim): void {
     const who = PEOPLE.find((p) => spot.tags.includes(p));
     if (who && s.campaign.unlocked(`person:${who}`)) s.level.prop(`camp.talk.${who}`, spot.x, spot.z, { r: 0.4, solid: true });
     const cat = CATS.find((c) => spot.tags.includes(c));
-    // не solid: кот бродит, а невидимый столбик на его месте мешал бы ходить
+    // not solid: the cat wanders, and an invisible post at its spot would block walking
     if (cat) s.level.prop(`camp.cat.${cat}`, spot.x, spot.z, { r: 0.4 });
   }
   const board = s.w.props.find((p) => p.def === 'camp.board');

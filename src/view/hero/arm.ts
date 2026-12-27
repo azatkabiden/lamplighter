@@ -1,54 +1,54 @@
-// Рука как набор суставных углов: плечо, локоть, поворот предплечья, наклон и сгиб кисти. Вещь идёт за ладонью, поэтому рукоять лежит в ладони
-// при любой позе, а углы зажаты в пределы docs/GRIP.md. Всё в осях груди.
+// Arm as a set of joint angles: shoulder, elbow, forearm twist, wrist deviation and flexion. The item follows the palm, so the grip lies in the palm
+// in any pose, and angles are clamped to the docs/GRIP.md limits. All in chest axes.
 import { quat, clamp, cross, dot, put, vec, type Vec } from '../anim/vec.ts';
 import { fromMatrix } from '../anim/skeleton.ts';
 import { spin } from './avoid.ts';
 import { ARM } from './rig.ts';
 
-/** Пределы в градусах. Поза обязана держаться внутри них. */
+/** Limits in degrees. The pose must stay inside them. */
 export const LIMITS = { rest: [60, 120], hit: [45, 135], flex: 50, radial: 20, ulnar: 35, twist: 80, elbow: [35, 170] } as const;
 export type Angles = {
-  /** Между предплечьем и рукоятью. */ grip: number;
-  /** Сгиб кисти. */ flex: number;
-  /** Наклон кисти: больше нуля к мизинцу, меньше к большому пальцу. */ side: number;
-  /** Поворот предплечья. */ twist: number;
-  /** Между плечом и предплечьем. */ elbow: number;
+  /** Between forearm and grip. */ grip: number;
+  /** Wrist flexion. */ flex: number;
+  /** Wrist deviation: above zero toward the little finger, below toward the thumb. */ side: number;
+  /** Forearm twist. */ twist: number;
+  /** Between upper arm and forearm. */ elbow: number;
 };
-/** Углы внутри пределов. */
+/** Angles inside limits. */
 export const inside = (A: Angles, hit: boolean, margin = 0): boolean => {
   const lim = hit ? LIMITS.hit : LIMITS.rest, m = margin;
   return A.grip >= lim[0] + m && A.grip <= lim[1] - m && Math.abs(A.flex) <= LIMITS.flex - m && A.side <= LIMITS.ulnar - m && -A.side <= LIMITS.radial - Math.min(m, 0) && A.twist <= LIMITS.twist - m && A.elbow >= LIMITS.elbow[0] + m && A.elbow <= LIMITS.elbow[1] - Math.min(m, 0);
 };
 const DEG = 180 / Math.PI;
-/** Номера в joints: сгиб локтя (0 прямая рука), поворот, наклон, сгиб кисти. Рад. */
+/** Indices in joints: elbow bend (0 straight arm), twist, deviation, wrist flexion. Rad. */
 export const J = { bend: 0, twist: 1, side: 2, flex: 3 } as const;
-/** Зажим углов: пределы GRIP с запасом в полградуса. Наклон держит и хват 60…120° вне удара. */
+/** Angle clamp: GRIP limits with half a degree of margin. Deviation also keeps the 60…120° hold outside strikes. */
 const LOW = [10.5, -79.5, -19.5, -49.5].map((v) => v / DEG), HIGH = [144.5, 79.5, 29.5, 49.5].map((v) => v / DEG);
 export type Arm = {
   readonly side: 1 | -1;
   readonly shoulder: Vec;
-  /** Плечевая кость: куда она смотрит и ось локтя. */
+  /** Upper arm bone: where it points and the elbow axis. */
   readonly turn: Vec; readonly joints: Float64Array;
-  /** Насколько вещь тоньше кулака: она лежит ближе к ладони. */
+  /** How much thinner the item is than the fist: it lies closer to the palm. */
   readonly thin: Float64Array;
   readonly elbow: Vec; readonly wrist: Vec;
-  /** Центр рукояти в кулаке. */
+  /** Grip center in the fist. */
   readonly palm: Vec;
-  /** Оси кисти: к пальцам, вдоль рукояти к большому пальцу, из ладони. */
+  /** Hand axes: to the fingers, along the grip to the thumb, out of the palm. */
   readonly x: Vec; readonly y: Vec; readonly z: Vec;
-  /** Предплечье к кисти и ось локтя. */
+  /** Forearm to hand and elbow axis. */
   readonly f: Vec; readonly hinge: Vec;
 };
 export const arm = (side: 1 | -1): Arm => ({ side, shoulder: vec(), turn: quat(), joints: new Float64Array(4), thin: new Float64Array(1), elbow: vec(), wrist: vec(), palm: vec(), x: vec(), y: vec(), z: vec(), f: vec(), hinge: vec() });
 export const anglesOf = (o: Arm): Angles => { const j = o.joints; return { grip: 90 - j[2] * DEG, flex: j[3] * DEG, side: j[2] * DEG, twist: Math.abs(j[1]) * DEG, elbow: 180 - j[0] * DEG }; };
 
 export function clampJoints(o: Arm): void { const j = o.joints; for (let k = 0; k < 4; k++) j[k] = clamp(j[k], LOW[k], HIGH[k]); }
-/** Поставить руку по углам. */
+/** Pose the arm from angles. */
 export function pose(o: Arm): void {
   const q = o.turn, j = o.joints, x = q[0], y = q[1], z = q[2], w = q[3];
   const ux = 1 - 2 * (y * y + z * z), uy = 2 * (x * y + w * z), uz = 2 * (x * z - w * y), vx = 2 * (x * y - w * z), vy = 1 - 2 * (x * x + z * z), vz = 2 * (y * z + w * x), mx = 2 * (x * z + w * y), my = 2 * (y * z - w * x), mz = 1 - 2 * (x * x + y * y);
   const cb = Math.cos(j[0]), sb = Math.sin(j[0]), fx = ux * cb + vx * sb, fy = uy * cb + vy * sb, fz = uz * cb + vz * sb, px = vx * cb - ux * sb, py = vy * cb - uy * sb, pz = vz * cb - uz * sb;
-  // рукоять поперёк предплечья: от плоскости локтя вокруг предплечья, потом наклон к нему
+  // grip across the forearm: from the elbow plane around the forearm, then tilt toward it
   const ct = Math.cos(j[1]), st = Math.sin(j[1]), cs = Math.cos(j[2]), ss = Math.sin(j[2]), hx = px * ct + mx * st, hy = py * ct + my * st, hz = pz * ct + mz * st;
   const Y = o.y, X = o.x, Z = o.z; put(Y, hx * cs + fx * ss, hy * cs + fy * ss, hz * cs + fz * ss);
   const ax = fx * cs - hx * ss, ay = fy * cs - hy * ss, az = fz * cs - hz * ss, s = o.side, bx = s * (ay * Y[2] - az * Y[1]), by = s * (az * Y[0] - ax * Y[2]), bz = s * (ax * Y[1] - ay * Y[0]), cf = Math.cos(j[3]), sf = Math.sin(j[3]);
@@ -58,7 +58,7 @@ export function pose(o: Arm): void {
   put(o.palm, W[0] + X[0] * ARM.palm + Z[0] * t, W[1] + X[1] * ARM.palm + Z[1] * t, W[2] + X[2] * ARM.palm + Z[2] * t);
   put(o.f, fx, fy, fz); put(o.hinge, mx, my, mz);
 }
-/** Углы по готовым точкам: локоть, запястье и оси кисти уже стоят на своих местах. */
+/** Angles from ready points: elbow, wrist and hand axes are already in place. */
 export function measure(o: Arm): void {
   const { shoulder: S, elbow: E, wrist: W, x: X, y: Y, z: Z } = o, j = o.joints;
   const u = unit(vec(E[0] - S[0], E[1] - S[1], E[2] - S[2])), f = unit(vec(W[0] - E[0], W[1] - E[1], W[2] - E[2])), m = unit(cross(vec(), u, f)), v = cross(vec(), m, u), p = cross(vec(), m, f);
@@ -67,13 +67,13 @@ export function measure(o: Arm): void {
 }
 const unit = (a: Vec): Vec => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return put(a, a[0] / l, a[1] / l, a[2] / l); };
 
-// ───────────── Малые поправки: какое наименьшее движение суставов сдвигает точку вдоль направления
-/** Какая часть руки несёт точку. */
+// ───────────── Small corrections: which smallest joint motion moves a point along a direction
+/** Which part of the arm carries the point. */
 export const ON = { nothing: 0, upper: 1, fore: 2, hand: 3 } as const;
-/** Подвижность суставов: плечо и локоть охотнее кисти. */
+/** Joint mobility: shoulder and elbow move more readily than the wrist. */
 const EASY = [1, 1, 1, 1, 0.6, 0.25, 0.25];
 export type Pull = Float64Array;
-/** Как быстро точка p на части part уходит вдоль n при повороте каждого сустава. dir: p это направление, а не точка. */
+/** How fast point p on part part moves along n when each joint turns. dir: p is a direction, not a point. */
 export function pull(out: Pull, o: Arm, part: number, p: Vec, n: Vec, sign: number, dir = false): void {
   const nx = n[0] * sign, ny = n[1] * sign, nz = n[2] * sign;
   for (let k = 0; k < 7; k++) out[k] = 0;
@@ -90,7 +90,7 @@ export function pull(out: Pull, o: Arm, part: number, p: Vec, n: Vec, sign: numb
   out[4] = f[0] * a + f[1] * b + f[2] * d; out[5] = kx * a + ky * b + kz * d; out[6] = o.side * (Y[0] * a + Y[1] * b + Y[2] * d);
 }
 const weight = (p: Pull): number => { let s = 0; for (let k = 0; k < 7; k++) s += EASY[k] * p[k] * p[k]; return s; };
-/** Сдвинуть на err вдоль тяги: одной рукой или обеими сразу. */
+/** Move by err along the pull: with one arm or both at once. */
 export function shift(err: number, a: Arm, pa: Pull, b: Arm | null = null, pb: Pull | null = null): void {
   const w = weight(pa) + (pb ? weight(pb) : 0);
   if (w < 1e-6) return;

@@ -1,10 +1,10 @@
-// Коса: широкие махи всем корпусом, лезвие стелется над землёй. Самый долгий замах и самая длинная проводка.
+// Scythe: wide swings with the whole torso, blade sweeping above the ground. Longest windup and longest follow-through.
 import { HOLDS } from './holds.ts';
 import { addMoves, like } from './moves.ts';
 
 const S = HOLDS.scythe, B = S.base, WIDE = { L: [0.3, 0.16, 0.45], R: [-0.32, -0.14, -0.6] } as const;
 addMoves(B, {
-  // косит справа налево
+  // mows right to left
   'scythe.0': { keys: [
     { at: -1 },
     { at: -0.4, hips: [-0.045, -0.072, -0.036], hipTurn: [0.018, -0.495, 0], lean: [0.054, -0.558, 0.045], head: [-0.072, 0.855, 0], right: { at: [-0.61, 0.86, -0.12], dir: [0.12, 0.44, 0.89], face: [0.98, -0.22, 0] }, stand: WIDE, hit: 1 },
@@ -15,7 +15,7 @@ addMoves(B, {
     { at: 0.72, hips: [0.009, -0.036, 0.009], hipTurn: [0.018, 0.135, 0], lean: [0.072, 0.09, 0], head: [-0.09, -0.045, 0], right: { at: [-0.34, 0.78, 0.41], dir: [0.79, 0.58, 0.18], face: [0.3, 0, 0.95] }, hit: 0 },
     { ...B, at: 1 },
   ] },
-  // обратно слева направо, лезвие перевёрнуто
+  // back left to right, blade flipped
   'scythe.1': { keys: [
     { at: -1, hipTurn: [0.018, 0.09, 0], lean: [0.072, 0.09, 0], right: { at: [-0.3, 0.67, 0.4], dir: [0.81, 0.5, 0.32], face: [-0.3, 0, 0.95] } },
     { at: -0.4, hips: [0.045, -0.072, -0.018], hipTurn: [0.018, 0.45, 0], lean: [0.072, 0.45, -0.036], head: [-0.09, -0.675, 0], right: { at: [-0.08, 0.73, 0.6], dir: [0.91, 0.39, -0.11], face: [0, 0, 1] }, stand: WIDE, hit: 1 },
@@ -26,7 +26,7 @@ addMoves(B, {
     { at: 0.72, hips: [-0.009, -0.036, 0], hipTurn: [0.018, -0.135, 0], lean: [0.054, -0.252, 0], head: [-0.072, 0.36, 0], right: { at: [-0.5, 0.76, 0.14], dir: [0.5, 0.6, 0.62], face: [-0.53, 0, 0.85] }, hit: 0 },
     { ...B, at: 1 },
   ] },
-  // жатва: коса взлетает за плечо и падает кругом, герой приседает под неё
+  // harvest: scythe flies behind the shoulder and comes down in a circle, the hero crouches under it
   'scythe.2': { keys: [
     { at: -1 },
     { at: -0.62, hips: [-0.02, 0, -0.03], hipTurn: [-0.02, -0.3, 0], lean: [-0.06, -0.38, 0.05], head: [0, 0.6, 0], right: { at: [-0.451, 0.979, 0.222], dir: [0.359, 0.894, 0.269], face: [0.53, 0, -0.85] }, stand: WIDE },
@@ -38,7 +38,7 @@ addMoves(B, {
     { at: 0.74, hips: [0.01, -0.05, 0.01], hipTurn: [0.02, 0.15, 0], lean: [0.08, 0.1, 0], head: [-0.1, -0.05, 0], right: { at: [-0.317, 0.825, 0.392], dir: [0.852, 0.522, 0.045], face: [0.3, 0, 0.95] }, hit: 0 },
     { ...B, at: 1 },
   ] },
-  // древко поперёк груди, лезвие свёрнуто к ногам: круг катится вместе с телом
+  // shaft across the chest, blade folded to the legs: the circle rolls with the body
   'scythe.dodge': like('dodge', B, { 0: { roll: 0.08, free: 0.1, lean: [0.45, 0, 0], right: { at: [-0.383, 0.808, 0.281], dir: [0.827, 0.529, 0.189], face: [0, 0, 1] } }, 1: { roll: 0.7, lean: [0.8, 0, 0], head: [0.15, 0, 0], right: { at: [-0.405, 0.611, 0.428], dir: [0.997, -0.007, -0.083], face: [0, -0.4, -0.9] } }, 4: { right: { at: [-0.379, 0.542, 0.235], dir: [0.402, 0.733, 0.549], face: [0.99, 0.04, -0.16] } } }, { arms: 0.12 }),
   'scythe.down': like('down', B, { 0: { right: { at: [-0.32, 0.8, 0.45], dir: [0.91, 0.4, 0.13], face: [0, 0, 1] } }, 1: { right: { at: [-0.29, 0.68, 0.12], dir: [0.95, 0.33, -0.02], face: [0, 0.3, 0.95] } }, 3: { right: { at: [-0.41, 0.61, 0.22], dir: [0.91, 0.25, 0.34], face: [0, 0.3, 0.95] } } }),
   'scythe.fall': like('fall', B, { 0: { right: { at: [-0.36, 0.8, 0.51], dir: [0.96, 0.28, 0.1], face: [0, 0.04, 1] } }, 1: { right: { at: [-0.35, 0.46, 0.56], dir: [0.95, 0.29, 0.08], face: [-0.04, 0.09, 0.99] } }, 3: { right: { at: [-0.41, 0.59, 0.35], dir: [0.91, 0.28, 0.3], face: [0, 0.3, 0.95] } } }),

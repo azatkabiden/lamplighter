@@ -1,7 +1,7 @@
 import { catalog, spanOf, type Bus } from '../sfx/catalog.ts'
 import { pitches, rate, type Patch, type Span } from '../sfx/synth.ts'
 
-/** sounds: часть каталога, чтобы готовить его порциями и не держать кадр. */
+/** sounds: part of the catalog, to prepare it in portions and not hold the frame. */
 export function prepare(context: BaseAudioContext, sounds: Iterable<[string, { patch: Patch, peak: number, bus: Bus, priority: number }]> = catalog) {
   const buffers = new Map<string, AudioBuffer[]>()
   for (const [id,s] of sounds) {
@@ -9,7 +9,7 @@ export function prepare(context: BaseAudioContext, sounds: Iterable<[string, { p
   }
   return buffers
 }
-/** Один вариант звука. Все варианты всего каталога весят 140 МБ, поэтому игра готовит первый, а прочие когда звук уже прозвучал. */
+/** One sound variant. All variants of the catalog weigh 140 MB, so the game prepares the first, and the rest once the sound has played. */
 export function variant(context: BaseAudioContext, s: { patch: Patch, peak: number }, index: number, span?: Span) {
   const data = s.patch.render(index,s.peak,undefined,span)
   const buffer = context.createBuffer(1,data.length,rate)
@@ -27,7 +27,7 @@ type Played = (id: string) => void
 type Voice = { volume: GainNode, base: number, sector: number, source: AudioBufferSourceNode, priority: number, start: number, end: number, id: string }
 
 const HEADROOM = 2.5
-/** Отзвук места: четыре отражения и затухающий круг. У удара появляется хвост, пещера слышна сразу. */
+/** Place echo: four reflections and a decaying loop. A hit gets a tail, a cave is heard at once. */
 export type Room = 'open'|'camp'|'street'|'cave'|'abyss'
 const ROOMS: Record<Room,[wet:number,tail:number,bright:number]> = {open:[.2,.16,1500],camp:[.16,.1,1700],street:[.34,.38,2100],cave:[.46,.56,1700],abyss:[.5,.62,1100]}
 function makeRoom(context: BaseAudioContext, out: AudioNode) {
@@ -57,7 +57,7 @@ function makeRoom(context: BaseAudioContext, out: AudioNode) {
 }
 
 export function createMixer(context: BaseAudioContext, buffers = prepare(context), played?: Played) {
-  // Мягкий потолок −1,1 дБ. Кривая знает входы до 2,5: выше единицы голая WaveShaper резала бы волну плоско.
+  // Soft ceiling −1.1 dB. The curve knows inputs up to 2.5: above one a bare WaveShaper would clip the wave flat.
   const limiter = context.createWaveShaper(), entry = context.createGain()
   entry.gain.value = 1/HEADROOM
   limiter.curve = Float32Array.from({length:8193},(_,i)=>.88*Math.tanh((i-4096)/4096*HEADROOM/.88))
@@ -84,7 +84,7 @@ export function createMixer(context: BaseAudioContext, buffers = prepare(context
     at = Math.max(at,now)
     played?.(id)
     const index = choose(last.get(id),variation)%variants.length
-    // Четыре варианта у частых звуков ухо узнаёт. Небольшой сдвиг высоты прячет повтор.
+    // The ear recognizes four variants of frequent sounds. A small pitch shift hides the repeat.
     if (sound.priority<3 && sound.bus!=='ui') speed *= 1+(Math.random()-.5)*.09
     const end = at+variants[index].duration/speed
     if (end<=at) return
@@ -106,7 +106,7 @@ export function createMixer(context: BaseAudioContext, buffers = prepare(context
       }
     }
     if (similar>=3 && sound.priority<2) return
-    // Плотность может вырасти только на старте очередного голоса.
+    // Density can grow only at the start of another voice.
     const cuts = new Map<Voice,number>()
     if (overlaps.length>=32 || (warning && overlaps.length-background>=20)) {
       const starts = [at,...overlaps.map(v=>v.start).filter(t=>t>at)].sort((a,b)=>a-b)
@@ -143,7 +143,7 @@ export function createMixer(context: BaseAudioContext, buffers = prepare(context
       if (time<=v.start || time<=now) voices.delete(v)
     }
     if (warning) {
-      // Распределяем запас громкости между одновременными атаками с разных сторон.
+      // Share loudness headroom between simultaneous attacks from different sides.
       const group = overlaps.filter(v=>v.priority===3 && Math.abs(v.start-at)<.055 && v.end>at)
       if (group.length) {
         group.push(voice)

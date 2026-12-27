@@ -1,4 +1,4 @@
-// Сборка моделей в public/models. node tools/bake/run.ts [часть имени] [--force]. Печёт только изменённое, в несколько потоков.
+// Model build into public/models. node tools/bake/run.ts [name part] [--force]. Bakes only changed, in several threads.
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { join } from 'node:path';
@@ -24,7 +24,7 @@ async function bake({ file, from }: Job): Promise<Done> {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2), force = args.includes('--force'), filter = args.find((a) => !a.startsWith('--')) ?? '', all = sources(filter), t = performance.now();
-  if (!all.length) throw new Error(`нет моделей с именем «${filter}»: ищу models/**/*.model.ts`);
+  if (!all.length) throw new Error(`no models named “${filter}”: looking for models/**/*.model.ts`);
   const jobs = all.map((file) => ({ file, from: fingerprint(file) })), old = new Map(jobs.map((j) => [j.file, readBaked(targetOf(j.file))]));
   const queue = jobs.filter((j) => force || old.get(j.file)?.made?.from !== j.from), total = queue.length;
   let bad = 0;
@@ -33,14 +33,14 @@ async function main(): Promise<void> {
   await Promise.all(Array.from({ length: Math.min(5, availableParallelism(), total) }, () => new Promise<void>((ok, fail) => {
     const w = new Worker(new URL(import.meta.url)), next = (): void => { const j = queue.shift(); if (j) w.postMessage(j); else void w.terminate().then(() => ok()); };
     w.on('message', (d: Done) => {
-      console.log(`${nameOf(d.file)}: ${d.tris.join(' / ')} тр., ${(d.size / 1024).toFixed(0)} КБ, ${(d.ms / 1000).toFixed(1)} с${args.includes('--parts') ? `\n  ${d.parts}` : ''}`);
+      console.log(`${nameOf(d.file)}: ${d.tris.join(' / ')} tris, ${(d.size / 1024).toFixed(0)} KB, ${(d.ms / 1000).toFixed(1)} s${args.includes('--parts') ? `\n  ${d.parts}` : ''}`);
       if (d.error) { bad++; console.log(`  ✗ ${d.error}`); } else tell(nameOf(d.file), d.issues);
       next();
     });
     w.on('error', fail);
     next();
   })));
-  console.log(`Моделей ${all.length}, испечено ${total}, с проблемами ${bad}, ${((performance.now() - t) / 1000).toFixed(1)} с`);
+  console.log(`Models ${all.length}, baked ${total}, with problems ${bad}, ${((performance.now() - t) / 1000).toFixed(1)} s`);
   if (bad) process.exitCode = 1;
 }
 

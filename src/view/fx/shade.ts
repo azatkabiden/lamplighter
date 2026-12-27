@@ -1,15 +1,15 @@
-// Где зона закрыта стеной: туда её удар не проходит (src/sim/combat/cover.ts), значит, и рисовать её там нельзя.
+// Where a zone is blocked by a wall: its hit doesn't reach there (src/sim/combat/cover.ts), so it mustn't be drawn there.
 import type { WorldView } from '../../core/types.ts';
 
 type Zone = WorldView['zones'][number];
 export interface Segment { x: number; z: number; x2: number; z2: number; r: number }
-/** Лучей на зону и зон сразу: столько строк в текстуре. */
+/** Rays per zone and zones at once: that many rows in the texture. */
 export const RAYS = 256, ROWS = 32;
 const TAU = Math.PI * 2, FAR = 1e3;
-/** Растущая волна уходит не дальше этого. Полоса у косой стены ищет открытый край такими шагами. */
+/** A growing wave goes no farther than this. A strip at a slanted wall looks for the open edge in steps like these. */
 const WAVE = 30, STEP = 0.25;
 
-/** Путь по лучу (единичный dx, dz) до стены со скруглёнными концами; far, если не встретил. Изнутри стены наружу путь свободен. */
+/** Distance along a ray (unit dx, dz) to a wall with rounded ends; far if none. From inside the wall outward the path is free. */
 export function toWall(w: Segment, px: number, pz: number, dx: number, dz: number, far: number): number {
   const wx = w.x2 - w.x, wz = w.z2 - w.z, len = Math.sqrt(wx * wx + wz * wz), ux = len ? wx / len : 1, uz = len ? wz / len : 0;
   const ox = px - w.x, oz = pz - w.z, along = ox * ux + oz * uz, k = Math.max(0, Math.min(len, along)), qx = ox - ux * k, qz = oz - uz * k, d = Math.sqrt(qx * qx + qz * qz);
@@ -29,12 +29,12 @@ export function toWall(w: Segment, px: number, pz: number, dx: number, dz: numbe
   return best;
 }
 
-/** Бьёт ли зона по открытому месту: чужая, со своим ударом или помеченная боем. */
+/** Whether a zone hits open ground: foreign, with its own hit or marked by combat. */
 export const shades = (z: Zone): boolean => z.team !== 'hero' && (z.blow !== null || z.data.shade === 1);
 
 /**
- * Для каждой зоны строка из RAYS расстояний до стены: у круга, сектора и кольца по сторонам света от середины, у полосы вдоль неё от края до края.
- * Строка нужна, только если рядом есть стена. Стоящая зона считается один раз.
+ * For each zone a row of RAYS distances to the wall: for circle, sector and ring around the compass from the middle, for a strip along it edge to edge.
+ * A row is needed only if a wall is near. A static zone is computed once.
  */
 export function makeShade(walls: readonly Segment[], data: Float32Array = new Float32Array(RAYS * ROWS)) {
   const busy = new Uint8Array(ROWS), near: Segment[] = [];
@@ -56,9 +56,9 @@ export function makeShade(walls: readonly Segment[], data: Float32Array = new Fl
   }
 
   return {
-    /** Поменялось ли что-нибудь с прошлого вопроса: пора ли слать на видеокарту. */
+    /** Whether anything changed since last asked: time to upload to the GPU. */
     changed(): boolean { const was = fresh; fresh = false; return was; },
-    /** Строка под зону, место которой (x, z, face); row прежняя или −1. Возвращает −1, если стен рядом нет или строки кончились. */
+    /** Row for a zone at place (x, z, face); row is the previous one or −1. Returns −1 if no walls are near or rows ran out. */
     fit(w: WorldView, zone: Zone, x: number, z: number, face: number, row: number): number {
       const s = zone.shape, line = s.kind === 'line', reach = line ? s.len + s.w / 2 : zone.grow > 0 ? WAVE : s.r;
       gather(w, x, z, reach);
@@ -79,7 +79,7 @@ export function makeShade(walls: readonly Segment[], data: Float32Array = new Fl
       }
       return row;
     },
-    /** Свободна ли точка зоны: along и side от её начала, у круглых в осях мира. */
+    /** Whether a zone point is free: along and side from its start, world axes for round ones. */
     lit(row: number, line: boolean, w: number, along: number, side: number): boolean {
       if (row < 0) return true;
       if (line) return along <= data[row * RAYS + Math.max(0, Math.min(RAYS - 1, Math.floor((side / w + 0.5) * RAYS)))];

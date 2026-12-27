@@ -1,9 +1,9 @@
-// Бездна: дно, куда опускаются погасшие огни. Светлый пепел, чёрное стекло когтями, кривые фонари вместо деревьев, над краем висят осколки,
-// в трещинах видно звёзды. Огоньки-души холодные, а после маяка янтарные: цвет GLOW 'spot' в src/view/world/moods.ts.
+// Abyss: the bottom where dead lights sink. Light ash, black glass claws, crooked lamps instead of trees, shards hang over the edge,
+// stars visible in cracks. Soul lights are cold, amber after the beacon: GLOW 'spot' color in src/view/world/moods.ts.
 //
-// Куски карт у Бездны чужие, поэтому своих имён нет: постройки, механика и украшения остаются из миров, будто провалились сюда,
-// а крупное (дома, деревья, крыши) обуглено: список FALLEN.
-// Здесь только земля, стены, поросль и общие имена с уточнением '@abyss'.
+// The Abyss uses others' map chunks, so no own names: structures, mechanics and decorations stay from the worlds, as if fallen here,
+// and the big ones (houses, trees, roofs) are charred: list FALLEN.
+// Here only ground, walls, undergrowth and shared names with the '@abyss' refinement.
 import { edges, type Around, type Frame, type LampLook, type Looks, type ModelName, type Pose3, type ScatterLook, type Thing, type ThingLook, type ViewContent } from '../../stage/types.ts';
 import { noise } from '../../stage/plan.ts';
 import { look as forest, peep, shiver } from '../forest/index.ts';
@@ -16,27 +16,27 @@ import { look as city } from '../city/index.ts';
 const ramp = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const isle = (a: Around, step: number, seed: number, edge: number): number => ramp(edge, edge + 0.09, noise(a.x / step, a.z / step, seed));
 const dry = (a: Around): boolean => a.water > 0.4 && !a.deck && !a.pit;
-/** В толще стен и за краем. */
+/** In the wall depth and past the edge. */
 const deep = (a: Around): number => (a.water < 0.5 || a.road < 2 || a.deck || a.pit ? 0 : a.outside > 0.3 ? (a.outside < 20 ? 1 : 0.5) : a.wall < -0.3 ? 0.8 : 0);
 const rim = (a: Around, wide = 1.6): number => (!dry(a) || a.road < 1.3 ? 0 : a.outside > 0 ? 0.6 : 1 - ramp(0.1, wide, a.wall));
 const calm = (a: Around): number => (a.road < 1.3 || !dry(a) ? 0 : ramp(0.9, 2.8, a.busy));
 const soul = (every: number, y: number, power: number, range: number): NonNullable<ScatterLook['lamp']> => ({ every, at: [0, y, 0.35], color: '#a4e4ff', power, range, warm: 0, flicker: 0.12 });
 
-/** Огонёк вещи прежнего мира, гаснет в тёплом. */
+/** Former world item's light, dies in warm. */
 const glint = (color: string): NonNullable<ScatterLook['lamp']> => ({ every: 6, at: [0, 0.75, 0.35], color, power: 8, range: 5, warm: 0.3 });
 const scatter: ScatterLook[] = [
   { model: ['abyss/crook-0', 'abyss/crook-1'], per: 3.4, thick: deep, size: [0.85, 1.25], tint: 0.1, apart: 3.4, height: 5.8, shadow: true, sink: 0.05, lamp: soul(11, 3.2, 9, 8) },
   { model: 'abyss/crook-2', per: 4, thick: (a) => deep(a) * ramp(0.2, 0.7, a.patch), size: [0.6, 1.2], tint: 0.12, apart: 2.2, height: 4, shadow: true, sink: 0.05, lean: 0.16 },
-  // осколки дна висят над пустотой на разной высоте
+  // bottom shards hang over the void at different heights
   { model: 'abyss/isle-0', per: 1.5, thick: (a) => (a.outside > 6 && a.outside < 22 ? 1 : 0), size: [0.8, 1.5], apart: 5, height: 4, shadow: true, sink: -2.7, lean: 0.1 },
   { model: 'abyss/isle-1', per: 2.4, thick: (a) => (a.outside > 4 && a.outside < 22 ? 1 : 0), size: [0.6, 1.4], apart: 3, height: 4, shadow: true, sink: -4, lean: 0.2 },
   { model: ['abyss/low-0', 'abyss/low-1'], per: 5, thick: (a) => (a.outside > 0.5 ? 0.9 * deep(a) : 0), size: [0.7, 1.4], apart: 2, height: 1, shadow: true, sink: 0.1, tint: 0.12 },
   { model: ['abyss/plume-0', 'abyss/plume-1'], per: 230, grass: true, thick: (a) => (a.deck ? 0 : edges(a)) * (0.12 + 0.88 * isle(a, 3.4, 81, 0.42)) + 0.8 * calm(a) * isle(a, 2.1, 82, 0.66), size: [0.75, 1.5], height: 0.6, lean: 0.12, tint: 0.16 },
   { model: ['abyss/wick-0', 'abyss/wick-1'], per: 26, thick: (a) => Math.max(rim(a, 2.6), calm(a) * 0.35) * isle(a, 3.6, 83, 0.62), size: [0.8, 1.6], apart: 0.6, height: 1, lamp: soul(7, 0.8, 7, 5.5) },
   { model: ['abyss/rift-0', 'abyss/rift-1'], per: 4, thick: (a) => (dry(a) && a.road > 1.8 && a.wall > 1.2 && a.outside <= 0 ? ramp(1.6, 3, a.busy) * isle(a, 5, 84, 0.42) : 0), size: [0.8, 1.5], apart: 2.8, height: 0.3 },
-  // дорога: плиты вровень с пеплом, поэтому путь видно издалека
+  // road: slabs flush with ash, so the path shows from afar
   { model: ['abyss/slabs-0', 'abyss/slabs-1'], per: 62, thick: (a) => (a.deck || a.water < 0.3 || a.road > 0.75 ? 0 : 1), size: [0.75, 1.1], apart: 1.05, height: 0.2, shadow: false, tint: 0.16 },
-  // пропасть: бледная кромка, а на дне горят души
+  // chasm: pale edge, souls burn at the bottom
   ...ledge,
   { model: 'abyss/wick-0', per: 12, thick: (a) => (a.pit && !a.deck && a.water < -1.3 ? 1 : 0), size: [2.2, 3.6], apart: 2, height: 2, lamp: { ...soul(5, 2, 22, 8), warm: 0 } },
   { model: ['abyss/chips-0', 'abyss/chips-1'], per: 70, thick: (a) => (dry(a) ? Math.max(rim(a, 2.4), 0.5 * ramp(0.75, 0.95, a.road) * (1 - ramp(1.1, 1.8, a.road)), 0.25 * calm(a) * a.patch) : 0), size: [0.7, 1.6], height: 0.2, tint: 0.14 },
@@ -46,10 +46,10 @@ const scatter: ScatterLook[] = [
 const warm = (at: readonly [number, number, number], power = 13, range = 7.5): LampLook => ({ at, color: '#ffa552', power, range, flicker: 0.08 });
 const sway = (out: Pose3, t: Thing, f: Frame): void => { const k = t.moving ? 1 : 0.35; out.roll = 0.022 * k * Math.sin(f.clock * 1.1); out.pitch = 0.016 * k * Math.sin(f.clock * 0.8 + 1); };
 
-/** Записи леса 'имя@forest' под здешним местом. */
+/** Forest entries 'name@forest' under this place. */
 const hosted = (of: Looks<ThingLook> = {}): Looks<ThingLook> => Object.fromEntries(Object.entries(of).filter(([k]) => k.endsWith('@forest')).map(([k, l]) => [k.replace('@forest', '@abyss'), l]));
 
-/** Крупные вещи миров здесь обуглены и в пепле: форма прежняя, краски из models/abyss/fallen.ts. */
+/** Big world things here are charred and ashen: same shape, paints from models/abyss/fallen.ts. */
 const FALLEN = ['forest/oak', 'forest/bridge', 'forest/patch-ferns', 'forest/patch-flowers', 'forest/patch-reeds', ...['hut', 'roof-0', 'roof-1', 'belfry', 'willow-1', 'cattail-0', 'cattail-1'].map((n) => `swamp/${n}`), ...['hut', 'station', 'refuge', 'observatory', 'pylon', 'peak-0', 'peak-1', 'pine-0', 'pine-1', 'pine-2', 'tea'].map((n) => `pass/${n}`), ...['house-0', 'house-1', 'house-2', 'shop', 'clocktower', 'tree-0', 'tree-1', 'roof-0', 'roof-1', 'roof-2', 'stop', 'bay', 'bay-lit', 'stack'].map((n) => `city/${n}`)];
 const old = (m: string): string => (FALLEN.includes(m) ? `abyss/old-${m.replace('/', '-')}` : m);
 const model = <T extends { model?: ModelName }>(l: T): T => (l.model === undefined ? l : { ...l, model: typeof l.model === 'string' ? old(l.model) : l.model.map(old) });
@@ -75,7 +75,7 @@ export const look: ViewContent = {
       rail: { model: 'mines/rail-0', long: 2, deep: 1.7, high: 0.17 },
       scatter,
     },
-    // этаж помнит прежний мир: у стен и за краем стоят его вещи, живое в них ещё светится
+    // the floor remembers its former world: its things stand at walls and past the edge, what's alive in them still glows
     'abyss@forest': { more: [
       { model: ['abyss/old-forest-fir-0', 'abyss/old-forest-fir-1'], per: 7, thick: deep, size: [0.8, 1.2], tint: 0.1, apart: 2.4, step: 1, height: 6, shadow: true, sink: 0.05, lean: 0.06 },
       { model: ['forest/mush-0', 'forest/mush-1'], per: 24, thick: (a) => rim(a, 2) * isle(a, 3.2, 91, 0.5), size: [0.55, 1.3], apart: 0.75, height: 0.9, lamp: glint('#38d6c8') },
@@ -97,7 +97,7 @@ export const look: ViewContent = {
       { model: 'city/lamp-half', per: 3.4, thick: (a) => rim(a, 2.2) * (a.outside > 0 ? 0.4 : 1), size: [0.9, 1.05], apart: 6, height: 2.6, shadow: true, lean: 0.14, lamp: { ...glint('#ff8a3c'), at: [0, 2.1, 0.5], power: 9, range: 6.5, flicker: 0.4 } },
     ] },
   },
-  // лесные вещи без имени мира: мишень, грибы, сторожевой костёр, ствол
+  // forest things without world name: target, mushrooms, watchfire, trunk
   props: { ...sunk('props'), ...hosted(forest.props) },
   decor: { ...sunk('decor'), 'start@abyss': { ...ends('city').start, model: 'abyss/start' } },
   platforms: { 'raft@abyss': { model: 'swamp/raft', move: sway, lamp: warm([-1.3, 1.6, -1.6]) }, 'cage@abyss': { model: 'mines/cage', parts: [{ model: 'mines/cable', at: [0, 3.45, 0] }], lamp: warm([-1.6, 2.1, -1.5]) } },

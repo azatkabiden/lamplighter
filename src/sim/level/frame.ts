@@ -6,9 +6,9 @@ import { CELL } from '../../data/worlds/format.ts';
 import { BUILD } from '../../data/worlds/norms.ts';
 import { farExits, road, SEAM } from '../../data/worlds/survey.ts';
 
-/** Каркас: какие куски где стоят и какими выходами соединены. Всё на сетке 8 м. */
+/** Frame: which pieces stand where and which exits connect them. All on an 8 m grid. */
 
-/** Сторона света числом: 0 восток, 1 юг, 2 запад, 3 север. */
+/** Compass side as a number: 0 east, 1 south, 2 west, 3 north. */
 type Dir = 0 | 1 | 2 | 3;
 const DX = [1, 0, -1, 0], DZ = [0, 1, 0, -1], SIDE = { e: 0, s: 1, w: 2, n: 3 } as const;
 interface Port { x: number; z: number; dir: Dir }
@@ -21,7 +21,7 @@ export function shuffle<T>(rng: RngState, list: readonly T[]): T[] {
   return out;
 }
 
-/** Расстановка, которой у этого куска на карте ещё нет: одна и та же поляна дважды не встаёт. */
+/** A layout this piece doesn't have on the map yet: the same clearing doesn't appear twice. */
 export function freshLayout(rng: RngState, before: readonly Node[], piece: PieceDef): number {
   const used = before.filter((n) => n.pose.piece === piece).map((n) => n.layout);
   return pick(rng, piece.layouts.map((_, i) => i).filter((i) => !used.includes(i)));
@@ -48,7 +48,7 @@ function poses(piece: PieceDef): Pose[] {
   return list;
 }
 
-/** Как кусок соединяет две клетки: по сторонам выходов и сдвигу между ними. */
+/** How a piece connects two cells: by exit sides and the offset between them. */
 interface Link { pose: Pose; from: number; to: number }
 const ties = new WeakMap<PieceDef, Map<number, Link[]>>();
 const tieKey = (from: Dir, to: Dir, dx: number, dz: number): number => from * 4 + to + (dx + 8) * 16 + (dz + 8) * 512;
@@ -63,19 +63,19 @@ function links(piece: PieceDef): Map<number, Link[]> {
   }));
   return map;
 }
-/** Дальше одного куска 40 × 32 дорога не дотянется, клеток по прямой. */
+/** The road won't reach farther than one 40 × 32 piece, straight-line cells. */
 const REACH = 8;
 
 export interface Pools { entry: PieceDef[]; passage: PieceDef[]; fight: PieceDef[]; fork: PieceDef[]; special: PieceDef[]; arena: PieceDef[] }
 const POOL: Record<string, keyof Pools> = { entry: 'entry', rest: 'passage', calm: 'passage', fork: 'fork', special: 'special', arena: 'arena' };
-/** Кусок с переправой: входят с ближнего берега, выходят на дальний. */
+/** Piece with a crossing: entered from the near shore, exits to the far one. */
 function fits(piece: PieceDef, port: number, out: boolean): boolean {
   let far = banks.get(piece);
   if (!far) banks.set(piece, far = farExits(piece));
   return !far.length || far.includes(port) === out;
 }
 const banks = new WeakMap<PieceDef, number[]>();
-/** Клеток в поиске одной попытки: дальше быстрее начать заново. */
+/** Search cells per attempt: beyond that it's faster to restart. */
 const PATIENCE = 150;
 
 export function frame(rng: RngState, pools: Pools, roles: readonly string[], calm: number): Node[] {
@@ -83,7 +83,7 @@ export function frame(rng: RngState, pools: Pools, roles: readonly string[], cal
     const nodes = attempt(rng, pools, roles, calm);
     if (nodes) return nodes;
   }
-  throw new Error('Каркас не складывается: у кусков мало выходов или размеры слишком похожи');
+  throw new Error('The frame does not fit together: the pieces have too few exits or their sizes are too alike');
 }
 
 function attempt(rng: RngState, pools: Pools, roles: readonly string[], calm: number): Node[] | null {
@@ -107,21 +107,21 @@ function attempt(rng: RngState, pools: Pools, roles: readonly string[], calm: nu
     return { x: n.x + p.x + DX[p.dir], z: n.z + p.z + DZ[p.dir], dir: p.dir };
   };
   const spare = (n: Node): number[] => n.pose.ports.map((_, i) => i).filter((i) => !n.ins.includes(i) && !n.outs.includes(i));
-  /** Свободные выходы, через которые можно идти дальше; out ложно — через которые можно войти. */
+  /** Free exits you can go on through; out false: ones you can enter through. */
   const open = (n: Node, out = true): number[] => shuffle(rng, spare(n).filter((i) => { const b = beyond(n, i); return fits(n.pose.piece, i, out) && !taken.has(cell(b.x, b.z)); }));
   const link = (a: Node, i: number, b: Node, j: number): void => { a.outs.push(i); a.next.push(nodes.indexOf(b)); b.ins.push(j); };
   const unlink = (a: Node, b: Node): void => { a.outs.pop(); a.next.pop(); b.ins.pop(); };
 
   /**
-   * Кусок роли: сначала те, которых на карте ещё не было. Боевые не повторяются, прочие не чаще, чем у них расстановок,
-   * и никогда сразу за собой: after это кусок, из которого сюда идут.
+   * A piece of the role: those not yet on the map first. Fight ones don't repeat, others no more often than they have layouts,
+   * and never right after themselves: after is the piece we come from.
    */
   const choice = (role: string, after: PieceDef): PieceDef[] => {
     const pool = pools[POOL[role] ?? 'fight'], used = (p: PieceDef): number => nodes.filter((n) => n.pose.piece === p).length;
     const list = shuffle(rng, pool).filter((p) => p !== after && used(p) < (pool === pools.fight ? 1 : p.layouts.length));
     return list.sort((a, b) => used(a) - used(b));
   };
-  /** Все способы приставить кусок к выходу. */
+  /** All ways to attach a piece to an exit. */
   function* joins(role: string, from: Node, at: { x: number; z: number; dir: Dir }): Generator<{ pose: Pose; x: number; z: number; port: number }> {
     for (const p of choice(role, from.pose.piece)) for (const o of shuffle(rng, poses(p))) for (const port of shuffle(rng, o.ports.map((_, i) => i))) {
       if (o.ports[port].dir !== (at.dir + 2) % 4 || !fits(p, port, false)) continue;
@@ -145,7 +145,7 @@ function attempt(rng: RngState, pools: Pools, roles: readonly string[], calm: nu
     return false;
   }
 
-  /** Развилка уже стоит: опасная и спокойная дороги сходятся в уникальном месте. */
+  /** Fork already placed: dangerous and calm roads meet at the unique place. */
   function loop(from: number): boolean {
     const fork = nodes.at(-1)!, size = nodes.length;
     for (const a of open(fork)) for (const d of joins('danger', fork, beyond(fork, a))) {
@@ -169,17 +169,17 @@ function attempt(rng: RngState, pools: Pools, roles: readonly string[], calm: nu
     }
     return false;
   }
-  /** Насколько спокойная дорога длиннее опасной: от входа развилки до выхода out уникального места. */
+  /** How much longer the calm road is than the dangerous one: from the fork entrance to the out exit of the unique place. */
   function detour(out: number): number {
     const of = (role: string): Node[] => nodes.filter((n) => n.role === role), [fork] = of('fork'), [special] = of('special');
     const leg = (n: Node, a: number, b: number): number => road(n.pose.piece, n.layout, a, b).length;
     const [danger, calm] = ['danger', 'calm'].map((role, i) => of(role).reduce((sum, n) => sum + leg(n, n.ins[0], n.outs[0]) + SEAM, leg(fork, fork.ins[0], fork.outs[i]) + leg(special, special.ins[i], out)));
     return calm - danger;
   }
-  /** Дальше путь идёт от уникального места, а оно в списке не последнее. */
+  /** The path goes on from the unique place, which isn't last in the list. */
   function chain2(from: number, special: Node): boolean {
     const at = nodes.indexOf(special), tail = nodes.splice(at + 1);
-    // Спокойная дорога встаёт перед уникальным местом: порядок списка это порядок пути.
+    // The calm road comes before the unique place: list order is path order.
     nodes.splice(at, 0, ...tail);
     renumber([...nodes.slice(0, at), special, ...tail]);
     if (chain(from)) return true;
@@ -231,7 +231,7 @@ export const placed = (n: Node): Placed => {
   return { piece: piece.id, x: (n.x + w / 2) * CELL, z: (n.z + d / 2) * CELL, quarter, mirror, w: piece.w, d: piece.d, layout: n.layout, role: n.role };
 };
 
-/** Состав вылазки: вход, 2–3 боя, привал, развилка, уникальное место, элитный, привал, арена. */
+/** Run makeup: entrance, 2–3 fights, campfire, fork, unique place, elite, campfire, arena. */
 export function campaignRoles(rng: RngState): { roles: string[]; calm: number } {
   const fights = int(rng, 2, 3), calm = fights === 3 || chance(rng, 0.3) ? 1 : 2;
   return { roles: ['entry', ...Array<string>(fights).fill('fight'), 'rest', 'fork', 'loop', 'elite', 'rest', 'arena'], calm };

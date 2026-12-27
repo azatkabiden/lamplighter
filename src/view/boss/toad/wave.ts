@@ -1,4 +1,4 @@
-// Кольцевая волна: гребень воды с пеной бежит от Жабы и садится к концу пути.
+// Ring wave: a foamy water crest runs from the Toad and settles at the path end.
 import type { Kit, Own, Thing, ThingLook } from '../../stage/types.ts';
 import { UP } from '../common/index.ts';
 
@@ -8,7 +8,7 @@ export const wave: ThingLook = { uses: [CREST], make(kit: Kit): Own<Thing> {
   return {
     update(it, at, f) {
       const r = it.r - 0.4, low = Math.min(1, (r - 1) / 1.2) * Math.min(1, Math.max(0, (FAR - r) / 3));
-      // вблизи куски налезают друг на друга, вдали тянутся: показываем столько, сколько влезает
+      // pieces overlap near, stretch far: show as many as fit
       const size = Math.min(1.7, Math.max(0.6, (TAU * r) / N / 1.55)), shown = Math.min(N, Math.ceil((TAU * r) / (1.55 * size)));
       list.forEach((c, i) => {
         const a = (i / shown) * TAU + it.id, o = c.actor;

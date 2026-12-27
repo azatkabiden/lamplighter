@@ -1,9 +1,9 @@
-// Готовые пятна растений для меток карты: папоротники, грибы, цветы, камыш, кувшинки. Собраны из тех же пучков, что и россыпь.
+// Ready plant patches for map marks: ferns, mushrooms, flowers, reeds, water lilies. Built from the same tufts as the scatter.
 import { define, M, placed, rng, tm, type Part, type V3 } from '../kit/index.ts';
 import type { Defined } from '../kit/define.ts';
 
 type Pick = readonly [Defined, number, number, number, number];
-/** Вид, сколько, радиус от и до, размер. */
+/** Kind, count, radius from and to, size. */
 export const patch = (seed: number, size: V3, tris: number, picks: readonly Pick[], sink = 0): Defined => define({
   kind: 'prop', size, slack: 0.9, tris, lods: picks.some(([w]) => (w.lods ?? 1) > 1) ? 2 : 1, options: { ground: -0.5 },
   parts(lod) {

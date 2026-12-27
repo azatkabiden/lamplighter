@@ -5,30 +5,30 @@ import type { FoeDef } from '../../data/types.ts';
 import { FOES, LEVEL } from '../../data/rules.ts';
 import { shuffle } from './frame.ts';
 
-/** Сколько кого на уровень. rare — множитель вида: «Железо» удваивает щитников. */
+/** How many of each per level. rare: kind multiplier: "Iron" doubles shieldbearers. */
 export interface Budget { small: number; normal: number; heavy: number; elites: number; rare: Record<string, number>; easyStart: boolean }
 export interface Wave { room: number; wave: number; mood: Mood; foes: { id: string; elite: boolean }[] }
-/** Настроение боя: лёгкий, толпа, связка видов, элитный. */
+/** Fight mood: light, crowd, kind combo, elite. */
 type Mood = 'light' | 'crowd' | 'mix' | 'elite';
 
 const MOODS: Record<string, Mood[]> = { fight: ['light', 'crowd', 'mix'], fork: ['light', 'mix', 'crowd'], danger: ['mix', 'crowd', 'elite'], special: ['crowd', 'mix', 'elite'], elite: ['light', 'elite', 'mix'] };
-/** Во сколько раз охотнее бой берёт мелкого и обычного. */
+/** How much more eagerly the fight takes small and normal. */
 const TASTE: Record<Mood, { small: number; normal: number }> = { light: { small: 5, normal: 1.5 }, crowd: { small: 8, normal: 1.5 }, mix: { small: 3.5, normal: 4 }, elite: { small: 3, normal: 2.5 } };
 
-/** В топях и на перевале тяжёлых нет: тот же вес и то же число врагов набираются обычными. */
+/** No heavies in the marshes and pass: the same weight and foe count are filled with normals. */
 function light(b: Budget): Budget {
   const swap = round((b.heavy * 2) / 3);
   return { ...b, heavy: 0, normal: b.normal + b.heavy + swap, small: b.small - swap };
 }
 
-/** Разложить норму врагов по боям: 6–12 в бою, 2–3 боя в куске, не больше четырёх видов. */
+/** Split the foe quota into fights: 6–12 per fight, 2–3 fights per piece, at most four kinds. */
 export function plan(rng: RngState, roles: readonly string[], foes: readonly FoeDef[], budget: Budget): Wave[] {
   const b = foes.some((f) => f.weight === 'heavy') ? budget : light(budget);
   const rooms = roles.map((_, i) => i).filter((i) => MOODS[roles[i]]);
   if (!rooms.length) return [];
   const [least, most] = LEVEL.fight, sum = b.small + b.normal + b.heavy + b.elites;
   const [few, many] = LEVEL.waves;
-  // Около восьми врагов в бою: меньше скучно, больше теснота.
+  // About eight foes a fight: fewer is boring, more is crowded.
   const want = Math.max(rooms.length * few, Math.min(rooms.length * many, round(sum / 7.8)));
   const extra = new Set(shuffle(rng, rooms).slice(0, want - rooms.length * few));
   let fights = 0;
@@ -54,10 +54,10 @@ export function plan(rng: RngState, roles: readonly string[], foes: readonly Foe
     best(thin.length ? thin : waves, (w) => ((w.small + 0.5) / TASTE[w.mood].small) * noise.get(w)!).small++;
   }
 
-  // Кто ходит роем (numbers.swarm), выходит только целыми роями. Их бой берёт мелких у соседа в обмен на обычных: размеры боёв и нормы не меняются.
+  // Swarmers (numbers.swarm) come only as whole swarms. Their fight takes small ones from a neighbor in exchange for normals: fight sizes and quotas don't change.
   const swarm = foes.find((f) => f.weight === 'small' && f.numbers.swarm > 0), pack = swarm?.numbers.swarm ?? 0, flocks = new Set<(typeof waves)[number]>();
   if (swarm) {
-    // Роев столько, чтобы их вид получил свою долю мелких.
+    // Enough swarms that their kind gets its share of small ones.
     const want = round(b.small / foes.filter((f) => f.weight === 'small').length / pack);
     const fit = waves.filter((w, i) => !(b.easyStart && i === 0) && w.small + w.normal >= pack).sort((x, y) => y.small - x.small || noise.get(x)! - noise.get(y)!);
     for (const w of fit) {
@@ -73,7 +73,7 @@ export function plan(rng: RngState, roles: readonly string[], foes: readonly Foe
 
   const of = (weight: FoeDef['weight'], common = false): FoeDef[] => foes.filter((f) => f !== swarm && f.weight === weight && (!common || f.world === 'all'));
   for (const w of waves) {
-    // Первый бой уровня знакомит: только те, кто есть везде.
+    // The level's first fight introduces: only those found everywhere.
     const easy = b.easyStart && w === waves[0] && of('small', true).length > 0 && of('normal', true).length > 0;
     const kinds = (weight: FoeDef['weight'], n: number, count: number): string[] => {
       const pool = shuffle(rng, of(weight, easy)), out: string[] = [];
@@ -85,12 +85,12 @@ export function plan(rng: RngState, roles: readonly string[], foes: readonly Foe
       return out;
     };
     const heavy = kinds('heavy', w.heavy || w.elites ? 1 : 0, 1), bold = w.elites > 0 && w.heavy === 0 && (w.wave + w.room) % 2 === 0;
-    // Рой занимает один из мелких видов боя, остаток мелких достаётся другим.
+    // A swarm takes one of the fight's small kinds, the rest of the small ones go to others.
     const flock = flocks.has(w) ? pack : 0;
     const two = w.mood === 'crowd' || chance(rng, 0.4), small = kinds('small', flock ? 1 : two ? 2 : 1, w.small - flock);
     const extra = flock && !small.length ? w.small - flock : 0;
     const left = FOES.kinds - small.length - (flock ? 1 : 0) - (w.heavy || !bold ? heavy.length : 0);
-    // Элитному без тяжёлых вид берётся из обычных, даже когда все обычные боя ушли соседу за рой.
+    // An elite without heavies takes a normal kind, even when all the fight's normals went to a neighbor for the swarm.
     const normal = kinds('normal', Math.min(left, w.mood === 'light' ? 1 : int(rng, 1, 2)), Math.max(w.normal, bold || (w.elites && !heavy.length) ? 1 : 0));
     const mix = (list: string[], n: number, elite = false): void => { for (let i = 0; i < n; i++) w.foes.push({ id: list[i % list.length] ?? normal[0] ?? small[0], elite }); };
     mix(bold || !heavy.length ? normal : heavy, w.elites, true);

@@ -2,10 +2,10 @@ import type { PropBehaviour, Sim } from '../../../core/api.ts';
 import { hypot } from '../../../core/math.ts';
 import type { Prop } from '../../../core/types.ts';
 
-/** Один колокол меняет воду на STEP м со скоростью SPEED м/с. Качается RING с. */
+/** One bell changes water by STEP m at SPEED m/s. Swings RING s. */
 export const STEP = 1, RING = 1.5;
 const SPEED = 0.7;
-/** Издалека не звонят: иначе можно утопить дорогу к самому колоколу. */
+/** Not rung from afar: else you could drown the road to the bell itself. */
 const REACH = 3;
 
 function ring(s: Sim, p: Prop): void {
@@ -17,8 +17,8 @@ function ring(s: Sim, p: Prop): void {
   s.emit('cue', { id: p.data.low ? 'swamp.bell.low' : 'swamp.bell.high', actor: 0, x: p.x, z: p.z, value: low });
 }
 /**
- * 2-2: колокол опускает воду на ступень, второй удар поднимает её обратно. Ступени трёх колоколов складываются.
- * Герой всегда у колокола, в который звонил, поэтому вода его не запрёт: позвонит ещё раз.
+ * 2-2: a bell lowers water a step, a second hit raises it back. Three bells' steps add up.
+ * The hero is always at the bell they rang, so water won't trap them: ring again.
  */
 export const bell: PropBehaviour = {
   usable: (_s, p) => p.state !== 'ring', use: ring,

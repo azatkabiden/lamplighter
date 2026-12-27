@@ -2,7 +2,7 @@ import type { Ground, Vec, Wall } from '../../core/types.ts';
 import { cos, hypot, sin } from '../../core/math.ts';
 import { HERO } from '../rules.ts';
 
-/** Клетчатая карта проходимости: в каждой клетке расстояние до ближайшей преграды, но не больше FAR. */
+/** Grid passability map: each cell holds the distance to the nearest obstacle, but no more than FAR. */
 export interface Raster { x0: number; z0: number; w: number; d: number; clear: Float32Array }
 export const STEP = 0.5;
 const FAR = 3;
@@ -15,7 +15,7 @@ export function gap(w: Wall, x: number, z: number): number {
 
 const cellOf = (at: number, from: number, size: number): number => Math.max(0, Math.min(size - 1, Math.floor((at - from) / STEP)));
 
-/** Клетки глубины, пропасти и лавы. Прямоугольник, что позже в списке, лежит сверху. */
+/** Cells of deep water, chasm and lava. A rectangle later in the list lies on top. */
 export function drowned({ x0, z0, w, d }: Omit<Raster, 'clear'>, grounds: readonly Ground[], water = 0): Uint8Array {
   const bad = new Uint8Array(w * d);
   for (const g of grounds) {
@@ -28,7 +28,7 @@ export function drowned({ x0, z0, w, d }: Omit<Raster, 'clear'>, grounds: readon
   return bad;
 }
 
-/** base — готовая сетка той же рамки: преграды добавляются к ней. */
+/** base is a ready grid of the same frame: obstacles are added to it. */
 export function raster(box: { x0: number; z0: number; x1: number; z1: number }, walls: readonly Wall[], grounds: readonly Ground[], water = 0, base?: Raster): Raster {
   const { x0, z0 } = box, w = Math.floor((box.x1 - x0) / STEP), d = Math.floor((box.z1 - z0) / STEP);
   const clear = base ? base.clear.slice() : new Float32Array(w * d).fill(FAR);
@@ -58,10 +58,10 @@ export function raster(box: { x0: number; z0: number; x1: number; z1: number }, 
 export const indexOf = (r: Raster, x: number, z: number): number => cellOf(z, r.z0, r.d) * r.w + cellOf(x, r.x0, r.w);
 export const pointOf = (r: Raster, k: number): Vec => ({ x: r.x0 + ((k % r.w) + 0.5) * STEP, z: r.z0 + (Math.floor(k / r.w) + 0.5) * STEP });
 
-/** Путь от клеток from по местам с запасом min: десятые доли метра, −1 — не дойти. */
+/** Path from cells from over spots with margin min: tenths of a meter, −1 — unreachable. */
 export function flood(r: Raster, min: number, from: Iterable<number>): Int32Array {
   const { w, d, clear } = r, size = w * d, dist = new Int32Array(size).fill(-1);
-  // Шаг стоит 5 или 7, поэтому хватает восьми очередей по кругу.
+  // A step costs 5 or 7, so eight circular queues are enough.
   const ring: number[][] = [[], [], [], [], [], [], [], []], near = [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1];
   let left = 0;
   for (const k of from) if (clear[k] >= min && dist[k] < 0) { dist[k] = 0; ring[0].push(k); left++; }
@@ -86,7 +86,7 @@ export function flood(r: Raster, min: number, from: Iterable<number>): Int32Arra
   return dist;
 }
 
-/** Клетки кратчайшего пути от to назад к истоку. */
+/** Cells of the shortest path from to back to the source. */
 export function trace(r: Raster, dist: Int32Array, to: number): number[] {
   if (dist[to] < 0) return [];
   const out = [to];
@@ -102,18 +102,18 @@ export function trace(r: Raster, dist: Int32Array, to: number): number[] {
   return out.reverse();
 }
 
-/** Клетки всех кратчайших путей сразу: от истока gone до истока left. На поляне их много, и они не зависят от поворота. */
+/** Cells of all shortest paths at once: from the source gone to the source left. On a glade there are many, and they do not depend on rotation. */
 export function ways(gone: Int32Array, left: Int32Array, from: readonly number[]): number[] {
   const out: number[] = [], total = from.reduce((m, k) => (left[k] >= 0 && left[k] < m ? left[k] : m), 1e9);
   if (total < 1e9) for (let k = 0; k < gone.length; k++) if (gone[k] >= 0 && gone[k] + left[k] === total) out.push(k);
   return out;
 }
 
-/** Ближайшая к точке клетка, где стоит круг min и куда дошёл dist. −1 — нет в reach метрах. */
+/** Cell nearest the point where circle min fits and dist reached. −1 — none within reach meters. */
 export function snap(r: Raster, x: number, z: number, min: number, reach: number, dist?: Int32Array): number {
   const { clear, w } = r, ci = cellOf(x, r.x0, w), cj = cellOf(z, r.z0, r.d), most = Math.floor(reach / STEP) + 1;
   let best = -1, far = reach * reach;
-  // Кольцами от точки: дальше найденного можно не смотреть.
+  // In rings from the point: beyond the found one there is no need to look.
   for (let ring = 0; ring <= most; ring++) {
     if (best >= 0 && ring > 1 && (ring - 1) * (ring - 1) * STEP * STEP > far) break;
     for (let j = Math.max(0, cj - ring); j <= Math.min(r.d - 1, cj + ring); j++) {
@@ -130,7 +130,7 @@ export function snap(r: Raster, x: number, z: number, min: number, reach: number
   return best;
 }
 
-/** Как snap, но все одинаково близкие клетки: точка бывает на стыке клеток, и выбор одной зависел бы от поворота. */
+/** Like snap, but all equally near cells: a point may be on a cell seam, and picking one would depend on rotation. */
 export function snapAll(r: Raster, x: number, z: number, min: number, reach: number, dist?: Int32Array): number[] {
   const k = snap(r, x, z, min, reach, dist);
   if (k < 0) return [];
@@ -142,20 +142,20 @@ export function snapAll(r: Raster, x: number, z: number, min: number, reach: num
   return out;
 }
 
-/** Виден ли отрезок целиком: везде до преграды не меньше slack. */
+/** Whether the segment is visible whole: at least slack from obstacles everywhere. */
 export function visible(r: Raster, a: Vec, b: Vec, slack = 0): boolean {
   const n = Math.max(1, Math.floor(hypot(b.x - a.x, b.z - a.z) / STEP));
   for (let i = 0; i <= n; i++) if (r.clear[indexOf(r, a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)] < slack) return false;
   return true;
 }
 
-/** Щели: места, где герой пройдёт насквозь, а круг шириной wide нет. Одна точка на щель. */
+/** Slits: spots where the hero passes through but a circle of width wide does not. One point per slit. */
 export function slits(r: Raster, wide: number, hero: number, main: Int32Array): Vec[] {
   const { w, d, clear } = r, near = new Uint8Array(w * d), span = wide - hero + 0.35, cells = Math.floor(span / STEP) + 1;
   for (let k = 0; k < near.length; k++) {
     if (main[k] < 0) continue;
     const i = k % w, j = (k - i) / w;
-    // Внутри широкого места соседи и так отмечены.
+    // Inside a wide spot neighbors are marked anyway.
     if (i > 0 && i < w - 1 && j > 0 && j < d - 1 && main[k - 1] >= 0 && main[k + 1] >= 0 && main[k - w] >= 0 && main[k + w] >= 0) { near[k] = 1; continue; }
     for (let v = -cells; v <= cells; v++) for (let u = -cells; u <= cells; u++) {
       if (i + u >= 0 && i + u < w && j + v >= 0 && j + v < d && hypot(u, v) * STEP <= span) near[k + v * w + u] = 1;
@@ -165,7 +165,7 @@ export function slits(r: Raster, wide: number, hero: number, main: Int32Array): 
     .filter((p) => p.mouths > 1).map((p) => pointOf(r, p.cells[Math.floor(p.cells.length / 2)]));
 }
 
-/** Связные области inside и сколько у каждой раздельных входов из outside. */
+/** Connected areas of inside and how many separate entrances from outside each has. */
 export function pockets(r: Raster, inside: (k: number) => boolean, outside: (k: number) => boolean): { cells: number[]; mouths: number }[] {
   const { w, d } = r, seen = new Uint8Array(w * d), out: { cells: number[]; mouths: number }[] = [];
   const around = (k: number, each: (n: number) => void): void => {
@@ -189,15 +189,15 @@ export function pockets(r: Raster, inside: (k: number) => boolean, outside: (k: 
   return out;
 }
 
-/** Щель щупаем точками, FINE на сторону клетки, и кругом чуть меньше героя, чтобы не пропустить её между точками. */
+/** Probe the slit by points, FINE per cell side, and with a circle slightly smaller than the hero, so it is not missed between points. */
 const FINE = 5, THIN = HERO.radius - 0.05;
 /**
- * Карманы: герой туда протиснется, а сетка путей дороги не видит, и врагам не дойти. open — клетка проходима для путей, from — клетки дороги.
- * Глухое место за стеной не карман. Одна точка на карман.
+ * Pockets: the hero squeezes in but the path grid sees no road, and foes cannot get there. open — cell passable for paths, from — road cells.
+ * A dead spot behind a wall is not a pocket. One point per pocket.
  */
 export function nooks(r: Raster, open: (k: number) => boolean, from: readonly number[], walls: readonly Wall[], bad: Uint8Array): Vec[] {
   const area = new Int8Array(r.w * r.d), out: Vec[] = [];
-  /** Как в поиске пути: только по четырём сторонам. */
+  /** As in pathfinding: only four directions. */
   const fill = (start: readonly number[], mark: number): number[] => {
     const list = start.filter((k) => open(k) && !area[k]);
     for (const k of list) area[k] = mark;
@@ -205,7 +205,7 @@ export function nooks(r: Raster, open: (k: number) => boolean, from: readonly nu
     return list;
   };
   const cols = r.w * FINE, seen = new Uint8Array(r.w * r.d * FINE * FINE), close = new Map<number, Wall[]>();
-  /** Свободна ли для героя точка в клетке at. */
+  /** Whether a point in cell at is free for the hero. */
   const free = (at: number, i: number, j: number): boolean => {
     if (bad[at]) return false;
     let list = close.get(at);
@@ -213,7 +213,7 @@ export function nooks(r: Raster, open: (k: number) => boolean, from: readonly nu
     const x = r.x0 + ((i + 0.5) * STEP) / FINE, z = r.z0 + ((j + 0.5) * STEP) / FINE;
     return list.every((w) => gap(w, x, z) >= THIN);
   };
-  /** Есть ли из клеток cells ход к дороге через клетки, закрытые для путей. */
+  /** Whether there is a way from cells cells to the road through cells closed to paths. */
   const leads = (cells: readonly number[]): boolean => {
     const list: number[] = [];
     let found = false;

@@ -5,8 +5,8 @@ import { abyssRules } from '../../data/formulas.ts';
 declare module '../../core/api.ts' {
   interface DifficultyApi {
     /**
-     * Действуют правила d или труднее. Готовый признак для боссов: новая атака Ночи идёт при has('night'),
-     * новая атака Тьмы при has('dark'), и на Тьме есть обе. Короткие передышки на Тьме ставит сам каркас боя.
+     * Rules d or harder apply. Ready flag for bosses: a new Night attack runs when has('night'),
+     * a new Darkness attack when has('dark'), and Darkness has both. The fight framework itself sets short breathers on Darkness.
      */
     has(d: Difficulty): boolean;
   }
@@ -14,16 +14,16 @@ declare module '../../core/api.ts' {
 
 const ORDER: Difficulty[] = ['dusk', 'night', 'dark'];
 
-/** В Бездне правила решает этаж, в испытании они уже в сложности вылазки. */
+/** In the Abyss the floor decides the rules, in the trial they're already in the run difficulty. */
 function rules(s: Sim): Difficulty {
   const floor = s.abyss.depth();
   return floor > 0 ? abyssRules(floor) : s.w.run.difficulty;
 }
 
 /**
- * Правила Ночи и Тьмы. Кто им следует: ai (обход сбоку, отступление стрелков, связки разных видов, замах Тьмы), elite (сколько
- * свойств и каких), boss (передышки), level (сколько элитных), loot (какие легендарные). Числа в data.rules.DIFFICULTY.
- * Чего там нет, вешается всем врагам чертой difficulty.<правила>, если она есть в реестре.
+ * Night and Darkness rules. Followed by: ai (flanking, shooter retreat, mixed-kind combos, Darkness windup), elite (how many
+ * traits and which), boss (breathers), level (how many elites), loot (which legendaries). Numbers in data.rules.DIFFICULTY.
+ * What's not there is put on all foes as trait difficulty.<rules>, if it's in the registry.
  */
 export const difficulty: Module<'difficulty'> = {
   name: 'difficulty',

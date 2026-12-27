@@ -1,4 +1,4 @@
-// Браузер без окна для снимков и проверок. Свой путь задаёт FONAR_CHROME.
+// Headless browser for screenshots and checks. FONAR_CHROME sets a custom path.
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';

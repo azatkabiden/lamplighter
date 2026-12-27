@@ -4,47 +4,47 @@ import { data } from '../../data/index.ts';
 import { abyssLoot } from '../../data/formulas.ts';
 import { ARTIFACT_GIFTS, LOOT } from '../../data/rules.ts';
 
-/** Лут вылазки, решённый зерном. Сундуки и элитные берут по порядку: какой раньше, того и первая вещь. */
+/** Run loot decided by seed. Chests and elites take in order: whoever comes first gets the first item. */
 export interface Plan {
-  /** Вещи сундуков с меткой item. uid у вещей плана пуст: номер даёт выпадение, непройденный уровень прогресс не меняет. */
+  /** Chest items tagged item. Planned items' uid is empty: the drop assigns the id, an unpassed level doesn't change progress. */
   chests: Item[];
-  /** Вещи каждого следующего элитного, бывает и пусто. */
+  /** Items of each next elite, sometimes empty. */
   elites: Item[][];
-  /** Страж или босс. */
+  /** Guardian or boss. */
   final: Item[];
-  /** Артефакт каждого следующего сундука или ''; artifact — со стража. */
+  /** Artifact of each next chest or ''; artifact: from the guardian. */
   boxes: string[];
   artifact: string;
-  /** Первая вещь сундуков — молот из 1-1. */
+  /** The first chest item is the 1-1 hammer. */
   hammer: boolean;
 }
-/** Товар с ценой, назначенной при завозе: переодеться ради скидки нельзя. */
+/** Goods with price set at restock: can't re-gear for a discount. */
 export interface Stock { power: number; items: ({ item: Item; price: number } | null)[]; artifact: { id: string; price: number } | null; refresh: number; refreshed: boolean }
 export interface LootState {
   plan: Plan | null;
-  /** Дробная часть угольков с врагов: копится до целого. */
+  /** Fractional embers from foes: accumulate to a whole. */
   change: number;
-  /** Прибавка вещей и угольков за риск в Бездне. abyss ставит в start, до первого шага. */
+  /** Item and ember bonus for Abyss risk. abyss sets it in start, before the first tick. */
   bonus: number;
-  /** Вылазка без находок и опыта: повторный заход в испытание. trials ставит в start. */
+  /** Run without finds or XP: repeat trial entry. trials sets it in start. */
   barren: boolean;
-  /** Завершённой не считается: испытание сегодня уже пройдено. trials ставит в start. */
+  /** Doesn't count as finished: today's trial already passed. trials sets it in start. */
   idle?: boolean;
-  /** navVersion, при котором лежащее проверено на воду. */
+  /** navVersion at which lying things were checked for water. */
   nav: number;
 }
 export interface LootParts {
-  /** Семейства последних находок. */
+  /** Families of recent finds. */
   recent: string[];
-  /** Завершённых вылазок подряд без легендарной; вид вылазки, где нашлась последняя, '' — в текущей не было. */
+  /** Finished runs in a row without a legendary; kind of run where the last was found, '' = none in the current. */
   dry: number; legend: Run['kind'] | '';
-  /** Последняя вылазка уже засчитана. В прогрессе, а не в мире: завершить могут и из лагеря. */
+  /** Last run already counted. In progress, not the world: it can be finished from camp too. */
   done: boolean;
   hammer: boolean; freeUpgrade: boolean;
   shop: Stock | null;
-  /** Ждут отмены. Вещи остаются на местах, поэтому очки чар ещё заняты. */
+  /** Awaiting undo. Items stay in place, so charm points are still taken. */
   scrap: { uids: string[]; until: number } | null;
-  /** Что было надето до выданного на испытание. */
+  /** What was worn before the trial issue. */
   lent: Partial<Record<Slot, string>>;
 }
 declare module '../../core/types.ts' {
@@ -53,21 +53,21 @@ declare module '../../core/types.ts' {
 }
 declare module '../../core/api.ts' {
   interface LootApi {
-    /** Следующая вещь из плана вылазки (plain и Р вылазки), иначе новая. rarity и slot: награды. */
+    /** Next item from the run plan (plain and run P), else a new one. rarity and slot: rewards. */
     rollItem(power: number, rank: Rank, rarity?: Rarity, slot?: Slot): Item;
-    /** Что возьмёт «разобрать всё обычное». */
+    /** What "salvage all common" takes. */
     junk(): Item[];
-    /** Завершить отложенный разбор сейчас. */
+    /** Finish pending salvage now. */
     settleScrap(): void;
-    /** Выдать и надеть вещь на время испытания. */
+    /** Issue and equip an item for the trial. */
     lend(slot: Slot, family: string, power: number): Item;
-    /** Забрать вещи (потеря в Бездне). На место надетой встаёт сильнейшая. */
+    /** Take items (Abyss loss). The strongest replaces a worn one. */
     lose(uids: string[]): void;
   }
 }
 
 export const freshState = (): LootState => ({ plan: null, change: 0, bonus: 0, barren: false, nav: -1 });
-/** Записи, сделанные до появления раздела, получают его на ходу. */
+/** Records made before the section appeared get it on the fly. */
 export const state = (s: Sim): LootState => (s.w.mod.loot ??= freshState());
 export const parts = (p: Profile): LootParts =>
   (p.parts.loot ??= { recent: [], dry: 0, legend: '', done: false, hammer: false, freeUpgrade: true, shop: null, scrap: null, lent: {} });
@@ -77,22 +77,22 @@ export function find(p: Profile, uid: string): Item | null {
   for (const list of lists(p)) for (const it of list) if (it.uid === uid) return it;
   return null;
 }
-/** Надето сейчас или снято только на время испытания. */
+/** Worn now or taken off only for the trial. */
 export const isWorn = (p: Profile, it: Item): boolean => p.worn[it.slot] === it.uid || parts(p).lent[it.slot] === it.uid;
-/** Перековка оплачена, а чара ещё не выбрана. */
+/** Recut paid, charm not chosen yet. */
 export const isRecut = (p: Profile, uid: string): boolean => p.parts.enchants?.recut?.uid === uid;
-/** Вещь ждёт разбора. */
+/** Item awaits salvage. */
 export const isPending = (p: Profile, uid: string): boolean => !!parts(p).scrap?.uids.includes(uid);
-/** Лагерь или итоги: рядом сундук и повозка. */
+/** Camp or results: chest and wagon at hand. */
 export const atHome = (s: Sim): boolean => s.w.run.kind === 'camp' || s.w.run.over !== '';
 export const inCamp = (s: Sim, service: string): boolean => s.w.run.kind === 'camp' && s.campaign.unlocked(service);
 
 export const capOf = (p: Profile): number => LOOT.cap[p.beacons.night >= 15 ? 2 : p.beacons.dusk >= 15 ? 1 : 0];
-/** Потолок Силы находок этой вылазки: у Бездны он свой, иначе глубокий спуск обгонял бы кампанию. */
+/** Power cap of this run's finds: the Abyss has its own, or deep descent would outrun the campaign. */
 export const limitOf = (s: Sim, kind = s.w.run.kind): number => (kind === 'abyss' ? abyssLoot(s.w.profile.beacons) : Infinity);
-/** С какой сложности брать легендарные. */
+/** From which difficulty to take legendaries. */
 export const lootFrom = (s: Sim): Difficulty => (s.w.run.kind !== 'abyss' ? s.w.run.difficulty : s.campaign.unlocked('difficulty:dark') ? 'dark' : 'night');
-/** Ненайденные артефакты. Обещанный уровнем не выпадет раньше него. */
+/** Unfound artifacts. A level-promised one won't drop before it. */
 export const missing = (p: Profile): string[] => Object.keys(data.artifacts).filter((id) => {
   const gift = Object.keys(ARTIFACT_GIFTS).find((level) => ARTIFACT_GIFTS[level] === id);
   return !p.artifacts.includes(id) && (!gift || p.beacons.dusk > data.levels[gift].number);

@@ -1,4 +1,4 @@
-// Сцена пробы: кадры F2-0 и F2-1 на новом рендере и искусственная толпа.
+// Probe scene: F2-0 and F2-1 frames on the new renderer and an artificial crowd.
 import * as THREE from 'three';
 import { createView, type Lamp, type View } from '../../src/view/render/index.ts';
 import type { Actor, Crowd } from '../../src/view/render/crowd.ts';
@@ -23,7 +23,7 @@ export type ProbeData = {
 const bytes = (s: string): ArrayBuffer => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 const floats = (s: string): Float32Array => new Float32Array(bytes(s));
 
-export type Probe = { view: View; camera: THREE.PerspectiveCamera; focus: THREE.Vector3; home: THREE.Vector3; hero: Actor | null; setCrowd: (n: number) => void; animate: (t: number) => void; warm: (w: number) => void; frame: (t: number, dt?: number) => void; /** для проверок: толпа и модель по имени */ crowd: (name: string, kind: 'hero' | 'mob') => Crowd; model: (name: string) => Model; /** номера и места елей */ pines: [number, number, number][] };
+export type Probe = { view: View; camera: THREE.PerspectiveCamera; focus: THREE.Vector3; home: THREE.Vector3; hero: Actor | null; setCrowd: (n: number) => void; animate: (t: number) => void; warm: (w: number) => void; frame: (t: number, dt?: number) => void; /** for checks: crowd and model by name */ crowd: (name: string, kind: 'hero' | 'mob') => Crowd; model: (name: string) => Model; /** fir numbers and places */ pines: [number, number, number][] };
 
 export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: Quality | Level): Probe {
   const view = createView(canvas, { quality, ...FOREST }), models = new Map<string, Model>();
@@ -68,7 +68,7 @@ export function buildProbe(canvas: HTMLCanvasElement, data: ProbeData, quality: 
   };
   warm(data.warm);
 
-  // ---------- искусственная толпа: 16 костей, каждая качается вокруг своей точки ----------
+  // ---------- artificial crowd: 16 bones, each swaying around its point ----------
   const extra: { a: Actor; c: Crowd; bones: [number, number, number][]; phase: number; r: number; w: number }[] = [];
   function setCrowd(n: number): void {
     for (const e of extra) e.c.remove(e.a);

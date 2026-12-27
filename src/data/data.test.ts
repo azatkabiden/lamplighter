@@ -11,10 +11,10 @@ import { AMMO, ARTIFACT_GIFTS, HERO, LEVEL, LOOT, START } from './rules.ts';
 import { COMMON_FOES } from './levels.ts';
 
 const count = (t: object): number => Object.keys(t).length;
-const near = (a: number, b: number, share: number, what: string): void => assert.ok(Math.abs(a / b - 1) <= share, `${what}: ${a}, нужно ${b}`);
+const near = (a: number, b: number, share: number, what: string): void => assert.ok(Math.abs(a / b - 1) <= share, `${what}: ${a}, need ${b}`);
 const tables = ['melee', 'ranged', 'armor', 'legends', 'artifacts', 'charms', 'lenses', 'potions', 'foes', 'guards', 'bosses', 'attacks', 'statuses', 'elites', 'conditions', 'levels', 'worlds', 'achievements', 'decor'] as const;
 
-test('счёт строк', () => {
+test('row count', () => {
   const legends = Object.values(data.legends);
   assert.equal(count(data.melee) + count(data.ranged), 13);
   assert.deepEqual([legends.filter((l) => l.slot !== 'armor').length, legends.filter((l) => l.slot === 'armor').length], [26, 16]);
@@ -25,7 +25,7 @@ test('счёт строк', () => {
   assert.equal(Object.values(data.achievements).filter((a) => a.star).length, 10);
 });
 
-test('строки целые: id совпадает с ключом, числа конечные, тексты есть', () => {
+test('rows are whole: id matches key, numbers finite, texts present', () => {
   const walk = (v: unknown, at: string): void => {
     if (typeof v === 'number') assert.ok(Number.isFinite(v), at);
     else assert.notEqual(v, undefined, at);
@@ -34,7 +34,7 @@ test('строки целые: id совпадает с ключом, числа
   walk(data, 'data');
   for (const t of tables) {
     const names = Object.values(data[t]).map((row) => ('name' in row ? row.name : row.id));
-    assert.equal(new Set(names).size, names.length, `повтор имени в ${t}`);
+    assert.equal(new Set(names).size, names.length, `duplicate name in ${t}`);
     for (const [id, row] of Object.entries(data[t])) {
       assert.equal(row.id, id);
       assert.match(id, /^[a-z0-9.-]+$/);
@@ -49,7 +49,7 @@ test('строки целые: id совпадает с ключом, числа
   }
 });
 
-test('ссылки между таблицами', () => {
+test('links between tables', () => {
   const has = (t: object, id: string, from: string): void => assert.ok(id in t, `${from} → ${id}`);
   for (const family of [...Object.keys(data.melee), ...Object.keys(data.ranged), ...Object.keys(data.armor)]) {
     const own = Object.values(data.legends).filter((l) => l.family === family);
@@ -60,14 +60,14 @@ test('ссылки между таблицами', () => {
   const used = new Set<string>();
   for (const f of [...Object.values(data.foes), ...Object.values(data.guards), ...Object.values(data.bosses)]) for (const a of f.attacks) { has(data.attacks, a, f.id); used.add(a); }
   assert.deepEqual(Object.keys(data.attacks).filter((a) => !used.has(a)), []);
-  // Урон врага в таблице — у первого удара, который ранит; у остальных свой.
+  // Foe damage in the table is of the first wounding strike; the others have their own.
   for (const f of Object.values(data.foes)) assert.equal(f.attacks.map((a) => data.attacks[a].damage).find((d) => d > 0), f.damage, f.id);
   for (const g of Object.values(data.guards)) {
     has(data.foes, g.base, g.id);
     assert.equal(data.levels[g.level].guard, g.id);
     assert.equal(g.attacks.length, 3, g.id);
     assert.ok(g.attacks.some((a) => a.startsWith(`${g.id}.`)));
-    for (const a of g.attacks) assert.ok((a === 'zvonar.bell' ? [10] : [0, 12, 22]).includes(guardDamage(data.attacks[a], g.id)));
+    for (const a of g.attacks) assert.ok((a === 'bellringer.bell' ? [10] : [0, 12, 22]).includes(guardDamage(data.attacks[a], g.id)));
   }
   for (const b of Object.values(data.bosses)) {
     assert.equal(data.levels[b.level].boss, b.id);
@@ -79,7 +79,7 @@ test('ссылки между таблицами', () => {
   for (const w of Object.values(data.worlds)) for (const f of w.foes) assert.equal(data.foes[f].world, w.id);
   assert.deepEqual([...COMMON_FOES, ...Object.values(data.worlds).flatMap((w) => w.foes)].sort(), Object.keys(data.foes).sort());
   for (const l of Object.values(data.levels)) assert.equal(Number(!!l.guard) + Number(!!l.boss), 1, l.id);
-  for (const t of [data.elites, data.conditions]) for (const e of Object.values(t)) for (const f of e.forbids) { has(t, f, e.id); assert.ok(t[f].forbids.includes(e.id), `${f} не знает о ${e.id}`); }
+  for (const t of [data.elites, data.conditions]) for (const e of Object.values(t)) for (const f of e.forbids) { has(t, f, e.id); assert.ok(t[f].forbids.includes(e.id), `${f} does not know about ${e.id}`); }
   const gives = data.unlocks.flatMap((u) => { has(data.levels, u.level, 'unlocks'); return u.gives; });
   assert.equal(new Set(gives).size, gives.length);
   const of = (kind: string): string[] => gives.filter((g) => g.startsWith(`${kind}:`)).map((g) => g.slice(kind.length + 1));
@@ -92,20 +92,20 @@ test('ссылки между таблицами', () => {
   for (const slot of ['melee', 'ranged', 'armor'] as const) has(data[slot], START.gear[slot], 'START');
 });
 
-test('рекомендованная Сила и общий вес уровня', () => {
+test('recommended Power and total level weight', () => {
   const list = (d: Difficulty): number[] => Object.values(data.levels).map((l) => l.power[d]);
   assert.deepEqual(list('dusk'), [1, 4, 7, 10, 14, 17, 20, 23, 26, 29, 32, 36, 39, 42, 45]);
   for (const [d, from] of [['night', 45], ['dark', 80]] as const) list(d).forEach((p, i) => assert.equal(p, from + 2.5 * i));
   const { small, normal, heavy } = LEVEL.foes;
-  near(small * WEIGHT.small + normal * WEIGHT.normal + heavy * WEIGHT.heavy + 3.5 * WEIGHT.elite + WEIGHT.guard, FULL_WEIGHT, 0.03, 'вес уровня');
-  near(embersPerWeight(20) * FULL_WEIGHT, incomePerRun(20) * 0.45, 1e-9, 'угольки');
-  near(xpPerWeight(20) * FULL_WEIGHT, xpPerRun(20), 1e-9, 'опыт');
+  near(small * WEIGHT.small + normal * WEIGHT.normal + heavy * WEIGHT.heavy + 3.5 * WEIGHT.elite + WEIGHT.guard, FULL_WEIGHT, 0.03, 'level weight');
+  near(embersPerWeight(20) * FULL_WEIGHT, incomePerRun(20) * 0.45, 1e-9, 'coals');
+  near(xpPerWeight(20) * FULL_WEIGHT, xpPerRun(20), 1e-9, 'xp');
   assert.equal(xpPerWeight(20, 30), xpPerWeight(20) / 4);
-  near(INCOME.foes + INCOME.chests + INCOME.scrap + INCOME.beacon, 1, 1e-9, 'доли');
-  for (const c of Object.values(LOOT.chance)) near(c.common + c.rare + c.legendary, 1, 1e-9, 'редкость');
+  near(INCOME.foes + INCOME.chests + INCOME.scrap + INCOME.beacon, 1, 1e-9, 'shares');
+  for (const c of Object.values(LOOT.chance)) near(c.common + c.rare + c.legendary, 1, 1e-9, 'rarity');
 });
 
-// ───────────── Урон в секунду
+// ───────────── Damage per second
 
 const perSecond = (id: string): number => {
   const hits = data.melee[id].hits;
@@ -113,13 +113,13 @@ const perSecond = (id: string): number => {
 };
 const SWORD = 40;
 
-test('ближний бой: урон в секунду по BALANCE до 3%', () => {
+test('melee: damage per second per BALANCE within 3%', () => {
   const want = { sword: 1, daggers: 1.2, hammer: 0.95, spear: 1.1, scythe: 0.85, axe: 1.05, censer: 0.8, gloves: 1.15 };
   assert.deepEqual(Object.keys(want).sort(), Object.keys(data.melee).sort());
   for (const [id, share] of Object.entries(want)) near(perSecond(id) / SWORD, share, 0.03, id);
 });
 
-/** Есть заряд: стреляет, нет: бьёт мечом. Доля урона выстрелов за 120 с от урона меча. */
+/** Has a charge: shoots, none: swings a sword. Share of shot damage over 120 s from sword damage. */
 function rangedShare(id: string): number {
   const f = data.ranged[id], hits = data.melee.sword.hits;
   const cost = f.mode === 'beam' ? f.time : f.mode === 'disc' ? 0 : 1;
@@ -146,19 +146,19 @@ function rangedShare(id: string): number {
   return dealt / t / SWORD;
 }
 
-test('дальний бой: 0,60–0,75 меча с учётом запаса, до 3%', () => {
+test('ranged: 0.60–0.75 of a sword counting ammo, within 3%', () => {
   for (const id of Object.keys(data.ranged)) {
     const share = rangedShare(id);
     assert.ok(share >= 0.6 * 0.97 && share <= 0.75 * 1.03, `${id}: ${share.toFixed(3)}`);
   }
 });
 
-// ───────────── Угольки
+// ───────────── Embers
 
 const RARITIES: Rarity[] = ['common', 'rare', 'legendary'];
 const MAX_POWER = LOOT.cap[2] + MAX_UPGRADES;
 
-test('купить, улучшить и разобрать всегда в убыток', () => {
+test('buy, upgrade and salvage is always a loss', () => {
   for (const rarity of RARITIES) for (let start = 1; start <= LOOT.cap[2]; start++) {
     let power = start, invested = 0;
     const plain = scrapValue({ power, rarity, invested });
@@ -174,14 +174,14 @@ test('купить, улучшить и разобрать всегда в уб�
   }
 });
 
-test('разбор: до Силы 45 полная цена, выше не дорожает, пока не станет половиной', () => {
+test('salvage: full price up to Power 45, above it does not rise until it is half', () => {
   const part = (power: number): number => scrapValue({ power, rarity: 'legendary', invested: 0 }) / (130 * coin(power));
   for (let power = 1; power <= 45; power++) near(part(power), 1, 0.03, `${power}`);
   for (const power of [46, 55, 68]) near(scrapValue({ power, rarity: 'legendary', invested: 0 }), 130 * coin(45), 1, `${power}`);
   for (const power of [70, 100, 130]) near(part(power), 0.5, 0.01, `${power}`);
 });
 
-test('переплавка не дарит угольков ни при каких Силах, редкостях и вложениях', () => {
+test('transfer gives no free embers at any Power, rarity or investment', () => {
   const spent = (power: number, done: number): number => { let sum = 0; for (let i = 0; i < done; i++) sum += upgradeCost(power - done + i, i); return sum; };
   for (let from = 1; from <= MAX_POWER; from++) for (let power = 1; power <= MAX_POWER; power++) for (const rarity of RARITIES) for (const done of [0, 1, MAX_UPGRADES]) {
     if (power <= done) continue;
@@ -189,12 +189,12 @@ test('переплавка не дарит угольков ни при каки
     const before = scrapValue({ power: from, rarity: 'legendary', invested: 0 }) + scrapValue({ power, rarity, invested });
     const after = scrapValue({ power, rarity: 'legendary', invested });
     assert.ok(after - before < transferCost(from, power), `${from} → ${power} ${rarity}`);
-    // Куплено ради переплавки.
+    // Bought for the sake of transfer.
     assert.ok(after < shopCost(power - done) + invested + transferCost(from, power));
   }
 });
 
-test('формулы растут вместе с Силой', () => {
+test('formulas grow with Power', () => {
   const grows = (name: string, f: (v: number) => number, from: number, to: number, strict = true): void => {
     for (let v = from; v < to; v++) assert.ok(strict ? f(v + 1) > f(v) : f(v + 1) >= f(v), `${name}(${v})`);
   };
@@ -202,17 +202,17 @@ test('формулы растут вместе с Силой', () => {
   for (const [name, f] of Object.entries({ expectedLevel, charmFactor, xpPerRun, xpPerWeight: (v: number) => xpPerWeight(v) })) grows(name, f, 1, 200, false);
   for (const rarity of RARITIES) grows(rarity, (power) => scrapValue({ power, rarity, invested: 0 }), 1, 200, false);
   grows('xpToNext', xpToNext, 1, 60);
-  grows('ступени улучшения', (n) => upgradeCost(1, n), 0, MAX_UPGRADES);
-  grows('этаж', abyssPower, 1, 100);
-  near(growth(20), 2, 1e-9, 'рост');
+  grows('upgrade ranks', (n) => upgradeCost(1, n), 0, MAX_UPGRADES);
+  grows('floor', abyssPower, 1, 100);
+  near(growth(20), 2, 1e-9, 'growth');
   assert.equal(expectedLevel(45), 25);
   assert.equal(Math.round(expectedLevel(80)), 44);
   assert.equal(expectedLevel(115), 60);
   assert.equal(charmFactor(1), 1);
-  near(charmFactor(115), 1.45, 1e-9, 'чары');
+  near(charmFactor(115), 1.45, 1e-9, 'charms');
 });
 
-test('Бездна и испытания', () => {
+test('The Abyss and trials', () => {
   assert.deepEqual([1, 8, 19, 20, 50].map((f) => Math.round(abyssPower(f) * 10) / 10), [50, 78, 122, 122.4, 134.4]);
   assert.deepEqual([1, 8, 9].map(abyssRules), ['night', 'night', 'dark']);
   assert.deepEqual([5, 6, 10, 11, 16, 90].map(abyssConditions), [0, 1, 1, 2, 3, 3]);

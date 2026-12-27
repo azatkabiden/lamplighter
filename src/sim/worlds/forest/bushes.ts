@@ -3,11 +3,11 @@ import { cos, hypot, sin, TAU } from '../../../core/math.ts';
 import type { Actor, Zone } from '../../../core/types.ts';
 
 /**
- * Кусты. Прячет и раскрывает ai (зона cover), здесь то, что видно игроку: дрожь листьев и глаза, и сами засады.
- * data зоны для вида: stir 1, пока внутри кто-то шевелится; eyes 1, пока на затаившихся падает свет.
+ * Bushes. ai hides and reveals (cover zone); here is what the player sees: trembling leaves and eyes, and the ambushes.
+ * Zone data for the view: stir 1 while someone moves inside; eyes 1 while light falls on the lurkers.
  */
 const RUSTLE = 2.6, HEAR = 11, LANTERN = 7.5;
-/** Кто проснулся бы на поляне, ждёт в кусте не дальше AMBUSH м, не больше двух на куст. */
+/** Whoever would wake on the clearing waits in a bush no farther than AMBUSH m, at most two per bush. */
 const AMBUSH = 6, ROOM = 2;
 
 const inside = (z: Zone, a: Actor): boolean => hypot(a.x - z.x, a.z - z.z) < z.shape.r;
@@ -26,7 +26,7 @@ export const bush: ZoneBehaviour = {
   },
 };
 
-/** Спящий мелкий враг рядом с кустом прячется в него, как только вышел на поляну. */
+/** A sleeping small foe near a bush hides in it once it reaches the clearing. */
 export function hideouts(s: Sim): void {
   for (const a of s.w.actors) {
     if (a.team !== 'foe' || a.data.hideout) continue;

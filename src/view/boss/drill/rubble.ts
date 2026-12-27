@@ -1,4 +1,4 @@
-// Всё, что он делает с полом: бугор, под которым он идёт, ямы от нырков, трещина рывка, камни с потолка, ложные бугры Ночи.
+// All it does with the floor: the mound it moves under, dive holes, charge crack, ceiling rocks, Night decoy mounds.
 import * as THREE from 'three';
 import type { Kit, Own, Thing, ThingLook } from '../../stage/types.ts';
 import { stick, UP } from '../common/index.ts';
@@ -7,7 +7,7 @@ const B = 'boss/drill/', MOUND = B + 'mound', PEEK = B + 'peek', PIT = B + 'pit'
 export const RUBBLE = [MOUND, PEEK, PIT];
 const noise = (i: number): number => { const v = Math.sin(i * 127.1) * 43758.5; return v - Math.floor(v); };
 
-/** Бугор с каской. up: насколько вылез, 0…1. shake: перед вылетом его трясёт. */
+/** Mound with helmet. up: how far out, 0…1. shake: trembles before emerging. */
 export function makeMound(kit: Kit) {
   const heap = kit.copy(MOUND, 'prop'), hat = kit.copy(PEEK, 'prop');
   return {
@@ -21,7 +21,7 @@ export function makeMound(kit: Kit) {
   };
 }
 
-/** Ямы: три последних, каждая затягивается через LAST секунд. */
+/** Holes: last three, each closes after LAST seconds. */
 const LAST = 5;
 export function makePits(kit: Kit) {
   const list = [0, 1, 2].map(() => ({ c: kit.copy(PIT, 'prop'), x: 0, z: 0, at: -99 }));
@@ -35,7 +35,7 @@ export function makePits(kit: Kit) {
   };
 }
 
-/** Трещина рывка: в замахе ползёт от него через зал, когда он пробегает, куски подскакивают. */
+/** Charge crack: during windup crawls from it across the hall, as it runs through, chunks hop. */
 const PIECE = 2.5, DASH = 0.9, REST = 0.5;
 export const fault: ThingLook = { uses: [FAULT], make(kit: Kit): Own<Thing> {
   const list = Array.from({ length: 12 }, () => kit.copy(FAULT, 'prop'));
@@ -52,7 +52,7 @@ export const fault: ThingLook = { uses: [FAULT], make(kit: Kit): Own<Thing> {
   };
 } };
 
-/** Камень с потолка: падает остриём вниз последние полсекунды, встаёт торчком и уходит в крошку. */
+/** Ceiling rock: falls point down the last half second, stands upright and crumbles. */
 const FALL = 0.45, STAND = 1.2, SIDE = new THREE.Vector3(), TILT = new THREE.Quaternion();
 export const rock: ThingLook = { uses: [ROCK], make(kit: Kit, t: Thing): Own<Thing> {
   const c = kit.copy(ROCK, 'prop'), size = 1.15 + 0.35 * noise(t.id), lean = 0.3 * (noise(t.id + 3) - 0.5);
@@ -70,7 +70,7 @@ export const rock: ThingLook = { uses: [ROCK], make(kit: Kit, t: Thing): Own<Thi
   };
 } };
 
-/** Ложный бугор: такой же, но без каски. */
+/** Decoy mound: the same, but without helmet. */
 export const lie: ThingLook = { uses: [MOUND], make(kit: Kit): Own<Thing> {
   const c = kit.copy(MOUND, 'prop');
   let puff = 0;

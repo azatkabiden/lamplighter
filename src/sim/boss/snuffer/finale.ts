@@ -1,4 +1,4 @@
-// Конец боя. Гасильщик опускает гасило и ждёт. Герой подносит фонарь, маска трескается, лампы зажигаются одна за другой, и под маской Игнат.
+// End of fight. The Snuffer lowers the snuffing pole and waits. The hero raises the lantern, the mask cracks, lamps light one by one, and under the mask is Ignat.
 import type { Content, PropBehaviour, Sim } from '../../../core/api.ts';
 import { atan2, hypot } from '../../../core/math.ts';
 import type { Actor } from '../../../core/types.ts';
@@ -10,11 +10,11 @@ import { LAMP, light } from './lamps.ts';
 
 const N = data.bosses.snuffer.numbers;
 export const OFFER = 'snuffer.offer';
-/** Секунды сцены от поднесённого фонаря: первая лампа, шаг между лампами, конец. Вид идёт по тем же часам. */
+/** Scene seconds from the raised lantern: first lamp, gap between lamps, end. The view runs on the same clock. */
 export const SCENE = { lamp: 2.6, step: 0.3, end: 6.4 };
 const R = 1.6, ASLEEP = 0.6, HOME = 0.9;
 
-/** Опустил гасило. Больше не нападает, и ранить его уже нельзя. */
+/** Lowered the pole. No longer attacks and can't be hurt. */
 export function ask(s: Sim, me: Actor): void {
   const d = me.data;
   if (d.peace) return;
@@ -27,7 +27,7 @@ export function ask(s: Sim, me: Actor): void {
   peace(s);
   const h = s.hero.actor();
   me.face = atan2(h.z - me.z, h.x - me.x);
-  // Отступает на середину зала, на мозаику: там его видно со всех сторон.
+  // Retreats to the hall center, onto the mosaic: visible from all sides there.
   s.nav.leap(me, me.ai.homeX, me.ai.homeZ, HOME);
   const to = me.drive ?? me;
   s.level.prop(OFFER, to.x, to.z, { r: R });
@@ -37,7 +37,7 @@ export function ask(s: Sim, me: Actor): void {
 
 export const offer: PropBehaviour = {
   hold: N.hold,
-  // Фонарь протянут: чем дольше, тем сильнее трещит маска.
+  // Lantern held out: the longer, the harder the mask cracks.
   step(s, p, dt) { const a = s.boss.active(); if (a) a.data.offer = Math.max(0, Math.min(1, a.data.offer + (s.w.hero.useProp === p.id ? dt / N.hold : -dt * 2))); },
   use(s, p) {
     const me = s.boss.active(), h = s.hero.actor();
@@ -47,7 +47,7 @@ export const offer: PropBehaviour = {
     me.data.freeAt = s.w.time;
     h.wardUntil = s.w.time + SCENE.end + 1;
     s.emit('cue', { id: 'snuffer.offer', actor: me.id, x: me.x, z: me.z, value: SCENE.end });
-    // Свет идёт от ближней лампы к дальней.
+    // Light goes from the nearest lamp to the farthest.
     const all = things(s, LAMP).sort((a, b) => hypot(a.x - me.x, a.z - me.z) - hypot(b.x - me.x, b.z - me.z));
     all.forEach((q, i) => s.after(SCENE.lamp + i * SCENE.step, 'snuffer.lamp', { owner: me.id, data: { id: q.id } }));
     s.after(SCENE.end, 'snuffer.free', { owner: me.id });
@@ -59,7 +59,7 @@ export const part = {
     'snuffer.lamp'(s, t) { const p = s.prop(t.data.id); if (p) light(s, p); },
     'snuffer.free'(s, t) { const me = s.actor(t.owner); if (me && !me.dead) s.combat.kill(me, s.w.hero.id, OFFER); },
   } satisfies Content['timers'],
-  /** Зал светел. На месте боя сидит Игнат, а от Тени Бездны не остаётся ничего. */
+  /** The hall is bright. Ignat sits where the fight was, and nothing of the Abyss Shadow remains. */
   died(s: Sim, me: Actor): void {
     s.w.env.dark = false;
     for (const p of things(s, OFFER)) p.dead = true;

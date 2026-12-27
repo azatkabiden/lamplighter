@@ -3,63 +3,63 @@ import type { Difficulty, Item, Profile } from '../../core/types.ts';
 import { abyssStarts } from '../../data/formulas.ts';
 
 /**
- * Что экранам нужно от T88, T89 и T90. Имена и поля предложены здесь, исполняют их модули sim.
- * Раздела ещё нет: экран показывает пустое состояние, а не выдумывает числа.
+ * What screens need from T88, T89 and T90. Names and fields are proposed here, sim modules implement them.
+ * Section not there yet: the screen shows an empty state, doesn't invent numbers.
  *
- * Отъезд, T88 и T89: abyssStart и trialStart обязаны поставить mod.campaign.away = true, как leave() в campaign, в том же шаге.
- * Экран ждёт 400 мс: нет ни away, ни нового места, значит, отказ, и он скажет «Дорога не открылась».
+ * Departure, T88 and T89: abyssStart and trialStart must set mod.campaign.away = true, like leave() in campaign, on the same tick.
+ * The screen waits 400 ms: no away and no new place means refusal, and it says "The road didn't open".
  *
- * Сундук Тихона, T89: открытый, но не выбранный сундук ПЕРЕЖИВАЕТ смену дня и ждёт, сколько нужно: находка молча не пропадает.
- * Смена дня меняет day и list, а chest: 'open', chestDay и choice (те же uid) остаются. trialPick кладёт саму вещь, с тем же uid,
- * в сумку, сундук или повозку. После выбора из вчерашнего сундука chest считается уже по новому дню: 'closed',
- * а если и его три испытания пройдены, сразу следующий 'open'.
+ * Tikhon's chest, T89: an opened but unchosen chest SURVIVES the day change and waits as long as needed: the find doesn't vanish silently.
+ * Day change changes day and list, but chest: 'open', chestDay and choice (same uids) stay. trialPick puts the item itself, same uid,
+ * into bag, chest or wagon. After choosing from yesterday's chest, chest counts for the new day: 'closed',
+ * and if its three trials are passed, at once the next 'open'.
  */
 
-/** profile.parts.abyss. Глубже всего герой был в counters['abyss.best']. */
+/** profile.parts.abyss. The deepest the hero was is in counters['abyss.best']. */
 export interface AbyssPart {
-  /** Рекорд глубины по ближнему семейству. */
+  /** Depth record for melee family. */
   records: Record<string, number>;
-  /** С каких этажей можно начать, по возрастанию. */
+  /** Floors you can start from, ascending. */
   starts: number[];
 }
-/** mod.abyss: идущий спуск. */
+/** mod.abyss: the descent in progress. */
 export interface AbyssRun {
-  /** Герой на привале и ещё не выбрал. */
+  /** Hero at a campfire, not chosen yet. */
   rest: boolean;
-  /** Прибавка вещей и угольков сейчас и после риска, доли. */
+  /** Item and ember bonus now and after risk, shares. */
   bonus: number; nextBonus: number;
-  /** Добыча спуска и сколько из неё пропадёт при гибели. */
+  /** Descent loot and how much is lost on death. */
   stake: { embers: number; items: number }; lose: { embers: number; items: number };
-  /** Этажи до следующего привала. boss: id босса или ''. */
+  /** Floors until the next campfire. boss: boss id or ''. */
   ahead: { floor: number; power: number; conditions: string[]; boss: string }[];
 }
 export interface Trial {
   level: string; difficulty: Difficulty; power: number; conditions: string[];
-  /** Вещь на время. */
+  /** Temporary item. */
   slot: 'melee' | 'ranged'; family: string;
   embers: number;
-  /** Награда за эту дату уже выдана. */
+  /** Reward for this date already given. */
   done: boolean;
-  /** Сегодня его уже начинали: находок и опыта в пути не будет, только награда за победу. */
+  /** Already started today: no finds or XP on the way, only the win reward. */
   tried?: boolean;
 }
-/** mod.trials, рядом с date и now. */
+/** mod.trials, next to date and now. */
 export interface TrialsDay {
-  /** Дата этих трёх вылазок: её же ждёт trialStart. Бывает старее часов. */
+  /** Date of these three runs: trialStart expects the same. Can be older than the clock. */
   day: string;
   list: Trial[];
-  /** Секунд до новых испытаний. */
+  /** Seconds until new trials. */
   nextIn: number;
-  /** early: дата сменилась раньше 20 часов. back: часы ушли назад, ждём по времени игры. */
+  /** early: date changed before 20 hours. back: clock went back, wait by game time. */
   clock: 'ok' | 'early' | 'back';
-  /** Сундук Тихона: закрыт, ждёт выбора, вещь взята. */
+  /** Tikhon's chest: closed, awaiting choice, item taken. */
   chest: 'closed' | 'open' | 'taken';
-  /** За какую дату открыт сундук: у вчерашнего старше day. */
+  /** For which date the chest is open: yesterday's is older than day. */
   chestDay: string;
   choice: Item[];
 }
 /** profile.parts.meta. */
-export interface MetaPart { /** Бесплатных украшений за достижения со звездой. */ free: number }
+export interface MetaPart { /** Free decorations for starred achievements. */ free: number }
 
 export const abyssPart = (p: Profile): AbyssPart => {
   const own = (p.parts as { abyss?: Partial<AbyssPart> }).abyss;

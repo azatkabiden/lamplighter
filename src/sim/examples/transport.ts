@@ -1,10 +1,10 @@
 import type { Content, Sim } from '../../core/api.ts';
 
 function wave(s: Sim, stop: number, x: number, z: number): void {
-  for (let i = 0; i < 3; i++) s.ai.spawn('shoroh', x + 1 - i, z + 1, { group: 100 + stop }).ai.state = 'chase';
+  for (let i = 0; i < 3; i++) s.ai.spawn('rustle', x + 1 - i, z + 1, { group: 100 + stop }).ai.state = 'chase';
 }
 
-/** Плот плывёт через омут 60 с, враги лезут на борт. Клеть: три остановки, на каждой бой. Образцы для T62 и T67. */
+/** A raft floats across the pool for 60 s, foes climb aboard. A cage: three stops, a fight at each. Samples for T62 and T67. */
 export const transport: Content = {
   platforms: {
     raft: {

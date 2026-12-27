@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FADE, makeOutput, PATIENCE } from './output.ts';
 
-/** Контекст понарошку: пишет, что с ним делали. stuck: suspend не отвечает. */
+/** Fake context: records what was done to it. stuck: suspend does not respond. */
 function fake(stuck = false) {
   const log: string[] = [], bus = new EventTarget();
   const turn = (state: string, word: string) => async (): Promise<void> => { log.push(word); if (stuck) await new Promise(() => {}); c.state = state; bus.dispatchEvent(new Event('statechange')); };
@@ -11,11 +11,11 @@ function fake(stuck = false) {
 }
 const soon = (): Promise<void> => new Promise((ok) => { setImmediate(ok); });
 
-test('выход: затухание, остановка, закрытие, и больше звук не открывается', async () => {
+test('output: fade, stop, close, and sound never opens again', async () => {
   const { c, log, out } = fake(), from = performance.now();
   out.open();
   const done = out.close(() => log.push('fade'));
-  assert.equal(out.close(), done, 'второй выход ждёт первый');
+  assert.equal(out.close(), done, 'second exit waits for the first');
   out.set({ away: false }); out.revive(); out.again();
   await done;
   assert.deepEqual(log, ['fade', 'suspend', 'close']);
@@ -23,32 +23,32 @@ test('выход: затухание, остановка, закрытие, и �
   assert.equal(out.open(), null);
   assert.equal(c.state, 'closed');
   out.reset();
-  assert.ok(out.open(), 'выйти не вышло: звук открывается заново');
+  assert.ok(out.open(), 'exit failed: sound opens again');
 });
 
-test('зависший звук задерживает выход не дольше предела, а без звука ждать нечего', async () => {
+test('hung sound delays exit no longer than the limit, and without sound there is nothing to wait for', async () => {
   const { out } = fake(true), from = performance.now();
   await out.close();
   assert.ok(performance.now() - from < 50);
   out.open();
   await out.close();
   const took = performance.now() - from;
-  assert.ok(took > PATIENCE - 5 && took < PATIENCE + 300, `${took} мс`);
+  assert.ok(took > PATIENCE - 5 && took < PATIENCE + 300, `${took} ms`);
 });
 
-test('ошибка затухания и отказ suspend выходу не мешают', async () => {
+test('fade error and suspend failure do not block exit', async () => {
   const { c, out } = fake();
-  c.suspend = () => Promise.reject(new Error('нет'));
+  c.suspend = () => Promise.reject(new Error('none'));
   out.open();
   await out.close();
   assert.equal(c.state, 'closed');
   const bad = fake();
   bad.out.open();
-  await bad.out.close(() => { throw new Error('нет'); });
+  await bad.out.close(() => { throw new Error('none'); });
   assert.equal(bad.c.state, 'closed');
 });
 
-test('молчит в чужом окне, свёрнутая и на тихой паузе, потом возвращается', async () => {
+test('silent in another window, minimized and on quiet pause, then returns', async () => {
   const { c, out } = fake();
   out.open();
   for (const [o, state] of [[{ away: true }, 'suspended'], [{ background: true }, 'running'], [{ hidden: true }, 'suspended'], [{ hidden: false }, 'running'], [{ rest: true }, 'suspended'], [{ rest: false, away: false }, 'running']] as const) {
@@ -57,7 +57,7 @@ test('молчит в чужом окне, свёрнутая и на тихой
   }
 });
 
-test('смена наушников: звук пересаживается сам, и когда WebKit о ней промолчал', async () => {
+test('headphone change: sound moves itself, even when WebKit kept quiet about it', async () => {
   const { c, log, out } = fake();
   out.open();
   out.again(); await soon();
@@ -67,8 +67,8 @@ test('смена наушников: звук пересаживается са�
   log.length = 0;
   for (let i = 0; i < 240; i++) out.watch();
   await soon();
-  assert.deepEqual([log[0], log.at(-1)], ['suspend', 'resume'], 'часы стоят: пробуем заново');
+  assert.deepEqual([log[0], log.at(-1)], ['suspend', 'resume'], 'clock stopped: try again');
   out.set({ away: true }); await soon(); log.length = 0;
   out.again(); await soon();
-  assert.deepEqual(log, [], 'в чужом окне не будим');
+  assert.deepEqual(log, [], 'do not wake in another window');
 });

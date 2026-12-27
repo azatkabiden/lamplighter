@@ -12,7 +12,7 @@ import { TRAM } from './tram.ts';
 import { ECHO } from './windows.ts';
 
 const N = data.worlds.city.numbers, C = data.worlds.mines.numbers;
-/** Ударить n раз подряд, не меняя места. */
+/** Hit n times in a row without moving. */
 function combo(p: Probe, n: number): void {
   const i = emptyInput(); i.aimX = p.me.x + 3; i.aimZ = p.me.z;
   i.held.melee = true; i.pressed = ['melee'];
@@ -22,30 +22,30 @@ const echo = (p: Probe) => p.s.w.zones.find((z) => z.def === ECHO && !z.dead);
 const hurts = (p: Probe): number => of(p, 'hit').filter((e) => e.tag === ECHO && e.target === p.me.id).length;
 const heal = (p: Probe): void => { p.me.hp = p.me.maxHp; };
 
-test('живая тень: через 1,5 с повторяет последний удар серии на том же месте, ранит героя, врагов нет', () => {
-  const p = field('city'), { s, me } = p, a = foe(p, 'schitnik', me.x + 1.2, me.z, 'boss');
+test('living shadow: after 1.5 s repeats the last combo hit at the same spot, hurts the hero, no foes', () => {
+  const p = field('city'), { s, me } = p, a = foe(p, 'shieldbearer', me.x + 1.2, me.z, 'boss');
   a.speed = 0; a.hp = a.maxHp = 1e6;
   combo(p, 3);
   const at = s.w.time, x = me.x, z = me.z;
   assert.ok(until(p, () => !!echo(p), 2));
   const e = echo(p)!, hp = a.hp;
   assert.ok(Math.abs(e.x - x) < 0.3 && Math.abs(e.z - z) < 0.3 && Math.abs(e.hitAt - at - N.shadowDelay) < 0.05, `${e.hitAt - at}`);
-  assert.ok(e.hitAt - s.w.time > 0.4, 'видно заранее');
+  assert.ok(e.hitAt - s.w.time > 0.4, 'visible in advance');
   s.place(me, a.x + 0.4, a.z + 0.4);
   same(p, 0.2);
   assert.ok(until(p, () => hurts(p) === 1, 2));
   assert.equal(a.hp, hp);
-  // Отошёл: не задело.
+  // Stepped away: not hit.
   heal(p);
   combo(p, 3);
   s.place(me, me.x - 8, me.z);
   run(p, 3);
   assert.equal(hurts(p), 1);
 });
-test('живая тень: не чаще раза в 2 с, и брошенная серия тоже считается', () => {
+test('living shadow: at most once per 2 s, and an abandoned combo counts too', () => {
   const p = field('city');
   combo(p, 1);
-  assert.ok(until(p, () => !!echo(p), 1.5), 'серия из одного удара');
+  assert.ok(until(p, () => !!echo(p), 1.5), 'one-hit combo');
   run(p, 2);
   p.log.length = 0;
   combo(p, 12);
@@ -55,9 +55,9 @@ test('живая тень: не чаще раза в 2 с, и брошенная
   for (let i = 1; i < t.length; i++) assert.ok(t[i] - t[i - 1] >= N.shadowEvery - 0.35, `${t[i] - t[i - 1]}`);
 });
 
-test('окно: E 1 с или вспышка, 20 с; в его свете тени нет, враги бьют на 15% слабее', () => {
+test('window: E for 1 s or flash, 20 s; in its light no shadow, foes hit 15% weaker', () => {
   let w!: ReturnType<typeof put>;
-  const p = field('city', (q) => { w = put(q, 'city.window', 0, 0, { r: 0.5 }); }), { s, me } = p, a = foe(p, 'schitnik', 0, 9, 'boss');
+  const p = field('city', (q) => { w = put(q, 'city.window', 0, 0, { r: 0.5 }); }), { s, me } = p, a = foe(p, 'shieldbearer', 0, 9, 'boss');
   a.speed = 0;
   const bite = blow({ tag: 'test', scale: 'raw', base: 20 }), hit = (): number => { me.safeUntil = 0; heal(p); return s.combat.hit(me, bite, { source: a.id, team: 'foe', x: a.x, z: a.z }); };
   s.place(me, 1.4, 0);
@@ -73,7 +73,7 @@ test('окно: E 1 с или вспышка, 20 с; в его свете тен
   combo(p, 3);
   run(p, 2.5);
   assert.equal(of(p, 'cue').filter((e) => e.id === ECHO).length, 0);
-  // Тень уже встала, а герой вбежал в свет.
+  // The shadow already stood, and the hero ran into light.
   s.place(me, 12, 0);
   combo(p, 3);
   assert.ok(until(p, () => !!echo(p), 2));
@@ -89,7 +89,7 @@ test('окно: E 1 с или вспышка, 20 с; в его свете тен
 });
 
 const tramOf = (p: Probe) => p.s.w.platforms.find((q) => q.def === TRAM)!;
-test('трамвай: тёмный стоит, со светом едет 40 с с боем; сохранение в пути', () => {
+test('tram: stands when dark, with light rides 40 s with combat; save on the way', () => {
   let l!: ReturnType<typeof put>, r!: typeof l;
   const p = field('city', (q) => { q.s.level.platform({ def: 'tram', hw: 3, hd: 1.4, path: [{ x: -14, z: 0 }, { x: 14, z: 0 }] }); l = put(q, 'city.tram-light', -14, 3, { r: 0.5 }); r = put(q, 'city.tram-light', 14, 3, { r: 0.5 }); }, [ground('rail', 0, 0, 16, 0.85)]), { s, me } = p;
   const { kind, level } = s.w.run;
@@ -111,12 +111,12 @@ test('трамвай: тёмный стоит, со светом едет 40 с 
   assert.ok(me.x > 10);
 });
 
-test('стрелка часов: четверть видна заранее, сбивает всех в ней один раз, соседняя цела', () => {
+test('clock hand: the quarter shows in advance, knocks everyone in it once, the next is safe', () => {
   let h!: ReturnType<typeof put>;
   const p = field('city', (q) => { h = put(q, 'city.hand', 0, 0, { r: 0.6, face: Math.PI / 2 }); }), { s, me } = p;
   assert.ok(Math.abs(aimOf(h)) < 1e-9);
   s.place(me, 4, 4);
-  const inside = foe(p, 'shoroh', 2, 5, 'boss'), out = foe(p, 'shoroh', -4, 4, 'boss');
+  const inside = foe(p, 'rustle', 2, 5, 'boss'), out = foe(p, 'rustle', -4, 4, 'boss');
   for (const a of [inside, out]) { a.speed = 0; a.hp = a.maxHp = 1000; }
   assert.ok(until(p, () => h.state === 'hot', REST + 1));
   const z = s.w.zones.find((q) => q.def === 'warn')!, t = s.w.time;
@@ -131,10 +131,10 @@ test('стрелка часов: четверть видна заранее, с�
   assert.ok(Math.abs(aimOf(h) - Math.PI / 2) < 1e-6 && h.state === 'idle');
   s.place(me, 40, 0);
   run(p, REST * 3);
-  assert.equal(h.state, 'idle', 'без героя стоит');
+  assert.equal(h.state, 'idle', 'stands without the hero');
 });
 
-test('рамы: горит одна, выходят её враги, потом следующая; после четвёртой ворота открыты', () => {
+test('frames: one is lit, its foes come out, then the next; after the fourth the gate is open', () => {
   const kinds = ['pass', 'forest', 'mines', 'swamp'], list: Record<string, ReturnType<typeof put>> = {};
   const p = field('city', (q) => { kinds.forEach((k, i) => { list[k] = put(q, `city.portal.${k}`, i * 12, 0, { r: 1.2, face: Math.PI / 2 }); }); gate(q, GATE, 10, 14); }), { s, me } = p, shut = (): boolean => s.w.walls.some((w) => w.def === GATE && !w.dead);
   const { kind, level } = s.w.run;
@@ -145,12 +145,12 @@ test('рамы: горит одна, выходят её враги, потом 
     s.place(me, list[k].x, 4);
     p.log.length = 0;
     run(p, OMEN * 0.5);
-    assert.equal(s.w.actors.length, 1, 'сначала гул');
+    assert.equal(s.w.actors.length, 1, 'rumble first');
     if (k === 'swamp') { Object.assign(s.w.run, { kind, level }); same(p, 0.3); campaign(p, '5-3'); run(p, 1); } else run(p, OMEN);
     const crew = s.w.actors.filter((a) => a !== me && !a.dead);
     assert.ok(crew.length >= 4);
     assert.ok(crew.every((a) => data.worlds[k as 'pass'].foes.includes(a.def)), crew.map((a) => a.def).join());
-    assert.equal(list[k].state, 'lit', 'пока бой, горит');
+    assert.equal(list[k].state, 'lit', 'lit while the fight goes');
     clear(p);
     run(p, 0.3);
     clear(p);
@@ -160,12 +160,12 @@ test('рамы: горит одна, выходят её враги, потом 
   assert.ok(!shut());
 });
 
-test('Игнат: говорит, когда подошёл, и когда рамы погасли, потом уходит; в Бездне и после финала его нет', () => {
+test('Ignat: speaks when approached and when the frames go out, then leaves; absent in the Abyss and after the finale', () => {
   const said = (p: Probe): string[] => of(p, 'say').map((e) => `${e.id}.${e.who}`), at = (p: Probe) => p.s.w.props.find((q) => q.def === IGNAT && !q.dead);
   const p = field('city', (q) => { campaign(q, '5-3'); put(q, IGNAT, 20, 0); put(q, 'city.portal.forest', 20, 4, { r: 1.2 }); }), { s, me } = p, frame = s.w.props.find((q) => q.def === 'city.portal.forest')!;
   s.place(me, 0, 0);
   run(p, 0.5);
-  assert.deepEqual(said(p), [], 'издали молчит');
+  assert.deepEqual(said(p), [], 'silent from afar');
   s.place(me, 10, 0);
   run(p, 1);
   assert.deepEqual(said(p), ['tower.snuffer']);
@@ -177,8 +177,8 @@ test('Игнат: говорит, когда подошёл, и когда ра�
   assert.ok(!at(p) && of(p, 'cue').some((e) => e.id === 'city.ignat.gone'));
   const deep = field('city', (q) => { put(q, IGNAT, 4, 0); });
   run(deep, 0.2);
-  assert.ok(!at(deep) && !said(deep).length, 'не кампания');
+  assert.ok(!at(deep) && !said(deep).length, 'not the campaign');
   const later = field('city', (q) => { campaign(q, '5-3'); q.s.w.profile.unlocked.push('person:ignat'); put(q, IGNAT, 4, 0); });
   run(later, 0.2);
-  assert.ok(!at(later) && !said(later).length, 'уже у костра');
+  assert.ok(!at(later) && !said(later).length, 'already at the campfire');
 });

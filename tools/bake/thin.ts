@@ -1,42 +1,42 @@
-// Лишние треугольники: на ровном месте точка сходится с соседкой, если сдвиг меньше точки экрана и краски те же.
-// Так враг рисуется одной и той же сеткой и рядом, и вдали, а толпа стоит почти вдвое дешевле.
+// Excess triangles: on flat spots a point merges into a neighbor if the shift is under a screen point and paints match.
+// So a foe draws with one mesh near and far, and a crowd costs almost half.
 import { orderIndex } from './order.ts';
 import { MAT, UNIT, type Group, type GroupName, type Model } from '../../src/view/render/model.ts';
 
 /**
- * shift: насколько поверхность вправе сдвинуться, м. turn: косинус, сильнее грань не поворачивается. dark: сетка только для тени, краски не важны.
- * Чем соседки вправе отличаться: normal косинус между нормалями, color цвет, shade затенение, edge кромка.
+ * shift: how far the surface may move, m. turn: cosine, a face turns no more than this. dark: mesh only for shadow, paints don't matter.
+ * What neighbors may differ in: normal cosine between normals, color, shade occlusion, edge rim.
  */
 type Rule = { shift: number; turn: number; normal: number; color: number; shade: number; edge: number; dark?: boolean };
-/** При обычной камере точка экрана на герое около 9 мм. */
+/** With the normal camera a screen point on the hero is about 9 mm. */
 const SEEN: Rule = { shift: 0.012, turn: 0.5, normal: 0.78, color: 30, shade: 65, edge: 80 };
-/** Самые тяжёлые сетки гуще точек экрана: им можно сдвинуться чуть сильнее. */
+/** The heaviest meshes are denser than screen points: they can shift a bit more. */
 const HEAVY = 12000, BIG: Rule = { ...SEEN, shift: 0.015, normal: 0.72, color: 38, shade: 80, edge: 110 };
-/** Хвоя: отдельных игл в кроне не разглядеть, краска у соседних рядов разная. */
+/** Needles: single needles in a crown can't be made out, neighbor rows differ in paint. */
 const NEEDLES: Rule = { shift: 0.012, turn: 0.5, normal: 0.6, color: 45, shade: 80, edge: 120 };
-/** Клетка карты теней от 2 см. Тень героя растянута фонарём в его же руке, ему сдвиг меньше. */
+/** Shadow map cell from 2 cm. Hero shadow is stretched by the lantern in their own hand, less shift for them. */
 const DARK: Rule = { ...SEEN, shift: 0.05, turn: 0.2, dark: true }, DARK_HERO: Rule = { ...DARK, shift: 0.01 };
-/** Насколько у соседок вправе различаться доля одной кости. */
+/** How much neighbors may differ in one bone's share. */
 const BONE = 40;
-/** Грань не вытягивается в иглу: площадь к квадрату длинной стороны. */
+/** A face doesn't stretch into a needle: area to long side squared. */
 const THIN = 0.03;
 const PASSES = 12;
-/** Чисел в симметричной матрице 4×4: сумма квадратов расстояний до плоскостей граней вокруг точки. */
+/** Numbers in a symmetric 4×4 matrix: sum of squared distances to the planes of faces around a point. */
 const SUM = 10;
 
-/** Живых в кадре до сорока, коряг и елей до ста, и каждая копия одной и той же ступенью: подробной, у елей второй. */
+/** Up to forty living in frame, up to a hundred snags and firs, each copy with the same level: detailed, second for firs. */
 const MANY = /^(mobs|boss|people)\/|^forest\/(snag|broken-\d|mush-1)$|^city\/bridge$/, FIR = /\b(fir|fir-\w+)$/;
-/** Тень героя растянута фонарём, ему и его вещам сетка тени точнее. */
+/** Hero shadow is stretched by the lantern, their shadow mesh and items' is finer. */
 const WORN = /^(hero|armor|melee|ranged|legend)\//;
 
-/** Последний шаг запекания: лишние грани прочь, порядок под видеокарту, сетка тени рядом. В игре на это уходило до 0,4 с с каждого перехода. */
+/** Last bake step: drop excess faces, order for the GPU, shadow mesh beside. In game this took up to 0.4 s per transition. */
 export function finish(name: string, m: Model): Model {
   const lods = m.lods.map((l) => ({ ...l })), body = lods[0].solid, crown = lods[1]?.leaf;
   if (body && MANY.test(name)) lods[0].solid = { ...body, index: thinIndex(body, body.index.length / 3 > HEAVY ? BIG : SEEN) };
   if (crown && FIR.test(name)) lods[1].leaf = { ...crown, index: thinIndex(crown, NEEDLES) };
   const shade = lods[Math.min(1, lods.length - 1)], worn = WORN.test(name);
   if (shade.solid && (m.bones || worn)) shade.solid = { ...shade.solid, dark: orderIndex({ ...shade.solid, index: thinIndex(shade.solid, worn ? DARK_HERO : DARK) }) };
-  // вещи героя в одном экземпляре, а по их точкам меряют хват: порядок не трогаем
+  // hero items are single instances and grip is measured by their points: don't touch order
   if (worn) return { ...m, lods };
   const inner = INNER.test(name);
   for (const l of lods) for (const k of Object.keys(l) as GroupName[]) {
@@ -45,16 +45,16 @@ export function finish(name: string, m: Model): Model {
   }
   return { ...m, lods };
 }
-/** Стоят десятками, камера их видит только сверху и сбоку, а граней внутри друг друга у них много: до половины. Тяжелее DENSE не берём: такие ступени в россыпь не идут. */
+/** Stand by the dozen, the camera sees them only from above and side, with many faces inside each other: up to half. Don't take heavier than DENSE: such levels don't go into scatter. */
 const INNER = /^mines\/(wall|spire|stalagmite|palecap)-\d|^forest\/(glowcap|cliff|bush|mush|broken)-\d|^forest\/(fir|fir-\w+|birch|aspen|snag)$|^city\/(wall|turret|brickset|cobble)-\d|^city\/bridge$|^swamp\/(bank|deck|sallow)-\d|^pass\/(wall|cliff|rock)-\d/;
 const DENSE = 4000;
-/** Возвышение и число сторон, с которых смотрим на грань. Ниже камера не опускается даже для дальнего края кадра. */
+/** Elevation and number of sides to view a face from. The camera doesn't go lower even for the far frame edge. */
 const LOOKS = [0.1, 0.3, 0.55, 0.9, 1.3].flatMap((e) => Array.from({ length: 20 }, (_, k): [number, number, number] => { const a = ((k + e) * Math.PI) / 10; return [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)]; }));
-/** Места на грани, доли двух сторон. */
+/** Spots on a face, shares of two sides. */
 const DOTS = [[1 / 3, 1 / 3], [0.94, 0.03], [0.03, 0.94], [0.03, 0.03], [0.48, 0.48], [0.48, 0.04], [0.04, 0.48], [0.2, 0.2], [0.6, 0.2], [0.2, 0.6]];
-/** Грани, которые видны хоть с одной стороны: спрятанные в соседнем пласте и смотрящие в землю не рисуем вовсе. sheet: лист виден с обеих сторон. */
+/** Faces visible from at least one side: hidden in a neighbor layer and facing the ground are not drawn at all. sheet: a sheet is visible from both sides. */
 export function outside(g: Group, sheet = false): Group['index'] {
-  const P = g.position, count = g.index.length / 3, f = new Float64Array(count * 9); // угол и две стороны
+  const P = g.position, count = g.index.length / 3, f = new Float64Array(count * 9); // corner and two sides
   for (let t = 0; t < count; t++) for (let k = 0; k < 3; k++) { const a = P[g.index[t * 3] * 4 + k]; f[t * 9 + k] = a * UNIT; f[t * 9 + 3 + k] = (P[g.index[t * 3 + 1] * 4 + k] - a) * UNIT; f[t * 9 + 6 + k] = (P[g.index[t * 3 + 2] * 4 + k] - a) * UNIT; }
   const blocked = (x: number, y: number, z: number, [dx, dy, dz]: readonly number[], own: number): boolean => {
     for (let t = 0, o = 0; t < count; t++, o += 9) {
@@ -74,7 +74,7 @@ export function outside(g: Group, sheet = false): Group['index'] {
   });
   return g.index.filter((_, i) => open[Math.floor(i / 3)]);
 }
-/** Точки в том порядке, в каком их берут грани, ничьих нет. */
+/** Points in the order faces take them, no orphans. */
 function compact(g: Group): Group {
   const n = g.position.length / 4, to = new Int32Array(n).fill(-1), from: number[] = [];
   for (const v of g.index) if (to[v] < 0) { to[v] = from.length; from.push(v); }
@@ -85,7 +85,7 @@ function compact(g: Group): Group {
 
 export function thinIndex(g: Group, rule = SEEN): Group['index'] {
   const { position: P, normal: N, color: C, bake: B, skin: S } = g, n = P.length / 4, idx = Uint32Array.from(g.index), count = idx.length / 3;
-  // точки одного места с разными нормалями и красками двигаются только вместе
+  // points of one spot with different normals and paints move only together
   const known = new Map<number, number>(), spot = new Int32Array(n), at: number[] = [];
   for (let i = 0; i < n; i++) {
     const o = i * 4, key = ((P[o] + 32768) * 65536 + P[o + 1] + 32768) * 65536 + P[o + 2] + 32768;
@@ -95,7 +95,7 @@ export function thinIndex(g: Group, rule = SEEN): Group['index'] {
   }
   const spots = at.length / 3, sum = new Float64Array(spots * SUM), faces: number[][] = Array.from({ length: spots }, () => []), alive = new Uint8Array(count).fill(1);
   const face = [0, 0, 0, 0], other = [0, 0, 0, 0];
-  /** Нормаль и удвоенная площадь. */
+  /** Normal and doubled area. */
   const plane = (out: number[], a: number, b: number, c: number): void => {
     a *= 3; b *= 3; c *= 3;
     const ux = at[b] - at[a], uy = at[b + 1] - at[a + 1], uz = at[b + 2] - at[a + 2], vx = at[c] - at[a], vy = at[c + 1] - at[a + 1], vz = at[c + 2] - at[a + 2];
@@ -113,7 +113,7 @@ export function thinIndex(g: Group, rule = SEEN): Group['index'] {
     plane(face, v[0], v[1], v[2]);
     for (let k = 0; k < 3; k++) { add(v[k], face[0], face[1], face[2], v[0]); faces[v[k]].push(t); const e = pair(v[k], v[(k + 1) % 3]); sides.set(e, (sides.get(e) ?? 0) + 1); }
   }
-  // край листа ничем не держится: ставим вдоль него плоскость поперёк
+  // sheet edge is held by nothing: put a crosswise plane along it
   for (let t = 0; t < count; t++) {
     if (!alive[t]) continue;
     const v = [spot[idx[t * 3]], spot[idx[t * 3 + 1]], spot[idx[t * 3 + 2]]];
@@ -135,14 +135,14 @@ export function thinIndex(g: Group, rule = SEEN): Group['index'] {
     const face = facing(a, b);
     a *= 4; b *= 4;
     if (S) for (const bone of [S[a], S[a + 1], S[b], S[b + 1]]) if (Math.abs(share(a, bone) - share(b, bone)) > BONE) return false;
-    if (rule.dark) return (B[a + 3] === MAT.glow) === (B[b + 3] === MAT.glow); // светящееся тени не бросает
+    if (rule.dark) return (B[a + 3] === MAT.glow) === (B[b + 3] === MAT.glow); // glowing casts no shadow
     if (face < rule.normal * 127 * 127 || B[a + 3] !== B[b + 3] || Math.abs(B[a] - B[b]) > rule.shade || Math.abs(B[a + 1] - B[b + 1]) > rule.edge) return false;
     for (let k = 0; k < 3; k++) if (Math.abs(C[a + k] - C[b + k]) > rule.color) return false;
     return true;
   };
 
   const busy = new Uint8Array(spots), twin = new Map<number, number>(), near = new Set<number>(), corner = [0, 0, 0];
-  /** Можно ли свести p в q; twin получает, какая точка какой становится. */
+  /** Whether p can collapse into q; twin gets which point becomes which. */
   function fits(p: number, q: number): boolean {
     twin.clear(); near.clear();
     for (const t of faces[q]) if (alive[t]) for (let k = 0; k < 3; k++) { const v = idx[t * 3 + k]; if (spot[v] === q) near.add(v); }

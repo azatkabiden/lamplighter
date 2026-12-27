@@ -1,4 +1,4 @@
-// Движок эффектов: семь слоёв, семь вызовов отрисовки. Что рисовать, решают книги и index.ts.
+// Effects engine: seven layers, seven draw calls. What to draw is decided by the books and index.ts.
 import * as THREE from 'three';
 import type { Lamp, View } from '../render/index.ts';
 import { ATLAS, GLYPHS, GRAIN, paintAtlas, paintGrain, SHAPE, type Shape } from './atlas.ts';
@@ -8,23 +8,23 @@ import { Layer, Ring } from './layer.ts';
 import type { Drip, Effect, Glow, Mark, Puff, Ray, RayStyle, Slash } from './look.ts';
 import { RAYS, ROWS } from './shade.ts';
 
-/** Где и как сыграть. Объект один на всех: engine.at(x, z) возвращает его чистым. */
-export interface Place { x: number; y: number; z: number; face: number; r: number; arc: number; tx: number; ty: number; tz: number; /** Якорь хозяина, −1 нет. */ anchor: number; dir: number; scale: number; /** Пол под ногами: на нём кольца и гарь. */ floor: number; /** Через сколько секунд начать. */ wait: number }
-/** Чем рисуют на один кадр: сначала поля, потом sprite, decal, beam, zone или digit. Числа с точкой через поля, а не доводами: иначе каждое ложится в мусор. */
-export interface Pen { x: number; y: number; z: number; x2: number; y2: number; z2: number; size: number; turn: number; alpha: number; spin: number; width: number; grain: number; face: number; r: number; r0: number; /** Угол сектора и дуги, ширина полосы. */ w: number; fill: number; strike: number; pattern: number; priority: number; ox: number; oy: number; lean: number; k: number; /** Строка тени от стен + 1, 0: зона открыта вся. */ shade: number }
+/** Where and how to play. One object for all: engine.at(x, z) returns it clean. */
+export interface Place { x: number; y: number; z: number; face: number; r: number; arc: number; tx: number; ty: number; tz: number; /** Owner anchor, −1 none. */ anchor: number; dir: number; scale: number; /** Floor underfoot: rings and scorch go on it. */ floor: number; /** Delay before start, seconds. */ wait: number }
+/** What draws one frame: fields first, then sprite, decal, beam, zone or digit. Fractional numbers go through fields, not arguments: otherwise each one becomes garbage. */
+export interface Pen { x: number; y: number; z: number; x2: number; y2: number; z2: number; size: number; turn: number; alpha: number; spin: number; width: number; grain: number; face: number; r: number; r0: number; /** Sector and arc angle, strip width. */ w: number; fill: number; strike: number; pattern: number; priority: number; ox: number; oy: number; lean: number; k: number; /** Wall shadow row + 1, 0: the whole zone is open. */ shade: number }
 export interface Tuning { density: number; calm: boolean; still: boolean; scheme: Scheme; bold: boolean }
 
 const RAY: Record<RayStyle, number> = { beam: 0, bolt: 1, thread: 2, pillar: 3, god: 4, rope: 5, tail: 6 };
 const SLASH = { arc: 0, thrust: 1, chop: 2 }, BAND = 3;
 const TAU = Math.PI * 2, LIVE = 512, LAMPS = 6, HELD = 4;
-/** Зон на экране и чисел в записи одной. */
+/** Zones on screen and numbers per entry. */
 export const MAX_ZONES = 256;
 const Z = 16, DICE = 8192;
 export const MAX_PUFFS = 5000;
-/** Точек клинка в ленте и промежутков между двумя точками. */
+/** Blade points in a ribbon and segments between two points. */
 const POINTS = 20, SMOOTH = 3, RIBBONS = 6;
 
-/** Облачко, приведённое к одному виду. Описания в книгах разной формы и с целыми вперемешку, и движок языка упаковывал бы каждое прочитанное число. */
+/** A puff brought to one shape. Descriptions in the books vary in shape and mix integers, and the JS engine would box every number read. */
 type Brew = { n: number; size0: number; size1: number; life0: number; life1: number; speed0: number; speed1: number; cone: number; lift: number; drag: number; fall: number; from: number; y0: number; y1: number; spin: number; stretch: number; delay: number; over: number; shape: number; ink: number; dir: number; on: number; wide: boolean; per: boolean; key: boolean; upright: boolean; stay: boolean; hero: boolean };
 const OUT = 0, ALONG = 1, BACK = 2, IN = 3, LINE = 1, CIRCLE = 2, SECTOR = 3, RIM = 4;
 const brews = new Map<Puff, Brew>();
@@ -35,32 +35,32 @@ const brewed = (p: Puff): Brew => ({
   wide: !!p.wide, per: !!p.per, key: !!p.key, upright: !!p.upright, stay: p.to === 'stay', hero: p.to === 'hero',
 });
 function brew(p: Puff): Brew { let b = brews.get(p); if (!b) brews.set(p, (b = brewed(p))); return b; }
-// Первая запись задаёт дробные поля всем остальным.
+// The first entry sets fractional fields for all the rest.
 brewed({ shape: 'dab', ink: 'gold', n: 0.5, size: [0.5, 0.5], life: [0.5, 0.5], speed: [0.5, 0.5], cone: 0.5, lift: 0.5, drag: 0.5, fall: 0.5, from: 0.5, y: [0.5, 0.5], spin: 0.5, stretch: 0.5, delay: 0.5, over: 0.5 });
 
 type Mesh = THREE.Mesh<THREE.InstancedBufferGeometry | THREE.BufferGeometry, THREE.RawShaderMaterial>;
 type Slot = { layer: Layer | Ring; buffer: THREE.InstancedInterleavedBuffer; mesh: Mesh; range: { start: number; count: number } };
 export type Ribbon = { ink: number; life: number; on: boolean; n: number; readonly p: Float32Array; readonly t: Float64Array };
 
-/** Рисунок частиц один на все уровни: считается 100 мс, поэтому только при первой загрузке. */
+/** One particle texture for all levels: takes 100 ms to compute, so only on first load. */
 let atlasPixels: Uint8Array | null = null, grainPixels: Uint8Array | null = null;
 export function createEngine(view: View) {
   const tuning: Tuning = { density: 1, calm: false, still: false, scheme: 'plain', bold: false };
   const puffs = new Ring(MAX_PUFFS, LIVE, 20), marks = new Layer(192, 16), zones = new Layer(MAX_ZONES, Z), slashes = new Layer(80, 16), rays = new Layer(128, 12), digits = new Layer(256, 12);
   let now = 0, die = 0, tick = 0;
-  /** Своя случайность: снимки повторяются, а игру она не трогает. Таблицей: в горячем месте число берут прямо из неё, без вызова и мусора. */
+  /** Own randomness: screenshots are repeatable and it doesn't touch the game. A table: hot spots read numbers straight from it, with no call or garbage. */
   const dice = new Float64Array(DICE);
   for (let i = 0, seed = 1; i < DICE; i++) { seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9 | 0; dice[i] = ((seed ^ (seed >>> 13)) >>> 0) / 4294967296; }
   const rnd = (): number => dice[die++ & (DICE - 1)];
 
-  // ---------- видеокарта ----------
+  // ---------- GPU ----------
   const texture = (data: Uint8Array, size: number, wrap: THREE.Wrapping): THREE.DataTexture => {
     const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.wrapS = t.wrapT = wrap; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
     return t;
   };
   const atlas = texture((atlasPixels ??= paintAtlas()), ATLAS, THREE.ClampToEdgeWrapping), grain = texture((grainPixels ??= paintGrain()), GRAIN, THREE.RepeatWrapping), numerals = drawDigits();
-  /** Расстояния до стен по лучам каждой зоны, см. shade.ts. */
+  /** Distances to walls along each zone's rays, see shade.ts. */
   const shadeMap = new THREE.DataTexture(new Float32Array(RAYS * ROWS), RAYS, ROWS, THREE.RedFormat, THREE.FloatType);
   shadeMap.needsUpdate = true;
   const hot = new Float32Array(INK_NAMES.length * 4), cool = new Float32Array(INK_NAMES.length * 4), anchors = new Float32Array(SRC.ANCHORS * 4);
@@ -86,7 +86,7 @@ export function createEngine(view: View) {
   const slot = (layer: Layer | Ring, shape: { p: Float32Array; i: Uint16Array }, vs: string, fs: string, order: number, o?: THREE.ShaderMaterialParameters): Slot => {
     const g = new THREE.InstancedBufferGeometry(), buffer = new THREE.InstancedInterleavedBuffer(layer.data, layer.stride);
     buffer.setUsage(THREE.DynamicDrawUsage);
-    // Список отрезков ведём сами: очистка и новое заполнение каждый кадр это мусор.
+    // We keep the segment list ourselves: clearing and refilling every frame is garbage.
     buffer.clearUpdateRanges = () => {};
     if (layer instanceof Ring) buffer.onUpload(() => layer.sent());
     g.setAttribute('position', new THREE.BufferAttribute(shape.p, 3)).setIndex(new THREE.BufferAttribute(shape.i, 1));
@@ -94,13 +94,13 @@ export function createEngine(view: View) {
     g.instanceCount = 0;
     return { layer, buffer, mesh: add(g, material(vs, fs, o), order), range: { start: 0, count: 0 } };
   };
-  // Порядок рендера: 4 земля, 5 вода, 6 стекло, 8 светлячки.
+  // Render order: 4 ground, 5 water, 6 glass, 8 fireflies.
   const slots = [
     slot(marks, quad, SRC.MARK_VS, SRC.MARK_FS, 5.1), slot(zones, strip, SRC.ZONE_VS, SRC.ZONE_FS, 5.15), slot(slashes, strip, SRC.SLASH_VS, SRC.SLASH_FS, 7.1),
     slot(rays, strip, SRC.RAY_VS, SRC.RAY_FS, 7.2), slot(puffs, quad, SRC.PUFF_VS, SRC.PUFF_FS, 7.5), slot(digits, quad, SRC.DIGIT_VS, SRC.DIGIT_FS, 9, { depthTest: false }),
   ];
 
-  // ---------- ленты ----------
+  // ---------- ribbons ----------
   const ROW = (POINTS - 1) * SMOOTH + 1, ribbonPos = new Float32Array(RIBBONS * ROW * 6), ribbonInfo = new Float32Array(RIBBONS * ROW * 8), ribbonIndex = new Uint16Array(RIBBONS * (ROW - 1) * 6);
   const ribbons: Ribbon[] = Array.from({ length: RIBBONS }, () => ({ ink: 0, life: 0.2, on: false, n: 0, p: new Float32Array(POINTS * 6), t: new Float64Array(POINTS) }));
   const ribbonGeometry = new THREE.BufferGeometry(), aPos = new THREE.BufferAttribute(ribbonPos, 3).setUsage(THREE.DynamicDrawUsage), aInfo = new THREE.BufferAttribute(ribbonInfo, 4).setUsage(THREE.DynamicDrawUsage);
@@ -118,7 +118,7 @@ export function createEngine(view: View) {
       if (r.n < 2) continue;
       const total = (r.n - 1) * SMOOTH + 1;
       for (let i = 0; i < ROW; i++) {
-        // Лишние строки сжаты в последнюю точку: вырожденные треугольники ничего не стоят.
+        // Extra rows are collapsed into the last point: degenerate triangles cost nothing.
         const f = Math.min(i, total - 1) / SMOOTH, k = Math.min(r.n - 2, Math.floor(f)), t = f - k, a = Math.max(0, k - 1) * 6, b = k * 6, c = b + 6, d = Math.min(r.n - 1, k + 2) * 6;
         for (let j = 0; j < 6; j++) ribbonPos[row * 6 + j] = curve(r.p[a + j], r.p[b + j], r.p[c + j], r.p[d + j], t);
         const age = (now - (r.t[k] + (r.t[k + 1] - r.t[k]) * t)) / r.life, o = row * 8;
@@ -129,12 +129,12 @@ export function createEngine(view: View) {
     }
     ribbonMesh.visible = row > 0;
     ribbonGeometry.setDrawRange(0, Math.max(0, (row - 1) * 6));
-    // Между лентами полоса не тянется: её четырёхугольник сжимаем.
+    // No strip stretches between ribbons: its quad is collapsed.
     aPos.needsUpdate = aInfo.needsUpdate = row > 0;
   }
   for (let i = 1; i < RIBBONS; i++) ribbonIndex.fill(0, (i * ROW - 1) * 6, i * ROW * 6);
 
-  // ---------- якоря: за кем следовать ----------
+  // ---------- anchors: whom to follow ----------
   const owner = new Int32Array(SRC.ANCHORS).fill(-1), used = new Float64Array(SRC.ANCHORS).fill(-1);
   function anchor(id: number): number {
     let best = 1;
@@ -143,7 +143,7 @@ export function createEngine(view: View) {
     return best;
   }
 
-  // ---------- лампы ----------
+  // ---------- lamps ----------
   type Live = { lamp: Lamp; color: THREE.Color; born: number; life: number; power: number };
   const lampPool: Live[] = Array.from({ length: LAMPS }, () => { const color = new THREE.Color(); return { lamp: { at: [0.5, 0.5, 0.5], color, power: 0.5, range: 1.5 }, color, born: -9.5, life: 0, power: 0.5 }; });
   const lamps: Lamp[] = [];
@@ -160,7 +160,7 @@ export function createEngine(view: View) {
 
   const heldPool: Live[] = Array.from({ length: HELD }, () => { const color = new THREE.Color(); return { lamp: { at: [0.5, 0.5, 0.5], color, power: 0.5, range: 1.5 }, color, born: 0.5, life: 0.5, power: 0.5 }; });
   let held = 0;
-  /** Лампа, пока зовут каждый кадр: место и сила k у пера. Мест четыре, дальние уступают ближним к герою. */
+  /** Lamp while called every frame: place and strength k at the pen. Four slots, far ones yield to those near the hero. */
   function hold(g: Glow): void {
     const dx = pen.x - anchors[0], dz = pen.z - anchors[2], d = dx * dx + dz * dz;
     let i = held;
@@ -168,21 +168,21 @@ export function createEngine(view: View) {
     const l = heldPool[i], c = tone[g.ink], p = l.lamp.at;
     p[0] = pen.x; p[1] = pen.y + (g.y ?? 0.8); p[2] = pen.z;
     l.color.r = c[0]; l.color.g = c[1]; l.color.b = c[2];
-    // born здесь даль до героя
+    // born here is the distance to the hero
     l.born = d; l.lamp.range = g.range; l.lamp.power = g.power * pen.k * (tuning.calm ? 0.6 : 1);
   }
 
-  // ---------- мазки ----------
+  // ---------- strokes ----------
   const pen: Pen = { x: 0.5, y: 0.5, z: 0.5, x2: 0.5, y2: 0.5, z2: 0.5, size: 0.5, turn: 0.5, alpha: 0.5, spin: 0.5, width: 0.5, grain: 0.5, face: 0.5, r: 0.5, r0: 0.5, w: 0.5, fill: 0.5, strike: 0.5, pattern: 0.5, priority: 0.5, ox: 0.5, oy: 0.5, lean: 0.5, k: 0.5, shade: 0 };
   const here: Place = { x: 0, y: 0, z: 0, face: 0, r: 1, arc: 2, tx: 0, ty: 0, tz: 0, anchor: -1, dir: 1, scale: 1, floor: 0, wait: 0 };
-  // Поля сразу дробные: целые потом меняли бы вид объекта.
+  // Fields are fractional from the start: integers would later change the object's shape.
   for (const k of ['x', 'y', 'z', 'face', 'r', 'arc', 'tx', 'ty', 'tz', 'scale', 'floor', 'wait'] as const) here[k] = 0.5;
   function at(x: number, z: number, y = 0): Place {
     here.x = here.tx = x; here.y = here.ty = here.floor = y; here.z = here.tz = z;
     here.face = 0; here.r = 1; here.arc = 2; here.anchor = -1; here.dir = 1; here.scale = 1; here.wait = 0;
     return here;
   }
-  /** Дробное число штук: остаток по жребию, поэтому и редкие капли идут ровно. */
+  /** Fractional count: the remainder is rolled, so even rare drops come evenly. */
   const some = (n: number): number => Math.floor(n + rnd());
 
   function puff(look: Puff, a: Place, times = 1, exact = 0): void {
@@ -204,7 +204,7 @@ export function createEngine(view: View) {
     }
     die = q & M;
   }
-  /** Постоянный источник за этот кадр: место уже в here. Чаще всего за кадр ничего не родится, поэтому сперва жребий. */
+  /** Continuous source for this frame: the spot is already in here. Most often nothing is born in a frame, so roll first. */
   function drip(list: readonly Drip[]): void {
     for (let i = 0; i < list.length; i++) { const d = list[i], p = brew(d.puff), n = Math.floor(d.rate * tick * p.n * (p.key ? 1 : tuning.density * (tuning.still ? 0.6 : 1)) + dice[die++ & (DICE - 1)]); if (n) puff(d.puff, here, 1, n); }
   }
@@ -216,7 +216,7 @@ export function createEngine(view: View) {
     d[o + 8] = SHAPE[m.shape]; d[o + 9] = INK[m.ink]; d[o + 10] = stay ? a.anchor : -1; d[o + 11] = tuning.still ? 0 : (m.spin ?? 0);
     d[o + 12] = (m.alpha ?? 1) * (m.flash && tuning.calm ? 0.35 : 1);
   }
-  /** Кольцо постоянной толщины: полоса, а не круг картинкой, поэтому и большое почти не занимает экран. */
+  /** Ring of constant thickness: a strip, not a textured circle, so even a large one covers little screen. */
   function band(m: Mark, a: Place): void {
     const wide = (m.wide ? a.r : 1) * a.scale, born = now + a.wait + (m.delay ?? 0), o = slashes.add(born + m.life), d = slashes.data;
     const stay = !!m.stay && a.anchor >= 0;
@@ -239,19 +239,19 @@ export function createEngine(view: View) {
     line(o, r.style, r.ink);
     rays.data[o + 7] = born; rays.data[o + 8] = r.life;
   }
-  /** Луч из пера, живёт кадр. */
+  /** Beam from the pen, lives one frame. */
   function line(o: number, style: RayStyle, ink: Ink): void {
     const d = rays.data;
     d[o] = pen.x; d[o + 1] = pen.y; d[o + 2] = pen.z; d[o + 3] = pen.width; d[o + 4] = pen.x2; d[o + 5] = pen.y2; d[o + 6] = pen.z2; d[o + 7] = 0; d[o + 8] = -1; d[o + 9] = INK[ink]; d[o + 10] = RAY[style]; d[o + 11] = pen.grain;
   }
 
-  // ---------- зоны: по важности ----------
-  // Рисуются от неважных к важным: опасная ложится поверх, а если мест не хватило, уходят неважные.
+  // ---------- zones: by importance ----------
+  // Drawn from unimportant to important: a dangerous one goes on top, and if slots run out, the unimportant ones drop.
   const zoneData = new Float32Array(MAX_ZONES * Z), rank = new Float64Array(MAX_ZONES), order = new Int16Array(MAX_ZONES);
   let zoneCount = 0;
-  /** Из пера. kind: 0 круг, 1 сектор, 2 кольцо, 3 полоса, 4 полоса с круглыми концами. edge: 0 опасно, 1 помощь, 2 без контура, 3 одна заливка контура под дорожку, 4 тело дорожки. */
+  /** From the pen. kind: 0 circle, 1 sector, 2 ring, 3 strip, 4 strip with round ends. edge: 0 danger, 1 help, 2 no outline, 3 outline fill only under a lane, 4 lane body. */
   function zone(kind: number, ink: Ink, edgeInk: Ink, edge: number): void {
-    // Даль от героя до края: у полосы до её отрезка.
+    // Distance from the hero to the edge: for a strip, to its segment.
     let dx = anchors[0] - pen.x, dz = anchors[2] - pen.z, size = pen.r;
     if (kind > 2) { const c = Math.cos(pen.face), n = Math.sin(pen.face), q = Math.min(pen.r, Math.max(0, dx * c + dz * n)); dx -= c * q; dz -= n * q; size = pen.w / 2; }
     const value = pen.priority * 1000 - Math.min(400, Math.max(0, Math.sqrt(dx * dx + dz * dz) - size)) - (edge === 3 ? 500 : 0);
@@ -276,13 +276,13 @@ export function createEngine(view: View) {
   const taken = meshes.map((m) => { const order = m.renderOrder; m.renderOrder = 0; return view.addLayer(m, order); });
 
   const engine = {
-    /** Для замеров. */
+    /** For measurements. */
     meshes: meshes as readonly Mesh[],
     tuning, shadeMap, at, here, pen, puff, drip, mark, slash, ray, lamp, hold, zone, anchor, rnd, some, lamps: lamps as readonly Lamp[],
     get now() { return now; },
-    /** Секунд в этом кадре. */
+    /** Seconds in this frame. */
     get tick() { return tick; },
-    /** Всё из описания сразу. */
+    /** Everything from the description at once. */
     play(e: Effect, a: Place, times = 1): void {
       if (e.marks) for (const m of e.marks) mark(m, a);
       if (e.slashes) for (const s of e.slashes) slash(s, a);
@@ -290,7 +290,7 @@ export function createEngine(view: View) {
       if (e.puffs) for (const p of e.puffs) puff(p, a, times);
       if (e.lamp) lamp(e.lamp, a);
     },
-    // ---------- на один кадр ----------
+    // ---------- for one frame ----------
     sprite(shape: Shape, ink: Ink): void {
       const o = puffs.put(), d = puffs.data;
       if (o < 0) return;
@@ -308,7 +308,7 @@ export function createEngine(view: View) {
       if (o < 0) return;
       d[o] = pen.x; d[o + 1] = pen.y; d[o + 2] = pen.z; d[o + 3] = pen.size; d[o + 4] = pen.ox; d[o + 5] = pen.oy; d[o + 6] = glyph; d[o + 7] = INK[ink]; d[o + 8] = pen.alpha; d[o + 9] = pen.lean;
     },
-    /** Лента за клинком: взять, каждый кадр push(основание, острие), в конце on = false. Нет свободной: null. */
+    /** Ribbon behind a blade: take it, push(base, tip) every frame, on = false at the end. None free: null. */
     ribbon(ink: Ink, life = 0.16): Ribbon | null {
       const r = ribbons.find((it) => !it.on && (!it.n || now - it.t[it.n - 1] > it.life)) ?? null;
       if (r) { r.ink = INK[ink]; r.life = life; r.on = true; r.n = 0; }
@@ -320,12 +320,12 @@ export function createEngine(view: View) {
       r.p[o] = ax; r.p[o + 1] = ay; r.p[o + 2] = az; r.p[o + 3] = bx; r.p[o + 4] = by; r.p[o + 5] = bz;
       r.t[r.n++] = now;
     },
-    /** Взмах сорвали: мазки хозяина, которые ещё не начались, не появятся. */
+    /** The swing was cancelled: the owner's strokes that haven't started won't appear. */
     cancelSlashes(anchorAt: number): void {
       const d = slashes.data;
       for (let i = 0; i < slashes.timed; i++) if (d[i * 16 + 14] === anchorAt && d[i * 16 + 8] > now) { d[i * 16 + 8] = 1e9; slashes.ends[i] = 0; }
     },
-    /** Замах ещё доводится: мазок ляжет туда, куда повернётся рука. */
+    /** The windup is still aiming: the stroke will land where the arm turns. */
     aimSlashes(anchorAt: number, face: number): void {
       const d = slashes.data;
       for (let i = 0; i < slashes.timed; i++) if (d[i * 16 + 14] === anchorAt && d[i * 16 + 8] > now) d[i * 16 + 3] = face;
@@ -365,10 +365,10 @@ export function createEngine(view: View) {
       for (let i = 0; i < held; i++) lamps[n++] = heldPool[i].lamp;
       if (lamps.length !== n) lamps.length = n;
     },
-    /** Другой мир: от прошлого на экране ничего не остаётся. */
+    /** Another world: nothing from the previous one stays on screen. */
     clear(): void { for (const s of slots) s.layer.clear(); for (const l of lampPool) l.life = 0; for (const r of ribbons) { r.n = 0; r.on = false; } owner.fill(-1); used.fill(-1); held = zoneCount = 0; lamps.length = 0; },
     recolor(): void { fillInks(hot, cool, tuning.scheme); },
-    /** Сколько живёт и сколько слоёв рисуется. */
+    /** How long it lives and how many layers are drawn. */
     stats(): { puffs: number; marks: number; zones: number; slashes: number; rays: number; digits: number; calls: number } {
       return { puffs: puffs.alive(now), marks: marks.count, zones: zones.count, slashes: slashes.count, rays: rays.count, digits: digits.count, calls: meshes.filter((o) => o.visible).length };
     },
@@ -386,7 +386,7 @@ function makeStrip(n: number): { p: Float32Array; i: Uint16Array } {
   return { p, i };
 }
 
-/** Цифры: красный канал тело, зелёный тёмный оклад. */
+/** Digits: red channel body, green dark rim. */
 function drawDigits(): THREE.Texture {
   const W = 64, H = 80, c = document.createElement('canvas'), g = c.getContext('2d')!;
   c.width = W * GLYPHS.length; c.height = H;

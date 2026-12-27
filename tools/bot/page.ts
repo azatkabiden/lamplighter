@@ -1,12 +1,12 @@
 import { describe, goTo, open } from './follow.ts';
 
-/** Повтор на странице: план или запись после #, ?stop — шаг, перед которым встать. play в консоли — весь прогон. */
+/** Replay on page: plan or record after #, ?stop — tick to stop before. play in console — the whole run. */
 const play = open(decodeURIComponent(location.hash.slice(1))), stop = Number(new URLSearchParams(location.search).get('stop') ?? 0);
 const text = document.getElementById('text')!, canvas = document.getElementById('map') as HTMLCanvasElement, c = canvas.getContext('2d')!;
-/** Точек в метре. */
+/** Points per meter. */
 const ZOOM = 22;
 
-/** Вид сверху: стены, зоны, предметы, снаряды, существа. */
+/** Top view: walls, zones, props, projectiles, creatures. */
 function draw(): void {
   const { s } = play.game, me = s.hero.actor(), X = (x: number): number => (x - me.x) * ZOOM + canvas.width / 2, Z = (z: number): number => (z - me.z) * ZOOM + canvas.height / 2;
   const disc = (x: number, z: number, r: number, color: string): void => { c.fillStyle = color; c.beginPath(); c.arc(X(x), Z(z), Math.max(2, r * ZOOM), 0, 7); c.fill(); };
@@ -29,13 +29,13 @@ function draw(): void {
 }
 function show(): void {
   const f = play.result.found;
-  text.textContent = `${describe(play)}${f ? `\n\nшаг ${f.step}, ${f.kind}: ${f.what}\n${f.stack}` : play.end ? '\n\nпрогон кончился' : ''}`;
+  text.textContent = `${describe(play)}${f ? `\n\nstep ${f.step}, ${f.kind}: ${f.what}\n${f.stack}` : play.end ? '\n\nthe run is over' : ''}`;
   draw();
 }
 document.querySelector('header')!.addEventListener('click', (e) => {
   const n = Number((e.target as HTMLElement).dataset.steps);
   if (!n) return;
-  // С открытым отладчиком «Шаг» останавливается перед самым шагом.
+  // With the debugger open, "Step" stops right before the tick.
   if (n === 1) debugger;
   goTo(play, play.game.steps + n);
   show();

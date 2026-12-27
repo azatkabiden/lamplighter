@@ -14,7 +14,7 @@ function suspended() {
   return {music,targets}
 }
 
-test('Смена темы после stop на паузе не оставляет таймеров',t=>{
+test('Theme change after stop on pause leaves no timers',t=>{
   const {music}=suspended()
   const start=t.mock.method(globalThis,'setInterval',()=>123)
   const stop=t.mock.method(globalThis,'clearInterval',()=>{})
@@ -25,7 +25,7 @@ test('Смена темы после stop на паузе не оставляе�
   assert.equal(stop.mock.calls.at(-1)?.arguments[0],123)
 })
 
-test('Короткий повторный замах не сокращает приглушение',()=>{
+test('A short repeated windup does not shorten ducking',()=>{
   const {music,targets}=suspended()
   music.duck(1)
   music.duck(.4)

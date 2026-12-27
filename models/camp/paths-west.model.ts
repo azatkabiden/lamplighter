@@ -1,4 +1,4 @@
-// Дорожка за мостиком: к теплице. Место [8, 9].
+// Path past the footbridge: to the greenhouse. Spot [8, 9].
 import { define, rng, type Part } from '../kit/index.ts';
 import { Bunch } from '../common/lib.ts';
 import { paving } from './kit.ts';

@@ -1,4 +1,4 @@
-// Гасильщик, он же Игнат. Числа атак лежат в data/bosses.ts, здесь порядок боя: гасило, лампы, темнота и память о прошлых боссах. Конец боя без удара: finale.ts.
+// The Snuffer, aka Ignat. Attack numbers are in data/bosses.ts, this is the fight flow: pole, lamps, darkness and memory of past bosses. Ending without a hit: finale.ts.
 import type { Content, Sim } from '../../../core/api.ts';
 import { blow, shape, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../../core/math.ts';
@@ -12,47 +12,47 @@ const row = data.bosses.snuffer, N = row.numbers, swing = data.attacks['snuffer.
 const roots = data.attacks['snuffer.roots'], jump = data.attacks['snuffer.jump'], burrow = data.attacks['snuffer.burrow'], dive = data.attacks['snuffer.dive'];
 const slash = blow({ tag: swing.id, base: swing.damage, push: 1.3 }), orb = blow({ tag: bolt.id, kind: 'ranged', base: bolt.damage * 0.7 }), hurt = blow({ tag: roots.id, base: roots.damage });
 const land = blow({ tag: jump.id, base: jump.damage, heavy: true, area: true }), burst = blow({ tag: burrow.id, base: burrow.damage, heavy: true, area: true }), stoop = blow({ tag: dive.id, base: dive.damage, heavy: true });
-/** Второй и третий взмах слабее: одна ошибка не должна стоить всей серии. */
+/** The second and third swings are weaker: one mistake shouldn't cost the whole series. */
 const more = blow({ tag: swing.id, base: swing.damage * 0.5, push: 1.3 });
-/** Тень самого Игната: слабее его, зато её не прервать. */
+/** Ignat's own Shadow: weaker than him, but can't be interrupted. */
 const late = blow({ tag: 'snuffer.echo', kind: 'hazard', base: swing.damage * 0.6 });
 const LEN = dive.warn!.len!, WIDE = dive.warn!.w!;
 
-/** Чего нет в таблице. Секунды и метры. */
+/** Things not in the table. Seconds and meters. */
 const T = {
   change: 3.2, home: 0.9,
-  /** Миг смены вида, когда зал гаснет или светлеет. */
+  /** The form change moment when the hall darkens or brightens. */
   peak: 1.7,
   near: [6, 4, 5], back: 0.6,
-  /** После связки переводит дух. Секунд по фазам. */
+  /** Catches his breath after a combo. Seconds by phase. */
   puff: [2.2, 2.2, 1.6],
-  /** После серии и переката старик выдохся: стоит, опершись на гасило. Лучший миг для ударов. */
+  /** After a series and roll the old man is spent: stands leaning on the pole. Best moment to hit. */
   tired: 3.6, open: 1.7,
-  /** Лампа зажглась рядом с ним: свет бьёт по глазам. И пока он на свету, удары сильнее. */
+  /** A lamp lit beside him: light hits his eyes. And while he's in light, hits are stronger. */
   blind: 2.4, bright: 1.5, glow: 6,
-  /** Первый и третий взмах подшагивают к герою, но не вплотную. */
+  /** The first and third swings step toward the hero, but not point-blank. */
   step: 1.3, stepTime: 0.22, gap: 2, twist: 0.5,
   roll: { crouch: 0.25, time: 0.42, far: 5, safe: 0.34 },
   orbR: 0.32, ray: 9, fan: TAU / 18,
-  /** К лампе идёт быстрым шагом, спиной к герою. Дольше give не идёт. */
+  /** Walks briskly to a lamp, back to the hero. Doesn't walk longer than give. */
   stride: 1.35, reach: 2.4, give: 6,
   recall: 34, brood: 9,
-  /** Тень Игната повторяет взмах через столько. */
+  /** Ignat's Shadow repeats the swing after this long. */
   echo: 0.95,
   crouch: 0.32, dig: 0.3, far: 1.6,
 };
 const SERIES = Array<string>(swing.numbers.hits).fill('snuffer.combo');
-/** Связки по фазам, идут по кругу: их можно выучить. */
+/** Combos by phase, cycled: learnable. */
 const PLANS = [
   [['snuffer.bolt'], SERIES, ['snuffer.bolt', 'snuffer.roll']],
   [['snuffer.bolt'], ['snuffer.roll', ...SERIES], ['snuffer.bolt', 'snuffer.roll']],
-  // Пень, Жаба, Бур, Сова: по одной атаке, в том порядке, в каком их встретил герой.
+  // Stump, Toad, Drill, Owl: one attack each, in the order the hero met them.
   [['snuffer.roots', 'snuffer.bolt'], ['snuffer.jump', ...SERIES], ['snuffer.burrow', 'snuffer.bolt'], ['snuffer.dive', ...SERIES]],
 ];
 
 const cue = (s: Sim, me: Actor, id: string, x = me.x, z = me.z, value = 0): void => s.emit('cue', { id, actor: me.id, x, z, value });
 const from = (me: Actor) => ({ source: me.id, team: me.team, x: me.x, z: me.z });
-const shades = (s: Sim, me: Actor): Actor[] => s.w.actors.filter((a) => a.master === me.id && a.def === 'ten' && !a.dead);
+const shades = (s: Sim, me: Actor): Actor[] => s.w.actors.filter((a) => a.master === me.id && a.def === 'shade' && !a.dead);
 const depth = (s: Sim, me: Actor, layer: 'under' | 'ground'): void => { if (me.layer !== layer) { me.layer = layer; s.emit('layer', { actor: me.id, layer }); } };
 
 function begin(s: Sim, me: Actor, again: boolean): void {
@@ -63,7 +63,7 @@ function begin(s: Sim, me: Actor, again: boolean): void {
   wake(s, me, again);
 }
 
-/** Пора гасить: идёт к лампе и накрывает её колпаком. true: занят этим. */
+/** Time to snuff: goes to a lamp and caps it. true: busy with this. */
 function errand(s: Sim, me: Actor): boolean {
   const d = me.data, now = s.w.time, all = lit(s);
   if (now < d.snuffAt || d.comboAt || !all.length) return false;
@@ -79,9 +79,9 @@ function pant(s: Sim, me: Actor): void {
   me.data.tiredUntil = me.restUntil = s.w.time + T.tired;
   cue(s, me, 'snuffer.tired', me.x, me.z, T.tired);
 }
-/** На свету: у горящей лампы или весь в искрах от вспышки. */
+/** In light: by a lit lamp or covered in sparks from a flash. */
 const seen = (s: Sim, me: Actor): boolean => me.data.glowUntil > s.w.time || s.level.lit(me.x, me.z);
-/** Герой зажёг лампу. Гасильщик рядом слепнет: замах сорван, стоит, закрывшись рукой. */
+/** Hero lit a lamp. The Snuffer nearby is blinded: windup broken, stands shielding himself with a hand. */
 function flare(s: Sim, p: Prop): void {
   const me = s.boss.active();
   light(s, p);
@@ -91,11 +91,11 @@ function flare(s: Sim, p: Prop): void {
   s.combat.status(me, status({ id: 'stun', time: T.blind, scripted: true }), s.w.hero.id, 0);
 }
 
-/** Подшагнуть к герою в начале взмаха: рисунок сразу лежит там, где ударит. */
+/** Step toward the hero at swing start: the drawing is right where it will hit. */
 function step(s: Sim, me: Actor, act: Action): void {
   const t = s.ai.target(me), zone = s.zone(act.zone);
   if (!t) return;
-  // Дальше первого взмаха целится вполоборота: шаг ему за бок спасает от всей серии.
+  // Past the first swing he aims at a half turn: a step behind his side saves from the whole series.
   const want = atan2(t.z - me.z, t.x - me.x), most = act.data.n ? T.twist : TAU;
   me.face = act.face = me.data.aim = act.data.n ? me.data.aim + Math.max(-most, Math.min(most, turn(me.data.aim, want))) : want;
   const far = Math.max(0, Math.min(act.data.n === 1 ? 0 : T.step, hypot(t.x - me.x, t.z - me.z) - T.gap)), free = s.nav.ray(me.x, me.z, me.x + cos(act.face) * (far + me.r), me.z + sin(act.face) * (far + me.r), true), go = Math.max(0, free * (far + me.r) - me.r);
@@ -104,7 +104,7 @@ function step(s: Sim, me: Actor, act: Action): void {
   if (zone) { zone.x = act.data.x; zone.z = act.data.z; zone.face = act.face; }
 }
 const fan = (s: Sim, me: Actor, act: Action): number[] => (s.boss.phase(me) === 1 ? [-1, 0, 1] : [0]).map((k) => act.face + k * T.fan);
-/** Прыгнул: тень уже стоит там, где он приземлится. */
+/** Jumped: the shadow is already where he'll land. */
 function hop(s: Sim, me: Actor, act: Action): void {
   act.data.flew = 1;
   s.nav.leap(me, act.x, act.z, act.windup - act.t);
@@ -123,7 +123,7 @@ export const content: Content = {
         change(s, me, T.change);
         s.nav.leap(me, me.ai.homeX, me.ai.homeZ, T.home);
         s.after(T.peak, 'snuffer.turn', { owner: me.id, data: { n } });
-        // Последние капли здоровья не отдаёт: ждёт, что сделает герой. Тень Бездны ничего не ждёт.
+        // Doesn't give up the last drops of health: waits to see what the hero does. The Abyss Shadow waits for nothing.
         if (n === 2 && !s.abyss.memory()) me.hpFloor = me.maxHp * N.offer;
       },
       think(s, me, phase) {
@@ -134,7 +134,7 @@ export const content: Content = {
         if (d.busy && !d.comboAt) { d.busy = 0; if (d.worn) pant(s, me); else me.restUntil += T.puff[phase]; }
         if (d.tiredUntil > now) { me.move.mode = 'stay'; return; }
         prowl(s, me, t, T.near[phase], 1, T.back);
-        if (phase === 1 && now >= (d.callAt ?? 0) && !shades(s, me).length) { d.callAt = now + T.recall; s.boss.summon(me, 'ten', N.summon); cue(s, me, 'snuffer.call'); }
+        if (phase === 1 && now >= (d.callAt ?? 0) && !shades(s, me).length) { d.callAt = now + T.recall; s.boss.summon(me, 'shade', N.summon); cue(s, me, 'snuffer.call'); }
         if (phase < 2 && errand(s, me)) return;
         if (me.restUntil > now) return;
         const plans = PLANS[phase], plan = plans[(d.plan ?? 0) % plans.length];
@@ -143,12 +143,12 @@ export const content: Content = {
     },
   },
   attacks: {
-    // Серия из трёх, как у героя: взмахи идут связкой, между ними можно шагнуть вбок.
+    // A series of three, like the hero's: swings chain as a combo, you can step aside between them.
     'snuffer.combo': {
       windup: swing.windup, tail: swing.tail, seat: 'free', warn: swing.warn!,
       start(s, me, act) { act.data.n = me.data.swing ?? 0; step(s, me, act); },
       touch(s, me, act) {
-        // Бьёт там, где нарисовано, даже если герой не дал ему подшагнуть.
+        // Hits where drawn, even if the hero didn't let him step in.
         const at = s.zone(act.zone) ?? me;
         s.combat.strike(shape(swing.warn!), at.x, at.z, act.face, act.data.n ? more : slash, { ...from(me), swing: act.swing });
         if (!s.difficulty.has('dark')) return;
@@ -169,7 +169,7 @@ export const content: Content = {
         for (const face of fan(s, me, act)) s.ranged.fire({ def: 'snuffer.bolt', owner: me.id, team: me.team, x: me.x + cos(face) * me.r, z: me.z + sin(face) * me.r, face, speed, maxDist: range, r: T.orbR, blow: orb, swing: act.swing });
       },
     },
-    // Перекат, тоже как у героя: не ранит, но уводит из-под удара герою за бок.
+    // Roll, also like the hero's: doesn't hurt, but gets out from under a hit past the hero's side.
     'snuffer.roll': {
       windup: T.roll.crouch, tail: T.roll.time, seat: 'free',
       touch(s, me, act) {
@@ -186,13 +186,13 @@ export const content: Content = {
       touch(s, me) {
         const p = s.prop(me.data.lamp ?? 0);
         me.data.lamp = 0;
-        // Ночь: темнота с гасила перекидывается на вторую лампу.
+        // Night: darkness from the pole jumps to a second lamp.
         const more = night(s) ? lit(s).filter((q) => q !== p).sort((a, b) => hypot(a.x - me.x, a.z - me.z) - hypot(b.x - me.x, b.z - me.z))[0] : null;
         for (const q of [p, more]) if (q?.state === 'lit') { snuff(s, q); cue(s, me, 'snuffer.snuff', q.x, q.z); }
       },
     },
 
-    // ───────────── Память: Пень, Жаба, Бур, Сова
+    // ───────────── Memory: Stump, Toad, Drill, Owl
     'snuffer.roots': {
       windup: roots.windup, tail: roots.tail, seat: 'free',
       start(s, me, act) {
@@ -211,7 +211,7 @@ export const content: Content = {
         if (act.data.dug || act.t < T.dig) return;
         act.data.dug = 1;
         depth(s, me, 'under');
-        // Выныривает у края круга, а не в самом герое.
+        // Pops up at the circle edge, not inside the hero.
         const at = s.nav.nearest(act.x - cos(act.face) * T.far, act.z - sin(act.face) * T.far, me.r);
         s.place(me, at.x, at.z);
       },
@@ -223,7 +223,7 @@ export const content: Content = {
     },
     'snuffer.dive': {
       windup: dive.windup, tail: dive.numbers.dash + dive.tail, seat: 'free', warn: dive.warn!,
-      // Полоса рисуется ровно до того, во что он упрётся.
+      // The strip is drawn exactly up to what it will hit.
       start(s, me, act) {
         const free = s.nav.ray(me.x, me.z, me.x + cos(act.face) * LEN, me.z + sin(act.face) * LEN, true), zone = s.zone(act.zone);
         act.data.len = Math.max(3, free * LEN);
@@ -245,7 +245,7 @@ export const content: Content = {
         cue(s, me, 'snuffer.dark');
         return;
       }
-      // Темноту он забрал в себя: в ней все, кого герой уже победил. Лампы тлеют.
+      // He drew the darkness into himself: in it are all the hero already beat. Lamps smolder.
       for (const a of shades(s, me)) s.combat.kill(a, 0, 'snuffer.turn');
       s.w.env.dark = false;
       for (const p of things(s, LAMP)) { p.light = 0; s.level.setProp(p, 'half'); }
@@ -257,13 +257,13 @@ export const content: Content = {
   zones: {
     'snuffer.echo': {},
     'snuffer.root': {
-      // Корни торчат ещё миг, но уже не бьют.
+      // Roots stick up a moment longer but no longer hit.
       hit(s, z) { s.combat.strike(z.shape, z.x, z.z, z.face, z.blow!, { source: z.owner, team: z.team, x: z.x, z: z.z, via: z.id, swing: z.swing }); z.blow = null; },
     },
   },
   props: { [LAMP]: { ...lamp, use: flare, hit(s, p, hit) { if (p.state === 'idle' && kindles(hit)) flare(s, p); else lamp.hit!(s, p, hit); } }, [OFFER]: offer },
-  // В темноте его почти не видно и почти не ранить: сражаться надо у ламп.
-  // Выдохшийся открыт в любой темноте, а вспышка липнет к нему светом.
+  // In the dark he's barely visible and barely hurt: fight by the lamps.
+  // Spent, he's open in any dark, and a flash sticks to him as light.
   perks: {
     'snuffer.dark': {
       taking(s, me, _perk, hit) {

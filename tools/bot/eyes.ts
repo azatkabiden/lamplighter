@@ -9,27 +9,27 @@ import { makeRoad } from './road.ts';
 import type { Road } from './road.ts';
 import type { Skill } from './skill.ts';
 
-/** Экран камеры F2-0, как в sim/ai/view: вверх берём меньше, чем рисуется, дальний край размыт. */
+/** F2-0 camera screen, as in sim/ai/view: take less upward than drawn, the far edge is blurry. */
 const SCREEN = { up: 15, down: 8, side: 11, narrow: 0.43 };
 const ROLL = HERO.dodge;
-/** Запас вокруг зоны и снаряда: тело не точка, а глаз не линейка. */
+/** Margin around zone and projectile: the body isn't a point, and the eye isn't a ruler. */
 const MARGIN = 0.25;
 
 export interface Memo { id: Id; x: number; z: number; r: number; at: number }
 export interface Thing { id: Id; def: string; x: number; z: number; r: number; kind: 'use' | 'hit' | 'drop' | 'ride' }
-/** Куда герой может деться: ходьба или перекат в сторону. */
+/** Where the hero can go: walk or roll aside. */
 export interface Way { x: number; z: number; roll: boolean; speed: number }
 
-/** Память о месте: переживает выход и возврат. */
-export interface Memory { road: Road; foes: Map<Id, Memo>; things: Map<Id, Thing>; /** Когда последний раз смотрел на клетку TILE × TILE. */ looked: Map<string, number> }
+/** Memory of a place: survives exit and return. */
+export interface Memory { road: Road; foes: Map<Id, Memo>; things: Map<Id, Thing>; /** When it last looked at a TILE × TILE cell. */ looked: Map<string, number> }
 export const TILE = 4;
 export const tileOf = (x: number, z: number): string => `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
 
-/** Всё, что бот знает о месте. Заполняется только тем, что попало на экран. */
+/** Everything the bot knows about a place. Filled only with what got on screen. */
 export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | null) {
   const road: Road = makeRoad(s, before?.road.known ?? null);
   const foes: Map<Id, Memo> = before?.foes ?? new Map(), things: Map<Id, Thing> = before?.things ?? new Map(), looked: Map<string, number> = before?.looked ?? new Map();
-  /** Когда бот ответит на угрозу и на сколько ошибётся во времени. */
+  /** When the bot answers a threat and how much it errs in time. */
   const noticed = new Map<Id, { from: number; err: number }>();
   let live: Actor[] = [], zones: Zone[] = [], shots: Shot[] = [], seenX = 1e9, seenZ = 1e9, rooms = -1;
 
@@ -67,7 +67,7 @@ export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | n
           if (visible(cx, cz)) looked.set(tileOf(cx, cz), time);
         }
       }
-      // Мини-карта открывает кусок целиком.
+      // Minimap reveals a chunk whole.
       if (mod.level.seen.length !== rooms) {
         rooms = mod.level.seen.length;
         for (const i of mod.level.seen) { const p = s.map.pieces[i], turned = p.quarter % 2, w = (turned ? p.d : p.w) / 2, d = (turned ? p.w : p.d) / 2; road.reveal(p.x - w, p.z - d, p.x + w, p.z + d); }
@@ -77,20 +77,20 @@ export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | n
         const m = foes.get(a.id);
         if (m) { m.x = a.x; m.z = a.z; m.at = time; } else foes.set(a.id, { id: a.id, x: a.x, z: a.z, r: a.r, at: time });
       }
-      // Пришёл, а там пусто: забыл.
+      // Arrived, nothing there: forgot.
       for (const m of foes.values()) if (m.at < time && visible(m.x, m.z) && hypot(m.x - me.x, m.z - me.z) < 7) foes.delete(m.id);
       for (const p of s.w.props) {
-        // Спуск помнят по открытому куску: в Долгую ночь мимо него проходят в шести метрах и не видят.
+        // Descent is remembered by the revealed chunk: in Long Night one passes six meters by without seeing it.
         if (!visible(p.x, p.z) && !(p.def === 'descent' && road.known[road.grid.cellAt(p.x, p.z)])) continue;
-        // Горящая рама: подойти к ней, и выйдут враги.
+        // Burning frame: approach it and foes come out.
         if (p.def.startsWith('city.portal.')) { if (p.state === 'lit' && !p.data.out && !p.dead) things.set(p.id, { id: p.id, def: p.def, x: p.x + 2.5 * cos(p.face), z: p.z + 2.5 * sin(p.face), r: 0, kind: 'ride' }); else things.delete(p.id); continue; }
         const kind = p.dead ? null : usable(p) ? 'use' : s.reg.props[p.def]?.hit && p.hp > 0 && p.state === 'idle' ? 'hit' : null;
         if (kind) things.set(p.id, { id: p.id, def: p.def, x: p.x, z: p.z, r: p.r, kind }); else things.delete(p.id);
       }
-      // Плот и клеть. Отвоёванные тоже везут: погиб или вернулся, а дорога дальше на том берегу.
+      // Raft and cage. Reclaimed ones carry too: died or returned, and the road continues on the other shore.
       for (const p of s.w.platforms) {
         const home = p.path[0];
-        // Не видно: возвращаются к началу пути. Пустая сама придёт к тому, кто там встал.
+        // Not visible: go back to path start. An empty one comes itself to whoever stands there.
         if (!visible(p.x, p.z)) {
           if (me.platform !== p.id && !p.dead && p.path.length > 1 && (!p.data.done || p.at === 0) && road.known[road.grid.cellAt(home.x, home.z)]) things.set(p.id, { id: p.id, def: p.def, x: home.x, z: home.z, r: 0, kind: 'ride' });
           continue;
@@ -105,7 +105,7 @@ export function makeEyes(s: Sim, skill: Skill, rng: RngState, before: Memory | n
       if (noticed.size > 400) { const here = new Set([...s.w.zones, ...s.w.shots].map((o) => o.id)); for (const id of noticed.keys()) if (!here.has(id)) noticed.delete(id); }
     },
     threatened: (): boolean => zones.length + shots.length > 0,
-    /** Сколько ударов бот ждёт на этом пути в ближайшую секунду. brave — в эту зону идёт нарочно. */
+    /** How many hits the bot expects on this path in the next second. brave — walks into this zone on purpose. */
     pain(way: Way, brave: Id = 0): number {
       const me = s.hero.actor(), now = s.w.time;
       const at = (t: number): number => (way.roll ? (t < ROLL.time ? (ROLL.distance * t) / ROLL.time : ROLL.distance + (t - ROLL.time) * way.speed) : t * way.speed);

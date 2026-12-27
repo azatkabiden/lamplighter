@@ -1,4 +1,4 @@
-/** Итоги выше окна, когда масштаб больше 110%: щит ужимается ровно до вида при 110%, мельче обычного не бывает. Ступени по 1 rem. */
+/** Results taller than window when scale is over 110%: the panel shrinks exactly to the 110% look, never smaller than usual. Steps of 1 rem. */
 const SNUG = Array.from({ length: 14 }, (_, i) => 65 - i).map((h) => { const z = (h / 65.5).toFixed(3); return `@container (max-height:${h}rem){.panel.results{zoom:${z};max-width:calc((100vw - 3rem)/${z});max-height:calc((100vh - 3rem)/${z})}}`; }).join('\n');
 
 export const hudCss = `
@@ -6,7 +6,7 @@ export const hudCss = `
 .hud{z-index:1}
 .hud .top{position:absolute;left:0;right:0;top:1.2rem;display:grid;justify-items:center;gap:.6rem}
 
-/* В бою досок нет: мир виден, картинку и число держит тёмная обводка. Часть в покое тает до --rest, своё событие делает её плотной. */
+/* No boards in combat: the world stays visible, a dark outline holds the picture and the number. An idle part fades to --rest, its own event makes it solid. */
 .ui{--rest:var(--panels);--firm:min(1,calc(var(--panels) + .15));--rim:0 0 .1rem var(--night),0 0 .2rem var(--night),0 0 .3rem var(--night),0 .1rem .5rem #130c11cc}
 .ui.less{--rest:0;--firm:0}
 .part{opacity:var(--rest);transition:opacity .5s ease-in}
@@ -14,7 +14,7 @@ export const hudCss = `
 .less .part.busy{opacity:var(--panels)}
 .hud .part.awake{opacity:1;transition:opacity .15s ease-out}
 
-/* Полка */
+/* Shelf */
 .dock{position:absolute;left:50%;width:calc(100%/var(--fit,1));transform:translateX(-50%) scale(var(--fit,1));transform-origin:50% 100%;bottom:1rem;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:0 1.8rem}
 .dock .wing{display:flex;gap:.8rem;align-items:flex-end}
 .dock .weapons{justify-self:end}.dock .arts{justify-self:start}
@@ -46,7 +46,7 @@ export const hudCss = `
 .bar.low .value{color:var(--wound)}
 .bar.low .pipe{animation:hud-beat .9s ease-in-out infinite}
 
-/* Фонарь */
+/* Lantern */
 .flash{position:relative;width:4.6rem;height:5.1rem;margin:0 0 .7rem}
 .flash .cage{position:absolute;inset:0;filter:drop-shadow(0 .1rem .3rem #130c11b0)}
 .flash .glass{position:absolute;left:11%;right:11%;top:22%;height:70%;border-radius:50%;overflow:hidden;background:radial-gradient(#3a2418c0,#160d10a0)}
@@ -54,7 +54,7 @@ export const hudCss = `
 .flash.full::before{content:'';position:absolute;inset:-1.2rem -1.5rem -1.5rem;background:radial-gradient(closest-side,#ffd98acc,#ffb54a55 55%,#ffb54a00)}
 .flash.full.awake::before{animation:hud-glow 1.2s ease-in-out infinite}
 
-/* Состояния: над полосой, пока их нет, места не занимают. */
+/* Statuses: above the bar, take no space when absent. */
 .statuses{position:absolute;left:0;bottom:calc(100% + .5rem);width:calc(18rem*var(--big));display:flex;justify-content:center;gap:.7rem}
 .status{position:relative;width:2.8rem;height:2.8rem;padding:.35rem;border-radius:50%;background:#130c1199;box-shadow:0 0 0 .15rem var(--tint),0 0 0 .27rem #130c11b0;overflow:visible}
 .status>span{position:relative;display:block;height:100%}
@@ -63,7 +63,7 @@ export const hudCss = `
 .status .pile:empty{display:none}
 .status.fire{--tint:var(--fire)}.status.cold,.status.frozen{--tint:var(--cold)}.status.poison{--tint:var(--poison)}.status.slow{--tint:var(--slow)}.status.chill-immune{--tint:var(--lamp)}
 
-/* Босс */
+/* Boss */
 .boss{position:relative;display:grid;grid-template-columns:1fr auto 1fr;justify-items:center;align-items:center;width:min(39rem,46vw)}
 .boss>*{grid-column:1/-1}
 .boss h2{grid-area:1/2;font-size:max(14px,calc(1.8rem*var(--big)));line-height:1;font-weight:800;color:var(--cream);text-shadow:var(--rim)}
@@ -79,7 +79,7 @@ export const hudCss = `
 .boss.safe .fill-boss{filter:grayscale(1) brightness(1.3)}
 .boss.away .bar{opacity:.6}
 
-/* Карта и угольки */
+/* Map and embers */
 .corner{position:absolute;right:1.4rem;top:1.4rem;display:grid;grid-template-columns:100%;justify-items:center;width:11.6rem}
 .compass{position:relative;width:11.6rem;height:11.6rem;border-radius:50%;padding:.25rem;background:conic-gradient(from 20deg,var(--brass-light),var(--brass) 20%,var(--brass-dark) 45%,var(--brass) 70%,var(--brass-light));box-shadow:0 0 0 .13rem var(--night),0 .3rem 1rem #130c1190}
 .compass::after{content:'';position:absolute;inset:.25rem;border-radius:50%;box-shadow:inset 0 0 0 .13rem var(--night),inset 0 0 1.6rem #6b4220b0}
@@ -93,7 +93,7 @@ export const hudCss = `
 .corner .note{margin-top:.5rem;width:max-content;justify-self:end;font-size:var(--t-s);font-weight:700;color:var(--brass-light);text-shadow:var(--rim);padding:.35rem .9rem;border-radius:1rem;background:#130c11a8}
 .corner .note:empty{display:none}
 
-/* Метки */
+/* Marks */
 .edge,.prompt,.dodges{position:absolute;left:0;top:0;will-change:transform}
 .edge>span{position:absolute;left:-1.6rem;top:-1.6rem;width:3.2rem;height:3.2rem;padding:.5rem;border-radius:50%;background:#130c1199;box-shadow:0 0 0 .13rem #cf9739c0,0 0 0 .25rem #130c11b0}
 .edge.goal,.edge.camp{opacity:min(1,calc(var(--panels) + .15))}
@@ -114,7 +114,7 @@ export const hudCss = `
 .dodges.quiet{opacity:.7}
 .less .dodges.quiet{opacity:0}
 
-/* Находки и строка событий: две строки на мягкой тени. */
+/* Finds and event line: two lines on a soft shadow. */
 .loot{position:absolute;left:6rem;top:24vh;display:grid;gap:.5rem;justify-items:start;width:min(30rem,50vw - 13rem)}
 .find.spare{visibility:hidden}
 .find{max-width:100%;display:flex;align-items:center;gap:.9rem;padding:.4rem 2.4rem .4rem .5rem;border-radius:2.4rem 0 0 2.4rem;background:radial-gradient(100% 72% at 0 50%,#130c11c0 20%,#130c1188 60%,#130c1100);animation:hud-from-left .18s ease-out}
@@ -133,7 +133,7 @@ export const hudCss = `
 .herald .title{font-size:var(--t-s);color:var(--brass-light);line-height:1.2}
 .herald .rows{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.2rem 1.8rem;font-size:max(14px,calc(1.5rem*var(--big)))}
 .herald .more{white-space:nowrap}
-/* Дело уровня: одна тонкая строка, мир под ней виден. */
+/* Level task: one thin line, the world shows under it. */
 .order{display:flex;flex-wrap:wrap;justify-content:center;gap:0 .9rem;max-width:min(60rem,100vw - 34rem);padding:.3rem 1.6rem .4rem;border-radius:1.2rem;background:#130c1180;font-size:var(--t-s);line-height:1.3;color:var(--cream);text-shadow:var(--rim);opacity:.85;transition:opacity .3s}
 .order[hidden]{display:none}
 .order.leaving{opacity:0}
@@ -149,12 +149,12 @@ export const hudCss = `
 .herald.many .line small{display:none}
 .herald .more{color:var(--straw)}
 
-/* Сообщение в бою: плотное, но без доски. Над открытым экраном остаётся деревянным. */
+/* Combat message: solid but without a board. Over an open screen stays wooden. */
 .ui:has(.hud):not(:has(.screen)) .notices{left:6rem;width:min(33rem,50vw - 13rem)}
 .ui:has(.hud):not(:has(.screen)) .notice{padding:.8rem 1.4rem;border:0;border-image:none;border-radius:1rem;font-size:max(14px,calc(1.5rem*var(--big)));line-height:1.25;background:#1c110dd9;box-shadow:0 0 0 .13rem #cf9739b0,0 0 0 .25rem #130c11b0,0 .3rem 1rem #130c1190}
 .ui:has(.hud):not(:has(.screen)) .notice .left{bottom:0;border-radius:0 0 1rem 1rem;height:.3rem}
 
-/* Тесно: крупный масштаб в маленьком окне. Верх и левый столбец плотнее, событие одной строкой. */
+/* Tight: big scale in a small window. Top and left column denser, event in one line. */
 .tight .top{transform:scale(.85);transform-origin:50% 0;top:.8rem}
 .tight .loot{gap:.4rem;transform:scale(.85);transform-origin:0 0;width:calc((50vw - 13rem)/.85)}
 .ui:has(.tight):not(:has(.screen)) .notices{transform:scale(.8);transform-origin:0 100%;width:calc((50vw - 13rem)/.8)}
@@ -162,7 +162,7 @@ export const hudCss = `
 .tight .herald{grid-auto-flow:column;align-items:center;gap:1.2rem}
 .tight .herald .line small{display:none}
 
-/* Мало здоровья и гибель */
+/* Low health and death */
 .pulse{position:absolute;inset:0;opacity:0;background:radial-gradient(75% 75% at 50% 50%,#a8331f00 60%,#a8331fb0)}
 .pulse.on{animation:hud-pulse 1.4s ease-in-out infinite}
 .fallen{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(60% 60% at 50% 50%,#130c1199,#130c11e6);animation:hud-dim .5s ease-out}
@@ -175,7 +175,7 @@ body:has(.fallen:not([hidden])) .aim-cursor{visibility:hidden}
 .fallen .lamp.lost{animation:hud-lost .8s ease-out}
 .fallen p{font-size:var(--t-l);max-width:60rem;text-wrap:balance}
 
-/* Пауза и итоги */
+/* Pause and results */
 .halves{display:grid;grid-template-columns:32rem 30rem;gap:var(--s5);align-items:start}
 .halves .stack:only-child{grid-column:1/-1;width:32rem;justify-self:center}
 .panel.pause .halves:has(.stack:only-child){grid-template-columns:32rem}
@@ -187,7 +187,7 @@ body:has(.fallen:not([hidden])) .aim-cursor{visibility:hidden}
 .fact .lamps{gap:.4rem}
 .facts .bar{margin-top:.4rem}
 .facts .grown{font-weight:700;color:var(--good-ink)}
-/* Высота одна на все находки: щит, который рос под курсором, уводил вещь из-под второго щелчка. Длинная карточка листается сама. */
+/* One height for all finds: a panel growing under the cursor pulled the item from under a second click. A long card scrolls itself. */
 .panel.results{width:112rem}
 .panel.results:not(.bare){height:66rem}
 .panel.results:not(.bare)>.body{display:flex;flex-direction:column}
@@ -197,7 +197,7 @@ body:has(.fallen:not([hidden])) .aim-cursor{visibility:hidden}
 .panel.results.lost h2,.panel.results.left h2{color:var(--straw)}
 .columns{display:grid;grid-template-columns:29rem minmax(0,1fr) 36rem;grid-template-rows:auto 1fr;gap:var(--s3) var(--s4);align-items:start}
 .columns .side{grid-column:3;grid-row:1/3}
-/* Вещей нет: числа слева, совет и новости справа, без пустой середины. */
+/* No items: numbers left, tip and news right, no empty middle. */
 .panel.results.bare{width:86rem}
 .bare .columns{grid-template-columns:32rem minmax(0,1fr)}
 .bare .columns .finds{grid-column:2;grid-row:1}
@@ -217,10 +217,10 @@ body:has(.fallen:not([hidden])) .aim-cursor{visibility:hidden}
 .panel.results .foot>:nth-child(2){grid-column:2}
 .acts{grid-column:3;display:flex;gap:.8rem;justify-content:flex-end}
 .screen{container-type:size}
-/* Крупный масштаб в маленьком окне: предупреждение своей строкой, панель плотнее. */
+/* Big scale in a small window: warning on its own line, panel denser. */
 ${SNUG}
 @container (max-height:60rem){.panel.results .wagon{grid-column:1/-1!important}.panel.results .foot{gap:1rem;padding-top:1rem}.panel.results .head{padding:0 0 .6rem}}
-/* Карточка находки самая высокая колонка: в невысоком окне гнездо меньше, иначе щит прокручивается уже при 110%. */
+/* Find card is the tallest column: smaller slot in a low window, else the panel scrolls already at 110%. */
 @container (max-height:66rem){.panel.results .nest.big{width:8rem;height:8rem}.panel.results .nest.big .picture{width:6rem;height:6rem}.panel.results .card header{margin-bottom:var(--s2)}.panel.results .joke{display:none}}
 .wagon{display:flex;align-items:center;gap:1rem;padding:.6rem 1.2rem!important;border-radius:.8rem;background:#130c1199}
 .fresh-news{grid-column:1/3;grid-row:2}
@@ -241,7 +241,7 @@ ${SNUG}
 @keyframes hud-from-top{from{opacity:0;transform:translateY(-1.4rem)}}
 .calm .find,.calm .herald,.calm .fallen,.calm .fallen .lamp,.calm .edge.foe>span,.calm .bar.low .pipe,.calm .flash.full.awake::before{animation:none}
 .calm .pulse.on{animation:none;opacity:.7}
-/* Без движения отказ виден вспышкой: гаснет сама, вторая загорается заново. */
+/* Without motion a refusal shows as a flash: fades itself, a second lights again. */
 .calm [data-play^=deny]{animation:deny-lit-a .5s}.calm [data-play=deny-b]{animation-name:deny-lit-b}
 @keyframes deny-lit-a{0%,60%{filter:brightness(1.7)}}@keyframes deny-lit-b{0%,60%{filter:brightness(1.7)}}
 `;

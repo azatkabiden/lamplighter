@@ -1,4 +1,4 @@
-// Пень-Дед. Числа атак лежат в data/bosses.ts, здесь порядок боя.
+// Old Man Stump. Attack numbers are in data/bosses.ts, this is the fight flow.
 import type { Content, Sim } from '../../../core/api.ts';
 import { blow, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU } from '../../../core/math.ts';
@@ -10,24 +10,24 @@ import { change, combo, ram, rammed, restock, settle, things, wake } from '../co
 const row = data.bosses.stump, roots = data.attacks['stump.roots'], fist = data.attacks['stump.fist'], cones = data.attacks['stump.cones'], roll = data.attacks['stump.roll'], circle = data.attacks['stump.ring'];
 const hurt = blow({ tag: roots.id, base: roots.damage }), slam = blow({ tag: fist.id, base: fist.damage, heavy: true, area: true });
 const cone = blow({ tag: cones.id, kind: 'ranged', base: cones.damage }), crush = blow({ tag: roll.id, base: roll.damage, heavy: true, push: 1.5 }), wave = blow({ tag: circle.id, base: circle.damage });
-/** 4 в секунду, раз в полсекунды. */
+/** 4 per second, every half second. */
 const burn = blow({ tag: 'stump.fire', kind: 'zone', element: 'fire', base: 2 });
 
-/** Чего нет в таблице. Секунды и метры. */
+/** Things not in the table. Seconds and meters. */
 const T = {
-  /** Дальше этого кулаком не достать: вместо него шишки. */
+  /** Beyond this the fist can't reach: pine cones instead. */
   arm: 8, walk: 3.2, coneR: 0.26, ray: 9,
-  /** Волна корней бежит от пня. */
+  /** A wave of roots runs from the stump. */
   wave: 11, inner: 1.2,
-  /** Побег: сколько стоит, а дед всё это время прикован к корням. */
+  /** Shoot: how long it stands, while the old man is bound to his roots all that time. */
   sprout: 4, sproutR: 0.7,
-  /** Смена вида: кора лопается, дупло разгорается. Дольше обычных 1,5 с. */
+  /** Form change: bark cracks, the hollow flares up. Longer than the usual 1.5 s. */
   change: 3.2,
-  /** Дать разобраться со слугами, прежде чем катиться. */
+  /** Give time to deal with the servants before rolling. */
   brood: 2,
   recall: 36, hide: 28, spots: 7.5, fire: 12, fireR: 2.4, trunkAt: 9.5, asleep: 1.2,
 };
-/** Связки по фазам, идут по кругу: их можно выучить. */
+/** Combos by phase, cycled: learnable. */
 const PLANS = [
   [['stump.roots'], ['stump.cones'], ['stump.roots', 'stump.fist']],
   [['stump.roll'], ['stump.cones', 'stump.roots'], ['stump.roll'], ['stump.fist']],
@@ -35,14 +35,14 @@ const PLANS = [
 ];
 
 function begin(s: Sim, me: Actor, again: boolean): void {
-  // Стволы целы и на местах, обломков прошлого боя нет.
+  // Trunks whole and in place, no debris from the last fight.
   for (const p of things(s, 'stump.log')) p.dead = true;
   restock(s, me, 'trunk', { tag: 'trunk', arena: row.arena, count: row.numbers.trunks, at: T.trunkAt, prop: { solid: true, r: 0.9 } });
   wake(s, me, again);
 }
 
 const tricky = (s: Sim): boolean => s.difficulty.rules() !== 'dusk';
-/** Ночь: дед и двойники разбегаются по четырём местам. У настоящего в дупле огонёк. */
+/** Night: the old man and doubles run to four spots. The real one has a glow in its hollow. */
 function hide(s: Sim, me: Actor): void {
   for (const a of s.w.actors) if (a.def === 'stump.twin' && !a.dead) s.combat.kill(a, 0, 'stump.twin');
   const mine = Math.floor(s.rnd('boss') * 4);
@@ -58,7 +58,7 @@ function hide(s: Sim, me: Actor): void {
   me.data.hideAt = s.w.time + T.hide;
 }
 
-/** Замах кольцом: корни пойдут от пня во все стороны, кроме проходов. Первый проход всегда недалеко от героя. */
+/** Ring windup: roots go from the stump in all directions except the gaps. The first gap is always near the hero. */
 function opening(s: Sim, me: Actor): number[] {
   const { gaps, gap } = circle.numbers, side = s.rnd('boss') < 0.5 ? 1 : -1, first = side * deg(35 + 40 * s.rnd('boss'));
   return Array.from({ length: gaps }, (_, i) => [first + (i / gaps) * TAU, gap]).flat();
@@ -84,18 +84,18 @@ export const content: Content = {
         me.data.plan = me.data.bound = me.data.rings = 0;
         change(s, me, T.change);
         for (const a of s.w.actors) if (a.def === 'stump.sprout' && !a.dead) a.data.until = 0;
-        if (n === 1) { me.restUntil += T.brood; s.boss.summon(me, 'shoroh', row.numbers.summon); me.data.callAt = s.w.time + T.recall; }
+        if (n === 1) { me.restUntil += T.brood; s.boss.summon(me, 'rustle', row.numbers.summon); me.data.callAt = s.w.time + T.recall; }
         if (tricky(s)) hide(s, me);
       },
       think(s, me, phase) {
         const t = s.ai.target(me), now = s.w.time, d = me.data;
         if (!t || me.action) return;
-        // Прикован к корням, пока стоит побег.
+        // Bound to roots while the shoot stands.
         if (d.bound > now) { me.move.mode = 'stay'; return; }
         Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop: T.walk, speed: 1 });
         if (me.restUntil > now) return;
-        if (phase === 1 && now >= d.callAt && !s.w.actors.some((a) => a.def === 'shoroh' && a.master === me.id && !a.dead)) {
-          s.boss.summon(me, 'shoroh', row.numbers.summon);
+        if (phase === 1 && now >= d.callAt && !s.w.actors.some((a) => a.def === 'rustle' && a.master === me.id && !a.dead)) {
+          s.boss.summon(me, 'rustle', row.numbers.summon);
           s.emit('cue', { id: 'stump.call', actor: me.id, x: me.x, z: me.z, value: 0 });
           d.callAt = now + T.recall;
         }
@@ -126,7 +126,7 @@ export const content: Content = {
     },
     'stump.cones': {
       windup: cones.windup, tail: cones.tail, seat: 'free',
-      // Пять тонких лучей: между ними можно стоять.
+      // Five thin rays: you can stand between them.
       start(s, me, act) {
         const hitAt = s.w.time + act.windup;
         for (const face of fan(act.face)) s.addZone({ def: 'warn', owner: me.id, team: me.team, x: me.x + cos(face) * me.r, z: me.z + sin(face) * me.r, face, shape: { kind: 'line', len: T.ray, w: T.coneR * 2 }, hitAt, until: hitAt + 0.1, swing: act.swing });
@@ -175,18 +175,18 @@ export const content: Content = {
   },
   zones: {
     'stump.root': {
-      // Корни торчат ещё миг, но уже не бьют.
+      // Roots stick up a moment longer but no longer hit.
       hit(s, z) { s.combat.strike(z.shape, z.x, z.z, z.face, z.blow!, { source: z.owner, team: z.team, x: z.x, z: z.z, via: z.id, swing: z.swing }); z.blow = null; },
     },
   },
   mobs: {
-    // Обида ушла: на том же месте спит добрый пень.
+    // The grudge is gone: a kind stump sleeps in the same spot.
     stump: { died(s, me) { settle(s, me, T.asleep); } },
     'stump.twin': { spawn(_s, me) { Object.assign(me, { weight: 'heavy', r: row.r, hp: 1, maxHp: 1 }); } },
     'stump.sprout': {
       spawn(s, me) {
         const boss = s.actor(me.master);
-        // Сам побег не сломать: он передаёт удар деду.
+        // The shoot itself can't be broken: it passes the hit to the old man.
         Object.assign(me, { weight: 'heavy', r: T.sproutR, hp: boss?.maxHp ?? 1, maxHp: boss?.maxHp ?? 1 });
         s.addPerk(me, 'stump.sprout');
       },
@@ -195,7 +195,7 @@ export const content: Content = {
   perks: {
     'stump.sprout': {
       step(s, me) { if (!me.dead && s.w.time >= me.data.until) s.combat.kill(me, 0, 'stump.sprout'); },
-      // Удар долей здоровья считается от здоровья деда и по его потолку.
+      // A hit as a health fraction is counted from the old man's health and its cap.
       taking(s, me, _perk, hit) {
         const boss = s.actor(me.master);
         if (hit.blow.scale !== 'percent') return;

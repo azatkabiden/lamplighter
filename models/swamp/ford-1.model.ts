@@ -1,3 +1,3 @@
-// Берега и мостки топей: форма в shores.ts.
+// Marsh banks and boardwalks: shape in shores.ts.
 import { ford } from './shores.ts';
 export default ford(1);

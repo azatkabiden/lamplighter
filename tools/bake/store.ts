@@ -1,4 +1,4 @@
-// Где лежат модели и свежие ли они. Отпечаток исходников записан в самом файле .bin.
+// Where models are and whether fresh. Source fingerprint is written in the .bin file itself.
 import { createHash } from 'node:crypto';
 import { existsSync, globSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -6,7 +6,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { packModel, unpackModel, type Model } from '../../src/view/render/model.ts';
 
 export const ROOT = resolve(import.meta.dirname, '../..');
-/** Что сборка дописывает в файл: отпечаток исходников и найденные ею проблемы. */
+/** What the build appends to the file: source fingerprint and problems it found. */
 export type Baked = Model & { made: { from: string; issues: string[] } };
 
 export const sources = (filter = ''): string[] => globSync('models/**/*.model.ts', { cwd: ROOT }).map((f) => f.replaceAll('\\', '/')).filter((f) => f.includes(filter)).sort();
@@ -15,7 +15,7 @@ export const nameOf = (file: string): string => file.replace(/^models\//, '').re
 export const targetOf = (file: string): string => join(ROOT, 'public/models', nameOf(file) + '.bin');
 
 const text = new Map<string, string>();
-/** Отпечаток файла вместе со всем, что он импортирует, и последним шагом запекания. */
+/** Fingerprint of the file with everything it imports and the last bake step. */
 export function fingerprint(file: string): string {
   const seen = new Set<string>(), hash = createHash('sha256');
   const visit = (f: string): void => {
@@ -35,11 +35,11 @@ export function readBaked(path: string): Baked | null {
   const b = gunzipSync(readFileSync(path));
   return unpackModel(new Uint8Array(b).buffer) as Baked;
 }
-export const encode = (m: Baked): Buffer => { const z = gzipSync(packModel(m), { level: 9 }); z[9] = 255; return z; }; // байт 9 это система, на которой жали
+export const encode = (m: Baked): Buffer => { const z = gzipSync(packModel(m), { level: 9 }); z[9] = 255; return z; }; // byte 9 is the OS that compressed
 export function save(path: string, m: Baked): number {
   const data = encode(m), tmp = `${path}.${process.pid}.tmp`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(tmp, data);
-  renameSync(tmp, path); // рядом могут печь другие: файл меняется целиком
+  renameSync(tmp, path); // others may be baking alongside: file is replaced whole
   return data.length;
 }

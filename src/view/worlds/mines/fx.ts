@@ -1,4 +1,4 @@
-// Эффекты и звуки мест штолен: кристаллы, вагонетки и стрелки, клеть и стук за стеной, Искра, поющая жила.
+// Effects and sounds of mine places: crystals, carts and switches, cage and knocking behind the wall, Spark, singing vein.
 import type { Book, Effect, Puff } from '../../fx/look.ts';
 import type { Ink } from '../../fx/inks.ts';
 
@@ -29,9 +29,9 @@ export const book: Book = {
   },
   props: Object.fromEntries(['mines.cart', 'mines.cart.ore', 'mines.cart.gem'].map((k) => [`${k}.run`, { every: [{ rate: 40, puff: sparks(1, { from: 0.6, speed: [1, 3.5] }) }, { rate: 14, puff: dust(1, { size: [0.3, 0.8] }) }] }])),
 };
-/** Имена звуков из src/audio: свои записи не нужны. Четыре ноты от высокой к низкой. */
+/** Sound names from src/audio: no own recordings needed. Four notes high to low. */
 export const sounds: Readonly<Record<string, string>> = {
-  'cue.mines.crystal': 'oskolok.split', 'cue.mines.signal': 'prikazchik.whistle', 'cue.mines.cart.go': 'prikazchik.cart', 'cue.mines.cart.stop': 'hit.hammer.metal.light', 'cue.mines.crash': 'prikazchik.crash', 'cue.mines.switch': 'door',
-  'cue.mines.knock': 'kamenschik.crack', 'cue.mines.crew': 'kamenschik.slam', 'cue.mines.cage.go': 'door', 'cue.mines.cage.stop': 'hit.hammer.metal.heavy', 'cue.mines.cage.clear': 'ui.accept', 'cue.mines.lift': 'salvage',
-  'cue.mines.note.0': 'hor.beat', 'cue.mines.note.1': 'hor.high', 'cue.mines.note.2': 'hor.mid', 'cue.mines.note.3': 'hor.low', 'cue.mines.wrong': 'ui.error', 'cue.mines.song': 'upgrade',
+  'cue.mines.crystal': 'shard.split', 'cue.mines.signal': 'overseer.whistle', 'cue.mines.cart.go': 'overseer.cart', 'cue.mines.cart.stop': 'hit.hammer.metal.light', 'cue.mines.crash': 'overseer.crash', 'cue.mines.switch': 'door',
+  'cue.mines.knock': 'stonemason.crack', 'cue.mines.crew': 'stonemason.slam', 'cue.mines.cage.go': 'door', 'cue.mines.cage.stop': 'hit.hammer.metal.heavy', 'cue.mines.cage.clear': 'ui.accept', 'cue.mines.lift': 'salvage',
+  'cue.mines.note.0': 'choir.beat', 'cue.mines.note.1': 'choir.high', 'cue.mines.note.2': 'choir.mid', 'cue.mines.note.3': 'choir.low', 'cue.mines.wrong': 'ui.error', 'cue.mines.song': 'upgrade',
 };

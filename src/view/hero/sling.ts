@@ -1,4 +1,4 @@
-// Праща: чаша взлетает через верх и отпускает бомбу, ремень доматывает круг, а рука уводит его к поясу за новой.
+// Sling: the pouch flies over the top and releases the bomb, the strap finishes the circle, the hand takes it to the belt for a new one.
 import { SWINGS } from './flail.ts';
 import { HOLDS } from './holds.ts';
 import { addMoves } from './moves.ts';

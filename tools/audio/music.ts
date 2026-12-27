@@ -13,7 +13,7 @@ process.env.TMPDIR=dir
 const built=await build({configFile:false,logLevel:'error',build:{write:false,
   lib:{entry:'tools/audio/musicScene.ts',name:'scene',formats:['iife']}}})
 const bundle=Array.isArray(built)?built[0]:built
-if(!('output' in bundle)) throw Error('Сборка')
+if(!('output' in bundle)) throw Error('Build')
 const browser=await chromium.launch({executablePath:CHROME,
   env:{...process.env,TMPDIR:dir,XDG_CACHE_HOME:dir,XDG_CONFIG_HOME:dir}})
 try {

@@ -9,13 +9,13 @@ import { tag } from '../../data/worlds/format.ts';
 import { BUILD, SECRET } from '../../data/worlds/norms.ts';
 import { bar, blockOf, DOOR } from '../../data/worlds/survey.ts';
 
-/** Предметы, зоны, платформы и двери по местам карты, и поведение общих предметов уровня. */
+/** Objects, zones, platforms and doors at map spots, and behavior of common level objects. */
 
-/** Первая метка без «=»: вид предмета, зоны или платформы. */
+/** First tag without "=": object, zone or platform kind. */
 const nameOf = (p: Spot): string => p.tags.find((t) => !t.includes('=')) ?? '';
 export const roomOf = (p: Spot): number => tag(p.tags, 'room', 0);
 
-/** Этап лагеря: Свет ÷ 3. */
+/** Camp stage: Light ÷ 3. */
 export const stage = (s: Sim): number => Math.floor(Math.min(15, s.w.profile.beacons.dusk) / 3);
 
 const niche = (s: Sim, room: number): boolean => s.map.spots.some((p) => p.kind === 'door' && roomOf(p) === room);
@@ -24,7 +24,7 @@ function put(s: Sim, p: Spot, def: string, o: Partial<Prop> = {}): Prop {
   return s.level.prop(def, p.x, p.z, { spot: p.id, face: p.face, light: tag(p.tags, 'light', 0), ...o, data: { room: roomOf(p), ...o.data } });
 }
 
-/** Спасён ли житель уровня: тогда на его месте сундук. */
+/** Whether the level resident is rescued: then a chest at their spot. */
 function rescued(s: Sim): boolean {
   const def = data.levels[s.w.run.level];
   return s.w.run.kind !== 'campaign' || !def?.rescue || s.w.profile.beacons.dusk > def.number;
@@ -43,7 +43,7 @@ const PLACE: Record<string, (s: Sim, p: Spot) => void> = {
   },
   secret(s, p) {
     const kind = nameOf(p), dig = kind === 'tracks' || kind === 'sound';
-    // Без ниши рычаг и фонарь прячут сам тайник: он появится, когда они сработают.
+    // Without a niche the lever and lantern hide the stash itself: it appears when they trigger.
     if ((kind === 'lever' || kind === 'lamp') && !niche(s, roomOf(p))) return;
     put(s, p, dig ? 'mound' : 'stash', { data: { hum: kind === 'sound' ? 1 : 0 } });
   },
@@ -72,7 +72,7 @@ export function furnish(s: Sim): void {
   for (const p of s.map.spots) if (tag(p.tags, 'stage', 0) <= now) PLACE[p.kind]?.(s, p);
 }
 
-/** Доля дохода вылазки в одном сундуке или секрете. */
+/** Share of run income in one chest or secret. */
 function embers(s: Sim, p: Prop): void {
   const n = s.map.spots.filter((it) => it.kind === 'chest' || it.kind === 'secret' || it.kind === 'rescue').length;
   const part = s.w.run.kind === 'abyss' ? ABYSS.share : 1;
@@ -96,7 +96,7 @@ function unlock(s: Sim, p: Prop, state: string): void {
   put(s, hidden, 'stash');
   s.emit('cue', { id: 'secret.reveal', actor: 0, x: hidden.x, z: hidden.z, value: 0 });
 }
-/** Молот лежит в первом же сундуке 1-1, какой бы ни открыли. */
+/** The hammer lies in the first 1-1 chest, whichever you open. */
 export const owesHammer = (s: Sim): boolean => s.w.run.kind === 'campaign' && s.w.run.level === '1-1' && !s.w.profile.parts.loot?.hammer;
 const idle = (_s: Sim, p: Prop): boolean => p.state === 'idle';
 

@@ -1,7 +1,7 @@
-/** Настройка «замедление боя»: 1 обычная скорость, 0,8 самая медленная. */
+/** "Combat slowdown" setting: 1 normal speed, 0.8 slowest. */
 export const paceSetting = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0.8, v)) : 1);
 
-/** Скорость для loop.speed. Замедляется только бой, переход за 0,3 с, чтобы не было рывка. dt — настоящее время кадра. */
+/** Speed for loop.speed. Only combat slows, ramping over 0.3 s to avoid a jerk. dt is real frame time. */
 export function makePace() {
   let speed = 1;
   return (setting: number, inCombat: boolean, dt: number): number => {

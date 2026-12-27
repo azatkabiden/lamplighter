@@ -1,65 +1,65 @@
-# Сюжет и тексты
+# Story and texts
 
-Тон тёплый, с юмором, без пафоса. Реплика не длиннее 110 знаков, подряд не больше трёх, любую можно пропустить. Герой молчит, жители зовут его «фонарщик» и говорят без указания пола («фонарщик пришёл» заменяем на «вот и фонарщик»).
+The tone is warm, with humor, without pathos. A line is at most 110 characters, no more than three in a row, any can be skipped. The hero is silent, villagers say "lamplighter" and never give away the hero's gender ("he's here, the lamplighter" becomes "there's our lamplighter").
 
-## История
+## Story
 
-Раньше маяки держали тепло. Их зажигал один фонарщик, Игнат. Однажды они начали гаснуть сами: люди привыкли и перестали выходить к свету. Игнат ходил один, пока не выгорел, и решил, что темнота честнее: в ней никого не ждёшь. Он погасил последний маяк. Из потухшего света появились Угасшие. Герой находит его старый фонарь у мёртвого костра и идёт зажигать всё заново, но не один: с каждым маяком к костру приходят люди. В конце Игнат видит, что огонь теперь держат вместе, и возвращается.
+The beacons used to keep the warmth. One lamplighter, Ignat, lit them. One day they began to go out by themselves: people got used to them and stopped coming out to the light. Ignat walked alone until he burned out, and decided that darkness is more honest: in it you wait for no one. He put out the last beacon. The Faded came from the dead light. The hero finds his old lantern by a dead campfire and sets out to light everything again, but not alone: with each beacon people come to the fire. In the end Ignat sees that the fire is now kept together, and comes back.
 
-**Мысль игры:** свет держится, когда у огня собираются.
+**The idea of the game:** light holds when people gather by the fire.
 
-**Заставка (4 картинки, 25 с, пропускается):** маяки горят → один человек идёт в метель с фонарём → маяк гаснет, фонарь падает в снег → рука в перчатке поднимает фонарь, искра.
-**Финал:** Гасильщик опускает гасило. Герой протягивает фонарь. Маска трескается, под ней усталый старик. Город зажигается окно за окном, титры идут над лагерем, все сидят у костра, есть свободное место, туда садится Игнат: «Место свободно? …Спасибо.» Титры пропущены: он говорит это в лагере. Полосы босса над последней репликой нет, находки и новый уровень приходят через 3 с после сцены. До титров карта, «Открылось» и итоги молчат об Игнате и Бездне, их строки появляются в лагере после титров.
+**Intro (4 pictures, 25 s, can be skipped):** the beacons burn → one person walks into a blizzard with a lantern → the beacon goes out, the lantern falls into the snow → a gloved hand picks up the lantern, a spark.
+**Finale:** The Snuffer lowers his snuffer. The hero holds out the lantern. The mask cracks, under it is a tired old man. The city lights up window by window, the credits run over the camp, everyone sits by the fire, there is an empty seat, Ignat sits down there: “Is this seat taken? …Thank you.” If the credits were skipped, he says it at camp. There is no boss bar over the last line, finds and the new level come 3 s after the scene. Before the credits the map, “Unlocked” and the results say nothing of Ignat and the Abyss, their rows appear at camp after the credits.
 
-## Жители
+## Villagers
 
-| Кто | Характер | При спасении | Любимые темы |
+| Who | Character | When rescued | Favorite topics |
 |---|---|---|---|
-| **Захар**, кузнец | огромный, говорит шёпотом, боится разбудить кота | «Тише. Они ушли? Хорошо. Телега цела? Плохо. Ладно, пошли к огню.» | металл, кот |
-| **Галка**, сорока-торговка | птица ростом с ведро, всё «почти новое» | «Это не краденое! Это найденное. До того, как потеряли.» | скидки, блестящее |
-| **Мята**, травница | быстрая, забывает закончить фразу | «Я тут собирала мох, и вода поднялась, и я подумала, что… а ты кто?» | чай, жабы |
-| **Искра**, огранщица | точная, считает вслух | «Сидела тут 211 часов. Кристаллы пели фальшиво. Пойдём.» | числа, музыка |
-| **Тихон**, проводник | старый, хвастает, каждый раз по-новому | «Я не заблудился. Я проверял, далеко ли заблудишься.» | горы, лавины |
-| **Игнат**, смотритель Бездны | сухой, мягкий | «Место свободно? …Спасибо.» | тишина, долг |
+| **Zahar**, blacksmith | huge, speaks in a whisper, afraid to wake the cat | “Quiet. They gone? Good. Cart in one piece? Bad. All right, to the fire.” | metal, the cat |
+| **Galka**, magpie trader | a bird the size of a bucket, everything is “almost new” | “It's not stolen! It's found. Slightly before it was lost.” | discounts, shiny things |
+| **Mint**, herbalist | quick, forgets to finish the sentence | “I was picking moss, and the water came up, and I thought maybe… wait, who are you?” | tea, toads |
+| **Spark**, gem cutter | precise, counts out loud | “I've sat here for 211 hours. The crystals sang off-key. Let's go.” | numbers, music |
+| **Tikhon**, guide | old, boasts, differently every time | “I wasn't lost. I was checking how lost a person could get.” | mountains, avalanches |
+| **Ignat**, keeper of the Abyss | dry, gentle | “Is this seat taken? …Thank you.” | quiet, duty |
 
-У каждого 20 реплик: 5 о своём деле, 5 о ходе сюжета, 5 случайных, 3 на неудачу героя, 2 секретных. Повтор не раньше чем через 6 разговоров. Полный список пишет T86 по образцам:
+Each has 20 lines: 5 about their trade, 5 about story progress, 5 random, 3 for the hero's failure, 2 secret. A repeat comes no sooner than 6 talks later. T86 writes the full list after these samples:
 
-- Захар: «Молот почини, а руки сами вспомнят.» · «Уголёк опять спал в горне. Горн теперь холодный. Кот тёплый.» · *неудача:* «Бывает. Железо тоже не с первого раза.»
-- Галка: «Обновить товар? Сейчас. Отвернись.» · «Этот меч видел трёх героев. Ну, как видел.» · *неудача:* «Вещи целы? Тогда всё в порядке. Ты тоже, конечно.»
-- Мята: «Выпей. Горькое? Значит, то самое.» · *неудача:* «Сядь. Чай. Потом расскажешь. Или не…»
-- Искра: «Семь граней. Восьмая была бы лишней.» · *неудача:* «Вероятность была 31%. Попробуй ещё, станет больше.»
-- Тихон: «В мою бытность лавины были выше. И вежливее.» · *неудача:* «Я однажды проиграл сугробу. Дважды.»
-- Игнат: «Я зажигал их один. Глупый был человек.» · «Внизу темно. Но теперь есть кому подождать наверху.»
+- Zahar: “Fix the hammer, and the hands will remember.” · “Cinder slept in the forge again. Now the forge is cold. The cat is warm.” · *failure:* “It happens. Iron doesn't get it the first time either.”
+- Galka: “Fresh stock? Sure. Turn around.” · “This sword has seen three heroes. Well, “seen”.” · *failure:* “Is the gear all right? Then all is well. You too, of course.”
+- Mint: “Drink. Bitter? Then it's the right one.” · *failure:* “Sit. Tea. You can tell me later. Or not…”
+- Spark: “Seven facets. An eighth would be excessive.” · *failure:* “The odds were 31%. Try again, they'll go up.”
+- Tikhon: “In my day the avalanches were taller. And more polite.” · *failure:* “I once lost to a snowdrift. Twice.”
+- Ignat: “I lit them alone. A foolish man.” · “It's dark down there. But now there's someone to wait up here.”
 
-## Обучение в деле (1-1)
+## Learning by doing (1-1)
 
-Подсказка появляется на месте, рисунком клавиши, и исчезает, когда действие сделано. Окон нет. Пока идут уроки, ближе 16 м от старта нет никого, кроме врагов из самих уроков.
-Одна подсказка за раз, между разными не меньше 7 с. Не ждут зелье, лавина, находка («Надень») и «держи» у той же E. Костёр у входа дымит и искрит, «Разожги костёр» идёт сразу за ходьбой, до первого боя.
-Спасённый говорит через 1,5 с тишины после боя, в лагере слова спасения не звучат. E листает и реплику в углу, и окно разговора.
-Ходьба → костёр и фонарь (E) → один Шорох (ЛКМ) → два Шороха на мостике (перекат) → мишень через ручей (ПКМ) → кусты с глазами (вспышка, выдаётся полной) → первый сундук и вещь (Tab) → Захар → страж → маяк → лагерь: улучшить вещь у Захара. Первое улучшение бесплатно.
+A hint appears on the spot, as a picture of the key, and disappears when the action is done. There are no windows. While the lessons run, no one is closer than 16 m to the start, except foes of the lessons themselves.
+One hint at a time, at least 7 s between different ones. The potion, the avalanche, a find (“Equip”) and “Hold” on the same E do not wait. The campfire at the entrance smokes and sparks, “Light the campfire” comes right after walking, before the first fight.
+A rescued villager speaks after 1.5 s of quiet after the fight, rescue words are not heard at camp. E pages both the line in the corner and the talk window.
+Walking → campfire and lantern (E) → one Rustle (LMB) → two Rustles on the footbridge (roll) → a target across the stream (RMB) → bushes with eyes (flash, given full) → the first chest and item (Tab) → Zahar → guardian → beacon → camp: upgrade an item at Zahar's. The first upgrade is free.
 
-Игнат перед повтором Гасильщика: «Опять он тебе снится? Мне тоже. Иди. Я подержу огонь.»
+Ignat before a repeat of The Snuffer: “Dreaming of him again? Me too. Go on. I'll mind the fire.”
 
-## Записки (30, по 2 на уровень)
+## Notes (30, 2 per level)
 
-| Уровень | Записки |
+| Level | Notes |
 |---|---|
-| 1-1 | «Масло кончилось. Лес пока видно и так. И.» · «Тропа на месте. Телега скрипит. Тише, телега. Захар» |
-| 1-2 | «Грибы светят лучше маяка. Обидно.» · «Не ешьте светящиеся. Я проверил. Синие тоже.» |
-| 1-3 | «Пень спилили зря. Он всё помнит.» · «Зажёг шесть огней. Никто не пришёл посмотреть. И.» |
-| 2-1 | «Мостки держат одного. Или двух худых.» · «Лодку верну. Прошлой весной. Мята» |
-| 2-2 | «Звоним, чтобы вода знала, что мы тут.» · «Колокол слышно на дне. Рыбы жалуются.» |
-| 2-3 | «Жаба съела маяк. Вид у неё довольный.» · «Светлячки не гаснут. Спросил почему. Молчат. И.» |
-| 3-1 | «Подъёмник вниз: бесплатно. Вверх: объявление потеряли.» · «Лампы не гасить! Подпись. Погашено.» |
-| 3-2 | «Ля третьего кристалла ниже на 4%. Терплю. Искра» · «Они поют, когда их слушают двое.» |
-| 3-3 | «Крот не злой. Ему громко.» · «Спустился на самое дно. Здесь хотя бы никто не обещал прийти. И.» |
-| 4-1 | «Вагончик опаздывает на две зимы.» · «Чай в термосе. Термос в снегу. Снег везде. Тихон» |
-| 4-2 | «Не кричите. Гора спит.» · «Следы вели вверх. Вниз вёл я сам, быстро.» |
-| 4-3 | «Сегодня звёзд 4112. Вчера было больше.» · «Сова смотрела на меня как на друга. Ушёл. И.» |
-| 5-1 | «Сосед, у вас горит окно. Спасибо, что горит.» · «Прошу не гасить на лестнице. Прошу.» |
-| 5-2 | «Часы идут. Люди нет.» · «Последний, кто видел фонарщика, сказал ему: потом.» |
-| 5-3 | «Если читаешь это, у тебя мой фонарь. Он тяжёлый только сначала. И.» · «Погасил. Тихо. Почему всё ещё жду?» |
+| 1-1 | “Out of oil. The forest is visible without it, for now. — I.” · “Trail's still there. Cart creaks. Hush, cart. — Zahar” |
+| 1-2 | “The mushrooms outshine the beacon. Rude.” · “Don't eat the glowing ones. I checked. The blue ones neither.” |
+| 1-3 | “They shouldn't have cut that stump. It remembers everything.” · “Lit six fires. Nobody came to look. — I.” |
+| 2-1 | “The boardwalk holds one. Or two thin ones.” · “Will return the boat. Last spring. — Mint” |
+| 2-2 | “We ring so the water knows we're here.” · “You can hear the bell on the bottom. The fish complain.” |
+| 2-3 | “The toad ate the beacon. Looks pleased.” · “The fireflies don't go out. I asked why. No answer. — I.” |
+| 3-1 | “Hoist down: free. Up: we lost the sign.” · “Do not put out the lamps! Signed. Put out.” |
+| 3-2 | “The third crystal's A is 4% flat. Enduring it. — Spark” · “They sing when two are listening.” |
+| 3-3 | “The mole isn't mean. It's loud for him.” · “Went down to the very bottom. Here, at least, nobody promised to come. — I.” |
+| 4-1 | “The cable car is running two winters late.” · “Tea's in the thermos. Thermos is in the snow. Snow is everywhere. — Tikhon” |
+| 4-2 | “No shouting. The mountain's asleep.” · “The tracks led up. Down I led myself, quickly.” |
+| 4-3 | “4112 stars tonight. There were more yesterday.” · “The owl looked at me like a friend. I left. — I.” |
+| 5-1 | “Neighbor, your window is lit. Thank you for that.” · “Please leave the stairway light on. Please.” |
+| 5-2 | “The clock goes on. The people don't.” · “The last one to see the lamplighter told him: later.” |
+| 5-3 | “If you're reading this, you have my lantern. It's only heavy at first. — I.” · “I put it out. It's quiet. Why am I still waiting?” |
 
-## Вступления боссов (одна строка)
+## Boss entrances (one line)
 
-Пень-Дед: «Кто топчется?» · Царь-Жаба: «Ква. То есть, моё.» · Слепой Бур: «Ш-ш-ш!» · Ледяная Сова: «Не дышите на звёзды.» · Гасильщик: «Поставь фонарь. Тебе тяжело. Я знаю.» · Тень Игната (50-й этаж Бездны): «Наверху меня никто не ждал. А тебя ждут?»
+Old Man Stump: “Who's stomping about?” · Toad King: “Ribbit. I mean, mine.” · Blind Drill: “Shhh!” · Ice Owl: “Don't breathe on the stars.” · The Snuffer: “Put the lantern down. It's heavy. I know.” · Ignat's Shadow (floor 50 of the Abyss): “No one waited for me up there. Is anyone waiting for you?”

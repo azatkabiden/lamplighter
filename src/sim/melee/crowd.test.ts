@@ -7,7 +7,7 @@ import type { Vec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { arena, doll, FAMILIES, HOLD, only, run } from './probe.test.ts';
 
-/** Случайные пятёрки без наложений. one: угол и расстояние i-го от героя. */
+/** Random groups of five without overlaps. one: angle and distance of the i-th from the hero. */
 function crowds(count: number, name: string, one: (rng: RngState, i: number) => [number, number]): Vec[][] {
   const rng = makeRng(5, name), list: Vec[][] = [];
   while (list.length < count) {
@@ -18,8 +18,8 @@ function crowds(count: number, name: string, one: (rng: RngState, i: number) => 
 }
 
 /**
- * Урон в секунду одной полной серией по каждой пятёрке, доля от меча. Бьёт настоящий удар, а ожидание между касаниями
- * пропущено: время берётся из событий swing, их верность и полный урон тления проверены по манекену.
+ * Damage per second of one full series per group of five, as a share of the sword. The real hit strikes, and the wait between touches
+ * is skipped: time comes from swing events, their correctness and full smolder damage are checked on a mannequin.
  */
 function shares(list: Vec[][]): Record<string, number> {
   const got: Record<string, number> = {};
@@ -46,15 +46,15 @@ function shares(list: Vec[][]): Record<string, number> {
   return Object.fromEntries(FAMILIES.map((id) => [id, got[id] / got.sword]));
 }
 
-/** BALANCE, «Толпа из 5», доля от меча. */
+/** BALANCE, "Crowd of 5", share of the sword. */
 const FIVE: Record<string, number> = { sword: 1, daggers: 0.6, hammer: 1.25, spear: 0.9, scythe: 1.3, axe: 1.1, censer: 1.2, gloves: 0.75 };
-test('пять целей как в игре: трое вплотную, двое ждут в 3–5 м, в пределах 240°. Доля от меча по BALANCE до 8%', () => {
-  const got = shares(crowds(3000, 'толпа', (rng, i) => [range(rng, -TAU / 3, TAU / 3), i < 3 ? range(rng, 0.9, 2.6) : range(rng, 3, 5)]));
+test('five targets as in the game: three up close, two waiting at 3–5 m, within 240°. Share from the sword per BALANCE up to 8%', () => {
+  const got = shares(crowds(3000, 'crowd', (rng, i) => [range(rng, -TAU / 3, TAU / 3), i < 3 ? range(rng, 0.9, 2.6) : range(rng, 3, 5)]));
   for (const id of FAMILIES) assert.ok(Math.abs(got[id] / FIVE[id] - 1) < 0.08, `${id}: ${JSON.stringify(got)}`);
 });
 
-test('пятеро с одной стороны, 1–3 м: порядок семейств разумный, перчатки не хуже кинжалов', () => {
-  const got = shares(crowds(1000, 'стена', (rng) => [range(rng, -TAU / 6, TAU / 6), range(rng, 1, 3)])), text = JSON.stringify(got);
+test('five from one side, 1–3 m: family order is sensible, gloves no worse than daggers', () => {
+  const got = shares(crowds(1000, 'wall', (rng) => [range(rng, -TAU / 6, TAU / 6), range(rng, 1, 3)])), text = JSON.stringify(got);
   const order = ['daggers', 'gloves', 'spear', 'sword', 'axe'];
   for (let i = 1; i < order.length; i++) assert.ok(got[order[i]] >= got[order[i - 1]], `${order[i]}: ${text}`);
   for (const id of ['hammer', 'censer']) assert.ok(got[id] > got.axe && got[id] < got.scythe, `${id}: ${text}`);

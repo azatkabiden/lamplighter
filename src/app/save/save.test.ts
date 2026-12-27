@@ -18,7 +18,7 @@ import { FORMAT, pack, seal, unpack, unseal } from './format.ts';
 import type { File, Head } from './format.ts';
 import { loadSettings } from './settings.ts';
 import { find, makeSaves } from './slots.ts';
-import { capture, cardOf, leave, resume, steps } from './world.ts';
+import { capture, cardOf, leave, migrate, resume, steps } from './world.ts';
 import type { Body } from './world.ts';
 
 const head = (seq: number, more: Partial<Head> = {}): Head => ({ seq, time: 0, packed: false, card: null, ...more });
@@ -26,7 +26,7 @@ const text = (seq: number, s: Sim = quiet()): string => seal({ ...head(seq), car
 const rest = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 const okFile = (f: File): Extract<File, { state: 'ok' }> => { assert.equal(f.state, 'ok'); return f as Extract<File, { state: 'ok' }>; };
 
-/** Диск, который можно сломать и у которого видно каждую запись. */
+/** A disk that can be broken and shows every write. */
 function disk() {
   const inner = memoryHost(), log: string[] = [], bad: { load: number[]; save: boolean } = { load: [], save: false };
   const host: Host = {
@@ -36,33 +36,33 @@ function disk() {
   };
   return { host, log, bad };
 }
-/** Положить файлы от старого к новому: последний станет текущим. */
+/** Put files oldest to newest: the last becomes current. */
 async function put(host: Host, ...texts: string[]): Promise<void> { for (const t of texts) await host.save('slot1', t); }
 
-// ───────────── Файл
+// ───────────── File
 
-test('испорченный в любом месте файл не принимается', () => {
+test('a file corrupted anywhere is not accepted', () => {
   const whole = text(5);
   okFile(unseal(whole));
-  for (let i = 0; i < whole.length; i += 7) assert.equal(unseal(whole.slice(0, i)).state, 'broken', `обрезан на ${i}`);
+  for (let i = 0; i < whole.length; i += 7) assert.equal(unseal(whole.slice(0, i)).state, 'broken', `truncated at ${i}`);
   for (let i = 0; i < whole.length; i += 3) {
     const c = String.fromCharCode(whole.charCodeAt(i) ^ 1);
-    assert.equal(unseal(whole.slice(0, i) + c + whole.slice(i + 1)).state, 'broken', `знак ${i}`);
+    assert.equal(unseal(whole.slice(0, i) + c + whole.slice(i + 1)).state, 'broken', `character ${i}`);
   }
   for (const t of ['', 'null', '{}', '[]', '{"v":1}', '\0\0\0', 'fonar']) assert.equal(unseal(t).state, 'broken');
 });
 
-test('сжатие возвращает тот же текст', () => {
+test('compression returns the same text', () => {
   const s = longFight(4), i = emptyInput();
   for (let n = 0; n < 600; n++) s.step(fightInput(s, i));
   let noise = '', x = 1;
   for (let n = 0; n < 300_000; n++) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; noise += String.fromCharCode(32 + ((x >>> 16) % 900)); }
-  for (const t of ['', 'а', 'aaaaaaaaaaaaaaaa', capture(s), noise]) assert.ok(unpack(pack(t)) === t, `${t.length} знаков`);
+  for (const t of ['', 'é', 'aaaaaaaaaaaaaaaa', capture(s), noise]) assert.ok(unpack(pack(t)) === t, `${t.length} characters`);
 });
 
-test('образец есть для каждой версии, прогресс переносится с каждой', () => {
+test('there is a sample for every version, progress carries over from each', () => {
   const dir = join(import.meta.dirname, '../../../tools/fixtures/save'), names = readdirSync(dir);
-  for (let v = 1; v <= FORMAT; v++) assert.ok(names.includes(`v${v}.txt`), `нет образца версии ${v}`);
+  for (let v = 1; v <= FORMAT; v++) assert.ok(names.includes(`v${v}.txt`), `no sample of version ${v}`);
   for (const name of names) {
     const f = okFile(unseal(readFileSync(join(dir, name), 'utf8')));
     assert.equal(f.version, Number(/\d+/.exec(name)![0]), name);
@@ -72,34 +72,44 @@ test('образец есть для каждой версии, прогресс
   }
 });
 
-test('шаги переноса мира идут по порядку, без шага вылазка кончается, прогресс цел', () => {
+test('world migration steps run in order, without a step the run ends, progress intact', () => {
   const old = (): Body => { const b = JSON.parse(capture(quiet())) as Body; b.v = SAVE_VERSION - 2; b.w.profile.embers = 5; return b; };
   const lost = resume(old());
   assert.equal(lost.ended?.why, 'version');
   assert.equal(lost.profile.embers, 5);
+  const was = steps[SAVE_VERSION - 1];
   steps[SAVE_VERSION - 2] = (w) => { w.profile.embers += 1; };
   steps[SAVE_VERSION - 1] = (w) => { w.profile.embers *= 10; };
   try {
     const moved = resume(old());
     assert.ok(moved.sim);
     assert.equal(moved.profile.embers, 60);
-  } finally { delete steps[SAVE_VERSION - 2]; delete steps[SAVE_VERSION - 1]; }
+  } finally { delete steps[SAVE_VERSION - 2]; steps[SAVE_VERSION - 1] = was; }
 });
 
-test('сокращённый мир загружается точь-в-точь', () => {
+test('version 1: ids get English names, the rest stays', () => {
+  const b = JSON.parse(capture(quiet())) as Body, w = b.w as unknown as Record<string, any>;
+  b.v = 1;
+  Object.assign(w, { probe: { 'shoroh.bite': 3, list: ['hor', 'cue.hor.beat', 'fonarnik-elite', 'oskolok.oskolok', 'boss.toad', 'tenth'], deep: { def: 'ten', n: 2 } } });
+  migrate(b);
+  assert.equal(b.v, 2);
+  assert.deepEqual(w.probe, { 'rustle.bite': 3, list: ['choir', 'cue.choir.beat', 'lampthief-elite', 'shard.sliver', 'boss.toad', 'tenth'], deep: { def: 'shade', n: 2 } });
+});
+
+test('a trimmed world loads exactly', () => {
   const s = crowded();
   assert.ok(s.w.actors.length > 100);
   assert.equal(loadSim(capture(s)).save(), s.save());
 });
 
-// ───────────── Выбор копии
+// ───────────── Choosing a copy
 
-test('берётся самая свежая целая копия', async () => {
+test('the freshest intact copy is taken', async () => {
   const cases: [string[], number | string, boolean][] = [
     [[text(1), text(2), text(3)], 3, false],
-    [[text(1), text(2), 'мусор'], 2, true],
-    [[text(1), 'мусор', text(3).slice(0, -1), 'x'], 1, true],
-    // Опоздавшая запись легла поверх более новой.
+    [[text(1), text(2), 'junk'], 2, true],
+    [[text(1), 'junk', text(3).slice(0, -1), 'x'], 1, true],
+    // A late write landed over a newer one.
     [[text(1), text(3), text(2)], 3, false],
     [['a', 'b', 'c', 'd'], 'broken', false],
     [[], 'empty', false],
@@ -113,9 +123,9 @@ test('берётся самая свежая целая копия', async () =>
   }
 });
 
-test('файл будущей версии не открывается, не затирается и не подменяется старой копией', async () => {
+test('a future version file is not opened, overwritten or replaced by an old copy', async () => {
   const { host, log } = disk();
-  await put(host, text(1), seal(head(2), 'что угодно', FORMAT + 1));
+  await put(host, text(1), seal(head(2), 'anything', FORMAT + 1));
   const saves = makeSaves(host);
   assert.deepEqual((await saves.list())[0], { slot: 1, state: 'future' });
   assert.equal((await saves.open(1)).state, 'future');
@@ -123,7 +133,7 @@ test('файл будущей версии не открывается, не з�
   assert.equal(log.length, 2);
 });
 
-test('диск не читается: место не считается пустым', async () => {
+test('disk unreadable: slot is not considered empty', async () => {
   const { host, bad } = disk();
   await put(host, text(1), text(2));
   bad.load = [0];
@@ -132,14 +142,14 @@ test('диск не читается: место не считается пус�
   assert.equal((await makeSaves(host).create(1)).state, 'error');
 });
 
-// ───────────── Запись
+// ───────────── Writing
 
 function writing(spec: Partial<RunSpec> = {}) {
   const d = disk(), w = makeWriter(d.host, 'slot1', null, () => {});
   const sim = quiet({ listeners: [w.hear] }, spec);
   let now = 0;
   w.use(sim);
-  /** Кадры по 1/60 с. */
+  /** Frames of 1/60 s. */
   const play = async (seconds: number, each?: () => void): Promise<void> => {
     for (let n = 0; n < seconds * 60; n++) { sim.step(emptyInput()); each?.(); w.frame((now += 1000 / 60)); if (n % 2) await rest(); }
     await rest();
@@ -147,7 +157,7 @@ function writing(spec: Partial<RunSpec> = {}) {
   return { ...d, w, sim, play };
 }
 
-test('расписание: сразу, раз в 30 с, частые события одной записью, гибель без ожидания', async () => {
+test('schedule: at once, every 30 s, frequent events in one write, death without waiting', async () => {
   const { log, w, sim, play } = writing();
   await play(1);
   assert.equal(log.length, 1);
@@ -156,10 +166,10 @@ test('расписание: сразу, раз в 30 с, частые событ
   await play(2);
   assert.equal(log.length, 2);
   await play(2);
-  // 20 вещей за две секунды.
+  // 20 items in two seconds.
   let n = 0;
   await play(2, () => { if (n++ % 6 === 0) sim.loot.drop('item', 9, 9, { item: sim.loot.rollItem(1, 'plain') }); });
-  assert.ok(log.length >= 4 && log.length <= 5, `${log.length} записей`);
+  assert.ok(log.length >= 4 && log.length <= 5, `${log.length} writes`);
   await play(1);
   const before = log.length;
   sim.emit('heroDown', { triesLeft: 1 });
@@ -170,7 +180,7 @@ test('расписание: сразу, раз в 30 с, частые событ
   assert.ok(log.map((t) => okFile(unseal(t)).head.seq).every((s, i, all) => !i || s > all[i - 1]));
 });
 
-test('нет места: игра идёт, повтор каждые 10 с, интерфейс узнаёт один раз', async () => {
+test('no space: game goes on, retry every 10 s, UI learns once', async () => {
   const { log, w, bad, play } = writing(), seen: (string | null)[] = [];
   w.onState((s) => seen.push(s.failed));
   await play(1);
@@ -187,7 +197,7 @@ test('нет места: игра идёт, повтор каждые 10 с, и�
   assert.deepEqual(seen, ['nospace', null]);
 });
 
-test('NaN в мире не портит прошлую запись', async () => {
+test('NaN in the world does not spoil the previous write', async () => {
   const { log, w, sim, play } = writing();
   await play(1);
   const x = sim.hero.actor();
@@ -199,7 +209,7 @@ test('NaN в мире не портит прошлую запись', async () =
   assert.equal(w.state.failed, 'io');
 });
 
-test('выход дописывает последний миг, закрытие страницы тоже', async () => {
+test('exit writes the last moment, so does closing the page', async () => {
   for (const how of ['flush', 'last'] as const) {
     const { host, w, sim, play } = writing();
     await play(5);
@@ -214,14 +224,14 @@ test('выход дописывает последний миг, закрыти�
   }
 });
 
-test('последняя запись полного мира влезает в keepalive', () => {
+test('the last write of a full world fits in keepalive', () => {
   const s = crowded(), t = seal({ ...head(1, { packed: true }), card: cardOf(s.w) }, capture(s, true));
-  assert.ok(t.length < 20_000, `${t.length} знаков`);
+  assert.ok(t.length < 20_000, `${t.length} characters`);
 });
 
-// ───────────── Продолжение
+// ───────────── Continue
 
-test('продолжение зовёт resume у модулей, мир не откатывается', async () => {
+test('continue calls resume on modules, world is not rolled back', async () => {
   const { host } = disk(), saves = makeSaves(host), made = await saves.create(1);
   assert.ok(made.state === 'ok');
   let asked = 0;
@@ -237,7 +247,7 @@ test('продолжение зовёт resume у модулей, мир не о
   const got = await saves.open(1, o);
   assert.ok(got.state === 'ok' && got.loaded.sim);
   const { w } = got.loaded.sim;
-  // Проба и сама игра.
+  // The trial and the game itself.
   assert.equal(asked, 2);
   assert.deepEqual([w.run.tries, w.hero.flash, w.run.kills, w.run.opened, w.time], [1, 55, s.w.run.kills, ['chest-1'], s.w.time]);
   assert.deepEqual(w.rng, s.w.rng);
@@ -249,7 +259,7 @@ test('продолжение зовёт resume у модулей, мир не о
   assert.deepEqual([info.card.level, info.card.seconds, info.recovered], ['1-1', s.w.time, false]);
 });
 
-test('генератор изменился: вылазка кончается возвратом, Бездна «забрать», лагерь молча', () => {
+test('generator changed: run ends with a return, Abyss with “take”, camp silently', () => {
   const end = (spec: Partial<RunSpec>, done = false) => {
     const s = quiet({}, spec);
     s.w.run.done = done;
@@ -267,7 +277,7 @@ test('генератор изменился: вылазка кончается �
   assert.equal(end({ kind: 'camp', level: 'camp' }), null);
 });
 
-test('генератор сменился после победы над боссом: добыча на земле и время вылазки не пропадают', () => {
+test('generator changed after a boss win: loot on the ground and run time are not lost', () => {
   const s = quiet({}, { kind: 'campaign', level: '1-3' });
   const boss = s.boss.start('toad', 12, 9);
   for (let n = 0; n < 60; n++) s.step(emptyInput());
@@ -286,11 +296,11 @@ test('генератор сменился после победы над бос�
   assert.ok(ended.drops.some((d) => d.item?.uid === item.uid) && ended.drops.some((d) => d.kind === 'embers' && d.amount === 40));
 });
 
-test('мир, который падает или даёт NaN на первом шаге, не запирает игрока', () => {
+test('a world that crashes or gives NaN on the first tick does not lock the player out', () => {
   const info = console.info;
   console.info = () => {};
   try {
-    for (const spoil of [(b: Body) => b.w.actors[0].perks.push({ id: 'нет такой', level: 1, from: '', data: {} }), (b: Body) => { delete (b.w as Partial<Body['w']>).hero; }]) {
+    for (const spoil of [(b: Body) => b.w.actors[0].perks.push({ id: 'no such one', level: 1, from: '', data: {} }), (b: Body) => { delete (b.w as Partial<Body['w']>).hero; }]) {
       const b = JSON.parse(capture(quiet())) as Body;
       spoil(b);
       const r = resume(b);
@@ -300,7 +310,7 @@ test('мир, который падает или даёт NaN на первом 
   } finally { console.info = info; }
 });
 
-test('время вылазок копится при смене места', () => {
+test('run time accumulates across places', () => {
   const s = quiet();
   for (let n = 0; n < 120; n++) s.step(emptyInput());
   const p = leave(s);
@@ -308,7 +318,7 @@ test('время вылазок копится при смене места', ()
   assert.equal(s.w.profile.playSeconds, 0);
 });
 
-test('настройки: разделы, копия вместо битого файла, чужая версия цела', async () => {
+test('settings: sections, copy instead of broken file, another version intact', async () => {
   const { host, log } = disk(), a = await loadSettings(host);
   assert.equal(a.get('sound'), undefined);
   for (let v = 0; v < 50; v++) a.set('sound', { music: v });
@@ -316,7 +326,7 @@ test('настройки: разделы, копия вместо битого �
   assert.equal(log.length, 1);
   a.set('controls', { mode: 'press' });
   await a.flush();
-  await host.save('settings', 'мусор');
+  await host.save('settings', 'junk');
   const b = await loadSettings(host);
   assert.deepEqual([b.get('sound'), b.get('controls')], [{ music: 49 }, { mode: 'press' }]);
   await host.save('settings', seal(head(9), '{}', FORMAT + 1));
@@ -326,11 +336,11 @@ test('настройки: разделы, копия вместо битого �
   assert.equal(log.length, before);
 });
 
-// ───────────── Находки приёмки
+// ───────────── Acceptance findings
 
 const files = (host: Host): Promise<(string | null)[]> => Promise.all([0, 1, 2, 3].map((n) => host.load('slot1', n)));
 
-test('мир новее при том же формате: future всюду, писателя нет, файл цел', async () => {
+test('newer world with the same format: future everywhere, no writer, file intact', async () => {
   const s = quiet(), body = capture(s).replace(/^\{"v":\d+/, `{"v":${SAVE_VERSION + 1}`);
   for (const world of [SAVE_VERSION + 1, undefined]) {
     const { host } = disk();
@@ -344,22 +354,22 @@ test('мир новее при том же формате: future всюду, п
   assert.throws(() => resume(JSON.parse(body) as Body), /future/);
 });
 
-test('host: память только у сервера разработки, сбой связи повторяется и виден', async (t) => {
+test('host: in-memory only on the dev server, connection failure is retried and visible', async (t) => {
   const real = globalThis.fetch, page = globalThis.document, wait = globalThis.setTimeout;
   t.after(() => { globalThis.fetch = real; globalThis.document = page; globalThis.setTimeout = wait; });
   globalThis.setTimeout = ((f: () => void) => wait(f, 0)) as typeof setTimeout;
   const shown: { textContent?: string }[] = [];
   globalThis.document = { createElement: () => ({ style: {}, setAttribute() {} }), body: { append: (p: object) => shown.push(p) } } as unknown as Document;
   let calls = 0;
-  const answer = (...list: (Response | null)[]): void => { calls = 0; globalThis.fetch = async () => { const r = list[Math.min(calls++, list.length - 1)]; if (!r) throw new Error('сеть'); return r.clone(); }; };
+  const answer = (...list: (Response | null)[]): void => { calls = 0; globalThis.fetch = async () => { const r = list[Math.min(calls++, list.length - 1)]; if (!r) throw new Error('net'); return r.clone(); }; };
   const good = Response.json({ kind: 'serve' });
   for (const dev of [new Response('', { status: 404 }), new Response('<html>', { headers: { 'Content-Type': 'text/html' } })]) {
     answer(dev);
     assert.equal((await (await findHost(true)).info()).kind, 'memory');
-    // В готовой игре то же самое сбой.
+    // In the finished game the same is a failure.
     await assert.rejects(findHost(false), /io/);
   }
-  answer(Response.json({ kind: 'чужой' }));
+  answer(Response.json({ kind: 'foreign' }));
   await assert.rejects(findHost(false), /io/);
   shown.length = 0;
   answer(null, new Response('{"error":"io"}', { status: 500 }), good);
@@ -368,20 +378,20 @@ test('host: память только у сервера разработки, с
   answer(null);
   await assert.rejects(findHost(), HostError);
   assert.equal(calls, 5);
-  assert.match(shown[0].textContent!, /Нет связи/);
-  // Сервер принял запрос и молчит.
+  assert.match(shown[0].textContent!, /can't reach its saves/);
+  // Server accepted the request and stays silent.
   const { timeout } = AbortSignal, asked: number[] = [];
   t.after(() => { AbortSignal.timeout = timeout; });
   AbortSignal.timeout = (ms) => { asked.push(ms); return timeout.call(AbortSignal, 5); };
   globalThis.fetch = (_u, o) => new Promise((_, no) => { const s = o?.signal; if (s?.aborted) no(s.reason); s?.addEventListener('abort', () => no(s.reason)); });
   shown.length = 0;
-  // AbortSignal.timeout не держит Node живым.
+  // AbortSignal.timeout does not keep Node alive.
   const alive = setInterval(() => {}, 50);
   try { await assert.rejects(findHost(), HostError); } finally { clearInterval(alive); }
   assert.deepEqual([shown.length, asked], [1, [5000, 5000, 5000, 5000, 5000]]);
 });
 
-test('команда интерфейса на паузе пишется через touch', async () => {
+test('a UI command on pause is written through touch', async () => {
   const { log, w, sim, play } = writing();
   await play(2);
   const frames = async (from: number): Promise<void> => { for (let k = 0; k < 5; k++) { w.frame(from + k * 16); await rest(); } };
@@ -394,7 +404,7 @@ test('команда интерфейса на паузе пишется чер�
   assert.equal(b.w.profile.bag.find((it) => it.uid === uid)!.locked, true);
 });
 
-test('проигранная Бездна и проигранная вылазка не становятся победой при смене генератора', () => {
+test('a lost Abyss and a lost run do not become a win on generator change', () => {
   for (const kind of ['abyss', 'campaign'] as const) for (const over of ['lost', 'left'] as const) {
     const s = quiet({}, { kind, level: kind === 'abyss' ? 'floor-7' : '1-2' });
     s.w.run.over = over;
@@ -405,7 +415,7 @@ test('проигранная Бездна и проигранная вылазк
   }
 });
 
-test('настройки не читаются: прежние не вытесняются, позже сливаются с новыми', async () => {
+test('settings unreadable: old ones are not displaced, later merged with new', async () => {
   const { host, log, bad } = disk();
   await host.save('settings', seal(head(5), '{"sound":{"music":3},"keys":1}'));
   bad.load = [0];
@@ -421,7 +431,7 @@ test('настройки не читаются: прежние не вытесн
   assert.deepEqual([f.head.seq, JSON.parse(f.body)], [6, { sound: { music: 3 }, keys: 2 }]);
 });
 
-test('настройки: запись в пути повторяется с last при закрытии', async () => {
+test('settings: a write in flight is repeated with last on close', async () => {
   const { host } = disk(), sent: boolean[] = [];
   let finish = (): void => {};
   const s = await loadSettings({ ...host, save: (_k, _t, last = false) => { sent.push(last); return last ? Promise.resolve() : new Promise((ok) => { finish = ok; }); } });
@@ -436,7 +446,7 @@ test('настройки: запись в пути повторяется с las
   assert.equal(sent.length, 2);
 });
 
-test('текущий файл не читается: копию берут только явно, её продолжение свежее нечитаемого', async () => {
+test('current file unreadable: a copy is taken only explicitly, its continuation is newer than the unreadable', async () => {
   const { host, bad } = disk(), saves = makeSaves(host);
   await put(host, text(7), text(9));
   bad.load = [0];
@@ -452,14 +462,14 @@ test('текущий файл не читается: копию берут то�
   assert.ok(f.state === 'ok' && f.head.seq > 9);
 });
 
-test('отказ удаления возвращается, а не бросается', async () => {
+test('a delete failure is returned, not thrown', async () => {
   const { host } = disk();
   const saves = makeSaves({ ...host, remove: async () => { throw new HostError('io'); } });
   assert.deepEqual(await saves.remove(1), { state: 'error', code: 'io' });
   assert.deepEqual(await makeSaves(host).remove(1), { state: 'ok' });
 });
 
-test('выход не ждёт молчащую запись дольше 2,5 с, а живую оболочку не ждёт из-за неё вовсе', async () => {
+test('exit does not wait for a silent write over 2.5 s, nor for a live shell because of it', async () => {
   let n = 0;
   for (const alive of [false, true]) {
     n = 0;
@@ -469,11 +479,11 @@ test('выход не ждёт молчащую запись дольше 2,5 с
     for (let k = 0; k < 4; k++) w.frame(k * 16);
     const t = performance.now(), ok = await w.flush(), ms = performance.now() - t;
     assert.equal(ok, alive);
-    assert.ok(ms < (alive ? 1500 : 2900), `${ms} мс`);
+    assert.ok(ms < (alive ? 1500 : 2900), `${ms} ms`);
   }
 });
 
-test('спрятанная вкладка пишет обычной записью, один раз', async (t) => {
+test('a hidden tab writes with a normal write, once', async (t) => {
   const old = globalThis.document, page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   globalThis.document = page as unknown as Document;
   t.after(() => { globalThis.document = old; });
@@ -493,23 +503,23 @@ test('спрятанная вкладка пишет обычной запись
   assert.equal(log.length, before + 1);
 });
 
-/** Подменить глобальное на время теста. */
+/** Replace a global for the test. */
 function fake(t: { after(f: () => void): void }, name: 'navigator' | 'localStorage', value: unknown): void {
   const old = Object.getOwnPropertyDescriptor(globalThis, name);
   Object.defineProperty(globalThis, name, { value, configurable: true });
   t.after(() => { if (old) Object.defineProperty(globalThis, name, old); else delete (globalThis as Record<string, unknown>)[name]; });
 }
 
-test('пустое место открывается, создаётся и удаляется сразу', async () => {
+test('an empty slot opens, is created and deleted at once', async () => {
   const saves = makeSaves(memoryHost());
   for (const ask of [() => saves.open(1), () => saves.remove(1), () => saves.create(1)]) {
     const t = performance.now();
     await ask();
-    assert.ok(performance.now() - t < 500, `${performance.now() - t} мс`);
+    assert.ok(performance.now() - t < 500, `${performance.now() - t} ms`);
   }
 });
 
-test('герой лежит без попыток, runOver ещё не пришёл: вылазка проиграна, с маяком пройдена', () => {
+test('hero down with no attempts, runOver not yet arrived: run lost, with beacon cleared', () => {
   const end = (kind: RunSpec['kind'], tries: number, done = false) => {
     const s = quiet({}, { kind, level: kind === 'abyss' ? 'floor-7' : '1-2' });
     Object.assign(s.w.run, { tries, done });
@@ -525,15 +535,15 @@ test('герой лежит без попыток, runOver ещё не приш�
   assert.deepEqual([end('abyss', 1), end('campaign', 1), end('trial', 1), end('camp', 0)], [['win', true], ['left', false], ['left', false], null]);
 });
 
-test('замки запрещены браузером: место открывается', async (t) => {
-  const no = async (): Promise<never> => { throw new DOMException('нельзя', 'SecurityError'); };
-  for (const request of [no, () => { throw new DOMException('нельзя', 'SecurityError'); }]) {
+test('locks forbidden by the browser: slot opens', async (t) => {
+  const no = async (): Promise<never> => { throw new DOMException('forbidden', 'SecurityError'); };
+  for (const request of [no, () => { throw new DOMException('forbidden', 'SecurityError'); }]) {
     fake(t, 'navigator', { locks: { request } });
     assert.equal((await makeSaves(memoryHost()).open(1)).state, 'empty');
   }
 });
 
-test('опоздавшая запись прошлой игры не побеждает новую', { timeout: 20_000 }, async (t) => {
+test('a late write from the previous game does not beat the new one', { timeout: 20_000 }, async (t) => {
   const store = new Map<string, string>();
   fake(t, 'localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
   for (const removed of [false, true]) {
@@ -554,17 +564,17 @@ test('опоздавшая запись прошлой игры не побеж�
   }
 });
 
-test('испорченная метка прошлого окна не задерживает и не портит номер', async (t) => {
+test('a corrupted mark of the previous window neither delays nor spoils the number', async (t) => {
   let mark = '';
   fake(t, 'localStorage', { getItem: () => mark, setItem() {}, removeItem() {} });
-  for (mark of ['Infinity', '1e300', '-5', '2.5', 'мусор']) {
+  for (mark of ['Infinity', '1e300', '-5', '2.5', 'junk']) {
     const t0 = performance.now(), made = await makeSaves(memoryHost()).create(1);
     assert.equal(made.state, 'ok');
     assert.ok(performance.now() - t0 < 500, mark);
   }
 });
 
-test('настройки долго не читаются: видны прежние из копии, на диск ничего не идёт', async () => {
+test('settings unreadable for long: old ones from a copy are visible, nothing goes to disk', async () => {
   const { host, log, bad } = disk();
   await host.save('settings', seal(head(5), '{"sound":7}'));
   await host.save('settings', seal(head(6), '{"sound":8}'));
@@ -574,38 +584,38 @@ test('настройки долго не читаются: видны прежн
   s.set('keys', 1);
   await s.flush();
   assert.deepEqual([s.get('sound'), s.get('keys'), log.length], [7, 1, 2]);
-  // Диск ожил: свежий файл сливается с новым. Заодно гаснет повтор каждые 10 с, иначе процесс теста не кончится.
+  // Disk is back: the fresh file merges with the new one. This also stops the 10 s retry, otherwise the test process would not end.
   bad.load = [];
   await s.flush();
   assert.deepEqual([s.get('sound'), s.get('keys'), log.length], [8, 1, 3]);
 });
 
-/** Файл с верной суммой, из которого мир не поднимается: прогресса внутри нет. */
+/** A file with a valid checksum the world cannot be raised from: there is no progress inside. */
 const hollow = (seq: number, seconds: number, body = `{"v":${SAVE_VERSION},"map":1,"w":{"tick":${seq}}}`): string => seal({ ...head(seq, { time: seq * 1000 }), card: { ...cardOf(quiet().w), seconds } }, body);
 const unsealed = (t: string): string => okFile(unseal(t)).body;
 const played = (seq: number, seconds: number): string => { const s = quiet(); return seal({ ...head(seq, { time: seq * 1000 }), card: { ...cardOf(s.w), seconds } }, capture(s)); };
 
-test('мир не поднялся: взята следующая копия, негодный файл отложен, потеря названа', async () => {
-  // Прогресс пуст, а вылазка на месте: новым прогрессом молча не подменяем.
+test('world did not load: next copy taken, bad file set aside, loss named', async () => {
+  // Progress is empty but the run is there: do not silently replace with new progress.
   const empty = hollow(5, 160, capture(quiet()).replace(/"profile":\{.*\}\}$/, '"profile":null}}'));
   assert.ok(/"run":/.test(empty) && JSON.parse(unsealed(empty)).w.profile === null);
-  const gone = [empty, hollow(5, 160), hollow(4, 130), hollow(4, 130, 'не разбор'), hollow(5, 160, 'null')];
+  const gone = [empty, hollow(5, 160), hollow(4, 130), hollow(4, 130, 'not parsing'), hollow(5, 160, 'null')];
   for (const [files, want, lost, kept] of [
     [[played(3, 100), hollow(5, 160)], 3, 60, 1],
     [[played(3, 100), hollow(4, 130), hollow(5, 160)], 3, 60, 2],
-    [[played(2, 90), hollow(4, 130, 'не разбор'), 'мусор'], 2, null, 1],
+    [[played(2, 90), hollow(4, 130, 'not parsing'), 'junk'], 2, null, 1],
     [[played(1, 10), played(3, 100), hollow(5, 160, 'null')], 3, 60, 1],
     [[played(3, 100), empty], 3, 60, 1],
   ] as [string[], number, number | null, number][]) {
     const { host } = disk(), saves = makeSaves(host);
     await put(host, ...files);
     const got = await saves.open(1);
-    assert.ok(got.state === 'ok' && got.loaded.sim, `копия ${want}`);
+    assert.ok(got.state === 'ok' && got.loaded.sim, `copy ${want}`);
     assert.deepEqual([got.recovered, got.copy], [true, { savedAt: want * 1000, lost }]);
     const unfit = files.filter((t) => gone.includes(t)).reverse();
     assert.equal(unfit.length, kept);
-    assert.deepEqual((await Promise.all([0, 1, 2, 3].map((n) => host.load('slot1-bad', n)))).filter(Boolean), unfit, 'отложен дословно, свежий сверху');
-    // Новая запись свежее негодной: в следующий раз откроется она, и второй раз ничего не откладывают.
+    assert.deepEqual((await Promise.all([0, 1, 2, 3].map((n) => host.load('slot1-bad', n)))).filter(Boolean), unfit, 'set aside verbatim, freshest on top');
+    // A new write is fresher than the bad one: next time it opens, and nothing is set aside twice.
     got.writer.use(got.loaded.sim);
     assert.ok(await got.writer.flush());
     const f = await find(host, 'slot1');
@@ -616,12 +626,12 @@ test('мир не поднялся: взята следующая копия, н
     assert.deepEqual([again.recovered, again.copy], [false, null]);
     await again.writer.close();
     await saves.remove(1);
-    assert.equal(await host.load('slot1-bad'), null, 'удаление стирает и отложенный');
+    assert.equal(await host.load('slot1-bad'), null, 'delete also erases the set aside one');
     assert.equal(await host.load('slot1'), null);
   }
 });
 
-test('мир не поднялся, отложить негодный не вышло: ничего не затёрто, можно повторить', async () => {
+test('world did not load, setting the bad one aside failed: nothing overwritten, can retry', async () => {
   const { host, bad, log } = disk(), saves = makeSaves(host);
   await put(host, played(3, 100), hollow(5, 160));
   bad.save = true;
@@ -629,31 +639,31 @@ test('мир не поднялся, отложить негодный не вы�
   assert.equal(log.length, 2);
   bad.save = false;
   for (let i = 0; i < 3; i++) { const got = await saves.open(1); assert.ok(got.state === 'ok'); await got.writer.close(); }
-  assert.equal(await host.load('slot1-bad', 1), null, 'тот же файл второй раз не откладывают');
+  assert.equal(await host.load('slot1-bad', 1), null, 'the same file is not set aside twice');
 });
 
-test('ни одна копия не поднимается: испорчено, диск не тронут; копия новой игры не подменяется', async () => {
+test('no copy loads: corrupted, disk untouched; a new game copy is not substituted', async () => {
   const { host, log } = disk(), saves = makeSaves(host);
   await put(host, hollow(3, 1), hollow(5, 2, '[]'));
   assert.equal((await saves.open(1)).state, 'broken');
   assert.equal(log.length, 2);
-  // Место не осталось занятым.
+  // The slot did not stay taken.
   assert.deepEqual(await saves.remove(1), { state: 'ok' });
   assert.equal((await saves.create(1)).state, 'ok');
 });
 
-test('список показывает копию, с которой пойдёт игра, даже когда карточку не сложить', async () => {
+test('list shows the copy the game will use, even when the card cannot be built', async () => {
   const { host } = disk(), blank = seal(head(5), `{"v":${SAVE_VERSION},"map":1,"w":{}}`);
   await put(host, played(3, 100), blank);
   const it = (await makeSaves(host).list())[0];
   assert.ok(it.state === 'ok' && it.recovered && it.savedAt === 3000 && it.card.seconds === 100);
 });
 
-test('взяли копию вместо нечитаемого файла, а и она не поднялась: берётся следующая', async () => {
+test('took a copy instead of an unreadable file and it failed too: the next is taken', async () => {
   const { host, bad } = disk(), saves = makeSaves(host);
   await put(host, played(3, 100), hollow(5, 160), played(7, 200));
   bad.load = [0];
   const got = await saves.open(1, {}, true);
   assert.ok(got.state === 'ok' && got.loaded.sim);
-  assert.deepEqual(got.copy, { savedAt: 3000, lost: null }, 'сколько было в нечитаемом, неизвестно');
+  assert.deepEqual(got.copy, { savedAt: 3000, lost: null }, 'how much the unreadable one had is unknown');
 });

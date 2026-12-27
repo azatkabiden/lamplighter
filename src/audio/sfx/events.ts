@@ -1,4 +1,4 @@
-// Ключи до подключения контракта симуляции.
+// Keys until the simulation contract is wired.
 export const eventSound = {
   hit: (weapon: string, material: string, kind: string)=>`hit.${weapon}.${material}.${kind}`,
   swing: (weapon: string)=>'swing.'+weapon,

@@ -1,8 +1,8 @@
 import { snow } from './snow.ts';
 
-/** Боевые куски перевала. Порядок решает, на каких уровнях кусок встретится: docs/PIECES.md. */
+/** Pass combat pieces. Order decides at which levels a piece is met: docs/PIECES.md. */
 export const fights = [
-  // Станционный двор: склад посреди площадки и две низкие стенки наискосок. Простой обход и первая жаровня.
+  // Station yard: a shed mid platform and two low walls diagonally. Easy way around and the first brazier.
   snow({
     id: 'pass.yard', role: 'fight', size: [32, 24], exits: 'w2 e2 n3 s2',
     map: [
@@ -37,7 +37,7 @@ export const fights = [
       ['foe 9,15 20,4', 'foe 26,16 far', 'chest 4,18.5', 'note 28,6'],
     ],
   }),
-  // Ельник: скальные лбы вразнобой. За каждым тихо от ветра и не видно стрелка.
+  // Fir wood: rock outcrops at random. Behind each it is out of the wind and the shooter is unseen.
   snow({
     id: 'pass.pines', role: 'fight', size: [32, 32], exits: 'w3 e2 n2 s3',
     map: [
@@ -76,7 +76,7 @@ export const fights = [
       ['foe 12,10 22,27', 'foe 28,15 far', 'chest 6,5.5', 'note 26,28', 'note 6,27'],
     ],
   }),
-  // Стенки от ветра: низкие кладки поперёк поля вразбежку. За ними не мёрзнешь, а стрелы летят поверх.
+  // Windbreaks: low walls across the field staggered. Behind them you do not freeze, and arrows fly over.
   snow({
     id: 'pass.windbreaks', role: 'fight', size: [40, 24], exits: 'w2 e2 n3 s4',
     map: [
@@ -110,7 +110,7 @@ export const fights = [
       ['foe 6,13 29,18', 'foe 34,5 far', 'chest 4,19', 'note 34,4', 'note 37,12'],
     ],
   }),
-  // Замёрзшее озерцо: напрямик по голому льду скользко, берегом дольше.
+  // Frozen pond: straight over bare ice is slippery, by the shore longer.
   snow({
     id: 'pass.tarn', role: 'fight', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -149,7 +149,7 @@ export const fights = [
       ['foe 23,13 13,19', 'foe 27,28 far', 'chest 5,6', 'note 28,26'],
     ],
   }),
-  // Расселина наискосок и два ледяных настила: держи один, не то обойдут по другому.
+  // Diagonal crevice and two ice decks: hold one, or they go around by the other.
   snow({
     id: 'pass.bridges', role: 'fight', size: [40, 24], exits: 'w2 e2 n2 s4',
     map: [
@@ -184,7 +184,7 @@ export const fights = [
       ['foe 28,17 9,4', 'foe 36,8 far', 'chest 8,3', 'note 33,20'],
     ],
   }),
-  // Трещины: узкие провалы вразбежку, между ними голый лёд. Выпад Ледоруба через них не проходит.
+  // Cracks: narrow chasms staggered, bare ice between. The Icepick's lunge does not cross them.
   snow({
     id: 'pass.crevasses', role: 'fight', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -229,7 +229,7 @@ export const fights = [
       ['foe 5,23 26,9', 'foe 29,16 far', 'chest 6,5', 'note 26,28', 'note 21,2', 'note 9,28'],
     ],
   }),
-  // Серпантин: две гряды с разных сторон гнут дорогу змейкой. Бой идёт по полкам, за угол не видно.
+  // Switchback: two ridges from different sides bend the road into a snake. Fight on shelves, no seeing round the corner.
   snow({
     id: 'pass.ledges', role: 'fight', size: [40, 32], exits: 'w1 e4 n4 s2',
     map: [
@@ -270,7 +270,7 @@ export const fights = [
       ['foe 16,18 34,29', 'foe 5,7 far', 'chest 36,4', 'note 4,19'],
     ],
   }),
-  // Под канатом: опоры идут наискосок, по краям поля два обрыва. Опоры рвут линию выпада.
+  // Under the cable: pylons go diagonally, two cliffs at the field edges. Pylons break the lunge line.
   snow({
     id: 'pass.cableway', role: 'fight', size: [40, 24], exits: 'w2 e2 n2 s3',
     map: [
@@ -304,7 +304,7 @@ export const fights = [
       ['foe 13,4 33,19', 'foe 3,14 far', 'chest 30,6', 'note 19,21'],
     ],
   }),
-  // Тёплый круг: жаровня на пятачке посреди ледяного кольца. Греться выходишь под удар.
+  // Warm circle: a brazier on a patch amid an ice ring. To warm up you step into the hit.
   snow({
     id: 'pass.ring', role: 'fight', size: [32, 32], exits: 'w3 e2 n2 s3',
     map: [

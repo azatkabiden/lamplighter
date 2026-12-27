@@ -13,34 +13,34 @@ import type { Node } from './frame.ts';
 import { plan } from './foes.ts';
 import type { Budget } from './foes.ts';
 
-/** Что положить на собранный каркас. */
+/** What to put on an assembled frame. */
 export interface Fill {
   version: number;
   world: World5;
   budget: Budget;
-  /** Насколько места врагов стянуты к середине куска: 0 как расставлены, 1 все в середине. */
+  /** How much foe spots are pulled to the piece center: 0 as placed, 1 all in the middle. */
   close?: number;
   chests: [number, number];
   secrets: [number, number];
-  /** Сколько сундуков с вещью: в остальных угольки. */
+  /** How many chests with an item: embers in the rest. */
   items: number;
   notes: number;
   traps: number;
-  /** Третий привал на спокойной дороге. */
+  /** Third campfire on the calm road. */
   extraRest: boolean;
-  /** Кто ждёт на арене и у края; '' — никто. */
+  /** Who waits in the arena and at the edge; '': nobody. */
   boss: string;
   end: '' | 'descent';
-  /** Ближе этого от старта врагов куска нет, если уровню мало общей нормы. */
+  /** No piece foes closer than this to the start, if the level needs less than the common norm. */
   quiet?: number;
 }
 
 type PieceSpot = PieceDef['layouts'][number]['spots'][number];
 const spotsOf = (n: Node): PieceSpot[] => n.pose.piece.layouts[n.layout].spots;
-/** Входы, у первого куска вместо них место старта. */
+/** Entrances; the first piece has a start spot instead. */
 const doorsIn = (n: Node): number[] => (n.ins.length ? n.ins : n.outs);
 
-/** Куда ведёт кусок: выходы, а в последнем страж или спуск. */
+/** Where the piece leads: exits, and in the last one the guardian or descent. */
 function goals(n: Node): Vec[] {
   const { piece } = n.pose, mouths = survey(piece, n.layout).mouths;
   if (n.outs.length) return n.outs.map((o) => mouths[o]);
@@ -49,9 +49,9 @@ function goals(n: Node): Vec[] {
 }
 
 type Spots = readonly PieceSpot[];
-/** Кусок с дорогами от каждого входа к каждому выходу. */
+/** Piece with roads from each entrance to each exit. */
 interface View { r: Raster; legs: { left: Int32Array; cells: number[]; length: number }[]; dead: Vec[] }
-/** Куски не меняются, поэтому каждый вид считается один раз. */
+/** Pieces don't change, so each look is computed once. */
 function memo<T>(make: (n: Node, taken: Spots) => T): (n: Node, taken: Spots) => T {
   const known = new WeakMap<PieceDef, Map<string, T>>();
   return (n, taken) => {
@@ -65,7 +65,7 @@ function memo<T>(make: (n: Node, taken: Spots) => T): (n: Node, taken: Spots) =>
 }
 const solid = (s: PieceSpot): boolean => s.kind === 'chest' || s.kind === 'rescue';
 
-/** Куда дорога куска приходит с каждого входа: по длине на каждую пару. */
+/** Where the piece road reaches from each entrance: a length per pair. */
 function legsOf(n: Node, r: Raster): View['legs'] {
   const { mouths } = survey(n.pose.piece, n.layout), froms = n.ins.length ? n.ins.map((i) => mouths[i]) : spotsOf(n).filter((p) => p.kind === 'start');
   return goals(n).flatMap((goal) => {
@@ -76,7 +76,7 @@ function legsOf(n: Node, r: Raster): View['legs'] {
     });
   });
 }
-/** taken — сундуки, которые в этом куске и правда стоят: дорога обходит их. */
+/** taken: chests actually standing in this piece: the road goes around them. */
 const ground = (n: Node, taken: Spots, open: PieceDef['exits']): Raster => pieceRaster(n.pose.piece, n.layout, open, true, (p) => (taken.includes(p) ? 0.5 : solid(p) ? 0 : solidOf(p)));
 
 const view = memo((n, taken): View => {
@@ -85,12 +85,12 @@ const view = memo((n, taken): View => {
 });
 
 /**
- * Длины дорог так, как их намерит проверка готовой карты: занятые выходы открыты.
- * С закрытыми выходами сундук у самого выхода уводит конец дороги по другую сторону от себя, и длина расходится на метр.
+ * Road lengths as the finished-map check will measure them: used exits are open.
+ * With closed exits a chest right at an exit takes the road end to its other side, and the length differs by a meter.
  */
 export const lengths = memo((n, taken): number[] => legsOf(n, ground(n, taken, n.pose.piece.exits.filter((_, i) => n.ins.includes(i) || n.outs.includes(i)))).map((l) => l.length));
 
-/** Сундук в самом устье выхода оставляет по бокам меньше 3 м: тяжёлый враг не пройдёт. Дорога кусков этого не видит, она кончается в 2 м от края. */
+/** A chest in an exit mouth leaves less than 3 m on the sides: a heavy foe won't pass. The piece road doesn't see it, it ends 2 m from the edge. */
 export const gated = memo((n, taken): boolean => {
   const open = n.pose.piece.exits.filter((_, i) => n.ins.includes(i) || n.outs.includes(i)), r = ground(n, taken, open);
   return open.every((e) => {
@@ -99,11 +99,11 @@ export const gated = memo((n, taken): boolean => {
   });
 });
 
-/** Остаётся ли за сундуками карман. */
+/** Whether a pocket is left behind the chests. */
 const hollow = memo((n, taken): boolean => nooksOf(n.pose.piece, n.layout, taken).length > 0);
 
 interface Prize { node: number; spot: PieceSpot; kind: string; must: boolean }
-/** Награды куска; must — та, что оправдывает тупик; plain — записок нет, на их местах сундуки. */
+/** Piece rewards; must: the one that justifies a dead end; plain: no notes, chests in their spots. */
 function prizes(n: Node, node: number, plain: boolean): Prize[] {
   const list = spotsOf(n).filter((s) => REWARDS.includes(s.kind)).map((spot): Prize => ({ node, spot, kind: plain && spot.kind === 'note' ? 'chest' : spot.kind, must: spot.kind === 'rescue' && n.role === 'special' }));
   for (const e of view(n, list.map((p) => p.spot).filter(solid)).dead) {
@@ -113,7 +113,7 @@ function prizes(n: Node, node: number, plain: boolean): Prize[] {
   return list;
 }
 
-/** Выбрать count наград вида: сначала обязательные, потом по одной на кусок. */
+/** Pick count rewards of a kind: mandatory first, then one per piece. */
 function choose(rng: RngState, list: Prize[], kind: string[], count: number): Prize[] | null {
   const pool = list.filter((p) => kind.includes(p.kind)), out = pool.filter((p) => p.must);
   if (out.length > count || pool.length < count) return null;
@@ -127,7 +127,7 @@ function choose(rng: RngState, list: Prize[], kind: string[], count: number): Pr
   return out;
 }
 
-/** Насколько спокойная дорога длиннее опасной при сундуках, которые и правда стоят. Без развилки всегда хватает. */
+/** How much longer the calm road is than the dangerous one with the chests actually standing. Without a fork it's always enough. */
 function detour(nodes: Node[], taken: (i: number) => Spots): number {
   const legs = (role: string): number[][] => nodes.flatMap((n, i) => (n.role === role ? [lengths(n, taken(i))] : [])), [fork] = legs('fork'), [special] = legs('special');
   if (!fork) return BUILD.detour;
@@ -136,11 +136,11 @@ function detour(nodes: Node[], taken: (i: number) => Spots): number {
 }
 
 const kindOf = (s: PieceSpot): string => s.tags?.find((t) => !t.includes('=')) ?? '';
-/** Тайник в нише: открывается так, как задумано в куске. Остальным способ выбирает генератор. */
+/** Stash in a niche: opens as the piece intends. For others the generator picks the method. */
 const fixed = (nodes: Node[], p: Prize): boolean => spotsOf(nodes[p.node]).some((s) => s.kind === 'door');
 const distinct = (kinds: string[]): boolean => new Set(kinds).size === kinds.length;
 
-/** Что поставить рядом с тайником: рычаг, фонарь или начало следов. null: свободного места нет. */
+/** What to put beside a stash: lever, lantern or start of tracks. null: no free spot. */
 function beside(n: Node, taken: Spots, spot: PieceSpot, posts: readonly Vec[], kind: string): Vec[] | null {
   if (kind !== 'lever' && kind !== 'lamp' && kind !== 'tracks') return [];
   if (kind === 'tracks' && spotsOf(n).some((p) => p.kind === 'track')) return [];
@@ -151,7 +151,7 @@ function beside(n: Node, taken: Spots, spot: PieceSpot, posts: readonly Vec[], k
     if (c < 1 || !(legs[0]?.left[k] >= 0)) return;
     const at = pointOf(r, k), off = Math.abs(hypot(at.x - spot.x, at.z - spot.z) - far);
     if (off >= score || busy.some((p) => hypot(p.x - at.x, p.z - at.z) < 2)) return;
-    // Следы идут цепочкой по свободной земле к самому тайнику.
+    // Tracks run in a chain over free ground to the stash itself.
     const found = kind === 'tracks' ? [0, 0.35, 0.7].map((t) => ({ x: at.x + (spot.x - at.x) * t, z: at.z + (spot.z - at.z) * t })) : [at];
     if (found.some((p) => !(r.clear[indexOf(r, p.x, p.z)] >= 0.3))) return;
     best = found;
@@ -160,7 +160,7 @@ function beside(n: Node, taken: Spots, spot: PieceSpot, posts: readonly Vec[], k
   return best;
 }
 
-/** Способ открыть тайник без ниши: по весам мира, не тот, что у других тайников карты. */
+/** Way to open a niche-less stash: by world weights, not the same as other map stashes. */
 function secretKind(rng: RngState, n: Node, used: Set<string>, place: (kind: string) => Vec[] | null): { kind: string; near: Vec[] } | null {
   const open = Object.entries(SECRET_MIX[n.pose.piece.world] ?? {}).filter(([k]) => !used.has(k));
   while (open.length) {
@@ -171,11 +171,11 @@ function secretKind(rng: RngState, n: Node, used: Set<string>, place: (kind: str
   return null;
 }
 
-/** Расстановки меняются, пока наград не хватит на норму. */
+/** Layouts change until rewards meet the norm. */
 function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; secrets: Prize[]; notes: Prize[] } | null {
   for (let n = 0; n < 60; n++) {
     const all = nodes.flatMap((it, i) => prizes(it, i, o.notes === 0));
-    // На опасной дороге сундук есть всегда.
+    // The dangerous road always has a chest.
     const bait = all.find((p) => p.kind === 'chest' && nodes[p.node].role === 'danger');
     if (bait) bait.must = true;
     const min = Math.max(o.chests[0], all.filter((p) => p.must && (p.kind === 'chest' || p.kind === 'rescue')).length);
@@ -185,11 +185,11 @@ function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; sec
     const notes = choose(rng, all, ['note'], o.notes);
     const lure = nodes.some((it) => it.role === 'danger') && !bait;
     const spread = (i: number): Spots => (chests ?? []).filter((p) => p.node === i).map((p) => p.spot);
-    // Две ниши с одним и тем же замком на карте не нужны.
+    // No need for two niches with the same lock on a map.
     const calm = chests && secrets && notes && distinct(secrets.filter((p) => fixed(nodes, p)).map((p) => kindOf(p.spot))) && detour(nodes, spread) >= BUILD.detour && nodes.every((it, i) => {
       const own = [...chests, ...secrets, ...notes].filter((p) => p.node === i);
       const boxes = own.filter((p) => p.kind !== 'note' && p.kind !== 'secret').map((p) => p.spot), { legs, dead } = view(it, boxes);
-      // Сундук не должен ни перегородить дорогу, ни оставить за собой щель, куда врагам не дойти.
+      // A chest mustn't block the road or leave a gap behind where foes can't get.
       return legs.length === Math.max(1, it.ins.length) * goals(it).length && dead.every((e) => own.some((p) => hypot(p.spot.x - e.x, p.spot.z - e.z) <= REWARD_NEAR)) && !hollow(it, boxes) && gated(it, boxes);
     });
     if (calm && !lure) return { chests, secrets, notes };
@@ -198,20 +198,20 @@ function treasure(rng: RngState, nodes: Node[], o: Fill): { chests: Prize[]; sec
   return null;
 }
 
-/** Фонари куска: с любого места дороги виден следующий, ближе к выходу. */
+/** Piece lanterns: from any road spot the next is visible, closer to the exit. */
 const lamps = memo((n, taken): Vec[] => {
   const { r, legs } = view(n, taken), out: Vec[] = [];
-  // У стены фонарь не мешает бою. Посреди поляны он встаёт, только когда от стен дорогу не осветить.
+  // By a wall a lantern doesn't hinder fighting. It goes mid-clearing only when walls can't light the road.
   const posts: Vec[] = [], open: Vec[] = [];
-  // Места стража, сундуков и привала не занимать.
+  // Don't take guardian, chest and campfire spots.
   const busy = spotsOf(n).filter((p) => p.kind !== 'foe' && p.kind !== 'decor' && p.kind !== 'track');
-  // Под переправой провал, хотя дорога для проверки по нему идёт: фонарь там не ставить.
+  // Under a crossing is a drop though the check road runs over it: don't place a lantern there.
   const { piece } = n.pose, pit = ferries(spotsOf(n)).length ? drowned(r, piece.grounds.map((g) => groundOnMap({ x: piece.w / 2, z: piece.d / 2, w: piece.w, d: piece.d, quarter: 0, mirror: false }, g))) : null;
   r.clear.forEach((c, k) => {
     const at = pointOf(r, k);
     if (c >= 0.5 && !pit?.[k] && !busy.some((p) => hypot(p.x - at.x, p.z - at.z) < (p.kind === 'boss' ? 4 : 1.5))) (c < 1.1 ? posts : open).push(at);
   });
-  // У стража и спуска фонарь уже не нужен: сама цель видна.
+  // At the guardian and descent no lantern is needed: the goal itself is visible.
   const last = n.outs.length ? 20 : 90;
   for (const { left, cells } of legs) {
     const way = cells.filter((k) => left[k] >= last).map((k) => ({ at: pointOf(r, k), left: left[k] })).sort((a, b) => b.left - a.left);
@@ -222,7 +222,7 @@ const lamps = memo((n, taken): Vec[] => {
       return to;
     };
     const covers = (p: Vec, to: number, w: { at: Vec; left: number }): boolean => to < w.left - 12 && hypot(p.x - w.at.x, p.z - w.at.z) < 17 && visible(r, w.at, p, 0.36);
-    // Сначала по редким клеткам, потом добираются пропущенные.
+    // First by sparse cells, then missed ones are picked up.
     for (const step of [Math.floor(1 + way.length / 100), 1]) {
       let blind = way.filter((_, i) => i % step === 0);
       for (const o of out) { const to = ahead(o); blind = blind.filter((w) => !covers(o, to, w)); }
@@ -244,7 +244,7 @@ const lamps = memo((n, taken): Vec[] => {
   return out;
 });
 
-/** null — на этом каркасе награды и дороги не укладываются в нормы, нужен другой. */
+/** null: on this frame rewards and roads don't fit the norms, another is needed. */
 export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: Fill): GameMap | null {
   const prize = treasure(rng, nodes, o);
   if (!prize) return null;
@@ -260,7 +260,7 @@ export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: F
   const copy = (room: number, s: PieceSpot, tags: string[] = [], kind = s.kind): Spot => add(kind, room, s.x, s.z, s.face ?? 0, [...(s.tags ?? []), ...tags]);
 
   const items = new Set(shuffle(rng, chests.filter((c) => nodes[c.node].role !== 'danger')).slice(0, Math.max(0, o.items - 1)));
-  // Сундук на опасной дороге всегда с вещью.
+  // A chest on the dangerous road always has an item.
   for (const c of chests) if (nodes[c.node].role === 'danger') items.add(c);
   const alive = plan(rng, nodes.map((n) => n.role), foes, o.budget);
   const fights = nodes.map((n, i) => i).filter((i) => ['danger', 'elite', 'fight'].includes(nodes[i].role) && i > 1);
@@ -317,11 +317,11 @@ export function fill(rng: RngState, nodes: Node[], foes: readonly FoeDef[], o: F
 }
 
 type Wave = ReturnType<typeof plan>[number];
-/** Поставить бои куска: каждый двумя-четырьмя кучками, стрелки на местах far, первый бой не у двери. */
+/** Place piece fights: each in two to four clusters, shooters on far spots, first fight not at the door. */
 function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: readonly FoeDef[], close: number, begin: (Vec & { far: number }) | undefined, put: (x: number, z: number, tags: string[]) => void): void {
   if (!waves.length) return;
   const { r } = view(n, solids), doors = doorsIn(n).map((i) => survey(n.pose.piece, n.layout).mouths[i]), { w: wide, d: deep } = n.pose.piece;
-  // Стрелки остаются на своих местах.
+  // Shooters stay in their spots.
   const places = spotsOf(n).filter((p) => p.kind === 'foe').map((p) => (p.tags?.includes('far') ? p : { ...p, x: p.x + (wide / 2 - p.x) * close, z: p.z + (deep / 2 - p.z) * close }));
   const early = (p: Vec): boolean => !!begin && hypot(p.x - begin.x, p.z - begin.z) < begin.far;
   const hero = flood(r, BODY, snapAll(r, doors[0].x, doors[0].z, BODY, 1.5)), fromDoor = (p: Vec): number => Math.min(...doors.map((d) => hypot(p.x - d.x, p.z - d.z)));
@@ -334,7 +334,7 @@ function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: reado
     w.foes.forEach((f, i) => {
       const def = foes.find((d) => d.id === f.id)!, shooter = (def.numbers.far ?? 0) > 5;
       const list = shooter || !heaps.length ? back : heaps, base = list[i % list.length], room = def.r * (f.elite ? 1.25 : 1) + 0.2;
-      // Ближайшая к месту свободная клетка, с разбросом: иначе кучка встаёт ровной сеткой.
+      // Nearest free cell to the spot, with scatter: otherwise a cluster forms an even grid.
       let at: Vec | null = null;
       const skip = int(rng, 0, 2);
       for (const [n0, [u, v]] of NEAR.entries()) {
@@ -352,6 +352,6 @@ function stand(rng: RngState, n: Node, solids: Spots, waves: Wave[], foes: reado
     });
   }
 }
-/** Сдвиги по полметра в круге 10 м, ближние первыми. */
+/** Half-meter offsets within a 10 m circle, nearest first. */
 const NEAR = Array.from({ length: 41 * 41 }, (_, i): [number, number] => [((i % 41) - 20) / 2, (Math.floor(i / 41) - 20) / 2])
   .sort((a, b) => a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1] || a[0] - b[0] || a[1] - b[1]);

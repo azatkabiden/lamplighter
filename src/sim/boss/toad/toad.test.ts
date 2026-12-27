@@ -11,7 +11,7 @@ import { field, hurt, immortal, run } from '../../elite/probe.test.ts';
 
 const { toad } = data.bosses;
 const calm = (s: Sim): void => { for (const list of [s.w.zones, s.w.shots, s.w.timers]) for (const o of list) o.dead = true; for (const p of s.w.props) if (p.def === 'toad.gas') p.dead = true; };
-/** Бой идёт, вступление кончилось, Жаба в покое в середине, герой в x метрах и сама ничего не начнёт. */
+/** Fight on, intro over, Toad idle in the middle, hero x meters away and it won't start anything. */
 function duel(phase = 0, d: Difficulty = 'dusk', x = 6): { s: Sim; me: Actor; hero: Actor } {
   const s = field(d), me = s.boss.start('toad', 0, 0), hero = s.hero.actor();
   me.perks = me.perks.filter((p) => !p.id.startsWith('elite.'));
@@ -30,12 +30,12 @@ const lost = (s: Sim): number => s.hero.actor().maxHp - s.hero.actor().hp;
 const hits = (seen: GameEvent[], tag: string): number => seen.filter((e) => e.type === 'hit' && e.tag === tag && e.amount > 0).length;
 const cues = (seen: GameEvent[], id: string): number => seen.filter((e) => e.type === 'cue' && e.id === id).length;
 const damage = (s: Sim, base: number): number => base * foeDamage(s.w.run.power);
-const near = (a: number, b: number, e = 0.01): void => assert.ok(Math.abs(a - b) <= e, `${a} вместо ${b}`);
+const near = (a: number, b: number, e = 0.01): void => assert.ok(Math.abs(a - b) <= e, `${a} instead of ${b}`);
 const stunned = (s: Sim, me: Actor): boolean => s.combat.has(me, 'stun');
 const gas = (s: Sim) => s.w.props.filter((p) => p.def === 'toad.gas' && !p.dead);
-const windup = (s: Sim, me: Actor, id: string): GameEvent[] => { assert.ok(s.ai.attack(me, id)); const seen = run(s, data.attacks[id].windup - 0.05); assert.equal(lost(s), 0, `${id} ранит до конца замаха`); return seen; };
+const windup = (s: Sim, me: Actor, id: string): GameEvent[] => { assert.ok(s.ai.attack(me, id)); const seen = run(s, data.attacks[id].windup - 0.05); assert.equal(lost(s), 0, `${id} hurts before the windup ends`); return seen; };
 
-test('язык: полоса 10 м, лёгкий удар, подтягивает на 3 м; шаг в сторону спасает; за камнем не достаёт', () => {
+test('tongue: 10 m strip, light hit, drags 3 m; a side step saves; does not reach behind a stone', () => {
   const { s, me, hero } = duel(0, 'dusk', 8);
   windup(s, me, 'toad.tongue');
   assert.equal(hits(run(s, 0.5), 'toad.tongue'), 1);
@@ -49,15 +49,15 @@ test('язык: полоса 10 м, лёгкий удар, подтягивае�
   wall.s.level.wall({ def: 'test', x: 5, z: -2, x2: 5, z2: 2 });
   windup(wall.s, wall.me, 'toad.tongue');
   assert.equal(hits(run(wall.s, 0.1), 'toad.tongue'), 0);
-  assert.ok(wall.me.action!.data.far < 5.2, 'язык виден сквозь камень');
+  assert.ok(wall.me.action!.data.far < 5.2, 'tongue seen through the stone');
 });
 
-test('прыжок: тень 5 м секунду лежит на месте приземления, сама в воздухе недосягаема, удар тяжёлый; рядом с тенью цело', () => {
+test('jump: a 5 m shadow lies at the landing spot a second, she is unreachable in the air, heavy hit; safe beside the shadow', () => {
   const { s, me, hero } = duel();
   assert.ok(s.ai.attack(me, 'toad.jump'));
   const z = s.zone(me.action!.zone)!, at = { x: z.x, z: z.z };
   near(z.shape.r, 5);
-  assert.ok(hypot(hero.x - z.x, hero.z - z.z) < 5, 'герой в тени');
+  assert.ok(hypot(hero.x - z.x, hero.z - z.z) < 5, 'hero in the shadow');
   run(s, 0.6);
   assert.equal(me.layer, 'air');
   assert.equal(hurt(s, me, 10), 0);
@@ -70,10 +70,10 @@ test('прыжок: тень 5 м секунду лежит на месте пр
   const zone = next.s.zone(next.me.action!.zone)!;
   next.s.place(next.hero, zone.x + 5 + next.hero.r + 0.1, zone.z);
   assert.equal(hits(run(next.s, 1.2), 'toad.jump'), 0);
-  assert.ok(!next.s.w.zones.some((o) => o.def === 'toad.wave'), 'в первой фазе волны нет');
+  assert.ok(!next.s.w.zones.some((o) => o.def === 'toad.wave'), 'no wave in phase one');
 });
 
-test('прыжок со второй фазы: волна 8 м/с бьёт раз, сквозь неё можно перекатиться, а придавленного не добивает', () => {
+test('jump from phase two: an 8 m/s wave hits once, you can roll through it, and it does not finish off the pinned', () => {
   const far = duel(1, 'dusk', 9);
   far.s.ai.attack(far.me, 'toad.jump', { x: 3.5, z: 0 });
   const seen = run(far.s, 2.4);
@@ -95,7 +95,7 @@ test('прыжок со второй фазы: волна 8 м/с бьёт ра�
   assert.equal(hits(both, 'toad.jump'), 1); assert.equal(hits(both, 'toad.wave'), 0);
 });
 
-test('плевок: три круга заранее, лужи ровно там, 4 в секунду, живут 6 с', () => {
+test('spit: three circles ahead, pools exactly there, 4 per second, last 6 s', () => {
   const { s, me, hero } = duel();
   windup(s, me, 'toad.spit');
   const marks = s.w.zones.filter((z) => z.def === 'warn' && !z.dead).map((z) => [z.x, z.z]);
@@ -111,8 +111,8 @@ test('плевок: три круга заранее, лужи ровно там
   assert.ok(!s.w.zones.some((z) => z.def === 'toad.puddle' && !z.dead));
 });
 
-test('головастики: шестеро, через 6 с съедает живых и лечится по 3%, но не выше порога фазы', () => {
-  const s = field(), me = s.boss.start('toad', 0, 0), kids = (): Actor[] => s.w.actors.filter((a) => a.def === 'golovastik' && a.master === me.id && !a.dead), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 40, 0); };
+test('tadpoles: six, after 6 s eats the living and heals 3% each, but not above the phase threshold', () => {
+  const s = field(), me = s.boss.start('toad', 0, 0), kids = (): Actor[] => s.w.actors.filter((a) => a.def === 'tadpole' && a.master === me.id && !a.dead), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 40, 0); };
   run(s, 3.05, {}, each);
   hurt(s, me, 1e7);
   run(s, 0.1, {}, each);
@@ -120,7 +120,7 @@ test('головастики: шестеро, через 6 с съедает ж�
   me.hp = 0.5 * me.maxHp;
   for (const a of kids().slice(2)) a.dead = true;
   run(s, 5.5, {}, each);
-  assert.equal(kids().length, 2, 'раньше срока не ест');
+  assert.equal(kids().length, 2, 'does not eat too early');
   run(s, 3.5, {}, each);
   assert.equal(kids().length, 0);
   near(me.hp / me.maxHp, 0.56, 1e-6);
@@ -129,10 +129,10 @@ test('головастики: шестеро, через 6 с съедает ж�
   near(it.hp / it.maxHp, 0.65, 1e-6);
 });
 
-test('головастиков убили вовремя: есть некого, новых зовёт не сразу', () => {
+test('tadpoles killed in time: nothing to eat, new ones not called at once', () => {
   const s = field(), me = s.boss.start('toad', 0, 0), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 40, 0); };
   run(s, 3.05, {}, each); hurt(s, me, 1e7); run(s, 3.4, {}, each);
-  for (const a of s.w.actors) if (a.def === 'golovastik') a.dead = true;
+  for (const a of s.w.actors) if (a.def === 'tadpole') a.dead = true;
   me.hp = 0.5 * me.maxHp;
   const seen = run(s, 20, {}, each);
   assert.ok(!seen.some((e) => e.type === 'windup' && e.id === 'toad.gulp'));
@@ -141,10 +141,10 @@ test('головастиков убили вовремя: есть некого,
 });
 
 const spark = (s: Sim, x: number, z: number, o: Partial<Blow>): void => void s.combat.strike(shape({ r: 1 }), x, z, 0, blow({ tag: 'test', base: 1, ...o }), { source: s.w.hero.id, team: 'hero', x, z });
-test('газ: поджигают огонь и вспышка, круг виден 0,7 с, 14 всем в 3 м, рядом с Жабой оглушает на 4 с, соседние вспыхивают следом', () => {
+test('gas: lit by fire and flash, circle shown 0.7 s, 14 to all within 3 m, by the Toad stuns 4 s, neighbors flare next', () => {
   const { s, me, hero } = duel(1), p = s.level.prop('toad.gas', 3, 0, { r: 0.6 }), q = s.level.prop('toad.gas', 6.3, 0, { r: 0.6 });
   spark(s, 3, 0, {});
-  assert.equal(p.state, 'idle', 'простой удар не поджигает');
+  assert.equal(p.state, 'idle', 'a plain hit does not ignite');
   spark(s, 3, 0, { element: 'fire' });
   assert.ok(s.w.zones.some((z) => z.def === 'warn' && z.x === 3 && z.shape.r === 3));
   run(s, 0.6);
@@ -154,14 +154,14 @@ test('газ: поджигают огонь и вспышка, круг виде
   near(me.statuses.find((o) => o.id === 'stun')!.until - s.w.time, 4, 0.2);
   near(lost(s), damage(s, 14), 0.5);
   run(s, 0.3);
-  assert.ok(q.dead, 'цепочкой');
+  assert.ok(q.dead, 'in a chain');
   const far = duel(1), o = far.s.level.prop('toad.gas', 9, 0, { r: 0.6 });
   spark(far.s, 9, 0, { kind: 'flash' });
   run(far.s, 0.8);
-  assert.ok(o.dead && !stunned(far.s, far.me), 'далёкий взрыв не глушит');
+  assert.ok(o.dead && !stunned(far.s, far.me), 'a distant blast does not stun');
 });
 
-test('газ всплывает со второй фазы у краёв, не больше трёх; топнула рядом, лопнул ей в морду', () => {
+test('gas surfaces from phase two at the edges, at most three; stomped nearby, it burst in her face', () => {
   const s = field(), me = s.boss.start('toad', 0, 0), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 40, 0); if (!me.action) me.restUntil = s.w.time + 1; };
   assert.equal(cues(run(s, 12, {}, each), 'toad.bubble'), 0);
   hurt(s, me, 1e7);
@@ -174,7 +174,7 @@ test('газ всплывает со второй фазы у краёв, не �
   assert.ok(p.dead && stunned(it.s, it.me));
 });
 
-test('вдох: 3 с тянет на 3 м/с; вспышка в пасть 6% и поперхнулась, в спину и раньше 12 с нет', () => {
+test('inhale: pulls 3 m/s for 3 s; a flash into the maw takes 6% and she chokes, not in the back or sooner than 12 s', () => {
   const { s, me, hero } = duel(2, 'dusk', 9);
   s.ai.attack(me, 'toad.inhale');
   run(s, 1);
@@ -182,7 +182,7 @@ test('вдох: 3 с тянет на 3 м/с; вспышка в пасть 6% и
   const was = me.hp, seen: GameEvent[] = [];
   hurt(s, me, 0.001, 'flash');
   near((was - me.hp) / me.maxHp, 0.06, 0.001);
-  assert.ok(!me.action && !me.data.mouth, 'вдох сорван');
+  assert.ok(!me.action && !me.data.mouth, 'inhale broken');
   seen.push(...run(s, 0.1));
   assert.ok(!s.w.zones.some((z) => z.pull && !z.dead));
   s.ai.attack(me, 'toad.inhale');
@@ -196,7 +196,7 @@ test('вдох: 3 с тянет на 3 м/с; вспышка в пасть 6% и
   near(back.me.hp, hp, 0.1);
 });
 
-test('вдох тащит газ в пасть: не лопнул по дороге, проглотит без вреда', () => {
+test('inhale drags gas into the maw: if it did not burst on the way, it is swallowed harmlessly', () => {
   const { s, me } = duel(2, 'dusk', 9), p = s.level.prop('toad.gas', 0, 7, { r: 0.6 });
   s.ai.attack(me, 'toad.inhale');
   run(s, 1, {}, immortal(s));
@@ -206,16 +206,16 @@ test('вдох тащит газ в пасть: не лопнул по доро�
   assert.ok(p.dead && !stunned(s, me));
 });
 
-test('порядок: в первой фазе ни вдоха, ни головастиков; третья начинается вдохом, за ним три прыжка', () => {
+test('order: phase one has no inhale or tadpoles; phase three starts with an inhale, then three jumps', () => {
   const s = field(), me = s.boss.start('toad', 0, 0), ids = (seen: GameEvent[]): string[] => seen.flatMap((e) => (e.type === 'windup' && e.actor === me.id ? [e.id] : []));
-  const each = (): void => { immortal(s)(); s.w.hero.flash = 0; for (const a of s.w.actors) if (a.def === 'golovastik') a.dead = true; for (const p of gas(s)) p.dead = true; };
+  const each = (): void => { immortal(s)(); s.w.hero.flash = 0; for (const a of s.w.actors) if (a.def === 'tadpole') a.dead = true; for (const p of gas(s)) p.dead = true; };
   assert.deepEqual([...new Set(ids(run(s, 30, {}, each)))].sort(), ['toad.jump', 'toad.spit', 'toad.tongue']);
   hurt(s, me, 1e7); run(s, 1, {}, each); hurt(s, me, 1e7); run(s, 3.3, {}, each); hurt(s, me, 1e7); run(s, 0.05, {}, each);
   assert.equal(s.boss.phase(me), 2);
   assert.deepEqual(ids(run(s, 18, {}, each)).slice(0, 4), ['toad.inhale', 'toad.jump', 'toad.jump', 'toad.jump']);
 });
 
-test('тройной прыжок: волну даёт только последний', () => {
+test('triple jump: only the last gives a wave', () => {
   const { s, me, hero } = duel(2, 'dusk', 9);
   for (const link of [2, 1, 0]) {
     me.data.link = link;
@@ -226,7 +226,7 @@ test('тройной прыжок: волну даёт только послед
   }
 });
 
-test('герой вплотную: Жаба не стоит столбом, а пятится вокруг него', () => {
+test('hero point-blank: the Toad does not stand still, backs around them', () => {
   const { s, me, hero } = duel(0, 'dusk', 3);
   me.restUntil = s.w.time + 9;
   const x = me.x, z = me.z;
@@ -234,7 +234,7 @@ test('герой вплотную: Жаба не стоит столбом, а �
   assert.ok(hypot(me.x - x, me.z - z) > 1);
 });
 
-test('Ночь: у прыжка вторая тень такого же вида, она не ранит; в сумерках одна', () => {
+test('Night: the jump has a second shadow of the same look, harmless; only one in Dusk', () => {
   const { s, me, hero } = duel(0, 'night');
   s.ai.attack(me, 'toad.jump');
   const marks = s.w.zones.filter((z) => z.def === 'warn' && !z.dead), real = s.zone(me.action!.zone)!, fake = marks.find((z) => z !== real)!;
@@ -249,7 +249,7 @@ test('Ночь: у прыжка вторая тень такого же вида
   assert.equal(dusk.s.w.zones.filter((z) => z.def === 'warn' && !z.dead).length, 1);
 });
 
-test('Тьма: в третьей фазе вода поднимается выше кромки, после победы уходит; на Ночи нет', () => {
+test('Darkness: in phase three water rises above the rim, recedes after the win; not on Night', () => {
   const { s, me } = duel(2, 'dark');
   assert.ok(s.w.env.water > 1);
   me.hpFloor = 0;
@@ -259,7 +259,7 @@ test('Тьма: в третьей фазе вода поднимается вы�
   assert.equal(duel(2, 'night').s.w.env.water, 0);
 });
 
-test('сорванный замах: зоны гаснут, никого не ранит, пасть закрыта', () => {
+test('broken windup: zones go out, hurts nobody, maw closed', () => {
   const { s, me } = duel(2);
   for (const id of ['toad.tongue', 'toad.spit', 'toad.inhale']) {
     s.ai.attack(me, id);
@@ -272,7 +272,7 @@ test('сорванный замах: зоны гаснут, никого не р
   assert.equal(me.data.mouth, 0);
 });
 
-test('победа: на месте Жабы сидит добрая, газа нет; новый бой её убирает', () => {
+test("win: a kind toad sits in the Toad's place, no gas; a new fight removes her", () => {
   const { s, me } = duel(2);
   s.level.prop('toad.gas', 5, 5, { r: 0.6 });
   me.hpFloor = 0;
@@ -284,17 +284,17 @@ test('победа: на месте Жабы сидит добрая, газа �
   assert.ok(bed[0].dead);
 });
 
-test('прыжок не сажает в щель между камнем и водой, а у воды Жаба пятится туда, где сухо', () => {
+test('jump does not land in a gap between stone and water, and at the water the Toad backs to dry ground', () => {
   const { s, me, hero } = duel(1);
-  // Берег углом и камень: в щели помещается только середина тела.
+  // A corner of shore and a rock: only the body's middle fits in the gap.
   s.map.grounds.push({ kind: 'deep', x: -13, z: 0, hw: 3, hd: 20, face: 0, level: 1e9 }, { kind: 'deep', x: -8, z: 5, hw: 8, hd: 1, face: 0, level: 1e9 }, { kind: 'deep', x: -8, z: 2.8, hw: 8, hd: 1, face: 0, level: 1e9 });
   s.map.walls.push({ x: -5.9, z: 3.9, x2: -5.9, z2: 3.9, r: 1.95, low: false });
   s.w.navVersion++;
-  assert.ok(s.nav.free(-9.7, 3.9, me.r), 'щель есть');
+  assert.ok(s.nav.free(-9.7, 3.9, me.r), 'there is a gap');
   s.place(me, -9.7, 0); s.place(hero, -9.7, 7.9);
   me.face = Math.PI / 2;
   assert.ok(s.ai.attack(me, 'toad.jump'));
-  assert.ok(hypot(me.action!.x + 9.7, me.action!.z - 3.9) > 1, `села в щель (${me.action!.x}; ${me.action!.z})`);
+  assert.ok(hypot(me.action!.x + 9.7, me.action!.z - 3.9) > 1, `landed in the gap (${me.action!.x}; ${me.action!.z})`);
 
   const b = duel(1);
   b.s.map.grounds.push({ kind: 'deep', x: -10, z: 0, hw: 5, hd: 20, face: 0, level: 1e9 });
@@ -303,6 +303,6 @@ test('прыжок не сажает в щель между камнем и во
     b.s.place(b.hero, -2, z); b.s.place(b.me, -4.5, 0);
     let still = 0, worst = 0, x = 0, last = 9;
     run(b.s, 5, {}, () => { still = hypot(b.me.x - x, b.me.z - last) > 0.005 ? 0 : still + 1; x = b.me.x; last = b.me.z; worst = Math.max(worst, still); });
-    assert.ok(worst < 60, `герой сбоку ${z}: стоит ${worst} шагов в (${b.me.x}; ${b.me.z})`);
+    assert.ok(worst < 60, `hero to the side ${z}: stands ${worst} ticks at (${b.me.x}; ${b.me.z})`);
   }
 });

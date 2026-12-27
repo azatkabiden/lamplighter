@@ -1,4 +1,4 @@
-// Глыба, которую Каменщик подбрасывает и бьёт кувалдой: четыре сросшихся куска сланца. Начало координат в середине: крутится. Она же мельче служит осколками.
+// Boulder the Stonemason tosses and hits with a sledgehammer: four fused chunks of slate. Origin in the middle: it spins. Smaller, it serves as shards.
 import { define, type V3 } from '../../kit/index.ts';
 import { slab } from './rocks.ts';
 
@@ -10,5 +10,5 @@ const LUMPS: readonly (readonly [V3, V3, V3, string])[] = [
 ];
 export default define({
   kind: 'prop', size: [1.5, 1.2, 1.4], slack: 0.5,
-  parts: () => LUMPS.map(([p, r, turn, col], i) => ({ name: 'камень', n: slab(p, r, turn, i * 5 + 3, 11), mat: 'stone', moss: 0, col, h: 0.034, tris: 150, wear: 0.05, bev: 0.02, cull: 0.03 })),
+  parts: () => LUMPS.map(([p, r, turn, col], i) => ({ name: 'stone', n: slab(p, r, turn, i * 5 + 3, 11), mat: 'stone', moss: 0, col, h: 0.034, tris: 150, wear: 0.05, bev: 0.02, cull: 0.03 })),
 });

@@ -1,14 +1,14 @@
-// Мелкие находки: грибочки, клевер, пень, бревно, гнездо, корни, шишки, камыш, кувшинки, колокольчики.
+// Small finds: mushrooms, clover, stump, log, nest, roots, cones, reeds, water lilies, bellflowers.
 import { V, M, node, at, tm, U, sub, cut, disp, ball, ell, poly, fell, cone, tube, bez, limb, torus, mix, clamp, ss, hex, rng, build, noise3 } from './core.js';
 import { strip, G } from './nature.js';
 import { tw } from './gear.js';
 const TAU = 6.28318;
-// тело вращения: P = [[радиус, высота]…], цвет по точке
+// solid of revolution: P = [[radius, height]…], color per point
 function lathe(out, P, n, X, col, id = 12, o = {}) {
   const b = out.pos.length / 3, m = P.length; for (let i = 0; i < m; i++) { const a = P[Math.max(0, i - 1)], c = P[Math.min(m - 1, i + 1)], t = [c[0] - a[0], c[1] - a[1]], l = Math.hypot(...t) || 1; for (let j = 0; j <= n; j++) { const q = (j / n) * TAU, C = Math.cos(q), S = Math.sin(q), N = [t[1] / l, -t[0] / l], p = M.pt(X, [P[i][0] * C, P[i][1], P[i][0] * S]), d = V.sub(M.pt(X, [N[0] * C, N[1], N[0] * S]), X.t); out.pos.push(...p); out.nor.push(...V.norm(d)); out.col.push(...col(i / (m - 1), P[i][1])); out.bake.push(P[i][2] ?? 1, P[i][3] ?? 0.2, 0, id); const u = o.uv ? o.uv(P[i], q) : [q * 0.1 + (o.sd || 0), P[i][1], 0]; out.uvw.push(...u); } }
   for (let i = 0; i < m - 1; i++) for (let j = 0; j < n; j++) { const a = b + i * (n + 1) + j, c = a + n + 1; out.idx.push(a, c, c + 1, a, c + 1, a + 1); }
 }
-// семейка маленьких грибочков: 0 охристые, 1 кремовые колокольчики, 2 красные крапчатые, 3 светящиеся
+// little mushroom family: 0 ochre, 1 cream bells, 2 red speckled, 3 glowing
 export function shroomlet(k) {
   const R = rng(k + 210), out = G(), cs = [['#c9803a', '#8d4a22'], ['#efe0bd', '#b08a5a'], ['#d23a28', '#8d1f1c'], ['#ffffff', '#ffffff']][k], T = [[0, 0, 1], [0.085, 0.03, 0.78], [-0.05, 0.075, 0.62], [0.03, -0.075, 0.55], [-0.085, -0.03, 0.42]].slice(0, k === 1 ? 5 : 4);
   for (const [x, z, s] of T) { const X = M.euler([x, -0.01, z], [R.r(-0.22, 0.22) + z * 2, R.r(0, 6), R.r(-0.22, 0.22) - x * 2], s), h = (k === 1 ? 0.17 : 0.13) * R.r(0.9, 1.15), r = (k === 1 ? 0.05 : 0.078) * R.r(0.9, 1.1), A = hex(cs[0]), B = hex(cs[1]), st = hex('#e6d9bd'), sd = hex('#a08a68');
@@ -36,5 +36,5 @@ export function nest() { const R = rng(9), out = G(); for (let i = 0; i < 34; i+
   lathe(out, [[0.001, 0.012, 0.35], [0.07, 0.018, 0.4], [0.105, 0.06, 0.7]], 10, M.id(), () => hex('#7a5a38'), 12); for (const [x, z, s] of [[0.03, 0.02, 0.4], [-0.035, 0.012, 1.7], [0.0, -0.04, 2.8]]) lathe(out, [[0.001, -0.04, 0.4], [0.024, -0.022, 0.6], [0.029, 0.0, 1], [0.02, 0.027, 1, 0.2], [0.001, 0.04, 1, 0.3]], 7, M.euler([x, 0.055, z], [0.5, s, 0.5]), () => hex('#9fdbe0'), 12); return { main: out }; }
 export function root(k) { const R = rng(k + 300), a = [[-0.5, -0.09, 0], [-0.2, 0.16 + k * 0.05, 0.08], [0.12, 0.06, -0.1], [0.55, -0.1, 0.05]], b = bez(a, 7); return build([{ n: disp(U(0.03, tube(b, [0.05, 0.062, 0.066, 0.062, 0.055, 0.046, 0.036, 0.022], 1, 0.02), tube(bez([[0.0, 0.08, 0], [0.12, 0.09, 0.14], [0.22, -0.06, 0.3]], 4), [0.045, 0.04, 0.034, 0.028, 0.02], 1, 0.01)), (x, y, z) => 0.007 * tw(x * 30 + z * 40), 0.01), mat: 'wood', col: '#6a4835', h: 0.019, tris: 190, wear: 0.022, uvw: (x, y, z) => [y + z, x, 0.2] }], { ground: 0, cutY: -0.06 }); }
 export function twig() { const out = G(), c = hex('#7a5638'), d = hex('#a07a50'); for (const P of [[[-0.13, 0.012, 0], [0, 0.02, 0.012], [0.14, 0.012, -0.01]], [[0.02, 0.018, 0.01], [0.07, 0.03, 0.05], [0.1, 0.02, 0.09]]]) strip(out, P, 0.009, [0, 1, 0], c, d, { prof: (t) => 1 - t * 0.5, fold: 1, mat: 12, a0: 0.9 }); return { main: out }; }
-// дальняя трава: широкий низкий пучок в несколько плоскостей
+// far grass: a wide low tuft in a few planes
 export function tuft(k) { const R = rng(k + 330), out = G(), n = 5; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + R.r(-0.5, 0.5), h = R.r(0.24, 0.4), l = R.r(0.1, 0.24), r = R.r(0.02, 0.1), c = R.pick(['#3f7a35', '#568f3a', '#2f6a3a']); const b = out.pos.length / 3, d = [Math.cos(a), 0, Math.sin(a)], s = [-d[2], 0, d[0]], w = R.r(0.045, 0.065), A = hex(c), B = hex('#a6c455').map((v) => v * R.r(0.75, 1.1)); for (const [q, t] of [[V.add(V.mul(d, r), V.mul(s, -w)), 0], [V.add(V.mul(d, r), V.mul(s, w)), 0], [V.add(V.mul(d, r + l), [0, h, 0]), 1]]) { out.pos.push(...q); out.nor.push(...V.norm([d[0] * 0.25, 1, d[2] * 0.25])); out.col.push(...(t ? B : A)); out.bake.push(t ? 1 : 0.6, t ? 0.45 : 0.15, 0, 6); out.uvw.push(i, t * 0.5, 0); } out.idx.push(b, b + 1, b + 2); } return { main: out }; }

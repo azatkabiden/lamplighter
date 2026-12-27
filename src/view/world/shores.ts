@@ -1,90 +1,90 @@
-// Вода по карте: дно, берег и сетка поверхности. Чистый расчёт, без Three.
+// Water by map: bed, shore and surface mesh. Pure computation, no Three.
 import { FOREVER, type GameMap, type Ground } from '../../core/types.ts';
 
-/** Поверхность при env.water = 0 и подъём на единицу уровня, м. sim: до 1 мелко, дальше глубоко. */
+/** Surface at env.water = 0 and rise per level unit, m. sim: up to 1 shallow, beyond deep. */
 export const SURFACE = -0.14, STEP = 0.3;
 export const levelY = (level: number): number => SURFACE + level * STEP;
-/** Насколько вода при подъёме заходит за свой берег, м: дальше картинка и depth сухие. */
+/** How far rising water goes past its shore, m: beyond, picture and depth are dry. */
 export const BRINK = 0.35;
-/** Вода ушла ниже нуля: пруд оседает за ней, но не до дна, в sim омут остаётся омутом. */
+/** Water fell below zero: the pond sinks with it, but not to the bed, in sim a pool stays a pool. */
 export const SINK = 0.55;
 export const sunk = (water: number): number => Math.max(-SINK, Math.min(0, levelY(water) - SURFACE));
 const CELL = 0.5, MARGIN = 2.5, DRY = -50;
-/** Глубина дна под поверхностью, м. */
+/** Bed depth below surface, m. */
 const BED: Partial<Record<Ground['kind'], number>> = { shallow: 0.17, deep: 0.95, ice: 0.6 };
-/** Ширина откоса, м. */
+/** Slope width, m. */
 const BANK = 0.9;
 
 export type Sheet = {
-  /** x, z, дно, своя поверхность (−50: её нет, воду даёт только подъём) */
+  /** x, z, bed, own surface (−50: none, only the rise gives water) */
   place: Float32Array;
-  /** 0 вода, 1 лёд; расстояние до берега внутрь, м */
+  /** 0 water, 1 ice; distance inward to the shore, m */
   kind: Float32Array;
   index: Uint32Array;
 };
 export type Shores = {
   sheet: Sheet | null;
-  /** Высота дна: по ней вырезают землю. На суше 0, пол с level выше 0 приподнят. */
+  /** Bed height: ground is cut by it. 0 on land, floor with level above 0 is raised. */
   bed: (x: number, z: number) => number;
-  /** До нарисованного берега, м: в воде меньше нуля. На суше дальше метра с четвертью не меряет. */
+  /** To the drawn shore, m: below zero in water. On land measures no farther than a meter and a quarter. */
   edge: (x: number, z: number) => number;
-  /** Куда ставить ноги: дно, а на льду его поверхность. */
+  /** Where to put feet: the bed, on ice its surface. */
   stand: (x: number, z: number) => number;
-  /** Глубина в этом месте при уровне env.water, на суше и на льду 0. Как на картинке: у берега сходит на нет и за него не идёт. */
+  /** Depth here at env.water level, 0 on land and ice. As drawn: fades out at the shore and doesn't go past. */
   depth: (x: number, z: number, water: number) => number;
-  /** Высота воды при уровне env.water: сюда ложатся круги. Смотреть только там, где depth больше 0. */
+  /** Water height at env.water level: rings lie here. Read only where depth is above 0. */
   surface: (x: number, z: number, water: number) => number;
-  /** Куда течёт: вдоль самого длинного русла, единичный. */
+  /** Flow direction: along the longest channel, unit. */
   flow: [number, number];
 };
 
-/** Плавный шум без таблиц: ломает прямые края прямоугольников. */
+/** Smooth noise without tables: breaks straight rectangle edges. */
 const wobble = (x: number, z: number): number => (Math.sin(x * 1.13 + Math.sin(z * 0.71) * 1.7) + Math.sin(z * 1.27 + Math.sin(x * 0.83) * 1.9)) * 0.17 + Math.sin(x * 2.9 + z * 2.3) * 0.06;
 
-/** level: FOREVER значит «подъём воды это место не трогает»: пол сухой всегда, у воды обычная поверхность. */
+/** level: FOREVER means "water rise doesn't touch this spot": floor always dry, water has a normal surface. */
 const own = (g: Ground): number => (g.level >= FOREVER ? 0 : g.level);
 const isWet = (g: Ground): boolean => BED[g.kind] !== undefined || (g.kind === 'floor' && g.level < FOREVER);
 const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** Крупная волна берега, 0…1: стороны пруда выгибаются наружу, прямых не остаётся. */
+/** Large shore wave, 0…1: pond sides bulge out, no straights remain. */
 const sway = (x: number, z: number): number => 0.5 + 0.25 * (Math.sin(x * 0.61 + Math.sin(z * 0.37) * 1.4) + Math.sin(z * 0.67 + 1.3 + Math.sin(x * 0.41) * 1.6));
 
-/** Скругление углов, м, и насколько весь берег отодвинут наружу: так срез угла не прячет глубину, которую sim считает водой. */
+/** Corner rounding, m, and how far the whole shore is pushed out: so the cut corner doesn't hide depth sim counts as water. */
 const ROUND = 2.6, OUT = 0.2;
-/** Расстояние до края прямоугольника со скруглением: внутри меньше нуля. wave ломает прямую, на углах она слабее, иначе заостряет их обратно. */
+/** Distance to a rounded rectangle edge: below zero inside. wave breaks the straight, weaker at corners or it sharpens them back. */
 function edge(g: Ground, x: number, z: number, wave = 0): number {
   const c = Math.cos(g.face), s = Math.sin(g.face), dx = x - g.x, dz = z - g.z, r = Math.min(ROUND, g.hw * 0.85, g.hd * 0.85);
   const a = Math.abs(dx * c + dz * s) - g.hw + r, b = Math.abs(dz * c - dx * s) - g.hd + r;
   return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r - (isWet(g) ? OUT : 0) - wave * (1 - 0.8 * smooth(-1.2, 0.6, Math.min(a, b)));
 }
 
-/** Радиус размытия берега, м. */
+/** Shore blur radius, m. */
 const SOFT = 1.3;
-/** Доля прямоугольника вокруг точки, 0…1: на берегу половина. Из долей складывается берег пруда, набранного полосами: щелей на стыках нет. */
+/** Share of a rectangle around a point, 0…1: half at the shore. Shares add up into the shore of a pond made of strips: no gaps at joints. */
 const share = (g: Ground, inside: number): number => Math.min(1, Math.max(0, inside / (2 * Math.min(SOFT, g.hw, g.hd)) + 0.5));
 
-/** Пруд леса круглый: размытие всего пруда разом, м, вынос берега наружу и предел расхождения с прямоугольниками sim, м. */
+/** Forest pond is round: blur of the whole pond at once, m, shore pushed out and limit of divergence from sim rectangles, m. */
 const POND = { blur: 1.9, out: 0.15, wave: 0.55, in: 0.7, over: 0.95 };
-/** Плавная ступень: доля размытого луча слева от t. */
+/** Smooth step: share of the blurred ray left of t. */
 const step = (t: number): number => 0.5 + 0.5 * Math.tanh((1.2 * t) / POND.blur);
-/** Размытый прямоугольник. Соседние полосы складываются без швов, поэтому углы ступенек пруда скругляются и внутрь, и наружу. */
+/** Blurred rectangle. Neighbor strips add seamlessly, so pond step corners round both inward and outward. */
 function blob(g: Ground, x: number, z: number): number {
   const c = Math.cos(g.face), s = Math.sin(g.face), dx = x - g.x, dz = z - g.z, u = dx * c + dz * s, v = dz * c - dx * s;
   return (step(u + g.hw) - step(u - g.hw)) * (step(v + g.hd) - step(v - g.hd));
 }
-/** Сколько до края прямоугольника как в sim, м: внутри больше нуля. */
+/** Distance to the rectangle edge as in sim, m: above zero inside. */
 function plain(g: Ground, x: number, z: number): number {
   const c = Math.cos(g.face), s = Math.sin(g.face), dx = x - g.x, dz = z - g.z, a = Math.abs(dx * c + dz * s) - g.hw, b = Math.abs(dz * c - dx * s) - g.hd;
   return -Math.hypot(Math.max(a, 0), Math.max(b, 0)) - Math.min(Math.max(a, b), 0);
 }
-/** soft: берег пруда круглый, как в лесу. */
+/** soft: round pond shore, as in the forest. */
 export function makeShores(map: Pick<GameMap, 'grounds'>, soft = false): Shores {
-  // Кто позже в списке, лежит сверху: суша поверх воды это остров или насыпь.
+  // Later in the list lies on top: land over water is an island or embankment.
   const all = map.grounds, wet = all.filter(isWet);
   const top = all.map((g) => (g.kind === 'floor' ? DRY : levelY(own(g))));
   const bottom = all.map((g) => (g.kind === 'floor' ? levelY(own(g)) + 0.02 : levelY(own(g)) - (BED[g.kind] ?? 0)));
   const hit = { bed: 0, base: DRY, ice: 0, shore: -9 };
-  /** Доля воды мягкого пруда в той же мере, что share: на нарисованном берегу половина. */
+  /** Water share of a soft pond in the same measure as share: half on the drawn shore. */
   const pond = (x: number, z: number, w: number, deep: boolean): number => {
     let sum = 0, near = -99;
     for (const g of wet) {
@@ -98,10 +98,10 @@ export function makeShores(map: Pick<GameMap, 'grounds'>, soft = false): Shores 
   };
   function probe(x: number, z: number): typeof hit {
     const w = wobble(x, z);
-    // доли воды вокруг точки: любая, с поверхностью, глубокая; и сколько до берега, если считать прямоугольники по одному
+    // water shares around the point: any, with surface, deep; and distance to shore counting rectangles one by one
     let any = 0, face = 0, low = 0, cold = 0, inner = -9, thin = 0, deep = 0, ice = 0;
     hit.bed = 0; hit.base = DRY; hit.ice = 0; hit.shore = -9;
-    // весь пруд сразу, потом острова и мосты поверх
+    // the whole pond at once, then islands and bridges on top
     if (soft) { const v = w * 0.6 + POND.wave * (sway(x, z) - 0.4); any = face = pond(x, z, v, false); low = pond(x, z, v, true); }
     for (let i = 0; i < all.length; i++) {
       const g = all[i];
@@ -116,7 +116,7 @@ export function makeShores(map: Pick<GameMap, 'grounds'>, soft = false): Shores 
         inner = Math.min(inner, -inside);
         continue;
       }
-      // пол, который затопит позже, приподнят: иначе он намок бы раньше, чем в sim. Дно прудов ниже, по общему берегу
+      // floor that floods later is raised: else it'd get wet earlier than in sim. Pond beds are lower, along the shared shore
       if (top[i] === DRY) { const h = bottom[i] * smooth(-0.25, BANK, inside); hit.bed = h < 0 || hit.bed < 0 ? Math.min(hit.bed, h) : Math.max(hit.bed, h); }
       inner = Math.max(inner, inside);
       const k = soft && top[i] > DRY ? 0 : share(g, inside);
@@ -124,7 +124,7 @@ export function makeShores(map: Pick<GameMap, 'grounds'>, soft = false): Shores 
       if (top[i] > DRY) { face += (1 - face) * k; thin = Math.min(thin, levelY(own(g)) - 0.17); } else face *= 1 - k;
       if (g.kind === 'deep') { low += (1 - low) * k; deep = Math.min(deep, bottom[i]); } else low *= 1 - k;
       if (g.kind === 'ice') { cold += (1 - cold) * k; ice = Math.min(ice, bottom[i]); } else cold *= 1 - k;
-      // дорога по дну пруда: своя вода только от уровня, иначе пруд закрывал бы её и после спуска
+      // road on a pond bed: own water only from level, else the pond would cover it even after draining
       if (top[i] === DRY && g.level < 0) { if (inside > 0) hit.base = DRY; } else hit.base = Math.max(hit.base, top[i]);
       if (g.kind === 'ice') hit.ice = Math.max(hit.ice, smooth(-0.5, 0.2, inside));
     }

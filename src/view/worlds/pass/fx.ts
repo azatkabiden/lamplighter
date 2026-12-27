@@ -1,4 +1,4 @@
-// Эффекты и звуки мест перевала: порыв метели, жаровни и огонь на оружии, вагончик, кабинка Тихона, лавина, зеркала и ледяная дверь.
+// Effects and sounds of pass places: blizzard gust, braziers and fire on weapons, trolley car, Tikhon's cabin, avalanche, mirrors and ice door.
 import type { Book, Puff } from '../../fx/look.ts';
 
 const snow = (n: number, o: Partial<Puff> = {}): Puff => ({ shape: 'puff', ink: 'mist', n, size: [0.4, 1.2], life: [0.5, 1.1], speed: [1.2, 3.2], lift: 0.35, drag: 3, from: 0.4, y: [0.1, 0.5], ...o });
@@ -31,9 +31,9 @@ export const book: Book = {
     'pass.thaw': { puffs: [shards(34, { from: 1.4, speed: [2, 6], size: [0.36, 0.16] }), snow(20, { from: 1.4, lift: 0.8 }), { shape: 'star', ink: 'light', n: 14, size: [0.32, 0.05], life: [0.5, 1], speed: [1, 3], lift: 0.7, from: 1, y: [0.6, 1.8] }], marks: [{ shape: 'ring', ink: 'light', size: [1, 4], life: 0.6, band: 0.18 }], lamp: { ink: 'light', power: 20, range: 9, life: 0.7, y: 1.4 } },
   },
   zones: {
-    // Ветер и так виден по снегу и вымпелам.
+    // Wind already shows by snow and pennants.
     'pass.gust': { kind: 'wind', hide: true },
-    // Луч висит на высоте зеркал: мягкие пятна сливаются в полосу, по ней летят искры. Густота на метр: иначе короткий луч выжигал бы кадр добела.
+    // Beam hangs at mirror height: soft blobs merge into a strip with sparks flying along it. Density per meter: else a short beam would burn the frame white.
     'pass.beam': {
       kind: 'light', edge: 'soft', lamp: { ink: 'light', power: 5, range: 6, life: 1, y: 1.4 },
       every: [
@@ -49,10 +49,10 @@ export const book: Book = {
     'pass.avalanche.run': { every: [{ rate: 34, puff: snow(1, { from: 2.6, size: [0.7, 2], life: [0.5, 1.2] }) }, { rate: 16, puff: flakes(1, { from: 2.6, y: [0.8, 2] }) }] },
   },
 };
-/** Имена звуков из src/audio: свои записи не нужны. */
+/** Sound names from src/audio: no own recordings needed. */
 export const sounds: Readonly<Record<string, string>> = {
-  'cue.pass.omen': 'vyuga.windup', 'cue.pass.gust': 'vyuga.field', 'cue.pass.brazier': 'owl.fire', 'cue.pass.ember': 'lantern',
-  'cue.pass.gondola.board': 'step.wood', 'cue.pass.gondola.go': 'konduktor.run', 'cue.pass.gondola.land': 'konduktor.stop', 'cue.pass.scrape': 'ledorub.windup', 'cue.pass.climb': 'snezhnik.dig', 'cue.pass.cabin': 'owl.shatter',
-  'cue.pass.slope': 'lavinschik.windup', 'cue.pass.rumble': 'lavinschik.rumble', 'cue.pass.avalanche': 'lavinschik.roll', 'cue.pass.settle': 'lavinschik.burst', 'cue.pass.calm': 'ui.accept',
+  'cue.pass.omen': 'blizzard.windup', 'cue.pass.gust': 'blizzard.field', 'cue.pass.brazier': 'owl.fire', 'cue.pass.ember': 'lantern',
+  'cue.pass.gondola.board': 'step.wood', 'cue.pass.gondola.go': 'conductor.run', 'cue.pass.gondola.land': 'conductor.stop', 'cue.pass.scrape': 'icepick.windup', 'cue.pass.climb': 'snowling.dig', 'cue.pass.cabin': 'owl.shatter',
+  'cue.pass.slope': 'avalancher.windup', 'cue.pass.rumble': 'avalancher.rumble', 'cue.pass.avalanche': 'avalancher.roll', 'cue.pass.settle': 'avalancher.burst', 'cue.pass.calm': 'ui.accept',
   'cue.pass.mirror': 'door', 'cue.pass.melt': 'owl.melt', 'cue.pass.thaw': 'owl.shatter',
 };

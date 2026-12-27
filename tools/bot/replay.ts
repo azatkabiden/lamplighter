@@ -1,7 +1,7 @@
 // node tools/bot/replay.ts scene=1-1 bot=medium seed=7 [--stop 1234] [--browser | --page]
-// node tools/bot/replay.ts .cache/bot/….rec …            повтор по записи ввода
-// node --inspect-brk tools/bot/replay.ts … --stop 1234    отладчик встаёт прямо перед шагом
-// Без ключей: дойти до шага, показать мир и сделать шаг. --browser: то же в Chromium и сверить. --page: страница, где шагают кнопкой. Код 1: ошибка есть или Chromium разошёлся с Node.
+// node tools/bot/replay.ts .cache/bot/….rec …            replay from input record
+// node --inspect-brk tools/bot/replay.ts … --stop 1234    debugger stops right before the tick
+// Without flags: reach the tick, show the world and step. --browser: same in Chromium and compare. --page: page with a step button. Exit 1: error exists or Chromium diverged from Node.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { open as chromium, ROOT, serve } from '../browser.ts';
@@ -10,13 +10,13 @@ import type { Trail } from './follow.ts';
 import { readSave } from './save.ts';
 import { codeMark } from './stamp.ts';
 
-/** Прервали на полпути: свой кеш сервера за собой убрать. Chromium закроется вместе с процессом. */
+/** Interrupted midway: clean up own server cache. Chromium closes with the process. */
 function tidyUp(): void {
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]] as const) process.once(signal, () => process.exit(code));
   process.on('exit', () => rmSync(join(ROOT, `.cache/vite-${process.pid}`), { recursive: true, force: true }));
 }
 
-/** Тот же путь в Chromium. */
+/** Same path in Chromium. */
 export async function inBrowser(what: string, stop: number): Promise<Trail> {
   const server = await serve(), { browser, page } = await chromium();
   try {
@@ -36,7 +36,7 @@ if (import.meta.main) {
   if (page || browser) tidyUp();
   if (page) {
     const server = await serve();
-    console.log(`${server.url}/tools/bot/page.html?stop=${stop}#${encodeURIComponent(what)}\nCtrl+C — закрыть`);
+    console.log(`${server.url}/tools/bot/page.html?stop=${stop}#${encodeURIComponent(what)}\nCtrl+C — close`);
   } else {
     const play = open(what, codeMark());
     goTo(play, stop);
@@ -44,11 +44,11 @@ if (import.meta.main) {
     debugger;
     play.step();
     const f = play.result.found;
-    console.log(f ? `шаг ${f.step}, ${f.kind}: ${f.what}${f.stack ? `\n${f.stack}` : ''}` : `шаг ${play.game.steps - 1} прошёл без ошибок`);
+    console.log(f ? `step ${f.step}, ${f.kind}: ${f.what}${f.stack ? `\n${f.stack}` : ''}` : `step ${play.game.steps - 1} passed without errors`);
     if (f) process.exitCode = 1;
     if (browser) {
       const own = follow(what, stop), theirs = await inBrowser(what, stop), same = JSON.stringify([own.marks, own.steps, own.last, own.found?.kind, own.found?.step]) === JSON.stringify([theirs.marks, theirs.steps, theirs.last, theirs.found?.kind, theirs.found?.step]);
-      console.log(`Chromium: шаг ${theirs.steps}, отпечаток ${theirs.last}, ${theirs.found ? `${theirs.found.kind}: ${theirs.found.what}` : 'без ошибок'}\nNode:     шаг ${own.steps}, отпечаток ${own.last}\n${same ? `совпало, отметок ${own.marks.length}` : `разошлось на отметке ${own.marks.findIndex((v, i) => v !== theirs.marks[i])}`}`);
+      console.log(`Chromium: step ${theirs.steps}, fingerprint ${theirs.last}, ${theirs.found ? `${theirs.found.kind}: ${theirs.found.what}` : 'no errors'}\nNode:     step ${own.steps}, fingerprint ${own.last}\n${same ? `matched, marks ${own.marks.length}` : `diverged at mark ${own.marks.findIndex((v, i) => v !== theirs.marks[i])}`}`);
       if (!same) process.exitCode = 1;
     }
   }

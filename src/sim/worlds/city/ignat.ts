@@ -5,16 +5,16 @@ import { roomOf } from '../common/gate.ts';
 import { PREFIX } from './portals.ts';
 
 export const IGNAT = 'city.ignat';
-/** Заговорит, когда герой подошёл на NEAR м. Сказал последнее слово и LEAVE с ещё стоит. */
+/** Speaks when the hero is within NEAR m. Says the last word and stands LEAVE s more. */
 const NEAR = 11, LEAVE = 4, GLOW = 4;
-/** Этажи пройдены: все рамы куска погасли. */
+/** Floors passed: all the piece's frames went out. */
 const climbed = (s: Sim, room: number): boolean => { const all = s.w.props.filter((q) => q.def.startsWith(PREFIX) && roomOf(q) === room); return all.length > 0 && all.every((q) => q.state === 'done'); };
-/** Кто уже зовёт Игната к костру и кто спускается в Бездну, на башне его не встретит. */
+/** Whoever already calls Ignat to the fire and who descends into the Abyss won't meet him on the tower. */
 const away = (s: Sim): boolean => s.w.run.kind !== 'campaign' || s.campaign.unlocked('person:ignat');
-/** Имени он пока не называет: говорит голосом Гасильщика. */
+/** He doesn't say the name yet: speaks in the Snuffer's voice. */
 function speak(s: Sim, p: Prop, state: string, id: string): void { s.level.setProp(p, state); s.emit('say', { who: 'snuffer', id }); }
 
-/** 5-3: Игнат стоит с фонарём наверху винтовой лестницы. Видит героя, ждёт, пока тот пройдёт этажи, и уходит наверх. idle, met, leave. */
+/** 5-3: Ignat stands with a lantern atop the spiral stairs. Sees the hero, waits for them to pass the floors, and goes up. idle, met, leave. */
 export const ignat: PropBehaviour = {
   step(s, p) {
     if (away(s)) { p.dead = true; return; }

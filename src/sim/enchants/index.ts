@@ -5,14 +5,14 @@ import { charmLevel, charmPick, charmsReset, perksOf, points, recut, recutPick }
 import { drink, potions, sip, spill } from './potions.ts';
 import { blank } from './state.ts';
 
-/** Здоровье вне боя капает раз в столько шагов. */
+/** Out-of-combat health trickles once every this many ticks. */
 const REGEN = 30;
 function regen(s: Sim, dt: number): void {
   const me = s.hero.actor(), share = me.mods.regen;
   if (share > 0 && s.w.tick % REGEN === 0 && me.hp > 0 && !s.hero.inCombat()) s.combat.heal(me, me.maxHp * share * REGEN * dt, 'regen');
 }
 
-/** Чары, очки, перековка, зелья, вспышка и линзы. */
+/** Charms, points, recut, potions, flash and lenses. */
 export const enchants: Module<'enchants'> = {
   name: 'enchants',
   api: (s) => ({
@@ -29,7 +29,7 @@ export const enchants: Module<'enchants'> = {
   },
   commands: {
     charmPick, charmLevel, charmsReset, recut, recutPick,
-    // Зелье меняет Мята в лагере, линзу можно сменить где угодно вне боя.
+    // Mint changes the potion in camp, a lens can be changed anywhere out of combat.
     potion(s, c) {
       const p = s.w.profile;
       if (s.w.run.kind !== 'camp' || !p.potions.includes(c.id) || !s.reg.potions[c.id]) return s.emit('denied', { what: 'potion' });

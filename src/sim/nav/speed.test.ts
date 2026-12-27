@@ -11,7 +11,7 @@ import { level, put, yard } from './proving.ts';
 
 const SIZES = [[0.35, 4.2], [0.35, 5], [0.45, 3], [0.45, 4.6], [0.75, 2.4], [0.94, 2.6]];
 
-/** Погоня 40 врагов за бегущим героем на карте из 12 кусков, 20 с. Цена nav по шагам, мс. */
+/** 40 foes chasing a running hero on a 12-piece map, 20 s. nav cost per tick, ms. */
 function chase(seed: number): { per: number[]; s: Sim } {
   const per: number[] = [], timed = { ...nav, steps: { ...nav.steps, move: (s: Sim, dt: number, i: ReturnType<typeof emptyInput>) => { const t = performance.now(); nav.steps!.move!(s, dt, i); per.push(performance.now() - t); } } };
   const s = createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed, conditions: [] }, newProfile(), { modules: yard(level(makeRng(seed, 'level'))).map((m) => (m.name === 'nav' ? timed : m)) as ReturnType<typeof yard> });
@@ -29,11 +29,11 @@ function chase(seed: number): { per: number[]; s: Sim } {
   return { per, s };
 }
 
-test('скорость: карта ≤ 50 мс, шаг ≤ 0,05 мс в среднем и ≤ 1 мс в худшем', () => {
+test('speed: map ≤ 50 ms, step ≤ 0.05 ms on average and ≤ 1 ms worst', () => {
   const averages: number[] = [];
   let worst = 0;
   for (const seed of [1, 2, 3]) {
-    // Повторы одинаковы, поэтому лучшая цена каждого шага и есть его цена без помех чужих процессов.
+    // Repeats are identical, so the best cost of each tick is its cost without other processes interfering.
     let low: number[] = [], build = 1e9;
     for (let k = 0; k < 12; k++) {
       const { per, s } = chase(seed), t = performance.now();
@@ -41,12 +41,12 @@ test('скорость: карта ≤ 50 мс, шаг ≤ 0,05 мс в сред
       build = Math.min(build, performance.now() - t);
       low = k ? low.map((v, i) => Math.min(v, per[i])) : per;
     }
-    assert.ok(build <= 50, `карта ${build} мс`);
+    assert.ok(build <= 50, `map ${build} ms`);
     averages.push(low.reduce((a, b) => a + b) / low.length);
     worst = Math.max(worst, ...low);
   }
   const best = Math.min(...averages);
-  console.log(`средний шаг по сериям ${averages.map((v) => v.toFixed(4)).join(', ')} мс, худший ${worst.toFixed(2)} мс`);
-  assert.ok(best <= 0.05, `средний ${best} мс`);
-  assert.ok(worst <= 1, `худший ${worst} мс`);
+  console.log(`average step per series ${averages.map((v) => v.toFixed(4)).join(', ')} ms, worst ${worst.toFixed(2)} ms`);
+  assert.ok(best <= 0.05, `average ${best} ms`);
+  assert.ok(worst <= 1, `worst ${worst} ms`);
 });

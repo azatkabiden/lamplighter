@@ -1,3 +1,4 @@
+import { t } from '../../core/text.ts';
 import type { Child } from './dom.ts';
 import { cell, el, svg, textCell } from './dom.ts';
 import { focusables } from './focus.ts';
@@ -9,13 +10,13 @@ import { LOOK } from './mount.ts';
 import { SCREENS } from './screens.ts';
 import type { Screens } from './screens.ts';
 
-/** Подпись клавиши. Функция живая: () => host.key('KeyE') перечитает relabel(), строка останется какой была. */
+/** Key label. The function is live: () => host.key('KeyE') is reread by relabel(), a string stays as it was. */
 export type KeyLabel = string | (() => string);
 const alive = new WeakMap<Element, () => void>();
-/** Раскладка или назначения сменились: перечитать все живые подписи внутри root, открытые экраны тоже. */
+/** Layout or bindings changed: reread all live labels inside root, open screens too. */
 export function relabel(root: ParentNode = document): void { for (const n of root.querySelectorAll('.key')) alive.get(n)?.(); }
 
-/** Клавиша. Рисуется деревянной фишкой, надпись меняет раскладка. */
+/** Key. Drawn as a wooden chip, the layout changes the label. */
 export function keycap(label: KeyLabel = ''): { root: HTMLElement; set(label: KeyLabel): void } {
   const root = el('kbd', 'key'), put = textCell(root);
   let from = label;
@@ -25,20 +26,20 @@ export function keycap(label: KeyLabel = ''): { root: HTMLElement; set(label: Ke
   return { root, set(v) { from = v; read(); } };
 }
 
-/** Имя, написанное в коде, сверяется с набором. Строку, пришедшую переменной, проверить нельзя: без рисунка кнопка останется без значка. */
+/** A name written in code is checked against the set. A string from a variable can't be: without a drawing the button has no icon. */
 type Known<I extends string> = I & (string extends I ? string : IconName);
 export interface ButtonOptions<I extends string = IconName> {
   label: string; icon?: Known<I>; kind?: 'plain' | 'main' | 'quiet';
-  /** Подпись клавиши справа. */
+  /** Key label on the right. */
   key?: KeyLabel;
-  /** Вторая строка мельче: последствия. */
+  /** Smaller second line: consequences. */
   note?: string;
   disabled?: boolean;
-  /** Держать столько секунд: для необратимого. */
+  /** Hold this many seconds: for the irreversible. */
   hold?: number;
   onPress(): void;
 }
-/** Кнопка из DOM и set: что назвали, то и сменится. note: '' убирает вторую строку. */
+/** Button from DOM and set: what you name changes. note: '' removes the second line. */
 export type Button = HTMLButtonElement & { set(o: { label?: string; note?: string; key?: KeyLabel; disabled?: boolean }): void };
 export function button<I extends string = IconName>(o: ButtonOptions<I>): Button {
   let key = o.key ? keycap(o.key) : null;
@@ -70,7 +71,7 @@ export function button<I extends string = IconName>(o: ButtonOptions<I>): Button
 }
 
 export interface TabsOptions<T extends string> { label: string; items: { id: T; label: string; badge?: number }[]; value: T; onChange(id: T): void }
-/** Вкладки: влево и вправо сразу переключают. */
+/** Tabs: left and right switch at once. */
 export function tabs<T extends string>(o: TabsOptions<T>): HTMLElement {
   const root = el('div', 'tabs');
   root.setAttribute('role', 'tablist');
@@ -80,7 +81,7 @@ export function tabs<T extends string>(o: TabsOptions<T>): HTMLElement {
     b.type = 'button';
     b.dataset.ownX = '';
     b.setAttribute('role', 'tab');
-    // WebKit сам кнопку по щелчку не выбирает: рамка осталась бы на прежней вкладке. С другого места выбор не уводим.
+    // WebKit doesn't select a button on click: the frame would stay on the previous tab. Don't move selection from elsewhere.
     b.addEventListener('click', () => { if (root.contains(document.activeElement)) b.focus({ preventScroll: true }); pick(it.id); });
     root.append(b);
     return b;
@@ -98,8 +99,8 @@ export function tabs<T extends string>(o: TabsOptions<T>): HTMLElement {
   return root;
 }
 
-export interface Bar { root: HTMLElement; /** Доля 0…1 и надпись. */ set(value: number, label?: string): void }
-/** Полоса. Потерянное ещё миг светится следом: это делает CSS, без кадров. marks: засечки долями. */
+export interface Bar { root: HTMLElement; /** Share 0…1 and label. */ set(value: number, label?: string): void }
+/** Bar. What's lost glows a moment after: CSS does it, without frames. marks: ticks as shares. */
 export function bar(kind: 'health' | 'boss' | 'lamp' | 'shield', name: string, marks: readonly number[] = []): Bar {
   const wound = el('i', 'wound'), fill = el('i', `fill fill-${kind}`), label = el('span', 'value');
   const root = el('div', `bar bar-${kind}`, el('div', 'pipe', wound, fill, ...marks.map((m) => { const i = el('i', 'notch'); i.style.left = `${m * 100}%`; return i; })), label);
@@ -107,13 +108,13 @@ export function bar(kind: 'health' | 'boss' | 'lamp' | 'shield', name: string, m
   root.setAttribute('aria-label', name);
   root.setAttribute('aria-valuemin', '0');
   root.setAttribute('aria-valuemax', '100');
-  // Тысячные: мельче точки на экране не видно.
+  // Thousandths: finer than a pixel isn't visible on screen.
   const move = cell((v: number) => { fill.style.transform = wound.style.transform = `translateX(${(v - 1000) / 10}%)`; });
   const say = cell((v: number) => root.setAttribute('aria-valuenow', String(v))), write = textCell(label);
   return { root, set(value, text = '') { const v = Math.min(1, Math.max(0, value)); move(v > 0 ? Math.max(1, Math.round(v * 1000)) : 0); say(Math.round(v * 100)); write(text); } };
 }
 
-/** Число со значком: угольки, очки. Слово с окончанием читает экранный диктор. */
+/** Number with an icon: embers, points. The screen reader reads the word with its ending. */
 export function counter(icon: string, forms: Forms): { root: HTMLElement; set(n: number): void } {
   const value = el('b'), root = el('div', 'counter', svg(icons[icon], 'glyph'), value);
   const set = cell((n: number) => { value.textContent = n < 1e6 ? num(n) : short(n); root.setAttribute('aria-label', `${num(n)} ${plural(n, forms)}`); });
@@ -123,10 +124,10 @@ export function counter(icon: string, forms: Forms): { root: HTMLElement; set(n:
 }
 
 const cover = (a: DOMRect, x: number, y: number, w: number, h: number): number => Math.max(0, Math.min(a.right, x + w) - Math.max(a.left, x)) * Math.max(0, Math.min(a.bottom, y + h) - Math.max(a.top, y));
-/** Подсказка у вещи или кнопки: по наведению и по выбору с клавиатуры. Встаёт туда, где не закроет цель и соседей. Одна на весь экран. */
+/** Tooltip by an item or button: on hover and keyboard selection. Goes where it won't cover the target and neighbors. One for the whole screen. */
 export function tip(target: HTMLElement, content: () => Child): void {
   let box: HTMLElement | null = null, timer = 0, over = false;
-  // Строку перерисовали под курсором: ухода не будет, подсказка уходит сама.
+  // Line redrawn under the cursor: no leave comes, the tooltip leaves itself.
   const watch = new MutationObserver(() => { if (!target.isConnected) hide(); });
   const hide = (): void => { clearTimeout(timer); watch.disconnect(); box?.remove(); box = null; target.removeAttribute('aria-describedby'); };
   const show = (): void => {
@@ -159,9 +160,9 @@ export function tip(target: HTMLElement, content: () => Child): void {
   target.addEventListener('pointerleave', () => { over = false; if (document.activeElement !== target) hide(); });
 }
 
-export interface ListOptions<T> { key(item: T): string; row(item: T): HTMLElement; /** Меняется вид строки, хотя ключ прежний. */ stamp?(item: T): string; empty: string; label: string; grid?: boolean }
-/** Список: перерисовывает только новые и изменившиеся строки, прокрутка и выбор остаются. */
-export function list<T>(o: ListOptions<T>): { root: HTMLElement; set(items: readonly T[], /** Слова, если вещей нет. */ none?: string): void } {
+export interface ListOptions<T> { key(item: T): string; row(item: T): HTMLElement; /** Row look changes though the key is the same. */ stamp?(item: T): string; empty: string; label: string; grid?: boolean }
+/** List: redraws only new and changed rows, scroll and selection stay. */
+export function list<T>(o: ListOptions<T>): { root: HTMLElement; set(items: readonly T[], /** Words if there are no items. */ none?: string): void } {
   const root = el('div', o.grid ? 'list grid' : 'list'), none = el('p', 'empty', o.empty);
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', o.label);
@@ -170,7 +171,7 @@ export function list<T>(o: ListOptions<T>): { root: HTMLElement; set(items: read
     root,
     set(items, words) {
       if (words !== undefined) none.textContent = words;
-      // Выбор может стоять и на самой строке, и на кнопке внутри неё.
+      // Selection can be on the row itself or a button inside it.
       const now = document.activeElement, held = root.contains(now) ? [...root.children].findIndex((n) => n.contains(now)) : -1, inner = held < 0 || root.children[held] === now ? -1 : focusables(root.children[held]).indexOf(now as HTMLElement);
       const same = [...rows].find(([, v]) => v.node === root.children[held])?.[0], keep = new Set(items.map(o.key));
       for (const [k, r] of rows) if (!keep.has(k)) { r.node.remove(); rows.delete(k); }
@@ -181,7 +182,7 @@ export function list<T>(o: ListOptions<T>): { root: HTMLElement; set(items: read
         if (root.children[i] !== node) root.insertBefore(node, root.children[i] ?? null);
       });
       if (items.length) none.remove(); else root.append(none);
-      // Строку с выбором перерисовали: выбор на ней же, убрали: на соседней. В строке с кнопками на той же по счёту.
+      // Selected row redrawn: selection on it; removed: on a neighbor. In a row with buttons, on the same by count.
       if (held < 0 || root.contains(document.activeElement)) return;
       const row = rows.get(same ?? '')?.node ?? (root.children[Math.min(held, items.length - 1)] as HTMLElement | undefined);
       const kids = row && inner >= 0 ? focusables(row) : [];
@@ -201,7 +202,7 @@ export function slider(o: SliderOptions): HTMLElement {
     input.setAttribute('aria-valuetext', o.show(v));
   };
   input.addEventListener('input', () => { paint(); o.onChange(Number(input.value)); });
-  // Ход WASD и на ползунке.
+  // WASD on the slider too.
   input.addEventListener('keydown', (e) => { const by = e.code === 'KeyD' ? 1 : e.code === 'KeyA' ? -1 : 0; if (by) { e.preventDefault(); input.valueAsNumber += by * o.step; input.dispatchEvent(new Event('input')); } });
   paint();
   return el('label', 'row slider', el('span', 'label', o.label), input, out);
@@ -211,12 +212,12 @@ export function toggle(o: { label: string; note?: string; value: boolean; onChan
   node.type = 'button';
   node.setAttribute('role', 'switch');
   let value = o.value;
-  const paint = (): void => { node.setAttribute('aria-checked', String(value)); word.textContent = value ? 'Да' : 'Нет'; };
+  const paint = (): void => { node.setAttribute('aria-checked', String(value)); word.textContent = value ? t('Yes') : t('No'); };
   node.addEventListener('click', () => { value = !value; paint(); o.onChange(value); });
   paint();
   return node;
 }
-/** Один из нескольких: влево и вправо листают, нажатие берёт следующий. */
+/** One of several: left and right page, press takes the next. */
 export function choice<T extends string>(o: { label: string; items: { id: T; label: string }[]; value: T; onChange(v: T): void }): HTMLElement {
   const word = el('span', 'value'), node = el('button', 'row choice', el('span', 'label', o.label), el('i', 'arrow'), word, el('i', 'arrow next'));
   node.type = 'button';
@@ -230,7 +231,7 @@ export function choice<T extends string>(o: { label: string; items: { id: T; lab
   return node;
 }
 
-/** Вложенный список или лист с прокруткой: край тает, пока за ним есть ещё. Стрелки листают его сами, если дальше кнопок нет. Отдаёт тот же узел. */
+/** Nested list or scrolling sheet: the edge fades while there's more. Arrows scroll it themselves if no more buttons. Returns the same node. */
 export function roll<T extends HTMLElement>(node: T): T {
   const look = (): void => { const below = node.scrollTop + node.clientHeight < node.scrollHeight - 4; if (below) node.style.setProperty('--pad', getComputedStyle(node).paddingBottom); node.classList.toggle('more-below', below); node.classList.toggle('more-above', node.scrollTop > 4); };
   node.dataset.roll = '';
@@ -240,7 +241,7 @@ export function roll<T extends HTMLElement>(node: T): T {
   return node;
 }
 
-/** Пустые гнёзда за вещами до низа полки: видно, что место есть. Прокрутки не добавляют и вещами не считаются. */
+/** Empty slots after items to the shelf bottom: shows there's room. Add no scroll and don't count as items. */
 export function nests(root: HTMLElement): void {
   const holes: HTMLElement[] = [];
   const fill = (): void => {
@@ -256,7 +257,7 @@ export function nests(root: HTMLElement): void {
   new MutationObserver(fill).observe(root, { childList: true });
 }
 
-/** Щит экрана: рама с заголовком, тело прокручивается, низ с кнопками стоит. */
+/** Screen panel: frame with title, body scrolls, button bottom stays. */
 export function panel(o: { title: string; note?: string; body: Child[]; foot?: Child[]; cls?: string }): HTMLElement {
   const body = el('div', 'body', ...o.body), more = el('i', 'more');
   const root = el('section', `panel ${o.cls ?? ''}`, el('header', 'head', el('h2', '', o.title), o.note && el('p', '', o.note)), body, more, o.foot && el('footer', 'foot', ...o.foot));
@@ -271,39 +272,39 @@ export function panel(o: { title: string; note?: string; body: Child[]; foot?: C
   return root;
 }
 let asked = 0;
-/** Вопрос перед опасным делом. text называет последствия, выбор стоит на отказе. Вопрос поверх вопроса ждёт свой ответ. */
-export function confirm(screens: Screens, o: { title: string; text: string; yes: string; no?: string; hold?: number; /** Чтобы закрыть вопрос снаружи: это отказ. */ id?: string }): Promise<boolean> {
+/** Question before a dangerous action. text names consequences, selection is on refusal. A question over a question waits its answer. */
+export function confirm(screens: Screens, o: { title: string; text: string; yes: string; no?: string; hold?: number; /** To close the question from outside: that's a refusal. */ id?: string }): Promise<boolean> {
   const id = o.id ?? `confirm-${++asked}`;
   return new Promise((done) => {
     let answer = false;
     const end = (v: boolean): void => { answer = v; screens.sound(v ? 'ui.accept' : 'ui.back'); screens.close(id); };
-    const no = button({ label: o.no ?? 'Не надо', onPress: () => end(false) });
+    const no = button({ label: o.no ?? t('Never mind'), onPress: () => end(false) });
     const root = panel({ title: o.title, body: [el('p', '', o.text)], foot: [no, button({ label: o.yes, kind: 'main', hold: o.hold, onPress: () => end(true) })], cls: 'small' });
     root.setAttribute('role', 'alertdialog');
     screens.show({ id, root, first: () => no, onClose: () => done(answer) });
   });
 }
 
-export interface Notice { id: string; text: string; title?: string; icon?: IconName; kind?: 'plain' | 'error'; /** Секунд; 0: висит, пока не уберут. */ time?: number; action?: { label: string; onPress(): void; /** event.code: нажатие делает то же, что кнопка, если экран сверху не взял клавишу себе. */ code?: string; /** Подпись этой клавиши: () => host.key('KeyZ'). */ key?: KeyLabel }; /** Время вышло само. */ onEnd?(): void }
-/** Места сообщений над открытым экраном, первые лучше. */
+export interface Notice { id: string; text: string; title?: string; icon?: IconName; kind?: 'plain' | 'error'; /** Seconds; 0: hangs until removed. */ time?: number; action?: { label: string; onPress(): void; /** event.code: press does the same as the button, if the top screen didn't take the key. */ code?: string; /** Label of this key: () => host.key('KeyZ'). */ key?: KeyLabel }; /** Time ran out itself. */ onEnd?(): void }
+/** Message spots over an open screen, first are better. */
 const SPOTS = ['top', 'low-right', 'low-left', 'top-right', 'top-left', 'low', 'low-right slim', 'low-left slim', 'top-right slim', 'top-left slim'];
-/** Сообщения поверх всего: отмена разбора, сбой записи. Повтор с тем же id обновляет старое. С клавиатуры дело сообщения делает его клавиша: action.code. */
+/** Messages over everything: salvage undo, save failure. A repeat with the same id updates the old. From keyboard the message action is done by its key: action.code. */
 export function makeNotices(host: HTMLElement) {
   const root = el('div', 'notices'), live = new Map<string, { node: HTMLElement; timer: number; n: Notice }>(), off = new AbortController();
   root.setAttribute('role', 'status');
   host.append(root);
   const drop = (id: string): void => { const it = live.get(id); if (!it) return; clearTimeout(it.timer); it.node.remove(); live.delete(id); place(); };
   const words = document.createRange();
-  /** Над экраном: туда, где не закрыты заголовки и кнопки. Стоит на месте, пока там чисто. */
+  /** Over a screen: where titles and buttons aren't covered. Stays while it's clear there. */
   const place = (): void => {
     const box = [...host.querySelectorAll('.screen:not(.leaving)')].pop();
     if (!box || !live.size) { delete root.dataset.at; return; }
     const busy = [...box.querySelectorAll('h2,h3,button,input,p')].map((n) => {
-      // Заголовок во всю ширину щита, а слов в нём на треть: меряем слова.
+      // Title spans the panel but its words take a third: measure the words.
       words.selectNodeContents(n);
       const r = (n.matches('button,input') ? n : words).getBoundingClientRect(), view = n.closest('.list')?.getBoundingClientRect(), body = n.closest('.body')?.getBoundingClientRect();
       const top = Math.max(r.top, view?.top ?? 0, body?.top ?? 0), bottom = Math.min(r.bottom, view?.bottom ?? innerHeight, body?.bottom ?? innerHeight);
-      // Обычный текст закрыть можно, если иначе никак.
+      // Plain text may be covered if there's no other way.
       return { r: new DOMRect(r.left, top, r.width, Math.max(0, bottom - top)), k: n.matches('p:not(.head p)') ? 0.1 : 1 };
     });
     let best = Infinity, at = '';
@@ -315,17 +316,17 @@ export function makeNotices(host: HTMLElement) {
     root.dataset.at = at;
   };
   let settle = 0;
-  // Щит въезжает десятую секунды: после этого меряем ещё раз.
+  // The panel slides in for a tenth of a second: measure again after.
   const again = (): void => { place(); clearTimeout(settle); settle = window.setTimeout(place, 130); };
   for (const type of [LOOK, SCREENS]) host.addEventListener(type, again, { signal: off.signal });
   const act = (n: Notice): void => { drop(n.id); n.action!.onPress(); };
-  // На window: экран на document успевает первым.
+  // On window: the screen on document gets in first.
   addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element | null)?.closest?.('input:not([type=range],[type=checkbox]),textarea')) return;
     const hit = [...live.values()].filter((it) => it.n.action?.code === e.code).pop();
     if (hit) { e.preventDefault(); act(hit.n); }
   }, { signal: off.signal });
-  // Щелчок по сообщению не уводит выбор с экрана под ним.
+  // Clicking a message doesn't take selection from the screen under it.
   root.addEventListener('mousedown', (e) => e.preventDefault());
   return {
     root,

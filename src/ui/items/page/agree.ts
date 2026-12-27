@@ -1,4 +1,4 @@
-// Сверка причин отказа с настоящим sim: пусто значит команда проходит, слова значат отказ. Мир приносит why.test.ts.
+// Check refusal reasons against real sim: empty means the command passes, words mean refusal. why.test.ts brings the world.
 import type { Sim } from '../../../core/api.ts';
 import type { Command } from '../../../core/commands.ts';
 import { chance, int, makeRng, pick } from '../../../core/rng.ts';
@@ -10,7 +10,7 @@ import type { Tools } from '../../kit/page/states.ts';
 
 const SLOTS: Slot[] = ['melee', 'ranged', 'armor'], SERVICES = ['service:scrap', 'service:upgrade', 'service:transfer', 'service:shop', 'shop:artifacts', 'service:recut', 'service:potions'];
 
-/** Случайный, но возможный прогресс: разные места, бой, пустота и полнота. */
+/** Random but possible progress: different places, combat, empty and full. */
 function scene(t: Tools, seed: number): Sim {
   const r = makeRng(seed, 'why'), kind = pick(r, ['camp', 'camp', 'camp', 'campaign'] as const), s = t.createSim({ kind, level: kind === 'camp' ? 'camp' : 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: chance(r, 0.2) ? ['swap'] : [] }, t.starter(t.newProfile()), {}), p = s.w.profile;
   p.unlocked = SERVICES.filter(() => chance(r, 0.85));
@@ -35,9 +35,9 @@ function scene(t: Tools, seed: number): Sim {
   if (kind !== 'camp' && chance(r, 0.4)) s.w.hero.combatUntil = 1e6;
   return s;
 }
-/** Кошелёк ровно в цену, а через раз на уголёк меньше: цена на экране та же, что возьмёт sim. */
+/** Purse exactly the price, every other time one ember short: the price on screen is what sim takes. */
 function purse(s: Sim, seed: number, price: number): void { if (price > 1 && seed % 3) s.w.profile.embers = price - (seed % 3 - 1); }
-/** Прошла ли команда на точной копии: сам мир не меняется. */
+/** Whether a command passed on an exact copy: the world itself doesn't change. */
 function denied(t: Tools, seed: number, prepare: (s: Sim) => Command): { no: boolean; why: string; what: string } {
   const s = scene(t, seed), emit = s.emit, c = prepare(s), why = reasons.get(c)!;
   let no = false;
@@ -48,7 +48,7 @@ function denied(t: Tools, seed: number, prepare: (s: Sim) => Command): { no: boo
 const reasons = new Map<Command, string>();
 const say = (c: Command, why: string): Command => { reasons.set(c, why); return c; };
 
-/** wrong: первое расхождение; seen: какие ответы встретились у каждой команды. */
+/** wrong: first mismatch; seen: what answers each command met. */
 export function agree(t: Tools): { n: number; wrong: string; seen: Record<string, string[]> } {
   const seen = new Map<string, Set<string>>();
   let n = 0;
@@ -75,9 +75,9 @@ export function agree(t: Tools): { n: number; wrong: string; seen: Record<string
     for (const ask of asks) {
       const { no, why, what } = denied(t, seed, ask), kind = JSON.parse(what).type as string;
       n++;
-      // Нажатие, которое ничего не меняет, sim пропускает молча, а игроку говорим словами.
-      if (/^(Уже|Пусто$|Очков здесь нет)/.test(why) && !no) continue;
-      if ((why !== '') !== no) return { n, wrong: `зерно ${seed}, ${what}: «${why}», sim ${no ? 'отказал' : 'принял'}`, seen: {} };
+      // A press that changes nothing sim passes silently, but we tell the player in words.
+      if (/^(Already|Empty$|No points here)/.test(why) && !no) continue;
+      if ((why !== '') !== no) return { n, wrong: `seed ${seed}, ${what}: “${why}”, sim ${no ? 'refused' : 'accepted'}`, seen: {} };
       if (!seen.has(kind)) seen.set(kind, new Set());
       seen.get(kind)!.add(why.replace(/[\d\s]+/g, ' '));
     }

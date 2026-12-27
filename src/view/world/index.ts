@@ -1,7 +1,7 @@
-// Вода, погода и настроение мира. Одна функция: мир sim и настройки на входе, картинка на выходе.
-//   const world = openWorld(canvas, { map, place, quality: 'high', calm: false });
-//   world.view.addStatic(…); world.setLamps([…]);          наполнение и лампы мира
-//   world.frame(s.w, camera, rig.focus, dt);                каждый кадр
+// Water, weather and world mood. One function: sim world and settings in, picture out.
+// const world = openWorld(canvas, { map, place, quality: 'high', calm: false });
+// world.view.addStatic(…); world.setLamps([…]);          world filling and lamps
+// world.frame(s.w, camera, rig.focus, dt);                every frame
 import * as THREE from 'three';
 import type { GameMap, WorldView } from '../../core/types.ts';
 import { createView, type Lamp, type View } from '../render/index.ts';
@@ -21,41 +21,41 @@ export { lookOf } from './levels.ts';
 export { PLACES, type Place } from './moods.ts';
 export { levelY, makeShores, type Shores } from './shores.ts';
 
-/** Лампа мира. cold и warm: доля силы до маяка и после; по умолчанию горит только в тёплом. */
-export type WorldLamp = Lamp & { cold?: number; warm?: number; /** живой огонь подрагивает */ flicker?: number; /** кристалл: в тёплом свете бросает радугу */ prism?: boolean };
+/** World lamp. cold and warm: strength share before and after the beacon; by default burns only in warm. */
+export type WorldLamp = Lamp & { cold?: number; warm?: number; /** live fire flickers */ flicker?: number; /** crystal: casts a rainbow in warm light */ prism?: boolean };
 export type WorldSettings = {
   map: Pick<GameMap, 'world' | 'grounds' | 'spots'> & { pieces?: GameMap['pieces'] };
-  /** Бездна рисуется своим местом, остальные по map.world. */
+  /** The Abyss is drawn as its own place, the rest by map.world. */
   place?: Place;
-  /** Уровень, а в Бездне прежний мир этажа: своё настроение из levels.ts. */
+  /** Level, and in the Abyss the floor's former world: own mood from levels.ts. */
   key?: string;
   quality: Level;
-  /** «Меньше движения»: без зарниц и бегущей волны, осадков, листьев и качания меньше. */
+  /** "Reduce motion": no sheet lightning or running wave, less precipitation, leaves and sway. */
   calm?: boolean;
-  /** «Меньше ярких вспышек»: зарниц нет. */
+  /** "Fewer bright flashes": no sheet lightning. */
   lessFlashes?: boolean;
-  /** Готовая вода вместо расчёта по карте. */
+  /** Ready water instead of computing from the map. */
   shores?: Shores;
 };
-/** Что картинке нужно от sim. Подходит s.w целиком. */
+/** What the picture needs from sim. s.w fits whole. */
 export type WorldState = Pick<WorldView, 'time' | 'env' | 'zones' | 'props' | 'actors'> & { hero: { id: number } };
 
-/** Сколько света отдаёт ровная земля: по отношению двух таких чисел слой волны превращает холодное место в тёплое. */
+/** How much light flat ground gives: the wave layer turns a cold place warm by the ratio of two such numbers. */
 function brightness(m: Mood): THREE.Vector3 {
   const c = (h: THREE.ColorRepresentation, k: number): THREE.Vector3 => { const q = new THREE.Color(h); return new THREE.Vector3(q.r, q.g, q.b).multiplyScalar(k); };
   const y = m.sun.from[1] / Math.hypot(...m.sun.from), sky = m.warm ? 1.25 : 0.4;
   return c(m.sun.color, (m.sun.power / Math.PI) * y * 0.62).add(c(m.sky, (m.hemi / Math.PI) * 0.9)).addScalar(m.env * sky * 0.55).multiplyScalar(m.exposure).multiply(new THREE.Vector3(...m.grade));
 }
-/** Снос копится без потери точности: сворачиваем на период узора, глаз этого не видит. */
+/** Drift accumulates without precision loss: wrapped at the pattern period, the eye can't see it. */
 const turn = (v: number, period: number): number => v - Math.floor(v / period) * period;
 const other = new THREE.Vector3(), way = new THREE.Vector2(), at = new THREE.Vector3();
 
-/** Что погоде нужно от рендера. */
+/** What weather needs from the renderer. */
 export type Sky = Pick<View, 'shared' | 'addLayer' | 'setWarm' | 'setFog' | 'setPanes' | 'setWind' | 'setLamps' | 'look'>;
 
-/** За сколько секунд волна зажигает окна в кадре. */
+/** How many seconds the wave takes to light windows in frame. */
 const PANES = 1.5;
-/** Зарница раз в 14 с, место в круге от времени sim: две вспышки подряд. При «Меньше вспышек» её нет. */
+/** Sheet lightning every 14 s, spot in a circle from sim time: two flashes in a row. None with "Fewer flashes". */
 export const flashAt = (time: number, soft: boolean): number => {
   const f = (((time % 14) + 14) % 14) - 9;
   return soft ? 0 : 0.75 * Math.max(Math.exp(-Math.abs(f) * 16), 0.7 * Math.exp(-Math.abs(f - 0.22) * 9));
@@ -66,16 +66,16 @@ export function openWorld(canvas: HTMLCanvasElement, o: WorldSettings) {
   return {
     ...world, view,
     frame(s: WorldState, camera: THREE.PerspectiveCamera, focus: { x: number; y: number; z: number }, dt: number): void { world.update(s, focus, dt); view.render(camera, at.set(focus.x, focus.y, focus.z), dt); },
-    /** Качество рендера и погоды вместе. own: свои числа вместо обычных, например без размытия. После view.auto() позвать с тем, что он выбрал. */
+    /** Renderer and weather quality together. own: own numbers instead of normal, e.g. no blur. After view.auto() call with what it picked. */
     setQuality(q: Level, own?: Quality): void { view.setQuality(own ?? q); world.setDetail(q, own?.lamps); },
     dispose(): void { world.dispose(); view.dispose(); },
   };
 }
 
-/** Вода и погода поверх готового вида. */
+/** Water and weather on top of a finished view. */
 export function attachWorld(view: Sky, o: WorldSettings) {
   const place = o.place ?? o.map.world, look = lookOf(place, o.key), { air: A, water: W, hall } = look;
-  /** Рой светлячков редеет вместе с качеством. */
+  /** The firefly swarm thins with quality. */
   const detailOf = (q: Level): Detail => (look.swarm ? { ...DETAIL[q], motes: Math.round((look.swarm * DETAIL[q].motes) / DETAIL.high.motes) } : DETAIL[q]);
   const shores = o.shores ?? makeShores(o.map, place === 'forest'), values = makeValues();
   let calm = o.calm ?? false, soft = o.lessFlashes ?? false, detail = detailOf(o.quality);
@@ -83,7 +83,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
   const build = (): Layers => makeLayers(view.shared, values, detail, { sheet: shores.sheet, wet: hasWet, gas: hasGas, rainbow: A.rainbow[1] > 0, add: (mesh, order) => view.addLayer(mesh, order) });
   let layers = build();
 
-  // ---------- состояние кадра, всё заведено заранее ----------
+  // ---------- frame state, all allocated in advance ----------
   const air: Air = makeAir(), wind: Wind = { x: 0, z: 0, gust: 0 };
   const ponds = W.pool ? (o.map.pieces ?? []).filter((p) => p.piece.includes(W.pool!)) : [];
   const beacon = o.map.spots.find((s) => s.kind === 'beacon'), centre = hall ? o.map.spots.find((s) => s.kind === 'boss') : undefined;
@@ -97,7 +97,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
 
   const two = (out: THREE.Vector3, c: readonly [readonly number[], readonly number[]], w: number): THREE.Vector3 => out.set(c[0][0] + (c[1][0] - c[0][0]) * w, c[0][1] + (c[1][1] - c[0][1]) * w, c[0][2] + (c[1][2] - c[0][2]) * w);
 
-  /** Круг на воде в этом месте. Шаг 0,3; падение предмета 0,6; падение врага 1. На суше ничего. */
+  /** Water ring at this spot. Step 0.3; item fall 0.6; foe fall 1. Nothing on land. */
   let level0 = 0;
   function ripple(x: number, z: number, power: number, water = -1e9): void {
     const level = water > -1e8 ? water : level0;
@@ -128,8 +128,8 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     if (tick % 120 === 0) for (const [id, v] of steps) if (v.seen < tick - 60) steps.delete(id);
   }
 
-  // Рендер рисует 4 или 8 ближних ламп. Ему отдаются ровно столько, и меняются они через затухание, а не за кадр.
-  // Темноту и радугу открывают свои списки: они одинаковы на любом качестве.
+  // The renderer draws 4 or 8 near lamps. It gets exactly that many, and they change by fading, not in one frame.
+  // Darkness and rainbow have their own lists: same at any quality.
   let shown: Slots = makeSlots(QUALITY[o.quality].lamps), snap = true, eyeX = 0, eyeZ = 0;
   const flocks = look.flock ? flockSpots(o.map, shores) : [], flock = makeSlots(FLOCKS), byFlock = (i: number): number => Math.hypot(flocks[i].x - values.uCenter.value.x, flocks[i].z - values.uCenter.value.z);
   const bright = makeSlots(BRIGHTS), prism = makeSlots(PRISMS);
@@ -169,7 +169,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     snap = false;
   }
 
-  /** Снос узоров и частиц ветром. Каждый свёрнут на свой период: через час игры всё движется так же ровно, как в первую минуту. */
+  /** Wind drift of patterns and particles. Each wraps at its own period: after an hour of play all moves as smoothly as in the first minute. */
   const carry = (v: THREE.Vector3, box: readonly number[], x: number, y: number, z: number): void => { v.set(turn(v.x + x, box[0] * PACE), turn(v.y + y, box[1] * PACE), turn(v.z + z, box[2] * PACE)); };
   function drift(w: THREE.Vector3, dt: number): void {
     const x = w.x * dt, z = w.z * dt, C = values.uCloud.value, M = values.uSlide.value, [a, b] = MIST_PACE;
@@ -189,7 +189,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     V.uHero.value.set(hx, 0.9, hz, place === 'swamp' ? 12 : 13);
     V.uCenter.value.set(focus.x, 0, focus.z - 11);
 
-    // свет
+    // light
     const reach = beacon ? Math.hypot(beacon.x - focus.x, beacon.z - focus.z) + 34 : 60;
     waveOn = !calm && !!beacon && warm > 0 && warm < 1;
     const base = waveOn ? baseWarm(warm) : warm;
@@ -208,9 +208,9 @@ export function attachWorld(view: Sky, o: WorldSettings) {
       V.uInner.value.copy(warmLight).divide(nowLight);
     }
     if (waveOn) { V.uWave.value.set(beacon!.x, beacon!.z, waveRadius(warm, reach), EDGE); V.uCrest.value = smooth(0, 0.08, warm) * smooth(1, 0.8, warm); } else V.uCrest.value = 0;
-    // окна зажигаются первыми: волна от башни проходит кадр за полторы секунды. Без лишнего движения они теплеют вразнобой на местах
+    // windows light first: the wave from the tower crosses the frame in a second and a half. Without extra motion they warm out of sync in place
     if (look.panes) { const k = Math.min(1, (warm * LEVEL.warmTime) / PANES), r = calm ? (warm < 1 ? -99 : 1e5) : k <= 0 ? -99 : k >= 1 ? 1e5 : k ** 1.2 * (reach + 12) - 2; view.setPanes(beacon?.x ?? 0, beacon?.z ?? 0, r, calm ? look.panes + (1 - look.panes) * base : look.panes); }
-    // под крышей зала темно и сухо; порог в шесть метров
+    // under the hall roof it's dark and dry; six-meter threshold
     const inside = centre ? 1 - smooth(hall!.r - 3, hall!.r + 3, Math.hypot(hx - centre.x, hz - centre.z)) : 0;
     lampsNow(warm, reach, t, focus.x, focus.z, dt, hall ? 1 - inside * (1 - hall.pool) : 1);
 
@@ -220,7 +220,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
       V.uFlocks.value = look.flock!;
     }
 
-    // погода
+    // weather
     weatherAt(look.plan, s.time, base, env.weather, air);
     if (inside) { air.rain *= 1 - inside; air.leaves *= 1 - inside; air.storm *= 1 - 0.7 * inside; }
     windAt(s.zones, s.time, hx, hz, wind);
@@ -243,7 +243,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     view.setFog(0.82 + 0.3 * thick);
     view.setWind(V.uWay.value.x, V.uWay.value.y, (0.35 + Math.min(1.7, air.breeze) * 1.3 + gust * 2.6) * less);
 
-    // темнота, облака, сияние
+    // darkness, clouds, aurora
     const sight = env.sight < 60 ? env.sight : 0, gloom = inside * (hall?.dark ?? 0) * (1 - base), dark = sight ? 1 - base * 0.75 : Math.max(env.dark ? 0.8 : 0, gloom);
     V.uDarkness.value.set(sight || (gloom ? hall!.sight : 7), dark, 0, 0);
     V.uDark.value.set(...A.dark);
@@ -253,7 +253,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     V.uFlash.value = calm ? 0 : air.storm * flashAt(s.time, soft);
     view.look.exposure = exposure;
 
-    // вода
+    // water
     level0 = env.water;
     V.uLevel.value = levelY(env.water);
     soaked = started ? Math.max(V.uLevel.value, soaked - dt * 0.035) : V.uLevel.value;
@@ -261,7 +261,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
     V.uFlow.value.set(shores.flow[0], shores.flow[1], W.flow, turn(V.uFlow.value.w + W.flow * dt, FLOW_PERIOD));
     V.uWeed.value = W.weed;
     V.uMirror.value = W.mirror;
-    // посреди площади вода собирается в большую лужу
+    // mid-square water gathers into a big puddle
     let px = 1e5, pz = 1e5, near = Infinity;
     for (const p of ponds) { const d = (p.x - hx) ** 2 + (p.z - hz) ** 2; if (d < near) { near = d; px = p.x; pz = p.z; } }
     V.uWet.value.set(of(W.wet) * (0.75 + 0.25 * air.rain), air.rain, px, pz);
@@ -271,7 +271,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
       const at = layers.gasAt.array as Float32Array;
       gasCount = 0;
       for (const p of s.props) {
-        // swamp.gas и toad.gas: туман один
+        // swamp.gas and toad.gas: one fog
         if (!p.def.endsWith('gas') || p.dead || gasCount >= CLOUDS) continue;
         const i = gasCount++ * 4;
         at[i] = p.x; at[i + 1] = shores.depth(p.x, p.z, env.water) > 0.01 ? Math.max(0, shores.surface(p.x, p.z, env.water)) : 0; at[i + 2] = p.z; at[i + 3] = p.id % 97;
@@ -283,7 +283,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
   }
 
   const pits = o.map.grounds.filter((g) => g.kind === 'pit' || g.kind === 'lava');
-  /** Пропасти рядом: брызг дождя над ними нет. */
+  /** Nearby chasms: no rain splashes over them. */
   function dry(): void {
     const V = values, c = V.uCenter.value;
     let n = 0;
@@ -317,18 +317,18 @@ export function attachWorld(view: Sky, o: WorldSettings) {
 
   return {
     shores, values,
-    /** Лампы мира, какие горят в этом кадре: чтобы добавить к ним свои и отдать рендеру вместе. */
+    /** World lamps burning this frame: to add own ones and give to the renderer together. */
     shine: shine as readonly Lamp[],
-    /** Лампы мира: рендер берёт ближние, волна зажигает их по очереди. */
+    /** World lamps: the renderer takes near ones, the wave lights them in turn. */
     setLamps(list: readonly WorldLamp[]): void { lamps = list; snap = true; shown.id.fill(-1); bright.id.fill(-1); prism.id.fill(-1); lit.length = glow.length = 0; for (const l of list) lit.push({ at: l.at, color: l.color, power: l.power, range: l.range, under: l.under }); },
     ripple,
-    /** Все слои и лампы по миру sim. Время картинки идёт через dt: на паузе 0. */
+    /** All layers and lamps from the sim world. Picture time goes through dt: 0 on pause. */
     update,
-    /** Подробность погоды. Новые слои собираются раньше, чем снимутся старые: шейдеры не пересобираются. */
+    /** Weather detail. New layers are built before old ones are removed: shaders don't recompile. */
     setDetail(q: Level, lampCount: number = QUALITY[q].lamps): void { const old = layers; if (lampCount !== shown.id.length) { shown = makeSlots(lampCount); snap = true; } detail = detailOf(q); layers = build(); lastRing = -99; ring = 0; old.dispose(); apply(); },
-    /** Настройки удобства на ходу. */
+    /** Comfort settings on the fly. */
     setComfort(c: { calm: boolean; lessFlashes: boolean }): void { calm = c.calm; soft = c.lessFlashes; },
-    /** Свои вызовы этого кадра и треугольники. */
+    /** Own calls this frame and triangles. */
     cost(): { calls: number; triangles: number; names: string[] } {
       let calls = 0, triangles = 0;
       const names: string[] = [];
@@ -336,7 +336,7 @@ export function attachWorld(view: Sky, o: WorldSettings) {
       return { calls, triangles, names };
     },
     air, wind,
-    /** Свои сетки: для замеров и проверок. */
+    /** Own meshes: for measurements and tests. */
     meshes: (): readonly THREE.Mesh[] => layers.all,
     dispose(): void { layers.dispose(); },
   };

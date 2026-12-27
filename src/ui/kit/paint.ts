@@ -1,12 +1,12 @@
 import { color } from './tokens.ts';
 import type { Color } from './tokens.ts';
 
-/** Материалы рисуются один раз при запуске: доски, латунь, бумага. Ни одной готовой картинки. */
+/** Materials drawn once at startup: boards, brass, paper. Not one ready image. */
 type Ctx = CanvasRenderingContext2D;
-/** Точек рисунка на точку страницы: хватает на 4K и на Retina. */
+/** Drawing pixels per page pixel: enough for 4K and Retina. */
 const K = 3;
 
-/** Своя случайность: рисунок одинаков при каждом запуске. */
+/** Own randomness: the drawing is the same on every start. */
 function dice(seed: number): (a: number, b: number) => number {
   let t = seed;
   return (a, b) => { t = (t * 1664525 + 1013904223) >>> 0; return a + (t / 4294967296) * (b - a); };
@@ -17,7 +17,7 @@ const mix = (a: string, b: string, k: number): string => {
 };
 const alpha = (hex: string, a: number): string => `${hex}${Math.round(a * 255).toString(16).padStart(2, '0')}`;
 
-/** Рубленый прямоугольник: углы срезаны чуть по-разному, как у доски из-под топора. */
+/** Hewn rectangle: corners cut slightly differently, like an axe-cut board. */
 function hewn(c: Ctx, x: number, y: number, w: number, h: number, cut: number, r: (a: number, b: number) => number): void {
   const v = (): number => cut * r(0.75, 1.25);
   const p: [number, number][] = [[x + v(), y], [x + w - v(), y], [x + w, y + v()], [x + w, y + h - v()], [x + w - v(), y + h], [x + v(), y + h], [x, y + h - v()], [x, y + v()]];
@@ -26,7 +26,7 @@ function hewn(c: Ctx, x: number, y: number, w: number, h: number, cut: number, r
   c.closePath();
 }
 
-/** Доска вдоль x: волокна крупным мазком, светлое потёртое ребро сверху, тёмное снизу. */
+/** Board along x: grain in broad strokes, light worn edge on top, dark below. */
 function plank(c: Ctx, x: number, y: number, w: number, h: number, seed: number, dark: string, light: string, o: { cut?: number; edge?: string; grain?: number } = {}): void {
   const r = dice(seed), cut = o.cut ?? 3, grain = o.grain ?? 1;
   c.save();
@@ -49,7 +49,7 @@ function plank(c: Ctx, x: number, y: number, w: number, h: number, seed: number,
     c.bezierCurveTo(xx + len * 0.3, yy + bend, xx + len * 0.6, yy - bend, xx + len, yy + bend * 0.5);
     c.stroke();
   }
-  // Фаска: светлая сверху и слева с потёртыми разрывами, тень снизу.
+  // Bevel: light on top and left with worn gaps, shadow below.
   c.lineWidth = 1.6;
   c.strokeStyle = o.edge ?? color.edge;
   for (let xx = x + cut; xx < x + w - cut;) { const len = r(10, 34); c.globalAlpha = r(0.55, 1); c.beginPath(); c.moveTo(xx, y + 1.8); c.lineTo(Math.min(x + w - cut, xx + len), y + 1.8 + r(-0.3, 0.3)); c.stroke(); xx += len + r(0, 4); }
@@ -71,7 +71,7 @@ function rivet(c: Ctx, x: number, y: number, r: number): void {
   c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
 }
 
-/** Латунная накладка на левый верхний угол; остальные углы зеркалом. */
+/** Brass overlay on the top left corner; other corners mirrored. */
 function corner(c: Ctx, size: number, wide: number): void {
   c.beginPath();
   c.moveTo(1, 4); c.lineTo(4, 1); c.lineTo(size, 1); c.lineTo(size + 3, wide * 0.5); c.lineTo(size - 1, wide);
@@ -95,13 +95,13 @@ function sheet(w: number, h: number, draw: (c: Ctx) => void): string {
   draw(c);
   return `url(${canvas.toDataURL()})`;
 }
-/** Повёрнутая доска: стойка рамы. */
+/** Rotated board: frame post. */
 const upright = (c: Ctx, x: number, y: number, w: number, h: number, seed: number, dark: string, light: string): void => {
   c.save(); c.translate(x + w, y); c.rotate(Math.PI / 2); plank(c, 0, 0, h, w, seed, dark, light, { cut: 2 }); c.restore();
 };
 
 const dark = '#3a2015', mid = '#7a4a29';
-/** Рама с латунными углами. Срез 26 точек, середина прозрачная. */
+/** Frame with brass corners. Slice 26 px, middle transparent. */
 const frame = (): string => sheet(120, 120, (c) => {
   upright(c, 0, 8, 15, 104, 11, dark, mid);
   c.save(); c.translate(120, 0); c.scale(-1, 1); upright(c, 0, 8, 15, 104, 17, dark, mid); c.restore();
@@ -109,7 +109,7 @@ const frame = (): string => sheet(120, 120, (c) => {
   plank(c, 2, 105, 116, 15, 8, '#321b12', '#6b3f23', { cut: 3 });
   for (const [x, y, sx, sy] of [[0, 0, 1, 1], [120, 0, -1, 1], [0, 120, 1, -1], [120, 120, -1, -1]]) { c.save(); c.translate(x, y); c.scale(sx, sy); corner(c, 23, 14); c.restore(); }
 });
-/** Тёмный щит внутри рамы: широкие доски со щелями. Повторяется. */
+/** Dark panel inside the frame: wide boards with gaps. Repeats. */
 const boards = (): string => sheet(320, 168, (c) => {
   c.fillStyle = color.night;
   c.fillRect(0, 0, 320, 168);
@@ -122,20 +122,20 @@ const boards = (): string => sheet(320, 168, (c) => {
       const yy = y + r(5, 51), len = r(60, 240), x = r(0, 320), bend = r(-3, 3);
       c.strokeStyle = n % 4 ? alpha(color.night, r(0.15, 0.4)) : alpha(color.edge, r(0.06, 0.14));
       c.lineWidth = r(0.6, 2);
-      // Дважды, чтобы края листа сошлись.
+      // Twice so the sheet edges meet.
       for (const dx of [0, -320]) { c.beginPath(); c.moveTo(x + dx, yy); c.bezierCurveTo(x + dx + len * 0.3, yy + bend, x + dx + len * 0.7, yy - bend, x + dx + len, yy); c.stroke(); }
     }
     c.fillStyle = alpha(color.edge, 0.28);
     c.fillRect(0, y + 1, 320, 1);
   }
 });
-/** Полка под гнёздами и таблички. */
+/** Shelf under slots and plaques. */
 const shelf = (): string => sheet(120, 40, (c) => { plank(c, 0, 0, 120, 40, 23, dark, '#7d4c2a', { cut: 5 }); rivet(c, 8, 20, 2.8); rivet(c, 112, 20, 2.8); });
 const button = (seed: number, a: string, b: string, edge: string): string => sheet(120, 44, (c) => {
   plank(c, 0, 2, 120, 42, seed, color.night, color.night, { cut: 6, edge: color.night, grain: 0 });
   plank(c, 0, 0, 120, 41, seed, a, b, { cut: 6, edge });
 });
-/** Лист: рваный край, подпалины по краям. Срез 14. */
+/** Sheet: torn edge, scorches at edges. Slice 14. */
 const paper = (seed: number, core: string, rim: string): string => sheet(120, 90, (c) => {
   const r = dice(seed), pts: [number, number][] = [];
   const side = (n: number, f: (k: number) => [number, number]): void => { for (let i = 0; i < n; i++) pts.push(f(i / n)); };
@@ -146,12 +146,12 @@ const paper = (seed: number, core: string, rim: string): string => sheet(120, 90
   path(); c.fillStyle = core; c.fill();
   c.shadowColor = 'transparent';
   c.save(); path(); c.clip();
-  // Подпалина от края внутрь.
+  // Scorch from the edge inward.
   for (let wide = 13; wide > 1; wide -= 1.5) { path(); c.strokeStyle = alpha(rim, 0.03 + 0.1 / wide); c.lineWidth = wide * 2; c.stroke(); }
   path(); c.strokeStyle = alpha(rim, 0.8); c.lineWidth = 2.6; c.stroke();
   c.restore();
 });
-/** Гнездо вещи: углубление и ободок. Редкость видна и по ободу, и по ромбикам снизу. */
+/** Item slot: recess and rim. Rarity shows on the rim and the diamonds below. */
 const nest = (a: string, b: string, gems: number, gem: string): string => sheet(60, 60, (c) => {
   const r = dice(3);
   hewn(c, 0, 0, 60, 60, 8, r); c.fillStyle = color.night; c.fill();
@@ -169,7 +169,7 @@ const nest = (a: string, b: string, gems: number, gem: string): string => sheet(
     c.fillStyle = '#ffffffb0'; c.beginPath(); c.moveTo(x, y - 3.4); c.lineTo(x + 1.6, y - 0.6); c.lineTo(x - 2.4, y - 0.4); c.fill();
   }
 });
-/** Жёлоб полосы с латунными концами. Срез 9 на 14. */
+/** Bar groove with brass ends. Slice 9 by 14. */
 const trough = (): string => sheet(100, 26, (c) => {
   const r = dice(6);
   hewn(c, 0, 0, 100, 26, 5, r); c.fillStyle = color.night; c.fill();
@@ -178,7 +178,7 @@ const trough = (): string => sheet(100, 26, (c) => {
   c.clearRect(10, 5.5, 80, 15);
   c.fillStyle = '#1a0f0c'; c.fillRect(10, 5.5, 80, 15);
 });
-/** Краска в полосе: крупные мазки и блик сверху. */
+/** Paint in the bar: broad strokes and a highlight on top. */
 const liquid = (a: string, b: string, seed: number): string => sheet(160, 20, (c) => {
   const r = dice(seed), g = c.createLinearGradient(0, 0, 0, 20);
   g.addColorStop(0, b); g.addColorStop(0.4, a); g.addColorStop(1, mix(a, color.night, 0.4));
@@ -188,7 +188,7 @@ const liquid = (a: string, b: string, seed: number): string => sheet(160, 20, (c
   c.fillStyle = '#ffffff50'; c.fillRect(0, 2.4, 160, 2);
 });
 
-/** Имена переменных CSS, под которыми материалы доступны стилям. */
+/** CSS variable names under which materials are available to styles. */
 export function materials(): Record<string, string> {
   return {
     frame: frame(), boards: boards(), shelf: shelf(),
@@ -200,7 +200,7 @@ export function materials(): Record<string, string> {
   };
 }
 
-/** Ободки редкости для схемы, где цвета редкости другие. Остальные материалы общие. */
+/** Rarity rims for a scheme with different rarity colors. Other materials are shared. */
 export function schemeMaterials(own: Partial<Record<Color, string>>): Record<string, string> {
   const rim = (id: 'rare' | 'legendary', gems: number): Record<string, string> => { const c = own[id]; return c ? { [`nest-${id}`]: nest(mix(c, color.night, 0.3), mix(c, '#ffffff', 0.45), gems, c) } : {}; };
   return { ...rim('rare', 1), ...rim('legendary', 2) };

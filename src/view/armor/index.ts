@@ -1,10 +1,10 @@
-// Броня: по комплекту. '<вид>' обычная, '<вид>.rare' редкая и выше; легендарная живёт в src/view/legend/armor. Крой в models/armor.
+// Armor: by set. '<kind>' normal, '<kind>.rare' rare and up; legendary lives in src/view/legend/armor. Cut in models/armor.
 import type { ArmorLook, ViewContent } from '../stage/types.ts';
 
 const SETS = ['cloak', 'jacket', 'shell', 'chain', 'hunter', 'herbalist', 'miner', 'mantle'] as const;
 const armor: Record<string, ArmorLook> = {};
 for (const id of SETS) {
-  // обычный плащ фонарщика это сам герой, каким он выходит в путь
+  // the plain Lamplighter's cloak is the hero as they set out
   armor[id] = { model: id === 'cloak' ? 'hero/body' : `armor/${id}` };
   armor[`${id}.rare`] = { model: `armor/${id}-rare` };
 }

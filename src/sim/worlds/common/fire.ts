@@ -1,4 +1,4 @@
 import type { Hit } from '../../../core/types.ts';
 
-/** Вспышка, огонь и горящий удар: от них занимаются жаровни и окна. */
+/** Flash, fire and burning hit: braziers and windows catch from them. */
 export const kindles = ({ blow: b }: Hit): boolean => b.kind === 'flash' || b.element === 'fire' || b.statuses.some((it) => it.id === 'fire');

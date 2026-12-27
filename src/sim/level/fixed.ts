@@ -4,7 +4,7 @@ import type { GameMap, Placed, RunSpec, Wall } from '../../core/types.ts';
 import { camp } from '../../data/worlds/camp.ts';
 import { edges, faceOnMap, groundOnMap, toMap, wallOnMap } from '../../data/worlds/place.ts';
 
-/** Пробная арена 40 × 30 для тестов боя и для миров, у которых ещё нет кусков. */
+/** Trial arena 40 × 30 for combat tests and worlds without pieces yet. */
 export function arenaMap(spec: RunSpec, version: number): GameMap {
   const rng = makeRng(spec.seed, 'map');
   const walls: Wall[] = [];

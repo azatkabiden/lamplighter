@@ -17,7 +17,7 @@ import { nav } from './nav/index.ts';
 import { ranged } from './ranged/index.ts';
 import { trials } from './trials/index.ts';
 
-/** Порядок внутри фазы и порядок получения событий. */
+/** Order within a phase and order of event delivery. */
 export const modules: Module[] = [
   level, combat, hero, enchants, melee, ranged, artifacts, ai, difficulty, elite, boss, nav, loot, campaign, abyss, trials, meta,
 ] as Module[];

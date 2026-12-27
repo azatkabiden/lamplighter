@@ -1,4 +1,4 @@
-// Вещь другого мира в облике Бездны: краски в fallen.ts.
+// A thing from another world in Abyss guise: paints in fallen.ts.
 import base from '../city/roof-0.model.ts';
 import { fallen } from './fallen.ts';
 export default fallen(base);

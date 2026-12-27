@@ -1,7 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import type { Job } from './jobs.ts';
 
-/** Поток замеров. Числа меняются до загрузки sim, поэтому она подключается здесь, а не сверху. */
+/** Measurement thread. Numbers change before loading sim, so it's imported here, not at the top. */
 export interface Setup { set: string[]; plant: string }
 const { set, plant } = workerData as Setup, port = parentPort!;
 const { change } = await import('./change.ts');

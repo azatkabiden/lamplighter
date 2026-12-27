@@ -1,4 +1,4 @@
-// Раскадровки одним браузером: node dev/fx-shot.ts [--warm 0,1] [--only sword,axe] [--how '{"lessFlashes":true}'] [--tag имя] [--scale 1] [--q high]; crowd: сцена «всё сразу»
+// Storyboards in one browser: node dev/fx-shot.ts [--warm 0,1] [--only sword,axe] [--how '{"lessFlashes":true}'] [--tag name] [--scale 1] [--q high]; crowd: the "everything at once" scene
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -17,7 +17,7 @@ try {
       const r = await page.evaluate(({ name, how, scale, cols, shots, code }) => {
         type G = { stage: { sheet(n: string, s: object, h: object, c: number, k: number): HTMLCanvasElement; fx: { stats(): object }; view: { stats(): object } }; SCENES: Record<string, { size?: number[] }>; CROWD: object };
         const g = (window as unknown as { __fx: G }).__fx, s = name === 'crowd' ? g.CROWD : g.SCENES[name], size = (s as { size?: number[] }).size ?? [470, 390], wide = size[0] > 900;
-        if (!s) throw new Error(`нет сцены ${name}`);
+        if (!s) throw new Error(`no scene ${name}`);
         const c = g.stage.sheet(name, shots ? { ...s, shots } : s, how, cols || (size[0] > 1000 ? 3 : 4), scale || (name === 'crowd' ? 1 : size[0] > 1500 ? 0.4 : size[0] > 1000 ? 0.55 : wide ? 0.55 : size[0] > 600 ? 0.75 : 1));
         return { jpg: c.toDataURL('image/jpeg', 0.74), stats: { ...g.stage.fx.stats(), all: g.stage.view.stats() }, extra: code ? new Function('g', `return ${code}`)(g) as unknown : undefined };
       }, { name, how: JSON.parse(o.how ?? '{}') as object, scale: Number(o.scale ?? 0), cols: Number(o.cols ?? 0), shots: o.shots?.split(',').map(Number), code: o.eval });

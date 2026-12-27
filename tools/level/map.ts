@@ -1,5 +1,5 @@
-// node tools/level/map.ts [--level sample-1] [--seed 1] [--count 1] [--difficulty dusk] [--world forest|sample] [--pieces] [--out T17/имя] [--columns 5]
-// Рисует карты уровня, этажа (floor-7), лагеря (camp) или с --pieces все куски мира. Рядом с png кладёт svg.
+// node tools/level/map.ts [--level sample-1] [--seed 1] [--count 1] [--difficulty dusk] [--world forest|sample] [--pieces] [--out T17/name] [--columns 5]
+// Draws maps of a level, floor (floor-7), camp (camp) or with --pieces all world chunks. Puts svg beside png.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -21,7 +21,7 @@ if (o.pieces) {
   for (let i = 0; i < Number(o.count); i++) {
     const kind = o.level === 'camp' ? 'camp' : o.level.startsWith('floor') ? 'abyss' : 'campaign';
     const spec: RunSpec = { kind, level: o.level, difficulty: o.difficulty as Difficulty, power: data.levels[o.level]?.power.dusk ?? 1, seed: Number(o.seed) + i, conditions: [] };
-    sheets.push(drawMap(build(spec, bank), `${o.level} зерно ${spec.seed} ${o.difficulty}`));
+    sheets.push(drawMap(build(spec, bank), `${o.level} seed ${spec.seed} ${o.difficulty}`));
   }
 }
 const out = resolve(ROOT, 'shots', o.out);

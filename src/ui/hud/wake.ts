@@ -1,15 +1,15 @@
 import { classCell } from '../kit/index.ts';
 
-/** Столько секунд часть экрана боя плотная после перемены, потом тает до «заметности панелей». */
+/** A part of the combat screen stays solid this many seconds after a change, then fades to "panel visibility". */
 export const AWAKE = 2.5;
 
 export interface Wake {
-  /** Здесь что-то изменилось. */
+  /** Something changed here. */
   poke(): void;
-  /** Каждый кадр. hold: требует внимания прямо сейчас, не гаснет. going: ещё идёт, «меньше интерфейса» не прячет. */
+  /** Every frame. hold: needs attention right now, doesn't fade. going: still running, "less interface" doesn't hide it. */
   tick(dt: number, hold?: boolean, going?: boolean): void;
 }
-/** Часть, которая просыпается сама по себе. Повтор только продлевает срок, поэтому частый урон не мигает. Плавность за opacity в стилях. */
+/** A part that wakes by itself. A repeat only extends the time, so frequent damage doesn't blink. Smoothness is opacity in styles. */
 export function makeWake(node: HTMLElement): Wake {
   const awake = classCell(node, 'awake'), busy = classCell(node, 'busy');
   let left = 0;

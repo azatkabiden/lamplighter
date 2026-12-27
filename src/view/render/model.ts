@@ -1,34 +1,34 @@
-// Формат моделей: описание в docs/RENDER.md. Без Three, чтобы им пользовались и сборка в Node, и игра.
+// Model format: description in docs/RENDER.md. No Three, so both the Node build and the game use it.
 
-/** Материал росписи. Номер лежит в четвёртом байте bake. */
+/** Paint material. Number is in the fourth byte of bake. */
 export const MAT = {
   stone: 0, wood: 1, cloth: 2, leather: 3, metal: 4, skin: 5, leaf: 6, fur: 7, horn: 8, moss: 9, hair: 10, eye: 11,
   plain: 12, gem: 13, mush: 14, hood: 15, tunic: 16, knit: 17, steel: 18, strap: 19, boot: 22, glove: 23, glow: 24,
 } as const;
 
-/** Вид свечения для материала glow, номер лежит в третьем байте bake. */
+/** Glow kind for glow material, number in third byte of bake. */
 export const GLOW = { eye: 0, spot: 1, window: 2, lens: 3, lamp: 4, lantern: 5, fire: 6, magic: 7 } as const;
 
-/** Единица целых координат: 1/4096 м, предел ±8 м. */
+/** Integer coordinate unit: 1/4096 m, limit ±8 m. */
 export const UNIT = 1 / 4096;
-/** Роспись повторяется через 4 м, поэтому сдвиги координат росписи сворачиваются по этому шагу. */
+/** Paint repeats every 4 m, so paint coordinate offsets wrap at this step. */
 export const PAINT_PERIOD = 4;
 
 export type Group = {
-  /** x, y, z в UNIT, четвёртое число: качание на ветру 0..4096 */
+  /** x, y, z in UNIT, fourth: wind sway 0..4096 */
   position: Int16Array;
-  /** нормаль, четвёртое число: сколько мха разрешено на камне и дереве 0..127 */
+  /** normal, fourth: how much moss allowed on stone and wood 0..127 */
   normal: Int8Array;
-  /** корень из линейного цвета, четвёртое: самосвечение своим цветом, 255 = ×4 */
+  /** square root of linear color, fourth: emission in own color, 255 = ×4 */
   color: Uint8Array;
-  /** затенение, ребро, щель (для glow вид свечения), материал */
+  /** occlusion, edge, crack (glow kind for glow), material */
   bake: Uint8Array;
-  /** координаты росписи в UNIT, четвёртое свободно */
+  /** paint coordinates in UNIT, fourth free */
   paint: Int16Array;
-  /** кость, кость, вес первой 0..255, свободно; только у моделей со скелетом */
+  /** bone, bone, first weight 0..255, free; only skeletal models */
   skin?: Uint8Array;
   index: Uint16Array | Uint32Array;
-  /** Те же точки, грани упрощены для теней: у живых и вещей героя, готовит запекание. */
+  /** Same points, faces simplified for shadows: for living ones and hero items, prepared by the bake. */
   dark?: Uint16Array | Uint32Array;
 };
 export type GroupName = 'solid' | 'leaf' | 'glass';
@@ -70,7 +70,7 @@ export function packModel(m: Model): Uint8Array {
 
 export function unpackModel(buffer: ArrayBuffer, offset = 0): Model {
   const view = new DataView(buffer, offset);
-  if (view.getUint32(0, true) !== MAGIC) throw new Error('это не модель');
+  if (view.getUint32(0, true) !== MAGIC) throw new Error('this is not a model');
   const start = view.getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, offset + 8, start - 8))) as Packed;
   const lods = head.lods.map((lod) => {
@@ -89,7 +89,7 @@ export function unpackModel(buffer: ArrayBuffer, offset = 0): Model {
 
 export const triangles = (l: Lod): number => Object.values(l).reduce((n, g) => n + g.index.length / 3, 0);
 
-/** Отдать память сразу, не дожидаясь уборки мусора: за место набирается десятки мегабайт. Массивом после этого пользоваться нельзя. */
+/** Release memory at once without waiting for GC: a place accumulates tens of megabytes. The array can't be used after. */
 export function release(a: ArrayBufferView): void { (a.buffer as ArrayBuffer & { transfer?: (size: number) => ArrayBuffer }).transfer?.(0); }
-/** То же с моделью: все её массивы лежат в одном файле. */
+/** Same with a model: all its arrays lie in one file. */
 export function releaseModel(m: Model): void { for (const lod of m.lods) for (const g of Object.values(lod)) if (g.position.buffer.byteLength) release(g.position); }

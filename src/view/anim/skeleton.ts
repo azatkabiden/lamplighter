@@ -1,23 +1,23 @@
-// Скелет и поза. В покое все повороты нулевые, поэтому поза это только отличие от покоя. Память выделяется один раз.
+// Skeleton and pose. At rest all rotations are zero, so a pose is only the difference from rest. Memory allocated once.
 import type { Bone } from '../render/model.ts';
 import { quat } from './vec.ts';
 
-/** Чисел на кость: кватернион, сдвиг, растяжение по высоте. */
+/** Numbers per bone: quaternion, shift, height stretch. */
 export const STEP = 8;
-/** Куда пишутся матрицы: общая текстура костей рендера. */
+/** Where matrices are written: the renderer's shared bone texture. */
 export type BoneSink = { set(row: number, bone: number, m: ArrayLike<number>): void };
 
 export type Skeleton = {
   readonly bones: readonly Bone[]; readonly count: number;
   readonly parent: Int16Array;
-  /** Место кости относительно родителя и в модели. */
+  /** Bone position relative to parent and in model. */
   readonly local: Float32Array; readonly rest: Float32Array;
   readonly index: Readonly<Record<string, number>>;
 };
 export function skeleton(bones: readonly Bone[]): Skeleton {
   const n = bones.length, parent = new Int16Array(n), local = new Float32Array(n * 3), rest = new Float32Array(n * 3);
   bones.forEach((b, i) => {
-    if (b.parent >= i) throw new Error(`кость ${b.name} стоит раньше родителя`);
+    if (b.parent >= i) throw new Error(`bone ${b.name} comes before its parent`);
     parent[i] = b.parent;
     for (let k = 0; k < 3; k++) { rest[i * 3 + k] = b.at[k]; local[i * 3 + k] = b.at[k] - (b.parent < 0 ? 0 : bones[b.parent].at[k]); }
   });
@@ -27,7 +27,7 @@ export function skeleton(bones: readonly Bone[]): Skeleton {
 export type Pose = Float32Array;
 export const pose = (s: Skeleton): Pose => reset(new Float32Array(s.count * STEP));
 export function reset(p: Pose): Pose { p.fill(0); for (let i = 3; i < p.length; i += STEP) { p[i] = 1; p[i + 4] = 1; } return p; }
-/** Сдвинуть позу к другой на долю w. */
+/** Move a pose toward another by share w. */
 export function blend(p: Pose, to: Pose, w: number): void {
   if (w <= 0) return;
   for (let o = 0; o < p.length; o += STEP) {
@@ -38,10 +38,10 @@ export function blend(p: Pose, to: Pose, w: number): void {
   }
 }
 
-/** Мировые матрицы костей (внутри модели): 12 чисел на кость, строки 3×4. */
+/** World bone matrices (inside model): 12 numbers per bone, 3×4 rows. */
 export type World = Float32Array;
 export const world = (s: Skeleton): World => new Float32Array(s.count * 12);
-/** Посчитать кости с номера from до to: так можно решить руки между туловищем и кистями. */
+/** Compute bones from number from to to: so arms can be solved between torso and hands. */
 export function solve(s: Skeleton, p: Pose, out: World, from = 0, to = s.count): void {
   const { parent, local } = s;
   for (let i = from; i < to; i++) {
@@ -60,7 +60,7 @@ export function solve(s: Skeleton, p: Pose, out: World, from = 0, to = s.count):
   }
 }
 const M4 = new Float32Array(16); M4[15] = 1;
-/** Отдать кости живого рендеру: мировая матрица × обратная в покое, по столбцам. */
+/** Give bones to the live renderer: world matrix × inverse rest, by columns. */
 export function write(s: Skeleton, w: World, sink: BoneSink, row: number): void {
   const R = s.rest, n = s.count;
   for (let i = 0, t = 0, l = 0; i < n; i++, l += 3) {
@@ -70,14 +70,14 @@ export function write(s: Skeleton, w: World, sink: BoneSink, row: number): void 
   }
 }
 
-// ───────────── Углы
+// ───────────── Angles
 type Q = Float32Array | Float64Array;
-/** Поворот кости: углы XYZ, как в Three и в наборе моделей. */
+/** Bone rotation: XYZ angles, as in Three and the model kit. */
 export function euler(p: Q, o: number, x: number, y: number, z: number): void {
   const a = Math.cos(x / 2), b = Math.cos(y / 2), c = Math.cos(z / 2), d = Math.sin(x / 2), e = Math.sin(y / 2), f = Math.sin(z / 2);
   p[o] = d * b * c + a * e * f; p[o + 1] = a * e * c - d * b * f; p[o + 2] = a * b * f + d * e * c; p[o + 3] = a * b * c - d * e * f;
 }
-/** p = q · p: добавить поворот поверх того, что есть. */
+/** p = q · p: add a rotation on top of what's there. */
 export function turn(p: Q, o: number, x: number, y: number, z: number): void {
   const q = T; euler(q, 0, x, y, z); multiply(p, o, q, 0, p, o);
 }
@@ -86,7 +86,7 @@ export function multiply(out: Q, o: number, a: Q, i: number, b: Q, j: number): v
   const ax = a[i], ay = a[i + 1], az = a[i + 2], aw = a[i + 3], bx = b[j], by = b[j + 1], bz = b[j + 2], bw = b[j + 3];
   out[o] = aw * bx + ax * bw + ay * bz - az * by; out[o + 1] = aw * by - ax * bz + ay * bw + az * bx; out[o + 2] = aw * bz + ax * by - ay * bx + az * bw; out[o + 3] = aw * bw - ax * bx - ay * by - az * bz;
 }
-/** Кватернион из матрицы 3×3 по строкам. */
+/** Quaternion from a row-major 3×3 matrix. */
 export function fromMatrix(out: Q, o: number, m: ArrayLike<number>): void {
   const a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8], t = a + e + i;
   let x: number, y: number, z: number, w: number;

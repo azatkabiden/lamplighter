@@ -7,7 +7,7 @@ import { data } from '../../../data/index.ts';
 import { kindles } from '../common/fire.ts';
 
 const N = data.worlds.city.numbers;
-/** Свет окна, м. */
+/** Window light, m. */
 export const GLOW = 5;
 export const SHADOW = 'city.shadow', ECHO = 'city.echo';
 const WINDOW = 'city.window';
@@ -15,7 +15,7 @@ const hurt = blow({ tag: ECHO, kind: 'hazard', base: N.shadowDamage, secondary: 
 
 function kindle(s: Sim, p: Prop): void {
   p.light = GLOW;
-  // Ещё горит: вспышка продлевает.
+  // Still burning: a flash extends it.
   if (p.state === 'lit') { p.until = s.w.time + N.windowTime; return; }
   s.level.setProp(p, 'lit', N.windowTime);
   s.emit('cue', { id: 'city.window', actor: 0, x: p.x, z: p.z, value: GLOW });
@@ -25,17 +25,17 @@ export const pane: PropBehaviour = {
   hit(s, p, hit) { if (kindles(hit)) kindle(s, p); },
   expire(s, p) { p.light = 0; s.level.setProp(p, 'idle'); s.emit('cue', { id: 'city.window.out', actor: 0, x: p.x, z: p.z, value: 0 }); },
 };
-/** Стоит в свете горящего окна: стена между ними свет не пускает. Окно висит на стене, поэтому луч ведём от героя и последний метр не считаем. */
+/** Stands in a lit window's light: a wall between blocks it. The window hangs on a wall, so the ray is cast from the hero and the last meter doesn't count. */
 export const inWindow = (s: Sim, a: Actor): boolean => s.w.props.some((p) => { const d = hypot(p.x - a.x, p.z - a.z); return p.def === WINDOW && p.state === 'lit' && !p.dead && d < GLOW && (d < 1 || s.nav.ray(a.x, a.z, p.x, p.z, false) * d >= d - 1); });
 
-/** Черта живёт на герое, пока он в городе: снимать её некому, поэтому вешаем раз и проверяем. */
+/** The trait lives on the hero while in the city: nobody removes it, so hang once and check. */
 export function haunt(s: Sim): void {
   const me = s.hero.actor(), on = me.perks.some((p) => p.id === SHADOW);
-  // В бою с Гасильщиком окон нет и спрятаться негде: там своя тень, у босса.
+  // In the Snuffer fight there are no windows and nowhere to hide: the boss has its own shadow there.
   if (s.boss.active()) { if (on) s.dropPerk(me, SHADOW); } else if (!on) s.addPerk(me, SHADOW);
 }
 
-/** Тень встаёт туда, где герой закончил серию, и бьёт так же через shadowDelay с после его удара. */
+/** The shadow stands where the hero ended the series and hits the same shadowDelay s after their hit. */
 function rise(s: Sim, me: Actor, d: Record<string, number>): void {
   const now = s.w.time, hitAt = d.at + N.shadowDelay;
   d.open = 0;
@@ -50,7 +50,7 @@ export const shadow: PerkBehaviour = {
   comboEnd(s, me, p) { if (p.data.open) rise(s, me, p.data); },
   step(s, me, p) {
     const d = p.data;
-    // Серию бросили: последним остался этот удар.
+    // Series dropped: this hit stayed last.
     if (d.open && !me.action && s.w.time > s.w.hero.comboUntil) rise(s, me, d);
     const lit = me.hp > 0 && inWindow(s, me) ? 1 : 0;
     if (lit) for (const z of s.w.zones) if (z.def === ECHO && !z.dead && z.hitAt > s.w.time) { z.dead = true; s.emit('cue', { id: 'city.echo.gone', actor: 0, x: z.x, z: z.z, value: 0 }); }

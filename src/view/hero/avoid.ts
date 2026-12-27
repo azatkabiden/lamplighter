@@ -1,13 +1,13 @@
-// Вещь в руке обходит тело и землю: движение задаёт путь, а здесь он чуть отодвигается, если вещь задела бы голову, грудь, ногу или пол.
-// Всё считается в осях груди: в них же решаются руки.
+// An item in hand goes around body and ground: the motion sets the path, and here it is nudged if the item would hit head, chest, leg or floor.
+// Everything is computed in chest axes: the arms are solved in them too.
 import { UNIT, type Group, type Model } from '../render/model.ts';
 import type { Body } from '../anim/chain.ts';
 import { quat, vec, type Vec } from '../anim/vec.ts';
 import type { World } from '../anim/skeleton.ts';
 
-/** Крайние точки вещи в её осях, подряд x, y, z, по кучкам: шар кучки [x, y, z, радиус] и где она кончается. Далёкая кучка пропускается целиком. */
+/** Item's extreme points in its axes, x, y, z in sequence, in clusters: cluster sphere [x, y, z, radius] and where it ends. A distant cluster is skipped whole. */
 export type Guard = { readonly points: Float32Array; readonly balls: Float64Array; readonly ends: Uint16Array };
-/** Разложить точки на кучки вокруг самых разнесённых из них. */
+/** Split points into clusters around the most spread-out of them. */
 function clusters(p: Float32Array, k: number): Guard {
   const n = p.length / 3, own = new Uint16Array(n), far = new Float64Array(n).fill(Infinity), points = new Float32Array(p.length), balls = new Float64Array(k * 4), ends = new Uint16Array(k); let seed = 0, at = 0;
   for (let c = 0; c < k; c++) { let top = 0; for (let i = 0; i < n; i++) { const d = (p[i * 3] - p[seed * 3]) ** 2 + (p[i * 3 + 1] - p[seed * 3 + 1]) ** 2 + (p[i * 3 + 2] - p[seed * 3 + 2]) ** 2; if (d < far[i]) { far[i] = d; own[i] = c; } } for (let i = 1; i < n; i++) if (far[i] > far[top]) top = i; seed = top; }
@@ -18,9 +18,9 @@ function clusters(p: Float32Array, k: number): Guard {
   }
   return { points, balls, ends };
 }
-/** Кости, которые живут сами: цепь обходит тело (flail.ts), тетиву и стрелу ведут пальцы (bow.ts). */
+/** Bones that live on their own: the chain goes around the body (flail.ts), string and arrow follow the fingers (bow.ts). */
 const FREE = /^(chain|bowl|string|ammo)/;
-/** Твёрдая часть вещи: у кадила это ручка, у лука плечи без тетивы. */
+/** Solid part of the item: the handle for the censer, the limbs without string for the bow. */
 export function rigid(m: Model): Record<string, Pick<Group, 'position' | 'index'>> {
   if (!m.bones?.some((b) => FREE.test(b.name))) return m.lods[0] as Record<string, Group>;
   const loose = m.bones.map((b) => FREE.test(b.name));
@@ -30,20 +30,20 @@ export function rigid(m: Model): Record<string, Pick<Group, 'position' | 'index'
     return [name, { position: Int16Array.from(position), index: Uint16Array.from([...g.index].reduce<number[]>((o, _, i, all) => (i % 3 === 0 && to[all[i]] >= 0 ? (o.push(to[all[i]], to[all[i + 1]], to[all[i + 2]]), o) : o), [])) }];
   }));
 }
-/** Выбрать n самых разнесённых точек поверхности модели. */
+/** Pick the n most spread-out points of the model surface. */
 export function guard(m: Model, n = 340): Guard {
   const all: number[][] = [], far: number[] = [], out = new Float32Array(n * 3);
   for (const g of Object.values(rigid(m))) {
     const from = all.length;
     for (let i = 0; i < g.position.length; i += 4) all.push([g.position[i] * UNIT, g.position[i + 1] * UNIT, g.position[i + 2] * UNIT]);
-    // середины граней: широкая грань задевает голову серединой, а не углами
+    // face midpoints: a wide face hits the head with its middle, not its corners
     for (let i = 0; i < g.index.length; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => all[from + g.index[i + k]]); all.push([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]); }
   }
-  // сначала углы (самые дальние по 26 направлениям), потом равномерно по поверхности
+  // first corners (farthest along 26 directions), then evenly over the surface
   const mid = [0, 1, 2].map((c) => (Math.min(...all.map((p) => p[c])) + Math.max(...all.map((p) => p[c]))) / 2), ways: number[][] = [];
   for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const c of [-1, 0, 1]) if (a || b || c) ways.push([a, b, c]);
   const top = (d: number[]): number => { let i = 0, v = -Infinity; all.forEach((p, j) => { const e = (p[0] - mid[0]) * d[0] + (p[1] - mid[1]) * d[1] + (p[2] - mid[2]) * d[2]; if (e > v) { v = e; i = j; } }); return i; };
-  // тонким местам нужны точки чаще: шаг пропорционален толщине вещи на этой высоте
+  // thin places need denser points: the step is proportional to item thickness at that height
   const thick = new Map<number, number>(), row = (p: number[]): number => Math.round(p[1] / 0.06);
   for (const p of all) thick.set(row(p), Math.max(thick.get(row(p)) ?? 0, Math.hypot(p[0], p[2])));
   const fine = all.map((p) => 1 / (0.05 + thick.get(row(p))!) ** 0.7);
@@ -58,14 +58,14 @@ export function guard(m: Model, n = 340): Guard {
   return clusters(out, 14);
 }
 
-/** Препятствия в осях груди: капсулы подряд [начало, конец, радиус] и плоскость пола. */
+/** Obstacles in chest axes: capsules in sequence [start, end, radius] and the floor plane. */
 export class Room {
   readonly caps: Float64Array; readonly count: number;
-  /** Нормаль пола и высота над ним начала осей. */
+  /** Floor normal and height of the origin above it. */
   readonly up = new Float64Array(4);
   constructor(count: number) { this.count = count; this.caps = new Float64Array(count * 7); }
-  /** Перенести капсулы тела (в осях героя) в оси кости chest. floor: высота пола в осях героя. */
-  load(body: Body, w: World, chest: number, rest: Float32Array, floor: number, /** с какого номера класть */ first = 0): void {
+  /** Move body capsules (in hero axes) into chest bone axes. floor: floor height in hero axes. */
+  load(body: Body, w: World, chest: number, rest: Float32Array, floor: number, /** index to start putting from */ first = 0): void {
     const t = chest * 12, r = chest * 3, c = this.caps;
     for (let i = 0; i < body.list.length; i++) for (let e = 0; e < 2; e++) {
       const o = (first + i) * 7;
@@ -79,12 +79,12 @@ export class Room {
   }
   set(i: number, a: Vec, b: Vec, r: number): void { const c = this.caps, o = i * 7; for (let k = 0; k < 3; k++) { c[o + k] = a[k]; c[o + 3 + k] = b[k]; } c[o + 6] = r; }
 }
-/** Самое глубокое место: deep[0] насколько, n куда выталкивать, at точка вещи, on номер капсулы (−1 пол), to точка на её оси. */
+/** Deepest spot: deep[0] how deep, n push-out direction, at item point, on capsule index (−1 floor), to point on its axis. */
 export type Dent = { readonly deep: Float64Array; on: number; readonly n: Vec; readonly at: Vec; readonly to: Vec };
 export const dent = (): Dent => ({ deep: new Float64Array(1), on: -1, n: vec(), at: vec(), to: vec() });
 const FIST = 0.17 ** 2;
 const POINT: Guard = { points: new Float32Array(3), balls: new Float64Array(4), ends: Uint16Array.of(1) }, STILL = quat();
-/** Вещь g на месте at с поворотом q. own: капсулы держащей руки, их не касаются только точки дальше кулака. grip: на какой высоте рукояти второй кулак (own2 его рука), меньше −9 нет. Есть ли вход глубже 1 мм. Всё в одной функции: дробные числа между функциями ложатся в кучу. */
+/** Item g at place at with rotation q. own: capsules of the holding arm, only points beyond the fist avoid them. grip: height on the grip of the second fist (own2 its arm), below −9 none. Whether there is penetration deeper than 1 mm. All in one function: fractions passed between functions go on the heap. */
 export function dentOf(o: Dent, g: Guard, at: Vec, q: Vec, room: Room, mask: number, own: number, gap: number, grip = -10, own2 = 0): boolean {
   const x = q[0], y = q[1], z = q[2], w = q[3], a0 = at[0], a1 = at[1], a2 = at[2], u = room.up, u0 = u[0], u1 = u[1], u2 = u[2], u3 = u[3], c = room.caps, count = room.count, n = o.n, A = o.at, T = o.to;
   const P = g.points, balls = g.balls, ends = g.ends, all = mask | own | own2;
@@ -119,9 +119,9 @@ export function dentOf(o: Dent, g: Guard, at: Vec, q: Vec, room: Room, mask: num
   o.deep[0] = deep; o.on = on;
   return deep > 1e-3;
 }
-/** Шар радиуса r против капсул и пола. */
+/** Sphere of radius r against capsules and floor. */
 export const dentBall = (o: Dent, at: Vec, r: number, room: Room, mask: number): boolean => dentOf(o, POINT, at, STILL, room, mask, 0, r);
-/** q = малый поворот r (рад по осям) умножить на q. */
+/** q = small rotation r (rad per axis) multiplied into q. */
 export function spin(q: Vec, x: number, y: number, z: number): void {
   const a = q[0], b = q[1], c = q[2], d = q[3], X = x / 2, Y = y / 2, Z = z / 2, nx = a + X * d + Y * c - Z * b, ny = b - X * c + Y * d + Z * a, nz = c + X * b - Y * a + Z * d, nw = d - X * a - Y * b - Z * c, l = Math.sqrt(nx * nx + ny * ny + nz * nz + nw * nw);
   q[0] = nx / l; q[1] = ny / l; q[2] = nz / l; q[3] = nw / l;

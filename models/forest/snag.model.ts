@@ -1,3 +1,3 @@
-// Дерево и лагерная мелочь: форма в timber.ts.
+// Wood and camp bits: shape in timber.ts.
 import { snag } from './timber.ts';
 export default snag;

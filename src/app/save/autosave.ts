@@ -10,44 +10,44 @@ import { left } from './handover.ts';
 import { capture, cardOf, checkNumbers } from './world.ts';
 
 const EVERY = 30_000, RETRY = 10_000;
-/** События чаще раза в секунду идут одной записью. */
+/** Events more often than once a second go in one write. */
 const GAP = 1000;
-/** Оболочка молчит дольше: считаем сбоем. Опоздавшая запись не страшна, её номер меньше. */
+/** Shell silent longer: count it a failure. A late write is harmless, its number is lower. */
 const SILENT = 10_000;
-/** На выходе оболочка Mac ждёт 3 с, потом закрывается сама. */
+/** On exit the Mac shell waits 3 s, then closes by itself. */
 const QUIT = 2500;
-/** Больше знаков host не пустит с keepalive. */
+/** host will not send more characters than this with keepalive. */
 const LAST_CHARS = 20_000;
 
-/** Для сообщения «нет места» и «сбой записи». savedAt: часы последней удачной записи, 0 — ещё не было. */
+/** For the "no space" and "write failed" messages. savedAt: clock of the last successful write, 0 — none yet. */
 export interface SaveState { failed: HostCode | null; savedAt: number }
 
 export interface Writer {
   readonly state: SaveState;
   onState(on: (s: SaveState) => void): void;
-  /** Слушатель мира: передать в createSim({ listeners }). При открытии места уже подключён. */
+  /** World listener: pass to createSim({ listeners }). Already attached when a place opens. */
   hear(e: GameEvent): void;
-  /** Интерфейс изменил мир командой: слот артефакта, замок, чара, линза. app зовёт после каждой s.command, событий у многих команд нет. */
+  /** The UI changed the world by command: artifact slot, lock, charm, lens. app calls after every s.command, many commands have no events. */
   touch(): void;
-  /** Чей мир писать. Новое место, вылазка или лагерь пишутся сразу. */
+  /** Whose world to write. A new place, run or camp is written at once. */
   use(s: Sim): void;
-  /** Каждый кадр после шагов, и на паузе тоже. now — время кадра, мс. */
+  /** Every frame after ticks, on pause too. now is frame time, ms. */
   frame(now: number): void;
-  /** «Сохранить и выйти», before-quit на Mac: дописать всё, не дольше 2,5 с. false — не вышло, спросить игрока. */
+  /** "Save and quit", before-quit on Mac: write everything out, no longer than 2.5 s. false — failed, ask the player. */
   flush(): Promise<boolean>;
-  /** Страница закрывается, ждать нельзя. */
+  /** The page is closing, no waiting. */
   last(): void;
-  /** Место больше не пишется и свободно для других окон. */
+  /** The place is no longer written and is free for other windows. */
   close(): Promise<void>;
 }
 
-/** Мгновенно: попытка и маяк не должны потеряться даже за секунду. */
+/** Instantly: a try and a beacon must not be lost even for a second. */
 const AT_ONCE = new Set<GameEvent['type']>(['heroDown', 'beacon', 'runOver', 'bossStart', 'bossEnd']);
 const SOON = new Set<GameEvent['type']>(['rest', 'revive', 'levelUp', 'unlock', 'achievement', 'equipped', 'secret', 'phase']);
 function urgency(e: GameEvent): 0 | 1 | 2 {
   if (AT_ONCE.has(e.type)) return 2;
   if (SOON.has(e.type)) return 1;
-  // Вещь лежит в мире с выпадения, покупка и разбор меняют угольки. Сами угольки с врагов ждут общей записи.
+  // An item lies in the world from its drop, buying and salvaging change embers. Embers from foes wait for the common write.
   if (e.type === 'drop' || e.type === 'pickup') return e.kind === 'embers' || e.kind === 'spark' ? 0 : 1;
   if (e.type === 'embers') return e.why === 'drop' ? 0 : 1;
   return 0;
@@ -55,7 +55,7 @@ function urgency(e: GameEvent): 0 | 1 | 2 {
 
 export function makeWriter(host: Host, key: string, from: Head | null, free: () => void, put: Send = (k, text) => host.save(k, text)): Writer {
   let sim: Sim | null = null, seq = from?.seq ?? 0;
-  /** 0 — ждёт общей записи, 1 — скоро, 2 — сейчас. */
+  /** 0 — waits for the common write, 1 — soon, 2 — now. */
   let want: 0 | 1 | 2 = 0, dirty = false, lastTick = -1;
   let now = 0, wroteAt = -Infinity, failedAt = -Infinity;
   let job: Generator<void, void> | null = null, flying: Promise<boolean> | null = null;
@@ -74,11 +74,11 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
     if (changed) for (const w of watchers) w(state);
     return !failed;
   }
-  /** Снять мир, проверить, посчитать сумму, отдать оболочке: каждое в свой кадр. */
+  /** Snapshot the world, verify, checksum, hand to the shell: each in its own frame. */
   function* work(): Generator<void, void> {
     const it = snap();
     yield;
-    // По живому миру: NaN сам не проходит, за кадр не исчезнет.
+    // On the live world: NaN does not go away by itself, it will not vanish within a frame.
     checkNumbers(sim!.w, '');
     yield;
     const text = seal(it.head, it.body);
@@ -97,7 +97,7 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
       .then(() => null, (e: unknown) => toHostError(e).code)
       .then((failed) => {
         clearTimeout(timer);
-        // На выходе новую запись отправили, не дождавшись этой: о состоянии судим по новой.
+        // On exit a new write was sent without waiting for this one: judge the state by the new one.
         if (flying !== run) return !failed;
         flying = null;
         return done(failed);
@@ -105,7 +105,7 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
     return (flying = run);
   }
 
-  /** Вкладку прячут перед закрытием, а Safari без keepalive последнюю запись может и не отдать. Разбор не завершаем: игрок может вернуться. */
+  /** The tab is hidden before closing, and Safari may not deliver the last write without keepalive. Do not finish the teardown: the player may return. */
   const page = globalThis.document as Document | undefined;
   function hidden(): void {
     if (page!.visibilityState !== 'hidden' || !sim || (!dirty && sim.w.tick === lastTick)) return;
@@ -131,7 +131,7 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
     frame(t) {
       now = t;
       if (!sim || flying) return;
-      // В мире NaN: прошлая запись цела, говорим о сбое и пробуем позже.
+      // NaN in the world: the last save is intact, report the failure and retry later.
       try {
         if (!job) {
           if (state.failed && now - failedAt < RETRY) return;
@@ -147,7 +147,7 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         sim.command({ type: 'scrapCommit' });
-        // Прошлую запись не ждём: она могла застрять, а порядок решает номер.
+        // Do not wait for the previous write: it may be stuck, and the number decides order.
         return await Promise.race([send(whole()), new Promise<boolean>((no) => { timer = setTimeout(() => no(false), QUIT); })]);
       } catch (e) { console.error(e); return done('io'); } finally { clearTimeout(timer); }
     },
@@ -156,7 +156,7 @@ export function makeWriter(host: Host, key: string, from: Head | null, free: () 
       try {
         sim.command({ type: 'scrapCommit' });
         const text = whole(true);
-        if (text.length >= LAST_CHARS) console.info(`Последняя запись велика: ${text.length} знаков`);
+        if (text.length >= LAST_CHARS) console.info(`The last save is large: ${text.length} characters`);
         left(key, seq);
         void host.save(key, text, true).catch(() => {});
       } catch (e) { console.error(e); }

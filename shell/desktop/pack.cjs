@@ -1,9 +1,9 @@
-// Linux: песочнице Chromium нужны права, которых у распакованной игры нет (Ubuntu 24.04 и новее её просто не запустит).
-// Игра открывает только свои файлы, поэтому запускаем без неё через маленький скрипт с тем же именем.
+// Linux: the Chromium sandbox needs permissions an unpacked game lacks (Ubuntu 24.04 and newer simply will not start it).
+// The game opens only its own files, so we run without it via a small script of the same name.
 const fs = require('node:fs'), path = require('node:path');
 exports.default = async ({ electronPlatformName, appOutDir }) => {
   if (electronPlatformName !== 'linux') return;
-  const file = path.join(appOutDir, 'fonarshchik');
+  const file = path.join(appOutDir, 'lamplighter');
   fs.renameSync(file, file + '-bin');
-  fs.writeFileSync(file, '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/fonarshchik-bin" --no-sandbox "$@"\n', { mode: 0o755 });
+  fs.writeFileSync(file, '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/lamplighter-bin" --no-sandbox "$@"\n', { mode: 0o755 });
 };

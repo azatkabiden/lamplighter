@@ -1,7 +1,7 @@
 import type { Actor } from '../core/types.ts';
 
 const CELL = 4;
-/** Насколько существо могло сдвинуться с последней раскладки. */
+/** How far an actor could have moved since the last bucketing. */
 const SLACK = 1;
 const key = (x: number, z: number): number => (Math.floor(x / CELL) + 2048) * 4096 + Math.floor(z / CELL) + 2048;
 

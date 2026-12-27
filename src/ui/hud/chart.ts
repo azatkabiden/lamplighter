@@ -1,35 +1,35 @@
-// Рисованная карта уровня: клетки одного вида слиты в один скруглённый контур. Чертёж в метрах строится один раз на уровень, дальше только раскрашивается.
+// Drawn level map: same-kind cells merged into one rounded outline. The drawing in meters is built once per level, then only colored.
 import type { GameMap, Ground } from '../../core/types.ts';
 import { color } from '../kit/tokens.ts';
 
-/** Шаг сетки, м; поле вокруг карты, узлов. */
+/** Grid step, m; margin around the map, nodes. */
 const STEP = 0.5, EDGE = 4;
-/** Пятно и рисунок внутри него: волны, штриховка, трещины. */
+/** Patch and pattern inside it: waves, hatching, cracks. */
 type Area = { shape: Path2D; marks: Path2D };
 type Chart = { shallow: Area | null; deep: Area | null; pit: Area | null; lava: Area | null; ice: Area | null; rails: Path2D | null; ties: Path2D | null; walls: Path2D | null; low: Path2D | null };
 
-/** Работа порциями: каждая остановка не дальше ROWS строк сетки от прошлой. */
+/** Work in batches: each stop no farther than ROWS grid rows from the last. */
 type Job<T> = Generator<void, T>;
 const ROWS = 8;
-/** Работать не дольше ms. undefined: ещё не готово, продолжить в другом кадре. */
+/** Work at most ms. undefined: not ready yet, continue next frame. */
 export function work<T>(job: Job<T>, ms = Infinity, now: () => number = () => performance.now()): T | undefined {
   const end = now() + ms;
   for (;;) { const r = job.next(); if (r.done) return r.value; if (now() >= end) return undefined; }
 }
 
 const smooth = (a: number, b: number, k: number): number => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - (h * h * k) / 4; };
-/** Дрожь руки: −1…1, одна и та же на каждом открытии. */
+/** Hand jitter: −1…1, the same on every opening. */
 const shake = (n: number): number => { const s = Math.sin(n * 12.9898) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
 
-/** Сетка узлов над картой: x0, z0 в метрах, w × h узлов. */
+/** Node grid over the map: x0, z0 in meters, w × h nodes. */
 function makeGrid(b: GameMap['bounds']) {
   const x0 = b.x0 - EDGE * STEP, z0 = b.z0 - EDGE * STEP, w = Math.ceil((b.x1 - b.x0) / STEP) + 2 * EDGE + 1, h = Math.ceil((b.z1 - b.z0) / STEP) + 2 * EDGE + 1, spare = new Float32Array(w * h);
-  /** Узлы в прямоугольнике мира, кроме самого края: контур всегда замкнут. */
+  /** Nodes in a world rectangle, except the very edge: the outline is always closed. */
   const each = (ax: number, az: number, bx: number, bz: number, f: (k: number, x: number, z: number) => void): void => {
     const i0 = Math.max(1, Math.ceil((ax - x0) / STEP)), i1 = Math.min(w - 2, Math.floor((bx - x0) / STEP)), j0 = Math.max(1, Math.ceil((az - z0) / STEP)), j1 = Math.min(h - 2, Math.floor((bz - z0) / STEP));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(j * w + i, x0 + i * STEP, z0 + j * STEP);
   };
-  /** Сгладить: ступеньки клеток становятся берегом. */
+  /** Smooth: cell steps become a shore. */
   const blur = function* (f: Float32Array, times: number): Job<Float32Array> {
     for (let n = 0; n < times; n++) {
       for (let j = 0; j < h; j++) { if (j % ROWS === 0) yield; for (let i = 1, k = j * w + 1; i < w - 1; i++, k++) spare[k] = (f[k - 1] + f[k] + f[k + 1]) / 3; }
@@ -37,9 +37,9 @@ function makeGrid(b: GameMap['bounds']) {
     }
     return f;
   };
-  /** Контур места, где поле не меньше level: обход по краям клеток, точка между узлами по значению. */
+  /** Outline of where the field is at least level: walk cell edges, point between nodes by value. */
   const outline = function* (f: Float32Array, level: number, wobble = 0.1): Job<Path2D> {
-    // край клетки: чётный номер лежит вдоль x, нечётный вдоль z; next ведёт к следующему краю, внутренность всегда слева
+    // cell edge: even number lies along x, odd along z; next leads to the next edge, inside always on the left
     const next = new Int32Array(2 * w * h).fill(-1), path = new Path2D();
     for (let j = 0; j < h - 1; j++) { if (j % ROWS === 0) yield; for (let i = 0, k = j * w; i < w - 1; i++, k++) {
       const c = (f[k] >= level ? 1 : 0) | (f[k + 1] >= level ? 2 : 0) | (f[k + w + 1] >= level ? 4 : 0) | (f[k + w] >= level ? 8 : 0);
@@ -62,7 +62,7 @@ function makeGrid(b: GameMap['bounds']) {
         xs.push(x0 + ((k % w) + (across ? 0 : t)) * STEP + wobble * shake(e)); zs.push(z0 + (Math.floor(k / w) + (across ? t : 0)) * STEP + wobble * shake(e + 0.5));
         const to = next[e]; next[e] = -1; e = to;
       }
-      // через точку: линия плавная, а узлов вдвое меньше
+      // every other point: line is smooth, half the nodes
       const px: number[] = [], pz: number[] = [];
       for (let i = 0; i < xs.length; i += 2) { px.push(xs[i]); pz.push(zs[i]); }
       const n = px.length;
@@ -82,7 +82,7 @@ const inside = (g: Ground, x: number, z: number): boolean => { const c = Math.co
 function build(map: GameMap): Chart {
   const grid = makeGrid(map.bounds), b = map.bounds;
   const stamp = (f: Float32Array, g: Ground, v: number): void => { const r = Math.hypot(g.hw, g.hd); grid.each(g.x - r, g.z - r, g.x + r, g.z + r, (k, x, z) => { if (inside(g, x, z)) f[k] = v; }); };
-  /** Пятно из клеток этих видов. Мосты и острова поверх остаются сушей. */
+  /** Patch of cells of these kinds. Bridges and islands on top stay land. */
   const area = (kinds: readonly Ground['kind'][], marks: (p: Path2D, f: Float32Array) => void): Area | null => {
     const own = map.grounds.filter((g) => kinds.includes(g.kind));
     if (!own.some((g) => g.kind === kinds[0])) return null;
@@ -93,7 +93,7 @@ function build(map: GameMap): Chart {
     marks(p, f);
     return { shape: work(grid.outline(f, 0.47))!, marks: p };
   };
-  /** Раскидать значки по пятну, не ближе к берегу, чем half. */
+  /** Scatter marks over the patch, no closer to shore than half. */
   const strew = (gap: number, half: number, put: (p: Path2D, x: number, z: number, n: number) => void) => (p: Path2D, f: Float32Array): void => {
     for (let j = 0, z = b.z0; z < b.z1; z += gap, j++) for (let i = 0, x = b.x0; x < b.x1; x += gap, i++) {
       const n = j * 97 + i, X = x + gap * (0.5 + 0.28 * shake(n)), Z = z + gap * (0.5 + 0.28 * shake(n + 0.3));
@@ -101,11 +101,11 @@ function build(map: GameMap): Chart {
     }
   };
   const wave = (p: Path2D, x: number, z: number): void => { p.moveTo(x - 1.2, z); p.quadraticCurveTo(x - 0.6, z - 0.75, x, z); p.quadraticCurveTo(x + 0.6, z - 0.75, x + 1.2, z); };
-  /** Косые штрихи через всю карту: их обрежет контур. */
+  /** Slanted strokes across the whole map: the outline clips them. */
   const hatch = (p: Path2D): void => { const tall = b.z1 - b.z0; for (let x = b.x0 - tall, n = 0; x < b.x1; x += 1.5, n++) { p.moveTo(x + 0.2 * shake(n), b.z1); p.lineTo(x + tall + 0.2 * shake(n + 0.5), b.z0); } };
   const crack = (p: Path2D, x: number, z: number, n: number): void => { const s = shake(n) > 0 ? 1 : -1; p.moveTo(x - 0.9, z + 0.6 * s); p.lineTo(x, z); p.lineTo(x + 0.9, z - 0.5 * s); };
 
-  /** Стены по расстоянию: соседние кусты и камни слипаются в одну опушку, тонкая перегородка остаётся линией. */
+  /** Walls by distance: neighbor bushes and rocks merge into one forest edge, a thin partition stays a line. */
   const walls = (low: boolean): Path2D | null => {
     const own = map.walls.filter((q) => q.low === low);
     if (!own.length) return null;
@@ -139,7 +139,7 @@ function build(map: GameMap): Chart {
 
 let last: { map: GameMap; chart: Chart } | null = null;
 let open: { map: GameMap; count: number; path: Path2D } | null = null;
-/** Открытые места одним листом со скруглёнными углами. */
+/** Open places as one sheet with rounded corners. */
 export function* paperOf(map: GameMap, seen: readonly number[]): Job<Path2D> {
   const count = seen.length;
   if (open?.map === map && open.count === count) return open.path;
@@ -150,11 +150,11 @@ export function* paperOf(map: GameMap, seen: readonly number[]): Job<Path2D> {
   return path;
 }
 
-/** Толщины в точках экрана: доля метра, но не тоньше видимого. */
+/** Widths in screen points: a share of a meter, but no thinner than visible. */
 const fatOf = (k: number): number => Math.max(2, k * 0.42), thinOf = (k: number): number => Math.max(1.2, k * 0.24);
 const liner = (c: CanvasRenderingContext2D, k: number) => (path: Path2D, ink: string, px: number, alpha = 1): void => { c.globalAlpha = alpha; c.strokeStyle = ink; c.lineWidth = px / k; c.stroke(path); c.globalAlpha = 1; };
 
-/** Лист открытых мест, внутри него inside. Холст здесь в метрах. */
+/** Sheet of open places, inside within it. Canvas here in meters. */
 export function drawPaper(c: CanvasRenderingContext2D, paper: Path2D, k: number, inside: () => void): void {
   const line = liner(c, k), fat = fatOf(k);
   c.save();
@@ -167,7 +167,7 @@ export function drawPaper(c: CanvasRenderingContext2D, paper: Path2D, k: number,
   inside();
   c.restore();
 }
-/** Всё, что лежит на листе, на весь уровень сразу. Холст в метрах, k точек на метр. */
+/** All that lies on the sheet, for the whole level at once. Canvas in meters, k points per meter. */
 function drawInk(c: CanvasRenderingContext2D, map: GameMap, k: number): void {
   if (last?.map !== map) last = { map, chart: build(map) };
   const { chart } = last, line = liner(c, k), fat = fatOf(k), thin = thinOf(k);
@@ -189,11 +189,11 @@ function drawInk(c: CanvasRenderingContext2D, map: GameMap, k: number): void {
   if (chart.low) { c.fillStyle = '#c79f66'; c.fill(chart.low); line(chart.low, color.inkSoft, thin); }
   if (chart.walls) { c.fillStyle = '#87633d'; c.fill(chart.walls); line(chart.walls, color.ink, fat); }
 }
-/** Весь уровень готовой картинкой: на листе её остаётся только открыть. Точка мира (x, z) попадает в (x · k, z · k). */
+/** Whole level as a finished picture: on the sheet it only needs revealing. World point (x, z) lands at (x · k, z · k). */
 export function drawAll(c: CanvasRenderingContext2D, map: GameMap, k: number): void {
   c.save(); c.scale(k, k); c.lineJoin = c.lineCap = 'round'; drawInk(c, map, k); c.restore();
 }
-/** Рисованная карта открытых мест сразу целиком: для карты уровня. Сдвиг ставит вызвавший. */
+/** Drawn map of open places whole at once: for the level map. The caller sets the shift. */
 export function drawRooms(c: CanvasRenderingContext2D, map: GameMap, seen: readonly number[], k: number): void {
   drawPaper(c, work(paperOf(map, seen))!, k, () => drawInk(c, map, k));
 }

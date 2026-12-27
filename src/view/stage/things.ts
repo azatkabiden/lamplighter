@@ -1,4 +1,4 @@
-// Вещи: предметы, стены, платформы, зоны, украшения, жители, находки. Записи ThingLook превращаются в копии моделей и лампы.
+// Things: props, walls, platforms, zones, decorations, townsfolk, finds. ThingLook entries turn into model copies and lamps.
 import * as THREE from 'three';
 import type { GameEvent } from '../../core/events.ts';
 import type { DeepReadonly, Drop, Id, Platform, Prop, Spot, TempWall, WorldView, Zone } from '../../core/types.ts';
@@ -20,7 +20,7 @@ export type Live = Mutable<Thing>;
 const NONE: Readonly<Record<string, number>> = {}, NO_TAGS: readonly string[] = [];
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 export const zero = (p: Pose3): Pose3 => { p.x = p.y = p.z = p.pitch = p.yaw = p.roll = p.flash = 0; p.scale = p.tint = 1; p.visible = true; return p; };
-/** Поза в осях родителя. */
+/** Pose in parent axes. */
 export const pose3 = (): Pose3 => zero({} as Pose3);
 export const variant = (m: string | readonly string[] | undefined, id: number): string => (m === undefined ? '' : typeof m === 'string' ? m : m[(Math.imul(id, 2654435761) >>> 8) % m.length]);
 const LAMP = { at: [0, 1.1, 0] as [number, number, number], color: '#ffa552', power: 13, range: 7 };
@@ -29,22 +29,22 @@ const isOne = (l: NonNullable<ThingLook['lamp']>): l is LampLook => 'at' in l ||
 type Part = { look: PartLook; copy: Copy | null };
 type Shown = {
   thing: Live; look: ThingLook; parts: Part[]; own: Own<Thing> | null; rig: { mob: Mob; copy: Copy } | null; lamp: WorldLamp | null; light: number;
-  /** Положено в неподвижное. */
+  /** Put into the static. */
   placed: Placed | null; seen: number;
-  /** Чем закрывает героя: номер один на всю вещь. Насколько сейчас видна. */
+  /** What covers the hero: one number for the whole item. How visible it is now. */
   blockers: Blocker[]; opacity: number;
-  /** Растяжение от fit. Копий вдоль стены. */
+  /** Stretch from fit. Copies along the wall. */
   size: number; copies: number; base: { x: number; y: number; z: number; turn: number; scale: number };
   still: boolean; settled: string;
 };
 export type Yard = ReturnType<typeof makeThings>;
-/** wet: высота воды для плотов. */
-export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; float: (x: number, z: number) => number; kinds: Map<string, MobKind>; rescue: string; /** босс или страж уровня: у места боя может быть свой вид 'arena.<имя>' */ arena: string }) {
+/** wet: water height for rafts. */
+export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; float: (x: number, z: number) => number; kinds: Map<string, MobKind>; rescue: string; /** level boss or guardian: the fight spot may have its own look 'arena.<name>' */ arena: string }) {
   const { view, place } = kit, all = new Map<number, Shown>(), lamps: WorldLamp[] = [], blockers: Blocker[] = [], hiding = new Map<number, Shown>(), faded: Shown[] = [], pose = pose3(), at = { x: 0, y: 0, z: 0, turn: 0 };
   let tick = 0, late = 0, now = 0, lampsChanged = true, blockersChanged = true, nextBlocker = 1_000_000;
   const blocks = o.spots.filter((s) => s.kind === 'block' || s.kind === 'door').map((s) => { const b = blockOf(s); return { s, x: (b.x + b.x2) / 2, z: (b.z + b.z2) / 2 }; });
 
-  /** Запомнить, чем вещь закрывает обзор. Ни на что не влияет, пока она ниже метра. */
+  /** Remember what the item blocks the view with. Has no effect while below a meter. */
   function shade(s: Shown, main: string | null): void {
     const b = s.base, L = s.look, list: Blocker[] = [], c = Math.cos(b.turn), n = Math.sin(b.turn);
     const add = (name: string, [x, y, z]: readonly [number, number, number], long?: number): void => {
@@ -73,12 +73,12 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
     q.at[0] = s.base.x + x * c + z * n; q.at[1] = y + h; q.at[2] = s.base.z + z * c - x * n;
     q.power = l.power ?? LAMP.power; q.cold = l.cold ?? 1; q.warm = l.warm ?? 1; q.flicker = l.flicker; q.prism = l.prism; q.under = l.under;
   }
-  /** Куда ставить корень. */
+  /** Where to put the root. */
   function root(s: Shown, y: number): void {
     const t = s.thing, L = s.look, c = Math.cos(at.turn), n = Math.sin(at.turn), [x, h, z] = L.offset ?? ZERO3, b = s.base;
     b.turn = (L.south ? 0 : at.turn) + (L.turn ?? 0); b.x = t.x + x * c + z * n; b.z = t.z + z * c - x * n; b.y = y + h; b.scale = (L.scale ?? 1) * s.size;
   }
-  /** Копию на место: сдвиг и поворот части внутри вещи. */
+  /** Copy into place: offset and rotation of a part within the item. */
   function put(c: Copy, s: Shown, part: PartLook | null, p: Pose3, along: number): void {
     const a = c.actor, b = s.base, k = b.scale, pivot = part?.at ?? ZERO3;
     q1.setFromAxisAngle(UP, b.turn);
@@ -135,7 +135,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
       if (fresh && L.pale) for (const b of s.blockers) b.seen = L.pale[t.state];
       if (moved && s.blockers.length) { for (const b of s.blockers) { b.x += s.base.x - x; b.z += s.base.z - z; b.x2! += s.base.x - x; b.z2! += s.base.z - z; } blockersChanged = true; }
     }
-    // лампа остаётся, а двигать то, чего не видно, незачем
+    // lamp stays, and there's no point moving what isn't seen
     if (!near && !fresh) return;
     if (s.own) { at.x = t.x; at.y = y; at.z = t.z; at.turn = turn; s.own.update(t, at, f); s.settled = t.state; return; }
     if (s.rig) {
@@ -157,7 +157,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
     s.settled = t.state;
   }
 
-  // ───────────── Из мира
+  // ───────────── From the world
 
   const live = (id: Id, def: string): Live => ({ id, def, x: 0, z: 0, face: 0, r: 0, w: 0, d: 0, state: '', since: 0, until: FOREVER, hp: 0, uses: 0, light: 0, moving: false, cue: '', cueAt: -99, data: NONE, tags: NO_TAGS });
   const mix = (a: number, b: number, k: number): number => (Math.abs(b - a) > 3 ? b : a + (b - a) * k);
@@ -182,7 +182,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
       const t = live(w.id, w.def), spot = blocks.find((b) => Math.abs(b.x - x) + Math.abs(b.z - z) < 0.2)?.s;
       t.x = x; t.z = z; t.w = Math.hypot(w.x2 - w.x, w.z2 - w.z) + 2 * w.r; t.d = 2 * w.r; t.r = w.r; t.until = w.until; t.since = f.time; t.tags = spot?.tags ?? NO_TAGS;
       t.face = spot ? spot.face : Math.atan2(w.x2 - w.x, -(w.z2 - w.z));
-      // у толстой постройки отрезок идёт по длинной стороне, а размеры даёт место
+      // for a thick structure the segment runs along the long side, and the place gives sizes
       if (spot) { t.w = size(spot, 'w', t.w); t.d = size(spot, 'd', t.d); }
       s = open(id, 'walls', w.def, t, Math.PI / 2 - t.face, kit.height(x, z), w.until >= FOREVER);
     }
@@ -210,7 +210,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
   }
   function drop(d: DeepReadonly<Drop>, f: Frame, near: (x: number, z: number) => boolean): void {
     let s = all.get(d.id);
-    // подпрыгивает вместе со своим лучом, его рисуют эффекты
+    // bounces with its beam, which effects draw
     const age = f.time - d.bornAt, fly = kit.fx.bounce(age), t = s?.thing ?? live(d.id, d.kind), { x, z } = d, moved = age < 1.6 || t.x !== x || t.z !== z;
     t.x = x; t.z = z; t.since = d.bornAt; t.until = d.until; t.state = age < 0.62 ? 'fly' : 'idle';
     const y = kit.height(x, z) + fly;
@@ -219,25 +219,25 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
     draw(s, 0, y, f, moved, near(x, z));
   }
 
-  // украшения и жители карты: стоят всегда
+  // map decorations and townsfolk: always there
   const fixed: Shown[] = [], stood = new Set<Spot>(), lots = new Map<Spot, Shown>();
   let id = -1e6;
-  /** Можно звать снова: добавит новых. Житель приходит в лагерь после спасения, украшение после покупки, кот приходит сам. */
+  /** Can be called again: adds new ones. A townsperson comes to camp after rescue, decoration after purchase, the cat comes on its own. */
   function settle(stage: number, { unlocked, decor }: { unlocked: readonly string[]; decor: readonly string[] }): void {
     for (const s of o.spots) {
-      // разметка 'free=pond' стоит, пока украшение не куплено
+      // 'free=pond' marking stays until the decoration is bought
       const free = s.tags.find((t) => t.startsWith('free=')), bought = !!free && decor.includes(free.slice(5)), lot = lots.get(s);
       if (bought && lot) { close(lot.thing.id, lot); fixed.splice(fixed.indexOf(lot), 1); lots.delete(s); }
       if (bought || stood.has(s) || (s.kind !== 'decor' && s.kind !== 'npc' && s.kind !== 'start' && s.kind !== 'boss') || size(s, 'stage', 0) > stage || size(s, 'till', 99) < stage) continue;
-      // у входа в мир свой вид: decor 'start@мир'
-      // у арены босса или стража свой: 'arena.<имя>'
+      // world entrance has its own look: decor 'start@world'
+      // boss or guardian arena has its own: 'arena.<name>'
       const own = s.kind === 'start' ? 'start' : s.kind === 'boss' ? `arena.${o.arena}` : '';
       if (own && !find('decor', own, place)) continue;
       const name = own || s.tags.find((t) => !t.includes('=')) || '', t = live(--id, name);
       if (s.kind === 'npc' ? name !== 'cat' && !unlocked.includes(`person:${name}`) : name.startsWith('decor.') && !decor.includes(name.slice(6))) continue;
       stood.add(s);
       t.x = s.x; t.z = s.z; t.face = s.face; t.tags = s.tags; t.r = 0.5; t.state = 'idle';
-      // вид кота или место украшения идёт за именем: 'cat ugolyok'
+      // cat breed or decoration spot follows the name: 'cat cinder'
       const one = open(id, s.kind === 'npc' ? 'people' : 'decor', name, t, Math.PI / 2 - s.face, kit.height(s.x, s.z), true);
       if (one.look.aloft) one.base.y = Math.max(0, one.base.y);
       fixed.push(one);
@@ -251,7 +251,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
     seen(): void { lampsChanged = blockersChanged = false; },
     frame(w: WorldView, f: Frame, k: number, near: (x: number, z: number) => boolean): void {
       tick++; now = f.time;
-      // опоздавшая модель доехала: вещи соберутся заново уже с ней
+      // a late model arrived: things rebuild with it
       if (bank.late !== late) { late = bank.late; for (const [id, s] of all) if (!fixed.includes(s)) close(id, s); }
       for (const p of w.props) if (!p.dead) prop(p, f, k, near);
       for (const q of w.walls) if (!q.dead) wall(q, f, near);
@@ -261,12 +261,12 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
       for (const s of fixed) draw(s, s.base.turn - (s.look.turn ?? 0), s.base.y - (s.look.offset?.[1] ?? 0), f, false, near(s.thing.x, s.thing.z));
       for (const [id, s] of all) if (s.seen !== tick) close(id, s);
     },
-    /** Сигнал без существа достаётся вещам, что стоят в его точке. */
+    /** A signal without a creature goes to things standing at its point. */
     on(e: GameEvent): void {
       if (e.type !== 'cue' || e.actor) return;
       for (const { thing: t } of all.values()) if (Math.hypot(t.x - e.x, t.z - e.z) < 0.3) { t.cue = e.id.slice(e.id.indexOf('.') + 1); t.cueAt = now; }
     },
-    /** Подвижные вещи перед героем: список прозрачных от камеры. Склеенные гаснут в самом рендере. */
+    /** Movable things before the hero: transparency list from the camera. Merged ones fade in the renderer itself. */
     fade(list: readonly Fade[]): void {
       for (const s of faded) s.opacity = 1;
       const was = faded.length;
@@ -274,7 +274,7 @@ export function makeThings(kit: Kit, bank: Bank, o: { spots: readonly Spot[]; fl
       for (let i = 0; i < faded.length; i++) for (const p of faded[i].parts) if (p.copy) p.copy.actor.opacity = faded[i].opacity;
       faded.splice(0, was);
     },
-    /** Где нарисована вещь: для реплик и подсказок. */
+    /** Where the item is drawn: for lines and hints. */
     find: (id: number): Thing | undefined => all.get(id)?.thing,
     dispose(): void { for (const [id, s] of all) close(id, s); },
   };

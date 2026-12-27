@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Боевые куски пробного мира: у каждого своя форма боя и три расстановки. */
+/** Test world combat pieces: each has its own fight shape and three layouts. */
 export const fights = [
-  // Каменное кольцо: бой ходит по кругу, в середину ведёт один проход.
+  // Stone ring: the fight goes around, one passage leads to the middle.
   piece('forest', {
     id: 'forest.sample.ring', role: 'fight', size: [32, 24], exits: 'w2 e2 s3',
     map: [
@@ -26,7 +26,7 @@ export const fights = [
       ['foe 13,13 21,21', 'foe 4,9 far', 'chest 15,10', 'chest 27,4'],
     ],
   }),
-  // Две поляны и брод: ручей поперёк, два моста.
+  // Two glades and a ford: a stream across, two bridges.
   piece('forest', {
     id: 'forest.sample.brook', role: 'fight', size: [40, 24], exits: 'w2 e1 e3 n3',
     map: [
@@ -50,7 +50,7 @@ export const fights = [
       ['foe 18,12 29,17', 'foe 36,12 far', 'chest 27,12', 'note 5,20'],
     ],
   }),
-  // Уступы: три стены лесенкой, между ними зигзаг и обход.
+  // Ledges: three walls in steps, a zigzag between and a way around.
   piece('forest', {
     id: 'forest.sample.steps', role: 'fight', size: [24, 32], exits: 'n1 s3 e2',
     map: [
@@ -78,7 +78,7 @@ export const fights = [
       ['foe 8,23 18,8', 'foe 20,28 far', 'secret 3,27 sound', 'note 6,20'],
     ],
   }),
-  // Валуны: открытое поле, камни и избушка посередине, укрытий много, стен нет.
+  // Boulders: open field, stones and a little hut in the middle, lots of cover, no walls.
   piece('forest', {
     id: 'forest.sample.boulders', role: 'fight', size: [32, 32], exits: 'n2 e3 s2 w3',
     map: ['####......................######', '##...........................###', '#', '', '', '', '', '', '', '', '', '', '', '#..............................#', '##............................##', '####........................####'],
@@ -90,7 +90,7 @@ export const fights = [
       ['foe 20,10 12,28', 'foe 28,8 far', 'chest 4,4'],
     ],
   }),
-  // Старый двор: стены с проломами, внутри низкие ограды.
+  // Old yard: walls with breaches, low fences inside.
   piece('forest', {
     id: 'forest.sample.yard', role: 'fight', size: [40, 32], exits: 'w3 e2 s4 n2',
     map: [
@@ -118,7 +118,7 @@ export const fights = [
       ['foe 21,12 19,22', 'foe 36,22 far', 'chest 12,8', 'secret 36,3 sound', 'note 4,5'],
     ],
   }),
-  // Овраг: провал посередине, два перехода, стрелки на той стороне.
+  // Gully: a chasm in the middle, two crossings, shooters on the far side.
   piece('forest', {
     id: 'forest.sample.gully', role: 'fight', size: [32, 32], exits: 'w1 e4 e1 s1',
     map: [
@@ -147,7 +147,7 @@ export const fights = [
       ['foe 17,13 5,10', 'chest 16,29', 'note 29,12'],
     ],
   }),
-  // Развалина с тайником: угол дома, за стеной ниша.
+  // Ruin with a stash: a house corner, a niche behind the wall.
   piece('forest', {
     id: 'forest.sample.ruin', role: 'fight', size: [32, 24], exits: 'n3 w1 s2 e3',
     map: [
@@ -172,7 +172,7 @@ export const fights = [
       ['foe 22,10 8,18', 'foe 14,8 far', 'secret 28,13 lamp', 'door 25,13 w=4 lamp', 'deadlamp 4,18', 'chest 28,22.6', 'note 28,4'],
     ],
   }),
-  // Корни: длинные изогнутые стены, толпа приходит с двух сторон.
+  // Roots: long curved walls, the crowd comes from two sides.
   piece('forest', {
     id: 'forest.sample.roots', role: 'fight', size: [40, 24], exits: 'w1 w3 e2 s4',
     map: ['###', '', '', '', '', '', '', '', '', '', '', '##......................'],
@@ -184,7 +184,7 @@ export const fights = [
       ['foe 20,11 30,18', 'foe 36,3 far', 'chest 16,4', 'secret 26,3 tracks', 'track 32,9 29,7 27,5'],
     ],
   }),
-  // Два островка в мелкой воде.
+  // Two islets in shallow water.
   piece('forest', {
     id: 'forest.sample.shoal', role: 'fight', size: [32, 24], exits: 'n1 e2 s4 w2',
     map: [

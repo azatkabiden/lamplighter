@@ -1,3 +1,3 @@
-// Лут на земле: форма в loot.ts.
+// Loot on the ground: shape in loot.ts.
 import { potion } from './loot.ts';
 export default potion;

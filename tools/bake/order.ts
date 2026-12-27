@@ -1,10 +1,10 @@
-// Порядок граней: соседние идут подряд, и видеокарта не считает одну и ту же точку заново. Вид от порядка не зависит.
+// Face order: neighbors go in a row and the GPU doesn't recompute the same point. Appearance doesn't depend on order.
 import type { Group } from '../../src/view/render/model.ts';
 
-/** Столько последних точек видеокарта помнит с запасом. */
+/** The GPU remembers this many last points with margin. */
 const KEEP = 16;
 
-/** Обходим сетку веером вокруг точки, следующей берём соседку, которая ещё в памяти (Sander, Nehab, Barczak, 2007). */
+/** Walk the mesh as a fan around a point, take next a neighbor still in cache (Sander, Nehab, Barczak, 2007). */
 export function orderIndex(g: Group): Group['index'] {
   const idx = g.index, n = g.position.length / 4, count = idx.length / 3, live = new Uint32Array(n + 1), start = new Uint32Array(n + 1);
   for (const v of idx) live[v]++;
@@ -28,7 +28,7 @@ export function orderIndex(g: Group): Group['index'] {
     hub = -1;
     let best = -1;
     for (const v of ring) if (live[v]) {
-      const age = now - when[v], rank = age + 2 * live[v] <= KEEP ? age : 0; // её веер ещё поместится в память
+      const age = now - when[v], rank = age + 2 * live[v] <= KEEP ? age : 0; // its fan will still fit in cache
       if (rank > best) { best = rank; hub = v; }
     }
     while (hub < 0 && back.length) { const v = back.pop()!; if (live[v]) hub = v; }

@@ -1,4 +1,4 @@
-// Ледяная Сова. Числа атак лежат в data/bosses.ts, здесь порядок боя: пике, перья, жаровни, буран и ледяные зеркала.
+// Ice Owl. Attack numbers are in data/bosses.ts, this is the fight flow: dive, feathers, braziers, blizzard and ice mirrors.
 import type { Content, Sim } from '../../../core/api.ts';
 import { blow, shape, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU } from '../../../core/math.ts';
@@ -13,34 +13,34 @@ const quill = blow({ tag: feathers.id, kind: 'ranged', element: 'cold', base: fe
 const gust = blow({ tag: wing.id, base: wing.damage, push: 2.5 });
 const LEN = dive.warn!.len!, WIDE = dive.warn!.w!, BRAZIER = 'owl.brazier', MIRROR = 'owl.mirror';
 
-/** Чего нет в таблице. Секунды и метры. */
+/** Things not in the table. Seconds and meters. */
 const T = {
   change: 3.2, home: 0.9,
-  /** Миг смены вида, когда крылья гасят жаровни и накрывает буран. */
+  /** The form change moment when wings put out the braziers and the blizzard hits. */
   peak: 1.9,
-  /** На земле ходит вразвалку. Дальше arm крылом не достать: вместо него перья. */
+  /** Waddles on the ground. Beyond arm the wing can't reach: feathers instead. */
   walk: 0.55, stop: 2.6, rim: row.arena / 2 - 0.8, arm: 5.6,
-  /** Дальше этого не топает, а подлетает низом, но не быстрее top м/с: своя скорость у неё 4, а «Быстрой» и такой подлёт давал 6,7. */
+  /** Doesn't stomp farther than this, but flies in low, at most top m/s: its own speed is 4, and a Swift one got 6.7 from this approach. */
   fly: 5, flit: 1.45, top: 5.85,
-  /** После связки переводит дух дольше обычного: миг для ударов. Секунд по фазам. */
+  /** Catches its breath longer than usual after a combo: a moment to hit. Seconds by phase. */
   puff: [2.2, 2.6, 2.6],
   brazierAt: 9.6, brazierR: 0.7,
-  /** Буран: видно на sight вокруг себя и у огня; за каждые frost секунд вне огня заряд холода. */
+  /** Blizzard: visibility is sight around you and by fire; each frost seconds away from fire adds a cold charge. */
   sight: 10, frost: 1.7,
-  /** Снова гасит жаровни, если какая-нибудь горит столько. Взлетает к северу от героя: сама видна целиком, а он не под ней. */
+  /** Puts out braziers again if any burns this long. Takes off north of the hero: fully visible, and the hero isn't under it. */
   snuff: 16, rise: 0.7, hover: 6,
   featherR: 0.24, ray: 9,
-  /** Перья в буран втыкаются вокруг героя: на столько ближе и дальше него. */
+  /** Feathers in a blizzard stick around the hero: this much closer and farther. */
   near: 2.2, far: 2.6,
-  /** Перед каждым пике крестом перелетает на новую сторону: дальность, время, поворот. */
+  /** Before each cross dive it flies to a new side: range, time, turn. */
   side: 9.5, glide: 0.4, turn: TAU / 3, past: 4.5, gap: 0.35,
-  /** Пока торчит во льду, удары по ней сильнее во столько раз: награда за три уворота. */
+  /** While stuck in the ice, hits on it are this many times stronger: reward for three dodges. */
   stuck: 1.5,
-  /** Круг тепла живёт столько после последнего шага Совы: пропадёт она, погаснет и он. */
+  /** The warm circle lives this long after the Owl's last tick: if it vanishes, the circle goes too. */
   warm: 20,
   mirrors: 3, mirrorAt: 12, mirrorR: 0.8, asleep: 1.5,
 };
-/** Связки по фазам, идут по кругу: их можно выучить. */
+/** Combos by phase, cycled: learnable. */
 const PLANS = [
   [['owl.dive'], ['owl.wing'], ['owl.feathers'], ['owl.wing', 'owl.dive']],
   [['owl.feathers'], ['owl.dive'], ['owl.wing', 'owl.feathers']],
@@ -53,9 +53,9 @@ const from = (me: Actor) => ({ source: me.id, team: me.team, x: me.x, z: me.z })
 const kill = (list: readonly { dead: boolean }[]): void => { for (const o of list) o.dead = true; };
 const owned = (s: Sim, def: string) => s.w.zones.filter((z) => z.def === def && !z.dead);
 
-// ───────────── Жаровни
+// ───────────── Braziers
 
-/** Огонь горит. В буран вокруг него светлый круг, где не мёрзнут. */
+/** Fire is lit. In a blizzard it has a lit circle where you don't freeze. */
 function kindle(s: Sim, p: Prop): void {
   if (p.state === 'lit') return;
   const storm = !!s.boss.active()?.data.storm, time = storm && s.difficulty.has('dark') ? N.brazierDark : FOREVER, warm = Math.min(time, T.warm);
@@ -75,9 +75,9 @@ function storm(s: Sim, me: Actor, on: boolean): void {
   me.data.storm = on ? 1 : 0;
   me.data.frostAt = s.w.time + T.frost * 2;
   s.w.env.sight = on ? T.sight : FOREVER;
-  s.w.env.weather = on ? 'метель' : '';
+  s.w.env.weather = on ? 'blizzard' : '';
 }
-/** Холод копится на том, кто не у огня. У огня оттаивает. */
+/** Cold builds up on whoever isn't by a fire. By the fire it thaws. */
 function freeze(s: Sim, me: Actor): void {
   if (!me.data.storm || me.dead) return;
   for (const p of s.w.props) if (p.def === BRAZIER && p.state === 'lit' && p.until === FOREVER) { const z = s.zone(p.data.warmth); if (z) z.until = s.w.time + T.warm; }
@@ -97,14 +97,14 @@ function begin(s: Sim, me: Actor, again: boolean): void {
   wake(s, me, again);
 }
 
-// ───────────── Полёт
+// ───────────── Flight
 
 function lift(s: Sim, me: Actor, layer: 'air' | 'ground'): void {
   if (me.layer === layer) return;
   me.layer = layer;
   s.emit('layer', { actor: me.id, layer });
 }
-/** Свободное место на арене в стороне a от точки, чем дальше, тем лучше. */
+/** A free arena spot in direction a from the point, the farther the better. */
 function perch(s: Sim, me: Actor, t: Vec, a: number, far: number): Vec & { d: number } {
   const reach = row.arena / 2 - me.r - 0.4;
   for (let d = far; d > 3; d -= 0.5) {
@@ -113,18 +113,18 @@ function perch(s: Sim, me: Actor, t: Vec, a: number, far: number): Vec & { d: nu
   }
   return { ...s.nav.nearest(t.x, t.z, me.r), d: 0 };
 }
-/** Где зависнуть: лучше всего к северу от героя, а если там стена, то сбоку. */
+/** Where to hover: best north of the hero, sideways if there's a wall. */
 function hover(s: Sim, me: Actor, t: Vec): Vec {
   const all = [0, 0.5, -0.5, 1, -1, 1.5, -1.5].map((k) => perch(s, me, t, -TAU / 4 + k, T.hover));
   return all.find((p) => p.d >= T.hover - 1) ?? all.sort((a, b) => b.d - a.d)[0];
 }
 
-/** Сколько ей лететь до края круга. В проходы у края не залетает: оттуда её не выманить. */
+/** How far it flies to the circle edge. Doesn't fly into passages at the edge: it can't be lured out of there. */
 function rim(me: Actor, at: Vec, face: number, len: number): number {
   const x = at.x - me.ai.homeX, z = at.z - me.ai.homeZ, b = x * cos(face) + z * sin(face), c = x * x + z * z - T.rim * T.rim;
   return c > 0 ? len : Math.min(len, -b + Math.sqrt(b * b - c));
 }
-/** Полоса пике рисуется ровно до того, во что Сова упрётся. */
+/** The dive strip is drawn exactly up to what the Owl will hit. */
 function aim(s: Sim, me: Actor, act: Action, at: Vec, want: number): void {
   const len = rim(me, at, act.face, want);
   const free = s.nav.ray(at.x, at.z, at.x + cos(act.face) * len, at.z + sin(act.face) * len, true), zone = s.zone(act.zone);
@@ -133,7 +133,7 @@ function aim(s: Sim, me: Actor, act: Action, at: Vec, want: number): void {
   act.data.fixed = 1;
   lie(s, me, act);
 }
-/** Ночь: из ледяного зеркала вылетает отражение. Полоса такая же, но не ранит. */
+/** Night: a reflection flies out of the ice mirror. Same strip, but it doesn't hurt. */
 function lie(s: Sim, me: Actor, act: Action): void {
   const all = things(s, MIRROR).filter((p) => p.state === 'idle'), t = s.ai.target(me);
   if (!all.length || !t) return;
@@ -151,7 +151,7 @@ function mirrors(s: Sim, me: Actor): void {
   }
   cue(s, me, 'owl.mirrors');
 }
-/** Полёт над самым льдом: сквозь героя проходит, у стены встаёт. */
+/** Flight right over the ice: passes through the hero, stops at a wall. */
 function swoop(s: Sim, me: Actor, act: Action, time: number): void {
   s.nav.dash(me, me.x + cos(act.face) * act.data.len, me.z + sin(act.face) * act.data.len, time, true);
 }
@@ -181,7 +181,7 @@ export const content: Content = {
         Object.assign(me.move, { mode: 'to', x: me.ai.homeX + hx * k, z: me.ai.homeZ + hz * k, stop: k < 1 ? 0.3 : T.stop, speed: hypot(t.x - me.x, t.z - me.z) > T.fly ? Math.min(T.flit, T.top / (me.speed * Math.max(1, 1 + me.mods.move))) : T.walk });
         if (me.restUntil > now) return;
         const lit = things(s, BRAZIER).filter((p) => p.state === 'lit');
-        // Огню дают погреть: гасит не раньше, чем прошло snuff с прошлого раза и с розжига.
+        // The fire gets to warm: put out no sooner than snuff since last time and since lighting.
         if (d.storm && !d.comboAt && now >= d.snuffAt && lit.some((p) => now - p.since > T.snuff / 2) && s.ai.attack(me, 'owl.snuff')) { d.snuffAt = now + T.snuff; return; }
         const plans = PLANS[phase], plan = plans[(d.plan ?? 0) % plans.length], far = hypot(t.x - me.x, t.z - me.z) > T.arm;
         if (combo(s, me, plan.map((id) => (far && id === 'owl.wing' ? 'owl.feathers' : id))) && !d.comboAt) d.plan = (d.plan ?? 0) + 1;
@@ -197,7 +197,7 @@ export const content: Content = {
     },
     'owl.feathers': {
       windup: feathers.windup, tail: feathers.tail, seat: 'free',
-      // Семь тонких лучей: между ними можно стоять.
+      // Seven thin rays: you can stand between them.
       start(s, me, act) {
         const hitAt = s.w.time + act.windup;
         for (const face of fan(act.face)) s.addZone({ def: 'warn', owner: me.id, team: me.team, x: me.x + cos(face) * me.r, z: me.z + sin(face) * me.r, face, shape: { kind: 'line', len: T.ray, w: T.featherR * 2 }, hitAt, until: hitAt + 0.1, swing: act.swing });
@@ -205,14 +205,14 @@ export const content: Content = {
       touch(s, me, act) {
         const { speed, range } = feathers.numbers, away = hypot(act.x - me.x, act.z - me.z) - me.r, stick = s.boss.phase(me) > 0;
         fan(act.face).forEach((face, i) => {
-          // Средние перья летят насквозь, крайние втыкаются у героя: уходить надо от всех.
+          // Middle feathers fly through, outer ones stick by the hero: dodge all of them.
           const maxDist = stick ? Math.min(range, Math.max(2.5, away + (i % 2 ? T.far : -T.near))) : range;
           s.ranged.fire({ def: 'owl.feather', owner: me.id, team: me.team, x: me.x + cos(face) * me.r, z: me.z + sin(face) * me.r, face, speed, maxDist, r: T.featherR, blow: quill, swing: act.swing, data: { stick: stick ? 1 : 0 } });
         });
       },
     },
     'owl.wing': { windup: wing.windup, tail: wing.tail, seat: 'free', warn: wing.warn!, blow: gust },
-    // Три пике крестом. Перед каждым перелетает на новую сторону, последнее короче: в его конце она и застрянет.
+    // Three cross dives. It flies to a new side before each, the last is shorter: that's where it gets stuck.
     'owl.cross': {
       windup: cross.windup, tail: cross.numbers.dash + T.gap, seat: 'free', warn: cross.warn!,
       start(s, me, act) {
@@ -241,7 +241,7 @@ export const content: Content = {
         s.ai.attack(me, 'owl.cross');
       },
     },
-    // Взлетает над ареной и тремя взмахами задувает жаровни.
+    // Rises above the arena and blows out the braziers with three flaps.
     'owl.snuff': {
       windup: 1.7, tail: 1, seat: 'free',
       start(s, me, act) {
@@ -262,7 +262,7 @@ export const content: Content = {
       const me = s.actor(t.owner);
       if (!me || me.dead) return;
       if (t.data.n === 1) { storm(s, me, true); for (const p of things(s, BRAZIER)) snuff(s, p); cue(s, me, 'owl.storm'); return; }
-      // Небо расчистилось: огни больше не нужны, но снова горят.
+      // The sky cleared: fires are no longer needed, but burn again.
       storm(s, me, false);
       kill(owned(s, 'owl.warmth'));
       for (const p of things(s, BRAZIER)) { p.until = FOREVER; kindle(s, p); }
@@ -276,7 +276,7 @@ export const content: Content = {
         const owner = s.actor(shot.owner);
         if (!shot.data.stick || (why !== 'range' && why !== 'wall') || !owner || owner.dead) return;
         const { blast, radius } = feathers.numbers;
-        // У огня перо тает и не взрывается.
+        // By a fire the feather melts and doesn't explode.
         if (owned(s, 'owl.warmth').some((z) => hypot(z.x - shot.x, z.z - shot.z) <= z.shape.r)) { cue(s, owner, 'owl.melt', shot.x, shot.z); return; }
         s.addZone({ def: 'owl.quill', owner: shot.owner, team: shot.team, x: shot.x, z: shot.z, face: atan2(shot.vz, shot.vx), shape: { r: radius }, hitAt: s.w.time + blast, until: s.w.time + blast + 0.1, blow: burst });
       },
@@ -296,7 +296,7 @@ export const content: Content = {
       hit(s, p, { blow: b }) { if (b.kind === 'flash' || b.element === 'fire' || b.statuses.some((it) => it.id === 'fire')) kindle(s, p); },
       expire: snuff,
     },
-    // Разбитое зеркало больше никого не покажет, до следующей фазы.
+    // A broken mirror shows nobody until the next phase.
     [MIRROR]: { hit(s, p, hit) { if (p.state === 'idle' && s.actor(hit.source)?.team === 'hero') s.level.setProp(p, 'open'); } },
   },
   perks: {
@@ -308,7 +308,7 @@ export const content: Content = {
   mobs: {
     owl: {
       spawn(s, me) { s.addPerk(me, 'owl.storm'); },
-      // Звёзды вернулись на небо: буран лёг, жаровни горят, посреди крыши спит добрая сова.
+      // Stars are back: blizzard down, braziers burning, a kind owl sleeps in the middle of the roof.
       died(s, me) {
         storm(s, me, false);
         kill(owned(s, 'owl.warmth')); kill(things(s, MIRROR));

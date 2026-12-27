@@ -1,9 +1,9 @@
 import type { RngState } from './rng.ts';
 
-/** Всё в этом файле — обычные данные без функций, ссылок друг на друга, NaN и Infinity: мир целиком пишется в JSON. */
+/** Everything in this file is plain data without functions, cross references, NaN or Infinity: the whole world is written to JSON. */
 
 export type Id = number;
-/** «Никогда не кончится»: Infinity в JSON не пишется. */
+/** "Never ends": Infinity is not written to JSON. */
 export const FOREVER = 1e9;
 export const DT = 1 / 60;
 export const NONE: Id = 0;
@@ -17,105 +17,105 @@ export type Slot = 'melee' | 'ranged' | 'armor';
 export type Weight = 'small' | 'normal' | 'heavy';
 export type Rank = 'plain' | 'elite' | 'guard' | 'boss';
 export type Team = 'hero' | 'foe' | 'none';
-/** ground — обычный; air — прыжок и полёт: удары по земле не достают; under — под землёй: не достаёт ничто. */
+/** ground — normal; air — jump and flight: ground hits do not reach; under — underground: nothing reaches. */
 export type Layer = 'ground' | 'air' | 'under';
 
-// ───────────── Фигуры
+// ───────────── Shapes
 
-/** Круг r; сектор r, arc (полный угол), r0; полоса len × w от точки вперёд; кольцо r0…r с проходами gaps [угол, ширина, …] в радианах от face. */
+/** Circle r; sector r, arc (full angle), r0; strip len × w forward from a point; ring r0…r with passages gaps [angle, width, …] in radians from face. */
 export interface Shape {
   kind: 'circle' | 'sector' | 'line' | 'ring';
   r: number; r0: number; arc: number; len: number; w: number;
   gaps: number[];
 }
 
-// ───────────── Урон
+// ───────────── Damage
 
 export type DamageKind =
   | 'melee' | 'ranged' | 'flash' | 'artifact'
-  | 'status'   // тик огня, яда, тления
-  | 'zone'     // лужи, горящая земля
-  | 'hazard'   // опасность уровня: газ, вагонетка, пропасть
+  | 'status'   // fire, poison, smolder tick
+  | 'zone'     // puddles, burning ground
+  | 'hazard'   // level hazard: gas, minecart, chasm
   | 'thorns' | 'echo';
 export type Element = 'none' | 'fire' | 'cold' | 'poison' | 'light' | 'shock';
-/** Чьим ростом умножать base. raw — уже готовое число. percent — доля полного здоровья цели, с потолками BALANCE. */
+/** Whose growth multiplies base. raw — already a finished number. percent — share of the target's full health, with BALANCE caps. */
 export type Scale = 'melee' | 'ranged' | 'hero' | 'foe' | 'raw' | 'percent';
 
 export type StatusId = 'fire' | 'cold' | 'frozen' | 'chill-immune' | 'poison' | 'stun' | 'slow' | 'light' | 'smolder';
 export interface StatusSpec {
   id: StatusId;
-  /** Шанс 0…1. */
+  /** Chance 0…1. */
   chance: number;
   stacks: number;
-  /** Секунды; 0 — обычное время состояния. */
+  /** Seconds; 0 — the status's usual time. */
   time: number;
-  /** Сила: доля урона удара для огня и яда, доля замедления для slow; 0 — обычная. */
+  /** Strength: share of hit damage for fire and poison, slow share for slow; 0 — usual. */
   power: number;
-  /** Оглушение из самого боя (ствол, колокол): полное и для босса. */
+  /** Stun from the combat itself (trunk, bell): full even for a boss. */
   scripted: boolean;
 }
 export interface Status { id: StatusId; stacks: number; until: number; power: number; source: Id; nextTick: number; scripted: boolean }
 
-/** Описание удара до попадания. Лежит в атаках, снарядах и зонах. */
+/** Hit description before impact. Lives in attacks, projectiles and zones. */
 export interface Blow {
-  /** Что ударило: 'hammer', 'kustar.lunge', 'legend.gorn'. */
+  /** What hit: 'hammer', 'bushling.lunge', 'legend.gorn'. */
   tag: string;
   kind: DamageKind;
   element: Element;
   scale: Scale;
   base: number;
-  /** Вторичный (рикошет, эхо, взрыв, шипы, молния): не запускает другие вторичные и не лечит. */
+  /** Secondary (ricochet, echo, blast, thorns, lightning): triggers no other secondaries and does not heal. */
   secondary: boolean;
-  /** По площади: действует спад после пятой цели. */
+  /** Area: falloff after the fifth target applies. */
   area: boolean;
-  /** Сбивает щит щитника и героя с ног. */
+  /** Knocks down the shieldbearer's shield and the hero off their feet. */
   heavy: boolean;
-  /** Урон наносится и цели в воздухе. */
+  /** Damage applies to an airborne target too. */
   hitsAir: boolean;
-  /** Отталкивание, м. Отрицательное притягивает. */
+  /** Knockback, m. Negative pulls. */
   push: number;
   critBonus: number;
-  /** Номер удара серии с 0, −1 вне серии. */
+  /** Combo hit number from 0, −1 outside a combo. */
   step: number;
   last: boolean;
   statuses: StatusSpec[];
 }
 
-/** Одно попадание. Объект один на все вызовы: крючки меняют поля, но не хранят его. */
+/** One impact. One object for all calls: hooks change fields but do not keep it. */
 export interface Hit {
   blow: Blow;
-  /** Кому засчитан урон. */
+  /** Who is credited with the damage. */
   source: Id;
   target: Id;
-  /** Снаряд, зона или предмет, через который пришёл урон, иначе 0. */
+  /** Projectile, zone or item through which the damage came, else 0. */
   via: Id;
-  /** Взмах или выстрел: общие правила «один раз за взмах» и «не больше 120%». */
+  /** Swing or shot: common rules "once per swing" and "no more than 120%". */
   swing: Id;
   x: number; z: number;
-  /** Направление толчка. */
+  /** Push direction. */
   dirX: number; dirZ: number;
-  /** Какая по счёту цель взмаха, с 0. */
+  /** Which target of the swing, from 0. */
   index: number;
-  /** blow.secondary или from.secondary. Крючки смотрят сюда, а не в blow. */
+  /** blow.secondary or from.secondary. Hooks look here, not at blow. */
   secondary: boolean;
-  /** Прибавки одного рода складываются, роды перемножаются. */
+  /** Bonuses of one kind add, kinds multiply. */
   add: number;
   cond: number;
   mul: number;
   critChance: number;
   critMul: number;
   crit: boolean;
-  /** Итог. До крючка dealt равен 0. */
+  /** Result. Before the hook dealt is 0. */
   amount: number;
-  /** Сколько ушло в щит. */
+  /** How much went into the shield. */
   absorbed: number;
-  /** Крючок отменил удар целиком (зеркало, перекат). */
+  /** A hook cancelled the hit entirely (mirror, roll). */
   cancelled: boolean;
 }
 
-// ───────────── Характеристики
+// ───────────── Stats
 
-/** Прибавки к характеристикам: 0,1 значит +10%, у *Flat абсолютное число. Каждый шаг собираются заново крючком mods, потолки ставит combat. */
+/** Stat bonuses: 0.1 means +10%, *Flat is an absolute number. Rebuilt every tick by hook mods, combat sets caps. */
 export const STATS = [
   'damage', 'meleeDamage', 'rangedDamage', 'areaDamage', 'flashDamage', 'artifactDamage',
   'attackSpeed', 'shotSpeed', 'critChance', 'critMul', 'area', 'reach',
@@ -126,22 +126,22 @@ export const STATS = [
 export type Stat = (typeof STATS)[number];
 export type Mods = Record<Stat, number>;
 
-// ───────────── Существа
+// ───────────── Creatures
 
-/** Особое свойство на существе: чара, вещь, свойство элитного, черта босса, условие Бездны. Поведение лежит в реестре perks по id. */
+/** Special trait on a creature: charm, item, elite trait, boss trait, Abyss condition. Behavior lives in the perks registry by id. */
 export interface Perk {
   id: string;
-  /** Ступень чары или 1. */
+  /** Charm rank or 1. */
   level: number;
-  /** uid вещи или '' . */
+  /** Item uid or '' . */
   from: string;
   data: Record<string, number>;
 }
 
-/** Замах → касание → хвост. Время копится с учётом темпа: t += dt × tempo × speed. */
+/** Windup → contact → recovery. Time accumulates with tempo: t += dt × tempo × speed. */
 export interface Action {
   id: string;
-  /** Номер удара в серии или в связке. */
+  /** Hit number in a combo or chain. */
   step: number;
   phase: 'windup' | 'hold' | 'tail';
   t: number;
@@ -149,83 +149,83 @@ export interface Action {
   total: number;
   speed: number;
   held: number;
-  /** Множители этого удара: площадь и урон. Меняют крючки до касания. */
+  /** Multipliers of this hit: area and damage. Traits change them before contact. */
   area: number; power: number;
   swing: Id;
   face: number;
-  /** Куда нацелен. */
+  /** Where it is aimed. */
   x: number; z: number;
-  /** Нарисованная опасная зона. */
+  /** Drawn danger zone. */
   zone: Id;
   data: Record<string, number>;
 }
 
-/** Навязанное движение: перекат, рывок, прыжок, крюк. Двигает nav, остальное движение на это время молчит. */
+/** Forced movement: roll, dash, jump, hook. nav moves it, other movement is silent meanwhile. */
 export interface Drive {
   mode: 'dash' | 'leap' | 'pull';
-  /** Начало и цель. */
+  /** Start and goal. */
   x0: number; z0: number; x: number; z: number;
   t: number; time: number;
-  /** Проходит сквозь существ. */
+  /** Passes through creatures. */
   ghost: boolean;
-  /** Останавливается у стены и ставит hitWall. Законченный drive (t = time) виден ещё один шаг, потом null. */
+  /** Stops at a wall and sets hitWall. A finished drive (t = time) is visible one more tick, then null. */
   hitWall: boolean;
-  /** Сквозь кого уже прошёл. */
+  /** Whom it has already passed through. */
   passed: Id[];
 }
 
-/** Просьба идти. Пишет ai или hero, исполняет nav. */
+/** Request to walk. Written by ai or hero, executed by nav. */
 export interface Move {
   mode: 'stay' | 'dir' | 'to';
-  /** Направление (длина до 1) или точка. */
+  /** Direction (length up to 1) or point. */
   x: number; z: number;
-  /** Доля своей скорости. */
+  /** Share of own speed. */
   speed: number;
-  /** Остановиться на таком расстоянии от точки. */
+  /** Stop at this distance from the point. */
   stop: number;
-  /** Пишет nav: сколько секунд не удаётся приблизиться. */
+  /** Written by nav: seconds without getting closer. */
   stuck: number;
 }
 
 export interface Actor {
   id: Id;
-  /** Вид из данных: 'hero', 'shoroh', 'boss.toad', 'decoy'. */
+  /** Kind from data: 'hero', 'rustle', 'boss.toad', 'decoy'. */
   def: string;
   team: Team;
   rank: Rank;
   weight: Weight;
-  /** Рекомендованная сила, по ней рост. У героя не используется. */
+  /** Recommended Power, growth follows it. Unused for the hero. */
   power: number;
   bornAt: number;
 
   x: number; z: number; face: number;
-  /** Прошлый шаг: картинка сглаживает между ними. */
+  /** Previous tick: the picture smooths between them. */
   px: number; pz: number; pface: number;
   vx: number; vz: number;
-  /** Внешняя сила этого шага, м/с: ветер, вдох, лента. Складывают зоны, обнуляет мир. */
+  /** External force of this tick, m/s: wind, inhale, belt. Zones add it, the world zeroes it. */
   fx: number; fz: number;
-  /** Толчок, гаснет сам. */
+  /** Push, fades by itself. */
   kx: number; kz: number;
   r: number;
   speed: number;
   layer: Layer;
   platform: Id;
-  /** Последнее безопасное место на суше. */
+  /** Last safe spot on land. */
   safeX: number; safeZ: number;
 
   hp: number; maxHp: number;
   shield: number; shieldUntil: number;
-  /** Урон не опускает здоровье ниже (порог фазы, конец Гасильщика). */
+  /** Damage does not lower health below (phase threshold, the Snuffer's end). */
   hpFloor: number;
-  /** Лечение не поднимает выше (порог фазы). */
+  /** Healing does not raise above (phase threshold). */
   hpCap: number;
-  /** Общее здоровье: урон получает это существо (Хор, Близнецы). */
+  /** Shared health: this creature takes the damage (The Choir, The Twins). */
   body: Id;
-  /** Перекат и передышка после удара: закрывает прямые удары, но не состояния и лужи. */
+  /** Roll and breather after a hit: blocks direct hits but not statuses and puddles. */
   safeUntil: number;
-  /** Закрывает любой урон, включая состояния и лужи: Дверь маяка, смена фазы, возврат к привалу. */
+  /** Blocks any damage, statuses and puddles included: Beacon Door, phase change, return to campfire. */
   wardUntil: number;
-  /** Множитель времени: замедление, песочные часы. Ставит combat. */
+  /** Time multiplier: slow, hourglass. Set by combat. */
   tempo: number;
   statuses: Status[];
   perks: Perk[];
@@ -234,46 +234,46 @@ export interface Actor {
   move: Move;
   drive: Drive | null;
   action: Action | null;
-  /** Раньше этого времени новую атаку не начинать. */
+  /** Do not start a new attack before this time. */
   restUntil: number;
-  /** Кого бьёт. Приманка: lure важнее target, пока время не вышло. */
+  /** Whom it hits. Decoy: lure outranks target until time runs out. */
   target: Id;
   lure: Id; lureUntil: number;
-  /** Спрятан: куст, тьма, стелс. Показан насильно до revealUntil. */
+  /** Hidden: bush, darkness, stealth. Forcibly shown until revealUntil. */
   hidden: boolean; revealUntil: number;
   ai: { state: string; since: number; homeX: number; homeZ: number; group: number };
-  /** Хозяин призванного. Призванный не даёт наград. */
+  /** Owner of a summon. A summon gives no rewards. */
   master: Id;
-  /** Доля награды и заряда вспышки: 1, призванный 0 и 0,5. */
+  /** Share of reward and flash charge: 1, summon 0 and 0.5. */
   reward: number; charge: number;
-  /** Мертво, в конце шага уйдёт из списка. */
+  /** Dead, leaves the list at the end of the tick. */
   dead: boolean;
   data: Record<string, number>;
 }
 
-// ───────────── Снаряды, зоны, предметы
+// ───────────── Projectiles, zones, items
 
 export interface Shot {
   id: Id; def: string; owner: Id; team: Team;
   x: number; z: number; px: number; pz: number;
   vx: number; vz: number; r: number;
-  /** Дуга: летит над всем и падает в точку tx, tz за время total. 0 — прямой полёт. */
+  /** Arc: flies over everything and lands at tx, tz in time total. 0 — straight flight. */
   total: number; tx: number; tz: number;
   t: number; dist: number; maxDist: number;
   pierce: number; bounce: number;
-  /** Возврат к хозяину (диски, копьё). */
+  /** Return to owner (discs, spear). */
   returning: boolean;
-  /** Можно отбить ударом. */
+  /** Can be batted back with a hit. */
   parry: boolean;
-  /** Проходит сквозь стены. */
+  /** Passes through walls. */
   ghost: boolean;
   tempo: number;
   blow: Blow;
-  /** Множитель урона этого полёта: пробой, рикошет, натяжение. */
+  /** Damage multiplier of this flight: pierce, ricochet, draw. */
   mul: number;
-  /** Рост и сумма прибавок хозяина в миг пуска, идут в HitFrom. grown 0 — не запечено. */
+  /** Owner's growth and bonus sum at launch, go into HitFrom. grown 0 — not baked. */
   grown: number; add: number;
-  /** World.chain в миг рождения, ставит sim. */
+  /** World.chain at birth, set by sim. */
   chain?: number;
   swing: Id;
   hits: Id[];
@@ -281,89 +281,89 @@ export interface Shot {
   data: Record<string, number>;
 }
 
-/** Зона на земле: предупреждение, лужа, свет, тьма, куст, ветер, вдох, волна. */
+/** Ground zone: warning, puddle, light, darkness, bush, wind, inhale, wave. */
 export interface Zone {
   id: Id;
-  /** Поведение и вид: 'warn', 'fire', 'poison', 'light', 'bush', 'wind', … */
+  /** Behavior and look: 'warn', 'fire', 'poison', 'light', 'bush', 'wind', … */
   def: string;
   owner: Id;
-  /** Чья зона: вредит чужим; 'none' вредит всем. */
+  /** Whose zone: harms the others; 'none' harms all. */
   team: Team;
   shape: Shape;
   x: number; z: number; face: number;
   px: number; pz: number;
   vx: number; vz: number;
-  /** Рост радиуса, м/с: кольцевая волна. */
+  /** Radius growth, m/s: ring wave. */
   grow: number;
-  /** Едет вместе с существом. */
+  /** Travels with a creature. */
   follow: Id;
   from: number;
-  /** Заполнение предупреждения заканчивается здесь, тогда же удар. */
+  /** Warning fill ends here, the hit then too. */
   hitAt: number;
   until: number;
-  /** Тик урона раз в every секунд; 0 — урона нет. */
+  /** Damage tick once per every seconds; 0 — no damage. */
   every: number; nextTick: number;
   blow: Blow | null;
-  /** Множитель урона зоны. */
+  /** Zone damage multiplier. */
   mul: number;
-  /** Рост и прибавки героя в миг создания, как у снаряда. 0 — не запечено. chain: World.chain в тот же миг. Ставит sim. */
+  /** Hero's growth and bonuses at creation, as for a projectile. 0 — not baked. chain: World.chain at the same moment. Set by sim. */
   grown?: number; add?: number; chain?: number;
-  /** Множитель времени: зона замаха идёт вместе с замахом (ai ставит tempo × speed). Сдвигает from, hitAt, until, nextTick. */
+  /** Time multiplier: a windup zone moves with the windup (ai sets tempo × speed). Shifts from, hitAt, until, nextTick. */
   tempo: number;
-  /** Ветер: постоянная сила. Вдох: pull к центру (минус отталкивает), м/с. */
+  /** Wind: constant force. Inhale: pull to center (negative pushes), m/s. */
   windX: number; windZ: number; pull: number;
-  /** Свет: здесь светло. */
+  /** Light: it is bright here. */
   light: boolean;
-  /** Прячет стоящих внутри. */
+  /** Hides those inside. */
   cover: boolean;
-  /** Кого уже ударила (волна бьёт один раз). null — бьёт каждый тик. */
+  /** Whom it has already hit (a wave hits once). null — hits every tick. */
   hits: Id[] | null;
   swing: Id;
   dead: boolean;
   data: Record<string, number>;
 }
 
-/** Предмет арены или уровня с состояниями: сундук, колокол, жаровня, кристалл, ствол, рычаг, вагонетка, привал, маяк. */
+/** Arena or level item with states: chest, bell, brazier, crystal, trunk, lever, minecart, campfire, beacon. */
 export interface Prop {
   id: Id; def: string;
   x: number; z: number; face: number; px: number; pz: number;
   vx: number; vz: number; r: number;
   state: string;
   since: number;
-  /** Когда сработает крючок expire: лампа гаснет, кристалл тускнеет. */
+  /** When hook expire fires: lamp goes out, crystal dims. */
   until: number;
-  /** 0 — нельзя бить или бьётся без счёта. */
+  /** 0 — cannot be hit or is hit without counting. */
   hp: number;
   uses: number;
-  /** Радиус света, 0 — тёмный. */
+  /** Light radius, 0 — dark. */
   light: number;
   solid: boolean;
-  /** Место на карте, по нему помнят открытые сундуки. */
+  /** Spot on the map, opened chests are remembered by it. */
   spot: string;
   dead: boolean;
   data: Record<string, number>;
 }
 
-/** Плот, клеть, вагончик, трамвай. Везёт стоящих на нём, вода и пропасть под ним не опасны. */
+/** Raft, cage, car, tram. Carries those standing on it, water and chasm below are harmless. */
 export interface Platform {
   id: Id; def: string;
   x: number; z: number; px: number; pz: number;
-  /** Половины сторон и поворот. */
+  /** Half sides and rotation. */
   hw: number; hd: number; face: number;
   speed: number;
   path: Vec[];
-  /** Следующая точка пути. */
+  /** Next path point. */
   at: number;
   moving: boolean;
-  /** Борта: сойти нельзя, пока едет. */
+  /** Sides: no getting off while moving. */
   closed: boolean;
   dead: boolean;
   data: Record<string, number>;
 }
 
-/** Отрезок толщиной r или круг (концы совпадают). */
+/** Segment of thickness r or circle (ends coincide). */
 export interface Wall { x: number; z: number; x2: number; z2: number; r: number; low: boolean }
-/** Временная стена: семечко, снежная стенка, ворота. low пропускает снаряды и взгляд. Разбиваемая: рядом предмет, чей hit зовёт dropWall. */
+/** Temporary wall: seed, snow wall, gate. low lets projectiles and sight pass. Breakable: an item beside whose hit calls dropWall. */
 export interface TempWall extends Wall { id: Id; def: string; owner: Id; until: number; dead: boolean }
 
 export interface Drop {
@@ -371,33 +371,33 @@ export interface Drop {
   kind: 'item' | 'embers' | 'spark' | 'artifact' | 'note' | 'lens';
   x: number; z: number; from: Vec;
   amount: number;
-  /** Артефакт, записка, линза. */
+  /** Artifact, note, lens. */
   ref: string;
   item: Item | null;
   bornAt: number; until: number;
   dead: boolean;
 }
 
-/** Отложенное дело: поведение в реестре timers. */
+/** Deferred task: behavior in the timers registry. */
 export interface Timer {
   id: Id; def: string; at: number; owner: Id; target: Id;
   x: number; z: number;
   data: Record<string, number>;
   dead: boolean;
-  /** World.chain в миг, когда завели. */
+  /** World.chain at the moment it was set. */
   chain: number;
 }
 
-// ───────────── Карта (строится по зерну, в сохранение не входит)
+// ───────────── Map (built from a seed, not saved)
 
 export type GroundKind = 'floor' | 'shallow' | 'deep' | 'pit' | 'lava' | 'ice' | 'rail';
-/** Прямоугольник с поворотом. Затоплен, когда level ниже env.water: floor → shallow → deep. */
+/** Rectangle with rotation. Flooded when level is below env.water: floor → shallow → deep. */
 export interface Ground { kind: GroundKind; x: number; z: number; hw: number; hd: number; face: number; level: number }
 export interface Spot { id: string; kind: string; x: number; z: number; face: number; tags: string[] }
-/** Поставленный кусок карты: по нему картинка рисует, а мини-карта открывает. */
+/** Placed map piece: the picture draws by it and the minimap reveals it. */
 export interface Placed { piece: string; x: number; z: number; quarter: 0 | 1 | 2 | 3; mirror: boolean; w: number; d: number; layout: number; role: string }
 export interface GameMap {
-  /** Версия генератора и отпечаток: загрузка сверяет их. */
+  /** Generator version and fingerprint: loading checks them. */
   version: number;
   world: World5 | 'camp';
   bounds: { x0: number; z0: number; x1: number; z1: number };
@@ -409,25 +409,25 @@ export interface GameMap {
 
 export interface Env {
   water: number; waterTarget: number; waterSpeed: number;
-  /** Сколько видно вокруг героя, м; FOREVER — без тумана. */
+  /** How far is visible around the hero, m; FOREVER — no fog. */
   sight: number;
-  /** Дальше стрелки не бьют. */
+  /** Shooters do not hit farther. */
   shootRange: number;
-  /** Темно: вне света враги и опасности не видны. */
+  /** Dark: outside light foes and hazards are invisible. */
   dark: boolean;
-  /** 0 холодный мир … 1 тёплый. */
+  /** 0 cold world … 1 warm. */
   warm: number; warmTarget: number;
   weather: string;
-  /** Множители времени: враги и их снаряды, отдельно стражи и боссы (песочные часы). */
+  /** Time multipliers: foes and their projectiles, separately guardians and bosses (hourglass). */
   foeTempo: number; bossTempo: number;
-  /** Секунд на разгон и остановку: гололёд 0,5. */
+  /** Seconds to accelerate and stop: black ice 0.5. */
   accel: number;
 }
 
-// ───────────── Прогресс
+// ───────────── Progress
 
 export interface Charm {
-  /** Два варианта с выпадения, выбранный: 0, 1 или −1. */
+  /** Two options from the drop, chosen: 0, 1 or −1. */
   options: [string, string];
   pick: -1 | 0 | 1;
   level: 0 | 1 | 2 | 3;
@@ -435,9 +435,9 @@ export interface Charm {
 export interface Item {
   uid: string;
   slot: Slot;
-  /** Семейство или комплект. */
+  /** Family or set. */
   family: string;
-  /** Легендарная вещь или ''. */
+  /** Legendary item or ''. */
   legend: string;
   rarity: Rarity;
   power: number;
@@ -446,13 +446,13 @@ export interface Item {
   invested: number;
   locked: boolean;
   fresh: boolean;
-  /** Выдана на время испытания. */
+  /** Lent for the trial. */
   temporary: boolean;
-  /** Стартовая замена пропавшей в Бездне вещи: разбирается за 0. Поля нет у обычных вещей. */
+  /** Starter replacement of an item lost in the Abyss: salvages for 0. Ordinary items lack the field. */
   starter?: true;
 }
 
-/** Всё, что переживает вылазку. Отдельные разделы ведут свои модули, см. CONTRACTS. */
+/** Everything that outlives a run. Separate sections are run by their modules, see CONTRACTS. */
 export interface Profile {
   version: number;
   createdAt: number;
@@ -469,14 +469,14 @@ export interface Profile {
   notes: string[]; seenItems: string[]; seenFoes: Record<string, number>; seenPieces: string[];
   achievements: string[]; decor: string[];
   counters: Record<string, number>;
-  /** Собственные разделы модулей. */
+  /** Modules' own sections. */
   parts: ProfileParts;
 }
 
 export type RunKind = 'camp' | 'campaign' | 'abyss' | 'trial';
 export interface RunSpec {
   kind: RunKind;
-  /** '1-1' … '5-3', 'camp', для Бездны 'floor-7'. */
+  /** '1-1' … '5-3', 'camp', for the Abyss 'floor-7'. */
   level: string;
   difficulty: Difficulty;
   power: number;
@@ -486,9 +486,9 @@ export interface RunSpec {
 export interface Run extends RunSpec {
   startedAt: number;
   tries: number;
-  /** Последний привал: место спауна. */
+  /** Last campfire: spawn spot. */
   rest: string;
-  /** Маяк зажжён, испытание пройдено или «забрать». */
+  /** Beacon lit, trial passed or "take". */
   done: boolean;
   over: '' | 'win' | 'lost' | 'left';
   opened: string[];
@@ -496,45 +496,45 @@ export interface Run extends RunSpec {
   xp: number; embers: number; found: string[];
 }
 
-/** Состояние героя сверх Actor. */
+/** Hero state beyond Actor. */
 export interface Hero {
   id: Id;
   aimX: number; aimZ: number;
-  /** Кнопки, нажатые чуть раньше времени: время нажатия, −1 — нет. */
+  /** Buttons pressed slightly early: press time, −1 — none. */
   buffered: Record<Button, number>;
   held: Record<Button, boolean>;
   dodge: { charges: number; refillAt: number };
   flash: number;
-  /** Запас дальнего оружия; следующий заряд сам. */
+  /** Ranged weapon stock; next charge by itself. */
   ammo: number; ammoMax: number; ammoRefillAt: number;
   combo: number; comboUntil: number;
   combatUntil: number;
   downUntil: number; downAgainAt: number;
-  /** Мёртв и ждёт возврата к привалу. */
+  /** Dead and waiting to return to the campfire. */
   reviveAt: number;
-  /** Что под E и сколько ещё держать. */
+  /** What is under E and how long still to hold. */
   useProp: Id; useLeft: number; useTime: number;
 }
 
 export type Button = 'melee' | 'ranged' | 'dodge' | 'flash' | 'potion' | 'use' | 'art1' | 'art2' | 'art3';
 export const BUTTONS: readonly Button[] = ['melee', 'ranged', 'dodge', 'flash', 'potion', 'use', 'art1', 'art2', 'art3'];
 
-/** Перезарядка: ключ 'uid вещи:свойство', 'artifact:hook', 'potion', 'flash'. Переживает снятие вещи. */
+/** Cooldown: key 'item uid:perk', 'artifact:hook', 'potion', 'flash'. Survives unequipping the item. */
 export interface Cooldown { from: number; ready: number }
 
 export type Stream = 'level' | 'loot' | 'combat' | 'ai' | 'boss' | 'shop';
 export const STREAMS: readonly Stream[] = ['level', 'loot', 'combat', 'ai', 'boss', 'shop'];
 
-/** Модуль дополняет через declare module и кладёт своё состояние под своим именем. */
+/** A module extends it via declare module and puts its state under its own name. */
 export interface ModuleState {}
 export interface ProfileParts {}
 
 export interface World {
   tick: number;
-  /** Секунды: tick / 60. Все until, at, since считаются в них. */
+  /** Seconds: tick / 60. All until, at, since are counted in them. */
   time: number;
   nextId: Id;
-  /** Чьи крючки идут сейчас: 0 ничьи, 1 первичного удара, 2 вторичного, 3 тика состояния. Ведёт combat, между шагами 0. */
+  /** Whose hooks are running now: 0 none, 1 primary hit, 2 secondary, 3 status tick. Run by combat, 0 between ticks. */
   chain: number;
   rng: Record<Stream, RngState>;
   run: Run;
@@ -550,11 +550,11 @@ export interface World {
   walls: TempWall[];
   drops: Drop[];
   timers: Timer[];
-  /** Растёт при каждом изменении проходимости: стены, вода, двери. */
+  /** Grows on every passability change: walls, water, doors. */
   navVersion: number;
   mod: ModuleState;
 }
 
-/** Мир для картинки, звука и интерфейса: менять нельзя. */
+/** World for picture, sound and UI: must not be changed. */
 export type DeepReadonly<T> = T extends (infer U)[] ? readonly DeepReadonly<U>[] : T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 export type WorldView = DeepReadonly<World>;

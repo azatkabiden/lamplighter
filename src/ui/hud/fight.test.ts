@@ -1,4 +1,4 @@
-// Экран боя в настоящем Chromium: раскладка всех состояний, сверка с миром, метки, карта, цена кадра.
+// Combat screen in real Chromium: layout of all states, check against world, marks, map, frame cost.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HERO } from '../../data/rules.ts';
@@ -7,13 +7,13 @@ import { flat, go, layout, page, problems, run, stand, text, top } from '../kit/
 
 stand('fight');
 
-test('все состояния боя: ничего не вылезло, не обрезано, не накрыто и не мельче 14', { timeout: 180_000 }, async () => {
-  // Остальные проверяет rest.test.ts.
+test('all combat states: nothing sticks out, clipped, covered or smaller than 14', { timeout: 180_000 }, async () => {
+  // rest.test.ts checks the rest.
   assert.deepEqual(await layout(states.map((s) => s.id).filter((id) => !/^(pause|results|down)/.test(id))), []);
   assert.deepEqual(problems, []);
 });
 
-test('худший случай: сколько находок и строк видно', async () => {
+test('worst case: how many finds and lines are visible', async () => {
   const seen = (): Promise<number[]> => run(() => [[...document.querySelectorAll('.find')].filter((n) => getComputedStyle(n).visibility !== 'hidden').length, document.querySelectorAll('.herald .line').length]);
   for (const [query, want] of [['', [4, 3]], ['&scale=1.4&big', [2, 1]], ['&scale=1.4&big&long', [2, 1]]] as [string, number[]][]) {
     await go(`state=worst${query}`);
@@ -21,39 +21,39 @@ test('худший случай: сколько находок и строк в�
     assert.deepEqual(await seen(), want, query);
   }
   await go('state=loot');
-  assert.deepEqual((await seen())[0], 4, 'без сообщений места на все четыре');
+  assert.deepEqual((await seen())[0], 4, 'without messages there is room for all four');
 });
 
-test('гибель, попытки, фазы и свойства босса', async () => {
+test('death, attempts, boss phases and traits', async () => {
   const down = async (state: string): Promise<[string, number, number]> => { await go(`state=${state}`); return [flat(await text('.fallen')), await page.locator('.fallen .lamp').count(), await page.locator('.fallen .lamp.lost').count()]; };
-  assert.deepEqual(await down('down'), ['Огонь ещё держитОсталось 2 попытки. Возврат к привалу.', 3, 1]);
-  assert.deepEqual(await down('down-last'), ['Огонь ещё держитПоследняя попытка. Возврат ко входу.', 3, 1]);
-  assert.deepEqual(await down('down-over'), ['Огонь погасОпыт, угольки и вещи остаются с тобой.', 3, 1]);
-  assert.match((await down('down-warm'))[0], /попытка не тратится/);
+  assert.deepEqual(await down('down'), ['The fire still holds2 attempts left. Back to the campfire.', 3, 1]);
+  assert.deepEqual(await down('down-last'), ['The fire still holdsLast attempt. Back to the entrance.', 3, 1]);
+  assert.deepEqual(await down('down-over'), ['The fire went outYou keep your XP, embers and items.', 3, 1]);
+  assert.match((await down('down-warm'))[0], /no attempt spent/);
   await go('state=boss');
   const gems = (): Promise<string[]> => run(() => [...document.querySelectorAll('.gems i')].map((g) => g.className));
   assert.deepEqual(await gems(), ['past', 'now', '']);
   await run((ui) => { ui.sim.boss.active().data.phase = 2; ui.hud.update(0); });
   assert.deepEqual(await gems(), ['past', 'past', 'now']);
   await go('state=boss-shield');
-  assert.deepEqual([await text('.traits'), await text('.boss .line')], ['Огненный след · Последний вздох', 'Неуязвим']);
+  assert.deepEqual([await text('.traits'), await text('.boss .line')], ['Fire Trail · Last Breath', 'Invulnerable']);
   const [fill, ward] = await run((ui) => { const a = ui.sim.boss.active(), x = (n: string): number => new DOMMatrix(getComputedStyle(document.querySelector(`.boss ${n}`)!).transform).m41 / document.querySelector<HTMLElement>('.boss .pipe')!.offsetWidth + 1; return [x('.fill') - a.hp / a.maxHp, x('.ward') - a.shield / a.maxHp]; });
   assert.ok(Math.abs(fill) < 0.003 && Math.abs(ward) < 0.003, `${fill} ${ward}`);
   await run((ui) => { ui.sim.boss.active().shieldUntil = 0; ui.hud.update(0); });
-  assert.ok(await run(() => new DOMMatrix(getComputedStyle(document.querySelector('.boss .ward')!).transform).m41 <= -document.querySelector<HTMLElement>('.boss .pipe')!.offsetWidth + 1), 'щит после срока не виден');
+  assert.ok(await run(() => new DOMMatrix(getComputedStyle(document.querySelector('.boss .ward')!).transform).m41 <= -document.querySelector<HTMLElement>('.boss .pipe')!.offsetWidth + 1), 'the shield is not visible after expiry');
 });
 
-test('за весь бой надписи и шторки сходятся с миром', async () => {
+test('labels and veils match the world for the whole fight', async () => {
   await go('state=live');
   const { wrong, seen, maps, frames } = await run((ui) => {
     const { sim: s, hud, stage, still } = ui, { w } = s, me = s.hero.actor(), wrong = new Set<string>(), seen = new Set<string>(), $ = (q: string): HTMLElement => document.querySelector(q)!;
     still(true);
     const plain = (t: string | null): string => (t ?? '').replace(/\u00a0/g, ''), y = (n: Element): number => { const m = new DOMMatrix(getComputedStyle(n).transform); return m.m22; };
-    const is = (what: string, got: unknown, want: unknown): void => { if (got !== want) wrong.add(`${what}: ${got} вместо ${want}`); };
-    const near = (what: string, got: number, want: number): void => { if (Math.abs(got - want) > 0.02) wrong.add(`${what}: ${got.toFixed(3)} вместо ${want.toFixed(3)}`); };
+    const is = (what: string, got: unknown, want: unknown): void => { if (got !== want) wrong.add(`${what}: ${got} instead of ${want}`); };
+    const near = (what: string, got: number, want: number): void => { if (Math.abs(got - want) > 0.02) wrong.add(`${what}: ${got.toFixed(3)} instead of ${want.toFixed(3)}`); };
     Object.assign(w.profile, { level: 14, artifacts: ['top', 'bell'], artifactSlots: ['top', 'bell', ''] });
     let maps = 0;
-    // Первый заряд начал копиться до боя: его начала не знаем.
+    // The first charge began filling before the fight: its start is unknown.
     let refill = w.hero.dodge.refillAt, from = 0;
     const born = new Map<any, number>();
     const c = $('.compass canvas') as HTMLCanvasElement, ctx = c.getContext('2d')!, draw = ctx.rotate.bind(ctx);
@@ -70,43 +70,43 @@ test('за весь бой надписи и шторки сходятся с м
       if (slow && !born.has(slow)) born.set(slow, t);
       const d = w.hero.dodge, pip = document.querySelectorAll('.dodges b')[d.charges];
       if (d.refillAt !== refill) { refill = d.refillAt; from = t; }
-      if (pip && from && refill > t) near('перекат копится', y(pip), (t - from) / (refill - from));
+      if (pip && from && refill > t) near('rolls accumulate', y(pip), (t - from) / (refill - from));
       if (i % 3) continue;
       const hp = Math.min(Math.round(me.maxHp), Math.ceil(me.hp - 1e-6)), sh = me.shieldUntil > t ? Math.ceil(me.shield) : 0;
-      if (me.hp > 0) is('здоровье', plain($('.life .value').textContent), `${hp} / ${Math.round(me.maxHp)}${sh ? ` +${sh}` : ''}`);
-      if (sh) seen.add('щит');
-      is('запас', $('.ammo').textContent, String(Math.floor(w.hero.ammo + 1e-3)));
-      if (w.hero.ammo < 5) seen.add('запас');
-      is('угольки', plain($('.purse b').textContent), String(w.profile.embers));
+      if (me.hp > 0) is('health', plain($('.life .value').textContent), `${hp} / ${Math.round(me.maxHp)}${sh ? ` +${sh}` : ''}`);
+      if (sh) seen.add('shield');
+      is('reserve', $('.ammo').textContent, String(Math.floor(w.hero.ammo + 1e-3)));
+      if (w.hero.ammo < 5) seen.add('reserve');
+      is('coals', plain($('.purse b').textContent), String(w.profile.embers));
       const cool = (what: string, box: Element, key: string): void => {
         const k = w.cooldowns[key], on = !!k && k.ready > t;
-        is(`${what}: идёт`, box.classList.contains('wait'), on);
+        is(`${what}: running`, box.classList.contains('wait'), on);
         is(what, box.querySelector('.left')!.textContent, on ? String(Math.ceil(k.ready - t)) : '');
-        if (on) { seen.add(what); near(`${what}: шторка`, y(box.querySelector('.veil')!), 1 - (t - k.from) / (k.ready - k.from)); }
+        if (on) { seen.add(what); near(`${what}: veil`, y(box.querySelector('.veil')!), 1 - (t - k.from) / (k.ready - k.from)); }
       };
-      cool('зелье', $('.life .slot'), 'potion'); cool('волчок', slots[0], 'artifact:top'); cool('колокол', slots[1], 'artifact:bell');
+      cool('potion', $('.life .slot'), 'potion'); cool('top', slots[0], 'artifact:top'); cool('bell', slots[1], 'artifact:bell');
       const v = Math.min(100, Math.floor(w.hero.flash + 1e-6));
-      is('вспышка', $('.flash').getAttribute('aria-label'), `Вспышка: ${v}%`);
-      is('вспышка готова', $('.flash').classList.contains('full'), v >= 100 && (w.cooldowns.flash?.ready ?? 0) <= t);
-      is('перекаты', document.querySelectorAll('.dodges .full').length, w.hero.dodge.charges);
-      if (w.hero.dodge.charges < 2) seen.add('перекаты');
+      is('flash', $('.flash').getAttribute('aria-label'), `Flash: ${v}%`);
+      is('flash ready', $('.flash').classList.contains('full'), v >= 100 && (w.cooldowns.flash?.ready ?? 0) <= t);
+      is('rolls', document.querySelectorAll('.dodges .full').length, w.hero.dodge.charges);
+      if (w.hero.dodge.charges < 2) seen.add('rolls');
       for (const id of ids) {
         const all = me.statuses.filter((q: any) => q.id === id && q.until > t), best = all.sort((a: any, b: any) => b.power - a.power)[0], node = $(`.status.${id}`);
-        is(`состояние ${id}`, !node.hidden, !!best && me.hp > 0);
-        if (best && id === 'slow') { seen.add('замедление'); near('замедление: сильнейшее', y(node.querySelector('.drain')!), 1 - (t - born.get(best)!) / (best.until - born.get(best)!)); }
+        is(`status ${id}`, !node.hidden, !!best && me.hp > 0);
+        if (best && id === 'slow') { seen.add('slow'); near('slow: strongest', y(node.querySelector('.drain')!), 1 - (t - born.get(best)!) / (best.until - born.get(best)!)); }
       }
     }
     return { wrong: [...wrong], seen: [...seen].sort(), maps, frames };
   });
   assert.deepEqual(wrong, []);
-  assert.deepEqual(seen, ['волчок', 'запас', 'зелье', 'колокол', 'замедление', 'перекаты', 'щит'].sort(), 'всё проверенное действительно было');
-  assert.ok(maps > 5 && maps < frames / 3, `карта рисовалась ${maps} раз за ${frames} кадров`);
+  assert.deepEqual(seen, ['top', 'reserve', 'potion', 'bell', 'slow', 'rolls', 'shield'].sort(), 'everything checked really happened');
+  assert.ok(maps > 5 && maps < frames / 3, `map drawn ${maps} times in ${frames} frames`);
 });
 
-test('щит после срока, дробный запас луча, потраченное удержание', async () => {
+test('shield after expiry, fractional beam ammo, spent hold', async () => {
   await go('state=fight-huge');
-  assert.equal(await text('.ammo'), '2,7');
-  assert.match(await text('.life .value'), /\+2 450$/);
+  assert.equal(await text('.ammo'), '2.7');
+  assert.match(await text('.life .value'), /\+2,450$/);
   await run((ui) => { ui.sim.hero.actor().shieldUntil = 0; ui.hud.update(0); });
   assert.doesNotMatch(await text('.life .value'), /\+/);
   await go('state=use');
@@ -116,25 +116,25 @@ test('щит после срока, дробный запас луча, потр
   assert.equal(await strip(), 0);
 });
 
-test('находка живёт три секунды по кадрам, на паузе ждёт', async () => {
+test('a find lives three seconds by frames, waits on pause', async () => {
   await go('state=loot');
   const n = (dt: number, k: number): Promise<number> => run((ui, [d, times]) => { for (let i = 0; i < times; i++) { ui.sim.step(ui.stage.t.emptyInput()); ui.hud.update(d); } return document.querySelectorAll('.find:not(.leaving)').length; }, [dt, k]);
   assert.equal(await n(1 / 60, 150), 4);
-  assert.equal(await run((ui) => { for (let i = 0; i < 600; i++) ui.hud.update(1 / 60); return document.querySelectorAll('.find:not(.leaving)').length; }), 4, 'мир стоит');
+  assert.equal(await run((ui) => { for (let i = 0; i < 600; i++) ui.hud.update(1 / 60); return document.querySelectorAll('.find:not(.leaving)').length; }), 4, 'the world stands');
   assert.equal(await n(1 / 60, 20), 0);
 });
 
-/** Прогоняет кадры неподвижного мира: время идёт только у экрана боя. */
+/** Runs frames of a still world: time passes only for the combat screen. */
 const idle = (seconds: number): Promise<void> => run((ui, n) => { for (let i = 0; i < n; i++) { ui.sim.w.tick++; ui.hud.update(1 / 60); } }, Math.round(seconds * 60));
-/** Какие части сейчас плотные. */
+/** Which parts are solid now. */
 const awake = (): Promise<string[]> => run(() => {
-  const name = (n: Element): string => (n.closest('.weapons') ? (n.nextElementSibling ? 'ближнее' : 'дальнее') : n.closest('.arts') && !n.matches('.flash') ? `артефакт ${[...n.parentElement!.children].indexOf(n) + 1}`
-    : n.matches('.life .bar') ? 'здоровье' : n.matches('.status') ? `состояние ${n.className.split(' ')[1]}` : [['.potion', 'зелье'], ['.flash', 'вспышка'], ['.compass', 'карта'], ['.purse', 'угольки'], ['.boss', 'босс']].find(([q]) => n.matches(q))?.[1] ?? n.className);
+  const name = (n: Element): string => (n.closest('.weapons') ? (n.nextElementSibling ? 'melee' : 'ranged') : n.closest('.arts') && !n.matches('.flash') ? `artifact ${[...n.parentElement!.children].indexOf(n) + 1}`
+    : n.matches('.life .bar') ? 'health' : n.matches('.status') ? `status ${n.className.split(' ')[1]}` : [['.potion', 'potion'], ['.flash', 'flash'], ['.compass', 'map'], ['.purse', 'coals'], ['.boss', 'a boss']].find(([q]) => n.matches(q))?.[1] ?? n.className);
   return [...document.querySelectorAll('.part.awake')].filter((n) => !n.closest('[hidden]')).map(name).sort();
 });
 const dense = (sel: string): Promise<number> => run((_ui, q) => { for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish(); return Number(getComputedStyle(document.querySelector(q)!).opacity); }, sel);
 
-test('постоянные панели занимают не больше 4% экрана вместе с боссом', async () => {
+test('permanent panels take no more than 4% of the screen with the boss', async () => {
   await page.setViewportSize({ width: 1728, height: 1117 });
   await go('state=boss');
   const share = await run(() => {
@@ -143,60 +143,60 @@ test('постоянные панели занимают не больше 4% э
   });
   await page.setViewportSize({ width: 1280, height: 720 });
   const sum = Object.values(share).reduce((a, b) => a + b, 0);
-  console.log(`площадь панелей: ${sum.toFixed(2)}%, из них босс ${share['.boss'].toFixed(2)}%`);
+  console.log(`panel area: ${sum.toFixed(2)}%, boss ${share['.boss'].toFixed(2)}% of it`);
   assert.ok(Object.values(share).every((v) => v > 0.05), JSON.stringify(share));
   assert.ok(sum <= 4 && sum - share['.boss'] <= 3.1, JSON.stringify(share));
 });
 
-test('каждая перемена делает плотной только своё, потом гаснет', async () => {
+test('each change makes only its own solid, then fades', async () => {
   await go('state=boss');
-  assert.ok((await awake()).length > 8, 'на новом месте полка видна целиком');
+  assert.ok((await awake()).length > 8, 'on a new spot the shelf is fully visible');
   await idle(3.2);
   await run((ui) => ui.hud.world(ui.sim));
   await idle(0.05);
-  assert.ok((await awake()).includes('босс'), 'босс нового мира представляется заново, хотя номер тот же');
+  assert.ok((await awake()).includes('a boss'), "a new world's boss introduces itself again, though the number is the same");
   const causes: [string, string, string[]][] = [
-    ['урон', 'me.hp -= 20', ['здоровье']],
-    ['лечение', 'me.hp += 10', ['здоровье']],
-    ['щит героя', 'me.shield = 30; me.shieldUntil = 1e9', ['здоровье']],
-    ['зелье выпито', 'w.cooldowns.potion = { from: w.time, ready: w.time + 20 }', ['зелье']],
-    ['зелье готово', 'w.cooldowns.potion.ready = w.time', ['зелье']],
-    ['вспышка потрачена', 'w.hero.flash = 0', ['вспышка']],
-    ['вспышка готова', 'w.hero.flash = 100', ['вспышка']],
-    ['артефакт потрачен', "w.cooldowns['artifact:bell'] = { from: w.time, ready: w.time + 9 }", ['артефакт 2']],
-    ['артефакт готов', "w.cooldowns['artifact:bell'].ready = w.time", ['артефакт 2']],
-    ['выстрелов мало', 'w.hero.ammo = 2', ['дальнее']],
-    ['выстрелы есть', 'w.hero.ammo = 7', ['дальнее']],
-    ['выстрел из полного запаса', 'w.hero.ammo = 6', []],
-    ['сменил оружие', "const it = ui.stage.t.makeItem(w.profile, 'melee', 'axe', 20, 'rare', ''); w.profile.bag.push(it); w.profile.worn.melee = it.uid", ['ближнее']],
-    ['новое состояние', "me.statuses.push({ id: 'fire', stacks: 1, until: 1e9, power: 1, source: 0, nextTick: 1e9, scripted: false })", ['состояние fire']],
-    ['ещё одно', "me.statuses.push({ id: 'cold', stacks: 2, until: 1e9, power: 1, source: 0, nextTick: 1e9, scripted: false })", ['состояние cold']],
-    ['угольки', 'w.profile.embers += 5', ['угольки']],
-    ['новое место', 'w.mod.level.seen.pop()', ['карта']],
-    ['фаза босса', 'ui.sim.boss.active().data.phase = 2', ['босс']],
-    ['урон по боссу', 'ui.sim.boss.active().hp *= 0.9', []],
-    ['отказ', "ui.hud.event({ type: 'denied', what: 'potion' })", ['зелье']],
+    ['damage', 'me.hp -= 20', ['health']],
+    ['healing', 'me.hp += 10', ['health']],
+    ['hero shield', 'me.shield = 30; me.shieldUntil = 1e9', ['health']],
+    ['potion drunk', 'w.cooldowns.potion = { from: w.time, ready: w.time + 20 }', ['potion']],
+    ['potion ready', 'w.cooldowns.potion.ready = w.time', ['potion']],
+    ['flash spent', 'w.hero.flash = 0', ['flash']],
+    ['flash ready', 'w.hero.flash = 100', ['flash']],
+    ['artifact spent', "w.cooldowns['artifact:bell'] = { from: w.time, ready: w.time + 9 }", ['artifact 2']],
+    ['artifact ready', "w.cooldowns['artifact:bell'].ready = w.time", ['artifact 2']],
+    ['few shots', 'w.hero.ammo = 2', ['ranged']],
+    ['shots left', 'w.hero.ammo = 7', ['ranged']],
+    ['shot from a full ammo', 'w.hero.ammo = 6', []],
+    ['swapped weapon', "const it = ui.stage.t.makeItem(w.profile, 'melee', 'axe', 20, 'rare', ''); w.profile.bag.push(it); w.profile.worn.melee = it.uid", ['melee']],
+    ['new status', "me.statuses.push({ id: 'fire', stacks: 1, until: 1e9, power: 1, source: 0, nextTick: 1e9, scripted: false })", ['status fire']],
+    ['one more', "me.statuses.push({ id: 'cold', stacks: 2, until: 1e9, power: 1, source: 0, nextTick: 1e9, scripted: false })", ['status cold']],
+    ['coals', 'w.profile.embers += 5', ['coals']],
+    ['new spot', 'w.mod.level.seen.pop()', ['map']],
+    ['boss phase', 'ui.sim.boss.active().data.phase = 2', ['a boss']],
+    ['boss damage', 'ui.sim.boss.active().hp *= 0.9', []],
+    ['refusal', "ui.hud.event({ type: 'denied', what: 'potion' })", ['potion']],
   ];
   for (const [name, code, want] of causes) {
     await idle(3.2);
-    assert.deepEqual(await awake(), [], `перед «${name}» всё погасло`);
+    assert.deepEqual(await awake(), [], `everything faded before “${name}”`);
     await run((ui, body) => { (0, eval)(`(ui, w, me) => { ${body} }`)(ui, ui.sim.w, ui.sim.hero.actor()); }, code);
     await idle(0.05);
     assert.deepEqual(await awake(), want, name);
     await idle(1.9);
-    assert.deepEqual(await awake(), want, `${name}: держится две секунды`);
+    assert.deepEqual(await awake(), want, `${name}: lasts two seconds`);
   }
   await idle(3.2);
   await run((ui) => { const a = ui.sim.boss.active(); a.shield = 100; a.shieldUntil = 1e9; });
   await idle(8);
-  assert.deepEqual(await awake(), ['босс'], 'щит босса держит полосу');
+  assert.deepEqual(await awake(), ['a boss'], 'boss shield keeps the bar');
 });
 
-test('мало здоровья и пустой запас не гаснут, частый урон не мигает', async () => {
+test('low health and empty ammo do not fade, frequent damage does not blink', async () => {
   await go('state=fight-full');
   await run((ui) => { const me = ui.sim.hero.actor(); me.hp = me.maxHp * 0.2; ui.sim.w.hero.ammo = 0; });
   await idle(20);
-  assert.deepEqual(await awake(), ['дальнее', 'здоровье']);
+  assert.deepEqual(await awake(), ['health', 'ranged']);
   await run((ui) => { const me = ui.sim.hero.actor(); me.hp = me.maxHp; ui.sim.w.hero.ammo = 8; });
   await idle(4);
   assert.deepEqual(await awake(), []);
@@ -205,41 +205,41 @@ test('мало здоровья и пустой запас не гаснут, ч
     for (let i = 0; i < 900; i++) { if (i < 600 && i % 40 === 0) sim.hero.actor().hp -= 3; sim.w.tick++; hud.update(1 / 60); const on = bar.classList.contains('awake'); if (on !== was) n++; was = on; }
     return n;
   });
-  assert.equal(flips, 2, 'зажглась и погасла по разу');
-  // Пауза: срок стоит.
+  assert.equal(flips, 2, 'lit and faded once each');
+  // Pause: the deadline stands.
   await run((ui) => { ui.sim.hero.actor().hp -= 3; });
   await idle(0.05);
   await run((ui) => { for (let i = 0; i < 900; i++) ui.hud.update(1 / 60); });
-  assert.deepEqual(await awake(), ['здоровье']);
+  assert.deepEqual(await awake(), ['health']);
 });
 
-test('заметность панелей: 30%, обычная, 100% и «меньше интерфейса»', async () => {
+test('panel visibility: 30%, normal, 100% and “less interface”', async () => {
   const rest = async (query: string): Promise<number[]> => { await go(`state=worst${query}`); await run((ui) => { ui.sim.hero.actor().statuses.length = 0; ui.sim.w.mod.boss.id && (ui.sim.boss.active().wardUntil = 0); }); await idle(4); return [await dense('.potion'), await dense('.compass'), await dense('.life .bar'), await dense('.boss')].map((v) => Math.round(v * 100)); };
   assert.deepEqual(await rest(''), [55, 55, 70, 70]);
   assert.deepEqual(await rest('&panels=0.3'), [30, 30, 45, 45]);
-  assert.deepEqual(await rest('&panels=0'), [30, 30, 45, 45], 'ниже 30% не бывает');
+  assert.deepEqual(await rest('&panels=0'), [30, 30, 45, 45], 'never below 30%');
   assert.deepEqual(await rest('&panels=1'), [100, 100, 100, 100]);
   assert.deepEqual(await rest('&less'), [0, 0, 0, 0]);
-  // Подсказка и ошибка записи плотные даже тогда. Сообщение ещё появляется.
+  // Hint and save error are solid even then. The message still appears.
   await page.waitForFunction(() => document.querySelector('.notice')!.getAnimations().every((a) => a.playState === 'finished'));
   assert.deepEqual([await dense('.prompt'), await dense('.notice')], [1, 1]);
   await run((ui) => { ui.sim.hero.actor().hp -= 9; });
   await idle(0.05);
-  assert.deepEqual([await dense('.life .bar'), await dense('.potion')], [1, 0], 'своё событие видно и в этом режиме');
+  assert.deepEqual([await dense('.life .bar'), await dense('.potion')], [1, 0], 'own event shows in this mode too');
   await run((ui) => { ui.sim.w.cooldowns.potion = { from: 0, ready: 1e6 }; });
   await idle(4);
-  assert.deepEqual([await dense('.life .bar'), await dense('.potion')], [0, 0.55], 'идущая перезарядка не прячется');
+  assert.deepEqual([await dense('.life .bar'), await dense('.potion')], [0, 0.55], 'a running cooldown does not hide');
   await go('state=fight-busy&panels=0.3');
-  assert.equal(await dense('.edge.foe'), 1, 'враг за краем плотный');
+  assert.equal(await dense('.edge.foe'), 1, 'an off-screen foe is solid');
 });
 
-test('масштаб и размер надписей пересчитывают экран боя сами', async () => {
+test('scale and text size recompute the combat screen by themselves', async () => {
   await go('state=fight-full');
   const got = await run<[number, number, boolean]>((ui) => { const c = document.querySelector('.compass canvas') as HTMLCanvasElement, was = c.width; ui.ui.look({ scale: 1.4 }); return [was, c.width, document.querySelector('.dock')!.getBoundingClientRect().width <= innerWidth + 1]; });
   assert.ok(got[1] > got[0] * 1.3 && got[2], String(got));
 });
 
-test('узлы и слушатели не копятся', async () => {
+test('nodes and listeners do not pile up', async () => {
   await go('state=results-win');
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
@@ -249,7 +249,7 @@ test('узлы и слушатели не копятся', async () => {
       ui.hud.world(ui.sim); ui.hud.update(1 / 60);
       ui.screens.close('results'); ui.hud.pause(); ui.screens.closeAll();
       for (let k = 0; k < 6; k++) { ui.stage.emit({ type: 'pickup', kind: 'note', amount: 1, ref: 'x', item: null }); ui.stage.emit({ type: 'levelUp', level: k }); }
-      ui.notices.show({ id: 'n', text: 'Раз', action: { label: 'Да', code: 'KeyZ', onPress() {} } }); ui.notices.drop('n');
+      ui.notices.show({ id: 'n', text: 'One', action: { label: 'Yes', code: 'KeyZ', onPress() {} } }); ui.notices.drop('n');
       for (let k = 0; k < 900; k++) { ui.sim.w.tick++; ui.hud.update(1 / 60); }
     }
   }, n);
@@ -257,18 +257,18 @@ test('узлы и слушатели не копятся', async () => {
   const from = await count();
   await round(25);
   const grown = (to: Record<string, number>): boolean => to.Nodes - from.Nodes >= 60 || to.JSEventListeners - from.JSEventListeners >= 6;
-  // Под нагрузкой одна уборка успевает не всё: настоящая утечка не пройдёт и за шесть секунд.
+  // Under load one cleanup doesn't get everything: a real leak won't pass in six seconds.
   let to = await count();
   for (let i = 0; i < 20 && grown(to); i++) { await page.waitForTimeout(150); to = await count(); }
   assert.ok(!grown(to), `${JSON.stringify(from)} → ${JSON.stringify(to)}`);
 });
 
-test('спокойный кадр не трогает страницу, живой бой дешевле 0,3 мс', async () => {
+test('a calm frame does not touch the page, a live fight costs under 0.3 ms', async () => {
   await go('state=fight-full');
   const { calm, hit } = await run((ui) => {
     const { sim, hud, stage } = ui, idle = stage.t.emptyInput(), log: string[] = [];
     for (const a of sim.w.actors) if (a.id !== sim.w.hero.id) a.hp = 0;
-    // Строка дела при входе висит 7 с и уходит сама.
+    // The task line on entry hangs 7 s and leaves itself.
     for (let i = 0; i < 480; i++) { sim.step(idle); hud.update(1 / 60); }
     const o = new MutationObserver(() => {});
     o.observe(document.querySelector('.ui')!, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -279,7 +279,7 @@ test('спокойный кадр не трогает страницу, живо
     return { calm: [...new Set(log)], hit: o.takeRecords().map((m) => { const e = m.target instanceof Element ? m.target : m.target.parentElement!; return e.closest('.life') ? 'life' : String(e.className); }) };
   });
   assert.deepEqual(calm, []);
-  assert.deepEqual([...new Set(hit)].sort(), ['life'], 'удар по герою меняет только полоску');
+  assert.deepEqual([...new Set(hit)].sort(), ['life'], 'a hit on the hero changes only the bar');
   await go('state=live');
   const cost = await run((ui) => {
     const { sim, hud, stage, still } = ui, input = stage.t.emptyInput(), me = sim.hero.actor();
@@ -295,11 +295,11 @@ test('спокойный кадр не трогает страницу, живо
     }
     return sum / n;
   });
-  console.log(`кадр: ${cost.toFixed(3)} мс`);
-  assert.ok(cost <= 0.3, `кадр ${cost.toFixed(3)} мс`);
+  console.log(`frame: ${cost.toFixed(3)} ms`);
+  assert.ok(cost <= 0.3, `frame ${cost.toFixed(3)} ms`);
 });
 
-test('полоса босса одной ширины при любом имени, в любом окне', async () => {
+test('boss bar is the same width for any name, in any window', async () => {
   const wrong: string[] = [];
   for (const query of ['', '&big', '&scale=1.3', '&scale=1.3&big', '&scale=1.4&big']) {
     await go(`state=guard${query}`);
@@ -308,7 +308,7 @@ test('полоса босса одной ширины при любом имен
       await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
       const [same, share] = await run<[boolean, number]>((ui) => {
         const root = document.querySelector('.boss')!, name = root.querySelector('h2')!, bar = root.querySelector('.bar')!, was = name.textContent, wide = (t: string): number => { name.textContent = t; return bar.getBoundingClientRect().width; };
-        const all = [wide(was!), wide('Я'), wide('Хранительница угасших маяков')];
+        const all = [wide(was!), wide('Z'), wide('Keeper of the Faded Beacons')];
         name.textContent = was;
         return [Math.max(...all) - Math.min(...all) < 0.5, all[0] / innerWidth];
       });
@@ -319,7 +319,7 @@ test('полоса босса одной ширины при любом имен
   assert.deepEqual(wrong, []);
 });
 
-test('отказ качает своё гнездо, при «меньше движения» вспыхивает и гаснет, второй виден заново', async () => {
+test('a refusal shakes its slot, with “less motion” flashes and fades, the second shows anew', async () => {
   const deny = (what: string, slot = ''): Promise<string[]> => run((ui, [w, art]) => {
     const was = new Map([...document.querySelectorAll<HTMLElement>('.dock *')].map((n) => [n, n.dataset.play]));
     if (art) ui.sim.w.hero.buffered[art] = ui.sim.w.time;
@@ -327,7 +327,7 @@ test('отказ качает своё гнездо, при «меньше дв�
     if (art) ui.sim.w.hero.buffered[art] = -1;
     return [...was].filter(([n, v]) => n.dataset.play !== v).map(([n]) => `${[...n.parentElement!.children].indexOf(n)}:${n.className.replace(/ (part|awake|busy|wait|common|rare|legendary|empty|full|few|dry)\b/g, '')}`);
   }, [what, slot]);
-  /** Имена идущих анимаций отказа; done: дать им кончиться. */
+  /** Names of running refusal animations; done: let them finish. */
   const now = (done = false): Promise<string[]> => run((_ui, end) => { const all = document.getAnimations().filter((a) => /^deny/.test((a as CSSAnimation).animationName)), names = all.map((a) => (a as CSSAnimation).animationName); if (end) for (const a of all) a.finish(); return names; }, done);
   for (const query of ['', '&calm']) {
     await go(`state=fight-full${query}`);
@@ -338,77 +338,77 @@ test('отказ качает своё гнездо, при «меньше дв�
     await deny('potion');
     const first = await now(true);
     assert.equal(first.length, 1);
-    assert.equal(await run(() => getComputedStyle(document.querySelector('.potion')!).filter), plain, 'после отказа гнездо прежнее');
+    assert.equal(await run(() => getComputedStyle(document.querySelector('.potion')!).filter), plain, 'after a refusal the slot is as before');
     await deny('potion');
     const second = await now();
-    assert.ok(second.length === 1 && second[0] !== first[0], `второй отказ начинается заново: ${first} ${second}`);
+    assert.ok(second.length === 1 && second[0] !== first[0], `second refusal starts over: ${first} ${second}`);
     const lit = await run(() => { const n = document.querySelector('.potion')!, a = n.getAnimations().find((x) => /^deny/.test((x as CSSAnimation).animationName))!; a.pause(); a.currentTime = 60; const s = getComputedStyle(n); return [s.filter !== 'none', s.transform !== 'none']; });
-    assert.deepEqual(lit, query ? [true, false] : [false, true], 'спокойный отказ светит, обычный качает');
+    assert.deepEqual(lit, query ? [true, false] : [false, true], 'a calm refusal glows, a normal one shakes');
   }
 });
 
-/** Где метка за краем и куда смотрит её стрелка, доли круга: 0 вправо, 0,25 вниз. */
+/** Where the offscreen mark is and where its arrow points, turns: 0 right, 0.25 down. */
 const edge = (cls: string, nth = 0): Promise<{ on: boolean; side: string; turn: number }> => run((_ui, [c, i]) => {
   const n = [...document.querySelectorAll<HTMLElement>(`.edge.${c}`)].filter((e, _k, all) => !e.hidden || all.every((a) => a.hidden))[i];
   if (!n || n.hidden) return { on: false, side: '', turn: 0 };
   const m = new DOMMatrix(getComputedStyle(n).transform), x = m.m41 / innerWidth, y = m.m42 / innerHeight, t = parseFloat(n.style.getPropertyValue('--turn')) / Math.PI / 2;
-  return { on: true, side: `${x < 0.2 ? 'лево' : x > 0.75 ? 'право' : ''}${y < 0.2 ? 'верх' : y > 0.6 ? 'низ' : ''}`, turn: Math.round((((t % 1) + 1) % 1) * 100) / 100 };
+  return { on: true, side: `${x < 0.2 ? 'left' : x > 0.75 ? 'right' : ''}${y < 0.2 ? 'top' : y > 0.6 ? 'bottom' : ''}`, turn: Math.round((((t % 1) + 1) % 1) * 100) / 100 };
 }, [cls, nth]);
 
-test('метка замахнувшегося: свой край, стрелка на врага, у мёртвого и после срока её нет', async () => {
+test('windup marker: own edge, arrow to the foe, none for a dead one or after expiry', async () => {
   await go('state=fight-full');
   const windup = (dx: number, dz: number, time = 5): Promise<void> => run((ui, [x, z, t]) => {
     const { sim, hud } = ui, me = sim.hero.actor();
-    sim.ai.spawn('shoroh', me.x + x, me.z + z);
+    sim.ai.spawn('rustle', me.x + x, me.z + z);
     const a = sim.w.actors.at(-1); (window as any).__foe = a;
     Object.assign(a, { x: me.x + x, z: me.z + z });
-    hud.event({ type: 'windup', actor: a.id, def: 'shoroh', id: 'shoroh.bite', time: t, x: a.x, z: a.z }); hud.update(0);
+    hud.event({ type: 'windup', actor: a.id, def: 'rustle', id: 'rustle.bite', time: t, x: a.x, z: a.z }); hud.update(0);
   }, [dx, dz, time]);
   const kill = (): Promise<void> => run((ui) => { (window as any).__foe.dead = true; ui.hud.update(0); });
   assert.equal((await edge('foe')).on, false);
   await windup(-30, 0);
   let m = await edge('foe');
-  assert.ok(m.on && m.side === 'лево' && Math.abs(m.turn - 0.5) < 0.06, JSON.stringify(m));
-  // Враг перешёл на другую сторону: метка за ним.
+  assert.ok(m.on && m.side === 'left' && Math.abs(m.turn - 0.5) < 0.06, JSON.stringify(m));
+  // Foe moved to the other side: the mark follows.
   await run((ui) => { (window as any).__foe.x = ui.sim.hero.actor().x + 30; ui.hud.update(0); });
   m = await edge('foe');
-  assert.ok(m.on && m.side === 'право' && (m.turn < 0.06 || m.turn > 0.94), JSON.stringify(m));
+  assert.ok(m.on && m.side === 'right' && (m.turn < 0.06 || m.turn > 0.94), JSON.stringify(m));
   await kill();
-  assert.equal((await edge('foe')).on, false, 'мёртвый не бьёт');
+  assert.equal((await edge('foe')).on, false, 'a dead one does not strike');
   await windup(0, -40);
   m = await edge('foe');
-  assert.ok(m.on && m.side === 'верх' && Math.abs(m.turn - 0.75) < 0.06, JSON.stringify(m));
+  assert.ok(m.on && m.side === 'top' && Math.abs(m.turn - 0.75) < 0.06, JSON.stringify(m));
   await run((ui) => { ui.sim.w.time += 5.1; ui.hud.update(0); });
-  assert.equal((await edge('foe')).on, false, 'удар прошёл');
+  assert.equal((await edge('foe')).on, false, 'the hit passed');
   await windup(1, 1);
-  assert.equal((await edge('foe')).on, false, 'на экране метка не нужна');
+  assert.equal((await edge('foe')).on, false, 'on screen no marker is needed');
 });
 
-test('метка маяка: ведёт к нему, после победы и в чужом мире гаснет', async () => {
+test('beacon marker: leads to it, fades after victory and in another world', async () => {
   await go('state=fight-start');
   const place = (dx: number): Promise<void> => run((ui, x) => { const { sim, hud } = ui, me = sim.hero.actor(); for (const p of sim.w.props) if (p.def === 'beacon') Object.assign(p, { x: me.x + x, z: me.z }); hud.update(0); }, dx);
   await run((ui) => { const { sim } = ui; if (!sim.w.props.some((p: any) => p.def === 'beacon')) { const me = sim.hero.actor(); sim.level.prop('beacon', me.x + 40, me.z); } });
   await place(40);
-  assert.equal((await edge('goal')).side, 'право');
+  assert.equal((await edge('goal')).side, 'right');
   await place(-40);
-  assert.equal((await edge('goal')).side, 'лево');
-  // Новый мир: под тем же номером там другой предмет, маяк в другом месте.
+  assert.equal((await edge('goal')).side, 'left');
+  // New world: under the same id there's another object, the beacon elsewhere.
   await run((ui) => {
     const { sim, hud } = ui, me = sim.hero.actor(), old = sim.w.props.find((p: any) => p.def === 'beacon');
     old.def = 'chest';
     sim.level.prop('beacon', me.x + 40, me.z);
     hud.world(sim); hud.update(0);
   });
-  assert.equal((await edge('goal')).side, 'право', 'номер маяка из прежнего мира забыт');
-  await run((ui) => { const { sim, hud } = ui, me = sim.hero.actor(); sim.ai.spawn('shoroh', me.x, me.z); const a = sim.w.actors.at(-1); a.x = me.x - 30; hud.event({ type: 'windup', actor: a.id, def: 'shoroh', id: 'x', time: 60, x: a.x, z: a.z }); hud.update(0); });
+  assert.equal((await edge('goal')).side, 'right', 'beacon number from the previous world forgotten');
+  await run((ui) => { const { sim, hud } = ui, me = sim.hero.actor(); sim.ai.spawn('rustle', me.x, me.z); const a = sim.w.actors.at(-1); a.x = me.x - 30; hud.event({ type: 'windup', actor: a.id, def: 'rustle', id: 'x', time: 60, x: a.x, z: a.z }); hud.update(0); });
   assert.equal((await edge('foe')).on, true);
   await run((ui) => { ui.hud.world(ui.sim); ui.hud.update(0); });
-  assert.equal((await edge('foe')).on, false, 'замах из прежнего мира забыт');
+  assert.equal((await edge('foe')).on, false, 'windup from the previous world forgotten');
   await run((ui) => { ui.sim.w.run.done = true; ui.hud.update(0); });
-  assert.equal((await edge('goal')).on, false, 'маяк уже горит');
+  assert.equal((await edge('goal')).on, false, 'the beacon is already lit');
 });
 
-test('дело уровня: строка при входе и после каждого шага, метка ведёт к ближнему огню, потом к маяку', async () => {
+test('level task: a line on entry and after each step, the marker leads to the nearest fire, then the beacon', async () => {
   await go('state=fight-start');
   const seen = await run((ui) => {
     const { sim, hud } = ui, me = sim.hero.actor(), out: string[] = [], $ = (q: string): HTMLElement => document.querySelector(q)!;
@@ -425,19 +425,19 @@ test('дело уровня: строка при входе и после каж
     pass(0.2); say();
     return out;
   });
-  assert.equal(seen[0].split('|')[1], 'Сторожевой огонь');
-  assert.match(seen[0], /^Старая тропа/);
-  assert.deepEqual(seen.slice(1), ['|Сторожевой огонь', 'Огни: 1 из 4Шиповник закрыл поляну. Зажги сторожевые огни|Сторожевой огонь', '|Сторожевой огонь', 'Огни: 4 из 4Шиповник разошёлся, поляна открыта|Маяк']);
+  assert.equal(seen[0].split('|')[1], 'Watch fire');
+  assert.match(seen[0], /^Old Trail/);
+  assert.deepEqual(seen.slice(1), ['|Watch fire', 'Fires: 1 of 4Briars block the clearing. Light the watch fires|Watch fire', '|Watch fire', 'Fires: 4 of 4The briars parted, the clearing is open|Beacon']);
 });
 
-test('мало здоровья: красные края ровно с порога, у мёртвого нет', async () => {
+test('low health: red edges exactly from the threshold, none for the dead', async () => {
   await go('state=fight-full');
   const pulse = (share: number): Promise<boolean> => run((ui, k) => { const me = ui.sim.hero.actor(); me.hp = me.maxHp * k; ui.hud.update(0); return document.querySelector('.pulse')!.classList.contains('on'); }, share);
   const low = HERO.lowHealth;
   assert.deepEqual([await pulse(1), await pulse(low + 0.01), await pulse(low - 0.01), await pulse(0.01), await pulse(0), await pulse(1)], [false, false, true, true, false, false]);
 });
 
-test('финал: полосы над последней репликой нет, находки и уровень через три секунды после сцены', async () => {
+test('finale: no bars over the last line, finds and level three seconds after the scene', async () => {
   await go('state=boss-shield');
   const news = (): Promise<[boolean, number]> => run(() => [!!document.querySelector<HTMLElement>('.herald')!.hidden, document.querySelectorAll('.find').length]);
   await run((ui) => { ui.sim.boss.active().data.peace = 1; ui.hud.update(0); });
@@ -451,7 +451,7 @@ test('финал: полосы над последней репликой нет
   assert.deepEqual(await news(), [false, 1]);
 });
 
-test('до титров «Открылось» и итоги молчат об Игнате и Бездне, после них говорят', async () => {
+test('before the credits “Unlocked” and results are silent about Ignat and the Abyss, after them they speak', async () => {
   const seen = async (due: boolean): Promise<string> => {
     await go('state=results-full');
     await run((ui, wait) => {
@@ -465,12 +465,12 @@ test('до титров «Открылось» и итоги молчат об �
     return run(() => `${document.querySelector('.herald')!.textContent} | ${[...document.querySelectorAll('.screen:not(.leaving) .fresh-news')].map((n) => n.textContent).join()}`);
   };
   const before = await seen(true), after = await seen(false);
-  assert.match(before, /Ночь.*\|.*Тьма/s);
-  assert.doesNotMatch(before, /Игнат|Бездна/);
-  assert.match(after, /Игнат.*\|.*Игнат/s);
+  assert.match(before, /Night.*\|.*Darkness/s);
+  assert.doesNotMatch(before, /Ignat|Abyss/);
+  assert.match(after, /Ignat.*\|.*Ignat/s);
 });
 
-test('строка событий: группы по очереди, счёт секретов, обратный отсчёт прогулки', async () => {
+test('event line: groups in turn, secret count, walk countdown', async () => {
   await go('state=fight-full');
   const herald = (): Promise<string> => run(() => { const h = document.querySelector<HTMLElement>('.herald')!; return h.hidden ? '' : `${h.querySelector('.title')!.textContent}: ${[...h.querySelectorAll('.line b')].map((b) => b.textContent).join(', ')}`.replaceAll('\u00a0', ' '); });
   const all = await run((ui) => ui.sim.map.spots.filter((p: any) => p.kind === 'secret').length);
@@ -479,21 +479,21 @@ test('строка событий: группы по очереди, счёт с
     for (const e of [{ type: 'levelUp', level: 15 }, { type: 'unlock', id: 'camp:map' }, { type: 'unlock', id: 'service:scrap' }, { type: 'secret' }]) ui.stage.emit(e);
   });
   await idle(0.1);
-  assert.equal(await herald(), 'Новый уровень: Уровень 15');
+  assert.equal(await herald(), 'Level up: Level 15');
   await idle(3);
-  assert.equal(await herald(), 'Новый уровень: Уровень 15', 'первая ещё видна');
+  assert.equal(await herald(), 'Level up: Level 15', 'the first is still visible');
   await idle(0.3);
-  assert.match(await herald(), /^Открылось: [^,]+, [^,]+$/, 'две новости одной группой');
+  assert.match(await herald(), /^Unlocked: [^,]+, [^,]+$/, 'two news in one group');
   await idle(4.1);
-  assert.equal(await herald(), `Секрет: Найдено 1 из ${all}`);
+  assert.equal(await herald(), `Secret: Found 1 of ${all}`);
   await idle(3.3);
   assert.equal(await herald(), '');
   await go('state=walk');
   const note = async (left: number): Promise<string> => { await run((ui, k) => { ui.sim.w.mod.campaign.walkUntil = ui.sim.w.time + k; ui.hud.update(0); }, left); return text('.corner .note'); };
-  assert.deepEqual([await note(20), await note(19.2), await note(0.5), await note(0)], ['Маяк горит. Домой через 20 с', 'Маяк горит. Домой через 20 с', 'Маяк горит. Домой через 1 с', '']);
+  assert.deepEqual([await note(20), await note(19.2), await note(0.5), await note(0)], ['Beacon lit. Home in 20 s', 'Beacon lit. Home in 20 s', 'Beacon lit. Home in 1 s', '']);
 });
 
-test('мини-карта: знаки на своих местах, наконечник смотрит туда же, куда герой', async () => {
+test('minimap: signs in place, the arrowhead looks where the hero does', async () => {
   await go('state=fight-full');
   await page.waitForTimeout(100);
   const got = await run((ui) => {
@@ -501,21 +501,21 @@ test('мини-карта: знаки на своих местах, наконе
     const signs: [string, number, number][] = [], turns: number[] = [], draw = c.drawImage.bind(c) as any, turn = c.rotate.bind(c);
     (c as any).drawImage = (...a: any[]) => { if (a[0] instanceof HTMLImageElement) signs.push([a[0].src, (a[1] + a[3] / 2) / size - 0.5, (a[2] + a[3] / 2) / size - 0.5]); draw(...a); };
     c.rotate = (a) => { turns.push(a); turn(a); };
-    // Дело прежнего места забыто: его перечитывают раз в шесть шагов.
+    // Previous place's task forgotten: it's reread every six ticks.
     sim.w.props.length = 0; sim.w.tick += 6;
     const room = sim.w.mod.level.seen[0], put = (def: string, dx: number, dz: number, o = {}): void => { const p = sim.level.prop(def, me.x + dx, me.z + dz); p.data.room = room; Object.assign(p, o); };
     put('beacon', 13, 0); put('rest', 0, -13); put('chest', -13, 0); put('chest', 0, 13, { uses: 1 }); put('descent', 60, 0); put('mound', 5, 5);
     const look = (face: number): number => { me.face = face; me.x += 1; for (const p of sim.w.props) p.x += 1; hud.update(0); return turns.at(-1)!; };
     const faces = [0, 1.5, -2].map((f) => [f, look(f)]);
-    // Все знаки по одному разу: что это за рисунок, говорит сам набор.
+    // All glyphs once each: the set itself says what drawing it is.
     const name = (src: string): string => ['beacon', 'rest', 'chest', 'person', 'key'].find((id) => decodeURIComponent(src).endsWith(ui.parts.icons[id].slice(ui.parts.icons[id].indexOf('viewBox')))) ?? '?';
     const seen = signs.slice(-3).map(([s, x, y]) => `${name(s)} ${x.toFixed(2)} ${y.toFixed(2)}`).sort();
-    // Повернулся на месте: карта перерисована и без шага.
+    // Turned in place: map redrawn without a step.
     const count = turns.length; me.face += 1; hud.update(0); hud.update(0);
     return { seen, faces, total: signs.length, spot: turns.length - count };
   });
-  assert.deepEqual(got.seen, ['beacon 0.25 0.00', 'chest -0.25 0.00', 'rest 0.00 -0.25'], 'открытый сундук, дальний спуск и сугроб не нарисованы');
+  assert.deepEqual(got.seen, ['beacon 0.25 0.00', 'chest -0.25 0.00', 'rest 0.00 -0.25'], 'open chest, far descent and snowdrift not drawn');
   assert.deepEqual([got.total, got.spot], [12, 1]);
-  // Наконечник нарисован остриём вверх, взгляд 0 это вправо.
+  // Arrowhead drawn pointing up, facing 0 is right.
   for (const [face, turn] of got.faces) assert.ok(Math.abs(Math.sin((turn - face - Math.PI / 2) / 2)) < 1e-6, `${face} ${turn}`);
 });

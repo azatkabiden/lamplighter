@@ -1,3 +1,3 @@
-// Поваленный ствол: низкая стена.
+// Fallen trunk: low wall.
 import { lowLog } from './timber.ts';
 export default lowLog(1);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {catalog} from '../../src/audio/sfx/catalog.ts'
 import {Patch} from '../../src/audio/sfx/synth.ts'
 
-// До начала второго акцента оба рендера отличаются только нормировкой пика.
+// Before the second accent starts both renders differ only in peak normalization.
 function ratio(hit:Patch,i:number) {
   const body = new Patch()
   body.vary = hit.vary
@@ -24,7 +24,7 @@ function ratio(hit:Patch,i:number) {
   return 10*Math.log10(accent/energy)
 }
 
-test('Энергия второго акцента крита относительно остального удара',()=>{
+test('Second crit accent energy relative to the rest of the hit',()=>{
   const results: Record<string,number[]> = {}
   for(const [id,s] of catalog) if(id.endsWith('.crit')) {
     const [,weapon] = id.split('.')

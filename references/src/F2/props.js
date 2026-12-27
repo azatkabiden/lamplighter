@@ -1,9 +1,9 @@
-// Реквизит: сундук, фонарный столб, забор, мост, грибы.
+// Props: chest, lamppost, fence, bridge, mushrooms.
 import { V, M, node, at, tm, mirror, U, sub, isect, cut, offset, disp, ball, ell, box, poly, fell, cone, tube, bez, prism, limb, torus, smax, mix, clamp, ss, hex, rng } from './core.js';
 import { C, tw, lantern } from './gear.js';
 const TAU = 6.28318;
 const W = (n, X, o = {}) => ({ n: tm(n, X), X, mat: 'wood', col: C.wood, h: 0.0155, tris: 130, wear: 0.022, ...o });
-// тёсаный брус: рёбра подрублены топором
+// hewn beam: edges chopped with an axe
 const hewn = (hx, L, hz, R, o = {}) => { const j = () => R.r(-0.018, 0.018), P = [[1, j(), j(), hx], [-1, j(), j(), hx], [j(), j(), 1, hz], [j(), j(), -1, hz], [R.r(-0.12, 0.12), 1, R.r(-0.12, 0.12), L], [R.r(-0.12, 0.12), -1, R.r(-0.12, 0.12), L]]; for (let i = 0; i < 4; i++) { const a = R.pick([-1, 1]), b = R.pick([-1, 1]), t = R.r(-0.09, 0.09); P.push([a, t, b, (hx + hz) * R.r(0.84, 0.97)]); } return poly(P, o.k ?? 0.014, Math.hypot(hx, L, hz) * 1.08); };
 const MT = (n, X, o = {}) => ({ n: tm(n, X), X, mat: 'metal', col: '#4a4650', h: 0.0105, tris: 120, wear: 0.014, ...o });
 const nail = (X, r = 0.017) => MT(ell(r, r * 0.6, r), X, { h: 0.008, tris: 34, wear: 0.01, col: '#5b5763' });
@@ -38,12 +38,12 @@ export function chest() {
   for (const s of [-1, 1]) { p.push(MT(box(0.036, H / 2 - 0.01, 0.011, 0.007), M.euler([s * 0.21, H / 2 + 0.01, hz + 0.01]), { tris: 90 })); for (const y of [0.1, 0.25, 0.4]) p.push(MT(ell(0.015, 0.015, 0.009), M.euler([s * 0.21, y, hz + 0.022]), { tris: 34, h: 0.008, col: '#6a6670' })); }
   p.push(MT(sub(0.005, cut(0.01, box(0.085, 0.085, 0.017, 0.014), [[0.7071, -0.7071, 0, 0.085], [-0.7071, -0.7071, 0, 0.085]]), at(ell(0.018, 0.018, 0.05), [0, 0.016, 0]), at(box(0.008, 0.03, 0.05, 0.004), [0, -0.014, 0])), M.euler([0, 0.4, hz + 0.013]), { col: C.gold, tris: 220, h: 0.008 }));
   for (const s of [-1, 1]) p.push(MT(node((x, y, z) => Math.hypot(Math.hypot(y * 1.0, z) - 0.07, x) - 0.013, [0, 0, 0], 0.09), M.euler([s * (hx + 0.022), 0.3, 0], [0, 0, s * 0.15]), { tris: 140, h: 0.0095 }), MT(box(0.012, 0.03, 0.05, 0.008), M.euler([s * (hx + 0.008), 0.375, 0]), { tris: 60 }));
-  // крышка-бочонок, откинута назад на петлях
+  // barrel lid thrown back on hinges
   const LX = M.euler([0, H + 0.022, -hz + 0.01], [-1.95, 0, 0]), rr = hz - 0.012, ns = 7; const inL = (n, X, o) => W(n, M.mul(LX, X), o);
   for (let i = 0; i < ns; i++) { const a = ((i + 0.5) / ns - 0.5) * Math.PI * 0.98, w = rr * Math.tan((Math.PI * 0.98) / ns / 2); p.push(inL(poly([[1, 0, 0, hx - 0.012], [-1, 0, 0, hx - 0.012], [0, 0, 1, w - 0.002], [0, 0, -1, w - 0.002], [0, 1, 0, 0.018], [0, -1, 0, 0.018]], 0.012, 0.6), M.euler([0, Math.cos(a) * (rr - 0.018), hz + Math.sin(a) * (rr - 0.018)], [a, 0, 0]), { col: wd[i % 3], tris: 90, seed: i, X: M.mul(LX, M.euler([0, Math.cos(a) * rr, hz + Math.sin(a) * rr], [a, 0, 1.5708])) })); }
   for (const s of [-1, 1]) { p.push(inL(node((x, y, z) => smax(smax(Math.hypot(y, z) - rr + 0.036, -y, 0.008), Math.abs(x) - 0.022, 0.01), [0, 0.12, 0], 0.36), M.euler([s * (hx - 0.045), 0, hz]), { tris: 140, col: wd[1] })); }
   for (const x of [-hx + 0.035, -0.21, 0.21, hx - 0.035]) { const e = Math.abs(x) > 0.3; p.push(MT(node((q, y, z) => smax(smax(Math.abs(Math.hypot(y, z) - rr - 0.012) - 0.0125, -y - 0.012, 0.006), Math.abs(q) - (e ? 0.05 : 0.036), 0.008), [0, 0.12, 0], 0.4), M.mul(LX, M.euler([x, 0, hz])), { col: e ? C.gold : '#4a4650', tris: 260, h: 0.0125 })); for (const a of [-0.9, 0, 0.9]) p.push(MT(ell(0.015, 0.01, 0.015), M.mul(LX, M.euler([x, Math.cos(a) * (rr + 0.026), hz + Math.sin(a) * (rr + 0.026)], [a, 0, 0])), { tris: 30, h: 0.008, col: C.brass })); }
-  // золото: горка монет, кубок, самоцветы
+  // gold: a pile of coins, a goblet, gems
   p.push({ n: isect(0.01, at(ell(0.62, 0.2, 0.42), [0, 0.355, 0]), at(box(0.443, 0.3, 0.273, 0.01), [0, 0.4, 0])), mat: 'metal', col: '#b07a1e', h: 0.018, tris: 160, layer: 'gold', wear: 0.02 }); const T = [];
   for (let i = 0; i < 150; i++) { const a = R.r(0, TAU), r = Math.sqrt((i + 0.5) / 150) * 0.98, x = Math.max(-0.4, Math.min(0.4, Math.cos(a) * r * 0.5)), z = Math.max(-0.232, Math.min(0.232, Math.sin(a) * r * 0.31)), y = 0.358 + 0.2 * Math.sqrt(Math.max(0, 1 - (x / 0.62) ** 2 - (z / 0.42) ** 2)); T.push({ n: tm(U(0, prism(0.018, 0.056, 0.056, 10, 0.006), at(prism(0.026, 0.03, 0.03, 6, 0.004), [0, -0.0035, 0])), M.euler([x, y + 0.004, z], [R.r(-0.35, 0.35) + z * 1.2, R.r(0, 6), R.r(-0.35, 0.35) - x * 0.6])), mat: 'metal', col: R.pick(['#f0b43c', '#e0a030', '#ffcf62']), h: 0.0095, tris: 60, layer: 'gold', wear: 0.01, cull: false }); }
   p.push(...T, { n: at(fell(0.05, 0.04, 0.05, 11, 0.004, 3, 0.4), [0.17, 0.59, 0.1], [0.4, 0, 0.3]), mat: 'gem', col: '#2fc0a8', h: 0.0095, tris: 60, layer: 'gem2', wear: 0.012 }, { n: at(fell(0.042, 0.036, 0.042, 11, 0.004, 7, 0.4), [-0.2, 0.565, 0.13], [0.2, 0, -0.4]), mat: 'gem', col: '#e0413a', h: 0.0095, tris: 60, layer: 'gem2', wear: 0.012 });

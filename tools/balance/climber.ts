@@ -14,18 +14,18 @@ import { createSim } from '../../src/sim/sim.ts';
 import { makeBot } from '../bot/bot.ts';
 import { equipped, fillWorlds, options } from '../bot/scene.ts';
 
-/** scene: '1-1' … '5-3', 'abyss' или 'trial'. at: первый этаж спуска или номер испытания. power: Сила вещей, 0 значит рекомендованная. heroes: папка с героями настоящей кампании, '' значит собрать по BALANCE. lead: надетое ровно на столько выше Р. */
+/** scene: '1-1' … '5-3', 'abyss' or 'trial'. at: first descent floor or trial number. power: item Power, 0 means recommended. heroes: folder with real campaign heroes, '' means build by BALANCE. lead: worn exactly that much above P. */
 export interface Climb { scene: string; diff: Difficulty; bot: string; seed: number; at: number; power: number; heroes?: string; lead?: number }
-/** falls: гибелей. fights: бои со стражем и боссом, самый долгий без перерыва. hurt: чем ранили, в здоровьях героя. floor: до какого этажа дошёл. */
+/** falls: deaths. fights: guardian and boss fights, longest without break. hurt: what wounded, in hero health. floor: floor reached. */
 export interface Ascent { climb: Climb; level: string; win: boolean; falls: number; seconds: number; fights: { def: string; seconds: number; won: boolean }[]; hurt: Record<string, number>; killers: string[]; floor: number; late: boolean }
 
-/** Сколько минут игры ждать конца уровня и всего спуска. */
+/** How many game minutes to wait for level end and whole descent. */
 const LIMIT = { level: 40, abyss: 240 };
 const ORDER: Difficulty[] = ['dusk', 'night', 'dark'];
-/** Подарки обучения и что к этому месту успели найти и купить: артефакт примерно на две вылазки. */
+/** Tutorial gifts and what you'd managed to find and buy by this point: an artifact per about two runs. */
 const GIFTS: [number, string][] = [[1, 'top'], [3, 'bell'], [4, 'thunder-jar']];
 
-/** Герой, каким он приходит сюда по BALANCE: всё из equipped и ещё подарки, линза, зелье и легендарные, на Ночи одна, на Тьме две, при Силе выше потолка находок три. */
+/** Hero as they arrive here per BALANCE: everything from equipped plus gifts, lens, potion and legendaries, one on Night, two on Darkness, with Power above the find cap three. */
 export function ready(power: number, number: number, diff: Difficulty, seed: number): Profile {
   const p = equipped(power, number, diff, seed), rng = makeRng(seed, 'ready'), at = ORDER.indexOf(diff), done = at * 15 + number;
   if (!done) return p;
@@ -55,7 +55,7 @@ export function climb(c: Climb): Ascent {
   const abyss = c.scene === 'abyss', trial = c.scene === 'trial', row = data.levels[c.scene];
   const power = c.power || (row ? row.power[c.diff] : { dusk: 45, night: 80, dark: 115 }[c.diff]);
   const real = c.heroes ? `${c.heroes}/${c.scene}-${c.diff}/${c.seed}.json` : '';
-  if (real && !existsSync(real)) throw new Error(`Нет героя ${real}`);
+  if (real && !existsSync(real)) throw new Error(`No hero ${real}`);
   const profile = real ? JSON.parse(readFileSync(real, 'utf8')) as Profile : ready(power, row?.number ?? 14, c.diff, c.seed);
   if (c.lead !== undefined) for (const it of profile.bag) if (Object.values(profile.worn).includes(it.uid)) it.power = Math.max(1, Math.round(power + c.lead));
   let spec: RunSpec = row ? { ...levelRun(c.scene, c.diff, c.seed) } : abyss ? { ...floorSpec(c.seed, c.at), seed: c.seed } : homeRun(profile, { difficulty: c.diff, power }, c.seed);

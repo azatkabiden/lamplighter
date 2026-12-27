@@ -1,4 +1,4 @@
-// Болт в полёте: короткий, толстый, с рыжим оперением.
+// Bolt in flight: short, thick, with rusty fletching.
 import { at, define } from '../kit/index.ts';
 import { arrow } from './parts.ts';
 

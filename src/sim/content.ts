@@ -21,7 +21,7 @@ import { content as legendArmor } from './legend/armor/index.ts';
 import { content as camp } from './camp/index.ts';
 import { content as decor } from './decor/index.ts';
 
-/** Папки содержимого. Пустые ждут своих тикетов, список менять не нужно. */
+/** Content folders. Empty ones await their tickets, no need to change the list. */
 export const content: Content[] = [
   aiCommon,
   mobsForest,

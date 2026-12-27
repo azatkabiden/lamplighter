@@ -1,3 +1,4 @@
+import { t } from '../../core/text.ts';
 import type { Sim } from '../../core/api.ts';
 import { shadow } from '../../data/bosses.ts';
 import { data } from '../../data/index.ts';
@@ -5,23 +6,23 @@ import { bar, cell, classCell, el, textCell } from '../kit/index.ts';
 import type { Bar } from '../kit/index.ts';
 import { makeWake } from './wake.ts';
 
-/** Полоса стража или босса: имя, свойства, пороги фаз, щит, вступление, «ждёт». */
+/** Guardian or boss bar: name, traits, phase thresholds, shield, intro, "waiting". */
 export function makeBoss() {
   const name = el('h2'), traits = el('p', 'traits'), gems = el('span', 'gems'), line = el('p', 'line'), root = el('div', 'boss');
-  let strip: Bar = bar('boss', 'Здоровье'), ward = el('i', 'ward fill-shield'), key = '', phases = 0;
+  let strip: Bar = bar('boss', t('Health')), ward = el('i', 'ward fill-shield'), key = '', phases = 0;
   root.append(name, strip.root, gems, traits, line);
   root.hidden = true;
   const show = cell((on: boolean) => { root.hidden = !on; }), say = textCell(line), safe = classCell(root, 'safe'), away = classCell(root, 'away');
   const wake = makeWake(root), phaseNews = cell((_: number) => wake.poke()), moodNews = cell((_: string) => wake.poke());
   const guard = cell((v: number) => { ward.style.transform = `translateX(${(v - 1000) / 10}%)`; });
-  const stage = cell((n: number) => { [...gems.children].forEach((g, i) => { g.className = i < n ? 'past' : i === n ? 'now' : ''; }); gems.setAttribute('aria-label', `Фаза ${n + 1} из ${phases}`); });
+  const stage = cell((n: number) => { [...gems.children].forEach((g, i) => { g.className = i < n ? 'past' : i === n ? 'now' : ''; }); gems.setAttribute('aria-label', t`Phase ${n + 1} of ${phases}`); });
 
   function build(s: Sim, def: string, props: string[]): void {
     const row = s.abyss.shadow(def) ? shadow : data.bosses[def] ?? data.guards[def], marks = s.reg.bosses[def]?.phases ?? data.bosses[def]?.phases ?? [];
     phases = marks.length + 1;
-    name.textContent = row?.name ?? 'Страж';
+    name.textContent = row?.name ?? t('Guardian');
     traits.textContent = props.map((p) => data.elites[p.replace('elite.', '')]?.name).filter(Boolean).join(' · ');
-    const next = bar('boss', `Здоровье: ${row?.name ?? 'страж'}`, marks);
+    const next = bar('boss', t`Health: ${row?.name ?? t('guardian')}`, marks);
     ward = el('i', 'ward fill-shield');
     ward.style.transform = 'translateX(-100%)';
     next.root.querySelector('.fill')!.after(ward);
@@ -34,9 +35,9 @@ export function makeBoss() {
 
   return {
     root,
-    /** Другой мир: тот же номер может достаться другому. */
+    /** Another world: the same id may go to another. */
     reset(): void { key = ''; },
-    /** Плотная при появлении, смене фазы и пока держится щит. Бой кончен миром: полосы нет. */
+    /** Solid on appearance, phase change and while the shield holds. Fight ended in peace: no bar. */
     update(s: Sim, dt: number): void {
       const f = s.w.mod.boss, a = f?.id ? s.actor(f.id) : null, on = !!a && !a.dead && a.hp > 0 && !a.data.peace;
       show(on);
@@ -52,7 +53,7 @@ export function makeBoss() {
       wake.tick(dt, intro || (!f.away && (sealed || shield > 0)));
       away(f.away);
       safe(!intro && !f.away && sealed);
-      say(f.away ? 'Ждёт на своём месте' : intro ? ((s.abyss.shadow(a.def) ? shadow : data.bosses[a.def])?.intro ?? '') : sealed ? 'Неуязвим' : '');
+      say(f.away ? t('Waiting at its post') : intro ? ((s.abyss.shadow(a.def) ? shadow : data.bosses[a.def])?.intro ?? '') : sealed ? t('Invulnerable') : '');
     },
   };
 }

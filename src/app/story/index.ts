@@ -1,3 +1,4 @@
+import { t } from '../../core/text.ts';
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 import { data } from '../../data/index.ts';
@@ -18,45 +19,45 @@ export type { Who } from './texts.ts';
 export interface StoryOptions {
   /** (key) => input.label(input.controls.keys[key]). */
   label(key: Key): string;
-  /** Дело жителя: открыть кузницу, лавку, испытания. */
+  /** Villager's business: open the forge, shop, trials. */
   deed?(who: Who): void;
-  /** Мелодия голоса: (who) => music.speak(VOICE[who]). Щелчок реплики играет сам экран. */
+  /** Voice melody: (who) => music.speak(VOICE[who]). The screen itself plays the line click. */
   voice?(who: Who): void;
-  /** 0…1 для выбора реплики. */
+  /** 0…1 for picking a line. */
   random?(): number;
 }
-/** Имена жителей в src/audio/music. */
-export const VOICE = { zahar: 'zakhar', galka: 'galka', myata: 'myata', iskra: 'iskra', tihon: 'tikhon', ignat: 'ignat' } as const;
+/** Villager names in src/audio/music. */
+export const VOICE = { zahar: 'zahar', galka: 'galka', mint: 'mint', spark: 'spark', tikhon: 'tikhon', ignat: 'ignat' } as const;
 
-/** Столько ждём, пока экран боя вынесет «открылось» наверх. Дальше смотрим на него самого. */
+/** How long we wait for the combat screen to show "unlocked" on top. After that we look at the screen itself. */
 const SETTLE = 0.3;
 const LOUD_TTL = 4, NOTE_TTL = 180;
-/** Спасённый начинает после стольких секунд тишины. SEEN: реплику в углу уже успели заметить, с. */
+/** The rescued one starts after this many seconds of silence. SEEN: the corner line has already been noticed, s. */
 const CALM = 1.5, SEEN = 0.8;
 
 /**
- * Подсказки, реплики, записки.
+ * Hints, lines, notes.
  *   const ui = mount([hudCss, talkCss, …]);
- *   const story = makeStory(makeTalk(ui.root, { host: hudHost, screens }), { label: hudHost.label, deed: (who) => …открыть дело, voice: (who) => music.speak(VOICE[who]) });
- *   listeners: [(e) => { hud.event(e); story.event(e); }] при создании мира, hud.world(s) и story.world(s) после него и на каждом новом месте,
- *   каждый кадр после камеры и hud.update(dt): story.update(dt, screens.top?.id).
- * Настройка «Подсказки»: gear.hints = story.hints. Смена раскладки: хватает hud.relabel(). Загрузка: menu.line = story.line.
- * T42, T55: вспышку у кустов в 1-1 обещает полной docs/STORY.md, мир её не наполняет, и подсказка ждёт заряда.
- * «Место свободно?» Игнат говорит в титрах. Титры пропустили: игра шлёт say { who: 'ignat', id: 'rescue' }, и он скажет это в лагере.
- * Лавка и кузница: items.open(id, { talk: story.remark(who) }). Житель под рукой: событие say { who, id: 'talk' } или story.talk(who).
+ *   const story = makeStory(makeTalk(ui.root, { host: hudHost, screens }), { label: hudHost.label, deed: (who) => …open the business, voice: (who) => music.speak(VOICE[who]) });
+ *   listeners: [(e) => { hud.event(e); story.event(e); }] on world creation, hud.world(s) and story.world(s) after it and on every new place,
+ *   every frame after the camera and hud.update(dt): story.update(dt, screens.top?.id).
+ * "Hints" setting: gear.hints = story.hints. Layout change: hud.relabel() is enough. Loading: menu.line = story.line.
+ * T42, T55: docs/STORY.md promises a full flash at the bushes in 1-1, the world does not fill it, and the hint waits for charge.
+ * Ignat says "Is the post free?" in the credits. Credits skipped: the game sends say { who: 'ignat', id: 'rescue' }, and Ignat says it in camp.
+ * Shop and forge: items.open(id, { talk: story.remark(who) }). Villager at hand: event say { who, id: 'talk' } or story.talk(who).
  */
 export function makeStory(view: TalkView, o: StoryOptions) {
   const rnd = o.random ?? Math.random;
   let s: Sim | null = null, part: StoryPart | null = null, hints: Hints | null = null, on = true, again = false, tick = -1, shownHint = '', shownLine = '', lineAt = 0, calm = Infinity;
-  /** Последнее сказанное между делом: дважды подряд не повторяем. В прогресс не идёт. */
+  /** Last thing said in passing: not repeated twice in a row. Not saved to progress. */
   const lately = new Map<Who, string>();
-  // Книга берёт записки из data.text. Тексты T86 не трогаем.
+  // The book takes notes from data.text. T86 texts are left alone.
   for (const k of keysOf('note.')) data.text[k] ??= textOf(k);
 
   const queue = makeQueue((t) => {
     if (!part) return;
     part.owed = part.owed.filter((k) => k !== t.id);
-    // Свой список: слова о неудаче не вытесняют обычные.
+    // Own list: words about failure do not push out ordinary ones.
     if (t.key) { part.sad = false; part.last.fail = [...(part.last.fail ?? []), t.key].slice(-6); } else add(t.kind === 'note' ? part.read : part.said, t.kind === 'note' ? t.id.slice(5) : t.id);
   });
   const say = (id: string, who: string, line: string, weight: number, ttl: number, more: Partial<Talk> = {}): void => { if (line) queue.add({ id, who, kind: 'say', lines: [line], weight, ttl, ...more }); };
@@ -72,18 +73,18 @@ export function makeStory(view: TalkView, o: StoryOptions) {
     if (line === shownLine) return;
     shownLine = line;
     lineAt = s!.w.time;
-    view.line(n && { who: n.talk.who, name: n.talk.kind === 'note' ? 'Записка' : nameOf(n.talk.who), note: n.talk.kind === 'note', text: n.talk.lines[n.at], skip: () => o.label('use') });
+    view.line(n && { who: n.talk.who, name: n.talk.kind === 'note' ? t('Note') : nameOf(n.talk.who), note: n.talk.kind === 'note', text: n.talk.lines[n.at], skip: () => o.label('use') });
     if (n && n.at === 0 && isWho(n.talk.who)) o.voice?.(n.talk.who);
   }
 
-  /** Слово спасённого: ждёт, сколько нужно, и переживает выход. */
+  /** The rescued one's word: waits as long as needed and survives quitting. */
   function owe(key: string): void {
     const who = key.split('.').at(-1)!;
     if (!isWho(who) || !textOf(key)) { part!.owed = part!.owed.filter((k) => k !== key); return; }
     add(part!.owed, key);
     say(key, who, textOf(key), 80, Infinity, { calm: CALM });
   }
-  /** У костра: новости жителей, потом слово о неудаче. */
+  /** At the fire: villager news, then the word about failure. */
   function arrive(): void {
     const p = s!.w.profile, m = part!;
     news(p, m).forEach((n, i) => say(n.id, n.who, n.text, 50 - i, 90));
@@ -92,7 +93,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
     if (!key) return;
     say('fail', who, textOf(key), 60, 30, { key });
   }
-  /** Реплика между делом. */
+  /** A line in passing. */
   function aside(who: Who): string {
     const p = s!.w.profile, last = lately.get(who);
     let key = pick(p, part!, who, rnd);
@@ -119,7 +120,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
       view.close();
       calm = Infinity;
       const home = s.w.run.kind === 'camp';
-      // «Тише. Они ушли?» у костра не к месту. «Место свободно?» как раз отсюда.
+      // "Quiet. Are they gone?" is out of place at the fire. "Is the post free?" comes right from there.
       if (home) part.owed = part.owed.filter((k) => !k.startsWith('say.rescue.') || k === 'say.rescue.ignat');
       [...part.owed].forEach(owe);
       if (home) arrive();
@@ -129,7 +130,7 @@ export function makeStory(view: TalkView, o: StoryOptions) {
       if (!s || !part) return;
       hints!.event(e);
       switch (e.type) {
-        // Кто-то заговорил сам: 'rescue', 'snuffer.end'. 'talk' просит разговор.
+        // Someone spoke on their own: 'rescue', 'snuffer.end'. 'talk' asks for a conversation.
         case 'say': {
           if (e.id === 'talk') { if (isWho(e.who)) this.talk(e.who); break; }
           const key = `say.${e.id}.${e.who}`;
@@ -143,17 +144,17 @@ export function makeStory(view: TalkView, o: StoryOptions) {
         }
         case 'pickup': if (e.kind === 'note') queue.add({ id: `note.${e.ref}`, who: 'note', kind: 'note', lines: [textOf(`note.${e.ref}`)].filter(Boolean), weight: 70, ttl: NOTE_TTL }); break;
         case 'unlock': case 'levelUp': case 'achievement': case 'lit': case 'secret': case 'rest': queue.hold(SETTLE); break;
-        // босс ещё прощается: слова ждут маяка
+        // the boss is still saying goodbye: words wait for the beacon
         case 'beacon': queue.hold(e.wait + SETTLE); break;
         case 'runOver': {
           part.sad = e.result !== 'win';
-          // Маяк не зажжён: спасать придётся снова, и слово прозвучит тогда.
+          // Beacon not lit: the rescue must be done again, and the word will sound then.
           if (part.sad) { const { owed } = part; queue.drop((t) => owed.includes(t.id)); part.owed = []; }
           break;
         }
       }
     },
-    /** Каждый кадр, dt настоящий, с. Мир стоит: всё ждёт. top: id верхнего экрана, screens.top?.id. */
+    /** Every frame, dt real, s. The world stands: all waits. top: id of the top screen, screens.top?.id. */
     update(dt: number, top = ''): void {
       if (!s) return;
       hints!.screen(top);
@@ -163,50 +164,50 @@ export function makeStory(view: TalkView, o: StoryOptions) {
         const h = w.hero, down = s.hero.actor().hp <= 0 || w.run.over !== '', fight = s.hero.inCombat();
         calm = fight ? 0 : calm + dt;
         if (down) queue.hush();
-        // Открыт экран: реплика и подсказка под ним ждут.
+        // A screen is open: the line and hint under it wait.
         else if (!top) {
-          // E без предмета под рукой: дальше.
+          // E with no item at hand: next.
           if (queue.now && !h.useProp && h.buffered.use > lineAt + 0.2 && h.buffered.use >= w.time - 0.05) { lineAt = w.time; queue.skip(); }
-          // Подсказка только что появилась или хвалит: реплика даёт ей договорить.
+          // A hint just appeared or is praising: the line lets it finish.
           if (on && hints!.busy) queue.hold(dt * 2);
-          // Большое сообщение сверху читают первым, реплика вернётся после него.
+          // The big message on top is read first, the line returns after it.
           queue.step(dt, fight || view.big(), calm);
         }
-        // Вне боя уже ждёт реплика: новая подсказка мигнула бы перед ней.
+        // Out of combat a line is already waiting: a new hint would flash before it.
         if (!top || down) hints!.step(dt, !on || down || !!queue.now || (!fight && queue.size > 0 && !hints!.now));
       }
       paint();
       view.frame(s);
     },
-    /** Разговор у жителя. Дело сразу кнопкой. */
+    /** Talk with a villager. The business right away as a button. */
     talk(who: Who): void {
       if (!s || !part || !s.w.profile.unlocked.includes(`person:${who}`)) return;
-      // Эту фразу он как раз говорит в углу: в окне пойдёт следующая.
+      // They are saying this phrase in the corner right now: the window will show the next one.
       if (queue.now?.talk.who === who && s.w.time - lineAt > SEEN) queue.skip();
       const { name, trade, deed, needs } = PEOPLE[who], { lines, seen } = chat(s.w.profile, part, who, rnd), told = part.said;
       o.voice?.(who);
       view.talk({ who, name, trade, lines, deed: o.deed && s.campaign.unlocked(needs) ? { label: deed, run: () => o.deed!(who) } : null, seen(i) { seen(i); queue.drop((t) => told.includes(t.id)); } });
     },
-    /** Строка жителя для лавки и загрузки: items.open('shop', { talk: story.remark('galka') }). Памяти не трогает. */
+    /** Villager line for the shop and loading: items.open('shop', { talk: story.remark('galka') }). Does not touch memory. */
     remark(who: Who): string {
-      const t = s && part ? aside(who) : '';
-      return t && `${PEOPLE[who].name}: «${t.replace(/\.$/, '')}».`;
+      const said = s && part ? aside(who) : '';
+      return said && t`${PEOPLE[who].name}: “${said.replace(/\.$/, '')}”.`;
     },
-    /** menu.line: кто-нибудь из спасённых. */
+    /** menu.line: one of the rescued. */
     line(): { who: string; text: string } | null {
       if (!s || !part) return null;
       const all = known(s.w.profile), who = all[Math.floor(rnd() * all.length)], text = who && aside(who);
       return text ? { who: PEOPLE[who].name, text } : null;
     },
-    /** Настройка «Подсказки», это gear.hints меню. Зови и при запуске. Включили после выключенных: показать всё снова. */
+    /** "Hints" setting, it is gear.hints of the menu. Call at startup too. Turned on after off: show all again. */
     hints(value: boolean): void {
       if (value && !on) { if (s) reset(); else again = true; }
       on = value;
     },
-    /** Показать все подсказки снова. */
+    /** Show all hints again. */
     reset,
     dispose(): void { view.dispose(); },
-    /** Для проверок: что сейчас на экране. */
+    /** For checks: what is on screen now. */
     get now() { return { hint: on && !queue.now ? hints?.now ?? null : null, talk: queue.now }; },
   };
 }

@@ -1,3 +1,3 @@
-// Снег и камень перевала: форма в snow.ts.
+// Pass snow and stone: shape in snow.ts.
 import { wall } from './snow.ts';
 export default wall(0);

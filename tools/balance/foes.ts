@@ -5,20 +5,20 @@ import { world } from './build.ts';
 import type { Build, WorldOptions } from './build.ts';
 import type { Out } from './stands.ts';
 
-/** Опасные сочетания врагов. Числа героя обычные, меряется, не упёрся ли он в стену. */
+/** Dangerous foe combos. Hero numbers are ordinary, checked: did they hit a wall. */
 
 const LIMIT = 90;
 const aimed = (x: number, z: number, held: 'melee' | 'ranged'): Input => ({ moveX: 0, moveZ: 0, aimX: x, aimZ: z, held: { ...buttons(false), [held]: true }, pressed: [], commands: [], assist: true });
 
 /**
- * Герой стоит и бьёт элитного Щитника в лоб, Свечкодув рядом лечит и вешает щит.
- * time: за сколько убит, предел значит «никогда»; alone: то же без Свечкодува; back: со Свечкодувом, но в спину.
+ * Hero stands hitting an elite Shieldbearer head-on, a Candlesnuff nearby heals and shields.
+ * time: time to kill, limit means "never"; alone: same without Candlesnuff; back: with Candlesnuff but from behind.
  */
 export function shield(b: Build, o: WorldOptions): Out {
   const run = (helper: boolean, front: boolean): number => {
-    const s = world(b, o), me = s.hero.actor(), foe = s.ai.spawn('schitnik', 1.6, 0, { elite: [], face: Math.PI });
+    const s = world(b, o), me = s.hero.actor(), foe = s.ai.spawn('shieldbearer', 1.6, 0, { elite: [], face: Math.PI });
     if (foe.rank !== 'elite') s.elite.make(foe, []);
-    if (helper) s.ai.spawn('svechkoduv', 5, 2).ai.state = 'chase';
+    if (helper) s.ai.spawn('candlesnuff', 5, 2).ai.state = 'chase';
     foe.ai.state = 'chase';
     me.wardUntil = 1e9;
     let n = 0;
@@ -33,9 +33,9 @@ export function shield(b: Build, o: WorldOptions): Out {
   return { time: run(true, true), alone: run(false, true), back: run(true, false) };
 }
 
-/** Герой 60 с стреляет в элитного, который отражает. hit: самый больной возврат, доля здоровья героя. */
+/** Hero shoots 60 s at a reflecting elite. hit: most painful return, share of hero health. */
 export function mirror(b: Build, o: WorldOptions): Out {
-  const s = world(b, o), me = s.hero.actor(), foe = s.ai.spawn('schitnik', 5, 0);
+  const s = world(b, o), me = s.hero.actor(), foe = s.ai.spawn('shieldbearer', 5, 0);
   s.elite.make(foe, ['elite.mirror']);
   foe.ai.state = 'chase';
   let hit = 0, count = 0;

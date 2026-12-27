@@ -7,21 +7,21 @@ import { data } from '../../../data/index.ts';
 import { cues, doll, from, held, hold, N, near, only, run, series, strikes, UNIT } from './probe.test.ts';
 
 const hits = data.melee, H = (id: string) => hits[data.legends[id].family].hits;
-const close = (got: number, want: number, what = ''): void => assert.ok(near(got, want, 1e-6), `${what} ${got} вместо ${want}`);
+const close = (got: number, want: number, what = ''): void => assert.ok(near(got, want, 1e-6), `${what} ${got} instead of ${want}`);
 const sum = (list: number[]): number => list.reduce((a, b) => a + b, 0);
 const has = (s: Sim, a: Actor, id: 'poison' | 'fire' | 'stun' | 'slow') => a.statuses.find((st) => st.id === id);
-/** Чужой удар по герою без последствий для проб. */
+/** A foe hit on the hero without consequences for trials. */
 const bite = (s: Sim, by: Actor): number => {
   const me = s.hero.actor();
   me.safeUntil = 0;
   return s.combat.hit(me, blow({ tag: 'try.bite', scale: 'raw', base: 10 }), { source: by.id, team: 'foe', x: by.x, z: by.z });
 };
-/** Перекат вправо. */
+/** Roll right. */
 const roll = { pressed: ['dodge' as const], moveX: 1 };
 
-test('Горн: земля горит после третьего удара, 8 в секунду 4 секунды; новая рядом заменяет старую', () => {
+test('Furnace: ground burns after the third hit, 8 per second for 4 seconds; a new one nearby replaces the old', () => {
   const s = hold('forge'), a = doll(s, 1.5), n = N('forge');
-  assert.deepEqual(from(strikes(s, 2, 60), a, 'legend.forge'), [], 'первые два не жгут');
+  assert.deepEqual(from(strikes(s, 2, 60), a, 'legend.forge'), [], 'the first two do not burn');
   run(s, 60);
   const seen = strikes(s, 3, n.time * 60 + 10), burnt = from(seen, a, 'legend.forge');
   assert.equal(burnt.length, n.time / 0.5);
@@ -32,20 +32,20 @@ test('Горн: земля горит после третьего удара, 8 
   assert.equal(s.w.zones.filter((z) => z.def === 'legend.forge').length, 1);
 });
 
-test('Тяжёлый вздох: удержание растит третий удар до 5 м и +40%, отпущенная сразу кнопка не меняет ничего', () => {
+test('Heavy Sigh: holding grows the third hit to 5 m and +40%, releasing at once changes nothing', () => {
   const s = hold('deep-breath'), a = doll(s, 1.5), far = doll(s, -(N('deep-breath').radius + 0.2)), seen = strikes(s, 3);
-  close(from(seen, a, 'hammer')[2], 41 * 1.4 * UNIT, 'полный замах');
-  assert.equal(from(seen, far, 'hammer').length, 1, 'круг достал сзади до 5 м');
+  close(from(seen, a, 'hammer')[2], 41 * 1.4 * UNIT, 'full windup');
+  assert.equal(from(seen, far, 'hammer').length, 1, 'circle reached behind up to 5 m');
   assert.equal(cues(seen, 'deep-breath.full').length, 1);
-  assert.equal(s.w.zones.filter((z) => z.def === 'legend.deep-breath' && !z.dead).length, 0, 'круг погас');
+  assert.equal(s.w.zones.filter((z) => z.def === 'legend.deep-breath' && !z.dead).length, 0, 'circle out');
 
   const tap = hold('deep-breath'), b = doll(tap, 1.5), behind = doll(tap, -3.5), got = strikes(tap, 2, 25);
   got.push(...run(tap, 1, { pressed: ['melee'] }), ...run(tap, 70));
-  close(from(got, b, 'hammer')[2], 41 * UNIT, 'без удержания');
+  close(from(got, b, 'hammer')[2], 41 * UNIT, 'without holding');
   assert.deepEqual(from(got, behind, 'hammer'), []);
 });
 
-test('Тяжёлый вздох: сорванный перекатом замах гасит круг, «Размах» с ним складывается', () => {
+test('Heavy Sigh: a windup cut by a roll puts out the circle, “Sweep” stacks with it', () => {
   const s = hold('deep-breath');
   strikes(s, 2);
   run(s, 70, { held: held('melee') });
@@ -59,7 +59,7 @@ test('Тяжёлый вздох: сорванный перекатом зама�
   assert.equal(from(seen, out, 'hammer').length, 0);
 });
 
-test('Рассветный: волна на 7 м, половина урона, тех, кого задел сам удар, и стоящих за стеной не трогает', () => {
+test('Daybreaker: a 7 m wave, half damage, spares those the hit itself touched and those behind walls', () => {
   const s = hold('dawn'), a = doll(s, 1.5), far = doll(s, 6.5), out = doll(s, 8.6), side = doll(s, 5, 2);
   const seen = strikes(s, 3, 60);
   assert.deepEqual(from(seen, a, 'legend.dawn'), []);
@@ -70,7 +70,7 @@ test('Рассветный: волна на 7 м, половина урона, �
   assert.deepEqual(from(strikes(s, 3, 60), far, 'legend.dawn'), []);
 });
 
-test('Долг: перекат сквозь атаку удваивает один удар, промах долга не гасит, через 2 с он забыт', () => {
+test('The Debt: rolling through an attack doubles one hit, a miss does not clear the debt, forgotten after 2 s', () => {
   const dodge = (s: Sim, by: Actor): void => { run(s, 4, roll); assert.equal(bite2(s, by), 0); run(s, 20); s.place(s.hero.actor(), 0, 0); };
   const bite2 = (s: Sim, by: Actor): number => s.combat.hit(s.hero.actor(), blow({ tag: 'try.bite', scale: 'raw', base: 10 }), { source: by.id, team: 'foe', x: by.x, z: by.z });
   const s = hold('debt'), a = doll(s, 1.5, 0), away = { aimX: -1, aimZ: 0 };
@@ -81,10 +81,10 @@ test('Долг: перекат сквозь атаку удваивает оди
   run(s, 60);
   dodge(s, a);
   run(s, N('debt').window * 60);
-  close(from(strikes(s, 1), a, 'sword')[0], 15 * UNIT, 'срок вышел');
+  close(from(strikes(s, 1), a, 'sword')[0], 15 * UNIT, 'time ran out');
 });
 
-test('Шёпот и Крик: шестой удар бьёт ещё раз всех раненных за 3 с в 6 м, остальных нет', () => {
+test('Whisper and Shout: the sixth hit strikes again all wounded in 3 s within 6 m, no others', () => {
   const s = hold('whisper'), a = doll(s, 1), b = doll(s, 0, 1), whole = doll(s, -2), n = N('whisper');
   strikes(s, 1, 0, { aimX: 0, aimZ: 1 });
   const seen = strikes(s, 5, 5), base = H('whisper')[1].damage * n.share * UNIT;
@@ -94,10 +94,10 @@ test('Шёпот и Крик: шестой удар бьёт ещё раз вс�
   run(s, 10);
   const again = strikes(s, 6);
   assert.equal(from(again, a, 'legend.whisper').length, 1);
-  assert.deepEqual(from(again, b, 'legend.whisper'), [], 'дальше 6 м');
+  assert.deepEqual(from(again, b, 'legend.whisper'), [], 'beyond 6 m');
 });
 
-test('Осиное жало: перекат сквозь врага вешает 2 яда, как от удара в 10; потолок зарядов общий', () => {
+test('Wasp Sting: rolling through a foe applies 2 poison, as from a hit of 10; charge cap shared', () => {
   const s = hold('wasp'), a = doll(s, 1.5);
   run(s, 25, roll);
   const st = has(s, a, 'poison')!;
@@ -107,23 +107,23 @@ test('Осиное жало: перекат сквозь врага вешает
   assert.equal(has(s, a, 'poison')!.stacks, data.statuses.poison.max);
 });
 
-test('Маячная игла: копьё летит на 9 м, ранит каждого один раз и возвращается', () => {
+test('Beacon Needle: the spear flies 9 m, wounds each once and returns', () => {
   const s = hold('needle'), a = doll(s, 2), far = doll(s, 8.5), out = doll(s, 10);
   const seen = strikes(s, 3), first = s.w.shots[0];
   assert.equal(first.def, 'legend.needle');
   s.place(s.hero.actor(), 0, 3);
   const cross = doll(s, 5, 1.6);
   seen.push(...run(s, 90, { aimZ: 3 }));
-  assert.equal(from(seen, a, 'legend.needle').length, 0, 'задетый самим ударом');
+  assert.equal(from(seen, a, 'legend.needle').length, 0, 'touched by the hit itself');
   assert.equal(from(seen, far, 'legend.needle').length, 1);
-  assert.equal(from(seen, cross, 'legend.needle').length, 1, 'на обратном пути');
+  assert.equal(from(seen, cross, 'legend.needle').length, 1, 'on the way back');
   assert.equal(from(seen, out, 'legend.needle').length, 0);
   close(from(seen, far, 'legend.needle')[0], 26 * UNIT);
   assert.equal(only(seen, 'shotEnd').at(-1)!.why, 'caught');
   assert.equal(s.w.shots.length, 0);
 });
 
-test('Маячная игла: стена и зеркало копьё не отнимают', () => {
+test('Beacon Needle: walls and mirrors do not take the spear', () => {
   const s = hold('needle');
   s.level.wall({ def: 'test', x: 5, z: -2, x2: 5, z2: 2 });
   assert.equal(only(strikes(s, 3, 90), 'shotEnd').at(-1)!.why, 'caught');
@@ -132,10 +132,10 @@ test('Маячная игла: стена и зеркало копьё не от
   run(m, 8);
   m.ranged.reflect(m.w.shots[0], a);
   run(m, 90);
-  assert.equal(m.w.shots.length, 0, 'отражённое улетело и кончилось');
+  assert.equal(m.w.shots.length, 0, 'the reflected one flew off and ended');
 });
 
-test('Коновязь: третий удар держит первого врага 1,5 с, соседи получают 30% его урона', () => {
+test('Hitching Post: the third hit holds the first foe 1.5 s, neighbors get 30% of its damage', () => {
   const s = hold('hitch'), a = doll(s, 2), b = doll(s, 3.2), side = doll(s, 2, 2), out = doll(s, 2, 4);
   const seen = strikes(s, 3), st = has(s, a, 'stun')!;
   close(st.until - s.w.time, N('hitch').pin);
@@ -145,7 +145,7 @@ test('Коновязь: третий удар держит первого вра
   assert.deepEqual(from(seen, a, 'legend.hitch'), []);
 });
 
-test('Жатва: третий удар стягивает врагов из 5 м, стража с места не сдвинуть', () => {
+test('Harvest: the third hit pulls foes from 5 m, a guard cannot be moved', () => {
   const s = hold('harvest'), a = doll(s, 5), b = doll(s, 0, -4), guard = doll(s, -4, 0, { rank: 'guard' }), out = doll(s, 6, 6);
   strikes(s, 2);
   assert.ok(a.x > 4.9);
@@ -154,7 +154,7 @@ test('Жатва: третий удар стягивает врагов из 5 �
   assert.ok(guard.x < -3.9 && out.x > 5.9);
 });
 
-test('Лунный серп: каждый убитый ускоряет следующий удар на 8%, не больше 40%, один раз', () => {
+test('Moon Sickle: each kill speeds the next strike by 8%, at most 40%, once', () => {
   const speed = (kills: number): number[] => {
     const s = hold('moon-sickle');
     for (let i = 0; i < kills; i++) doll(s, 1.5, (i - kills / 2) * 0.2, { hp: 1 });
@@ -166,7 +166,7 @@ test('Лунный серп: каждый убитый ускоряет след
   close(speed(8)[2], third);
 });
 
-test('Лесоруб: удар по одной цели подряд +6%, до 18%; сосед счёт не сбивает, другая цель начинает заново', () => {
+test('Woodcutter: hits on one target in a row +6%, up to 18%; a neighbor does not break the count, another target restarts', () => {
   const s = hold('woodcutter'), a = doll(s, 1.4), blows = (list: number[]): number[] => list.map((v, i) => Math.round((v / UNIT / [20, 20, 36][i % 3]) * 100) / 100);
   assert.deepEqual(blows(from(strikes(s, 6), a, 'axe')), [1, 1.06, 1.12, 1.18, 1.18, 1.18]);
   const b = doll(s, 1, 0.3);
@@ -175,7 +175,7 @@ test('Лесоруб: удар по одной цели подряд +6%, до 1
   assert.deepEqual(blows(from(strikes(s, 3), b, 'axe')), [1, 1.06, 1.12]);
 });
 
-test('Два дыма: третий удар повторяется через 0,4 с на том же месте, 30%', () => {
+test('Two Smokes: the third hit repeats after 0.4 s in the same place, 30%', () => {
   const s = hold('two-smokes'), a = doll(s, 1.5), seen = strikes(s, 3), hit = s.w.time;
   assert.deepEqual(from(seen, a, 'legend.two-smokes'), []);
   s.place(s.hero.actor(), 0, 9);
@@ -185,19 +185,19 @@ test('Два дыма: третий удар повторяется через 0
   close(amount, 36 * 0.3 * UNIT);
 });
 
-test('Пасхальный дым: враги в дыму бьют на 15% слабее, вышедшие в полную силу, через 3 с дыма нет', () => {
+test('Easter Smoke: foes in the smoke hit 15% weaker, those who left at full power, no smoke after 3 s', () => {
   const s = hold('easter-smoke'), a = doll(s, 1.5), out = doll(s, 6);
   close(bite(s, a), 10);
   strikes(s, 1);
   close(bite(s, a), 8.5);
   close(bite(s, out), 10);
   strikes(s, 5);
-  assert.equal(s.w.zones.filter((z) => z.def === 'legend.easter-smoke').length, 1, 'дым один');
+  assert.equal(s.w.zones.filter((z) => z.def === 'legend.easter-smoke').length, 1, 'one smoke');
   run(s, N('easter-smoke').time * 60 + 2);
   close(bite(s, a), 10);
 });
 
-test('Созвездие: после серии шесть кругов за 3 с по 35% среднего удара, летит за героем, новая серия начинает заново', () => {
+test('Constellation: after a combo six circles over 3 s at 35% of average hit, follows the hero, a new combo restarts', () => {
   const s = hold('constellation'), a = doll(s, 1.5), n = N('constellation');
   strikes(s, 3, 26);
   s.place(s.hero.actor(), 20, 0);
@@ -210,7 +210,7 @@ test('Созвездие: после серии шесть кругов за 3 �
   assert.equal(s.w.zones.filter((z) => z.def === 'legend.constellation').length, 1);
 });
 
-test('Жар-кулаки: полная серия зажигает руки на 5 с, до неё и после удары не жгут', () => {
+test('Ember Fists: a full combo lights the hands for 5 s, no burning before and after', () => {
   const s = hold('ember-fists'), a = doll(s, 1);
   strikes(s, 6);
   assert.equal(has(s, a, 'fire'), undefined);
@@ -221,7 +221,7 @@ test('Жар-кулаки: полная серия зажигает руки н�
   strikes(s, 1);
   assert.equal(has(s, a, 'fire'), undefined);
 });
-test('Жар-кулаки: жжёт только сам кулак, огонь себя не подновляет', () => {
+test('Ember Fists: only the fist burns, fire does not renew itself', () => {
   const s = hold('ember-fists'), a = doll(s, 1), me = s.hero.actor(), far = doll(s, 6);
   strikes(s, 7);
   const until = has(s, a, 'fire')!.until;
@@ -231,7 +231,7 @@ test('Жар-кулаки: жжёт только сам кулак, огонь �
   assert.equal(has(s, far, 'fire'), undefined);
 });
 
-test('Гром ладоней: последний удар оглушает всех в 3 м, раз в 7 с, впустую не тратится', () => {
+test('Thunderclap: the last hit stuns all within 3 m, once per 7 s, not spent in vain', () => {
   const s = hold('thunderclap');
   strikes(s, 6, 20);
   const a = doll(s, 1), back = doll(s, -2.5), out = doll(s, -4);
@@ -240,12 +240,12 @@ test('Гром ладоней: последний удар оглушает вс
   assert.equal(has(s, out, 'stun'), undefined);
   a.statuses.length = 0;
   strikes(s, 6);
-  assert.equal(has(s, a, 'stun'), undefined, 'перезарядка');
-  // Сменил вещь и вернул: перезарядка та же.
+  assert.equal(has(s, a, 'stun'), undefined, 'cooldown');
+  // Swapped the item and back: same cooldown.
   assert.equal(Object.keys(s.w.cooldowns).filter((k) => k.endsWith(':clap')).length, 1);
 });
 
-test('у каждой из 16 вещей есть черта', () => {
+test('each of the 16 items has a perk', () => {
   const s = hold('forge');
   for (const l of Object.values(data.legends).filter((it) => it.slot === 'melee')) { assert.ok(s.reg.perks[`legend.${l.id}`], l.id); assert.ok(series(l.id)); }
 });

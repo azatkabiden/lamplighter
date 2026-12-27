@@ -27,7 +27,7 @@ const lethalBlow = blow({ tag: 'test', scale: 'raw', base: 1e6 });
 const foe = { source: 0, team: 'foe' as const, x: 3, z: 0 };
 const mine = (s: Sim) => ({ source: s.w.hero.id, team: 'hero' as const, x: 0, z: 0 });
 
-test('Плот везёт героя над омутом 60 с, сойти нельзя', () => {
+test('Raft carries the hero over the pool for 60 s, no getting off', () => {
   const s = quiet({ extra: [transport] });
   s.map.grounds.push({ kind: 'deep', x: 0, z: 0, hw: 20, hd: 15, face: 0, level: 0 });
   s.map.walls.length = 0;
@@ -42,11 +42,11 @@ test('Плот везёт героя над омутом 60 с, сойти не�
   assert.ok(Math.abs(me.x - raft.x) < 2.1 && Math.abs(me.z) <= 2.01);
   wait(s, 1.1);
   assert.ok(!raft.moving && !raft.closed);
-  assert.ok(wait(s, 1, { moveZ: 1 }).includes('fall'), 'без борта падает в воду');
-  assert.equal(s.nav.ground(me.x, me.z), 'floor', 'и возвращается на плот');
+  assert.ok(wait(s, 1, { moveZ: 1 }).includes('fall'), 'without a rail falls into water');
+  assert.equal(s.nav.ground(me.x, me.z), 'floor', 'and returns to the raft');
 });
 
-test('Клеть: три остановки, едет дальше после победы, сохраняется в пути', () => {
+test('Cage: three stops, goes on after a win, saved en route', () => {
   let s = quiet({ extra: [transport] }, { level: 'lift' });
   s.map.walls.length = 0;
   s.level.platform({ def: 'lift', path: [0, 4, 8, 12].map((x) => ({ x, z: 0 })), speed: 4, moving: true, closed: true });
@@ -57,13 +57,13 @@ test('Клеть: три остановки, едет дальше после п
     assert.equal(lift.at, stop);
     assert.equal(s.ai.alive(100 + stop), 3);
     wait(s, 1);
-    assert.ok(!lift.moving, 'ждёт конца боя');
+    assert.ok(!lift.moving, 'waits for the fight to end');
     for (const a of [...s.w.actors]) if (a.team === 'foe') s.combat.kill(a, s.w.hero.id, 'test');
     if (stop === 1) { const map = s.map; s = loadSim(rebuilt(s.save()), { extra: [transport] }); assert.ok(map); s.map.walls.length = 0; }
   }
 });
 
-/** Тест убрал стены из карты вручную, поэтому сверку карты подменяет отпечатком настоящей. */
+/** The test removed walls from the map by hand, so it substitutes the real map's fingerprint for the map check. */
 function rebuilt(text: string): string {
   const real = JSON.parse(quiet({}, { level: 'lift' }).save()).map;
   return JSON.stringify({ ...JSON.parse(text), map: real });

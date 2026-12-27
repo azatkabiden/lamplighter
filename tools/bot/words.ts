@@ -5,12 +5,12 @@ import type { Button, Difficulty } from '../../src/core/types.ts';
 
 export const DIFFICULTIES: readonly Difficulty[] = ['dusk', 'night', 'dark'];
 
-/** Что делают между шагами: команда с открытого экрана, выход из игры с возвратом, пауза, свёрнутое окно. */
+/** What is done between ticks: command from an open screen, exit with return, pause, minimized window. */
 export type Op = { op: 'command'; c: Command } | { op: 'reload' } | { op: 'pause' } | { op: 'hide' };
-/** Один шаг игры: сначала ops, потом ввод. mark — отпечаток мира перед ходом, он есть только в записи и не у каждого хода. */
+/** One game tick: first ops, then input. mark — world fingerprint before the move, only in a record and not every move. */
 export interface Turn { ops: Op[]; input: Input; mark?: number }
 
-/** С клавиатуры ходят в восемь сторон. 4 — стоять, строки по 3: вверх, на месте, вниз. */
+/** Keyboard walks in eight directions. 4 — stand, rows of 3: up, in place, down. */
 const D = 0.7071067811865476;
 export const DIRS: readonly { x: number; z: number }[] = [
   { x: -D, z: -D }, { x: 0, z: -1 }, { x: D, z: -D },
@@ -21,7 +21,7 @@ export const STAY = 4;
 const sign = (v: number): number => (v > 0.38 ? 1 : v < -0.38 ? -1 : 0);
 export const dirOf = (x: number, z: number): number => sign(x) + 1 + (sign(z) + 1) * 3;
 
-/** Прицел хранится в шестнадцатых метра: такие числа переживают запись точно. */
+/** Aim is stored in sixteenths of a meter: such numbers survive recording exactly. */
 const GRAIN = 16;
 export const grains = (v: number): number => Math.floor(v * GRAIN + 0.5);
 export const metres = (n: number): number => n / GRAIN;
@@ -34,5 +34,5 @@ export const makeInput = (dir: number, aimX: number, aimZ: number, held: readonl
   i.pressed = pressed;
   return i;
 };
-/** Ввод человека перед шагом: в таком виде запись повторит его точно. */
+/** Human input before a tick: in this form the record repeats it exactly. */
 export const tidy = (i: Input): Input => { const d = DIRS[dirOf(i.moveX, i.moveZ)]; return { ...i, moveX: d.x, moveZ: d.z, aimX: metres(grains(i.aimX)), aimZ: metres(grains(i.aimZ)) }; };

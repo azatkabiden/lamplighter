@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Проходы: вход, привалы и спокойная дорога. У каждого уютное место и что поискать. */
+/** Passages: entrance, campfires and the calm road. Each has a cozy spot and something to search for. */
 export const passages = [
-  // Стоянка под навесом: дорога огибает большой камень.
+  // Camp under an awning: the road rounds a big stone.
   piece('forest', {
     id: 'forest.sample.camping', role: 'passage', size: [24, 24], exits: 'w2 e1 s2',
     map: ['######..............', '###.................', '##', '', '', '', '', '', '#....................###', '##...................###', '###.................####', '#####...............####'],
@@ -10,7 +10,7 @@ export const passages = [
     spots: ['start 6,16', 'rest 15,17', 'decor 13,18 logs', 'decor 17,18 tent'],
     layouts: [['chest 18,5', 'note 5,6'], ['note 19,18', 'secret 4,19 sound'], ['chest 6,18', 'secret 11,4 tracks', 'track 6,7 8,5']],
   }),
-  // Тропа за кустами: ниша закрыта листвой.
+  // Trail behind bushes: the niche is closed by foliage.
   piece('forest', {
     id: 'forest.sample.bushes', role: 'passage', size: [32, 24], exits: 'w1 s4 n3 e2',
     map: [
@@ -35,7 +35,7 @@ export const passages = [
       ['secret 5,15 lever', 'door 9.5,15 w=4 lever', 'lever 28,19', 'note 12,21', 'chest 26,4'],
     ],
   }),
-  // Дорога вокруг пруда: спокойная вода и скамья.
+  // Road around a pond: calm water and a bench.
   piece('forest', {
     id: 'forest.sample.pond', role: 'passage', size: [24, 32], exits: 'n2 s1 e3 w2',
     map: [
@@ -61,7 +61,7 @@ export const passages = [
   }),
 ];
 
-/** Развилки: дороги расходятся и сходятся в уникальном месте. */
+/** Forks: roads part and meet at a unique spot. */
 export const forks = [
   piece('forest', {
     id: 'forest.sample.crossroad', role: 'fork', size: [32, 32], exits: 'w2 n3 e3 s2',
@@ -100,9 +100,9 @@ export const forks = [
   }),
 ];
 
-/** Уникальные места: по одному на уровень. */
+/** Unique spots: one per level. */
 export const specials = [
-  // Спасение: опрокинутая телега в кольце камней.
+  // Rescue: a tipped cart in a ring of stones.
   piece('forest', {
     id: 'forest.sample.cart', role: 'special', size: [32, 32], exits: 'w3 e2 s2 n3',
     map: ['#####.....................######', '###..........................###', '#', '', '', '', '', '', '', '', '', '', '', '#', '##', '####........................####'],
@@ -110,7 +110,7 @@ export const specials = [
     spots: ['foe 7,7 25,7 26,22 7,24 19,26 6,14 27,14', 'foe 20,5 far', 'rescue 16,16', 'decor 15,14 cart'],
     layouts: [['foe 14,26', 'chest 28,27', 'note 4,5'], ['foe 26,18', 'note 28,26', 'chest 4,26'], ['foe 10,5', 'chest 28,5', 'note 5,27']],
   }),
-  // Кольцо огней: шесть жаровен вокруг поляны.
+  // Ring of fires: six braziers around the glade.
   piece('forest', {
     id: 'forest.sample.fires', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: ['######........................', '###', '#', '', '', '', '', '', '', '', '', '', '', '#', '###', '#####................................###'],
@@ -121,7 +121,7 @@ export const specials = [
     ],
     layouts: [['foe 28,12 far', 'chest 36,28', 'note 4,6'], ['foe 12,20 far', 'chest 5,27', 'secret 36,5 sound'], ['foe 15,16 far', 'chest 36,5', 'note 36,28']],
   }),
-  // Плот: пруд во всю середину, обход по берегу, плот срезает путь.
+  // Raft: a pond over the whole middle, a way around by the shore, the raft cuts the path.
   piece('forest', {
     id: 'forest.sample.raft', role: 'special', size: [40, 32], exits: 'w1 e4 e1 s1',
     map: [
@@ -143,7 +143,7 @@ export const specials = [
   }),
 ];
 
-/** Арены: стража и босса. */
+/** Arenas: guardian's and boss's. */
 export const arenas = [
   piece('forest', {
     id: 'forest.sample.guard', role: 'arena', size: [32, 24], exits: 'w2 s3',

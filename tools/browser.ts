@@ -1,4 +1,4 @@
-// Общее для снимков и сверок: сервер разработки и Chromium без окна на SwiftShader.
+// Shared for screenshots and checks: dev server and headless Chromium on SwiftShader.
 import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -9,7 +9,7 @@ import { CHROME } from './chrome.ts';
 export const ROOT = resolve(import.meta.dirname, '..');
 
 export async function serve(): Promise<{ url: string; close: () => Promise<void> }> {
-  // Свой кеш на процесс: параллельные запуски иначе портят его друг другу.
+  // Own cache per process: parallel launches otherwise corrupt each other's.
   const server = await createServer({ root: ROOT, configFile: join(ROOT, 'vite.config.ts'), cacheDir: `.cache/vite-${process.pid}`, logLevel: 'warn', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
   await server.listen();
   const at = server.httpServer!.address();
@@ -19,19 +19,19 @@ export async function serve(): Promise<{ url: string; close: () => Promise<void>
   };
 }
 
-/** problems собирает ошибки консоли, предупреждения и неотданные файлы. */
+/** problems collects console errors, warnings and unserved files. */
 export async function open(width = 1280, height = 720, scale = 1): Promise<{ browser: Browser; page: Page; problems: string[] }> {
-  if (!CHROME) throw new Error('Нет Chromium: поставь его или укажи путь в FONAR_CHROME');
+  if (!CHROME) throw new Error('No Chromium: install it or set the path in FONAR_CHROME');
   const launch = (): Promise<Browser> => chromium.launch({ executablePath: CHROME, timeout: 40_000, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars', '--mute-audio'] });
-  // Обновление Chrome на диске или занятая машина роняют запуск: один повтор.
+  // A Chrome update on disk or a busy machine breaks launch: one retry.
   const browser = await launch().catch(async () => { await new Promise((ok) => setTimeout(ok, 2000)); return launch(); });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const problems: string[] = [];
   page.on('console', (m) => {
-    // Проверка /api на сервере разработки честно получает 404; медленный readPixels есть только у SwiftShader.
+    // A /api check on the dev server honestly gets 404; slow readPixels exists only with SwiftShader.
     if (m.location().url.includes('/api/') || m.text().includes('GPU stall due to ReadPixels')) return;
     if (m.type() === 'error' || m.type() === 'warning') problems.push(`${m.type()}: ${m.text()}`);
   });
-  page.on('pageerror', (e) => problems.push(`исключение: ${e.stack ?? e.message}`));
+  page.on('pageerror', (e) => problems.push(`exception: ${e.stack ?? e.message}`));
   return { browser, page, problems };
 }

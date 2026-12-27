@@ -8,34 +8,34 @@ import { add } from './part.ts';
 import { keysOf } from './texts.ts';
 import type { StoryPart } from './part.ts';
 
-/** Что подсказкам видно, кроме мира. */
+/** What hints see besides the world. */
 interface Eyes {
   me: Actor;
-  /** Видимые враги, ближние раньше. */
+  /** Visible foes, nearer first. */
   foes: { a: Actor; d: number }[];
   calm: boolean; camp: boolean;
-  /** Прошёл своими ногами, м. */
+  /** Walked on own feet, m. */
   walked: number;
-  /** Когда рядом в последний раз замахнулись. */
+  /** When someone last wound up nearby. */
   danger: number;
-  /** Этой уже научили, её показали или срок вышел: следующую она не держит. */
+  /** This one is already learned, was shown or timed out: it does not hold up the next. */
   past(id: string): boolean;
-  /** Ближайший предмет, каким ещё не пользовались. */
+  /** Nearest item not used yet. */
   thing: Prop | null;
 }
 interface Hint {
   id: string;
-  /** Столько секунд повод должен держаться: время догадаться самому. */
+  /** How many seconds the cue must hold: time to guess alone. */
   wait: number;
   at(s: Sim, e: Eyes): Spot | null;
-  /** Сделал: по событию или по миру. */
+  /** Done: by event or by the world. */
   did?(s: Sim, e: GameEvent): boolean;
   learned?(s: Sim, e: Eyes): boolean;
-  /** Сколько раз на одном месте, если не PATIENCE.perPlace. */
+  /** How many times in one place, if not PATIENCE.perPlace. */
   times?: number;
-  /** Сколько раз за всю игру, если не PATIENCE.total. */
+  /** How many times in the whole game, if not PATIENCE.total. */
   total?: number;
-  /** Научился, когда открыл один из этих экранов. */
+  /** Learned once one of these screens was opened. */
   screens?: string[];
 }
 
@@ -53,19 +53,19 @@ function prop(s: Sim, { me }: Eyes, ok: (p: Prop) => boolean = () => true): Prop
   return best;
 }
 const slotOf = (s: Sim): number => s.w.profile.artifactSlots.findIndex((id) => id && s.ready(`artifact:${id}`));
-/** Клавиша в тексте {art}: место готового артефакта. */
+/** Key in the {art} text: the slot of the ready artifact. */
 export const artKey = (s: Sim): 'art1' | 'art2' | 'art3' => (['art1', 'art2', 'art3'] as const)[Math.max(0, slotOf(s))];
 
-/** Укрытие от лавины рядом, пока она не сошла и герой не за ним. */
+/** Avalanche shelter nearby while it has not come and the hero is not behind it. */
 function shelter(s: Sim, { me }: Eyes): Spot | null {
   const top = s.w.props.find((p) => p.def === 'pass.avalanche' && !p.data.lead);
   if (!top || top.data.done) return null;
-  // Звать надо на ту сторону, куда вал не достанет: ниже по склону.
+  // Must call to the side the wave will not reach: down the slope.
   const lee = 1.8, [near] = s.map.spots.filter((p) => p.tags.includes('pass.refuge')).map((p) => { const x = p.x + cos(top.face) * lee, z = p.z + sin(top.face) * lee; return { x, z, d: hypot(x - me.x, z - me.z) }; }).sort((a, b) => a.d - b.d);
   return near && near.d > 1.6 && near.d < 16 ? { on: 'point', x: near.x, z: near.z } : null;
 }
 
-/** По важности: верхняя вытесняет нижнюю. */
+/** By importance: the upper displaces the lower. */
 export const HINTS: readonly Hint[] = [
   { id: 'potion', wait: 0.5, at: (s, { me }) => (me.hp < me.maxHp * 0.5 && s.ready('potion') ? { on: 'slot', slot: 'potion' } : null), did: (_s, e) => e.type === 'potion' },
   { id: 'shelter', wait: 0.2, total: 3, at: shelter, did: (_s, e) => e.type === 'cue' && e.id === 'pass.calm' },
@@ -83,12 +83,12 @@ export const HINTS: readonly Hint[] = [
   },
   { id: 'walk', wait: 1.5, at: (_s, { calm, camp }) => (calm && !camp ? hero : null), learned: (_s, e) => e.walked > 1.5 },
   {
-    // Полоску у предмета рисует экран боя, здесь только слово «держи».
+    // The bar at an item is drawn by the combat screen, here only the word "hold".
     id: 'hold', wait: 0.8, at: (s) => { const h = s.w.hero; return h.useProp && h.useTime > 0 && (h.useLeft < 0 || h.useLeft === h.useTime) ? { on: 'prop', id: h.useProp, under: true } : null; },
     did: (s, e) => (e.type === 'prop' || e.type === 'rest') && e.prop === s.w.hero.useProp && s.w.hero.useTime > 0,
   },
   {
-    // Вплотную клавишу уже показывает экран боя.
+    // Point-blank the combat screen already shows the key.
     id: 'use', wait: 0.4, at: (s, e) => { const p = e.past('walk') && e.calm && !e.camp && !s.w.hero.useProp ? prop(s, e) : null; return p && { on: 'prop', id: p.id }; },
     did: (s, e) => (e.type === 'prop' || e.type === 'rest') && e.prop === s.w.hero.useProp,
   },
@@ -110,9 +110,9 @@ export const HINTS: readonly Hint[] = [
     at(s, { camp, past }) { const p = camp && past('forge') ? s.w.props.find((it) => it.def === 'camp.board') : null; return p ? { on: 'prop', id: p.id } : null; },
   },
 ];
-/** Этому учит первая тропа. */
+/** The first trail teaches this. */
 export const BASICS = HINTS.map((h) => h.id).filter((id) => id !== 'shelter');
-/** У каждого вида предметов своя подсказка: огонь, колокол и зеркало встречаются через много уровней после первой E. */
+/** Each item kind has its own hint: fire, bell and mirror are met many levels after the first E. */
 const kindOf = (p: Prop): string => `to.${p.def.replace(/\.\d$/, '')}`;
 const THINGS: Hint[] = keysOf('to.').map((id) => ({
   id, wait: 0.4, times: 2, total: 3,
@@ -121,18 +121,18 @@ const THINGS: Hint[] = keysOf('to.').map((id) => ({
 }));
 const ORDER = HINTS.flatMap((h) => (h.id === 'use' ? [h, ...THINGS] : [h]));
 
-/** Показали и не сделал: гаснет, напоминает всё реже и отстаёт. */
+/** Shown and not done: goes out, reminds ever more rarely and falls behind. */
 export const PATIENCE = { show: 9, again: [20, 45, 90], perPlace: 3, total: 6 };
-/** Между двумя разными подсказками, с: успеть попробовать первую. */
+/** Between two different hints, s: time to try the first. */
 export const PAUSE = 7;
-/** Не ждут: здоровье, лавина, первая находка и «держи» у той же E. Ходьба паузы не начинает: сразу за ней костёр. */
+/** These do not wait: health, avalanche, first find and "hold" at the same E. Walking starts no pause: the fire comes right after. */
 const URGENT = new Set(['potion', 'shelter', 'wear', 'hold']);
-/** Мелькать нельзя: столько держится самая короткая. LOST: повод пропал на миг. */
-const LEAST = 1.2, /** Столько ждём подсказку, без которой следующая рано. */ TURN = 60, LOST = 0.7, PRAISE = 0.7, LOOK = 0.1;
+/** No flickering: the shortest holds this long. LOST: the cue vanished for a moment. */
+const LEAST = 1.2, /** How long we wait for a hint without which the next is early. */ TURN = 60, LOST = 0.7, PRAISE = 0.7, LOOK = 0.1;
 
-export interface HintNow { id: string; spot: Spot; /** Сделано: миг похвалы, и гаснет. */ done: boolean }
+export interface HintNow { id: string; spot: Spot; /** Done: a moment of praise, then it goes out. */ done: boolean }
 
-/** Одна подсказка за раз. Всё, что игрок сделал сам, запоминается и при выключенных подсказках. */
+/** One hint at a time. Everything the player did alone is remembered even with hints off. */
 export function makeHints(s: Sim, part: StoryPart) {
   const open = ORDER.filter((h) => !part.done.includes(h.id)), since = new Map<string, number>(), rest = new Map<string, number>(), times = new Map<string, number>();
   const eyes: Eyes = { me: s.hero.actor(), foes: [], calm: true, camp: s.w.run.kind === 'camp', walked: 0, danger: -99, thing: null, past: (id) => part.done.includes(id) || (part.shown[id] ?? 0) > 0 || clock > TURN };
@@ -173,20 +173,20 @@ export function makeHints(s: Sim, part: StoryPart) {
   }
 
   return {
-    /** Только что появилась или хвалит: не перебивать. */
+    /** Just appeared or praising: do not interrupt. */
     get busy(): boolean { return !!now && (now.t < LEAST || now.praise > 0); },
     get now(): HintNow | null { return now && { id: now.hint.id, spot: now.spot, done: now.praise > 0 }; },
     event(e: GameEvent): void {
       if (e.type === 'windup' && hypot(e.x - eyes.me.x, e.z - eyes.me.z) < 6) eyes.danger = s.w.time;
       if (open.length) for (const h of [...open]) if (h.did?.(s, e)) done(h);
     },
-    /** top: верхний открытый экран. */
+    /** top: the top open screen. */
     screen(top: string): void { if (top !== screen) { screen = top; if (top) watch(); } },
-    /** mute: подсказки выключены, говорит житель или герой лежит. */
+    /** mute: hints are off, a villager is speaking or the hero is down. */
     step(dt: number, mute: boolean): void {
       clock += dt;
       const me = (eyes.me = s.hero.actor()), d = hypot(me.x - x, me.z - z);
-      // Дальше за кадр переносят, а не идут.
+      // Farther per frame is a teleport, not walking.
       if (d < 0.4 && !me.drive) eyes.walked += d;
       x = me.x; z = me.z;
       if (now) {
@@ -195,7 +195,7 @@ export function makeHints(s: Sim, part: StoryPart) {
         else if (now.praise > 0) { now.praise -= dt; if (now.praise <= 0) now = null; }
         else if (now.t >= PATIENCE.show) { const n = times.get(now.hint.id) ?? 1; hide(PATIENCE.again[Math.min(n, PATIENCE.again.length) - 1]); }
         else if (now.lost > LOST && now.t >= LEAST) hide(3);
-        // Клавишу у предмета показал экран боя: вторая не нужна.
+        // The combat screen showed the key at the item: no need for a second.
         else if (now.lost > 0 && (now.hint.id === 'use' || now.hint.id === 'hold' || now.hint.id.startsWith('to.'))) hide(1);
       }
       look -= dt;

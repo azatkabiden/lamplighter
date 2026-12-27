@@ -6,25 +6,25 @@ import { data } from '../../data/index.ts';
 
 type Numbers = Record<string, number>;
 const numbers = (id: string): Numbers => data.armor[id].numbers;
-/** Черта комплекта: бег из таблицы и своя прибавка. */
+/** Set trait: speed from the table and its own bonus. */
 const kit = (id: string, add: (m: Mods, n: Numbers) => void = () => {}, more: PerkBehaviour = {}): PerkBehaviour => ({
   mods(_s, _me, _perk, m) { m.move += data.armor[id].move; add(m, numbers(id)); },
   ...more,
 });
 
 const wave = blow({ tag: 'kit.chain', kind: 'echo', scale: 'raw', secondary: true, area: true });
-/** Кольчуга звонаря. Перезарядка тратится, только если было кого отбросить. */
+/** Bellringer's Mail. Cooldown is spent only if there was someone to knock back. */
 function ring(s: Sim, me: Actor, perk: Perk): void {
   const key = `${perk.from}:ring`, n = numbers('chain');
   if (!s.ready(key)) return;
-  // До отброса: шипы врага ударят в ответ и позвали бы это снова.
+  // Before knockback: foe thorns hit back and would call this again.
   s.cooldown(key, n.cooldown);
   const count = s.combat.strike(shape({ r: n.radius }), me.x, me.z, 0, { ...wave, push: n.push }, { source: me.id, team: me.team, x: me.x, z: me.z, swing: s.newId() });
   if (!count) s.cooldown(key, 0);
   else s.emit('cue', { id: 'kit.chain', actor: me.id, x: me.x, z: me.z, value: n.radius });
 }
 
-/** Комплекты брони. */
+/** Armor sets. */
 export const kits: Content = {
   perks: {
     'kit.cloak': kit('cloak', (m, n) => { m.flashGain += n.flashGain; }),

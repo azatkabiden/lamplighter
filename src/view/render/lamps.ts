@@ -1,17 +1,17 @@
-// Какие лампы светят в кадре. Мест мало, ламп много: вытесненная гаснет, занявшая её место разгорается, а не щёлкает за кадр. Без Three.
+// Which lamps light the frame. Few slots, many lamps: an evicted one fades, its replacement lights up rather than snapping in one frame. No Three.
 import type { Lamp } from './index.ts';
 
-/** Полный переход, с. */
+/** Full transition, s. */
 export const LAMP_FADE = 0.25;
-/** Места сверх предела качества: в них догорают вытесненные, иначе вспышка удара ждала бы, пока они погаснут. */
+/** Slots beyond the quality limit: evicted ones die out there, else a hit flash would wait for them to fade. */
 export const SPARE = 2;
-/** Занятое место уступают, только если новая лампа ближе хотя бы на столько метров. */
+/** An occupied slot is given up only if the new lamp is at least this many meters closer. */
 const HOLD = 0.8;
-/** Дальше этого за кадр герой не проходит: другое место, переходить не от чего. */
+/** The hero doesn't go farther than this per frame: another place, nothing to transition from. */
 const LEAP = 8;
 
 export type LampSlots = {
-  /** Занятые места подряд, первые count. k: сила 0…1. */
+  /** Occupied slots in a row, first count. k: strength 0…1. */
   lamp: Lamp[]; k: number[]; readonly count: number;
   step: (list: readonly Lamp[], x: number, y: number, z: number, dt: number, limit: number) => void;
 };
@@ -45,14 +45,14 @@ export function makeLampSlots(): LampSlots {
       for (let s = count - 1; s >= 0; s--) {
         const stay = at(want, wanted, lamp[s]) >= 0;
         k[s] = Math.min(1, Math.max(0, k[s] + (stay ? go : -go)));
-        // лампы нет в списке: погас сам источник
+        // lamp not in list: the source itself went out
         if (!stay && (k[s] === 0 || !list.includes(lamp[s]))) drop(s);
       }
       for (let w = 0; w < wanted && count < limit + SPARE; w++) {
         const l = want[w];
         if (at(lamp, count, l) >= 0) continue;
         lamp[count] = l;
-        // вспышку удара видно с первого кадра, плавно загорается только та, что ждала места
+        // a hit flash is visible from the first frame, only one that waited for a slot lights smoothly
         k[count++] = known.includes(l) ? 0 : 1;
       }
       for (let i = 0; i < list.length; i++) known[i] = list[i];

@@ -1,3 +1,3 @@
-// Редкая угольная перчатка: шипы, золотая кайма, в костяшках горит уголь.
+// Rare coal glove: spikes, golden trim, coal burns in the knuckles.
 import { shell } from './fist.ts';
 export default shell(true);

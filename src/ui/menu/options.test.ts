@@ -1,4 +1,4 @@
-// Каждая настройка руками на экране: действует сразу на настоящие картинку, звук, эффекты и ввод и переживает перезапуск.
+// Each setting by hand on screen: acts at once on real picture, sound, effects and input and survives restart.
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { OPTIONS } from './options.ts';
@@ -12,8 +12,8 @@ type Real = Record<string, unknown>;
 const real = (): Promise<Real> => page.evaluate(() => ({ ...(window as any).__real(), panels: document.querySelector<HTMLElement>('.ui')!.style.getPropertyValue('--panels') || getComputedStyle(document.querySelector('.ui')!).getPropertyValue('--panels').trim() }));
 
 /**
- * Что поставить, что от этого меняется у приёмника, что ушло приёмнику, которого ещё нет: [имя, значение].
- * Порядок строк как у OPTIONS: общая громкость раньше остальных.
+ * What to set, what changes at the receiver, what went to a receiver that doesn't exist yet: [name, value].
+ * Line order as in OPTIONS: master volume before the rest.
  */
 const TRY: Record<OptionId, { to: unknown; real?: Real; sent?: [string, unknown] }> = {
   quality: { to: 'medium', real: { scale: 0 }, sent: ['quality', 'medium'] },
@@ -26,6 +26,7 @@ const TRY: Record<OptionId, { to: unknown; real?: Real; sent?: [string, unknown]
   combat: { to: 0, real: { combat: 0, music: 0.0625 } },
   ambient: { to: 80, real: { ambient: 0.16 } },
   background: { to: true, sent: ['background', true] },
+  lang: { to: 'ru', sent: ['lang', 'ru'] },
   mode: { to: 'press', real: { mode: 'press' } },
   assist: { to: false, real: { assist: false } },
   shake: { to: false, real: { shake: false } },
@@ -43,7 +44,7 @@ const TRY: Record<OptionId, { to: unknown; real?: Real; sent?: [string, unknown]
 const values = (): Promise<Record<OptionId, unknown>> => run((m) => ({ ...m.options.values }));
 const near = (a: unknown, b: unknown): boolean => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-6 : a === b);
 const openTab = (tab: Tab): Promise<void> => page.evaluate(async (tab) => { const { openSettings } = await import('/src/ui/menu/index.ts' as string), m = (window as any).__menu; m.kit.screens.close('settings'); openSettings(m.kit, tab); }, tab);
-/** Как игрок: выбрать строку и жать стрелки или Enter, пока значение не то. */
+/** Like a player: select a row and press arrows or Enter until the value is right. */
 async function turn(id: OptionId, to: unknown): Promise<void> {
   const d = OPTIONS.find((o) => o.id === id)!;
   await page.evaluate((id) => { const n = document.querySelector<HTMLElement>(`.settings [data-option="${id}"]`)!; (n.matches('button') ? n : n.querySelector('input')!).focus(); }, id);
@@ -52,13 +53,13 @@ async function turn(id: OptionId, to: unknown): Promise<void> {
     if (now === to) return;
     await press(d.kind === 'toggle' ? 'Enter' : d.kind === 'choice' || (now as number) < (to as number) ? 'ArrowRight' : 'ArrowLeft');
   }
-  assert.fail(`${id} не дошла до ${to}`);
+  assert.fail(`${id} did not reach ${to}`);
 }
 const onDisk = (): Promise<string> => page.evaluate(() => (JSON.parse(localStorage.getItem('settings') ?? '[]') as string[])[0] ?? '');
-/** Записалось само: никто не зовёт flush. */
-const written = (part: string): Promise<string> => until(onDisk, (t) => t.includes(part), `на диске ${part}`);
+/** Saved by itself: nobody calls flush. */
+const written = (part: string): Promise<string> => until(onDisk, (t) => t.includes(part), `on disk ${part}`);
 async function clean(): Promise<void> { await go(PAGE); await page.evaluate(() => localStorage.clear()); await go(PAGE); await log('fps'); }
-/** Поставить всё из TRY и проверить каждую сразу. */
+/** Set everything from TRY and check each at once. */
 async function all(): Promise<void> {
   let tab = '';
   for (const d of OPTIONS) {
@@ -68,44 +69,44 @@ async function all(): Promise<void> {
     await turn(d.id, want.to);
     if (d.id === 'fullscreen') await page.waitForTimeout(30);
     const now = await real();
-    if (d.id === 'quality') assert.notEqual(now.scale, was.scale, 'качество картинки сменилось');
-    else for (const [k, v] of Object.entries(want.real ?? {})) { assert.ok(near(now[k], v), `${d.id}: ${k} стало ${now[k]}, а надо ${v}`); }
-    if (want.sent) assert.equal((await log(want.sent[0])).at(-1)?.[0], want.sent[1], `${d.id}: дошло до приёмника`);
-    assert.ok(want.sent || Object.entries(want.real!).some(([k]) => !near(was[k], now[k])), `${d.id}: до этого было иначе`);
+    if (d.id === 'quality') assert.notEqual(now.scale, was.scale, 'picture quality changed');
+    else for (const [k, v] of Object.entries(want.real ?? {})) { assert.ok(near(now[k], v), `${d.id}: ${k} became ${now[k]}, should be ${v}`); }
+    if (want.sent) assert.equal((await log(want.sent[0])).at(-1)?.[0], want.sent[1], `${d.id}: reached the receiver`);
+    assert.ok(want.sent || Object.entries(want.real!).some(([k]) => !near(was[k], now[k])), `${d.id}: was different before`);
   }
 }
 
-test('каждая настройка действует сразу и переживает перезапуск', async () => {
+test('every setting applies at once and survives a restart', async () => {
   await clean();
-  assert.deepEqual(Object.keys(TRY), OPTIONS.map((d) => d.id), 'у каждой настройки есть проверка');
-  for (const d of OPTIONS) assert.notEqual(TRY[d.id].to, d.value, `${d.id}: проверяем перемену`);
+  assert.deepEqual(Object.keys(TRY), OPTIONS.map((d) => d.id), 'every setting has a check');
+  for (const d of OPTIONS) assert.notEqual(TRY[d.id].to, d.value, `${d.id}: checking a change`);
   await all();
   const set = await values(), was = await real();
   await written('"pace":80');
   await written('"mode":"press"');
   await go(PAGE);
   assert.deepEqual(await values(), set);
-  assert.deepEqual(await real(), was, 'и после перезапуска всё так же действует');
-  for (const [id, { sent }] of Object.entries(TRY)) if (sent) assert.equal((await log(sent[0])).at(-1)?.[0], sent[1], `${id}: приёмник узнал при запуске`);
-  // Экран показывает то, что стоит.
+  assert.deepEqual(await real(), was, 'still applies after a restart');
+  for (const [id, { sent }] of Object.entries(TRY)) if (sent) assert.equal((await log(sent[0])).at(-1)?.[0], sent[1], `${id}: the receiver learned at launch`);
+  // The screen shows what's set.
   await openTab('game');
   assert.match(await text('[data-option=panels]'), /30\s?%/);
-  assert.match(await text('[data-option=mode]'), /Нажатие$/);
+  assert.match(await text('[data-option=mode]'), /Press$/);
   assert.deepEqual(problems, []);
 });
 
-test('«Как было вначале» возвращает только свой раздел, и это тоже записано', async () => {
+test('“Restore defaults” returns only its section, and that is written too', async () => {
   await clean();
   const start = await real(), usual = await values();
   await all();
   for (const tab of ['picture', 'sound', 'game', 'ease'] as const) {
     const before = await values();
     await openTab(tab);
-    await click('Как было вначале');
-    await page.locator('.screen:not([inert]) button', { hasText: /^Вернуть/ }).click();
-    await until(values, (v) => OPTIONS.every((d) => v[d.id] === (d.tab === tab ? d.value : before[d.id])), `сброс ${tab}`);
+    await click('Reset to defaults');
+    await page.locator('.screen:not([inert]) button', { hasText: /^Restore/ }).click();
+    await until(values, (v) => OPTIONS.every((d) => v[d.id] === (d.tab === tab ? d.value : before[d.id])), `reset ${tab}`);
   }
-  await until(real, (r) => JSON.stringify(r) === JSON.stringify(start), 'всё снова действует как вначале');
+  await until(real, (r) => JSON.stringify(r) === JSON.stringify(start), 'everything applies as at first again');
   await written('"pace":100');
   await written('"mode":"hold"');
   await go(PAGE);
@@ -113,17 +114,17 @@ test('«Как было вначале» возвращает только св�
   assert.deepEqual(problems, []);
 });
 
-test('полный экран не дали: переключатель вернулся, сказано словами, в файле правда', async () => {
+test('fullscreen refused: toggle reverted, said in words, the file holds the truth', async () => {
   await clean();
   await openTab('picture');
   await page.evaluate(() => { (window as any).__noFull = true; });
   await page.locator('.settings [data-option=fullscreen]').click();
-  await until(() => text('.notice'), (t) => /Полный экран не включился/.test(t), 'отказ');
+  await until(() => text('.notice'), (t) => /Full screen didn't turn on/.test(t), 'refusal');
   assert.equal((await values()).fullscreen, false);
-  assert.match(await text('[data-option=fullscreen]'), /Нет$/);
+  assert.match(await text('[data-option=fullscreen]'), /No$/);
   await page.waitForTimeout(700);
   assert.doesNotMatch(await onDisk(), /"fullscreen":true/);
-  // При запуске отказ молчит, выбор игрока остаётся.
+  // On start a refusal is silent, the player's choice stays.
   await page.evaluate(() => { (window as any).__noFull = false; });
   await page.locator('.settings [data-option=fullscreen]').click();
   await written('"fullscreen":true');
@@ -135,15 +136,15 @@ test('полный экран не дали: переключатель верн
   assert.deepEqual(problems, []);
 });
 
-test('чужой файл настроек: битое и лишнее не мешают, поля новой игры целы', async () => {
+test('a foreign settings file: broken and extra data do not hurt, new game fields intact', async () => {
   await clean();
-  await page.evaluate(() => { const s = (window as any).__store; s.set('picture', { quality: 'ультра', fps: 60, scale: 1e9, blur: 'да', лучи: 7 }); s.set('sound', { all: -5, music: null, combat: 33 }); s.set('game', 'что?'); s.set('ease', null); });
-  await written('лучи');
-  await until(onDisk, (t) => t.includes('что?'), 'записано');
+  await page.evaluate(() => { const s = (window as any).__store; s.set('picture', { quality: 'ultra', fps: 60, scale: 1e9, blur: 'yes', rays: 7 }); s.set('sound', { all: -5, music: null, combat: 33 }); s.set('game', 'what?'); s.set('ease', null); });
+  await written('rays');
+  await until(onDisk, (t) => t.includes('what?'), 'written');
   await go(PAGE);
   const v = await values();
   assert.deepEqual([v.quality, v.fps, v.scale, v.blur, v.all, v.music, v.combat, v.panels, v.scheme], ['auto', '120', 140, true, 0, 100, 35, 55, 'plain']);
   await run((m) => m.options.set('blur', false));
-  await until(onDisk, (t) => /"blur":false/.test(t) && /"лучи":7/.test(t), 'чужое поле осталось');
+  await until(onDisk, (t) => /"blur":false/.test(t) && /"rays":7/.test(t), 'the foreign field remains');
   assert.deepEqual(problems, []);
 });

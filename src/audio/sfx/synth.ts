@@ -1,9 +1,9 @@
 export const rate = 22050
 const sine = Float32Array.from({length: 16384}, (_,i) => Math.sin(i*2*Math.PI/16384))
 export const pitches = [.94, .98, 1.02, 1.06]
-/** Коридор громкости звука, дБ по К-взвешиванию за 0,4 с: тише нижней черты поднимаем, громче верхней опускаем. */
+/** Sound loudness corridor, dB by K-weighting over 0.4 s: below the lower line raise, above the upper lower. */
 export type Span = readonly [low: number, high: number]
-/** Выше этого пика звук не поднимается, дальше верхушки сжимаются. */
+/** A sound does not rise above this peak, beyond it the tops are compressed. */
 const CEILING = .63
 type Layer = {
   at: number, duration: number, hz: number, end: number, level: number,
@@ -32,10 +32,10 @@ export class Patch {
     return this.air(at, duration, 850, level*.68, .022, pulse)
   }
 
-  /** Отсчётов в готовом звуке. */
+  /** Samples in the finished sound. */
   get size() { return Math.ceil(rate*Math.max(...this.layers.map(l => l.at+l.duration))) }
 
-  /** room: готовое место под звук, чтобы на полтысячи звуков подряд не заводить полтысячи массивов. */
+  /** room: ready space for the sound, to avoid allocating half a thousand arrays for half a thousand sounds in a row. */
   render(variation: number, peak: number, room?: Float32Array<ArrayBuffer>, span?: Span) {
     let seed = 12683 + variation*757
     const pitch = pitches[variation]
@@ -64,7 +64,7 @@ export class Patch {
           const bend = (1-t)*(1-t)
           phase += 16384/rate*pitch*(l.end+(l.hz-l.end)*bend*bend)
           sample = sine[phase&16383]
-          // Верхние обертоны баса сохраняют контур атаки на маленьких динамиках.
+          // Upper bass overtones keep the attack contour on small speakers.
           if (l.hz<240 && l.end<180) {
             const n = Math.ceil(340/l.hz)
             sample += .84*sine[(phase*n)&16383] + .58*sine[(phase*(n+1))&16383]
@@ -82,7 +82,7 @@ export class Patch {
     if (span) {
       const loud = heard(data)+20*Math.log10(gain), want = Math.min(span[1],Math.max(span[0],loud))
       gain *= 10**((want-loud)/20)
-      // Острый пик не пускает тяжёлый удар к нужной громкости: мягко сжимаем верхушки, тело остаётся.
+      // A sharp peak keeps a heavy hit from the needed loudness: softly compress the tops, the body stays.
       if (gain*max>CEILING) {
         for (let i=0; i<data.length; i++) data[i] = CEILING*Math.tanh(data[i]*gain/CEILING)
         gain = 1
@@ -93,7 +93,7 @@ export class Patch {
   }
 }
 
-/** Срез низа: гул под 60 Гц динамик не играет, а запас громкости он съедает. */
+/** Low cut: a speaker does not play hum below 60 Hz, but it eats headroom. */
 function cut(x: Float32Array, hz: number) {
   const w = 2*Math.PI*hz/rate, alpha = Math.sin(w)/Math.SQRT2, c = Math.cos(w), a0 = 1+alpha
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0
@@ -103,7 +103,7 @@ function cut(x: Float32Array, hz: number) {
     x[i] = y
   }
 }
-/** Самые громкие 0,4 секунды по К-взвешиванию (BS.1770). */
+/** Loudest 0.4 seconds by K-weighting (BS.1770). */
 function heard(x: Float32Array) {
   const n = Math.round(.4*rate), sums = new Float64Array(x.length+1)
   const f = Math.tan(Math.PI*1681.97/rate), q = .7072, v = 1.58486, b = 1.2587, a0 = 1+f/q+f*f

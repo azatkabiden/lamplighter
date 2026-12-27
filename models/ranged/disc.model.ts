@@ -1,4 +1,4 @@
-// Диск в руке: кулак на кожаном ободе.
+// Disc in hand: fist on the leather rim.
 import { disc } from './ring.ts';
 
 export default disc(false, true);

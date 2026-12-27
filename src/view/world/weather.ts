@@ -1,19 +1,19 @@
-// Погода как чистая функция времени: одна и та же после загрузки и на паузе. Без Three.
+// Weather as a pure function of time: same after loading and on pause. No Three.
 import type { Zone, DeepReadonly } from '../../core/types.ts';
 
-/** Сила каждого явления, 0…1. breeze: ветерок, storm: зарницы. */
+/** Strength of each phenomenon, 0…1. breeze: light wind, storm: sheet lightning. */
 export const CHANNELS = ['mist', 'rain', 'snow', 'motes', 'leaves', 'breeze', 'storm'] as const;
 export type Channel = (typeof CHANNELS)[number];
 export type Air = Record<Channel, number>;
-/** Погоды по кругу: название, сколько секунд, что в воздухе. */
+/** Cycle of weathers: name, how many seconds, what's in the air. */
 export type Plan = readonly (readonly [string, number, Partial<Air>])[];
 
 export const makeAir = (): Air => ({ mist: 0, rain: 0, snow: 0, motes: 0, leaves: 0, breeze: 0, storm: 0 });
-/** Одна погода переходит в другую за столько секунд. */
+/** One weather turns into another over this many seconds. */
 export const BLEND = 12;
 export const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** Место в круге погод: номер текущей, следующей и доля перехода. */
+/** Place in the weather cycle: current, next number and transition share. */
 function moment(plan: Plan, time: number, out: Spot): void {
   let total = 0;
   for (const p of plan) total += p[1];
@@ -26,7 +26,7 @@ function moment(plan: Plan, time: number, out: Spot): void {
 type Spot = { at: number; next: number; k: number };
 const spot: Spot = { at: 0, next: 0, k: 0 };
 
-/** Название из env.weather держит эту погоду, пока оно задано. Пустое: круг по времени. */
+/** A name from env.weather holds that weather while set. Empty: cycle by time. */
 function read(plan: Plan, time: number, forced: string, c: Channel): number {
   if (forced) for (const p of plan) if (p[0] === forced) return p[2][c] ?? 0;
   moment(plan, time, spot);
@@ -39,8 +39,8 @@ export function weatherAt(plan: { cold: Plan; warm: Plan }, time: number, warm: 
   return out;
 }
 
-export type Wind = { x: number; z: number; /** 0…1: насколько сейчас порыв */ gust: number };
-/** За столько до порыва снег уже тянет в его сторону. */
+export type Wind = { x: number; z: number; /** 0…1: how strong the gust is now */ gust: number };
+/** This long before a gust snow already drifts its way. */
 export const OMEN = 1.5;
 
 type ZoneView = DeepReadonly<Zone>;
@@ -51,7 +51,7 @@ const covers = (z: ZoneView, x: number, y: number): boolean => {
   return f >= -1 && f <= s.len + 1 && Math.abs(a) <= s.w / 2 + 1;
 };
 
-/** Порыв из зон sim с windX, windZ. Перед порывом поднимается до трети силы: это предупреждение. */
+/** Gust from sim zones with windX, windZ. Before a gust it rises to a third strength: that's a warning. */
 export function windAt(zones: readonly ZoneView[], time: number, x: number, z: number, out: Wind): Wind {
   out.x = out.z = out.gust = 0;
   for (const o of zones) {
@@ -65,13 +65,13 @@ export function windAt(zones: readonly ZoneView[], time: number, x: number, z: n
   return out;
 }
 
-// ───────────── Волна тепла от маяка
+// ───────────── Beacon warmth wave
 
-/** Ширина мягкой кромки волны, м. */
+/** Width of the wave's soft edge, m. */
 export const EDGE = 7;
-/** Насколько далеко ушла волна: в конце она прошла весь экран и ещё кромку. */
+/** How far the wave has gone: at the end it passed the whole screen plus the edge. */
 export const waveRadius = (warm: number, reach: number): number => warm ** 1.4 * (reach + EDGE * 2) - EDGE;
-/** Тепло в месте на расстоянии d от маяка. */
+/** Warmth at a spot distance d from the beacon. */
 export const waveAt = (warm: number, reach: number, d: number): number => (warm <= 0 ? 0 : warm >= 1 ? 1 : 1 - smooth(waveRadius(warm, reach) - EDGE, waveRadius(warm, reach) + EDGE, d));
-/** Общий свет кадра идёт чуть впереди: тени успевают плавно повернуть, а разницу мест добирает слой волны. */
+/** Overall frame light runs slightly ahead: shadows have time to turn smoothly, and the wave layer covers the difference between places. */
 export const baseWarm = (warm: number): number => smooth(0, 0.8, warm);

@@ -11,22 +11,22 @@ const SLOTS = ['melee', 'ranged', 'armor'] as const, RARITIES = ['common', 'rare
 export const blank = (slot: Slot, family: string, power: number, rarity: Rarity, legend: string): Item => ({ uid: '', slot, family, legend, rarity, power, charms: [], upgrades: 0, invested: 0, locked: false, fresh: true, temporary: false });
 export const makeItem = (profile: Profile, slot: Slot, family: string, power: number, rarity: Rarity = 'common', legend = ''): Item => named(profile, blank(slot, family, power, rarity, legend));
 
-/** Дать вещи из плана номер. */
+/** Give a planned item an id. */
 export function named(p: Profile, item: Item): Item {
   if (!item.uid) item.uid = `i${p.nextUid++}`;
   return item;
 }
 
-/** Чары первых вещей всегда одни: игрок учится на них. */
+/** First items' charms are always the same: the player learns on them. */
 const FIRST: Record<Slot, [string, string]> = { melee: ['sharp', 'coal'], ranged: ['aim', 'fuel'], armor: ['tough', 'light-step'] };
-/** Вещь Силы 1 с одной чарой. */
+/** Power 1 item with one charm. */
 export function basic(profile: Profile, slot: Slot): Item {
   const item = makeItem(profile, slot, START.gear[slot], START.power);
   item.charms.push({ options: [...FIRST[slot]], pick: -1, level: 0 });
-  item.fresh = false; // своё, не находка
+  item.fresh = false; // own, not a find
   return item;
 }
-/** Стартовый набор новой игры. */
+/** Starter kit of a new game. */
 export function starter(profile: Profile): Profile {
   for (const slot of SLOTS) {
     const item = basic(profile, slot);
@@ -36,7 +36,7 @@ export function starter(profile: Profile): Profile {
   return profile;
 }
 
-/** По два варианта на место, все на вещи разные. */
+/** Two variants per slot, all different on the item. */
 export function addCharms(rng: RngState, item: Item): Item {
   const pool = Object.values(data.charms).filter((c) => c.slot === item.slot).map((c) => c.id);
   const draw = (): string => pool.splice(int(rng, 0, pool.length - 1), 1)[0];
@@ -44,7 +44,7 @@ export function addCharms(rng: RngState, item: Item): Item {
   return item;
 }
 
-/** Память о находках: недавние семейства и легендарные из книги. */
+/** Find memory: recent families and legendaries from the book. */
 export interface Memory { recent: string[]; seen: string[] }
 export const memoryOf = (p: Profile): Memory => ({ recent: [...parts(p).recent], seen: [...p.seenItems] });
 export const bookId = (it: Item): string => it.legend || it.family;
@@ -54,8 +54,8 @@ export function remember(m: Memory, it: Item): void {
   if (!m.seen.includes(bookId(it))) m.seen.push(bookId(it));
 }
 
-export interface Wish { power: number; rank: Rank; from: Difficulty; rarity?: Rarity; slot?: Slot; /** Разброс Силы вместо обычного для rank. */ spread?: readonly number[]; /** Потолок ниже общего. */ limit?: number }
-/** Вещь без номера. */
+export interface Wish { power: number; rank: Rank; from: Difficulty; rarity?: Rarity; slot?: Slot; /** Power spread instead of the usual for rank. */ spread?: readonly number[]; /** Cap below the common one. */ limit?: number }
+/** Item without an id. */
 export function roll(rng: RngState, p: Profile, m: Memory, o: Wish): Item {
   const slot = o.slot ?? pick(rng, SLOTS), rarity = o.rarity ?? RARITIES[weighted(rng, RARITIES.map((r) => LOOT.chance[o.rank][r]))];
   const rare = (family: string): number => (m.recent.includes(family) ? LOOT.recentWeight : 1);

@@ -15,7 +15,7 @@ import { pass } from './worlds/pass/index.ts';
 import { swamp } from './worlds/swamp/index.ts';
 import { armor, melee, ranged } from './weapons.ts';
 
-/** Таблицы ITEMS, ENEMIES, WORLDS, BALANCE и GAME. Правила без строк лежат в rules.ts, формулы в formulas.ts. */
+/** Tables ITEMS, ENEMIES, WORLDS, BALANCE and GAME. Rules without rows are in rules.ts, formulas in formulas.ts. */
 export const data: GameData = {
   melee, ranged, armor, legends, artifacts, charms, lenses, potions,
   foes, guards, bosses,

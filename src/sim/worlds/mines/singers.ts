@@ -5,7 +5,7 @@ import { data } from '../../../data/index.ts';
 import { openGate, roomOf } from '../common/gate.ts';
 
 export const NOTES = data.levels['3-2'].numbers.notes;
-/** Один кристалл звучит NOTE с, пауза между показами SHOW с, показ начинается, когда герой ближе HEAR м. Ошибка гасит на WRONG с. */
+/** One crystal sounds NOTE s, pause between showings SHOW s, showing starts when the hero is closer than HEAR m. A mistake silences WRONG s. */
 const NOTE = 0.7, SHOW = 6, HEAR = 11, WRONG = 1.2, GLOW = 5;
 const PREFIX = 'mines.singer.';
 interface Song { melody: number[]; done: number; at: number; next: number; show: number; quiet: number }
@@ -15,7 +15,7 @@ declare module '../../../core/types.ts' {
 const noteOf = (p: Prop): number => Number(p.def.slice(PREFIX.length));
 const choir = (s: Sim, room: number): Prop[] => s.w.props.filter((p) => p.def.startsWith(PREFIX) && !p.dead && roomOf(p) === room);
 
-/** Мелодия своя у каждого куска и зерна, две одинаковые ноты подряд не встречаются. Стену singing.gate открывает песня. */
+/** Each piece and seed has its own melody, no two identical notes in a row. The song opens the singing.gate wall. */
 export function tune(s: Sim): void {
   const songs: Record<string, Song> = {};
   for (const p of s.w.props) {
@@ -35,7 +35,7 @@ function sing(s: Sim, p: Prop, time = NOTE): void {
   s.level.setProp(p, 'lit', time);
   s.emit('cue', { id: `mines.note.${noteOf(p)}`, actor: 0, x: p.x, z: p.z, value: noteOf(p) });
 }
-/** Подсказка: кристаллы сами загораются по очереди. Мелодию видно и слышно, поэтому играть можно и без звука. */
+/** Hint: crystals light up in turn themselves. The melody is seen and heard, so it can be played without sound. */
 export function stepSongs(s: Sim): void {
   const me = s.hero.actor(), now = s.w.time;
   for (const [room, m] of Object.entries(s.w.mod.mines?.songs ?? {})) {
@@ -55,10 +55,10 @@ export function stepSongs(s: Sim): void {
 function play(s: Sim, p: Prop): void {
   const m = s.w.mod.mines?.songs[roomOf(p)], now = s.w.time;
   if (!m || m.at >= m.melody.length || p.state === 'wrong') return;
-  // Один взмах задевает кристалл раз, но звук ещё идёт: вторая нота не раньше.
+  // One swing touches a crystal once, but the sound still plays: no second note sooner.
   if (now < (p.data.next ?? 0)) return;
   p.data.next = now + 0.35;
-  // Герой начал играть: подсказка молчит, чтобы не сбивать.
+  // Hero started playing: the hint goes quiet, not to confuse.
   m.show = -1;
   m.quiet = now + SHOW;
   if (noteOf(p) !== m.melody[m.at]) {
@@ -73,12 +73,12 @@ function play(s: Sim, p: Prop): void {
   if (m.at < m.melody.length) return;
   for (const q of choir(s, roomOf(p))) { q.light = GLOW; s.level.setProp(q, 'lit'); }
   openGate(s, GATE, roomOf(p));
-  // Тайник куска, чем бы он ни был закрыт, песня открывает тоже.
+  // The song opens the piece's stash too, whatever closed it.
   for (const id of s.w.mod.level.rooms[roomOf(p)]?.doors ?? []) s.level.dropWall(id);
   s.emit('cue', { id: 'mines.song', actor: 0, x: p.x, z: p.z, value: m.melody.length });
 }
 export const GATE = 'mines.song-gate';
-/** Поющий кристалл: бей или жми E. */
+/** Singing crystal: hit it or press E. */
 export const singer: PropBehaviour = {
   usable: (s, p) => { const m = s.w.mod.mines?.songs[roomOf(p)]; return !!m && m.at < m.melody.length && p.state !== 'wrong'; },
   use: (s, p) => play(s, p),

@@ -11,22 +11,22 @@ import { bar } from '../../data/worlds/survey.ts';
 import { crowdOf, foeOf, isFirst, traitsOf } from './first.ts';
 import { roomOf } from './furnish.ts';
 
-/** asleep — враги ещё не стоят; ready — первый бой ждёт героя; fight; clear. */
+/** asleep: foes not placed yet; ready: first fight waits for the hero; fight; clear. */
 export interface RoomState {
   state: 'asleep' | 'ready' | 'fight' | 'clear';
   wave: number;
-  /** Когда выйдет следующий бой, 0 — идёт этот. */
+  /** When the next fight comes, 0: this one is on. */
   at: number;
-  /** Места, на которые ещё не вышли враги. */
+  /** Spots whose foes haven't come out yet. */
   queue: string[];
   gates: Id[]; doors: Id[];
-  /** Страж или босс, первый id его боя и вода до боя: по ним бой начинают заново. */
+  /** Guardian or boss, its fight's first id and water before the fight: used to restart it. */
   boss: Id; from: Id; water: number;
 }
 export const blankRoom = (): RoomState => ({ state: 'asleep', wave: 0, at: 0, queue: [], gates: [], doors: [], boss: 0, from: 0, water: 0 });
 
 interface RoomPlan { waves: string[][]; gates: Spot[]; boss: Spot | null }
-/** Собрано из карты и не меняется: в мир не кладём. */
+/** Gathered from the map and unchanging: not put into the world. */
 const plans = new WeakMap<GameMap, RoomPlan[]>();
 function planOf(map: GameMap): RoomPlan[] {
   let list = plans.get(map);
@@ -47,10 +47,10 @@ function spotOf(map: GameMap, id: string): Spot {
   if (!list) byId.set(map, list = new Map(map.spots.map((p) => [p.id, p])));
   return list.get(id)!;
 }
-/** Группа врагов куска для ai. */
+/** Piece foe group for ai. */
 export const groupOf = (room: number): number => 10 + room;
 
-/** Выпустить врагов, пока живых меньше предела. Рядом с героем не появляться: берётся другое место того же боя. */
+/** Release foes while the living are below the cap. Don't spawn next to the hero: take another spot of the same fight. */
 function release(s: Sim, room: number, r: RoomState): void {
   const me = s.hero.actor(), far = (p: Spot): boolean => hypot(p.x - me.x, p.z - me.z) >= ROOM.away;
   const first = isFirst(s), group = groupOf(room);
@@ -71,20 +71,20 @@ function startBoss(s: Sim, room: number, r: RoomState, p: Spot): void {
   const def = p.tags.find((t) => !t.includes('=')) ?? '';
   if (s.reg.bosses[def]) r.boss = s.boss.start(def, p.x, p.z).id;
   else {
-    // Поведения ещё нет: вместо стража самый тяжёлый враг мира, чтобы вылазку можно было закончить.
+    // No behavior yet: the world's heaviest foe instead of the guardian, so the run can be finished.
     const foes = Object.values(data.foes).filter((f) => f.world === s.map.world || f.world === 'all').sort((a, b) => b.hp - a.hp);
     r.boss = s.ai.spawn(foes[0].id, p.x, p.z, { rank: 'guard', group: groupOf(room) }).id;
   }
 }
 
-/** Ворота закрываются, когда герой глубоко в куске, и стоят, пока внутри бой и живой герой. Героя унесло на привал или уровень пройден — открыты. */
+/** Gates close when the hero is deep in the piece and stay while there's a fight and a living hero. Hero taken to a campfire or level passed: open. */
 function gates(s: Sim, room: number, r: RoomState, plan: RoomPlan, x: number, z: number): void {
   if (!plan.gates.length) return;
   const alive = s.hero.actor().hp > 0, shut = r.gates.length > 0, want = !s.w.run.done && r.state === 'fight' && alive && within(s.map.pieces[room], x, z);
   if (shut && !want) { for (const id of r.gates) s.level.dropWall(id); r.gates = []; }
   if (shut || !want || !within(s.map.pieces[room], x, z, ROOM.gate)) return;
   r.gates = plan.gates.map((g) => s.level.wall({ def: 'gate', ...bar(g, 0.4) }).id);
-  // Кто остался снаружи, возвращается внутрь: иначе бой не кончится.
+  // Whoever is left outside returns inside: otherwise the fight won't end.
   for (const a of s.w.actors) {
     if (a.dead || a.ai.group !== groupOf(room) || within(s.map.pieces[room], a.x, a.z, 1)) continue;
     const home = spotOf(s.map, plan.waves.flat()[0] ?? plan.boss!.id), at = s.nav.nearest(home.x, home.z, a.r);
@@ -101,7 +101,7 @@ function open(s: Sim, room: number): void {
 }
 
 export function stepRooms(s: Sim): void {
-  // done: маяк зажжён, новых врагов нет, начатые бои кончаются на том, что вышло.
+  // done: beacon lit, no new foes, started fights end with what's out.
   const me = s.hero.actor(), list = planOf(s.map), now = s.w.time, done = s.w.run.done;
   s.map.pieces.forEach((p, room) => {
     const r = s.w.mod.level.rooms[room], plan = list[room];
@@ -148,9 +148,9 @@ export function stepRooms(s: Sim): void {
   });
 }
 
-/** Вылазку продолжили посреди боя со стражем или боссом: бой начинается сначала. Героя ставит на привал hero. */
+/** Run resumed mid-fight with a guardian or boss: the fight restarts. hero puts the hero at the campfire. */
 export function resetBoss(s: Sim): void {
-  // Уровень уже пройден: страж погиб в кадр сохранения, начинать заново нечего.
+  // Level already passed: the guardian died on the save frame, nothing to restart.
   if (s.w.run.done) return;
   s.w.mod.level.rooms.forEach((r, room) => {
     if (!r.boss || r.state !== 'fight') return;
@@ -163,13 +163,13 @@ export function resetBoss(s: Sim): void {
   });
 }
 
-/** Пробная арена: шесть врагов, потом новая волна. */
+/** Trial arena: six foes, then a new wave. */
 export function arenaWaves(s: Sim): void {
   if (s.w.run.kind !== 'campaign' || s.w.run.done || s.w.run.over || s.boss.active() || s.ai.alive(1) > 0) return;
   const n = ++s.w.mod.level.wave;
   for (let i = 0; i < 6; i++) {
     const a = s.rnd('level') * TAU, at = s.nav.nearest(cos(a) * 14, sin(a) * 11, 0.6);
-    s.ai.spawn(i % 3 === 2 ? 'plevun' : 'shoroh', at.x, at.z, { group: 1, elite: n % 4 === 0 && i === 0 ? s.elite.roll(1, 'elite') : undefined }).ai.state = 'chase';
+    s.ai.spawn(i % 3 === 2 ? 'spitter' : 'rustle', at.x, at.z, { group: 1, elite: n % 4 === 0 && i === 0 ? s.elite.roll(1, 'elite') : undefined }).ai.state = 'chase';
   }
   s.emit('wave', { room: 'arena', wave: n, state: 'start' });
 }

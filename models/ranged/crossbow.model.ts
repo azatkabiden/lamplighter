@@ -1,4 +1,4 @@
-// Арбалет: ясеневое ложе, железная дуга, короб на три болта.
+// Crossbow: ash stock, iron bow, a box of three bolts.
 import { repeater } from './repeater.ts';
 
 export default repeater(false);

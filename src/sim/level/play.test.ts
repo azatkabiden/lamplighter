@@ -19,12 +19,12 @@ import { starter } from '../loot/index.ts';
 import { resetBoss } from './rooms.ts';
 import { createSim, loadSim, newProfile } from '../sim.ts';
 
-// Пробные куски встают на место настоящих, чтобы вылазка шла по целой карте.
+// Trial pieces replace real ones so the run goes over a full map.
 const real = { ...data.pieces }, swap = (pieces: typeof data.pieces): void => { for (const id of Object.keys(data.pieces)) delete data.pieces[id]; Object.assign(data.pieces, pieces); };
 swap(byId((['forest', 'swamp', 'mines'] as World5[]).flatMap(sampleOf)));
 after(() => swap(real));
 
-/** Первый маяк уже горит: 1-1 идёт по обычным правилам. */
+/** First beacon already lit: 1-1 goes by normal rules. */
 const played = (): ReturnType<typeof newProfile> => { const p = starter(newProfile()); p.beacons.dusk = 1; return p; };
 const log: GameEvent[] = [];
 const listeners = [(e: GameEvent): void => { log.push({ ...e }); }];
@@ -33,7 +33,7 @@ function level(seed = 1, o: Partial<RunSpec> = {}, extra: Module['content'][] = 
   return createSim({ kind: 'campaign', level: '1-1', difficulty: 'dusk', power: 1, seed, conditions: [], ...o }, profile, { listeners, extra });
 }
 const seen = <T extends GameEvent['type']>(type: T): Extract<GameEvent, { type: T }>[] => log.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);
-/** Шаги, в которых герой не умирает. use — держать E. */
+/** Ticks in which the hero doesn't die. use: hold E. */
 function go(s: Sim, seconds: number, use = false): void {
   for (let n = 0; n < seconds * 60; n++) {
     const i = emptyInput(), me = s.hero.actor();
@@ -49,23 +49,23 @@ const enter = (s: Sim, room: number): void => { const p = s.map.pieces[room]; mo
 const propAt = (s: Sim, p: Spot): Prop => s.w.props.find((it) => it.spot === p.id)!;
 const kill = (s: Sim): void => { for (const a of s.w.actors) if (a.team === 'foe' && !a.dead) s.combat.kill(a, 0, 'test'); };
 const alive = (s: Sim, room: number): number => s.w.actors.filter((a) => !a.dead && a.team === 'foe' && a.ai.group === 10 + room).length;
-/** Первое зерно, где на карте есть секрет вида kind. */
+/** First seed where the map has a secret of kind kind. */
 function withSecret(kind: string): { s: Sim; spot: Spot; room: number } {
   for (let seed = 1; seed < 200; seed++) {
     const s = level(seed, { level: '1-2' }), spot = spots(s, 'secret').find((p) => p.tags.includes(kind));
     if (spot) return { s, spot, room: tag(spot.tags, 'room', 0) };
   }
-  throw new Error(`нет секрета ${kind}`);
+  throw new Error(`no secret ${kind}`);
 }
 const E_TIME = 1.3;
 
-test('бои в куске идут по очереди, следующая волна сразу в бою, потом кусок пройден', () => {
+test('fights in a piece go in turn, the next wave is in combat at once, then the piece is cleared', () => {
   const s = level(), room = roomOf(s, 'fight'), waves = new Set(spots(s, 'foe', room).map((p) => tag(p.tags, 'wave', 1))).size;
   assert.equal(s.w.mod.level.rooms[room].state, 'asleep');
   enter(s, room);
   for (let wave = 1; wave <= waves; wave++) {
     go(s, 0.1);
-    assert.equal(alive(s, room), spots(s, 'foe', room).filter((p) => tag(p.tags, 'wave', 1) === wave).length, `бой ${wave}`);
+    assert.equal(alive(s, room), spots(s, 'foe', room).filter((p) => tag(p.tags, 'wave', 1) === wave).length, `fight ${wave}`);
     assert.equal(s.w.mod.level.rooms[room].wave, wave);
     if (wave > 1) assert.ok(s.w.actors.filter((a) => a.ai.group === 10 + room).every((a) => a.ai.state !== 'idle' && a.ai.state !== 'sleep'));
     kill(s);
@@ -75,9 +75,9 @@ test('бои в куске идут по очереди, следующая во
   assert.deepEqual(seen('wave').filter((e) => e.room === `${room}`).map((e) => `${e.wave} ${e.state}`), Array.from({ length: waves }, (_, i) => [`${i + 1} start`, `${i + 1} clear`]).flat());
 });
 
-test('живых не больше предела: лишние ждут очереди', () => {
+test('no more alive than the limit: extras wait their turn', () => {
   const s = level(), room = roomOf(s, 'fight'), me = s.hero.actor();
-  for (let i = 0; i < FOES.alive - 3; i++) s.ai.spawn('shoroh', me.x, me.z, { group: 1 });
+  for (let i = 0; i < FOES.alive - 3; i++) s.ai.spawn('rustle', me.x, me.z, { group: 1 });
   enter(s, room);
   go(s, 0.1);
   assert.equal(s.ai.alive(), FOES.alive);
@@ -88,7 +88,7 @@ test('живых не больше предела: лишние ждут оче�
   assert.equal(s.w.mod.level.rooms[room].queue.length, 0);
 });
 
-/** Уровень и боевой кусок с ловушкой. */
+/** Level and fight piece with a trap. */
 function trapped(): { s: Sim; room: number } {
   for (let seed = 1; ; seed++) {
     const s = level(seed), gate = spots(s, 'gate').find((p) => s.map.pieces[tag(p.tags, 'room', 0)].role !== 'arena');
@@ -96,13 +96,13 @@ function trapped(): { s: Sim; room: number } {
   }
 }
 const gates = (s: Sim): number => s.w.walls.filter((w) => w.def === 'gate' && !w.dead).length;
-/** Поставить героя у входа куска на deep метров внутрь. */
+/** Put the hero deep meters inside from a piece entrance. */
 function atDoor(s: Sim, room: number, deep: number): void {
   const door = spots(s, 'exit', room).find((p) => p.tags.includes('in'))!;
   s.place(s.hero.actor(), door.x - cos(door.face) * deep, door.z - sin(door.face) * deep);
 }
 
-test('самая первая 1-1: врагов разом меньше, в первых кусках без тяжёлых, без огненного следа, тяжёлые бьют слабее', () => {
+test('the very first 1-1: fewer foes at once, no heavy ones in first pieces, no fire trail, heavy ones hit weaker', () => {
   const ids = new Set<number>(), s = level(1, {}, [], starter(newProfile())), rooms = s.map.pieces.map((_, i) => i).filter((i) => spots(s, 'foe', i).length);
   for (const room of rooms) {
     const all = spots(s, 'foe', room).length, limit = room <= FIRST_RUN.lessons ? FIRST_RUN.few : FIRST_RUN.alive;
@@ -110,42 +110,42 @@ test('самая первая 1-1: врагов разом меньше, в пе
     for (let n = 0; n < 60 && s.w.mod.level.rooms[room].state !== 'clear'; n++) {
       enter(s, room);
       go(s, 0.7);
-      assert.ok(alive(s, room) <= limit, `кусок ${room}: ${alive(s, room)} разом`);
+      assert.ok(alive(s, room) <= limit, `piece ${room}: ${alive(s, room)} at once`);
       for (const a of s.w.actors) {
         if (a.team !== 'foe' || ids.has(a.id)) continue;
         ids.add(a.id); out++;
-        assert.ok(room > FIRST_RUN.lessons || a.weight !== 'heavy', `${a.def} в куске ${room}`);
+        assert.ok(room > FIRST_RUN.lessons || a.weight !== 'heavy', `${a.def} in piece ${room}`);
         assert.ok(!a.perks.some((p) => p.id === 'elite.fire-trail'));
         assert.equal(a.perks.some((p) => p.id === 'level.soft'), FIRST_RUN.weak.includes(a.def), a.def);
       }
       kill(s);
     }
-    assert.equal(s.w.mod.level.rooms[room].state, 'clear', `кусок ${room}`);
-    assert.ok(out >= all, `кусок ${room}: вышло ${out} из ${all}`);
+    assert.equal(s.w.mod.level.rooms[room].state, 'clear', `piece ${room}`);
+    assert.ok(out >= all, `piece ${room}: ${out} of ${all} came out`);
   }
-  const hurt = (profile: ReturnType<typeof newProfile>): number => { const t = level(1, {}, [], profile), a = t.ai.spawn('rogach', 0, 0), me = t.hero.actor(); t.step(emptyInput()); const was = me.hp; t.combat.hit(me, blow({ tag: 'x', base: 20 }), { source: a.id, team: 'foe', x: 0, z: 0 }); return was - me.hp; };
+  const hurt = (profile: ReturnType<typeof newProfile>): number => { const t = level(1, {}, [], profile), a = t.ai.spawn('antlerback', 0, 0), me = t.hero.actor(); t.step(emptyInput()); const was = me.hp; t.combat.hit(me, blow({ tag: 'x', base: 20 }), { source: a.id, team: 'foe', x: 0, z: 0 }); return was - me.hp; };
   assert.ok(Math.abs(hurt(starter(newProfile())) / hurt(played()) - FIRST_RUN.damage) < 0.06);
 });
 
-test('1-2 и 1-3 до своего маяка: Рогач и Щитник бьют слабее, на повторе и на Ночи как обычно', () => {
+test('1-2 and 1-3 before their beacon: Antlerback and Shieldbearer hit weaker, on repeat and Night as usual', () => {
   const soft = (id: string, beacons: number, difficulty: 'dusk' | 'night' = 'dusk'): string[] => {
     const p = played();
     p.beacons.dusk = beacons;
     const s = createSim({ kind: 'campaign', level: id, difficulty, power: 7, seed: 1, conditions: [] }, p);
-    const foes = ['rogach', 'schitnik', 'shoroh'].map((def) => s.ai.spawn(def, 0, 0));
+    const foes = ['antlerback', 'shieldbearer', 'rustle'].map((def) => s.ai.spawn(def, 0, 0));
     s.step(emptyInput());
     return foes.filter((a) => a.perks.some((it) => it.id === 'level.early')).map((a) => a.def);
   };
-  assert.deepEqual([soft('1-2', 1), soft('1-3', 2)], [['rogach', 'schitnik'], ['rogach', 'schitnik']]);
+  assert.deepEqual([soft('1-2', 1), soft('1-3', 2)], [['antlerback', 'shieldbearer'], ['antlerback', 'shieldbearer']]);
   assert.deepEqual([soft('1-2', 2), soft('1-3', 3), soft('2-1', 3), soft('1-2', 1, 'night')], [[], [], [], []]);
 });
 
-test('дверь-ловушка закрывается, когда герой прошёл вглубь, и открывается после боя', () => {
+test('trap door shuts once the hero went deeper and opens after the fight', () => {
   const { s, room } = trapped();
   atDoor(s, room, 2.5);
   go(s, 0.1);
   assert.equal(s.w.mod.level.rooms[room].state, 'fight');
-  assert.equal(gates(s), 0, 'герой ещё в дверях');
+  assert.equal(gates(s), 0, 'hero still in the doorway');
   atDoor(s, room, 4.2);
   go(s, 0.05);
   assert.equal(gates(s), spots(s, 'gate', room).length);
@@ -153,7 +153,7 @@ test('дверь-ловушка закрывается, когда герой п
   assert.equal(gates(s), 0);
 });
 
-test('ворота возвращают внутрь врагов, оставшихся снаружи', () => {
+test('gates return foes left outside', () => {
   const { s, room } = trapped(), me = s.hero.actor();
   atDoor(s, room, 2.5);
   go(s, 0.1);
@@ -166,7 +166,7 @@ test('ворота возвращают внутрь врагов, оставш�
   assert.ok(s.w.actors.filter((a) => a.ai.group === 10 + room).every((a) => within(s.map.pieces[room], a.x, a.z)));
 });
 
-test('герой погиб: ворота открыты, вернулся внутрь: закрыты снова', () => {
+test('hero died: gates open, came back in: shut again', () => {
   const { s, room } = trapped();
   enter(s, room);
   go(s, 0.2);
@@ -182,7 +182,7 @@ test('герой погиб: ворота открыты, вернулся вн�
   assert.ok(gates(s) > 0);
 });
 
-test('продолжение посреди боя за воротами: путь внутрь открыт, ворота закрываются снова, бой доходит до конца', () => {
+test('resume mid-fight behind gates: the way in is open, gates shut again, the fight finishes', () => {
   const { s, room } = trapped();
   enter(s, room);
   go(s, 0.5);
@@ -201,20 +201,20 @@ test('продолжение посреди боя за воротами: пут
   assert.equal(gates(again), 0);
 });
 
-test('враги не появляются вплотную к герою ни в первом бою, ни дальше, даже в куске 24 × 24', () => {
+test('foes never appear point-blank to the hero, in the first fight or later, even in a 24 × 24 piece', () => {
   for (const wave of [1, 2]) for (let seed = 1; seed <= 6; seed++) {
     const s = level(seed), room = roomOf(s, 'fight'), me = s.hero.actor();
     if (wave === 2) { enter(s, room); go(s, 0.2); kill(s); go(s, ROOM.pause - 0.3); }
-    // Герой стоит прямо на месте врага этого боя.
+    // Hero stands right on a foe spot of this fight.
     const place = spots(s, 'foe', room).find((p) => p.tags.includes(`wave=${wave}`))!;
     move(s, place.x, place.z);
     const old = new Set(s.w.actors.map((a) => a.id));
     let fresh: Actor[] = [];
     for (let n = 0; n < 60 && !fresh.length; n++) { me.hp = me.maxHp; s.step(emptyInput()); fresh = s.w.actors.filter((a) => a.team === 'foe' && a.ai.group === 10 + room && !old.has(a.id)); }
-    assert.ok(fresh.length >= 6, `зерно ${seed}, бой ${wave}`);
-    for (const a of fresh) assert.ok(hypot(a.x - me.x, a.z - me.z) > ROOM.away - 1, `зерно ${seed}, бой ${wave}: ${hypot(a.x - me.x, a.z - me.z)}`);
+    assert.ok(fresh.length >= 6, `seed ${seed}, fight ${wave}`);
+    for (const a of fresh) assert.ok(hypot(a.x - me.x, a.z - me.z) > ROOM.away - 1, `seed ${seed}, fight ${wave}: ${hypot(a.x - me.x, a.z - me.z)}`);
   }
-  // Свободного места дальше шести метров нет: бой всё равно начинается.
+  // No free spot beyond six meters: the fight starts anyway.
   const s = level(), room = roomOf(s, 'fight'), me = s.hero.actor();
   enter(s, room);
   for (const p of s.map.spots) if (p.kind === 'foe' && p.tags.includes(`room=${room}`)) { p.x = me.x + 1; p.z = me.z; }
@@ -223,7 +223,7 @@ test('враги не появляются вплотную к герою ни �
   assert.equal(s.w.mod.level.rooms[room].state, 'fight');
 });
 
-test('следующий бой выходит после паузы и только когда герой рядом', () => {
+test('the next fight comes after a pause and only when the hero is near', () => {
   const s = level(), room = roomOf(s, 'fight'), r = (): number => s.w.mod.level.rooms[room].wave;
   enter(s, room);
   go(s, 0.2);
@@ -241,7 +241,7 @@ test('следующий бой выходит после паузы и толь
   assert.ok(alive(s, room) >= 6);
 });
 
-test('карта помнит открытые куски', () => {
+test('the map remembers opened pieces', () => {
   const s = level();
   go(s, 0.1);
   assert.deepEqual(s.w.mod.level.seen, [0]);
@@ -251,7 +251,7 @@ test('карта помнит открытые куски', () => {
   assert.ok(s.w.profile.seenPieces.includes(s.map.pieces[2].piece));
 });
 
-test('сундук открывается один раз и отдаёт угольки, привал лечит один раз', () => {
+test('a chest opens once and gives embers, a campfire heals once', () => {
   const s = level(), spot = spots(s, 'chest').find((p) => p.tags.includes('item'))!, rest = spots(s, 'rest')[0], me = s.hero.actor();
   enter(s, tag(spot.tags, 'room', 0));
   move(s, spot.x, spot.z);
@@ -269,24 +269,24 @@ test('сундук открывается один раз и отдаёт уго
   assert.equal(propAt(s, rest).state, 'used');
 });
 
-test('сундуки и секреты вместе отдают свою долю дохода вылазки', () => {
+test('chests and secrets together give their share of run income', () => {
   const s = level(3), all = [...spots(s, 'chest'), ...spots(s, 'secret'), ...spots(s, 'rescue')], due = incomePerRun(s.w.run.power) * INCOME.chests;
   for (const p of all.filter((it) => it.kind !== 'rescue')) {
     const it = propAt(s, p), before = sum(s);
     s.reg.props[it.def].use!(s, it, s.hero.actor());
-    assert.ok(Math.abs(sum(s) - before - due / all.length) <= 1, `${p.id}: ${sum(s) - before} из ${due}`);
+    assert.ok(Math.abs(sum(s) - before - due / all.length) <= 1, `${p.id}: ${sum(s) - before} of ${due}`);
   }
 });
 const sum = (s: Sim): number => s.w.drops.filter((d) => d.kind === 'embers').reduce((n, d) => n + d.amount, 0);
 
-test('спасённый житель: пока не спасён, его телега, потом на её месте сундук', () => {
+test('rescued villager: until rescued their cart, then a chest in its place', () => {
   const at = (beacons: number): string => { const p = starter(newProfile()); p.beacons.dusk = beacons; const s = level(1, {}, [], p); return propAt(s, spots(s, 'rescue')[0]).def; };
   assert.ok(data.levels['1-1'].rescue);
   assert.equal(at(0), 'rescue');
   assert.equal(at(1), 'chest');
 });
 
-test('прочитанной записки на карте больше нет', () => {
+test('a read note is no longer on the map', () => {
   const s = level(), [read, other] = spots(s, 'note'), p = starter(newProfile());
   p.notes.push(`1-1.${read.id.split('-')[1]}`);
   const next = level(1, {}, [], p);
@@ -294,7 +294,7 @@ test('прочитанной записки на карте больше нет'
   assert.ok(!propAt(next, read) && propAt(next, other));
 });
 
-test('кусты из расстановки прячут, постройка стоит стеной', () => {
+test('bushes from the layout hide, a structure stands as a wall', () => {
   const s = level(1, { level: '1-3' }), bush = spots(s, 'zone')[0], zone = s.w.zones.find((z) => z.x === bush.x && z.z === bush.z)!;
   assert.ok(bush.tags.includes('cover'));
   assert.deepEqual([zone.def, zone.cover, zone.light, zone.shape.r], ['bush', true, false, 2]);
@@ -305,7 +305,7 @@ test('кусты из расстановки прячут, постройка с
   assert.equal(wall.r, 1.5);
 });
 
-test('у элитных столько свойств, сколько велит сложность', () => {
+test('elites have as many traits as the difficulty says', () => {
   for (const difficulty of ['dusk', 'night', 'dark'] as const) {
     const s = level(2, { difficulty }), [least, most] = DIFFICULTY[difficulty].traits;
     const fights = new Set(spots(s, 'foe').filter((p) => p.tags.includes('elite')).map((p) => tag(p.tags, 'room', 0) * 10 + tag(p.tags, 'wave', 1)));
@@ -325,7 +325,7 @@ test('у элитных столько свойств, сколько велит
   }
 });
 
-test('секрет: треснувшая стена падает от трёх ударов или одного тяжёлого', () => {
+test('secret: a cracked wall falls from three hits or one heavy', () => {
   for (const heavy of [false, true]) {
     const { s, spot, room } = withSecret('crack'), crack = propAt(s, spots(s, 'door', room)[0]), walls = (): number => s.w.walls.filter((w) => w.def === 'secret.crack' && !w.dead).length;
     const hit = (): void => { s.reg.props.crack.hit!(s, crack, { blow: blow({ tag: 'test', heavy, base: 1 }) } as never); };
@@ -339,7 +339,7 @@ test('секрет: треснувшая стена падает от трёх �
   }
 });
 
-test('секрет: рычаг и погасший фонарь открывают дверь', () => {
+test('secret: a lever and a dead lamp open a door', () => {
   for (const [kind, by] of [['lever', 'lever'], ['lamp', 'deadlamp']]) {
     const { s, room } = withSecret(kind), it = spots(s, by, room)[0], shut = (): boolean => s.w.walls.some((w) => w.def === `secret.${kind}` && !w.dead);
     assert.ok(shut());
@@ -347,7 +347,7 @@ test('секрет: рычаг и погасший фонарь открываю
     go(s, 0.1);
     kill(s);
     move(s, it.x, it.z);
-    if (kind === 'lamp') { go(s, 0.5, true); assert.ok(shut(), 'полсекунды мало'); go(s, 0.1); }
+    if (kind === 'lamp') { go(s, 0.5, true); assert.ok(shut(), 'half a second is not enough'); go(s, 0.1); }
     go(s, E_TIME, true);
     assert.ok(!shut(), kind);
     if (kind === 'lamp') assert.ok(s.level.lit(it.x + 2, it.z));
@@ -357,7 +357,7 @@ test('секрет: рычаг и погасший фонарь открываю
   assert.equal(it.state, 'lit');
 });
 
-test('секрет без ниши: тайник появляется, когда сработают рычаг или фонарь', () => {
+test('secret without a niche: the stash appears when the lever or lamp works', () => {
   for (const [kind, by] of [['lever', 'lever'], ['lamp', 'deadlamp']]) {
     let found: ReturnType<typeof withSecret> | null = null;
     for (let seed = 1; !found && seed < 300; seed++) {
@@ -379,7 +379,7 @@ test('секрет без ниши: тайник появляется, когд�
   }
 });
 
-test('секрет: тропа за кустами, следы и звук из-под земли', () => {
+test('secret: a path behind bushes, tracks and a sound from underground', () => {
   const bush = withSecret('bush');
   move(bush.s, bush.spot.x, bush.spot.z);
   go(bush.s, 0.1, true);
@@ -395,7 +395,7 @@ test('секрет: тропа за кустами, следы и звук из-
   }
 });
 
-test('вода поднимается с заданной скоростью и сообщает о себе один раз', () => {
+test('water rises at the set speed and reports once', () => {
   const s = level();
   s.level.water(1, 0.5);
   go(s, 1);
@@ -405,7 +405,7 @@ test('вода поднимается с заданной скоростью и 
   assert.deepEqual(seen('water').map((e) => e.level), [1]);
 });
 
-test('временная стена стоит срок, меняет проходимость и исчезает', () => {
+test('a temporary wall stands its time, changes passability and vanishes', () => {
   const s = level(), nav = s.w.navVersion, w = s.level.wall({ def: 'test', x: 0, z: 0, x2: 1, z2: 0, until: s.w.time + 0.5 });
   assert.ok(s.w.navVersion > nav);
   go(s, 0.4);
@@ -415,7 +415,7 @@ test('временная стена стоит срок, меняет прохо
   assert.deepEqual(seen('wall').filter((e) => e.wall === w.id).map((e) => e.on), [true, false]);
 });
 
-test('платформа доезжает до конца пути и останавливается', () => {
+test('the platform reaches the path end and stops', () => {
   const s = level(), p = s.level.platform({ def: 'test', path: [{ x: 0, z: 0 }, { x: 4, z: 0 }] });
   p.moving = true;
   go(s, 1);
@@ -425,7 +425,7 @@ test('платформа доезжает до конца пути и остан
   assert.equal(seen('platform').length, 1);
 });
 
-test('предмет с состоянием сам возвращается в срок', () => {
+test('an object with a state returns by itself on time', () => {
   let back = 0;
   const s = level(1, {}, [{ props: { 'test-gate': { expire(it, p) { back++; it.level.setProp(p, 'idle'); } } } }]), p = s.level.prop('test-gate', 0, 0);
   s.level.setProp(p, 'open', 0.5);
@@ -435,13 +435,13 @@ test('предмет с состоянием сам возвращается в 
   assert.deepEqual([p.state, back, p.until], ['idle', 1, FOREVER]);
 });
 
-test('фонари стоят и светят', () => {
+test('lanterns stand and shine', () => {
   const s = level(), lamps = spots(s, 'lamp');
   assert.ok(lamps.length > 20 && lamps.every((l) => propAt(s, l).state === 'lit' && s.level.lit(l.x, l.z)));
   assert.ok(!s.level.lit(s.map.bounds.x0 - 50, 0));
 });
 
-test('стрелки не бьют дальше, чем видно', () => {
+test('shooters do not hit farther than visible', () => {
   const s = level(), { env } = s.w;
   go(s, 0.1);
   assert.equal(env.shootRange, FOREVER);
@@ -451,13 +451,13 @@ test('стрелки не бьют дальше, чем видно', () => {
   env.sight = FOREVER;
   go(s, 0.1);
   assert.equal(env.shootRange, FOREVER);
-  // Условие «Туман» само задаёт 8 м при видимости 9 м.
+  // The "Fog" condition sets 8 m itself at 9 m visibility.
   env.sight = 9; env.shootRange = 8;
   go(s, 0.1);
   assert.equal(env.shootRange, 8);
 });
 
-test('механика мира и уникальное место: start один раз, step каждый шаг, на этаже Бездны тоже мир', () => {
+test('world mechanic and unique spot: start once, step every tick, an Abyss floor is a world too', () => {
   const calls: string[] = [], hear = (id: string) => ({ start: () => { calls.push(`${id} start`); }, step: () => { calls.push(id); } });
   const mine = level();
   mine.reg.levels.forest = hear('forest'); mine.reg.levels['1-1'] = hear('1-1');
@@ -470,7 +470,7 @@ test('механика мира и уникальное место: start оди
   assert.deepEqual(calls, ['mines start', 'mines']);
 });
 
-test('сохранение посреди боя: дальше всё точь-в-точь', () => {
+test('save mid-fight: all exactly the same after', () => {
   const s = level(), room = roomOf(s, 'fight');
   enter(s, room);
   go(s, 1);
@@ -489,7 +489,7 @@ function bossFight(): { s: Sim; room: number } {
   return { s, room };
 }
 
-test('продолжение вылазки: бой стража сначала, герой вне арены, остальное как было', () => {
+test('resume: guard fight first, hero outside the arena, the rest as was', () => {
   const s = level(), room = roomOf(s, 'arena'), chest = spots(s, 'chest')[0];
   move(s, chest.x, chest.z);
   go(s, 0.1, true);
@@ -512,7 +512,7 @@ test('продолжение вылазки: бой стража сначала,
   assert.equal(again.w.actors.filter((a) => a.rank === 'guard' && !a.dead).length, 1);
 });
 
-test('сброс боя возвращает воду, какой она была до него, и путь считается заново', () => {
+test('fight reset returns water as before, and paths are recalculated', () => {
   const s = level(), room = roomOf(s, 'arena');
   s.w.env.water = s.w.env.waterTarget = 0.4;
   enter(s, room);
@@ -525,7 +525,7 @@ test('сброс боя возвращает воду, какой она был�
   assert.ok(s.w.navVersion > nav);
 });
 
-test('запись в кадр гибели стража: после загрузки он не встаёт снова', () => {
+test('save on the guard death frame: after load it does not rise again', () => {
   const { s, room } = bossFight(), boss = s.actor(s.w.mod.level.rooms[room].boss)!;
   s.combat.kill(boss, s.hero.actor().id, 'test');
   for (let n = 0; n < 30 && !s.w.run.done; n++) s.step(emptyInput());

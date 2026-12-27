@@ -1,6 +1,6 @@
-// Снимки T23 одним браузером. node dev/world-shot.ts имя 'place=pass&warm=0' [имя 'адрес#код' …]; размер: SIZE=1280x720; кадров до снимка: FRAMES=20
-// Лист «холод/тепло»: 'адрес ++ адрес', под каждым кадром крупно середина с героем.
-// Код после # выполняется до прокрутки: в нём s это сцена, W это __world. Раскадровка: STRIP=8:0.25 (кадров:шаг, с), окно CROP=x,y,w,h
+// T23 shots in one browser. node dev/world-shot.ts name 'place=pass&warm=0' [name 'url#code' …]; size: SIZE=1280x720; frames before the shot: FRAMES=20
+// Cold/warm sheet: 'url ++ url', under each frame a close-up of the middle with the hero.
+// Code after # runs before scrolling: in it s is the scene, W is __world. Storyboard: STRIP=8:0.25 (frames:step, s), window CROP=x,y,w,h
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { open, ROOT, serve } from '../tools/browser.ts';
@@ -48,5 +48,5 @@ try {
   await server.close();
 }
 if (problems.length) { console.error([...new Set(problems)].slice(0, 5).join('\n').slice(0, 4000)); process.exitCode = 1; }
-// Сервер разработки изредка не закрывается сам.
+// The dev server occasionally fails to close by itself.
 process.exit();

@@ -1,4 +1,4 @@
-// Дорожки восточной половины: к кузнице и повозке. Место [27, 15].
+// Paths of the eastern half: to the forge and the wagon. Spot [27, 15].
 import { define, rng, type Part } from '../kit/index.ts';
 import { Bunch } from '../common/lib.ts';
 import { paving } from './kit.ts';

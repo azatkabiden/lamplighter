@@ -1,14 +1,14 @@
-// Глыба Каменщика: вылезает из пола перед ним, взлетает, от кувалды летит дугой в круг и там раскалывается.
+// Stonemason's boulder: crawls out of the floor before him, flies up, off the sledgehammer arcs into a circle and splits there.
 import { sizeOf } from '../../fx/moment.ts';
 import type { Foe, MobPart } from '../../stage/types.ts';
 
-const ID = 'kamenschik.throw', MODEL = 'mobs/mines/boulder';
-/** Удар кувалды по глыбе, доля замаха. Дуга та же, что у пыли в fx throws. */
+const ID = 'stonemason.throw', MODEL = 'mobs/mines/boulder';
+/** Sledge hit on the boulder, windup fraction. Arc same as the dust in fx throws. */
 const HIT = 0.45, ARC = 1.4, AHEAD = 0.8;
-/** Куски: сколько, сколько секунд летят, их размер. */
+/** Pieces: how many, how many seconds they fly, their size. */
 const BITS = 5, LIFE = 0.55;
 type Actor = Parameters<NonNullable<MobPart['move']>>[0];
-/** Медленный кувырок вокруг косой оси. */
+/** Slow tumble around a slanted axis. */
 function tumble(it: Actor, a: number, x: number, y: number, z: number): void {
   const n = Math.sin(a / 2) / Math.hypot(x, y, z);
   it.turn.set(x * n, y * n, z * n, Math.cos(a / 2));

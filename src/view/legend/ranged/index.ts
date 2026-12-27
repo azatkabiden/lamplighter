@@ -1,23 +1,23 @@
-// Десять легендарных вещей дальнего боя: облик, свет, снаряд и то, по чему видно свойство. Хват и выстрел у них от семейства.
+// Ten legendary ranged items: look, light, projectile and what shows the trait. Grip and shot come from the family.
 import type { LampLook, V3, ViewContent, WeaponLook } from '../../stage/types.ts';
 import { flames, flash, gather, motes, puff, sparks } from '../melee/kit.ts';
 import { lamp, moon, stuck, tether } from './things.ts';
 
-/** Где у вещи огонь, в её осях. */
+/** Where the item's flame is, in its axes. */
 const FIRE: Readonly<Record<string, V3>> = { bow: [0, 0.2, 0], crossbow: [0.12, 0.44, 0], sling: [0, 0.3, 0], wand: [0, 0.55, 0], disc: [0, 0, 0.24] };
 function weapon(family: string, id: string, color: string, power: number, o: LampLook = {}): WeaponLook {
   const model = `legend/ranged/${family}-${id}`;
   return { ...(family === 'bow' ? { model: null, offhand: model } : { model }), family, lamp: { at: FIRE[family], color, power, range: 3, ...o } };
 }
 const ring = (ink: 'gold' | 'ice' | 'fire' | 'ember' | 'heal' | 'hurt' | 'light' | 'shock', from: number, to: number, o: { life?: number; delay?: number; wide?: boolean; band?: number } = {}) => ({ shape: 'ring', ink, size: [from, to], life: o.life ?? 0.35, band: o.band ?? 0.18, delay: o.delay, wide: o.wide } as const);
-/** Тыквенный взрыв: мякоть, семечки и рыжее пламя. */
+/** Pumpkin explosion: pulp, seeds and orange flame. */
 const burst = (k: number) => ({
   puffs: [puff('drop', 'ember', Math.round(14 * k), [0.3, 0.16], [0.4, 0.8], { speed: [2.5, 6], lift: 0.8, fall: 10, y: [0.2, 0.5] }), puff('chip', 'gold', Math.round(9 * k), [0.17, 0.12], [0.5, 0.9], { speed: [3, 7], lift: 0.9, fall: 11, spin: 1.2, y: [0.2, 0.5] }), flames(Math.round(10 * k), 0.42, { speed: [0.8, 2.2], from: 0.55, wide: true, drag: 3 }), puff('puff', 'smoke', Math.round(7 * k), [0.45, 1.1], [0.5, 0.9], { speed: [0.8, 2], lift: 0.45, drag: 2.5, from: 0.5, wide: true, y: [0.2, 0.6] }), flash('ember', 0.8 + 0.5 * k, 0.6)],
   marks: [{ shape: 'splash', ink: 'ember', size: [0.6, 0.9], life: 1.4, wide: true, alpha: 0.6 } as const, ring('ember', 0.3, 1.05, { wide: true })], lamp: { ink: 'ember', power: 8 + 7 * k, range: 6, life: 0.35 } as const,
 });
 
 const items = gather({
-  // ───────────── Луки
+  // ───────────── Bows
   fan: {
     weapon: weapon('bow', 'fan', '#ff8a3c', 4),
     sounds: ['', '.far'],
@@ -38,11 +38,11 @@ const items = gather({
     thing: tether('legend.thread.line', 0.06),
   },
 
-  // ───────────── Арбалеты
+  // ───────────── Crossbows
   clockmaker: {
     weapon: weapon('crossbow', 'clockmaker', '#ffb04a', 4),
     sounds: ['.1', '.2', ''],
-    // Стрелка обходит круг: треть, две трети, полный час и очередь даром
+    // The hand goes around: a third, two thirds, full hour and a free volley
     effects: {
       ...Object.fromEntries([1, 2].map((n) => [`.${n}`, { puffs: Array.from({ length: n }, (_, i) => puff('mote', 'gold', 1, [0.42, 0.34], [0.6, 0.6], { y: [2 + i * 0.4, 2 + i * 0.4], delay: i * 0.05, to: 'stay' as const, key: true, upright: true })) }])),
       '': { puffs: [flash('gold', 1.2, 1.1), puff('mote', 'gold', 3, [0.42, 0.34], [0.6, 0.6], { y: [2, 2.8], to: 'stay', key: true }), puff('chip', 'gold', 8, [0.24, 0.14], [0.5, 0.9], { speed: [2, 4.5], lift: 0.8, fall: 9, y: [0.8, 1.2], spin: 0.8 }), sparks('gold', 14)], marks: [ring('gold', 0.4, 2.4, { band: 0.2 }), ring('light', 0.3, 1.8, { delay: 0.08 }), { shape: 'burst', ink: 'gold', size: [1.4, 2.8], life: 0.4, spin: 2 }], lamp: { ink: 'gold', power: 12, range: 7, life: 0.4 } },
@@ -59,7 +59,7 @@ const items = gather({
     thing: stuck('ranged/bolt', 6),
   },
 
-  // ───────────── Пращи
+  // ───────────── Slings
   pumpkin: {
     weapon: weapon('sling', 'pumpkin', '#ff9a2c', 5),
     sounds: [''],
@@ -74,13 +74,13 @@ const items = gather({
       '': { marks: [{ shape: 'ring', ink: 'heal', size: [0.5, 5], life: 0.6, band: 0.1 }, ring('light', 0.3, 2.4, { delay: 0.08 })], puffs: [flash('heal', 1.2, 0.5), motes('heal', 14, { speed: [1, 3] })], lamp: { ink: 'heal', power: 10, range: 8, life: 0.5 } },
       'end.landed': { puffs: [puff('mote', 'heal', 30, [0.32, 0.08], [0.5, 1.1], { speed: [3, 8], lift: 0.7, drag: 2.6, fall: -0.6, y: [0.2, 0.7] }), puff('burst', 'heal', 1, [1.6, 2.6], [0.14, 0.18], { y: [0.6, 0.6], key: true }), sparks('gold', 16, { speed: [6, 12] }), puff('puff', 'smoke', 7, [0.5, 1.2], [0.5, 0.9], { speed: [0.8, 2], drag: 2.5, from: 0.5, wide: true, y: [0.2, 0.6] })], marks: [ring('heal', 0.3, 1.1, { wide: true, band: 0.24 }), { shape: 'scorch', ink: 'soot', size: [0.8, 0.85], life: 2.5, wide: true }], lamp: { ink: 'heal', power: 16, range: 8, life: 0.4 } },
     },
-    // Мелочь слетается на свет: искры летят к середине
+    // Small things flock to light: sparks fly to the middle
     zone: { kind: 'light', edge: 'safe', alpha: 0.75, every: [{ rate: 26, puff: puff('mote', 'heal', 1, [0.2, 0.07], [0.6, 1], { dir: 'in', from: 1, wide: true, speed: [2.4, 4], y: [0.2, 1] }) }, { rate: 7, puff: motes('light', 1, { from: 0.2, y: [0.3, 0.6] }) }], lamp: { ink: 'heal', power: 13, range: 8, life: 1, y: 0.8 } },
     flight: { ink: 'heal', size: 0.01, arc: 2, every: [{ rate: 36, puff: motes('heal', 1, { from: 0.1, speed: [0.2, 0.7], y: [0, 0.2] }) }], lamp: { ink: 'heal', power: 8, range: 6, life: 1 } },
     shot: lamp('legend/ranged/firefly', 2.3),
   },
 
-  // ───────────── Жезлы
+  // ───────────── Wands
   wick: {
     weapon: weapon('wand', 'wick', '#ff8a2c', 7, { range: 3.6 }),
     sounds: [''],
@@ -94,11 +94,11 @@ const items = gather({
       '': { aim: 'actor', rays: [{ style: 'bolt', ink: 'heal', width: 0.16, life: 0.32, y: [1.1, 0.9] }, { style: 'bolt', ink: 'heal', width: 0.1, life: 0.4, y: [1.2, 0.8], delay: 0.05 }], lamp: { ink: 'heal', power: 2.5, range: 5, life: 0.3 } },
       hit: { puffs: [flash('ice', 0.4, 0), sparks('heal', 6, { y: [-0.2, 0.2] })], marks: [{ shape: 'crack', ink: 'shock', size: [0.9, 1.2], life: 0.35, turn: 'any' }] },
     },
-    // Заряд копится на том, кого держат лучом
+    // Charge builds on whoever the beam holds
     zone: { kind: 'plain', hide: true, every: [{ rate: 16, puff: puff('streak', 'heal', 1, [0.12, 0.04], [0.25, 0.4], { dir: 'in', from: 1.1, speed: [2, 3.5], stretch: 0.35, y: [0.3, 1.4] }) }, { rate: 9, puff: puff('arc', 'shock', 1, [0.4, 0.7], [0.12, 0.2], { from: 0.4, y: [0.5, 1.3] }) }], lamp: { ink: 'shock', power: 6, range: 4.5, life: 1, y: 1 } },
   },
 
-  // ───────────── Диски
+  // ───────────── Discs
   'moon-pair': {
     weapon: weapon('disc', 'moon-pair', '#bcd2ff', 5.5),
     sounds: [''],
@@ -113,7 +113,7 @@ const items = gather({
   'galka-boomerang': {
     weapon: weapon('disc', 'galka-boomerang', '#ffd25a', 4),
     sounds: ['.1', '.2', '.3', ''],
-    // Сколько раз пойман, столько золотых пуговиц над головой
+    // As many golden buttons over the head as times caught
     effects: {
       ...Object.fromEntries([1, 2, 3].map((n) => [`.${n}`, { puffs: [...Array.from({ length: n }, (_, i) => puff('five', 'gold', 1, [0.34 + n * 0.04, 0.3], [0.6, 0.6], { y: [2 + i * 0.4, 2 + i * 0.4], delay: i * 0.05, to: 'stay' as const, key: true, upright: true })), puff('feather', 'rag', 3 + n * 2, [0.26, 0.17], [0.5, 1], { speed: [1, 2.6], lift: 0.6, drag: 2, fall: 1.6, y: [0.8, 1.3], spin: 0.5 })], lamp: { ink: 'gold', power: 3 + n * 2, range: 4, life: 0.35 } }])),
       '': { puffs: [flash('gold', 1.1, 1), puff('feather', 'rag', 8, [0.3, 0.18], [0.5, 0.9], { dir: 'along', cone: 0.8, speed: [2, 5], drag: 3, y: [0.8, 1.2], spin: 0.5 }), sparks('gold', 10, { dir: 'along', cone: 0.5, y: [0.9, 1.1] })], lamp: { ink: 'gold', power: 8, range: 5, life: 0.25 } },
@@ -123,7 +123,7 @@ const items = gather({
   },
 });
 
-/** Осколки Тыквача: та же тыква поменьше. */
+/** Pumpkineer shards: the same pumpkin, smaller. */
 const SEED = 'legend.pumpkin.seed', [book] = items.fx!;
 export const look: ViewContent = {
   ...items,

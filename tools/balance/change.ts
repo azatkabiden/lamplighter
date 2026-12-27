@@ -5,12 +5,12 @@ import * as rules from '../../src/data/rules.ts';
 const roots: Record<string, unknown> = { ...(data as unknown as Record<string, unknown>), ...rules, ...Object.fromEntries(Object.entries(formulas).filter(([, v]) => typeof v === 'object')) };
 
 /**
- * Число игры на время замера, файлы не трогая: 'melee.scythe.hits.*.damage=*1.3', 'charms.sharp.levels.damage.2=0.3', 'SCRAP.common=900'. Точка внутри имени пишется двоеточием: 'attacks.shoroh:bite.damage=8'.
- * Звёздочка в пути значит «все», перед числом — «умножить». Применять до загрузки sim: он собирает удары из таблиц один раз.
+ * A game number for the measurement, without touching files: 'melee.scythe.hits.*.damage=*1.3', 'charms.sharp.levels.damage.2=0.3', 'SCRAP.common=900'. A dot inside a name is written as a colon: 'attacks.rustle:bite.damage=8'.
+ * An asterisk in a path means "all", before a number "multiply". Apply before loading sim: it builds hits from tables once.
  */
 export function change(text: string): void {
   const at = text.indexOf('='), path = text.slice(0, at).split('.').map((k) => k.replace(':', '.')), value = text.slice(at + 1), times = value.startsWith('*'), n = Number(times ? value.slice(1) : value);
-  if (at < 1 || !value || !Number.isFinite(n)) throw new Error(`Не понимаю замену «${text}», нужно путь=число`);
+  if (at < 1 || !value || !Number.isFinite(n)) throw new Error(`Can't parse replacement “${text}”, expected path=number`);
   let done = 0;
   const go = (o: unknown, i: number): void => {
     if (typeof o !== 'object' || o === null) return;
@@ -21,5 +21,5 @@ export function change(text: string): void {
     }
   };
   go(roots, 0);
-  if (!done) throw new Error(`Нет такого числа: ${path.join('.')}. Начало пути: ${Object.keys(roots).join(', ')}`);
+  if (!done) throw new Error(`No such number: ${path.join('.')}. Start of the path: ${Object.keys(roots).join(', ')}`);
 }

@@ -5,16 +5,16 @@ import type { Actor, Vec } from '../../core/types.ts';
 import { FOES, HERO } from '../../data/rules.ts';
 import { dropUse, endRoll, halt } from './move.ts';
 
-/** Неуязвимость после возврата, с: враги могли собраться у привала. */
+/** Invulnerability after return, s: foes may have gathered at the campfire. */
 const REVIVE_SAFE = 2;
-/** Враг ещё не заметил героя, спит или уже потерял его и идёт домой. */
+/** A foe hasn't noticed the hero yet, sleeps, or already lost them and walks home. */
 const UNAWARE = ['idle', 'sleep', 'home'];
 
-/** Прервать всё, что герой делал: сбит с ног или погиб. */
+/** Abort everything the hero was doing: knocked down or died. */
 function drop(s: Sim, me: Actor): void {
   halt(me);
   dropUse(s);
-  // Законченный drive снимет nav.
+  // nav removes a finished drive.
   if (me.drive && me.drive.mode !== 'leap') me.drive.t = me.drive.time;
   endRoll(s, me);
   s.melee.cancel('down');
@@ -32,23 +32,23 @@ export function onHit(s: Sim, e: EventMap['hit']): void {
   drop(s, me);
 }
 
-/** Пока хоть один враг видит героя, бой идёт. Страж, от которого герой ушёл, ждёт дома и не в счёт. Запас 0,1 с: команды следующего шага идут раньше этой проверки. */
+/** Combat lasts while any foe sees the hero. A guardian the hero left waits at home and doesn't count. 0.1 s margin: next tick's commands run before this check. */
 export function watch(s: Sim): void {
   const h = s.w.hero;
   if (s.w.actors.some((a) => a.team === 'foe' && !a.dead && !UNAWARE.includes(a.ai.state) && !(a.ai.state === 'boss' && s.w.mod.boss?.away))) h.combatUntil = Math.max(h.combatUntil, s.w.time + 0.1);
 }
 
-/** Гибель, ожидание и возврат. true: герой лежит, ввод не действует. */
+/** Death, wait and return. true: the hero is down, input has no effect. */
 export function dead(s: Sim, me: Actor): boolean {
   const { hero: h, run, time: now } = s.w;
   if (me.hp > 0 && !h.reviveAt) return false;
-  // Лечение, пришедшее после гибели, не поднимает.
+  // Healing that arrives after death doesn't revive.
   me.hp = 0;
   if (!h.reviveAt) {
     h.reviveAt = now + HERO.reviveDelay;
     h.downUntil = 0;
     drop(s, me);
-    // Маяк горит или вылазка кончилась: попытка не тратится, победа остаётся победой.
+    // Beacon lit or run over: no attempt spent, a win stays a win.
     if (!run.done && !run.over) s.emit('heroDown', { triesLeft: --run.tries });
   } else if (now >= h.reviveAt) {
     if (run.done || run.over === 'win' || (!run.over && run.tries > 0)) revive(s, me);
@@ -57,7 +57,7 @@ export function dead(s: Sim, me: Actor): boolean {
   return true;
 }
 
-/** Последний привал, без него вход. Этаж Бездны всегда с начала. */
+/** Last campfire, otherwise the entrance. An Abyss floor always from the start. */
 function toRest(s: Sim, me: Actor): void {
   const { rest, kind } = s.w.run;
   stand(s, me, (kind !== 'abyss' && rest && s.level.spot(rest)[0]) || s.level.spot('start')[0] || { x: 0, z: 0 });
@@ -70,7 +70,7 @@ function stand(s: Sim, me: Actor, spot: Vec): void {
   h.buffered = buttons(-1);
 }
 
-/** Вылазку продолжили из меню: герой на привале, здоровье и всё остальное как были. */
+/** Run resumed from the menu: hero at the campfire, health and everything else as before. */
 export function resume(s: Sim): void {
   const me = s.hero.actor();
   drop(s, me);
@@ -84,7 +84,7 @@ export function resume(s: Sim): void {
 
 function revive(s: Sim, me: Actor): void {
   const { hero: h, run } = s.w;
-  // После маяка бояться нечего: встаёт, где упал, и гуляет дальше.
+  // After the beacon there's nothing to fear: gets up where fallen and strolls on.
   if (run.done || run.over) stand(s, me, { x: me.safeX, z: me.safeZ });
   else toRest(s, me);
   h.reviveAt = 0;
@@ -92,7 +92,7 @@ function revive(s: Sim, me: Actor): void {
   me.hp = me.maxHp;
   me.shield = 0;
   for (const a of s.w.actors) {
-    // Общее здоровье лечится один раз, у главного тела.
+    // Shared health is healed once, at the main body.
     if (a.team !== 'foe' || a.dead || a.body) continue;
     if (a.rank === 'elite') s.combat.heal(a, a.maxHp, 'other');
     else if (a.rank !== 'plain') s.combat.heal(a, a.maxHp * FOES.boss.reviveHeal, 'other');

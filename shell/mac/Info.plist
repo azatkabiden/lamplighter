@@ -2,16 +2,17 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDevelopmentRegion</key><string>ru</string>
-	<key>CFBundleDisplayName</key><string>Фонарщик</string>
-	<key>CFBundleExecutable</key><string>Fonarshchik</string>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
+	<key>CFBundleDisplayName</key><string>Lamplighter</string>
+	<key>CFBundleExecutable</key><string>Lamplighter</string>
 	<key>CFBundleIconFile</key><string>icon</string>
-	<key>CFBundleIdentifier</key><string>local.fonarshchik</string>
+	<key>CFBundleIdentifier</key><string>local.lamplighter</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleName</key><string>Фонарщик</string>
+	<key>CFBundleName</key><string>Lamplighter</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>1.0.0</string>
-	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleShortVersionString</key><string>1.1.0</string>
+	<key>CFBundleVersion</key><string>2</string>
 	<key>GCSupportsGameMode</key><true/>
 	<key>LSApplicationCategoryType</key><string>public.app-category.role-playing-games</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>

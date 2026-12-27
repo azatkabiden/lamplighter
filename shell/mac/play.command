@@ -1,15 +1,15 @@
 #!/bin/bash
-# Запасной запуск на Mac, если «Фонарщик.app» не собралась: serve.py и Chrome или Safari.
+# A spare way to play on a Mac if Lamplighter.app did not build: serve.py with Chrome or Safari.
 root=$(cd "$(dirname "$0")/../.." && pwd) || exit 1
 
-# /usr/bin/python3 без Command Line Tools только предлагает их установить.
+# Without the Command Line Tools /usr/bin/python3 only offers to install them.
 python=''
 for p in /opt/homebrew/bin/python3 /usr/local/bin/python3 /Library/Frameworks/Python.framework/Versions/Current/bin/python3; do
   [ -x "$p" ] && python=$p && break
 done
 if [ -z "$python" ]; then
   if ! xcode-select -p >/dev/null 2>&1; then
-    echo 'Нужен Python. Выполни: xcode-select --install, дождись конца и открой этот файл снова.'
+    echo 'Python is needed. Run xcode-select --install, wait for it to finish and open this file again.'
     exit 1
   fi
   python=/usr/bin/python3

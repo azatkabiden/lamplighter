@@ -1,9 +1,9 @@
 import type { Content } from '../../../core/api.ts';
-import { schitnik } from './schitnik.ts';
-import { plevun, shoroh } from './simple.ts';
-import { svechkoduv } from './svechkoduv.ts';
+import { shieldbearer } from './shieldbearer.ts';
+import { spitter, rustle } from './simple.ts';
+import { candlesnuff } from './candlesnuff.ts';
 
-const all: Content[] = [shoroh, plevun, schitnik, svechkoduv];
+const all: Content[] = [rustle, spitter, shieldbearer, candlesnuff];
 export const content: Content = {
   mobs: Object.assign({}, ...all.map((c) => c.mobs)),
   attacks: Object.assign({}, ...all.map((c) => c.attacks)),

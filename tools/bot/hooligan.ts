@@ -9,16 +9,16 @@ import { makeBot } from './bot.ts';
 import { DIFFICULTIES, makeInput, STAY } from './words.ts';
 import type { Op, Turn } from './words.ts';
 
-/** Раз в сколько шагов в среднем: команда невпопад, выход с возвратом, уход с уровня. */
+/** On average every this many ticks: a mistimed command, exit with return, leaving the level. */
 const CLICK = 45, QUIT = 2400, LEAVE = 25000;
-/** Пауза, свёрнутое окно, присланные часы, переключение доводки. */
+/** Pause, minimized window, sent clock, aim assist toggle. */
 const PAUSE = 1500, HIDE = 1800, CLOCK = 900, ASSIST = 1200;
-/** Часы вокруг этого мига: сутки туда и сюда, как если их перевели, летели через пояса или долго не играли. */
+/** Clock around this moment: a day back and forth, as if reset, flew across zones or not played for long. */
 const DAY = 86400000, TODAY = 1893456000000;
-/** В лагере роется в вещах чаще и не уходит столько шагов: там почти все команды. */
+/** In camp it digs in items more and doesn't leave for this many ticks: almost all commands are there. */
 const CAMP = { click: 10, stay: 2400 };
 
-/** Хулиган: то играет всерьёз, чтобы уйти подальше, то жмёт всё подряд, упирается в стены, роется в вещах и выходит из игры. */
+/** Hooligan: now plays seriously to get farther, now mashes everything, runs into walls, digs in items and quits the game. */
 export function makeHooligan(seed: number, goal: { diff: string; until: number }) {
   const sane = makeBot('medium', seed, goal), rng = makeRng(seed, 'hooligan');
   let mood: 'sane' | 'chaos' | 'wall' = 'sane', left = 0, dir = STAY, held: Button[] = [], aimX = 0, aimZ = 0, camped = 0, assist = true;
@@ -61,17 +61,17 @@ export function makeHooligan(seed: number, goal: { diff: string; until: number }
       const home = s.w.run.kind === 'camp';
       camped = home ? camped + 1 : 0;
       if (chance(rng, 1 / (home ? CAMP.click : CLICK))) for (let n = int(rng, 1, 3); n > 0; n--) ops.push({ op: 'command', c: command(s) });
-      // Пока не насиделся, открытых уровней, Бездны и испытаний не просит, а в закрытые уровни ломится всегда.
+      // Until it has sat enough, it doesn't ask for open levels, Abyss and trials, but always barges into closed levels.
       const open = (c: Command): boolean => c.type === 'abyssStart' || c.type === 'trialStart' || (c.type === 'travel' && data.levels[c.level].number <= s.w.profile.beacons[c.difficulty] && (c.difficulty === 'dusk' || s.w.profile.unlocked.includes(`difficulty:${c.difficulty}`)));
       const early = (o: Op): boolean => !(home && camped < CAMP.stay && o.op === 'command' && open(o.c));
       ops.splice(0, ops.length, ...ops.filter(early));
       if (chance(rng, 1 / LEAVE)) ops.push({ op: 'command', c: { type: 'goHome' } });
       if (chance(rng, 1 / CLOCK)) ops.push({ op: 'command', c: clock() });
       if (chance(rng, 1 / ASSIST)) assist = !assist;
-      // На паузе роются в вещах, а шаги стоят. Свернули или поставили паузу: все кнопки отпущены.
+      // On pause digs in items, ticks stand. Minimized or paused: all buttons released.
       const away = chance(rng, 1 / PAUSE) ? 'pause' : chance(rng, 1 / HIDE) ? 'hide' : null;
       if (away) { ops.unshift({ op: away }); if (away === 'pause') for (let n = int(rng, 0, 4); n > 0; n--) ops.push({ op: 'command', c: command(s) }); }
-      // Выход первым: команды потом идут уже в загруженный мир.
+      // Exit first: commands then go into the loaded world.
       if (chance(rng, 1 / QUIT)) ops.unshift({ op: 'reload' });
       const input = (i: Input): Input => ({ ...i, assist });
       if (away) { held = []; return { ops: ops.filter(early), input: input(makeInput(STAY, me.x, me.z)) }; }

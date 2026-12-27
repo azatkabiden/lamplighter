@@ -1,27 +1,27 @@
-// Откуда вылетел снаряд героя: в мире он начинается от груди, а в кадре от конца вещи в руке и за TIME с сходится со своим путём. Мир этого не знает.
+// Where the hero's projectile came from: in the world it starts at the chest, in the frame at the end of the item in hand, and over TIME s converges with its path. The world doesn't know this.
 import type { GameEvent } from '../../core/events.ts';
 import type { WorldView } from '../../core/types.ts';
 import type { Lead } from '../fx/moment.ts';
 
 export type Leads = ReadonlyMap<number, Lead>;
 type Own = { -readonly [K in keyof Lead]: Lead[K] } & { born: number; x0: number; y0: number; z0: number };
-/** За сколько снаряд сходится с путём, с. */
+/** How long the projectile takes to converge, s. */
 const TIME = 0.12;
-/** Дальше от героя, м, снаряд родился не в руке: осколок, рикошет. */
+/** Farther from the hero, m, a projectile wasn't born in hand: shard, ricochet. */
 const NEAR = 1.2;
-/** Высота пути в миг вылета: прямой и по дуге, как в shots.ts. */
+/** Path height at launch: straight and arced, as in shots.ts. */
 const HIGH = 1.05, LOB = 0.92;
 
 export function makeMuzzle(height: (x: number, z: number) => number) {
   const leads = new Map<number, Own>(), fresh: number[] = [];
   return {
     leads: leads as Leads,
-    /** Свой выстрел: место узнаем, когда рука встанет. Ответ: ждать ли его. */
+    /** Own shot: we learn the place when the arm settles. Returns: whether to wait for it. */
     hear(e: GameEvent, me: { id: number; x: number; z: number }, family: string | undefined): boolean {
       if (e.type !== 'shot' || e.owner !== me.id || e.def !== family || Math.hypot(e.x - me.x, e.z - me.z) > NEAR) return false;
       fresh.push(e.shot); return true;
     },
-    /** После героя, до снарядов. at: точка вылета в мире. */
+    /** After the hero, before projectiles. at: launch point in world. */
     frame(w: WorldView, k: number, time: number, at: ArrayLike<number> | null): void {
       if (fresh.length) {
         if (at) for (const s of w.shots) if (fresh.includes(s.id)) {

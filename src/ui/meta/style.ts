@@ -1,4 +1,4 @@
-/** Стили экранов «надолго». Всё внутри .meta: чужих экранов не касается. */
+/** "For long" screen styles. All inside .meta: other screens untouched. */
 export const metaCss = `
 .panel.meta{width:116rem}
 .meta h3{font-size:var(--t-m);line-height:1.2;color:var(--brass-light)}
@@ -24,14 +24,14 @@ export const metaCss = `
 .meta .verdict.hard{color:var(--bad-ink)}
 .meta .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4)}
 
-/* Условия */
+/* Conditions */
 .conditions{display:grid;gap:.6rem;align-content:start}
 .condition{display:grid;grid-template-columns:2.4rem minmax(0,1fr);gap:.9rem;align-items:start;line-height:1.2}
 .condition small{display:block;color:var(--straw)}
 .paper .condition small{color:var(--ink-soft)}
 .conditions.wide{grid-template-columns:repeat(4,minmax(0,1fr));gap:.9rem 1.6rem;margin-top:var(--s2)}
 
-/* Книга */
+/* Book */
 .panel.book{height:min(68rem,100vh - 4rem)}
 .panel.book>.body{display:grid;grid-template-rows:auto minmax(0,1fr);gap:var(--s3);overflow:hidden}
 .panel.book>.head{padding-bottom:var(--s2)}
@@ -77,8 +77,8 @@ export const metaCss = `
 .book .letter{font-size:var(--t-l);line-height:1.4;font-style:italic;padding:var(--s4) 0 var(--s2);text-wrap:pretty}
 .book .with-star{display:grid;grid-template-columns:2.4rem 1fr;gap:.9rem;align-items:start}
 
-/* Испытания и сундук */
-/* Карточка читается внутри себя, кнопка под ней видна всегда. */
+/* Trials and chest */
+/* The card reads inside itself, the button below always visible. */
 .panel.trials>.body,.panel.chest>.body,.trials .days{display:flex;flex-direction:column;min-height:0}
 .panel.trials>.body,.panel.chest>.body{overflow:hidden}
 .trials .days{gap:var(--s3)}
@@ -108,7 +108,7 @@ export const metaCss = `
 .meta .reward .label b{display:block;color:var(--brass-light)}
 .meta .reward>.glyph{width:3.2rem;height:3.2rem}
 
-/* Бездна */
+/* Abyss */
 .panel.abyss>.body{display:grid;gap:var(--s3);align-content:start}
 .abyss .warning{margin:0}
 .abyss .facts{gap:.3rem}
@@ -136,7 +136,7 @@ export const metaCss = `
 .abyss .medal.none b{color:var(--faint);font-weight:500}
 .abyss .law{display:flex;align-items:center;gap:1rem;padding:.6rem 1.2rem;border-radius:.8rem;background:#130c1199}
 
-/* Привал */
+/* Campfire */
 .panel.rest{width:100rem}
 .rest .two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:var(--s4)}
 .rest .way{display:flex;flex-direction:column;gap:var(--s3)}
@@ -148,7 +148,7 @@ export const metaCss = `
 .rest .marks-of{display:flex;gap:.4rem}
 .rest .boss-ahead{display:flex;align-items:center;gap:.6rem;justify-self:end;font-weight:700;color:var(--wound)}
 
-/* Украшения */
+/* Decorations */
 .decor .purse-row{display:flex;align-items:center;justify-content:flex-end;gap:var(--s4);margin-bottom:var(--s3)}
 .decor .gift{display:flex;align-items:center;gap:1rem;margin-right:auto!important;color:var(--brass-light);font-weight:700}
 .decor .wares{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2)}
@@ -167,7 +167,7 @@ export const metaCss = `
 .meta .ware.poor .state{color:var(--bad)}
 
 .screen{container-type:size}
-/* Тесно: крупный масштаб или маленькое окно. Размер надписей не трогаем: колонок меньше, остальное прокручивается. */
+/* Tight: big scale or small window. Don't touch label size: fewer columns, the rest scrolls. */
 @container (max-width:110rem){
 .abyss .halls{grid-template-columns:minmax(0,4fr) minmax(0,5fr)}
 .abyss .halls>:last-child{grid-column:1/-1}
@@ -192,7 +192,7 @@ export const metaCss = `
 .panel.book{height:calc(100vh - 2rem)}
 .panel.meta>.head{padding-bottom:.4rem}
 .panel.meta>.foot{padding-top:.8rem;gap:var(--s2) var(--s4)}
-/* Испытание: сначала всё, что решает, строками; описания условий последними. */
+/* Trial: first all that decides, as lines; condition descriptions last. */
 .trial .text{gap:.4rem;grid-template-rows:none}
 .trial .lent .nest{display:none}
 .trial .lent small,.trial .lent b,.trial .prize small,.trial .prize b{display:inline}
@@ -201,7 +201,7 @@ export const metaCss = `
 .trial .lent small span,.trial:not(.passed) .prize small{display:none!important}
 .trial .conditions{order:1;padding-top:.6rem}
 .trial .text::after{order:2}
-/* Бездна: условия раньше рекордов. */
+/* Abyss: conditions before records. */
 .panel.abyss>.body{grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:.8rem var(--s4)}
 .panel.abyss>.body>*{grid-column:1/-1}
 .abyss .halls{display:contents}
@@ -211,9 +211,9 @@ export const metaCss = `
 .abyss .starts{max-height:18.4rem}
 .panel.abyss>.head>p,.abyss .halls>:first-child h3{display:none}
 }
-/* Крупный масштаб с крупным текстом: Сила, оружие и условия видны без прокрутки, остальное ниже. */
+/* Big scale with large text: Power, weapon and conditions visible without scroll, the rest below. */
 @container (max-height:56rem){
-/* Нижняя граница в rem: с ростом масштаба надпись не становится мельче. */
+/* Lower bound in rem: the label doesn't get smaller as scale grows. */
 .panel.trials>.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:0 var(--s4)}
 .panel.trials .head p{margin:0}
 .panel.trials .head .extra,.panel.trials:not(.bare) .foot .label b{display:none}

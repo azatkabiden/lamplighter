@@ -14,34 +14,34 @@ const EVERY = 0.5;
 const RANGED = { kind: 'echo', scale: 'ranged', area: false, hitsAir: true } as const;
 const link = second('thread', { ...RANGED, scale: 'raw' }), burst = second('nail-puller', { ...RANGED, base: crossbow.damage * nail.share });
 const ground = second('wick', { kind: 'zone', scale: 'ranged', element: 'fire', base: wick.damage * EVERY });
-/** Доля урона, который луч наносит за секунду. */
+/** Share of damage the beam deals per second. */
 const bolt = second('north-wire', { ...RANGED, element: 'shock', base: (wand.damage / wand.time) * wire.damage });
 const spin = second('moon-pair', { kind: 'ranged', scale: 'ranged', base: disc.damage, hitsAir: true });
 
-/** Выстрел самой вещи, а не её осколок. */
+/** The item's own shot, not its shard. */
 const own = (id: string, shot: Shot): boolean => shot.blow.kind === 'ranged' && !shot.blow.secondary && shot.data.second !== 1 && (shot.def === data.legends[id].family || shot.def === name(id));
 const light = (a: Actor): boolean => a.weight === 'small' && a.rank === 'plain';
 const from = (me: Actor, at: Actor) => ({ source: me.id, team: me.team, x: at.x, z: at.z });
 
-/** Такой же выстрел в другую сторону: рост, прибавки и счёт «не больше 120%» общие. */
+/** Same shot the other way: growth, bonuses and the "at most 120%" count are shared. */
 const twin = (shot: Shot, o: Partial<ShotSpec>): ShotSpec => ({
   def: shot.def, owner: shot.owner, team: shot.team, x: shot.x, z: shot.z, face: 0, speed: hypot(shot.vx, shot.vz), maxDist: shot.maxDist, pierce: shot.pierce,
   swing: shot.swing, mul: shot.mul, grown: shot.grown, add: shot.add, blow: shot.blow, ...o,
 });
-/** Зона держится за врага и помнит о нём число. */
+/** The zone sticks to a foe and remembers a number about it. */
 const tag = (s: Sim, me: Actor, id: string, target: Actor, time: number): Zone => {
   const old = mine(s, me, id).find((z) => z.follow === target.id);
   if (old) { old.until = s.w.time + time; return old; }
   return zone(s, me, id, time, { x: target.x, z: target.z, follow: target.id, shape: { r: target.r } });
 };
-/** Вид снаряда свой, а чары на вылет узнают семейство по def. Поэтому имя меняется на следующем шаге, когда они уже отработали. */
+/** The projectile has its own look, but flight charms recognize the family by def. So the name changes next tick, after they've run. */
 const rename = (id: string): PerkBehaviour => ({
   step(s, me) { const { family } = data.legends[id]; for (const o of s.w.shots) if (o.def === family && o.owner === me.id && own(id, o)) o.def = name(id); },
 });
 
 const perks: Record<string, PerkBehaviour> = {
-  // ───────────── Луки
-  // Решает прицел, а не полёт: видно до выстрела.
+  // ───────────── Bows
+  // Aim decides, not flight: visible before the shot.
   fan: {
     shotFire(s, me, _perk, shot) {
       if (!own('fan', shot) || shot.data.fan) return;
@@ -51,13 +51,13 @@ const perks: Record<string, PerkBehaviour> = {
       const face = atan2(shot.vz, shot.vx), rest = twin(shot, { data: { fan: 1 } });
       for (let i = 0; i < fan.arrows; i++) {
         const turn = (i / (fan.arrows - 1) - 0.5) * fan.spread;
-        // Средняя уже летит.
+        // The middle one is already flying.
         if (turn) s.ranged.fire({ ...rest, face: face + turn });
       }
       cue(s, 'fan', me);
     },
   },
-  // Попал в одного, потом в другого: связаны. Второго не нашлось: нить тянется к ближайшему.
+  // Hit one, then another: linked. No second found: the thread reaches to the nearest.
   thread: {
     unequip(s, me) { for (const z of mine(s, me, 'thread')) z.dead = true; },
     shotHit(s, me, perk, shot, target) {
@@ -80,7 +80,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Арбалеты
+  // ───────────── Crossbows
   clockmaker: {
     ammoSpend(s, me, perk, ctx) {
       const d = perk.data, now = s.w.time;
@@ -109,7 +109,7 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Пращи
+  // ───────────── Slings
   pumpkin: {
     ...rename('pumpkin'),
     shotEnd(s, _me, _perk, shot) {
@@ -122,23 +122,23 @@ const perks: Record<string, PerkBehaviour> = {
       }
     },
   },
-  // Долетев, бомба ложится и ждёт: это тот же снаряд, поэтому чары на взрыв работают как обычно.
+  // Landed, the bomb lies and waits: it's the same projectile, so blast charms work as usual.
   firefly: rename('firefly'),
 
-  // ───────────── Жезлы
+  // ───────────── Wands
   wick: {
     shotFire(_s, _me, _perk, shot) { if (own('wick', shot)) { shot.data.x = shot.x; shot.data.z = shot.z; } },
     shotEnd(s, me, _perk, shot) {
       if (!own('wick', shot)) return;
-      // Луч кончается у края цели, а горит и под ней.
+      // The beam ends at the target edge but burns under it too.
       const { x, z } = shot.data, len = hypot(shot.x - x, shot.z - z) + wick.width / 2, face = atan2(shot.z - z, shot.x - x), all = mine(s, me, 'wick'), old = all[all.length - 1];
-      // Луч стоит на месте: горит та же полоса, а не десять поверх друг друга.
+      // The beam stays put: the same strip burns, not ten on top of each other.
       if (old && hypot(old.x - x, old.z - z) < 0.3 && Math.abs(sin(old.face - face)) < 0.05 && Math.abs(old.shape.len - len) < 0.5) { old.until = s.w.time + wick.time; old.shape.len = Math.max(old.shape.len, len); return; }
       if (!old) cue(s, 'wick', me);
       zone(s, me, 'wick', wick.time, { x, z, face, shape: { kind: 'line', len, w: wick.width }, blow: ground, hitAt: s.w.time + EVERY / 2 });
     },
   },
-  // Луч держат на одном враге: он копит заряд. Сорвался на другого: заново.
+  // Beam held on one foe: it builds charge. Slipped to another: starts over.
   'north-wire': {
     unequip(s, me) { for (const z of mine(s, me, 'north-wire')) z.dead = true; },
     shotHit(s, me, _perk, shot, target) {
@@ -156,14 +156,14 @@ const perks: Record<string, PerkBehaviour> = {
     },
   },
 
-  // ───────────── Диски
+  // ───────────── Discs
   'moon-pair': {
     ...rename('moon-pair'),
     shotFire(s, me, _perk, shot) {
       if (!own('moon-pair', shot) || !shot.data.back) return;
       shot.maxDist = Math.min(shot.maxDist, Math.max(0.5, hypot(s.w.hero.aimX - me.x, s.w.hero.aimZ - me.z)));
       shot.data.wait = moon.time;
-      // Летит к прицелу, а не к соседям.
+      // Flies at the aim, not at neighbors.
       shot.bounce = 0;
     },
     shotEnd(s, me, _perk, shot) {
@@ -173,7 +173,7 @@ const perks: Record<string, PerkBehaviour> = {
       cue(s, 'moon-pair', shot);
     },
   },
-  // Прибавку несёт сам диск: поймал, и в руке он на 10% злее. Дисков несколько, последний пойманный летит первым.
+  // The disc carries the bonus itself: caught, it's 10% fiercer in hand. Several discs, the last caught flies first.
   'galka-boomerang': {
     ...rename('galka-boomerang'),
     shotFire(s, me, perk, shot) {
@@ -195,7 +195,7 @@ const perks: Record<string, PerkBehaviour> = {
   },
 };
 
-/** Жжёт раз в EVERY, сколько бы полос ни легло внахлёст: враг помнит, когда его обожгло. */
+/** Burns once per EVERY however many strips overlap: a foe remembers when it was burned. */
 function scorch(s: Sim, z: Zone): void {
   const now = s.w.time, burnt: Id[] = [];
   z.hitAt = now + EVERY;
@@ -204,7 +204,7 @@ function scorch(s: Sim, z: Zone): void {
   s.combat.strike(z.shape, z.x, z.z, z.face, ground, { source: z.owner, team: z.team, x: z.x, z: z.z, via: z.id, swing: z.swing, mul: z.mul, grown: z.grown, add: z.add, hits: burnt });
   for (const id of burnt.slice(known)) { const a = s.actor(id); if (a) a.data.wick = now + EVERY - DT / 2; }
 }
-/** Мелочь слетается на свет: за половину срока с края круга до середины. */
+/** Small ones flock to light: from circle edge to middle in half the duration. */
 function gather(s: Sim, z: Zone): void {
   const speed = (firefly.radius / firefly.time) * 2;
   for (const a of s.near(z.x, z.z, firefly.radius)) {

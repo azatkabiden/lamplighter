@@ -10,7 +10,7 @@ const file = (): ArrayBuffer => {
 const bytes = (m: Model): number => m.lods[1].solid!.position.length, real = globalThis.fetch;
 afterEach(() => { globalThis.fetch = real; });
 
-test('новое место забирает память моделей прежнего сразу, а общие с ним и вещи героя не трогает', async () => {
+test("a new place frees the previous one's model memory at once, shared ones and hero items untouched", async () => {
   let asked = 0;
   globalThis.fetch = async () => { asked++; return new Response(file()); };
   const [old, shared, worn] = await Promise.all(['mobs/forest/eg', 'common/stone', 'armor/jacket'].map((n) => loadModel(n)));
@@ -19,6 +19,6 @@ test('новое место забирает память моделей пре�
   assert.deepEqual([bytes(old), bytes(shared), bytes(worn)], [0, 12, 12]);
   assert.equal(await loadModel('common/stone'), shared);
   assert.equal(asked, 3);
-  assert.equal(bytes(await loadModel('mobs/forest/eg')), 12, 'вернулись в прежнее место: файл читается заново');
+  assert.equal(bytes(await loadModel('mobs/forest/eg')), 12, 'returned to the previous place: the file is read again');
   assert.equal(asked, 4);
 });

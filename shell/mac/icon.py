@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Рисует icon.icns: фонарь в тёмном лесу. Нужны Pillow и numpy, готовый файл лежит рядом."""
+"""Draws icon.icns: a lantern in a dark forest. Needs Pillow and numpy; the finished file lies next to it."""
 import io
 import os
 import struct
@@ -40,7 +40,7 @@ def fir(d, x, base, h, w, color):
 
 
 def draw():
-    # Фон: холодная ночь, внизу тёплая земля.
+    # Background: a cold night, warm ground below.
     t = np.linspace(0, 1, S)[:, None, None]
     sky = (np.array([22, 26, 64]) * (1 - t) + np.array([38, 74, 92]) * t) * np.ones((1, S, 1))
     im = Image.fromarray(sky.astype('uint8')).convert('RGBA')
@@ -53,10 +53,10 @@ def draw():
     im = glow(im, 512, 590, 520, '#ff9a3c', .85)
     im = glow(im, 512, 590, 300, '#ffd27a', .8)
 
-    # Фонарь.
+    # The lantern.
     lamp, d = layer()
     d.arc([382 * K, 180 * K, 642 * K, 480 * K], 180, 360, fill=IRON, width=int(30 * K))
-    for x in (382, 612):  # ножки ручки доходят до ската крыши
+    for x in (382, 612):  # the handle legs reach the slope of the roof
         d.rectangle([x * K, 328 * K, (x + 30) * K, 400 * K], fill=IRON)
     d.arc([388 * K, 186 * K, 636 * K, 474 * K], 200, 275, fill=IRON_HI, width=int(10 * K))
     d.polygon(p((400, 470), (624, 470), (664, 760), (360, 760)), fill='#ffb648')
@@ -74,7 +74,7 @@ def draw():
     d.polygon(p((350, 750), (674, 750), (716, 806), (690, 846), (334, 846), (308, 806)), fill=WOOD)
     d.polygon(p((350, 750), (674, 750), (684, 766), (340, 766)), fill=BRASS_HI)
     d.polygon(p((308, 806), (716, 806), (708, 820), (316, 820)), fill=BRASS)
-    # Крупнее вокруг огня, чтобы читалось в 32 точки.
+    # Larger around the fire, to read at 32 pixels.
     z = 1.22
     lamp = lamp.transform((S, S), Image.AFFINE, (1 / z, 0, 512 * K * (1 - 1 / z), 0, 1 / z, 580 * K * (1 - 1 / z)), Image.BICUBIC)
     shade = Image.new('RGBA', (S, S))
@@ -87,7 +87,7 @@ def draw():
         im = glow(im, x, y, r * 5, '#ffd27a', .7)
         ImageDraw.Draw(im).ellipse([(x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K], fill='#fff0c0')
 
-    # Плитка по сетке Apple: 824 из 1024, вокруг прозрачные поля.
+    # A tile on Apple's grid: 824 of 1024 with clear margins.
     mask = Image.new('L', (S, S))
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, S - 1, S - 1], 230 * K, fill=255)
     im.putalpha(mask)

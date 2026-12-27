@@ -1,4 +1,4 @@
-// Общее для замеров: сервер Vite со служебными адресами и Chromium без окна (SwiftShader).
+// Shared for measurements: Vite server with service URLs and headless Chromium (SwiftShader).
 import { CHROME } from '../chrome.ts';
 import { createServer, type Plugin, type ViteDevServer } from 'vite';
 import { chromium, type Browser, type Page } from 'playwright-core';
@@ -8,13 +8,13 @@ import { dirname, join } from 'node:path';
 export const root = join(import.meta.dirname, '../..');
 export const cache = join(root, '.cache/T02');
 
-// Эталон не меняем: кадр и список расстановки достаём подстановкой в его текст на лету.
+// Don't change the reference: get frame and placement list by substitution into its text on the fly.
 const refHooks: Plugin = {
   name: 'f2-hooks',
   transform(code, id) {
     if (!id.includes('/references/src/F2/scene.js')) return;
     const swap = (from: string, to: string): void => {
-      if (!code.includes(from)) throw new Error('в эталоне нет строки: ' + from);
+      if (!code.includes(from)) throw new Error('no row in the reference: ' + from);
       code = code.replace(from, () => to);
     };
     const dump = "const DUMP=new URLSearchParams(location.search).has('dump'),REC=[];";
@@ -23,38 +23,38 @@ const refHooks: Plugin = {
     swap("const put = async (n, X, base = 'std', on = LIT) => {", "const put = async (n, X, base = 'std', on = LIT) => { if(DUMP){REC.push({kind:'put',n,m:X.elements,base,on});return;}");
     swap("const many = async (n, list, base = 'std', o = {}) => {", "const many = async (n, list, base = 'std', o = {}) => { if(DUMP){REC.push({kind:'many',names:[[n,999]],base,shadow:o.shadow!==false,list:list.map((q)=>[...q.m.elements,...(q.c?q.c.toArray():[1,1,1])])});return;}");
     swap('const lod = async (names, list, base, rad, o) => {', "const lod = async (names, list, base, rad, o) => { if(DUMP){REC.push({kind:'lod',names,base,rad,shadow:o?.shadow!==false,list:list.map((q)=>[...q.m.elements,...(q.c?q.c.toArray():[1,1,1])])});return;}");
-    swap('  // ---------- кадр ----------', `
+    swap('  // ---------- frame ----------', `
       if(DUMP){const raw=(m)=>({attrs:Object.fromEntries(Object.entries(m.geometry.attributes).map(([k,a])=>[k,Array.from(a.array)])),index:m.geometry.index?Array.from(m.geometry.index.array):null,points:!!m.isPoints});
-        const own=[];scene.traverse((o)=>{if(o.isMesh&&o.name!=='небо')own.push(raw(o));});
+        const own=[];scene.traverse((o)=>{if(o.isMesh&&o.name!=='sky')own.push(raw(o));});
         await fetch('/dump?n='+Q.get('shot'),{method:'POST',body:JSON.stringify({rec:REC,own,fx:fx.children.map(raw),cam:K,lamp:hl.toArray(),head:hh.toArray(),posts:lampW.map((v)=>v.toArray())})});return;}
-      // ---------- кадр ----------`);
+      // ---------- frame ----------`);
     swap('  comp.render();', `
       const sync=()=>{const g=renderer.getContext();g.bindFramebuffer(g.FRAMEBUFFER,null);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(4));};
-      comp.render();sync();const n=+(Q.get('n')||0);if(n){await fetch('/mark');const t0=performance.now();for(let i=0;i<n;i++){comp.render();sync();}console.info('ВРЕМЯ '+((performance.now()-t0)/n).toFixed(1));await fetch('/mark');}`);
+      comp.render();sync();const n=+(Q.get('n')||0);if(n){await fetch('/mark');const t0=performance.now();for(let i=0;i<n;i++){comp.render();sync();}console.info('TIME '+((performance.now()-t0)/n).toFixed(1));await fetch('/mark');}`);
     return code;
   },
 };
 
-/** Процессорное время всех дочерних процессов, мс. От соседей по машине зависит слабо, в отличие от времени по часам. */
+/** CPU time of all child processes, ms. Depends little on machine neighbors, unlike wall clock. */
 export function cpuTime(): number {
   const all = readdirSync('/proc').filter((d) => /^\d+$/.test(d)).flatMap((pid) => {
-    try { const f = readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /s, '').split(' '); return [{ pid: +pid, parent: +f[1], ms: (+f[11] + +f[12]) * 10 }]; } catch { return []; } // процесс успел закрыться
+    try { const f = readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /s, '').split(' '); return [{ pid: +pid, parent: +f[1], ms: (+f[11] + +f[12]) * 10 }]; } catch { return []; } // process managed to close
   });
   const own = new Set([process.pid]);
   for (let grown = true; grown;) { grown = false; for (const p of all) if (own.has(p.parent) && !own.has(p.pid)) { own.add(p.pid); grown = true; } }
   return all.reduce((s, p) => s + (own.has(p.pid) && p.pid !== process.pid ? p.ms : 0), 0);
 }
-/** Отметки процессорного времени, которые ставит страница эталона. */
+/** CPU time marks the reference page places. */
 export const marks: number[] = [];
 
-// порча=glsl.ts|что|чем: проверка обязана заметить испорченный рендер
-const spoil = process.argv.find((a) => a.startsWith('порча='))?.slice(6).split('|');
+// sabotage arg (Russian word in code)=glsl.ts|what|with: the check must notice a spoiled renderer
+const spoil = process.argv.find((a) => a.startsWith('sabotage='))?.slice(9).split('|');
 const spoiler: Plugin = {
   name: 'perf-spoil',
   enforce: 'pre',
   transform(code, id) {
     if (!spoil || !id.includes('/src/view/render/' + spoil[0])) return;
-    if (!code.includes(spoil[1])) throw new Error('портить нечего: ' + spoil[1]);
+    if (!code.includes(spoil[1])) throw new Error('nothing to sabotage: ' + spoil[1]);
     return code.replace(spoil[1], () => spoil[2]);
   },
 };
@@ -85,10 +85,10 @@ const service: Plugin & { done?: () => void } = {
 };
 export const onNext = (f: () => void): void => { service.done = f; };
 
-/** Без сцены страница пробы ждала бы её молча до предела времени. */
+/** Without a scene the probe page would wait for it silently up to the time limit. */
 export function needProbe(): void {
   if ([0, 1].every((i) => existsSync(join(cache, `probe-${i}.json`)))) return;
-  console.error('Нет сцены пробы .cache/T02/probe-*.json. Соберите её, это около минуты: node tools/perf/prepare.ts');
+  console.error('No probe scene .cache/T02/probe-*.json. Build it, takes about a minute: node tools/perf/prepare.ts');
   process.exit(1);
 }
 
@@ -103,9 +103,9 @@ export async function serve(): Promise<{ url: string; server: ViteDevServer }> {
 export async function launch(width: number, height: number): Promise<{ browser: Browser; page: Page; problems: string[] }> {
   const browser = await chromium.launch({ executablePath: CHROME, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--hide-scrollbars'] });
   const page = await browser.newPage({ viewport: { width, height } });
-  page.setDefaultNavigationTimeout(200000); // занятая машина грузит страницу долго
+  page.setDefaultNavigationTimeout(200000); // a busy machine loads the page slowly
   const problems: string[] = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(`${m.type()}: ${m.text()}`); });
-  page.on('pageerror', (e) => problems.push('исключение: ' + (e.stack ?? e.message)));
+  page.on('pageerror', (e) => problems.push('exception: ' + (e.stack ?? e.message)));
   return { browser, page, problems };
 }

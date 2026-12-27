@@ -1,5 +1,5 @@
 // node tools/icons/run.ts [--force] [--sheet T41/all.png]
-// Картинки интерфейса с моделей: public/icons/<вид>/<имя>.webp и список src/ui/kit/pictures.ts. Снимается только то, что изменилось.
+// UI pictures from models: public/icons/<kind>/<name>.webp and list src/ui/kit/pictures.ts. Only changed ones are shot.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -23,7 +23,7 @@ if (stale.length || o.sheet) {
     await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true, undefined, { timeout: 120_000 });
     for (const job of stale) {
       const url = await page.evaluate((j) => (window as unknown as { shoot: (j: Job) => Promise<string> }).shoot(j), job);
-      if (!url.startsWith('data:image/webp')) throw new Error(`${nameOf(job)}: браузер не отдал webp`);
+      if (!url.startsWith('data:image/webp')) throw new Error(`${nameOf(job)}: the browser did not return webp`);
       mkdirSync(dirname(fileOf(nameOf(job))), { recursive: true });
       writeFileSync(fileOf(nameOf(job)), Buffer.from(url.split(',')[1], 'base64'));
     }
@@ -40,11 +40,11 @@ if (stale.length || o.sheet) {
   }
   if (problems.length) throw new Error(problems.slice(0, 5).join('\n'));
 }
-// То, чего больше нет, убрать вместе с файлом.
+// Remove what no longer exists, with the file.
 for (const name of Object.keys(was)) if (!(name in made)) rmSync(fileOf(name), { force: true });
 const list: Record<string, string[]> = {};
 for (const j of all) (list[j.kind] ??= []).push(j.id);
-writeFileSync(LIST, `/** Имена снимков с моделей по видам. Пишет tools/icons/run.ts, руками не править. */\nexport const pictures: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(list)};\n`);
+writeFileSync(LIST, `/** Names of model shots by kind. Written by tools/icons/run.ts, do not edit by hand. */\nexport const pictures: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(list)};\n`);
 writeFileSync(MADE, JSON.stringify(made, null, 1) + '\n');
 const bytes = all.reduce((n, j) => n + readFileSync(fileOf(nameOf(j))).length, 0);
-console.log(`картинок ${all.length}, переснято ${stale.length}, всего ${(bytes / 1024 / 1024).toFixed(2)} МБ`);
+console.log(`pictures ${all.length}, reshot ${stale.length}, total ${(bytes / 1024 / 1024).toFixed(2)} MB`);

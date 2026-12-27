@@ -1,4 +1,4 @@
-// Поиск дыр: случайные команды против отдельного счёта. Длиннее: LOOT_FUZZ=10000000 node --test src/sim/loot/holes.test.ts
+// Hole search: random commands against a separate tally. Longer: LOOT_FUZZ=10000000 node --test src/sim/loot/holes.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -19,26 +19,26 @@ const LEVELS = Object.values(data.levels), SLOTS = ['melee', 'ranged', 'armor'] 
 const worth = (it: Item): number => (it.starter ? 0 : scrapValue(it));
 const spent = (items: Item[]): number => items.reduce((v, it) => v + it.charms.reduce((n, c) => n + charmCost(c.level), 0), 0);
 
-export interface Tally { commands: number; accepted: Record<string, number>; runs: number; drops: number; saves: number; /** Проверок с непустой повозкой. */ wagon: number }
+export interface Tally { commands: number; accepted: Record<string, number>; runs: number; drops: number; saves: number; /** Checks with a non-empty wagon. */ wagon: number }
 const blank = (): Tally => ({ commands: 0, accepted: {}, runs: 0, drops: 0, saves: 0, wagon: 0 });
 
-/** Игра: мир, прогресс и независимая от loot книга учёта. */
+/** Game: world, progress and a ledger independent of loot. */
 class Game {
   s!: Sim;
   readonly r: RngState;
   readonly tally = blank();
-  /** Все вещи, которые обязаны быть у игрока, и те, что лежат на земле. */
+  /** All items the player must have, and those on the ground. */
   owned = new Set<string>();
   ground = new Set<string>();
-  /** Все номера за игру: ни один не выдаётся дважды. */
+  /** All ids in the game: none issued twice. */
   born = new Set<string>();
   seen: GameEvent[] = [];
   travel: RunSpec | null = null;
-  /** Сколько угольков мир вправе был дать за вылазку. */
+  /** How many embers the world was allowed to give per run. */
   due = 0; got = 0;
-  /** Достижения, за эту игру уже выданные. */
+  /** Achievements already granted this game. */
   won = new Set<string>();
-  /** Номер вещи по выпадению: к концу шага подобранное из мира уже убрано. */
+  /** Item id by drop: by tick end picked-up ones are already removed from the world. */
   fell = new Map<number, string>();
   readonly hear = (e: GameEvent): void => {
     this.seen.push(e);
@@ -49,10 +49,10 @@ class Game {
   constructor(seed: number) {
     this.r = makeRng(seed, 'holes');
     const p = starter(newProfile()), lucky = int(this.r, 0, 3);
-    // Начало, середина и конец игры: у каждого своя Сила и свои услуги.
+    // Early, mid and late game: each with its Power and services.
     p.beacons = [{ dusk: 0, night: 0, dark: 0 }, { dusk: 5, night: 0, dark: 0 }, { dusk: 15, night: 3, dark: 0 }, { dusk: 15, night: 15, dark: 4 }][lucky];
     p.level = [1, 12, 40, 60][lucky];
-    // Каждая вторая игра начинается тесно: запертое разбор не берёт, находки уходят в повозку.
+    // Every second game starts cramped: locked items skip salvage, finds go to the wagon.
     if (seed % 2) for (const [to, max] of [['bag', 59], ['chest', 118]] as const) while (p[to].length < max) p[to].push({ ...makeItem(p, pick(this.r, SLOTS), 'x', 1), locked: true });
     for (const it of all(p)) if (it.family === 'x') it.family = Object.keys(data[it.slot])[0];
     for (const it of all(p)) { this.owned.add(it.uid); this.born.add(it.uid); }
@@ -67,11 +67,11 @@ class Game {
     this.tally.runs++;
   }
 
-  // ───────────── Команды
+  // ───────────── Commands
 
   uid(): string {
     const list = all(this.p), n = next(this.r);
-    if (n < 0.04 || !list.length) return pick(this.r, ['', 'i0', 'нет', '__proto__']);
+    if (n < 0.04 || !list.length) return pick(this.r, ['', 'i0', 'none', '__proto__']);
     if (n < 0.12) return this.p.worn[pick(this.r, SLOTS)];
     return pick(this.r, list).uid;
   }
@@ -95,7 +95,7 @@ class Game {
     return { type: 'recutPick', option: int(r, 0, 2) as 0 | 1 | 2 };
   }
 
-  /** Ни одна команда не делает игрока богаче; исчезает и появляется только то, что ей положено. */
+  /** No command makes the player richer; only what should vanishes or appears. */
   play(): void {
     const c = this.command(), p = this.p, wasList = all(p), was = new Map(wasList.map((it) => [it.uid, worth(it)]));
     const { embers, xp, level } = p, pending = p.parts.loot!.scrap?.uids ?? [], free = p.parts.loot!.freeUpgrade, points = spent(wasList);
@@ -107,48 +107,48 @@ class Game {
     if (!denied) this.tally.accepted[c.type] = (this.tally.accepted[c.type] ?? 0) + 1;
     assert.deepEqual([p.xp, p.level], [xp, level], say);
     const now = new Map(list.map((it) => [it.uid, it]));
-    assert.equal(now.size, list.length, `повтор номера: ${say}`);
+    assert.equal(now.size, list.length, `repeated id: ${say}`);
     const gone = wasList.filter((it) => !now.has(it.uid)), came = list.filter((it) => !before.has(it.uid));
-    if (denied) assert.ok(!gone.length && !came.length && p.embers === embers && spent(list) === points, `отказ изменил мир: ${say}`);
-    // Пропасть может лишь то, что игрок сам назвал.
+    if (denied) assert.ok(!gone.length && !came.length && p.embers === embers && spent(list) === points, `a refusal changed the world: ${say}`);
+    // Only what the player named can be lost.
     for (const it of gone) {
       const asked = c.type === 'transfer' ? it.uid === c.from : (c.type === 'scrapCommit' || c.type === 'scrap') && pending.includes(it.uid);
-      assert.ok(asked && !locked.has(it.uid) && !worn.includes(it.uid) && !it.temporary, `пропала ${it.uid}: ${say}`);
+      assert.ok(asked && !locked.has(it.uid) && !worn.includes(it.uid) && !it.temporary, `lost ${it.uid}: ${say}`);
       this.owned.delete(it.uid);
     }
     for (const it of came) {
-      assert.ok(c.type === 'buy' && came.length === 1 && !this.born.has(it.uid), `из ничего ${it.uid}: ${say}`);
+      assert.ok(c.type === 'buy' && came.length === 1 && !this.born.has(it.uid), `from nothing ${it.uid}: ${say}`);
       this.born.add(it.uid);
       this.owned.add(it.uid);
     }
     if (p.artifacts.length !== arts) assert.ok(c.type === 'buy' && p.artifacts.length === arts + 1 && p.embers < embers, say);
-    // Богатство: угольки и цена всех вещей.
+    // Wealth: embers and the value of all items.
     let rich = p.embers - embers;
     for (const it of list) rich += worth(it);
     for (const v of was.values()) rich -= v;
     const gift = c.type === 'upgrade' && free && !p.parts.loot!.freeUpgrade;
-    // Разбор округляет каждую вещь вниз, поэтому складывать их по одной честно до уголька.
-    if (gift) assert.ok(rich >= 0 && rich <= 200, say); else assert.ok(rich <= 0, `+${rich} угольков из ничего: ${say}`);
+    // Salvage rounds each item down, so adding them one by one is honest to the ember.
+    if (gift) assert.ok(rich >= 0 && rich <= 200, say); else assert.ok(rich <= 0, `+${rich} embers from nothing: ${say}`);
     if (c.type === 'scrapCommit' || c.type === 'scrap') assert.equal(rich, 0, say);
     this.check(say);
   }
 
   check(say: string): void {
     const p = this.p, list = all(p), uids = new Set(list.map((it) => it.uid));
-    assert.equal(uids.size, list.length, `повтор номера: ${say}`);
+    assert.equal(uids.size, list.length, `repeated id: ${say}`);
     if (p.wagon.length) this.tally.wagon++;
-    assert.ok(Number.isInteger(p.embers) && p.embers >= 0, `угольки ${p.embers}: ${say}`);
-    assert.ok(p.bag.length <= 60 && p.chest.length <= 120, `мест ${p.bag.length} и ${p.chest.length}: ${say}`);
-    assert.ok(this.s.enchants.points() >= 0, `очки ${this.s.enchants.points()}: ${say}`);
-    for (const slot of SLOTS) assert.ok(p.bag.some((it) => it.uid === p.worn[slot] && it.slot === slot), `надетой нет: ${say}`);
-    assert.equal(uids.size, this.owned.size, `вещей ${uids.size}, по счёту ${this.owned.size}: ${say}`);
-    for (const uid of this.owned) assert.ok(uids.has(uid), `потеряна ${uid}: ${say}`);
+    assert.ok(Number.isInteger(p.embers) && p.embers >= 0, `embers ${p.embers}: ${say}`);
+    assert.ok(p.bag.length <= 60 && p.chest.length <= 120, `places ${p.bag.length} and ${p.chest.length}: ${say}`);
+    assert.ok(this.s.enchants.points() >= 0, `points ${this.s.enchants.points()}: ${say}`);
+    for (const slot of SLOTS) assert.ok(p.bag.some((it) => it.uid === p.worn[slot] && it.slot === slot), `worn item missing: ${say}`);
+    assert.equal(uids.size, this.owned.size, `items ${uids.size}, by count ${this.owned.size}: ${say}`);
+    for (const uid of this.owned) assert.ok(uids.has(uid), `missing ${uid}: ${say}`);
     assert.equal(new Set(p.artifacts).size, p.artifacts.length);
   }
 
-  // ───────────── Мир
+  // ───────────── World
 
-  /** Прожить шаги и сверить находки, угольки и опыт с тем, что видно в событиях. */
+  /** Live through ticks and check finds, embers and XP against what events show. */
   live(act: () => void, steps: number): void {
     const p = this.p, run = this.s.w.run, embers = p.embers, xp = run.xp, scrap = new Set(p.parts.loot!.scrap?.uids);
     this.seen.length = 0;
@@ -160,33 +160,33 @@ class Game {
       if (e.type === 'kill' && e.reward > 0) { const w = e.rank === 'plain' ? WEIGHT[e.weight] : WEIGHT[e.rank]; points += w; this.due += w * embersPerWeight(run.power); }
       if (e.type === 'beacon') this.due += incomePerRun(run.power) * incomeOf(run).beacon;
       if (e.type === 'prop' && e.def === 'chest' && e.state === 'open') this.due += incomePerRun(run.power) * incomeOf(run).chests;
-      if (e.type === 'achievement') { assert.ok(!this.won.has(e.id), `достижение ${e.id} дважды`); this.won.add(e.id); owed++; }
-      if (e.type === 'embers') { sum += e.amount; if (e.why === 'drop') this.got += e.amount; else if (e.why === 'achievement') assert.ok(owed-- > 0, 'угольки без достижения'); else assert.equal(e.why, 'scrap'); }
+      if (e.type === 'achievement') { assert.ok(!this.won.has(e.id), `achievement ${e.id} twice`); this.won.add(e.id); owed++; }
+      if (e.type === 'embers') { sum += e.amount; if (e.why === 'drop') this.got += e.amount; else if (e.why === 'achievement') assert.ok(owed-- > 0, 'embers without an achievement'); else assert.equal(e.why, 'scrap'); }
       if (e.type === 'beacon' && e.first && LEVELS.find((l) => l.id === e.level)!.boss) prize++;
       if (e.type === 'pickup' && e.item) {
-        // Мимо земли идёт только награда первой победы над боссом, одна.
-        if (!this.ground.delete(e.item.uid)) { assert.ok(prize-- > 0 && !this.born.has(e.item.uid), 'подобрано то, что не выпадало'); this.born.add(e.item.uid); }
+        // Only the first boss-win reward bypasses the ground, one.
+        if (!this.ground.delete(e.item.uid)) { assert.ok(prize-- > 0 && !this.born.has(e.item.uid), 'picked up what never dropped'); this.born.add(e.item.uid); }
         this.owned.add(e.item.uid);
       }
       if (e.type === 'drop' && e.kind === 'item') {
         this.tally.drops++;
         const uid = this.fell.get(e.drop);
-        assert.ok(uid && !this.born.has(uid), 'номер уже был');
+        assert.ok(uid && !this.born.has(uid), 'id already used');
         this.born.add(uid);
         this.ground.add(uid);
       }
     }
-    assert.equal(prize, 0, 'награда за босса не пришла');
+    assert.equal(prize, 0, 'boss reward did not arrive');
     assert.equal(p.embers - embers, sum);
-    // Разобранное по сроку.
+    // Salvaged on schedule.
     const left = new Set(all(p).map((it) => it.uid));
     for (const uid of scrap) if (!left.has(uid)) this.owned.delete(uid);
-    assert.ok(this.got <= this.due * 1.12 + 1, `за вылазку ${this.got}, положено ${this.due}`);
-    assert.ok(run.xp >= xp && (points > 0 || run.xp === xp), 'опыт без побед');
-    this.check('мир');
+    assert.ok(this.got <= this.due * 1.12 + 1, `per run ${this.got}, due ${this.due}`);
+    assert.ok(run.xp >= xp && (points > 0 || run.xp === xp), 'xp without wins');
+    this.check('peace');
   }
 
-  /** Боя нет, иначе половина команд лишь отказывает. */
+  /** No combat, otherwise half the commands just refuse. */
   calm(): void { const { w } = this.s; for (const a of w.actors) if (a.team === 'foe') { a.reward = 0; a.dead = true; } w.hero.combatUntil = 0; }
 
   world(): void {
@@ -197,28 +197,28 @@ class Game {
       const at = chance(r, 0.6) ? p.beacons[difficulty] : int(r, 0, p.beacons[difficulty]), level = LEVELS[Math.min(14, at)];
       this.s.command({ type: 'travel', level: level.id, difficulty });
     } else if (run.over) this.s.command({ type: 'goHome' });
-    else if (n < 0.35) this.live(() => { for (let k = int(r, 1, 12); k > 0; k--) slay(this.s, chance(r, 0.15) ? 'elite' : 'plain', 'shoroh', range(r), range(r)); }, int(r, 1, 40));
+    else if (n < 0.35) this.live(() => { for (let k = int(r, 1, 12); k > 0; k--) slay(this.s, chance(r, 0.15) ? 'elite' : 'plain', 'rustle', range(r), range(r)); }, int(r, 1, 40));
     else if (n < 0.55) this.live(() => open(this.s), int(r, 1, 40));
-    else if (n < 0.65) this.live(() => slay(this.s, LEVELS.find((l) => l.id === run.level)?.boss ? 'boss' : 'guard', 'shoroh', 3, 0), int(r, 1, 60));
+    else if (n < 0.65) this.live(() => slay(this.s, LEVELS.find((l) => l.id === run.level)?.boss ? 'boss' : 'guard', 'rustle', 3, 0), int(r, 1, 60));
     else if (n < 0.8) this.live(() => this.s.command({ type: 'goHome' }), 0);
     else if (n < 0.83) this.live(() => { run.tries = 1; this.s.hero.actor().hp = 0; }, 130);
     else this.live(() => {}, int(r, 1, 30));
     if (this.s.w.run.kind !== 'camp') this.calm();
     if (this.travel) this.leave(this.travel);
   }
-  /** Как app: разбор завершён, прогресс переехал, на земле ничего не осталось. */
+  /** Like app: salvage finished, progress carried over, nothing left on the ground. */
   leave(spec: RunSpec): void {
     const p = this.p, scrap = p.parts.loot!.scrap?.uids ?? [];
     if (chance(this.r, 0.5)) this.s.command({ type: 'scrapCommit' });
-    assert.equal(this.ground.size, 0, 'на земле осталась находка');
+    assert.equal(this.ground.size, 0, 'a find left on the ground');
     this.enter(spec, p);
     const left = new Set(all(this.p).map((it) => it.uid));
     for (const uid of scrap) if (!left.has(uid)) this.owned.delete(uid);
     assert.equal(this.p.parts.loot!.scrap, null);
-    this.check('переезд');
+    this.check('move');
   }
 
-  /** Выход в любой миг: мир тот же и дальше идёт так же. */
+  /** Quit at any moment: same world, goes on the same. */
   reload(): void {
     const text = this.s.save(), b = loadSim(text, { listeners: [this.hear] });
     assert.equal(b.save(), text);
@@ -240,10 +240,10 @@ function hunt(from: number, to: number, each: number): Tally {
         g.play();
         if (n % 25 === 0) g.world();
         if (n % 1000 === 500) g.reload();
-        // Иначе без разбора повозка запрёт лагерь, а кошелёк опустеет.
+        // Otherwise without salvage the wagon locks the camp and the purse empties.
         if (n % 400 === 0) g.p.embers += int(g.r, 0, 60_000);
       }
-    } catch (e) { throw new Error(`зерно ${seed}, команда ${n}: ${(e as Error).message}`, { cause: e }); }
+    } catch (e) { throw new Error(`seed ${seed}, command ${n}: ${(e as Error).message}`, { cause: e }); }
     for (const k of ['commands', 'runs', 'drops', 'saves', 'wagon'] as const) sum[k] += g.tally[k];
     for (const [k, v] of Object.entries(g.tally.accepted)) sum.accepted[k] = (sum.accepted[k] ?? 0) + v;
   }
@@ -254,7 +254,7 @@ if (!isMainThread && (workerData as { holes?: boolean } | null)?.holes) {
   const { from, to, each } = workerData as { from: number; to: number; each: number };
   parentPort!.postMessage(hunt(from, to, each));
 } else {
-  test(`${COMMANDS} случайных команд: ничего из ничего, ничего не потеряно, номера не повторяются`, { timeout: 3_600_000 }, async (t) => {
+  test(`${COMMANDS} random commands: nothing from nothing, nothing lost, ids do not repeat`, { timeout: 3_600_000 }, async (t) => {
     const each = 5000, games = Math.ceil(COMMANDS / each / THREADS);
     const list = await Promise.all(Array.from({ length: THREADS }, (_, k) => new Promise<Tally>((done, fail) => {
       new Worker(new URL(import.meta.url), { workerData: { holes: true, from: k * games + 1, to: (k + 1) * games + 1, each } }).on('message', done).on('error', fail);
@@ -263,7 +263,7 @@ if (!isMainThread && (workerData as { holes?: boolean } | null)?.holes) {
     for (const it of list) { for (const k of ['commands', 'runs', 'drops', 'saves', 'wagon'] as const) sum[k] += it[k]; for (const [k, v] of Object.entries(it.accepted)) sum.accepted[k] = (sum.accepted[k] ?? 0) + v; }
     t.diagnostic(JSON.stringify(sum));
     assert.ok(sum.commands >= COMMANDS && sum.runs > 100 && sum.drops > 1000 && sum.saves > 100 && sum.wagon > 1000);
-    // Прогон чего-то стоит, только если каждая команда не раз удалась.
+    // The run is worth something only if each command succeeded more than once.
     for (const c of ['take', 'scrap', 'scrapUndo', 'scrapCommit', 'upgrade', 'transfer', 'buy', 'refreshShop', 'lock', 'seen', 'equip', 'charmLevel', 'recut']) assert.ok(sum.accepted[c] > 50, `${c}: ${sum.accepted[c]}`);
   });
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Проверки serve.py и play.sh: python3 shell/test_serve.py (около 20 с).
-Проверка окна нужна с браузером: FONAR_CHROME=/путь/к/chrome, без него пропускается."""
+"""Tests of serve.py and play.sh: python3 shell/test_serve.py (about 20 s).
+The window test needs a browser: FONAR_CHROME=/path/to/chrome, skipped without it."""
 import gzip
 import http.client
 import json
@@ -30,7 +30,7 @@ X = {'X-Host': '1'}
 
 
 class Game:
-    """Запущенный serve.py со своей папкой сохранений."""
+    """A running serve.py with a saves folder of its own."""
 
     def __init__(self, saves, dist=None, args=(), **kw):
         self.p = subprocess.Popen([sys.executable, os.path.join(HERE, 'serve.py'), '--dist', dist or saves, *args],
@@ -60,13 +60,13 @@ class Game:
 
 
 def version(n):
-    """Содержимое, по которому виден и номер, и обрыв."""
-    return json.dumps({'n': n, 'body': f'огонь{n};' * 1500, 'end': n}, ensure_ascii=False).encode()
+    """Content that shows both its number and a cut."""
+    return json.dumps({'n': n, 'body': f'light é {n};' * 1500, 'end': n}, ensure_ascii=False).encode()
 
 
 def number(data):
     v = json.loads(data)
-    assert v['n'] == v['end'] and v['body'] == f"огонь{v['n']};" * 1500
+    assert v['n'] == v['end'] and v['body'] == f"light é {v['n']};" * 1500
     return v['n']
 
 
@@ -156,11 +156,11 @@ class Api(Base):
             list(pool.map(work, range(300)))
         self.assertEqual(len(os.listdir(self.saves)), 12)
 
-    @unittest.skipUnless(os.path.exists('/dev/full'), 'на Mac нет /dev/full')
+    @unittest.skipUnless(os.path.exists('/dev/full'), 'no /dev/full on Mac')
     def test_full_disk(self):
         self.g.ask('PUT', '/api/save/slot1', version(1))
         self.g.ask('PUT', '/api/save/slot1', version(2))
-        # Настоящий ENOSPC от ядра: временный файл указывает на /dev/full.
+        # A real ENOSPC from the kernel: the temporary file points to /dev/full.
         os.symlink('/dev/full', os.path.join(self.saves, 'slot1.tmp'))
         self.assertEqual(self.g.ask('PUT', '/api/save/slot1', version(3))[:2], (507, b'{"error": "nospace"}'))
         self.assertEqual(sorted(os.listdir(self.saves)), ['slot1.1.json', 'slot1.json'])
@@ -173,7 +173,7 @@ class Api(Base):
             self.g.ask('PUT', '/api/save/slot1', version(n))
         with open(os.path.join(self.saves, 'slot1.json'), 'wb') as f:
             f.write(b'\xff\x00' + version(2)[:500])
-        # Сервер отдаёт байты как есть, решает страница; копия цела.
+        # The server gives the bytes as they are, the page decides; the copy is whole.
         self.assertEqual(self.g.ask('GET', '/api/save/slot1')[0], 200)
         self.assertEqual(number(self.g.ask('GET', '/api/save/slot1?backup=1')[1]), 1)
         os.remove(os.path.join(self.saves, 'slot1.json'))
@@ -183,19 +183,19 @@ class Api(Base):
 
     def test_files(self):
         with open(os.path.join(self.dir, 'index.html'), 'w') as f:
-            f.write('<head></head>да')
+            f.write('<head></head>é')
         os.mkdir(os.path.join(self.dir, 'models'))
         packed = gzip.compress(b'model' * 1000)
-        for name, data in (('models/a.bin', packed), ('models/b.bin', b'plain'), ('я.js', b'1'), ('a.wasm', b'')):
+        for name, data in (('models/a.bin', packed), ('models/b.bin', b'plain'), ('é.js', b'1'), ('a.wasm', b'')):
             with open(os.path.join(self.dir, name), 'wb') as f:
                 f.write(data)
         os.symlink('/etc/passwd', os.path.join(self.dir, 'link.json'))
         status, body, headers = self.g.ask('GET', '/')
-        self.assertEqual((status, body.decode(), headers['Content-Type']), (200, '<head></head>да', 'text/html; charset=utf-8'))
+        self.assertEqual((status, body.decode(), headers['Content-Type']), (200, '<head></head>é', 'text/html; charset=utf-8'))
         status, body, headers = self.g.ask('GET', '/models/a.bin')
         self.assertEqual((gzip.decompress(body)[:5], headers['Content-Encoding']), (b'model', 'gzip'))
         self.assertIsNone(self.g.ask('GET', '/models/b.bin')[2]['Content-Encoding'])
-        self.assertEqual(self.g.ask('GET', '/%D1%8F.js')[2]['Content-Type'], 'text/javascript; charset=utf-8')
+        self.assertEqual(self.g.ask('GET', '/%C3%A9.js')[2]['Content-Type'], 'text/javascript; charset=utf-8')
         self.assertEqual(self.g.ask('GET', '/a.wasm')[2]['Content-Type'], 'application/wasm')
         for path in ('/link.json', '/../serve.py', '/%2e%2e/%2e%2e/serve.py', '//etc/passwd', '/models', '/%00', '/none'):
             self.assertEqual(self.g.ask('GET', path)[0], 404, path)
@@ -208,7 +208,7 @@ class Api(Base):
 
 class Inside(Base):
     def test_load_waits_for_save(self):
-        """Посреди сдвига копии 1 нет на месте: чтение не должно принять это за пропажу."""
+        """Copy 1 is missing midway through a shift: a read must not take that for a loss."""
         s = serve.Saves(self.dir)
         for n in (1, 2, 3):
             s.save('slot1', version(n))
@@ -230,9 +230,9 @@ class Inside(Base):
             self.assertEqual([c['n'] for c in listed.result(5)], [1, 2, 3])
 
     def window(self, code):
-        """serve.py --window, вместо браузера свой скрипт."""
+        """serve.py --window, with a script of our own for a browser."""
         with open(os.path.join(self.dir, 'index.html'), 'w') as f:
-            f.write('да')
+            f.write('yes')
         g = self.game(self.dir, None, ('--window', '--', sys.executable, '-c', code, '{url}', os.path.join(self.dir, 'out')))
         end = time.time() + 10
         while not os.path.exists(os.path.join(self.dir, 'out')):
@@ -253,7 +253,7 @@ class Inside(Base):
                 '  open(sys.argv[2],"w").write(r)\n'
                 '  sys.exit()\n'
                 'signal.signal(signal.SIGINT,bye)\n'
-                'open(sys.argv[2],"w").write("ждёт")\n'
+                'open(sys.argv[2],"w").write("waiting")\n'
                 'while True: time.sleep(.1)\n')
         for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
             with self.subTest(sig=sig.name):
@@ -289,7 +289,7 @@ class Inside(Base):
 
 class Crash(Base):
     def test_200_kills(self):
-        """kill -9 в случайный миг записи: подтверждённое не пропадает, видимое всегда цело."""
+        """kill -9 at a random moment of writing: what was confirmed is never lost, what is visible is always whole."""
         def run(i):
             rnd = random.Random(i)
             saves = os.path.join(self.dir, str(i))
@@ -311,7 +311,7 @@ class Crash(Base):
             g.stop(signal.SIGKILL)
             t.join()
             left = 'slot1.tmp' in os.listdir(saves)
-            # После обрыва новый запуск читает и пишет дальше.
+            # After a cut a new run goes on reading and writing.
             s = serve.Saves(saves)
             now = number(s.load('slot1', 0))
             assert done[0] <= now <= done[0] + 1, (done[0], now)
@@ -322,11 +322,11 @@ class Crash(Base):
             return left
         with ThreadPoolExecutor(6) as pool:
             torn = sum(pool.map(run, range(200)))
-        print(f'\n200 обрывов, из них {torn} с недописанным или незаменённым временным файлом', file=sys.stderr)
+        print(f'\n200 cuts, {torn} of them with a temporary file unfinished or not yet in place', file=sys.stderr)
         self.assertGreater(torn, 20)
 
     def test_stop_at_every_step(self):
-        """Обрыв ровно перед каждым изменением папки."""
+        """A cut right before every change of the folder."""
         code = ('import os,sys,serve\n'
                 'left=[int(sys.argv[2])]\n'
                 'def cut(f):\n'
@@ -355,7 +355,7 @@ class Crash(Base):
                 self.assertGreaterEqual(len(s.backups('slot1')), min(before, 3))
 
     def test_kernel_cuts_write(self):
-        """Ядро обрывает запись посередине (предел размера файла): прежнее цело."""
+        """The kernel cuts a write in the middle (file size limit): the previous content is whole."""
         def limit():
             signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
             resource.setrlimit(resource.RLIMIT_FSIZE, (40000, 40000))
@@ -370,23 +370,23 @@ PAGE = '''<!doctype html><html><head><meta charset="utf-8"></head><body><script 
 const put = (k, t) => fetch('/api/save/' + k, { method: 'PUT', body: t, headers: { 'X-Host': '1' } });
 const r = { info: (await (await fetch('/api/info')).json()).kind, query: location.search };
 r.bin = await (await fetch('/a.bin')).text();
-r.save = (await put('slot1', 'огонь')).status;
+r.save = (await put('slot1', 'é')).status;
 r.load = await (await fetch('/api/save/slot1')).text();
 r.sound = new AudioContext().state;
 r.gl = !!document.createElement('canvas').getContext('webgl2');
 r.loads = Number(sessionStorage.n = Number(sessionStorage.n || 0) + 1);
 await put('result' + r.loads, JSON.stringify(r));
-addEventListener('pagehide', () => fetch('/api/save/last', { method: 'PUT', body: 'успел', keepalive: true, headers: { 'X-Host': '1' } }));
+addEventListener('pagehide', () => fetch('/api/save/last', { method: 'PUT', body: 'in time', keepalive: true, headers: { 'X-Host': '1' } }));
 if (r.loads === 1) location.reload();
 if (/quit/.test(document.title)) fetch('/api/quit', { method: 'POST', headers: { 'X-Host': '1' } });
 </script></body></html>'''
 
 
-@unittest.skipUnless(os.environ.get('FONAR_CHROME'), 'нет FONAR_CHROME')
+@unittest.skipUnless(os.environ.get('FONAR_CHROME'), 'no FONAR_CHROME')
 class Window(Base):
     def setUp(self):
         super().setUp()
-        self.root = os.path.join(self.dir, 'игра с пробелом')
+        self.root = os.path.join(self.dir, 'game with a space é')
         self.saves = os.path.join(self.dir, 'saves')
         shutil.copytree(HERE, os.path.join(self.root, 'shell'))
         os.mkdir(os.path.join(self.root, 'dist'))
@@ -414,45 +414,45 @@ class Window(Base):
                     return f.read()
             except FileNotFoundError:
                 time.sleep(.05)
-        self.fail('страница не дошла до ' + name)
+        self.fail('the page never reached ' + name)
 
     def browsers(self):
-        # Начало строки важно: у самого serve.py путь к профилю тоже в аргументах.
+        # The start of the line matters: serve.py itself has the profile path in its arguments too.
         mine = '^' + re.escape(os.environ['FONAR_CHROME']) + ' .*' + self.dir + '/.*chrome-profile'
         out = subprocess.run(['pgrep', '-f', mine], capture_output=True, text=True).stdout.split()
         return [int(x) for x in out]
 
     def test_window(self):
         p = self.play()
-        r = json.loads(self.wait('result2'))  # вторая загрузка: перезагрузка страницы сервер не убила
-        self.assertEqual(r, {'info': 'serve', 'query': '', 'bin': 'model', 'save': 204, 'load': 'огонь',
+        r = json.loads(self.wait('result2'))  # second load: reloading the page did not kill the server
+        self.assertEqual(r, {'info': 'serve', 'query': '', 'bin': 'model', 'save': 204, 'load': 'é',
                              'sound': 'running', 'gl': True, 'loads': 2})
         time.sleep(serve.LAST_WINDOW + 1.5)
         self.assertIsNone(p.poll())
         second = self.play()
         self.assertEqual(second.wait(10), 1)
-        self.assertIn('уже открыт', second.stderr.read())
-        # Без токена и чужому с токеном в куке другого порта ответа нет.
+        self.assertIn('already open', second.stderr.read())
+        # No answer without the token, nor to a stranger with the token in another port's cookie.
         port = int(re.search(r':(\d+)/', p.stdout.readline()).group(1))
         c = http.client.HTTPConnection('127.0.0.1', port)
         c.request('GET', '/api/info', headers=X)
         self.assertEqual(c.getresponse().status, 403)
         c.close()
-        os.kill(min(self.browsers()), signal.SIGINT)  # Chrome закрывает окно, как по крестику
+        os.kill(min(self.browsers()), signal.SIGINT)  # Chrome closes the window as if by its close button
         t = time.time()
         self.assertEqual(p.wait(15), 0)
-        print(f'\nсервер завершился через {time.time() - t:.1f} с после окна', file=sys.stderr)
+        print(f'\nthe server exited {time.time() - t:.1f} s after the window', file=sys.stderr)
         self.assertEqual(self.browsers(), [])
-        self.assertEqual(self.wait('last.1'), 'успел')  # первая запись от перезагрузки, вторая от закрытия
+        self.assertEqual(self.wait('last.1'), 'in time')  # the first write comes from the reload, the second from closing
 
     def test_terminal_closed(self):
-        """Закрыли терминал: прощальная запись страницы успевает."""
+        """The terminal was closed: the last write of the page makes it."""
         p = self.play()
         self.wait('result2')
         time.sleep(.5)
         p.send_signal(signal.SIGHUP)
         self.assertEqual(p.wait(15), 0)
-        self.assertTrue(os.path.exists(os.path.join(self.saves, 'last.1.json')), 'последняя запись не дошла')
+        self.assertTrue(os.path.exists(os.path.join(self.saves, 'last.1.json')), 'the last write never arrived')
 
     def test_quit_closes_browser(self):
         self.page(PAGE.replace('</head>', '<title>quit</title></head>').replace('if (r.loads === 1) location.reload();', ''))

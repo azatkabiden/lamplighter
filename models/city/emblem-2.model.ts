@@ -1,3 +1,3 @@
-// Мозаика арены: форма в built.ts.
+// Arena mosaic: shape in built.ts.
 import { emblem } from './built.ts';
 export default emblem(2);

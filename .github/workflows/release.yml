@@ -1,5 +1,5 @@
-# Сборки для Windows, Linux и Mac. Тег вида v1.0.0 выпускает их в Releases, ручной запуск только собирает и проверяет.
-name: Сборка
+# Builds for Windows, Linux and Mac. A tag like v1.0.0 publishes them to Releases, a manual run only builds and checks.
+name: Build
 on:
   push:
     tags: ['v*']
@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   game:
-    name: Игра
+    name: Game
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,8 +28,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows, os: windows-latest, target: win, run: '../../build/desktop/win-unpacked/Fonarshchik.exe' }
-          - { name: Linux, os: ubuntu-latest, target: linux, run: 'xvfb-run -a ../../build/desktop/linux-unpacked/fonarshchik' }
+          - { name: Windows, os: windows-latest, target: win, run: '../../build/desktop/win-unpacked/Lamplighter.exe' }
+          - { name: Linux, os: ubuntu-latest, target: linux, run: 'xvfb-run -a ../../build/desktop/linux-unpacked/lamplighter' }
     defaults:
       run: { working-directory: shell/desktop, shell: bash }
     steps:
@@ -42,21 +42,21 @@ jobs:
       - run: node --test store.test.js
       - run: npm run ${{ matrix.target }}
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
-      # Готовая игра открывает первый уровень, пишет сохранение и снимает кадр. Видеокарты у сервера нет, рисует процессор.
-      - name: Проверка запуска
+      # The packed game opens the first level, writes a save and takes a screenshot. The server has no GPU, so the CPU draws.
+      - name: Launch check
         run: ${{ matrix.run }} --selftest "$PWD/shot.png" --use-angle=swiftshader --enable-unsafe-swiftshader
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'снимок-${{ matrix.name }}', path: shell/desktop/shot.png, retention-days: 7 }
+        with: { name: 'shot-${{ matrix.name }}', path: shell/desktop/shot.png, retention-days: 7 }
       - uses: actions/upload-artifact@v4
         with:
-          name: сборка-${{ matrix.name }}
+          name: build-${{ matrix.name }}
           retention-days: 7
           path: |
-            build/desktop/Fonarshchik-*.exe
-            build/desktop/Fonarshchik-*.zip
-            build/desktop/Fonarshchik-*.AppImage
-            build/desktop/Fonarshchik-*.tar.gz
+            build/desktop/Lamplighter-*.exe
+            build/desktop/Lamplighter-*.zip
+            build/desktop/Lamplighter-*.AppImage
+            build/desktop/Lamplighter-*.tar.gz
 
   mac:
     name: Mac
@@ -67,12 +67,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: dist, path: dist }
       - run: bash shell/mac/build.sh
-      - run: ditto -c -k --keepParent 'build/Фонарщик.app' build/Fonarshchik-Mac.zip
+      - run: ditto -c -k --keepParent build/Lamplighter.app build/Lamplighter-Mac.zip
       - uses: actions/upload-artifact@v4
-        with: { name: сборка-Mac, path: build/Fonarshchik-Mac.zip, retention-days: 7 }
+        with: { name: build-Mac, path: build/Lamplighter-Mac.zip, retention-days: 7 }
 
   release:
-    name: Выпуск
+    name: Release
     if: startsWith(github.ref, 'refs/tags/')
     needs: [desktop, mac]
     runs-on: ubuntu-latest
@@ -80,7 +80,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
-        with: { pattern: 'сборка-*', merge-multiple: true, path: files }
+        with: { pattern: 'build-*', merge-multiple: true, path: files }
       - run: |
-          gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Фонарщик ${GITHUB_REF_NAME#v}" --notes "Как запустить на Windows, Linux и Mac: см. README."
+          gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Lamplighter ${GITHUB_REF_NAME#v}" --notes "How to run it on Windows, Linux and Mac: see the README."
         env: { GH_TOKEN: '${{ github.token }}' }

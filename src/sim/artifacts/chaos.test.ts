@@ -9,12 +9,12 @@ import { data } from '../../data/index.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
 import { extra, IDS, kindle, wear } from './probe.test.ts';
 
-const STEPS = 25_000, FOES = ['shoroh', 'shoroh', 'plevun', 'schitnik', 'svechkoduv'];
+const STEPS = 25_000, FOES = ['rustle', 'rustle', 'spitter', 'shieldbearer', 'candlesnuff'];
 const BASE: Record<string, number> = Object.fromEntries(IDS.map((id) => [id, data.artifacts[id].cooldown]));
 const more: Content[] = extra;
 
-/** Случайные тройки, ввод и враги. Каждые 10 с тройка новая, каждую минуту герой в мантии с «Созвездием лиса» или без неё. */
-for (const seed of [1, 2, 3, 4]) test(`случайные сочетания трёх артефактов, ${STEPS} шагов, зерно ${seed}`, () => {
+/** Random triples, input and foes. A new triple every 10 s, every minute the hero wears the mantle with "Fox Stars" or not. */
+for (const seed of [1, 2, 3, 4]) test(`random triples of artifacts, ${STEPS} ticks, seed ${seed}`, () => {
   const rng = makeRng(seed, 'chaos'), s = quiet({ extra: more }, { seed }), me = s.hero.actor(), i: Input = emptyInput(), at = new Map<number, { x: number; z: number; n: number }>();
   const used: Record<string, number> = {}, last: Record<string, number> = {};
   const raft = s.level.platform({ def: 'raft', path: [{ x: -6, z: 9 }, { x: 6, z: 9 }], hw: 2.5, hd: 2, speed: 2 });
@@ -48,21 +48,21 @@ for (const seed of [1, 2, 3, 4]) test(`случайные сочетания т�
       const c = s.w.cooldowns[`artifact:${e.id}`], wait = c.ready - c.from;
       foxed ||= wait === 0;
       assert.ok(wait === 0 || (wait >= BASE[e.id] * 0.6 - 1e-9 && wait <= BASE[e.id] + 1e-9), `${e.id}: ${wait}`);
-      // Раньше срока только после «Созвездия лиса».
-      assert.ok(last[e.id] === undefined || s.w.time >= last[e.id] - 1e-6, `${e.id} применён до готовности`);
+      // Early only after "Fox Stars".
+      assert.ok(last[e.id] === undefined || s.w.time >= last[e.id] - 1e-6, `${e.id} used before ready`);
       last[e.id] = c.ready;
       used[e.id] = (used[e.id] ?? 0) + 1;
     }
     if (n % 10) continue;
-    // Никто не сидит в стене и не ушёл с карты, поставленное не копится.
+    // Nobody is stuck in a wall or off the map, placed things don't pile up.
     jam = inWall(me) && !me.drive ? jam + 1 : 0;
-    assert.ok(jam < 6, `герой в стене, шаг ${n}`);
+    assert.ok(jam < 6, `hero in a wall, tick ${n}`);
     for (const a of s.w.actors) {
       const was = at.get(a.id);
       if (a.drive || a.layer !== 'ground' || !inWall(a)) at.delete(a.id);
       else if (!was) at.set(a.id, { x: a.x, z: a.z, n });
-      else assert.ok(n - was.n < 90, `${a.def} в стене с шага ${was.n}, ${a.x} ${a.z}`);
-      assert.ok(a.move.stuck < 14, `${a.def} застрял на ${a.move.stuck} с`);
+      else assert.ok(n - was.n < 90, `${a.def} in a wall since tick ${was.n}, ${a.x} ${a.z}`);
+      assert.ok(a.move.stuck < 14, `${a.def} stuck for ${a.move.stuck} s`);
     }
     const own = (d: string): boolean => d.startsWith('artifact.');
     assert.ok(s.w.zones.filter((z) => own(z.def)).length <= 12 && s.w.props.filter((p) => own(p.def)).length <= 4 && s.w.walls.length <= 1 && s.w.timers.length < 40);
@@ -70,8 +70,8 @@ for (const seed of [1, 2, 3, 4]) test(`случайные сочетания т�
     if (n % 500 === 0) s.save();
   }
   s.save();
-  // Все артефакты в деле, ни один не остался на вечной перезарядке.
-  for (const id of IDS) assert.ok(used[id] > 0, `${id} ни разу не применён`);
-  assert.ok(foxed, '«Созвездие лиса» сработало');
+  // All artifacts get used, none is left on eternal cooldown.
+  for (const id of IDS) assert.ok(used[id] > 0, `${id} never used`);
+  assert.ok(foxed, '“Fox Stars” triggered');
   for (const id of IDS) assert.ok((s.w.cooldowns[`artifact:${id}`]?.ready ?? 0) - s.w.time <= BASE[id]);
 });

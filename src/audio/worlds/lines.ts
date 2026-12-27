@@ -1,6 +1,6 @@
-// В каждой строке восемь ступеней баса и восемь тактов солиста.
-// Точки оставляют пустое место в ритмической фигуре.
-// Запев (части 1, 3, 8) и припев (2, 5) узнаются по первым двум тактам, дальше каждый раз идут своей дорогой.
+// Each line has eight bass degrees and eight soloist bars.
+// Dots leave empty space in the rhythm figure.
+// Verse (parts 1, 3, 8) and chorus (2, 5) are known by the first two bars, then each goes its own way.
 export const lines={
   marsh:[
     '05260340 024 75 246 86 479 75 642 0',

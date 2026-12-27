@@ -1,11 +1,11 @@
 import { DT } from '../core/types.ts';
 
-/** Сколько шагов догонять за кадр: после долгой паузы игра не перематывается. */
+/** How many ticks to catch up per frame: after a long pause the game does not fast-forward. */
 const MAX_STEPS = 5;
 
-export interface Loop { paused: boolean; /** 0,8…1: настройка «замедление боя». */ speed: number; frame(now: number): void; /** Кадр пропущен: время идёт, мир нет. */ idle(now: number): void }
+export interface Loop { paused: boolean; /** 0.8…1: the "combat slowdown" setting. */ speed: number; frame(now: number): void; /** Frame skipped: time passes, the world does not. */ idle(now: number): void }
 
-/** Ровные шаги по 1/60 с. draw получает долю шага 0…1, чтобы сгладить движение между прошлым и нынешним. */
+/** Even ticks of 1/60 s. draw gets the tick fraction 0…1 to smooth motion between previous and current. */
 export function makeLoop(step: () => void, draw: (alpha: number, dt: number) => void): Loop {
   let last = -1, rest = 0;
   const loop: Loop = {
@@ -16,7 +16,7 @@ export function makeLoop(step: () => void, draw: (alpha: number, dt: number) => 
       last = now;
       if (!loop.paused) {
         rest = Math.min(rest + dt * loop.speed, MAX_STEPS * DT);
-        // Крошечный запас: 60 кадров по 1/60 дают ровно 60 шагов.
+        // Tiny slack: 60 frames of 1/60 give exactly 60 ticks.
         while (rest >= DT - 1e-9) { rest = Math.max(0, rest - DT); step(); }
       }
       draw(rest / DT, dt);

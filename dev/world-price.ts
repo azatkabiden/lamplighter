@@ -1,4 +1,4 @@
-// Доля погоды и воды во времени кадра на SwiftShader: тот же кадр с нашими слоями и без них, по очереди. node dev/world-price.ts 'place=city&warm=0&weather=ливень' …
+// Share of weather and water in frame time on SwiftShader: the same frame with our layers and without them, in turn. node dev/world-price.ts 'place=city&warm=0&weather=downpour' …
 import { open, serve } from '../tools/browser.ts';
 
 const server = await serve(), { browser, page, problems } = await open(960, 540);
@@ -16,7 +16,7 @@ for (const address of process.argv.slice(2)) {
     for (let i = 0; i < 7; i++) { for (const m of on) m.visible = true; a.push(time()); for (const m of on) m.visible = false; b.push(time()); }
     const mid = (l: number[]): number => l.sort((x, y) => x - y)[l.length >> 1];
     const each: Record<string, string> = {};
-    // по одному слою: сколько стоит он сам
+    // one layer at a time: what it costs by itself
     for (const m of on) { const c: number[] = [], d: number[] = []; for (const x of on) x.visible = false; for (let i = 0; i < 4; i++) { m.visible = true; c.push(time()); m.visible = false; d.push(time()); } each[m.name] = `${Math.round(((mid(c) - mid(d)) / mid(d)) * 100)}%`; }
     return { each, with: Math.round(mid(a)), without: Math.round(mid(b)), share: Math.round((1 - mid(b) / mid(a)) * 100) + '%', calls: on.length };
   });

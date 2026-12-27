@@ -1,4 +1,4 @@
 import { test } from 'node:test';
 import { novice } from './runs.test.ts';
 
-test('новичок, зерно 4: каждая нужная подсказка появилась, помогла и погасла', () => { novice(4); });
+test('novice, seed 4: every needed hint appeared, helped and faded', () => { novice(4); });

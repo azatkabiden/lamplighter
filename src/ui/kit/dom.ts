@@ -1,7 +1,7 @@
 export type Child = Node | string | null | undefined | false;
 
-/** Число не отрывается от своего слова: «10 с», «1 из 3», «7 вещей». Строки в el и textCell проходят здесь сами. */
-export const glue = (text: string): string => text.replace(/([\d%]) (?=[а-яё])/gi, '$1\u00a0');
+/** A number doesn't separate from its word: "10 s", "1 of 3", "7 items" (in Russian). Strings in el and textCell pass through here by themselves. */
+export const glue = (text: string): string => text.replace(/([\d%]) (?=\p{L})/gu, '$1\u00a0');
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: Child[]): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -9,7 +9,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...k
   for (const kid of kids) if (kid) node.append(typeof kid === 'string' ? glue(kid) : kid);
   return node;
 }
-/** Рисунок из строки SVG: свои рисунки, чужого текста здесь не бывает. */
+/** Drawing from an SVG string: own drawings, never foreign text here. */
 export function svg(markup: string | undefined, cls = ''): HTMLElement {
   const box = el('span', cls);
   box.innerHTML = markup ?? '';
@@ -18,9 +18,9 @@ export function svg(markup: string | undefined, cls = ''): HTMLElement {
 }
 
 /**
- * Ячейка помнит последнее значение и трогает страницу, только когда оно сменилось:
- *   const ammo = cell((v: number) => { label.textContent = num(v); }); … каждый кадр: ammo(w.hero.ammo);
- * Округлять до того, что видно, нужно до вызова.
+ * A cell remembers the last value and touches the page only when it changed:
+ *   const ammo = cell((v: number) => { label.textContent = num(v); }); … every frame: ammo(w.hero.ammo);
+ * Round to what's visible before the call.
  */
 export function cell<T extends string | number | boolean>(apply: (v: T) => void): (v: T) => void {
   let last: T | undefined;
@@ -29,7 +29,7 @@ export function cell<T extends string | number | boolean>(apply: (v: T) => void)
 export const textCell = (node: Node): ((v: string) => void) => cell((v) => { node.textContent = glue(v); });
 export const classCell = (node: Element, name: string): ((v: boolean) => void) => cell((v) => { node.classList.toggle(name, v); });
 
-/** Перезапуск короткой анимации без чтения размеров: два одинаковых имени по очереди. */
+/** Restart a short animation without reading layout: two identical names in turn. */
 export function replay(node: HTMLElement, name: string): void {
   node.dataset.play = node.dataset.play === `${name}-a` ? `${name}-b` : `${name}-a`;
 }

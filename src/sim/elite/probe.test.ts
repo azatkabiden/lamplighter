@@ -1,4 +1,4 @@
-/** Общее для проб элитных и боссов, самих проб здесь нет. Имя .test.ts: только тестам можно брать из соседних модулей. */
+/** Shared by elite and boss trials, no trials here. Name is .test.ts: only tests may import from neighbor modules. */
 import type { Sim } from '../../core/api.ts';
 import type { Input } from '../../core/commands.ts';
 import type { GameEvent } from '../../core/events.ts';
@@ -9,14 +9,14 @@ import { atan2, hypot, turn } from '../../core/math.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
 import type { SimOptions } from '../sim.ts';
 
-/** Чистая арена без камней. */
+/** Clean arena without stones. */
 export function field(difficulty: Difficulty = 'dusk', o: SimOptions = {}): Sim {
   const s = quiet(o, { difficulty });
   s.map.walls.length = 0;
   s.w.navVersion++;
   return s;
 }
-/** Элитный, который уже в бою, но сам не бьёт: манекен. */
+/** An elite already in combat that doesn't attack itself: a mannequin. */
 export function put(s: Sim, props: string[], x = 6, z = 0, def = 'dummy'): Actor {
   const a = s.ai.spawn(def, x, z, { elite: props.map((p) => `elite.${p}`) });
   a.ai.state = 'chase';
@@ -35,21 +35,21 @@ export const hurt = (s: Sim, a: Actor, base: number, kind: 'melee' | 'flash' | '
   s.combat.hit(a, blow({ tag: 'test', kind, scale: 'raw', base }), { source: s.w.hero.id, team: 'hero', x: s.hero.actor().x, z: s.hero.actor().z });
 export const immortal = (s: Sim) => (): void => { const h = s.hero.actor(); h.hp = h.maxHp; };
 
-/** Все разрешённые пары свойств. */
+/** All allowed trait pairs. */
 export function pairs(big = false): [string, string][] {
   const list = Object.values(data.elites).filter((e) => !big || e.bossAllowed), out: [string, string][] = [];
   list.forEach((a, i) => { for (const b of list.slice(i + 1)) if (!a.forbids.includes(b.id) && !b.forbids.includes(a.id)) out.push([a.id, b.id]); });
   return out;
 }
 
-/** Кто уже мешал боту, ему первым и достаётся: свечкодув лечит остальных. */
+/** Whoever already bothered the bot gets it first: the Candlesnuff heals the others. */
 function prey(s: Sim): Actor | null {
-  const h = s.hero.actor(), cost = (a: Actor): number => hypot(a.x - h.x, a.z - h.z) - (a.def === 'svechkoduv' ? 100 : 0);
+  const h = s.hero.actor(), cost = (a: Actor): number => hypot(a.x - h.x, a.z - h.z) - (a.def === 'candlesnuff' ? 100 : 0);
   let best: Actor | null = null;
   for (const a of s.w.actors) if (a.team === 'foe' && !a.dead && a.layer !== 'under' && (!best || cost(a) < cost(best))) best = a;
   return best;
 }
-/** Бот проб играет по советам таблицы: свечкодува бьёт первым, щитника ждёт спереди, а в его замах катится за спину. */
+/** The trial bot plays by the table tips: hits the Candlesnuff first, waits for the Shieldbearer in front, rolls behind on its windup. */
 export function smart(s: Sim, i: Input): Input {
   const h = s.hero.actor(), a = prey(s);
   i.pressed.length = 0;
@@ -60,7 +60,7 @@ export function smart(s: Sim, i: Input): Input {
   i.aimX = a.x; i.aimZ = a.z;
   i.held.melee = d < a.r + 1.9;
   i.held.ranged = d > 5;
-  // Каждые три секунды полсекунды идёт вбок: так обходит камни.
+  // Every three seconds walks sideways for half a second: that gets around rocks.
   const aside = s.w.tick % 180 < 30 && d > 3;
   if (d > a.r + 1.2) { i.moveX = aside ? -z : x; i.moveZ = aside ? x : z; }
   if (guard && a.action && d < 3 && Math.abs(turn(a.face, atan2(-z, -x))) < 1.2) {

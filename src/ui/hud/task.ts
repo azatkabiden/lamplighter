@@ -1,18 +1,19 @@
+import { t } from '../../core/text.ts';
 import type { Sim } from '../../core/api.ts';
 import type { Platform, Prop, Vec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { tasks } from '../../data/tasks.ts';
 import type { TaskId } from '../../data/tasks.ts';
 
-/** Дело уровня сейчас. need 0: считать нечего. left: сколько ещё ехать или бежать, с. */
+/** Current level task. need 0: nothing to count. left: how long more to ride or run, s. */
 export interface Task {
   id: TaskId; have: number; need: number; left: number; done: boolean;
-  /** Ближайшее несделанное: сюда ведут метка и карта. null: вести некуда. */
+  /** Nearest undone: mark and map lead here. null: nowhere to lead. */
   at: Vec | null;
-  /** Герой у особого места или у преграды. */
+  /** Hero at a special spot or obstacle. */
   near: boolean;
 }
-interface Step { id: TaskId; done: boolean; have?: number; need?: number; left?: number; at?: Vec | null; room: number; /** Без этого к маяку не пройти. */ must?: boolean }
+interface Step { id: TaskId; done: boolean; have?: number; need?: number; left?: number; at?: Vec | null; room: number; /** Can't get to the beacon without it. */ must?: boolean }
 type Reader = (s: Sim, me: Vec) => Step | null;
 
 const NEAR = 11;
@@ -20,17 +21,17 @@ const roomOf = (p: Prop): number => p.data.room ?? 0;
 const far = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.z - b.z);
 const all = (s: Sim, def: string): Prop[] => s.w.props.filter((p) => p.def === def && !p.dead);
 const closest = <T extends Vec>(list: readonly T[], me: Vec): T | null => list.reduce<T | null>((a, b) => (a && far(a, me) <= far(b, me) ? a : b), null);
-/** Кусок карты под точкой. */
+/** Map piece under a point. */
 function roomAt(s: Sim, at: Vec): number {
   return s.map.pieces.findIndex((p) => { const flat = p.quarter % 2 === 0; return Math.abs(at.x - p.x) <= (flat ? p.w : p.d) / 2 && Math.abs(at.z - p.z) <= (flat ? p.d : p.w) / 2; });
 }
 
-/** Помочь жителю: предмет держит его, пока idle. */
+/** Help the resident: the object holds them while idle. */
 const free = (id: TaskId, def: string): Reader => (s) => { const [p] = all(s, def); return p ? { id, done: p.state !== 'idle', at: p, room: roomAt(s, p) } : null; };
 const ride = (id: TaskId, p: Platform, s: Sim): Step => ({ id, done: !!p.data.done, left: p.moving && p.data.held ? Math.max(0, p.data.end - s.w.time) : 0, at: p, room: roomAt(s, p.path[0]) });
 const ferry = (id: TaskId, def: string): Reader => (s) => { const p = s.w.platforms.find((q) => q.def === def && !q.dead); return p ? ride(id, p, s) : null; };
 
-/** По порядку пути: сделано последнее, прежние уже не нужны. */
+/** In path order: the last is done, earlier ones no longer needed. */
 const READERS: readonly Reader[] = [
   free('cart', 'forest.lift'),
   (s) => {
@@ -46,7 +47,7 @@ const READERS: readonly Reader[] = [
     const list = all(s, 'swamp.bell'), left = list.filter((p) => !p.data.low);
     return list.length ? { id: 'bells', have: list.length - left.length, need: list.length, done: !left.length, at: closest(left, me), room: roomOf(list[0]) } : null;
   },
-  // Рой сел сам, доведя до берега: тогда у него есть отдых.
+  // Swarm settled itself after reaching shore: then it has rest.
   (s) => { const [p] = all(s, 'swamp.fireflies'); return p ? { id: 'swarm', done: p.state === 'idle' && p.data.rest > 0, at: p, room: roomOf(p) } : null; },
   (s) => {
     const p = s.w.platforms.find((q) => q.def === 'mines.cage' && !q.dead), need = p ? Math.min(data.levels['3-1'].numbers.stops, p.path.length - 1) : 0;
@@ -71,7 +72,7 @@ const READERS: readonly Reader[] = [
   (s, me) => {
     const [door] = all(s, 'pass.ice-door'), list = door ? all(s, 'pass.mirror').filter((p) => roomOf(p) === roomOf(door)) : [], [scope] = door ? all(s, 'pass.telescope').filter((p) => roomOf(p) === roomOf(door)) : [];
     if (!door || !list.length) return null;
-    // По лучу: зеркало сделано, если светит в следующее новое или в дверь. Поворачивать надо то, на котором луч сбился.
+    // By the beam: a mirror is done if it shines into the next new one or the door. Turn the one where the beam went astray.
     const lit = list.filter((p) => p.state === 'lit'), past: Prop[] = [];
     let now = scope && closest(lit, scope);
     while (now) { past.push(now); const to = s.prop(now.data.to); if (to === door) return { id: 'mirrors', have: door.state === 'open' ? list.length : past.length, need: list.length, done: door.state === 'open', at: door, room: roomOf(door) }; if (!to || past.includes(to)) break; now = to; }
@@ -90,7 +91,7 @@ const READERS: readonly Reader[] = [
   },
 ];
 
-/** Что сейчас делать на уровне. null: своего дела у него нет. Мимо необязательного прошёл: больше не зовём. */
+/** What to do on the level now. null: it has no task of its own. Walked past an optional one: don't call again. */
 export function taskOf(s: Sim): Task | null {
   if (s.w.run.kind === 'camp' || !s.w.mod.level || !s.w.props.length) return null;
   const me = s.hero.actor(), steps = READERS.flatMap((r) => r(s, me) ?? []);
@@ -101,6 +102,6 @@ export function taskOf(s: Sim): Task | null {
   return { id, done, have, need, left, at: done || passed ? null : step.at ?? null, near: !done && (thorns || roomAt(s, me) === step.room) };
 }
 
-const score = (t: Task): string => (t.left > 0 ? `${tasks[t.id].score}: ещё ${Math.ceil(t.left)}\u00a0с` : t.need ? `${tasks[t.id].score}: ${t.have} из ${t.need}` : '');
-/** Строка дела: счёт и слова. */
+const score = (it: Task): string => (it.left > 0 ? t`${tasks[it.id].score}: ${Math.ceil(it.left)}\u00a0s left` : it.need ? t`${tasks[it.id].score}: ${it.have} of ${it.need}` : '');
+/** Task line: count and words. */
 export const wordsOf = (t: Task): [score: string, say: string] => [score(t), t.done ? tasks[t.id].done : (t.left > 0 && tasks[t.id].way) || tasks[t.id].say];

@@ -1,9 +1,9 @@
 import { piece } from '../format.ts';
 import { roof, under } from './roofs.ts';
 
-/** Проходы города: конечная, задний двор, голубятня, ворота, каланча. В каждом одна большая вещь, свет в двух-трёх местах, середина пустая. */
+/** City passages: terminus, backyard, dovecote, gate, watchtower. Each has one big thing, light in two or three places, an empty middle. */
 export const passages = [
-  // Конечная: последний трамвай так и стоит у навеса с зажжёнными лампами. Остальное в тени.
+  // Terminus: the last tram still stands by the awning with lamps lit. The rest is in shadow.
   piece('city', {
     id: 'city.terminus', role: 'passage', size: [32, 24], exits: 'w2 e1 s3',
     map: ['', '', '', '', '', '', '', '', '##....##', '##....##', '##....###', '##....###'],
@@ -18,7 +18,7 @@ export const passages = [
       ['chest 12,21', 'secret 4,22 bush', 'door 4,18@90 w=4 bush'],
     ],
   }),
-  // Задний двор: одно окно ещё ждёт. Дом горит, перед ним стол и бельё; напротив тёмный сарай с колонкой.
+  // Backyard: one window still waits. The house is lit, a table and laundry before it; opposite a dark shed with a pump.
   piece('city', {
     id: 'city.backyard', role: 'passage', size: [24, 32], exits: 'w3 e2 n2',
     map: ['##.................#####', '##.................#####', '##', '', '', '', '', '', '', '', '', '', '##....##..........######', '......##..........######', '......##..........######', '......##..........######'],
@@ -33,7 +33,7 @@ export const passages = [
       ['note 3,29', 'chest 15,30'],
     ],
   }),
-  // Голубятня: домик на сваях посреди кровли, голуби ждут хозяина. Бортик держит край, внизу чужой двор.
+  // Dovecote: a house on stilts mid roof, pigeons wait for the owner. A curb holds the edge, someone's yard below.
   piece('city', {
     id: 'city.dovecote', role: 'passage', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -58,7 +58,7 @@ export const passages = [
       ['note 28,2', 'chest 3,3'],
     ],
   }),
-  // Ворота: две круглые башни и поднятая решётка поперёк улицы. С них начинается подъём в 5-3.
+  // Gate: two round towers and a raised portcullis across the street. The climb in 5-3 starts from them.
   piece('city', {
     id: 'city.gatehouse', role: 'passage', size: [32, 24], exits: 'w2 e2 n3 s3',
     map: [
@@ -84,7 +84,7 @@ export const passages = [
       ['chest 29.6,8', 'secret 15.4,21.4 sound', 'note 2.6,14.2'],
     ],
   }),
-  // Каланча: столп с лестницей вокруг, наверху огонь. Дорога огибает его с любой стороны.
+  // Watchtower: a pillar with stairs around, fire on top. The road goes around it either way.
   piece('city', {
     id: 'city.landing', role: 'passage', size: [32, 32], exits: 'n2 e3 s3 w2',
     map: Array<string>(16).fill(''),

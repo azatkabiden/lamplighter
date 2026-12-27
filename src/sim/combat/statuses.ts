@@ -24,11 +24,11 @@ const say = (s: Sim, a: Actor, id: StatusId, stacks: number): void => s.emit('st
 
 function drop(s: Sim, a: Actor, st: Status): void {
   a.statuses.splice(a.statuses.indexOf(st), 1);
-  // Замедлений и тлений бывает несколько: конец один, с последним.
+  // There can be several slows and smolders: one end, with the last one.
   if (!findStatus(a, st.id)) say(s, a, st.id, 0);
 }
 
-/** Замедления живут рядом, действует сильнейшее: слабое, но долгое своё ещё отработает. Лишнее, что и слабее и короче другого, не хранится. */
+/** Slows coexist, the strongest applies: a weak long one still runs its course. A redundant one, weaker and shorter than another, isn't stored. */
 function putSlow(s: Sim, a: Actor, until: number, power: number, source: Id, scripted: boolean): void {
   const known = findStatus(a, 'slow') !== null;
   for (let i = a.statuses.length - 1; i >= 0; i--) {
@@ -41,7 +41,7 @@ function putSlow(s: Sim, a: Actor, until: number, power: number, source: Id, scr
   if (!known) say(s, a, 'slow', 1);
 }
 
-/** Одно состояние каждого вида, кроме тления и замедления. */
+/** One status of each kind, except smolder and slow. */
 function put(s: Sim, a: Actor, id: StatusId, time: number, power: number, stacks: number, source: Id, scripted: boolean): void {
   const until = s.w.time + time;
   if (id === 'slow') { putSlow(s, a, until, power, source, scripted); return; }
@@ -53,13 +53,13 @@ function put(s: Sim, a: Actor, id: StatusId, time: number, power: number, stacks
   }
   const had = old.stacks;
   if (id === 'fire') {
-    // Остаётся сильнейшее: слабое не продлевает сильное.
+    // The strongest stays: a weak one doesn't extend a strong one.
     if (power < old.power) return;
     old.until = power > old.power ? until : Math.max(old.until, until);
     old.power = power;
     old.source = source;
   } else if (id === 'poison') {
-    // Сила заряда средняя: один тяжёлый удар и три слабых не равны четырём тяжёлым.
+    // Charge strength is averaged: one heavy hit and three weak don't equal four heavy.
     const kept = Math.min(old.stacks, POISON_MAX - Math.min(stacks, POISON_MAX - 1)), total = Math.min(POISON_MAX, old.stacks + stacks);
     const fresh = old.stacks + stacks <= POISON_MAX ? (old.power * old.stacks + power * stacks) / total : Math.max(old.power, (old.power * kept + power * (total - kept)) / total);
     old.power = fresh;
@@ -72,7 +72,7 @@ function put(s: Sim, a: Actor, id: StatusId, time: number, power: number, stacks
     old.source = source;
     old.scripted ||= scripted;
   }
-  // Продление без перемены не событие: лужа продлевает яд дважды в секунду.
+  // Extension without change isn't an event: a puddle extends poison twice a second.
   if (old.stacks !== had) say(s, a, id, old.stacks);
 }
 
@@ -83,12 +83,12 @@ function picky(s: Sim, a: Actor): boolean {
 
 export function applyStatus(s: Sim, a: Actor, given: StatusSpec, source: Id, damage: number): void {
   if (a.dead || a.hp <= 0) return;
-  // Крючки меняют описание, а given общее у всех ударов.
+  // Hooks change the description, and given is shared by all hits.
   const spec = picky(s, a) ? { ...given } : given;
   if (spec !== given) s.fire(a, 'statusOn', spec);
   if (spec.chance <= 0 || (spec.chance < 1 && s.rnd('combat') >= spec.chance)) return;
   const { id, scripted } = spec, hero = a.id === s.w.hero.id, big = isBig(a);
-  // На герое не действует совсем, сколько бы ни просили.
+  // Never affects the hero, however it's asked.
   if (hero && T[id].heroTime === 0) return;
   let time = spec.time || (hero ? T[id].heroTime : T[id].time);
   const short = id === 'chill-immune' || id === 'light' ? 1 : 1 - Math.min(0.9, a.mods.statusTime);
@@ -109,7 +109,7 @@ export function applyStatus(s: Sim, a: Actor, given: StatusSpec, source: Id, dam
     if (big && !scripted) put(s, a, 'slow', time, BIG_SLOW, 1, source, false);
     else put(s, a, id, time, 0, 1, source, scripted);
     put(s, a, 'chill-immune', time + T['chill-immune'].time, 0, 1, source, false);
-    // Сразу, а не по событию: иначе замах, которому пора бить в этом шаге, успеет.
+    // Immediately, not by event: otherwise a windup due to hit this tick would make it.
     if (!hero && (!big || scripted)) s.ai.interrupt(a);
   } else if (id === 'stun') {
     if (!scripted && big) { put(s, a, 'slow', time * short, BIG_SLOW, 1, source, false); return; }
@@ -125,12 +125,12 @@ export function applyStatus(s: Sim, a: Actor, given: StatusSpec, source: Id, dam
   } else put(s, a, id, time, spec.power, 1, source, scripted);
 }
 
-/** Снимает вредное. Невосприимчивость к холоду остаётся. */
+/** Removes harmful ones. Cold immunity stays. */
 export function cleanse(s: Sim, a: Actor): void {
   for (let i = a.statuses.length - 1; i >= 0; i--) if (a.statuses[i].id !== 'chill-immune') drop(s, a, a.statuses[i]);
 }
 
-/** По именам, а не циклом по STATS: на сотне врагов это втрое быстрее. Полноту сверяет тест. */
+/** By name, not a loop over STATS: three times faster with a hundred foes. A test checks completeness. */
 function clear(m: Mods): Mods {
   m.damage = m.meleeDamage = m.rangedDamage = m.areaDamage = m.flashDamage = m.artifactDamage = m.attackSpeed =
   m.shotSpeed = m.critChance = m.critMul = m.area = m.reach = m.health = m.taken =
@@ -154,7 +154,7 @@ export function stepMods(s: Sim): void {
     }
     if (a.perks.length) s.fire(a, 'mods', m);
     capMods(m, potion);
-    // После потолка: иначе избыток бега съедал бы замедление.
+    // After the cap: otherwise excess run speed would eat the slow.
     m.move -= slow;
     if (a.perks.length) s.fire(a, 'step', DT);
   }
@@ -172,8 +172,8 @@ function burn(s: Sim, a: Actor, id: StatusId, source: Id, amount: number): void 
 }
 
 /**
- * Сколько секунд урона пора заплатить. Срок не кратен тику: остаток платится в конце, итог точный.
- * Тик платит вперёд на early: у каждого существа свой сдвиг, и сотня подожжённых одним взмахом не бьётся в один шаг.
+ * How many seconds of damage are due. The duration isn't a multiple of the tick: the rest is paid at the end, total exact.
+ * A tick pays ahead by early: each actor has its own offset, so a hundred lit by one swing don't hit on one tick.
  */
 function due(st: Status, early: number, now: number): number {
   let time = 0;
@@ -191,9 +191,9 @@ export function stepStatuses(s: Sim): void {
   for (const a of s.w.actors) {
     if (a.dead) continue;
     if (a.shield > 0 && a.shieldUntil <= now) a.shield = 0;
-    // Тления одного хозяина, совпавшие по времени, бьют одним ударом: число на экране одно, итог тот же.
+    // Smolders of one owner coinciding in time hit as one: one number on screen, same total.
     let smolder = 0, by = 0, over = false;
-    // Тик может добавить или снять состояние, поэтому длина читается заново.
+    // A tick may add or remove a status, so the length is read anew.
     for (let i = 0; i < a.statuses.length && !a.dead; i++) {
       const st = a.statuses[i];
       if (st.until <= now) over = true;

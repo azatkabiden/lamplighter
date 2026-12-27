@@ -1,4 +1,4 @@
-// Украшения лагеря: покупаются за осколки, места держит карта src/data/worlds/camp.ts.
+// Camp decorations: bought with shards, their spots are held by the map src/data/worlds/camp.ts.
 import type { LampLook, ThingLook, ViewContent } from '../stage/types.ts';
 
 const lamp = (at: LampLook['at'], power: number, range: number, color = '#ffbe6a'): LampLook => ({ at, color, power, range });
@@ -11,7 +11,7 @@ export const look: ViewContent = {
     'decor.bench': still('bench', { turn: -0.35 }),
     'decor.pond': still('pond'),
     'decor.flowerbed': still('flowerbed'),
-    // змей ходит на верёвке вокруг колышка
+    // the kite flies on a string around a peg
     'decor.kite': { model: 'decor/kite', south: true, move(out, _t, f) { out.roll = 0.09 * Math.sin(f.clock * 0.9) + 0.03 * Math.sin(f.clock * 2.7); out.pitch = 0.06 * Math.sin(f.clock * 1.1 + 1); out.yaw = 0.12 * Math.sin(f.clock * 0.6); } },
     'decor.birdhouse': still('birdhouse'),
     'decor.snowman': still('snowman', { turn: -0.3, lamp: lamp([-0.9, 1.2, 0.3], 7, 4.5) }),

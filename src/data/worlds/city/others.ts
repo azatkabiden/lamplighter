@@ -1,9 +1,9 @@
 import { piece } from '../format.ts';
 import { hall } from './hall.ts';
 
-/** Развилки: сквозной двор или улица кругом. */
+/** Forks: a through yard or the street around. */
 export const forks = [
-  // Пассаж: крытый ряд напрямик или улица вокруг квартала.
+  // Arcade: a covered row straight or the street around the block.
   piece('city', {
     id: 'city.arcade', role: 'fork', size: [40, 24], exits: 'w2 e1 e3 n2',
     map: [
@@ -27,7 +27,7 @@ export const forks = [
       ['foe 20,7.5 35,14', 'foe 4,18 far', 'chest 28,22.5', 'note 11,22'],
     ],
   }),
-  // Набережная: канал углом, два моста напрямик или берегом мимо часовой башенки.
+  // Embankment: canal in a corner, two bridges straight or along the bank past the clock turret.
   piece('city', {
     id: 'city.quay', role: 'fork', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -60,9 +60,9 @@ export const forks = [
   }),
 ];
 
-/** Уникальные места по уровням: трамвай (5-1), часовая площадь (5-2), винтовая башня (5-3). */
+/** Unique spots by level: tram (5-1), Clock Square (5-2), spiral tower (5-3). */
 export const specials = [
-  // 5-1: трамвай через весь квартал. По сторонам пути по два метра свободно, пешком между домами дольше.
+  // 5-1: a tram across the whole block. Two meters free on each side of the track, on foot between houses is longer.
   piece('city', {
     id: 'city.tramline', role: 'special', size: [40, 32], exits: 'w1 e4 e1 s1',
     map: [
@@ -87,7 +87,7 @@ export const specials = [
       ['foe 27,4 13,27', 'foe 34,24 far', 'chest 32,30', 'note 14,2'],
     ],
   }),
-  // 5-2: часы во всю площадь. Круг стрелки пуст, спасают только соседние четверти. Над площадью башня.
+  // 5-2: a clock across the whole square. The hand's circle is empty, only neighboring quarters save you. A tower over the square.
   piece('city', {
     id: 'city.clock-square', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: [
@@ -111,8 +111,8 @@ export const specials = [
       ['foe 25,27 32,14', 'foe 4,23 far', 'chest 37,8', 'note 13,2'],
     ],
   }),
-  // 5-3: башня в плане: лестница посередине, вокруг неё этажи прежних миров, по раме на каждом. Идут по кругу.
-  // Ворота замыкают круг, когда погасли все рамы. На лестнице ждёт Игнат.
+  // 5-3: the tower in plan: stairs in the middle, around them floors of former worlds, a frame on each. You go in a circle.
+  // The gate closes the circle once all frames are out. Ignat waits on the stairs.
   piece('city', {
     id: 'city.tower', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: Array<string>(16).fill(''),
@@ -132,9 +132,9 @@ export const specials = [
   }),
 ];
 
-/** Двор стража и зал фонарей. */
+/** Guardian's yard and lantern hall. */
 export const arenas = [
-  // Глухой двор: дома со всех сторон, все окна тёмные. Укрытия меняются.
+  // Blind yard: houses on all sides, all windows dark. Cover changes.
   piece('city', {
     id: 'city.court', role: 'arena', size: [32, 32], exits: 'w2 s3',
     map: [

@@ -1,5 +1,5 @@
-// Хват, когда оружие сменил выстрел или удар: все пары ближнее и дальнее в обе стороны, покой, бег, бег боком, после переката, после своего удара и перекат сразу после смены.
-// node tools/bake/swap-grip.ts [0/3] [60,30,120: частоты; без них они чередуются] [json]
+// Grip when a shot or hit swapped the weapon: all melee/ranged pairs both ways, rest, run, strafe, after roll, after own hit and roll right after the swap.
+// node tools/bake/swap-grip.ts [0/3] [60,30,120: rates; without them they alternate] [json]
 import { HOLDS, take } from '../../src/view/hero/holds.ts';
 import { checkGrip, kinds, type Problem, type Scene, type Step, type Things } from './check-grip.ts';
 import { loadMoves } from './moves.ts';
@@ -8,7 +8,7 @@ import { FAR, NEAR } from './swap-pairs.ts';
 import { heroTiming } from './timing.ts';
 
 await loadMoves();
-const get = (n: string): NonNullable<ReturnType<typeof readBaked>> => { const m = readBaked(targetOf(`models/${n}.model.ts`)); if (!m) throw new Error(`нет ${n}: node tools/bake/run.ts`); return m; };
+const get = (n: string): NonNullable<ReturnType<typeof readBaked>> => { const m = readBaked(targetOf(`models/${n}.model.ts`)); if (!m) throw new Error(`no ${n}: node tools/bake/run.ts`); return m; };
 const args = process.argv.slice(2), [part, parts] = (args.find((a) => a.includes('/')) ?? '0/1').split('/').map(Number), rates = args.find((a) => /^[\d,]+$/.test(a))?.split(',').map(Number);
 const near: readonly string[] = NEAR, body = { lantern: get('hero/lantern'), body: get('hero/body'), head: get('hero/head') }, things: Record<string, Things> = {};
 for (const f of [...NEAR, ...FAR]) { const m = get(`${near.includes(f) ? 'melee' : 'ranged'}/${f}`); things[f] = { ...body, weapon: f === 'bow' ? null : m, offhand: HOLDS[f].offhand ? m : null }; }
@@ -18,11 +18,11 @@ const problems: Problem[] = [], worst: Record<string, number> = {}; let n = 0, f
 for (const a of NEAR) for (const b of FAR) for (const [from, to] of [[a, b], [b, a]] as const) {
   if (n++ % parts !== part) continue;
   const hit = first(to), swap = { swap: { family: to, things: things[to] } }, scenes: Scene[] = [];
-  const add = (name: string, steps: Step[]): void => { for (const fps of rates ?? [[60, 30, 120][(n + scenes.length) % 3]]) scenes.push({ name: `${from} → ${to}, ${name}, ${fps} к/с`, fps, steps }); };
-  add('покой', [act(hit, swap), rest(0.4)]); add('бег', [rest(0.3, RUN), act(hit, { ...RUN, ...swap }), rest(0.4, RUN)]); add('бег боком', [rest(0.3, SIDE), act(hit, { ...SIDE, ...swap }), rest(0.4)]);
-  add('после переката', [act('dodge', { vz: 9 }), act(hit, { ...RUN, ...swap }), rest(0.4)]); add('после удара', [act(first(from)), act(hit, swap), rest(0.4)]); add('и сразу перекат', [act(hit, { until: 0.05, ...swap }), act('dodge', { vz: 9 }), rest(0.4)]);
+  const add = (name: string, steps: Step[]): void => { for (const fps of rates ?? [[60, 30, 120][(n + scenes.length) % 3]]) scenes.push({ name: `${from} → ${to}, ${name}, ${fps} fps`, fps, steps }); };
+  add('idle', [act(hit, swap), rest(0.4)]); add('run', [rest(0.3, RUN), act(hit, { ...RUN, ...swap }), rest(0.4, RUN)]); add('sidestep run', [rest(0.3, SIDE), act(hit, { ...SIDE, ...swap }), rest(0.4)]);
+  add('after a roll', [act('dodge', { vz: 9 }), act(hit, { ...RUN, ...swap }), rest(0.4)]); add('after a hit', [act(first(from)), act(hit, swap), rest(0.4)]); add('and a roll right away', [act(hit, { until: 0.05, ...swap }), act('dodge', { vz: 9 }), rest(0.4)]);
   const r = checkGrip(things[from], scenes, (h) => take(h, from), false);
   frames += r.frames; problems.push(...r.problems); for (const [k, v] of Object.entries(r.worst)) worst[k] = Math.max(worst[k] ?? -Infinity, v);
 }
 if (args.includes('json')) process.stdout.write(JSON.stringify({ frames, problems, worst }));
-else { for (const l of kinds({ frames, problems, worst, where: {} })) console.log(l); console.log(`кадров ${frames}, нарушений ${problems.length}`); }
+else { for (const l of kinds({ frames, problems, worst, where: {} })) console.log(l); console.log(`frames ${frames}, violations ${problems.length}`); }

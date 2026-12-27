@@ -1,3 +1,3 @@
-// Гриб с колено, в холоде светится.
+// Knee-high mushroom, glows in the cold.
 import { mush } from './houses.ts';
 export default mush(0);

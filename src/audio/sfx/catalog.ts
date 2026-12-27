@@ -2,12 +2,12 @@ import { Patch, type Span } from './synth.ts'
 
 export type Bus = 'music' | 'combat' | 'ambient' | 'ui' | 'voices'
 type Sound = { patch: Patch, peak: number, bus: Bus, priority: number }
-/** Звуки одной папки: имя вида 'kustar.windup' и заготовка из synth.ts. Обычно peak .22, bus 'combat', priority 1 (замах 3). */
+/** Sounds of one folder: a name like 'bushling.windup' and a preset from synth.ts. Usually peak .22, bus 'combat', priority 1 (windup 3). */
 export type SoundContent = Readonly<Record<string, Pick<Sound,'patch'> & Partial<Sound>>>
 export const catalog = new Map<string, Sound>()
 /**
- * Кому сколько громкости. Предупреждения врагов всегда громче ударов, шорохи и шаги всегда тише.
- * Внутри коридора звук остаётся таким, каким его задал peak.
+ * Who gets how much loudness. Foe warnings are always louder than hits, rustles and steps always quieter.
+ * Inside the corridor a sound stays as peak set it.
  */
 export function spanOf(id: string, {bus,priority}: Pick<Sound,'bus'|'priority'>): Span {
   if (bus==='ui') return [-36,-24]
@@ -34,13 +34,13 @@ function contact(p: Patch, material: string) {
     case 'stone':
       for(const [at,hz,level] of [[0,567,1],[.066,715,.69],[.095,526,.51]])
         p.air(at,.055,1220,2.4*level).tone(at,.073,hz,.69*level,hz*.92)
-      // Крошка сыплется следом.
+      // Crumbs trickle after.
       for(const [at,level] of [[.15,1],[.185,.6],[.21,.8],[.26,.45],[.29,.35]]) p.air(at,.03,1500,2.6*level).tone(at,.03,880,.3*level,760)
       break
     case 'ice':
       for(const [at,hz] of [[0,2390],[.027,2150],[.048,1980],[.071,1830],[.095,1670]])
         p.air(at,.038,1640,1.04).tone(at,.059,hz,.29,hz*.994,.001)
-      // Осколки звенят дольше самого удара.
+      // Shards ring longer than the hit itself.
       p.tone(.01,.42,1318,.42).tone(.03,.36,1976,.24).tone(.075,.3,1661,.26)
       break
     case 'cloth':
@@ -100,7 +100,7 @@ for (const [weapon,[body,time]] of Object.entries(weapons)) {
       if (kind==='heavy') hit.tone(.065,.285,147,.95,68).air(.065,.21,705,3.3)
       if (kind==='crit') {
         hit.air(.018,.056,1750,2.6).tone(.014,.062,658,.62,723)
-        // Длинный бас молота и скрежет цепи сильнее маскируют второй акцент.
+        // The hammer's long bass and chain grind mask the second accent more.
         const lift = weapon==='hammer' ? 1.52 : ['axe','censer','gloves'].includes(weapon) ? 1.18 : weapon==='sword' ? 1.09 : 1
         const at = weapon==='daggers' ? .184 : weapon==='censer' ? .171 : .144
         const level = lift*({metal:1.3,ice:1.16,cloth:1.66,bark:1.15}[material] ?? 1.05)
@@ -179,12 +179,12 @@ add('campfire',fire,.116,'ambient',0)
 add('purr',sound().voice(0,1.47,96,81,.63,24).voice(1,1.32,82,102,.51,26),.125,'voices',0)
 add('meow',sound().voice(0,.25,391,648,.64,6).voice(.095,.59,624,312,.83,7),.18,'voices',0)
 
-// Общая интонация света. У маяка после подъёма остаётся тёплая квинта.
+// Common intonation of light. The beacon keeps a warm fifth after the rise.
 function motif(notes: number[], interval: number, tail: number) {
   const p = sound()
   notes.forEach((f,i)=>{
     const at = i*interval
-    // Щипок, а не писк: обертоны гаснут раньше основы, в начале стук ногтя по струне.
+    // A pluck, not a squeak: overtones die before the fundamental, a nail tap on the string at the start.
     p.tone(at,tail,f,.6,f,.005).tone(at,tail*.55,f*2.003,.27,f*2.003,.003).tone(at,tail*.32,f*3.008,.15,f*3.008,.002)
       .tone(at,tail*.2,f*4.02,.09,f*4.02,.002).tone(at+.018,tail*.91,f*.997,.2,f*.997,.035).air(at,.045,1350,1.1,.001)
   })

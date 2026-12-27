@@ -1,8 +1,8 @@
 import { snow } from './snow.ts';
 
-/** Развилки: гребнем или под стеной, через провал или вокруг. */
+/** Forks: by the crest or under the wall, over the drop or around. */
 export const forks = [
-  // Гребень посередине: сверху коротко по голому льду, снизу вдоль обрыва.
+  // Crest in the middle: above, short over bare ice; below, along the cliff.
   snow({
     id: 'pass.ridge', role: 'fork', size: [40, 24], exits: 'w2 e1 e3 n2',
     map: [
@@ -38,7 +38,7 @@ export const forks = [
       ['foe 17,8 33,21', 'foe 36,12 far', 'chest 5,18', 'note 30,3'],
     ],
   }),
-  // Провал и два настила крест-накрест: по мостам напрямик, краем вокруг.
+  // Chasm and two crossed decks: straight over the bridges, around by the edge.
   snow({
     id: 'pass.cross', role: 'fork', size: [32, 32], exits: 'w2 e3 n3 s3',
     map: [
@@ -83,9 +83,9 @@ export const forks = [
   }),
 ];
 
-/** Уникальные места по уровням: канатная станция (4-1), белый скат (4-2), обсерватория (4-3). */
+/** Unique spots by level: Cable Station (4-1), White Slope (4-2), Observatory (4-3). */
 export const specials = [
-  // 4-1: станция и вагончик над пропастью. Пешком вдоль обрыва дольше. На том берегу кабинка Тихона в сугробе.
+  // 4-1: station and a car over the chasm. On foot along the cliff is longer. On the far side Tikhon's cabin in a drift.
   snow({
     id: 'pass.station', role: 'special', size: [40, 32], exits: 'w1 e4 e1 s1',
     map: [
@@ -119,7 +119,7 @@ export const specials = [
       'prop 12,1.2 20,26 33,1.2 pass.brazier solid r=0.7',
       'prop 11,24.5 pass.vane r=0.3',
       'prop 34,8 pass.vane r=0.3',
-      // Вторая нитка канатки идёт южнее вагонетки, опоры стоят в провале.
+      // The second cable line runs south of the minecart, pylons stand in the chasm.
       'decor 17.25,20.5@90 24.75,20.5@90 pass.cable',
       'decor 13.5,20.5 21,20.5 28.5,20.5 pass.pylon-small',
       'decor 17,20.5@90 pass.cabin',
@@ -132,7 +132,7 @@ export const specials = [
       ['foe 28,26 6,4', 'foe 37,14 far', 'chest 27,1', 'note 12,29'],
     ],
   }),
-  // 4-2: белый скат. Укрытия шахматкой, по бокам тропы в обход: слева по снегу, справа по настилу через трещину.
+  // 4-2: White Slope. Shelters in a checkerboard, side trails around: left over snow, right by a deck across a crack.
   snow({
     id: 'pass.slope', role: 'special', size: [40, 32], exits: 'n2 s4 w1 e4',
     map: [
@@ -177,7 +177,7 @@ export const specials = [
       ['foe 12,27 31,13', 'foe 4,13 far', 'chest 30,29', 'note 4,8'],
     ],
   }),
-  // 4-3: двор обсерватории. Телескоп, три зеркала и ледяная дверь в стене: луч топит её и открывает ход напрямик.
+  // 4-3: observatory yard. A telescope, three mirrors and an ice door in the wall: the beam melts it and opens a straight way.
   snow({
     id: 'pass.observatory', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: [
@@ -224,16 +224,16 @@ export const specials = [
   }),
 ];
 
-/** Крыша: круг 28 м над пропастью, низкий парапет, дорожка к входу. */
+/** Roof: a 28 m circle over the chasm, low parapet, a path to the entrance. */
 const roof = Array.from({ length: 16 }, (_, row) => Array.from({ length: 40 }, (_, col) => {
   const x = col + 0.5, z = row * 2 + 1, r = Math.sqrt((x - 20) * (x - 20) + (z - 16) * (z - 16));
   if (r < 14 || (x < 20 && z > 9 && z < 15)) return '.';
   return r < 15.4 ? '%' : 'o';
 }).join(''));
 
-/** Площадка стража и крыша обсерватории. */
+/** Guardian deck and observatory roof. */
 export const arenas = [
-  // Верхняя площадка канатки: круг утоптанного снега между опорами. Страж бегает и катает ком: есть где уйти с линии.
+  // Upper cable deck: a circle of trodden snow between pylons. The guardian runs and rolls a snow ball: there is room to leave the line.
   snow({
     id: 'pass.landing', role: 'arena', size: [32, 32], exits: 'w2 s3',
     map: [
@@ -282,7 +282,7 @@ export const arenas = [
       ['block 9,10@-45 pass.slide w=4 d=1.6', 'block 22,22 pass.pylon w=1.8 d=1.8'],
     ],
   }),
-  // Крыша обсерватории: круг над пропастью, три жаровни, по краю сфера и зеркала.
+  // Observatory roof: a circle over the chasm, three braziers, a sphere and mirrors at the edge.
   snow({
     id: 'pass.roof', role: 'arena', size: [40, 32], exits: 'w2', map: roof,
     spots: [

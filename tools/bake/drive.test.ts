@@ -1,4 +1,4 @@
-// Адаптер мира к движениям на настоящем sim: что нажато и что случилось, то герой и играет. Лежит здесь, потому что виду мир брать нельзя.
+// World-to-motions adapter on the real sim: what is pressed and what happened is what the hero plays. Lives here because the view may not take the world.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Sim } from '../../src/core/api.ts';
@@ -18,46 +18,46 @@ function play(s: Sim): { hero: Hero; drive: Drive; go: (steps: number, i?: Parti
 }
 const acts = (l: Seen[]): string => [...new Set(l.map((x) => x.act))].join(' ');
 
-test('удар молота: движение, время и касание из мира', () => {
+test('hammer hit: motion, time and contact from the world', () => {
   const s = arena(); wear(s, 'melee', 'hammer'); const p = play(s); p.go(5); assert.equal(p.look().act, '');
   const l = p.go(20, { pressed: ['melee'], held: held('melee') }).filter((x) => x.act); assert.ok(l.length > 5); assert.equal(l[0].act, 'hammer.0');
   const a = s.hero.actor().action!; assert.ok(a); const now = p.look(); assert.deepEqual([now.t, now.touch, now.total], [a.t, a.windup, a.total]);
 });
-test('перекат: время из мира, бег не мешает', () => {
+test('roll: time from the world, running does not interfere', () => {
   const s = arena(), p = play(s), l = p.go(60, { moveX: 1, pressed: ['dodge'] }), roll = l.filter((x) => x.act === 'dodge');
   assert.ok(Math.abs(roll.length / 60 - HERO.dodge.time) < 0.05, `${roll.length}`); assert.ok(Math.abs(roll[0].total - HERO.dodge.time) < 0.03); assert.equal(l.at(-1)!.act, '');
 });
-test('каждый артефакт играет свой жест и достаёт свою вещь', () => {
+test('every artifact plays its own gesture and takes out its own item', () => {
   assert.deepEqual(Object.keys(ARTIFACT).sort(), [...IDS].sort());
-  for (const id of IDS) { const s = arena(), p = play(s); p.go(2); if (!cast(s, id, 4)) { assert.match(id, /^(hook|thunder-jar)$/, 'без врага рядом не сработает'); s.emit('artifact', { id, slot: 0, x: 4, z: 0 }); } run(s, 0); const now = p.look(); assert.deepEqual([now.over, now.item], [ARTIFACT[id], id]); const l = p.go(80); assert.equal(l.at(-1)!.over, '', id); assert.ok(l.filter((x) => x.over).length <= GESTURES[ARTIFACT[id]].total * 60 + 1, id); }
+  for (const id of IDS) { const s = arena(), p = play(s); p.go(2); if (!cast(s, id, 4)) { assert.match(id, /^(hook|thunder-jar)$/, 'does not work without a foe nearby'); s.emit('artifact', { id, slot: 0, x: 4, z: 0 }); } run(s, 0); const now = p.look(); assert.deepEqual([now.over, now.item], [ARTIFACT[id], id]); const l = p.go(80); assert.equal(l.at(-1)!.over, '', id); assert.ok(l.filter((x) => x.over).length <= GESTURES[ARTIFACT[id]].total * 60 + 1, id); }
 });
-test('зелье и вспышка идут поверх бега, последний жест побеждает', () => {
+test('potion and flash go over running, last gesture wins', () => {
   const s = arena(), p = play(s); s.hero.actor().hp = 20; s.w.hero.flash = 100;
   const l = p.go(12, { moveX: 1, pressed: ['potion'] }); assert.equal(l.at(-1)!.over, 'potion'); assert.equal(l.at(-1)!.act, ''); assert.ok(Math.hypot(s.hero.actor().vx, s.hero.actor().vz) > 3);
   const f = p.go(3, { moveX: 1, pressed: ['flash'] }); assert.equal(f.at(-1)!.over, 'flash');
 });
-test('удар по герою толкает, тик яда нет', () => {
+test('a hit on the hero pushes, a poison tick does not', () => {
   const s = arena(), p = play(s); p.go(2); strike(s, 10); assert.ok(Math.max(...p.go(4).map((x) => x.pushed)) > 0.05);
   const q = arena(), r = play(q); r.go(2); strike(q, 10, { status: 1 }); assert.equal(Math.max(...r.go(4).map((x) => x.pushed)), 0);
 });
-test('тяжёлый удар роняет на время из правил', () => {
+test('a heavy hit knocks down for the time from the rules', () => {
   const s = arena(), p = play(s); p.go(2); strike(s, 10, { heavy: 1 }); const l = p.go(90), down = l.filter((x) => /^(down|fall)$/.test(x.act));
   assert.ok(Math.abs(down.length / 60 - HERO.downTime) < 0.05, `${down.length}`); assert.equal(down[0].total, HERO.downTime);
 });
-test('гибель, перенос и вставание; бег его обрывает', () => {
+test('death, transfer and getting up; running breaks it', () => {
   for (const walk of [false, true]) {
     const s = arena(), p = play(s); p.go(2); strike(s, 1e5); const l = p.go(Math.round(HERO.reviveDelay * 60) + 20); assert.match(acts(l), /death rise$/, acts(l));
     assert.ok(l.findIndex((x) => x.act === 'death') < 4); const after = p.go(walk ? 8 : 70, walk ? { moveX: 1 } : {}); assert.equal(after.at(-1)!.act, '');
   }
 });
-test('выстрел без действия в мире всё равно виден', () => {
+test('a shot without an action in the world is still visible', () => {
   const s = arena(); wear(s, 'ranged', 'bow'); const p = play(s); p.go(5); const l = [...p.go(20, { aimX: 6, held: held('ranged'), pressed: ['ranged'] }), ...p.go(8, { aimX: 6 })];
   assert.ok(l.some((x) => /shoot|^bow/.test(x.act)), acts(l)); assert.equal(p.drive.slot, 'ranged');
 });
-test('удержание E: копает или зажигает, отпустил и рука вернулась', () => {
+test('holding E: digs or lights, release and the hand returns', () => {
   const s = arena(), me = s.hero.actor(); for (const x of s.w.props) x.dead = true; s.reg.props.mound = { hold: 1, use() {} }; s.level.prop('mound', me.x + 0.8, me.z);
   const p = play(s); p.go(2); const l = p.go(30, { held: held('use'), pressed: ['use'] }); assert.equal(l.at(-1)!.over, 'dig'); assert.equal(p.go(2).at(-1)!.over, '');
 });
-test('отдых держится, пока игрок не тронулся', () => {
+test('rest holds until the player moves', () => {
   const s = arena(), p = play(s); p.go(2); p.drive.hear({ type: 'rest', prop: 1 }, s); assert.equal(p.go(120).at(-1)!.act, 'rest'); assert.equal(p.go(12, { moveZ: 1 }).at(-1)!.act, ''); assert.equal(p.go(30).at(-1)!.act, '');
 });

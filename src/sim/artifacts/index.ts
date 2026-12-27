@@ -10,13 +10,13 @@ import type { Use } from './state.ts';
 import { stepHook, strikes } from './strike.ts';
 
 const MIN = 1 - COMBAT.caps.cooldown;
-/** Перезарядка принадлежит артефакту: идёт и в сумке. */
+/** Cooldown belongs to the artifact: runs in the bag too. */
 const keyOf = (id: string): string => `artifact:${id}`;
 
 function use(s: Sim, slot: 0 | 1 | 2): boolean {
   const id = s.w.profile.artifactSlots[slot], me = s.hero.actor(), act = s.reg.artifacts[id], key = keyOf(id), st = s.w.mod.artifacts;
   const no = (): boolean => { s.emit('denied', { what: 'artifact' }); return false; };
-  // Чужое ожидание не сбиваем: оно от другой кнопки.
+  // Don't clear another pending press: it's from a different button.
   if (st.wait === slot) st.wait = -1;
   if (!id || !act || me.hp <= 0) return no();
   if (!s.ready(key)) {
@@ -34,7 +34,7 @@ function use(s: Sim, slot: 0 | 1 | 2): boolean {
   return true;
 }
 
-/** Нажатие дождалось готовности. Сбитый с ног и замерший его теряет. */
+/** The press waited until ready. A knocked-down or frozen hero loses it. */
 function retry(s: Sim): void {
   const st = s.w.mod.artifacts, slot = st.wait;
   if (slot < 0) return;
@@ -49,13 +49,13 @@ function setSlot(s: Sim, c: CommandMap['artifactSlot']): void {
   if (slots[c.slot] === c.id) return;
   s.w.mod.artifacts.wait = -1;
   const other = c.id ? slots.indexOf(c.id) : -1;
-  // Уже носит: места меняются, перезарядка идёт своя.
+  // Already worn: slots swap, each keeps its cooldown.
   if (other >= 0) slots[other] = slots[c.slot];
   else if (c.id) s.cooldown(keyOf(c.id), data.artifacts[c.id].cooldown);
   slots[c.slot] = c.id;
 }
 
-/** Применение, места и перезарядка. Поведение: buffs (на герое), strike (по врагам), ground (на земле). */
+/** Use, slots and cooldown. Behavior: buffs (on hero), strike (on foes), ground (on ground). */
 export const artifacts: Module<'artifacts'> = {
   name: 'artifacts',
   api: (s) => ({

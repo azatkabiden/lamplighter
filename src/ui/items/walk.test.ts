@@ -1,11 +1,11 @@
-// Ход Tab по кнопкам каждого состояния и размер надписей при смене масштаба.
+// Tab walk over buttons of each state and label size on scale change.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { each, go, page, problems, shape, stand } from './stand.test.ts';
 
 stand();
 
-test('масштаб только увеличивает: ни одна надпись не мельче прежней', { timeout: 120_000 }, async () => {
+test('scale only enlarges: no label smaller than before', { timeout: 120_000 }, async () => {
   for (const id of ['bag-full', 'charms-full', 'relics', 'chest-full', 'forge', 'melt', 'scrap', 'shop', 'gems', 'gems-pick']) {
     await go(id);
     let was: number[] = [];
@@ -19,22 +19,22 @@ test('масштаб только увеличивает: ни одна надп
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
-test('каждое состояние: до каждой кнопки доходит Tab, выбор виден, Esc закрывает', { timeout: 600_000 }, async () => {
+test('every state: Tab reaches every button, focus visible, Esc closes', { timeout: 600_000 }, async () => {
   await each(async (s, page) => {
     await go(s.id, page);
     const lost = await page.evaluate(() => {
-      // Выбор перерисовывает лист, поэтому кнопку узнаём по месту в порядке хода.
+      // Selection redraws the sheet, so identify the button by its walk order.
       const all = (): HTMLElement[] => [...[...document.querySelectorAll('.screen')].at(-1)!.querySelectorAll('button')], got = new Set<number>(), bad: string[] = [];
       const want = all().flatMap((n, i) => (n.matches(':not(:disabled,[hidden],[tabindex="-1"])') && n.getClientRects().length ? [{ i, name: n.textContent, key: !!n.querySelector('.key') || n.matches('.charm-row') }] : []));
-      // Два круга: список справа меняется вслед за выбором слева.
+      // Two rounds: the right list changes following the left selection.
       for (let i = 0; i < want.length * 2; i++) {
         document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab', bubbles: true, cancelable: true }));
         const a = document.activeElement as HTMLElement, r = a.getBoundingClientRect();
         got.add(all().indexOf(a));
-        if (r.top < 0 || r.bottom > innerHeight || getComputedStyle(a, '::after').content === 'none') bad.push(`не видно: ${a.textContent}`);
+        if (r.top < 0 || r.bottom > innerHeight || getComputedStyle(a, '::after').content === 'none') bad.push(`not visible: ${a.textContent}`);
       }
-      // Дела артефакта сменяются делом линзы, пока идёшь мимо линз: у каждого есть своя клавиша. К чарам вещи у Искры входят Вводом: keys.test.ts.
-      return [...bad, ...want.filter((w) => !got.has(w.i) && !w.key).map((w) => `не дошёл: ${w.name}`)];
+      // Artifact actions are replaced by the lens action while passing lenses: each has its own key. Spark's item charms are entered with Enter: keys.test.ts.
+      return [...bad, ...want.filter((w) => !got.has(w.i) && !w.key).map((w) => `did not reach: ${w.name}`)];
     });
     assert.deepEqual(lost, [], s.id);
     const open = (): Promise<number> => page.evaluate(() => document.querySelectorAll('.screen:not(.leaving)').length), before = await open();
@@ -43,7 +43,7 @@ test('каждое состояние: до каждой кнопки доход
   });
 });
 
-test('контраст: каждая надпись в строках лавки, травницы и огранщицы не ниже 4,5, выбрана строка или нет', { timeout: 120_000 }, async () => {
+test('contrast: every label in shop, herbalist and gem cutter rows at least 4.5, row selected or not', { timeout: 120_000 }, async () => {
   const bad: string[] = [];
   let n = 0;
   for (const id of ['shop', 'shop-early', 'herbs', 'gems', 'gems-pick']) for (const scheme of ['plain', 'red-green', 'blue-yellow']) {
@@ -51,7 +51,7 @@ test('контраст: каждая надпись в строках лавки
     for (const at of [0, 1]) {
       await page.locator('.ware').nth(at).focus();
       const words = await page.evaluate(() => { const row = document.activeElement!, box = row.getBoundingClientRect(); return [...row.querySelectorAll<HTMLElement>('b,small,.versus,b+span')].filter((e) => e.textContent).map((e) => { const r = e.getBoundingClientRect(); return { text: e.textContent!, color: getComputedStyle(e).color, x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height }; }); });
-      // Фон снимаем без надписей: доски под строкой у каждой свои.
+      // Background shot without labels: boards under each line differ.
       await page.addStyleTag({ content: '.ware:focus>*{visibility:hidden!important}' }).then((e) => e.evaluate((s) => { (s as HTMLElement).id = 'hush'; }));
       const shot = (await page.locator('.ware').nth(at).screenshot()).toString('base64');
       await page.evaluate(() => document.getElementById('hush')!.remove());
@@ -65,7 +65,7 @@ test('контраст: каждая надпись в строках лавки
         return words.map((w) => {
           const d = g.getImageData(Math.round(w.x), Math.round(w.y), Math.max(1, Math.round(w.w)), Math.max(1, Math.round(w.h))).data, all: number[] = [];
           for (let i = 0; i < d.length; i += 16) all.push(light([d[i], d[i + 1], d[i + 2]]));
-          // Девять точек из десяти темнее этой: одна светлая прожилка доски букву не прячет.
+          // Nine pixels of ten darker than this: one light board streak doesn't hide a letter.
           all.sort((a, b) => a - b);
           const ink = light(w.color.match(/[\d.]+/g)!.slice(0, 3).map(Number)), back = all[Math.floor(all.length * 0.9)];
           return [w.text, (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05)] as const;
@@ -75,6 +75,6 @@ test('контраст: каждая надпись в строках лавки
     }
   }
   assert.deepEqual(bad, []);
-  assert.ok(n > 80, `надписей ${n}`);
+  assert.ok(n > 80, `labels ${n}`);
   assert.deepEqual(problems, []);
 });

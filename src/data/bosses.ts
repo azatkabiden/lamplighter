@@ -1,3 +1,4 @@
+import { t } from '../core/text.ts';
 import type { AttackDef, BossDef } from './types.ts';
 import { byId, circleWarn, deg, lineWarn, sectorWarn } from './units.ts';
 
@@ -6,7 +7,7 @@ const light = (id: string, windup: number, o: Partial<AttackDef> = {}): AttackDe
   ({ id, damage: LIGHT, windup, tail: 0.5, seat: 'free', warn: null, atTarget: false, heavy: false, element: 'none', numbers: {}, ...o });
 const heavy = (id: string, windup: number, o: Partial<AttackDef> = {}): AttackDef => light(id, windup, { damage: HEAVY, heavy: true, tail: 0.6, ...o });
 
-/** Ширина полос и размеры, которых нет в WORLDS, выбраны здесь. */
+/** Strip widths and sizes not in WORLDS are chosen here. */
 export const bossAttacks: AttackDef[] = [
   light('stump.roots', 0.8, { numbers: { lines: 3, len: 14, width: 1.6, spread: deg(30) } }),
   heavy('stump.fist', 0.9, { warn: circleWarn(4), atTarget: true }),
@@ -32,7 +33,7 @@ export const bossAttacks: AttackDef[] = [
   light('snuffer.combo', 0.5, { tail: 0.15, warn: sectorWarn(3, 115), numbers: { hits: 3 } }),
   light('snuffer.bolt', 0.6, { tail: 0.4, numbers: { speed: 12, range: 20 } }),
   light('snuffer.snuff', 0.5, { damage: 0, numbers: { every: 12 } }),
-  // Атаки прошлых боссов в третьей фазе.
+  // Past bosses' attacks in the third phase.
   light('snuffer.roots', 0.8, { numbers: { lines: 3, len: 14, width: 1.6, spread: deg(30) } }),
   heavy('snuffer.jump', 1, { warn: circleWarn(5), atTarget: true }),
   heavy('snuffer.burrow', 0.9, { warn: circleWarn(4), atTarget: true }),
@@ -42,24 +43,24 @@ export const bossAttacks: AttackDef[] = [
 type Row = Omit<BossDef, 'hp' | 'light' | 'heavy' | 'attacks'> & { hp?: number };
 const boss = (o: Row): BossDef => ({ hp: 3800, light: LIGHT, heavy: HEAVY, attacks: bossAttacks.filter((a) => a.id.startsWith(`${o.id}.`)).map((a) => a.id), ...o });
 
-/** arena: поперечник арены, м. */
+/** arena: arena across, m. */
 export const bosses = byId<BossDef>([
-  boss({ id: 'stump', name: 'Пень-Дед', level: '1-3', world: 'forest', r: 1.6, arena: 26, lens: 'heat', phases: [0.65, 0.3],
-    intro: 'Старый пень, на котором лес держал обиду.', about: 'Замани его в поваленный ствол, а в конце бей молодой побег.',
-    night: 'Пни-двойники, у настоящего огонёк в дупле.', dark: 'Стволы загораются и оставляют огонь.', numbers: { trunks: 4, stun: 4, summon: 4, sprout: 2 } }),
-  boss({ id: 'toad', name: 'Царь-Жаба', level: '2-3', world: 'swamp', r: 1.7, arena: 28, lens: 'tide', phases: [0.65, 0.3],
-    intro: 'Проглотил болотный маяк и светится изнутри.', about: 'Убей головастиков, пока он их не съел. В открытую пасть кидай бомбу или бей вспышкой.',
-    night: 'У прыжка вторая тень-обманка.', dark: 'Вода поднимается, остров меньше на четверть.', numbers: { summon: 6, eatAfter: 6, eatHeal: 0.03, gasStun: 4, mouth: 0.06, mouthCooldown: 12, shrink: 0.25 } }),
-  boss({ id: 'drill', name: 'Слепой Бур', level: '3-3', world: 'mines', hp: 3500, r: 1.7, arena: 30, lens: 'prism', phases: [0.65, 0.3],
-    intro: 'Огромный крот в шахтёрской каске, идёт на шум.', about: 'Ударь в колокол и отойди: крот врежется и оглохнет.',
-    night: 'Ложные бугры.', dark: 'Гасит кристаллы вокруг себя, видно только каску.', numbers: { bells: 4, bellUses: 2, stun: 4, summon: 3 } }),
-  boss({ id: 'owl', name: 'Ледяная Сова', level: '4-3', world: 'pass', r: 1.5, arena: 28, lens: 'rime', phases: [0.65, 0.3],
-    intro: 'Хранила звёзды и замёрзла вместе с ними.', about: 'Зажигай жаровни. После третьего пике она застрянет.',
-    night: 'Ледяные зеркала показывают ложную сову.', dark: 'Жаровня горит только 10 с.', numbers: { braziers: 3, brazierDark: 10, light: 5, hold: 1, stun: 4 } }),
-  boss({ id: 'snuffer', name: 'Гасильщик', level: '5-3', world: 'city', r: 0.6, arena: 30, lens: 'sunrise', phases: [0.7, 0.35],
-    intro: 'Гасит маяки. А фонарь держит бережно.', about: 'Бейся у зажжённых ламп. В конце поднеси ему фонарь.',
-    night: 'Гасит сразу две лампы.', dark: 'Тень Игната бьёт с задержкой.', numbers: { lamps: 8, lampTime: 15, hold: 1, light: 5, snuffEvery: 12, darkGuard: 0.4, summon: 2, offer: 0.05 } }),
+  boss({ id: 'stump', name: t('Old Man Stump'), level: '1-3', world: 'forest', r: 1.6, arena: 26, lens: 'heat', phases: [0.65, 0.3],
+    intro: t('An old stump the forest kept its grudge on.'), about: t('Lure him into a fallen trunk, and at the end hit the young sprout.'),
+    night: t('Decoy stumps, the real one has a light in its hollow.'), dark: t('Trunks catch fire and leave flames behind.'), numbers: { trunks: 4, stun: 4, summon: 4, sprout: 2 } }),
+  boss({ id: 'toad', name: t('Toad King'), level: '2-3', world: 'swamp', r: 1.7, arena: 28, lens: 'tide', phases: [0.65, 0.3],
+    intro: t('Swallowed the swamp beacon and glows from within.'), about: t('Kill the tadpoles before he eats them. Lob a bomb into his open mouth, or flash it.'),
+    night: t('His jump casts a second, decoy shadow.'), dark: t('The water rises, the island is a quarter smaller.'), numbers: { summon: 6, eatAfter: 6, eatHeal: 0.03, gasStun: 4, mouth: 0.06, mouthCooldown: 12, shrink: 0.25 } }),
+  boss({ id: 'drill', name: t('Blind Drill'), level: '3-3', world: 'mines', hp: 3500, r: 1.7, arena: 30, lens: 'prism', phases: [0.65, 0.3],
+    intro: t("A huge mole in a miner's helmet, drawn to noise."), about: t('Ring a bell and step away: the mole will crash into it and be stunned.'),
+    night: t('False mounds.'), dark: t('Puts out the crystals around him, only the helmet shows.'), numbers: { bells: 4, bellUses: 2, stun: 4, summon: 3 } }),
+  boss({ id: 'owl', name: t('Ice Owl'), level: '4-3', world: 'pass', r: 1.5, arena: 28, lens: 'rime', phases: [0.65, 0.3],
+    intro: t('Kept the stars and froze along with them.'), about: t('Light the braziers. After the third dive she gets stuck.'),
+    night: t('Ice mirrors show a false owl.'), dark: t('A brazier burns for only 10 s.'), numbers: { braziers: 3, brazierDark: 10, light: 5, hold: 1, stun: 4 } }),
+  boss({ id: 'snuffer', name: t('The Snuffer'), level: '5-3', world: 'city', r: 0.6, arena: 30, lens: 'sunrise', phases: [0.7, 0.35],
+    intro: t('Puts out beacons. Yet holds the lantern gently.'), about: t('Fight near lit lamps. At the end, offer him the lantern.'),
+    night: t('Snuffs two lamps at once.'), dark: t("Ignat's Shadow strikes with a delay."), numbers: { lamps: 8, lampTime: 15, hold: 1, light: 5, snuffEvery: 12, darkGuard: 0.4, summon: 2, offer: 0.05 } }),
 ]);
 
-/** Гасильщик 50-го этажа Бездны: бой его, а имя и вступление свои. */
-export const shadow = { name: 'Тень Игната', intro: 'Память о том, кто ходил один.' };
+/** The Snuffer of Abyss floor 50: the same fight, own name and intro. */
+export const shadow = { name: t("Ignat's Shadow"), intro: t('The memory of one who walked alone.') };

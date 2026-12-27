@@ -1,11 +1,11 @@
 import type { Sim } from '../../core/api.ts';
 import type { Actor, Id } from '../../core/types.ts';
 
-/** Зона, снаряд (из него может выйти лужа) или таймер погибшего ещё сработают. */
+/** The dead one's zone, projectile (may spawn a puddle) or timer will still fire. */
 const left = (s: Sim, id: Id): boolean =>
   s.w.zones.some((z) => !z.dead && z.owner === id) || s.w.shots.some((o) => !o.dead && o.owner === id) || s.w.timers.some((t) => !t.dead && t.owner === id);
 
-/** Хозяин погиб, а его лужа горит: запомнить его силу и черты (снаряд своё запёк при пуске). Сам объект скоро станет другим существом. */
+/** Owner died but the puddle burns: remember their strength and traits (a projectile baked its own at launch). The object will soon be another actor. */
 export function haunt(s: Sim, a: Actor): void {
   if (a.id === s.w.hero.id || !left(s, a.id)) return;
   s.w.mod.combat.ghosts.push({

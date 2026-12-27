@@ -1,183 +1,183 @@
-# Рендер
+# Render
 
-Снаружи нужен только `index.ts`: `createView(canvas, { quality, cold, warm })`. Остальное внутреннее. Проба со всеми возможностями: `tools/perf/probe.ts`.
+From outside only `index.ts` is needed: `createView(canvas, { quality, cold, warm })`. The rest is internal. A sample with all features: `tools/perf/probe.ts`.
 
-## Кадр
+## Frame
 
 ```ts
-const view = createView(canvas, { quality: 'high', ...FOREST });  // свет мира из mood.ts
-view.addStatic([{ model, at: matrix, id: 7 }]);                    // неподвижное, склеится по кускам 8 м
-view.addScatter({ lods, step, items, ids, shadow, height, grass }); // трава, деревья, мелочь копиями
-view.addGround(group, { at, scale, water, flow });                 // земля, вода
-const mobs = view.addCrowd(model, 'mob', 64), a = mobs.add();      // живые: один вызов на модель
-const boxes = view.addCrowd(barrel, 'prop', 16);                   // подвижное без костей: бочка, камень, дверь
-a.position.set(…); a.turn.copy(…); a.flash = 1; mobs.bones.set(a.row, кость, матрица);
-view.setLantern(точка, цвет, сила, дальность); view.setLamps([…]); view.setWarm(0…1);
-rig.apply(camera); view.setFade(fader.list);                       // стык с src/view/camera
-view.render(camera, фокус, dt);
+const view = createView(canvas, { quality: 'high', ...FOREST });  // world light from mood.ts
+view.addStatic([{ model, at: matrix, id: 7 }]);                    // static, merged by pieces of 8 m
+view.addScatter({ lods, step, items, ids, shadow, height, grass }); // grass, trees, small things as copies
+view.addGround(group, { at, scale, water, flow });                 // ground, water
+const mobs = view.addCrowd(model, 'mob', 64), a = mobs.add();      // living: one call per model
+const boxes = view.addCrowd(barrel, 'prop', 16);                   // moving without bones: barrel, stone, door
+a.position.set(…); a.turn.copy(…); a.flash = 1; mobs.bones.set(a.row, bone, matrix);
+view.setLantern(point, color, power, range); view.setLamps([…]); view.setWarm(0…1);
+rig.apply(camera); view.setFade(fader.list);                       // joint with src/view/camera
+view.render(camera, focus, dt);
 ```
 
-| Вызов | Что важно |
+| Call | What matters |
 |---|---|
-| `render(camera, focus, dt)` | `focus` это `rig.focus`: вокруг него тень солнца (квадрат ±22 м) и выбор ближних ламп. `dt` двигает ветер и воду, на паузе 0 |
-| `look.focus` | расстояние резкости, запас, пикселей на метр, предел. Первое число каждый кадр: расстояние от камеры до `rig.focus` |
-| `setWarm(w)` | 0 холод, 1 тепло, между ними всё смешивается само. Лампы мира гасит и зажигает вызывающий |
-| `setFade(list)` | см. «Прозрачные преграды» |
-| `setWind(x, z, сила)` | куда клонит траву и ели: 0 штиль, 1 обычный ветерок (так по умолчанию), 3 порыв, 4 предел. Постоянный наклон по ветру есть с любой силы больше 0, порывы начинаются выше 1. Менять плавно |
-| `setFog(k)` | множитель тумана из `Mood`: 1 как есть. Держится при смене теплоты, поэтому в `uFog` напрямую не пишите |
-| `setPanes(x, z, r, share)` | окна города: доля `share` горит всегда, остальные зажигаются внутри радиуса `r` от точки. Ставит `openWorld`, если у места есть `panes` |
-| `prepare(camera)` | рисует каждый материал по разу, чтобы первый враг, стекло или преграда не дали рывка. Зовите под экраном загрузки, когда всё положено; не позвали, сделает первый кадр |
-| `touchShadows()` | неподвижное изменилось: тень солнца перерисуется за 6 кадров |
-| `setPush(точка, радиус)` | трава расходится от героя |
-| `auto(draw)` | «Авто»: до 3 с замера, включает и возвращает качество. Только в меню |
-| `resize(w, h)` | в пикселях экрана, а не точках CSS. Доля разрешения берётся из качества |
-| `stats()` | вызовы, треугольники, время скрипта, полноэкранные проходы |
-| `dispose()` | освобождает всё, что положено в вид. Рендер, роспись, цели рисования и собранные программы остаются холсту. Новый уровень: закрыть вид и открыть новый на том же canvas |
+| `render(camera, focus, dt)` | `focus` is `rig.focus`: the sun shadow (a square of ±22 m) and the choice of nearest lamps go around it. `dt` moves wind and water, 0 on pause |
+| `look.focus` | focus distance, margin, pixels per meter, limit. The first number every frame: the distance from the camera to `rig.focus` |
+| `setWarm(w)` | 0 cold, 1 warm, everything between blends by itself. World lamps are put out and lit by the caller |
+| `setFade(list)` | see [Transparent obstacles](#transparent-obstacles) |
+| `setWind(x, z, power)` | where grass and firs lean: 0 calm, 1 an ordinary breeze (the default), 3 a gust, 4 the limit. A constant lean with the wind exists at any power above 0, gusts start above 1. Change smoothly |
+| `setFog(k)` | a multiplier of the fog from `Mood`: 1 as is. It holds when warmth changes, so do not write to `uFog` directly |
+| `setPanes(x, z, r, share)` | city windows: the share `share` is always lit, the rest light up inside the radius `r` around the point. `openWorld` sets it if the place has `panes` |
+| `prepare(camera)` | draws every material once, so that the first foe, glass or obstacle gives no jerk. Call it under the loading screen when everything is in place; if you did not, the first frame does it |
+| `touchShadows()` | something static changed: the sun shadow is redrawn in 6 frames |
+| `setPush(point, radius)` | grass parts around the hero |
+| `auto(draw)` | “Auto”: up to 3 s of measurement, turns on and returns the quality. Only in the menu |
+| `resize(w, h)` | in screen pixels, not CSS points. The resolution share comes from the quality |
+| `stats()` | calls, triangles, script time, full-screen passes |
+| `dispose()` | frees everything put into the view. The renderer, painting, render targets and built programs stay with the canvas. New level: close the view and open a new one on the same canvas |
 
-Потеря контекста восстанавливается сама. Ламп можно задать сколько угодно, рисуются 8 ближних к фокусу (на Низком 4). Вытесненная гаснет за 0,25 с в одном из двух запасных мест, занявшая её место так же разгорается; лампа, которой в прошлом кадре не было в списке, светит сразу, поэтому вспышка удара не запаздывает. Лампу узнают по объекту: держите один и тот же между кадрами (`lamps.ts`). Лампы считаются в вершинах: на крупных треугольниках пятно света грубое, поэтому стене или полу под лампой нужна сетка шагом около 0,5 м. `under` у лампы убирает свет круто вниз и ещё строже вверх: лампа маяка не прожигает крышу и подножие. Теней от ламп нет, поэтому их свет гаснет и в запечённых щелях (`bake` меньше 0,75): иначе он горит точками на стыках черепицы. Одновременно живых до 128, костей у модели до 48.
+Context loss recovers by itself. Any number of lamps can be set, the 8 nearest to the focus are drawn (4 on Low). A displaced one fades in 0.25 s in one of two spare slots, the one that took its place lights up the same way; a lamp that was not in the list in the previous frame shines at once, so a hit flash is not late. A lamp is recognized by its object: keep the same one between frames (`lamps.ts`). Lamps are computed in vertices: on large triangles the light spot is coarse, so a wall or floor under a lamp needs a grid with a step of about 0.5 m. `under` of a lamp removes light steeply down and even more strictly up: the beacon lamp does not burn through the roof and base. Lamps give no shadows, so their light also fades in baked crevices (`bake` below 0.75): otherwise it burns as dots in the joints of roof tiles. Up to 128 living at once, up to 48 bones per model.
 
-## Убрать, сдвинуть, обновить
+## Remove, move, update
 
-- `addStatic`, `addScatter`, `addGround`, `addSparks`, `addFx` возвращают вещь с `remove()`. Снимается всё, что положено этим вызовом, вместе с тенью и памятью. То, что может сломаться, кладите отдельным вызовом: из склейки один предмет не вынуть.
-- Двигается или часто исчезает: `addCrowd(model, 'prop', сколько)`. `add()` ставит, `remove(a)` убирает, `a.position`, `a.turn`, `a.scale`, `a.tint` и `a.flash` меняются на ходу. Костей не занимает, в 128 живых не входит. Всю толпу снимает `view.removeCrowd(толпа)`.
-- Лучи и туманные плоскости, `addFx`: у предметов и земли они тают за 1,6 м по глубине, прямой линии пересечения не видно. Пятну света, которое лежит на самой земле, дайте `lies: true`, иначе оно растает целиком.
-- Искры: `const s = view.addSparks(at, color)`, меняете те же массивы (x, y, z, радиус и цвет) и зовёте `s.refresh(сколько)`. Рисуются первые `сколько`.
+- `addStatic`, `addScatter`, `addGround`, `addSparks`, `addFx` return a thing with `remove()`. It removes everything put by that call, together with the shadow and memory. Put what can break with a separate call: one item cannot be taken out of a merge.
+- Moves or often disappears: `addCrowd(model, 'prop', count)`. `add()` places, `remove(a)` removes, `a.position`, `a.turn`, `a.scale`, `a.tint` and `a.flash` change on the go. It takes no bones and does not count toward the 128 living. The whole crowd is removed by `view.removeCrowd(crowd)`.
+- Rays and fog planes, `addFx`: near objects and ground they melt over 1.6 m of depth, no straight line of intersection is visible. Give `lies: true` to a light spot that lies on the ground itself, otherwise it melts whole.
+- Sparks: `const s = view.addSparks(at, color)`, change the same arrays (x, y, z, radius and color) and call `s.refresh(count)`. The first `count` are drawn.
 
-## Свои слои: `addLayer`
+## Your own layers: `addLayer`
 
-Вход для воды, погоды и эффектов. Перехватывать `renderer.render` не нужно.
+The entry for water, weather and effects. There is no need to intercept `renderer.render`.
 
 ```ts
 import { DEPTH_GLSL, LAYER_GLSL } from '../render/glsl.ts';
 const material = new THREE.RawShaderMaterial({
-  glslVersion: THREE.GLSL3, transparent: true, depthWrite: false,   // смешение любое: обычное, сложение, своё
-  uniforms: { ...view.shared, uMine: { value: 1 } },                 // общие величины по ссылке, обновляет рендер
+  glslVersion: THREE.GLSL3, transparent: true, depthWrite: false,   // any blending: normal, additive, your own
+  uniforms: { ...view.shared, uMine: { value: 1 } },                 // shared uniforms by reference, updated by the render
   vertexShader, fragmentShader: LAYER_GLSL + `…`,
 });
-const remove = view.addLayer(mesh, 5.6);                            // Mesh, Points, Line или Group, порядок; вызов remove() снимает
-view.addLayer(rain, 9, { depth: true });                            // шейдеру нужна глубина мира
+const remove = view.addLayer(mesh, 5.6);                            // Mesh, Points, Line or Group, order; calling remove() takes it off
+view.addLayer(rain, 9, { depth: true });                            // the shader needs the world depth
 ```
 
-- `view.shared`: `uTime`, `uWarm`, `uEye`, `uGaze`, `uSunDir`, `uSunCol`, `uAmb`, `uLan`, `uLanCol`, `uLampPos`, `uLampCol`, `uLamps`, `uFogCol`, `uFog`, тени, `tNoise`, `tPaint`, `tEnv`. Доступен сразу после `createView`. Своё имя не должно совпасть с общим.
-- `LAYER_GLSL` даёт функции света: `ambient(n)`, `lamps(p, n)`, `falloff(d, r)`, `sunShade(p, n, мягко)`, `lanShade`, `fogOf(p)`. Вершинному шейдеру он тоже годится.
-- Цвет отдаётся линейным, до экспозиции. Туман: `mix(цвет, uFogCol, fogOf(p))`, при сложении умножение на `1 - fogOf(p)`.
-- **Живых видно в темноте.** У врага и героя по верхнему краю идёт холодная кромка «луны»: она светит из-за фигуры сверху, куда бы ни смотрела камера. У врага ещё светлее верх тела, ярче рога и глаза. Цвет и силу задаёт `rim` в настроении мира. Под каждым с костями (больше пяти) лежит тёмное пятно: все пятна одним вызовом, ширина берётся из модели (`footOf`). Высоту пола даёт `actor.floor`, без неё пятно лежит под `position`.
-- **Порядок.** Непрозрачное: 0 живые, 1 предметы, 2 деревья, 3 трава, 4 земля. Прозрачное после всего непрозрачного: 5 вода, 6 стекло, 7 лучи, 8 искры, 8,2–8,4 прозрачные преграды. После всего мира (`depth: true`) силуэт героя за врагом, который его закрыл (`src/view/hero/shade.ts`; закрыт ли, считает `src/view/stage/cover.ts`). Кто ближе, герой или враг, он сравнивает по своей маске, а не по глубине кадра: в неё пишет себя бледная преграда, и врага за ней уже не узнать. Пятна под ногами 5,03, зоны на земле 5,1, дождь и снег 8,6. В группе порядок детей (`renderOrder` до 999) сохраняется. `Points` и `Line` слушаются порядка так же, `Sprite` не поддержан: `addLayer` бросит ошибку.
-- Обычный слой проверяется глубиной мира сам. **`depth: true`** нужен, только если шейдер читает глубину (мягкие края дыма, туман по толщине): добавьте `DEPTH_GLSL`, `sceneZ()` это расстояние до нарисованного, `layerZ(p)` до точки слоя, закрытое убирайте альфой. Стоит одну смену цели на кадр.
-- **Слой с `depth: true` всегда поверх обычных**, даже с меньшим номером: он рисуется вторым заходом, после всех слоёв без глубины и искр. Номер решает только между такими же, лучи `addFx` среди них стоят на 7. Нужно под водой или стеклом: делайте обычный слой.
-- **Вода глубину не пишет**: `sceneZ()` над рекой отдаёт дно, а не поверхность. Дым и туман над водой ограничивайте высотой сами. Прозрачные слои и искры в глубину тоже не попадают.
-- Отсечение по кадру у слоя выключено, матрицы считаются один раз при добавлении: двигаете `Object3D`, зовите `updateMatrixWorld()`.
-- Потерю контекста рендер берёт на себя: сетки, материалы и текстуры слоя заливаются заново. Нарисованное в свою цель восстановите сами.
+- `view.shared`: `uTime`, `uWarm`, `uEye`, `uGaze`, `uSunDir`, `uSunCol`, `uAmb`, `uLan`, `uLanCol`, `uLampPos`, `uLampCol`, `uLamps`, `uFogCol`, `uFog`, shadows, `tNoise`, `tPaint`, `tEnv`. Available right after `createView`. Your own name must not match a shared one.
+- `LAYER_GLSL` gives the light functions: `ambient(n)`, `lamps(p, n)`, `falloff(d, r)`, `sunShade(p, n, soft)`, `lanShade`, `fogOf(p)`. It suits a vertex shader too.
+- Color is output linear, before exposure. Fog: `mix(color, uFogCol, fogOf(p))`, with additive blending a multiplication by `1 - fogOf(p)`.
+- **The living are visible in the dark.** A cold rim of “moon” runs along the upper edge of a foe and the hero: it shines from behind the figure from above, wherever the camera looks. A foe also has a lighter top of the body, brighter horns and eyes. The color and power are set by `rim` in the world mood. Under everyone with bones (more than five) lies a dark spot: all spots in one call, the width comes from the model (`footOf`). The floor height is given by `actor.floor`, without it the spot lies under `position`.
+- **Order.** Opaque: 0 living, 1 objects, 2 trees, 3 grass, 4 ground. Transparent after everything opaque: 5 water, 6 glass, 7 rays, 8 sparks, 8.2–8.4 transparent obstacles. After the whole world (`depth: true`) comes the silhouette of the hero behind a foe that covered them (`src/view/hero/shade.ts`; whether they are covered is computed by `src/view/stage/cover.ts`). It compares who is nearer, the hero or the foe, by its own mask and not by the frame depth: a pale obstacle writes itself into that, and a foe behind it can no longer be recognized. Spots under the feet 5.03, zones on the ground 5.1, rain and snow 8.6. In a group the order of children (`renderOrder` up to 999) is kept. `Points` and `Line` obey the order too, `Sprite` is not supported: `addLayer` throws an error.
+- An ordinary layer is checked against the world depth by itself. **`depth: true`** is needed only if the shader reads the depth (soft smoke edges, fog by thickness): add `DEPTH_GLSL`, `sceneZ()` is the distance to what is drawn, `layerZ(p)` to the point of the layer, remove what is covered with alpha. It costs one target switch per frame.
+- **A layer with `depth: true` is always on top of ordinary ones**, even with a smaller number: it is drawn in a second pass, after all layers without depth and sparks. The number decides only among its own kind, `addFx` rays stand among them at 7. If it must be under water or glass, make an ordinary layer.
+- **Water does not write depth**: over a river `sceneZ()` returns the bottom, not the surface. Limit smoke and fog over water by height yourself. Transparent layers and sparks do not get into the depth either.
+- Frustum culling is off for a layer, matrices are computed once when it is added: if you move the `Object3D`, call `updateMatrixWorld()`.
+- The render takes context loss on itself: meshes, materials and textures of the layer are uploaded anew. Restore what was drawn into your own target yourself.
 
-## Погода и вода мира: `src/view/world`
+## World weather and water: `src/view/world`
 
 ```ts
-const world = openWorld(canvas, { map, place, quality, calm, lessFlashes });   // сам зовёт createView, вид лежит в world.view
+const world = openWorld(canvas, { map, place, quality, calm, lessFlashes });   // calls createView itself, the view is in world.view
 world.view.addStatic(…); world.setLamps([{ at, color, power, range, cold: 0, warm: 1, flicker: 0.1, prism: false }]);
-world.view.setLantern(точка, цвет, сила * PLACES[place].lantern, дальность);   // на снегу фонарь слабее, иначе всё белое
-world.frame(s.w, camera, rig.focus, dt);                                       // вместо view.render, на паузе dt 0
+world.view.setLantern(point, color, power * PLACES[place].lantern, range);     // the lantern is weaker on snow, otherwise all is white
+world.frame(s.w, camera, rig.focus, dt);                                       // instead of view.render, dt is 0 on pause
 ```
 
-- **`openWorld`**: `place` нужен только Бездне (`'abyss'`), остальным хватает `map.world`. Теплоту, туман и ветер ставит он: `setWarm`, `setFog`, `setWind` и `view.setLamps` сами не зовите. Новый уровень: `dispose()` и открыть заново.
-- **`setLamps`**: сюда идут все фонари и кристаллы уровня, сколько угодно. `cold` и `warm` это доля силы до маяка и после. Они же открывают темноту: видно у 16 ближних на любом качестве, хотя светит на Низком только 4. Лампы меняются через затухание. Список задаёт всё заново и сразу, поэтому каждый кадр его не зовите: силу меняйте в самих объектах (`cold`, `warm`), места через `at`.
-- **`setQuality(level, own?)`** меняет рендер и погоду вместе. После `view.auto()` позовите с тем, что он выбрал. **`setComfort({ calm, lessFlashes })`**: «Меньше движения» и «Меньше вспышек» на ходу.
-- **Вода**: `shores.bed(x, z)` высота дна, по ней вырезают землю; `shores.stand(x, z)` куда ставить ноги, на льду это лёд; `depth(x, z, env.water)` глубина как на картинке, `surface` высота воды. Эффектам в `height` отдавайте `surface`, где `depth` больше 0, и `stand` в остальных местах: иначе круг опасной зоны на берегу уходит под землю. Берег расходится с прямоугольниками sim не больше чем на 0,9 м: ставьте вещи у воды с этим запасом. Круги от шагов рисуются сами, от упавшего предмета: `ripple(x, z, 0.6)`.
-- **Своя погода уровня**: добавьте строку в `PLACES[место].plan` (`moods.ts`): имя, секунды, сила `mist`, `rain`, `snow`, `motes`, `leaves`, `breeze`, `storm` от 0 до 1. Уровень включает её через `env.weather = 'имя'`, пустая строка возвращает круг по времени. Погода из `plan` попадает и в круг, секунд нужно больше 24. Порыв это зона sim с `windX`, `windZ`.
-- **Порядок слоёв**: вода 5, плёнка на мостовой 5,02, круги 5,04, темнота и свет волны 5,06, туман 5,08, газ 5,09, дальше следы и зоны эффектов 5,1–5,15 и преграды, брызги 5,7, листья 8,4, светлячки 8,5, осадки 8,6, числа урона 9. Всё, что ниже 5,06, темнота гасит, поэтому опасное кладите выше 5,1.
-- **Проверка**: `node dev/world-verify.ts часть`, список частей в начале файла; смотреть глазами `dev/world.html?place=swamp&warm=0`.
+- **`openWorld`**: only the Abyss needs `place` (`'abyss'`), `map.world` is enough for the rest. It sets warmth, fog and wind: do not call `setWarm`, `setFog`, `setWind` and `view.setLamps` yourself. New level: `dispose()` and open again.
+- **`setLamps`**: all lanterns and crystals of the level go here, any number. `cold` and `warm` are the share of power before the beacon and after. They also open the darkness: the 16 nearest are visible at any quality, though only 4 shine on Low. Lamps change through a fade. The list sets everything anew and at once, so do not call it every frame: change the power in the objects themselves (`cold`, `warm`), places through `at`.
+- **`setQuality(level, own?)`** changes the render and the weather together. After `view.auto()` call it with what that chose. **`setComfort({ calm, lessFlashes })`**: “Less motion” and “Fewer bright flashes” on the go.
+- **Water**: `shores.bed(x, z)` is the height of the bottom, the ground is cut by it; `shores.stand(x, z)` where to put the feet, on ice it is the ice; `depth(x, z, env.water)` the depth as in the picture, `surface` the water height. Give effects in `height` the `surface` where `depth` is above 0, and `stand` elsewhere: otherwise the circle of a danger zone on the bank goes underground. The bank differs from the sim rectangles by at most 0.9 m: place things near water with this margin. Ripples from steps are drawn by themselves, from a fallen object: `ripple(x, z, 0.6)`.
+- **A level's own weather**: add a row to `PLACES[place].plan` (`moods.ts`): name, seconds, the power of `mist`, `rain`, `snow`, `motes`, `leaves`, `breeze`, `storm` from 0 to 1. The level turns it on with `env.weather = 'name'`, an empty string returns the round by time. Weather from `plan` gets into the round too, it needs more than 24 seconds. A gust is a sim zone with `windX`, `windZ`.
+- **Layer order**: water 5, film on the pavement 5.02, ripples 5.04, darkness and wave light 5.06, fog 5.08, gas 5.09, then tracks and effect zones 5.1–5.15 and obstacles, splashes 5.7, leaves 8.4, fireflies 8.5, precipitation 8.6, damage numbers 9. Darkness puts out everything below 5.06, so put danger above 5.1.
+- **Check**: `node dev/world-verify.ts part`, the list of parts is at the start of the file; to look by eye: `dev/world.html?place=swamp&warm=0`.
 
-## Формат модели
+## Model format
 
-`Model` в `model.ts`: `{ lods, bones?, points?, radius }`. В файл и обратно: `packModel`, `unpackModel(buffer, сдвиг)`, моделей в одном файле может быть много. Three для сборки не нужен.
+`Model` in `model.ts`: `{ lods, bones?, points?, radius }`. Into a file and back: `packModel`, `unpackModel(buffer, offset)`, one file can hold many models. The build does not need Three.
 
-`lods[i]` содержит группы: `solid` предметы и живые, `leaf` листва и трава, `glass` прозрачное светящееся стекло. Каждая группа это один вызов на материал, поэтому не дробите. `addStatic` берёт `lods[0]`, `addCrowd` берёт все, `addScatter` получает ступени списком, `addGround` одну сетку. `radius` это сфера вокруг начала координат модели, она решает, виден ли живой.
+`lods[i]` holds groups: `solid` objects and the living, `leaf` foliage and grass, `glass` transparent glowing glass. Every group is one call per material, so do not split them up. `addStatic` takes `lods[0]`, `addCrowd` takes all, `addScatter` gets the steps as a list, `addGround` one mesh. `radius` is a sphere around the origin of the model, it decides whether a living one is visible.
 
-Все числа целые, на вершину 28 байт (с костями 32):
+All numbers are integers, 28 bytes per vertex (32 with bones):
 
-| Массив | Тип | Что лежит |
+| Array | Type | What it holds |
 |---|---|---|
-| `position` | Int16 ×4 | x, y, z в 1/4096 м (`UNIT`), предел ±8 м от начала модели. Четвёртое: размах качания на ветру в тех же единицах (трава: 0,1 от высоты) |
-| `normal` | Int8 ×4 | нормаль ×127. Четвёртое: сколько мха разрешено на камне и дереве, 0…127 |
-| `color` | Uint8 ×4 | **корень** из линейного цвета ×255. Четвёртое: самосвечение своим цветом, 255 это ×4 |
-| `bake` | Uint8 ×4 | затенение (255 открыто), ребро (255 острое выпуклое, там стирается краска), щель, номер материала |
-| `paint` | Int16 ×4 | координаты росписи в 1/4096 м. Четвёртое не занимайте |
-| `skin` | Uint8 ×4 | кость, кость, вес первой 0…255, пусто. Только у живых |
-| `index` | Uint16 или Uint32 | треугольники против часовой стрелки |
+| `position` | Int16 ×4 | x, y, z in 1/4096 m (`UNIT`), a limit of ±8 m from the origin of the model. Fourth: the sway in the wind in the same units (grass: 0.1 of the height) |
+| `normal` | Int8 ×4 | normal ×127. Fourth: how much moss is allowed on stone and wood, 0…127 |
+| `color` | Uint8 ×4 | the **square root** of the linear color ×255. Fourth: self-glow in its own color, 255 is ×4 |
+| `bake` | Uint8 ×4 | occlusion (255 open), edge (255 sharp convex, paint wears off there), crevice, material number |
+| `paint` | Int16 ×4 | painting coordinates in 1/4096 m. Do not use the fourth |
+| `skin` | Uint8 ×4 | bone, bone, weight of the first 0…255, empty. Only for the living |
+| `index` | Uint16 or Uint32 | triangles counterclockwise |
 
-**Координаты росписи.** Это положение точки в местных осях детали, в метрах: дерево волокном вдоль y, хвоя вдоль y. Проекцию по трём осям шейдер выбирает сам. У повёрнутой доски координаты берите до поворота, иначе волокно пойдёт поперёк. Роспись повторяется через 4 м (`PAINT_PERIOD`), поэтому сдвиг детали можно сворачивать на 4 м, но целиком на связный кусок, а не по вершинам.
+**Painting coordinates.** This is the position of a point in the local axes of the part, in meters: wood with its grain along y, needles along y. The shader chooses the projection over three axes by itself. For a turned board take the coordinates before the turn, otherwise the grain runs across. The painting repeats every 4 m (`PAINT_PERIOD`), so the shift of a part can be wrapped by 4 m, but for a whole connected piece, not per vertex.
 
-**Затенение и рёбра** печёт генератор модели: крупное затенение в кадре добавляет сам рендер, а щели между деталями берутся только отсюда.
+**Occlusion and edges** are baked by the model generator: the render adds the large-scale occlusion in the frame itself, but crevices between parts come only from here.
 
-**Третий байт `bake`** у обычных материалов щель, у `glow` вид свечения `GLOW`, у `skin` улыбка.
+**The third byte of `bake`** is the crevice for ordinary materials, the glow kind `GLOW` for `glow`, the smile for `skin`.
 
-Материалы (`MAT`): stone, wood, cloth, leather, metal, skin, leaf, fur, horn, moss, hair, eye, plain, gem, mush, steel, glow и рукоделие героя: hood, tunic, knit, strap, boot, glove. Вышивка, вязка, лицо и глаза считаются формулой в осях детали, поэтому работают только у `addCrowd(…, 'hero', …)` и ждут те же координаты, что в эталоне F2.
+Materials (`MAT`): stone, wood, cloth, leather, metal, skin, leaf, fur, horn, moss, hair, eye, plain, gem, mush, steel, glow and the hero's handicraft: hood, tunic, knit, strap, boot, glove. Embroidery, knitting, the face and eyes are computed by a formula in the axes of the part, so they work only with `addCrowd(…, 'hero', …)` and expect the same coordinates as in the F2 reference.
 
-`glow` не освещается и не отбрасывает тень, цвет вершины умножается на яркость вида из `Mood.glow`. Свет вокруг него ставится отдельно лампой.
+`glow` is not lit and casts no shadow, the vertex color is multiplied by the brightness of the kind from `Mood.glow`. The light around it is set separately with a lamp.
 
-Стороны: `solid` отсекает изнанку, герой и `leaf` видны с двух сторон. Плащу врага нужна толщина или вторая сторона.
+Sides: `solid` culls back faces, the hero and `leaf` are visible from both sides. A foe's cloak needs thickness or a second side.
 
-## Ступени живых
+## Steps of the living
 
-`addCrowd` рисует всех одной ступенью: `lods[0]`, на Низком `lods[1]`, герой всегда в `lods[0]`. По расстоянию и по числу врагов ступень не меняется: смена на глазах видна. Вместо этого сетка живых упрощается один раз при запекании (`tools/bake/thin.ts`): точка сходится с соседкой, если поверхность сдвинется не больше чем на 12 мм (у сеток тяжелее 12 тыс. треугольников 15 мм) и цвет, затенение, кости почти те же. Это минус 20–60% треугольников без видимой разницы. В обе тени идёт `lods[1]`, поэтому силуэт у неё должен совпадать с первой; для теней она ещё упрощена до сдвига 5 см, у героя до 1 см, готовый список граней `dark` лежит в файле. Ориентир: 8 тыс. и 3–4 тыс.
+`addCrowd` draws everyone with one step: `lods[0]`, on Low `lods[1]`, the hero always in `lods[0]`. The step does not change with distance or the number of foes: a change before the eyes is visible. Instead the mesh of the living is simplified once during baking (`tools/bake/thin.ts`): a point merges with its neighbor if the surface moves by at most 12 mm (15 mm for meshes heavier than 12 thousand triangles) and the color, occlusion and bones are almost the same. This is minus 20–60% of the triangles without a visible difference. `lods[1]` goes into both shadows, so its silhouette must match the first; for shadows it is simplified further to a shift of 5 cm, 1 cm for the hero, the ready face list `dark` lies in the file. A guideline: 8 thousand and 3–4 thousand.
 
-## Скелет
+## Skeleton
 
-`bones`: имя, номер родителя, точка в позе покоя. `Crowd.bones.set(row, кость, m)` ждёт матрицу 4×4 по столбцам, которая переводит точку модели **из позы покоя в текущую** (мировая матрица кости × обратная в покое). Родителей рендер не складывает, это делает `src/view/anim`. На вершину две кости. `points` это именованные места: хват, фонарь.
+`bones`: name, parent number, point in the rest pose. `Crowd.bones.set(row, bone, m)` expects a 4×4 matrix by columns that takes a point of the model **from the rest pose to the current one** (the bone's world matrix × the inverse at rest). The render does not add up parents, `src/view/anim` does. Two bones per vertex. `points` are named places: grip, lantern.
 
-## Расстановка
+## Scatter
 
-`items`: по 11 чисел (`ITEM`): x, y, z, размер, кватернион, множитель цвета (1 не меняет, предел 2). `step`: какой ступенью рисовать, обычно 0; у деревьев, травы и мелочи 1. На Низком берётся следующая. Ступень одна на всё поле и зависит только от качества: облик того, что в кадре, при ходьбе, в толпе и при шагах автокачества не меняется (`src/app/game/steady.test.ts`). Экономим за кадром: каждая копия отсекается по пирамиде вида отдельно, а не клеткой. При камере T22 герой в 21 м, ближний край кадра примерно в 16 м, дальний в 45 м, поэтому выбранная ступень должна хорошо выглядеть в 16 м. `height` это высота модели с запасом. `grass: true`: на Низком рисуется 60% пучков, всегда одни и те же.
+`items`: 11 numbers each (`ITEM`): x, y, z, size, quaternion, color multiplier (1 does not change, the limit is 2). `step`: which step to draw, usually 0; 1 for trees, grass and small things. On Low the next one is taken. There is one step for the whole field and it depends only on the quality: the look of what is in the frame does not change while walking, in a crowd or on auto quality steps (`src/app/game/steady.test.ts`). We save outside the frame: every copy is culled by the view frustum separately, not by a cell. With the T22 camera the hero is 21 m away, the near edge of the frame about 16 m, the far one 45 m, so the chosen step must look good at 16 m. `height` is the model height with a margin. `grass: true`: on Low 60% of the tufts are drawn, always the same ones.
 
-**Тонкое вдали.** У низкой листвы без `ids` (`height` меньше 2: трава, цветы, папоротник) травинка на экране не бывает уже 1,24 точки, шейдер расширяет её сам. Для этого нужно, чтобы вершины поперёк травинки имели одинаковый `paint.y`.
+**Thin things far away.** For low foliage without `ids` (`height` below 2: grass, flowers, fern) a blade on screen is never narrower than 1.24 pixels, the shader widens it by itself. For this the vertices across a blade must have the same `paint.y`.
 
-**Запас по треугольникам.** Предел 1,4 млн, на M5 миллион стоит около 2 мс. В самых густых местах с толпой 40: лес 1,2–1,3 млн, топи 1,1, шахты и лагерь 0,9, город 0,7. Рисуемая ступень: ель около 2 тыс., берёза 1,2 тыс., скала стены 0,75 тыс., пучок травы 15, камешки и цветы 50–110. Всё остальное делает последний шаг запекания, `finish` в `tools/bake/thin.ts`: упрощает ели, коряги и пни; у стен, домов, скал и кустов россыпи (`INNER`) снимает грани, которых не видно ни с одной стороны сверху, это до половины сетки; переставляет грани (`order.ts`), чтобы видеокарта не считала одну точку дважды, в лесу это 0,5 мс. Правка этих двух файлов просит перепечь все модели. В игре при загрузке сетки не считаются. Мелочь под сплошной чащей не сажаем (`dark` в россыпи леса и шахт).
+**Triangle reserve.** The limit is 1.4 M, on M5 a million costs about 2 ms. In the densest places with a crowd of 40: forest 1.2–1.3 M, marshes 1.1, mines and camp 0.9, city 0.7. The drawn step: a fir about 2 thousand, a birch 1.2 thousand, a wall rock 0.75 thousand, a tuft of grass 15, pebbles and flowers 50–110. Everything else is done by the last step of baking, `finish` in `tools/bake/thin.ts`: it simplifies firs, snags and stumps; for walls, houses, rocks and scattered bushes (`INNER`) it removes faces not visible from any side above, that is up to half of the mesh; it reorders faces (`order.ts`) so that the graphics card does not compute one point twice, in the forest that is 0.5 ms. A change of these two files asks to rebake all models. The game computes no meshes on loading. We plant no small things under a solid thicket (`dark` in the scatter of the forest and mines).
 
-`far` в `addStatic` отрезает мелочь, она склеивается отдельно от крупного и не бросает тень фонаря. Копия больше примерно 100 раз на экране: `addScatter`, иначе `addStatic`.
+`far` in `addStatic` cuts off small things, they are merged separately from large ones and cast no lantern shadow. A copy is on screen more than about 100 times: `addScatter`, otherwise `addStatic`.
 
-## Земля и вода
+## Ground and water
 
-Это `Group` в тех же осях (`scale` растягивает ±8 м). Земля: `paint` = расстояния в метрах до середины тропы, до воды и до центра утоптанной площадки, не больше 7,9; тропа кончается около 1 м, берег около 1,2 м, площадка около 2,75 м, край ломает шум. `bake` = (затенение, ребро, щель), как у предметов. Вода: `paint` = (поперёк русла, глубина в метрах, 0). `flow: [x, z]` задаёт течение в метрах в секунду, в любую сторону, у каждой реки своё; `[0, 0]` это пруд. В воде отражаются небо, фонарь и лампы. Рисовать воду рендера не обязательно: не зовите `addGround` с `water` или снимите её через `remove()`, берег останется.
+This is a `Group` in the same axes (`scale` stretches ±8 m). Ground: `paint` = distances in meters to the middle of the path, to the water and to the center of a trodden clearing, at most 7.9; the path ends at about 1 m, the bank at about 1.2 m, the clearing at about 2.75 m, noise breaks the edge. `bake` = (occlusion, edge, crevice), as for objects. Water: `paint` = (across the channel, depth in meters, 0). `flow: [x, z]` sets the current in meters per second, in any direction, each river its own; `[0, 0]` is a pond. The water reflects the sky, the lantern and lamps. You need not use the render's water: do not call `addGround` with `water` or take it off with `remove()`, the bank stays.
 
-Цвета травы, земли и берега лежат в `Mood.soil`, воды в `Mood.water` (глубина, мель, струи, пена), мха в `Mood.moss` (тёмный, светлый), грибов в `Mood.mush` (низ, верх шляпки). Последние три необязательны, без них как в лесу. Пример заполнения: `ground` в `tools/perf/level.ts`.
+The colors of grass, ground and bank lie in `Mood.soil`, of water in `Mood.water` (depth, shallows, streams, foam), of moss in `Mood.moss` (dark, light), of mushrooms in `Mood.mush` (bottom, top of the cap). The last three are optional, without them it is as in the forest. An example of filling them in: `ground` in `tools/perf/level.ts`.
 
-## Прозрачные преграды
+## Transparent obstacles
 
-Дайте предмету номер `id` из `Blocker` камеры: в `addStatic` поле `id`, в `addScatter` массив `ids` (−1 не преграда). Каждый кадр `view.setFade(fader.list)`. Рендер сам находит предмет внутри склеенного куска по точке основания, вырезает его и рисует поверх кадра ближней поверхностью с нужной прозрачностью. Тень остаётся.
+Give an object the number `id` from the camera's `Blocker`: the field `id` in `addStatic`, the array `ids` in `addScatter` (−1 is not an obstacle). Every frame `view.setFade(fader.list)`. The render itself finds the object inside a merged piece by its base point, cuts it out and draws it over the frame as the nearest surface with the needed transparency. The shadow stays.
 
-- Глубину почти невидимый предмет пишет не ближе кромки резкого: иначе размытие приняло бы его за близкое и съело героя с боссом позади.
-- Предметы с одной точкой основания становятся прозрачными вместе. Это удобно для дома из частей.
-- Свечение гаснет вместе с преградой: огни умножаются на ту же долю, окна не остаются висеть в воздухе.
-- Одновременно до 40 точек основания: ствол и крона одной ели занимают одно место. Если их больше, прозрачны 40 ближних к герою.
-- Копия из `addCrowd(…, 'prop')`: поле `opacity` меньше 1. Мест не занимает. Лианы и мелочь на стене кладите в саму модель, россыпь `addScatter` за стеной не последует.
-- Цена: один-два вызова на модель, сколько бы копий и ступеней прозрачности ни было, и второй обсчёт вершин куска. Свою глубину сначала пишут только модели от 500 треугольников (`DEEP`). Без преград бесплатно.
+- An almost invisible object writes its depth no nearer than the edge of the sharp range: otherwise the blur would take it for something close and eat the hero and the boss behind it.
+- Objects with one base point become transparent together. This is handy for a house made of parts.
+- Glow fades together with the obstacle: lights are multiplied by the same share, windows are not left hanging in the air.
+- Up to 40 base points at once: the trunk and crown of one fir take one slot. If there are more, the 40 nearest to the hero are transparent.
+- A copy from `addCrowd(…, 'prop')`: the field `opacity` below 1. It takes no slots. Put vines and small things on a wall into the model itself, an `addScatter` scatter will not follow the wall.
+- Price: one or two calls per model, however many copies and levels of transparency there are, and a second pass over the vertices of the piece. Only models from 500 triangles write their own depth first (`DEEP`). Free without obstacles.
 
-## Как это устроено
+## How it works
 
-- Солнце и фонарь считаются в пикселе у предметов, земли и живых, лампы в вершинах. Листва освещается в вершинах и берёт одну выборку росписи.
-- Роспись рисуется один раз на старте: 15 слоёв 512², цвет и рельеф.
-- Тень солнца: неподвижное в готовой карте, она строится за 6 кадров при сдвиге на 2 м, живые каждый кадр рисуются в свою карту вдвое меньше (±16 м от фокуса). Россыпь идёт в тень первой ступенью не тяжелее 1200 треугольников (`SHADE_TRIANGLES`). Толпы дальше карты солнца или света фонаря в эту карту не рисуются. При смене теплоты солнце у готовой карты идёт шагами по 0,08 радиана: старая и новая тени 30 кадров перетекают друг в друга, в конце тень стоит точно. У живых и у самого света солнце идёт плавно. Шейдер берёт темнейшую из двух. На земле тень ослаблена (`Mood.sun.shade`), на предметах полная: так в эталоне.
-- Тень фонаря: одна развёртка вокруг него вместо шести граней.
-- В основном проходе нет `discard`: он отключает на Apple отсечение скрытых пикселей. Не добавляйте.
-- В кадре нет вызовов, которые ждут видеокарту: `getParameter`, `readPixels`, `getError`. В Three их прячут `copyTextureToTexture` и частичная заливка текстур, поэтому кости заливаются своим `texSubImage2D`, только изменённые строки. За этим следят `render.test.ts` и `verify.ts part=бой`.
-- Свет фонаря вблизи ограничен (`lanFall`): дальше 2 м он как у лампы, у самого огня не ярче заданного предела, у живых предел ниже. Край его тени на живых шире, чем на земле.
-- Вязка и строчка у `hero` наклоняют нормаль по высоте нити, пока нить крупнее пикселя.
-- `flat` в шейдерах нельзя: WebKit ради него переписывает индексы на каждый вызов.
-- После мира: затенение и размытие в половине разрешения, свечение от четверти вниз, сборка с FXAA.
-- Сглаживание: MSAA 2× и FXAA на Высоком, только FXAA на Среднем и Низком. Дрожь краёв при движении камеры мерит `tools/perf/shimmer.ts`.
-- Качества и список упрощений: `quality.ts`.
-- Вызовов в кадре не больше 250. Непрозрачное идёт по материалам: смена материала в Three заливает заново все общие величины.
-- По той же причине таблица свойств материалов записана в сам шейдер (`materialTable`), а не передаётся величиной.
-- Окно любого размера рисует не больше `PIXELS` точек (`src/app/game/index.ts`), доля плотности может быть меньше 1.
+- The sun and the lantern are computed per pixel for objects, ground and the living, lamps in vertices. Foliage is lit in vertices and takes one painting sample.
+- The painting is drawn once at the start: 15 layers of 512², color and relief.
+- Sun shadow: static things are in a ready map, it is built in 6 frames on a shift of 2 m, the living are drawn every frame into their own map of half the size (±16 m from the focus). Scatter goes into the shadow with the first step not heavier than 1200 triangles (`SHADE_TRIANGLES`). Crowds beyond the sun map or the lantern light are not drawn into that map. When warmth changes, the sun of the ready map moves in steps of 0.08 radian: the old and the new shadow flow into each other for 30 frames, at the end the shadow is exact. For the living and for the sunlight itself the sun moves smoothly. The shader takes the darker of the two. On the ground the shadow is weakened (`Mood.sun.shade`), on objects it is full: as in the reference.
+- Lantern shadow: one unwrap around it instead of six faces.
+- The main pass has no `discard`: on Apple it turns off hidden pixel removal. Do not add it.
+- The frame has no calls that wait for the graphics card: `getParameter`, `readPixels`, `getError`. In Three they are hidden in `copyTextureToTexture` and partial texture uploads, so bones are uploaded with our own `texSubImage2D`, only the changed rows. `render.test.ts` and `verify.ts part=fight` watch this.
+- The lantern light up close is limited (`lanFall`): beyond 2 m it is like a lamp's, right at the fire not brighter than the set limit, the limit is lower for the living. The edge of its shadow is wider on the living than on the ground.
+- The knitting and stitching of `hero` tilt the normal by the height of the thread while the thread is larger than a pixel.
+- `flat` is not allowed in shaders: because of it WebKit rewrites the indices on every call.
+- After the world: occlusion and blur at half resolution, bloom from a quarter down, composition with FXAA.
+- Antialiasing: MSAA 2× and FXAA on High, only FXAA on Medium and Low. Edge shimmer during camera motion is measured by `tools/perf/shimmer.ts`.
+- Qualities and the list of simplifications: `quality.ts`.
+- At most 250 calls per frame. Opaque things go by material: a change of material in Three uploads all shared uniforms anew.
+- For the same reason the table of material properties is written into the shader itself (`materialTable`) and is not passed as a uniform.
+- A window of any size draws at most `PIXELS` pixels (`src/app/game/index.ts`), the density share can be below 1.
 
-## Память
+## Memory
 
-Новый мир создаётся после того, как закрыт старый: держать прежний `Sim` или `stage` в переменной через `await` нельзя. JavaScriptCore хранит такую переменную и после последнего обращения, а стрелка, созданная рядом, держит всю область видимости. Проверка в настоящей оболочке одной командой, около полутора минут:
+A new world is created after the old one is closed: the previous `Sim` or `stage` must not be kept in a variable across an `await`. JavaScriptCore keeps such a variable even after its last use, and an arrow function created nearby holds the whole scope. A check in the real shell with one command, about a minute and a half:
 
 ```
 node tools/perf/memory.ts [--quality high] [--keep]
 ```
 
-Она проходит дорогу, гибель, Бездну, соседний этаж, меню, новую игру и ошибку в пути, следит за каждой сценой слабой ссылкой и падает, если живых больше двух или рендер на холсте завели заново. Запускать после правок `src/app/game`, `src/view/stage`, `createView`.
+It goes through the road, death, the Abyss, the next floor, the menu, a new game and an error on the way, watches every scene with a weak reference and fails if more than two are alive or if the renderer on the canvas was created anew. Run it after changes to `src/app/game`, `src/view/stage`, `createView`.
 
-- **С холстом живут** (`Kept` в `render/index.ts`): рендер Three, роспись, окружение, карты теней, цели рисования и по материалу-образцу на каждый вид шейдера. Three бросает программу вместе с последним её материалом, а собранное заново на каждом месте копилось в процессе видеокарты до 170 МБ и добавляло загрузке полсекунды. Новый общий ресурс кладите туда же, а не заводите в каждом виде.
-- **С местом уходят** модели (`keepModels` до загрузки новых: память файлов отдаётся сразу, через `release`, а не когда дойдёт уборка мусора) и лишние варианты звуков: от каждого остаётся один, остальные считаются снова, когда звук прозвучал.
+- **Living with the canvas** (`Kept` in `render/index.ts`): the Three renderer, painting, environment, shadow maps, render targets and one sample material for every kind of shader. Three drops a program together with its last material, and programs built anew in every place piled up in the graphics process to 170 MB and added half a second to loading. Put a new shared resource there too, do not create it in every view.
+- **Leaving with the place**: models (`keepModels` before loading new ones: file memory is given back at once, through `release`, and not when garbage collection gets to it) and extra sound variants: one of each stays, the rest are computed again when the sound has played.

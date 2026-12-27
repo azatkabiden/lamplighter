@@ -11,14 +11,14 @@ import { HERO } from '../../data/rules.ts';
 import { fingerprint } from '../sim.ts';
 import { arena, doll, held, HOLD, load, lost, only, run, tune, until, wear } from './probe.test.ts';
 
-const close = (got: number, want: number, eps = 1e-6): void => assert.ok(Math.abs(got - want) < eps, `${got} вместо ${want}`);
+const close = (got: number, want: number, eps = 1e-6): void => assert.ok(Math.abs(got - want) < eps, `${got} instead of ${want}`);
 const rad = (degrees: number): number => (degrees * PI) / 180;
-/** Дойти до касания удара step, держа кнопку. */
+/** Reach the touch of hit step, holding the button. */
 const touchOf = (s: Sim, step: number, i: Partial<Input> = {}) => until(s, 'touch', { ...HOLD, ...i }, (e) => e.step === step);
 
-// ───────────── Таблица
+// ───────────── Table
 
-/** ITEMS: урон, время, длина, сектор. */
+/** ITEMS: damage, time, length, sector. */
 const TABLE: Record<string, [number[], number[], number[], number[]]> = {
   sword: [[15, 15, 22], [0.38, 0.38, 0.54], [2.2, 2.2, 2.2], [110, 110, 143]],
   daggers: [[10, 10, 10, 18], [0.22, 0.22, 0.22, 0.34], [1.3, 1.3, 1.3, 1.3], [80, 80, 80, 80]],
@@ -32,7 +32,7 @@ const TABLE: Record<string, [number[], number[], number[], number[]]> = {
 assert.deepEqual(Object.keys(TABLE).sort(), Object.keys(data.melee).sort());
 
 for (const [id, [damage, time, reach, arc]] of Object.entries(TABLE)) {
-  test(`${id}: урон серии, время ударов, касание на 45%`, () => {
+  test(`${id}: combo damage, hit times, contact at 45%`, () => {
     const s = arena(id), a = doll(s, 1.2), now = data.melee[id].numbers.now ?? 1;
     let start = until(s, 'swing', HOLD), from = s.w.time, hp = a.hp;
     for (let n = 0; n < damage.length * 2; n++) {
@@ -42,48 +42,48 @@ for (const [id, [damage, time, reach, arc]] of Object.entries(TABLE)) {
       close(start.windup, time[k] * 0.45);
       let hit = 0;
       until(s, 'touch', HOLD);
-      // Тление идёт своими тиками, здесь только сам удар.
+      // Smolder runs on its own ticks, here only the hit itself.
       for (const e of s.events) if (e.type === 'hit' && e.kind === 'melee') hit += e.amount;
       close(hit, damage[k] * now);
       assert.ok(Math.abs(s.w.time - from - time[k] * 0.45) <= 1.01 / 60);
       start = until(s, 'swing', HOLD);
-      assert.ok(Math.abs(s.w.time - from - time[k]) <= 1.01 / 60, `удар ${k}: ${s.w.time - from}`);
+      assert.ok(Math.abs(s.w.time - from - time[k]) <= 1.01 / 60, `hit ${k}: ${s.w.time - from}`);
       from = s.w.time;
     }
     assert.ok(a.hp < hp);
   });
 
-  test(`${id}: длина и сектор каждого удара`, () => {
+  test(`${id}: length and arc of every hit`, () => {
     for (let k = 0; k < damage.length; k++) {
       const r = 0.4, d = reach[k] * 0.6, side = r / d, full = arc[k] === 360;
       const reached = (at: number, dist: number): boolean => {
-        // Доводка выключена: проверяется сама фигура.
+        // Aim assist off: the shape itself is checked.
         const s = arena(id), i = { ...HOLD, assist: false }, a = doll(s, 40);
         until(s, 'swing', i, (e) => e.step === k);
         a.x = cos(at) * dist;
         a.z = sin(at) * dist;
         return touchOf(s, k, i).targets === 1;
       };
-      assert.ok(reached(0, reach[k] + r - 0.02), `${k}: дальний край`);
-      assert.ok(!reached(0, reach[k] + r + 0.02), `${k}: за краем`);
+      assert.ok(reached(0, reach[k] + r - 0.02), `${k}: far edge`);
+      assert.ok(!reached(0, reach[k] + r + 0.02), `${k}: past the edge`);
       for (const sign of [1, -1]) {
-        assert.ok(reached(sign * (rad(arc[k] / 2) + (full ? 0 : side) - 0.03), d), `${k}: край сектора`);
-        if (!full) assert.equal(reached(sign * (rad(arc[k] / 2) + side + 0.03), d), false, `${k}: вне сектора`);
+        assert.ok(reached(sign * (rad(arc[k] / 2) + (full ? 0 : side) - 0.03), d), `${k}: arc edge`);
+        if (!full) assert.equal(reached(sign * (rad(arc[k] / 2) + side + 0.03), d), false, `${k}: outside the arc`);
       }
     }
   });
 }
 
-// ───────────── Особенности семейств
+// ───────────── Family specials
 
-/** Урон одного первого удара по манекену. */
+/** Damage of one first hit on a mannequin. */
 function first(s: Sim, a: ReturnType<typeof doll>): number {
   const hp = a.hp;
   until(s, 'touch', { pressed: ['melee'], assist: false });
   return hp - a.hp;
 }
 
-test('кинжалы: в спину и по оглушённым +25%, но не дважды', () => {
+test('daggers: +25% from behind and on stunned, but not twice', () => {
   const s = arena('daggers'), a = doll(s, 1.2);
   const hits = (face: number, stunned: boolean): number => {
     a.face = face;
@@ -103,7 +103,7 @@ test('кинжалы: в спину и по оглушённым +25%, но не
   close(hits(0, true), 12.5);
 });
 
-test('коса: край лезвия +20%, граница едет вместе с длиной', () => {
+test('scythe: blade edge +20%, the boundary moves with the length', () => {
   const at = (x: number, area = 0): number => { const s = arena('scythe'); tune(s, 'area', area); run(s, 1); return first(s, doll(s, x)); };
   close(at(2.1), 22);
   close(at(2.3), 26.4);
@@ -112,14 +112,14 @@ test('коса: край лезвия +20%, граница едет вместе
   close(at(3.36 - 0.5, 0.44), 26.4);
 });
 
-test('топор: дальше 1,6 м урон по тяжёлым +15%', () => {
+test('axe: beyond 1.6 m damage to heavies +15%', () => {
   const at = (x: number, weight: Weight): number => { const s = arena('axe'), a = doll(s, x); a.weight = weight; return first(s, a); };
   close(at(1.7, 'heavy'), 23);
   close(at(1.5, 'heavy'), 20);
   close(at(1.7, 'normal'), 20);
 });
 
-test('молот: щиты сбивает только третий удар', () => {
+test('hammer: only the third hit breaks shields', () => {
   for (const id of Object.keys(data.melee)) {
     const s = arena(id);
     doll(s, 1.2);
@@ -129,25 +129,25 @@ test('молот: щиты сбивает только третий удар', (
       assert.deepEqual(only(s.events, 'hit').filter((e) => e.kind === 'melee').map((e) => [e.heavy, e.last]), [[id === 'hammer' && k === 2, k === steps - 1]]);
     }
   }
-  const s = arena('hammer'), guard = s.ai.spawn('schitnik', 1.6, 0);
+  const s = arena('hammer'), guard = s.ai.spawn('shieldbearer', 1.6, 0);
   const amount = (): number => { guard.hp = guard.maxHp = 1e5; guard.face = PI; guard.x = s.hero.actor().x + 1.6; guard.z = s.hero.actor().z; return 0; };
   const hurt: number[] = [];
   for (let k = 0; k < 3; k++) {
     until(s, 'swing', HOLD, (e) => e.actor === s.w.hero.id && e.step === k);
     while (s.hero.actor().action!.phase !== 'tail') { amount(); run(s, 1, HOLD); hurt[k] = lost(guard); }
   }
-  assert.ok(hurt[0] < 27 * 0.3 && hurt[1] < 27 * 0.3, `щит держит: ${hurt}`);
+  assert.ok(hurt[0] < 27 * 0.3 && hurt[1] < 27 * 0.3, `shield holds: ${hurt}`);
   close(hurt[2], 41);
 });
 
-test('копьё протыкает всех на линии', () => {
+test('spear pierces everyone in line', () => {
   const s = arena('spear'), line = [1, 1.9, 2.8, 3.7].map((x) => doll(s, x)), aside = doll(s, 2, 1.6);
   assert.equal(touchOf(s, 0).targets, 4);
   for (const a of line) close(lost(a), 18);
   assert.equal(lost(aside), 0);
 });
 
-test('кадило: 60% сразу, 40% тлением за 3 с, каждый удар тлеет отдельно', () => {
+test('censer: 60% at once, 40% as smolder over 3 s, each hit smolders separately', () => {
   const s = arena('censer'), a = doll(s, 1.5);
   touchOf(s, 0);
   close(lost(a), 13 * 0.6);
@@ -158,31 +158,31 @@ test('кадило: 60% сразу, 40% тлением за 3 с, каждый �
   close(lost(a), 26);
 });
 
-// ───────────── Серия
+// ───────────── Series
 
-test('удержание продолжает серию, серия идёт по кругу', () => {
+test('holding continues the combo, the combo loops', () => {
   const s = arena('daggers'), steps: number[] = [];
   for (let n = 0; n < 9; n++) steps.push(until(s, 'swing', HOLD).step);
   assert.deepEqual(steps, [0, 1, 2, 3, 0, 1, 2, 3, 0]);
 });
 
-test('одно нажатие: один удар. От нажатия до замаха один шаг', () => {
+test('one press: one hit. One step from press to windup', () => {
   const s = arena();
   assert.equal(only(run(s, 1, { pressed: ['melee'] }), 'swing').length, 1);
   assert.equal(only(run(s, 120), 'swing').length, 0);
 });
 
-test('память ввода: нажатие в любой миг удара ждёт его конца и даёт ровно один следующий удар', () => {
+test('input buffer: a press at any moment of a hit waits for its end and gives exactly one next hit', () => {
   for (const [ahead, starts] of [[1, 1], [8, 1], [14, 1], [22, 1]]) {
     const s = arena();
     run(s, 1, { pressed: ['melee'] });
-    // Удар 0,38 с: 23 шага.
+    // Hit 0.38 s: 23 ticks.
     run(s, 23 - ahead);
-    assert.equal(only(run(s, 30, { pressed: ['melee'] }), 'swing').length, starts, `за ${ahead} шагов`);
+    assert.equal(only(run(s, 30, { pressed: ['melee'] }), 'swing').length, starts, `in ${ahead} steps`);
   }
 });
 
-test('серия сбрасывается через 0,8 с простоя', () => {
+test('combo resets after 0.8 s idle', () => {
   for (const [wait, next] of [[46, 1], [50, 0]]) {
     const s = arena(), me = s.hero.actor();
     run(s, 1, { pressed: ['melee'] });
@@ -192,7 +192,7 @@ test('серия сбрасывается через 0,8 с простоя', () 
   }
 });
 
-test('перекат сбрасывает серию и прерывает удар до касания и после', () => {
+test('roll resets the combo and interrupts a hit before and after contact', () => {
   for (const phase of ['windup', 'tail'] as const) {
     const s = arena(), me = s.hero.actor(), a = doll(s, 1.5);
     until(s, 'swing', HOLD, (e) => e.step === 1);
@@ -201,12 +201,12 @@ test('перекат сбрасывает серию и прерывает уд�
     run(s, 1, { pressed: ['dodge'], moveZ: 1 });
     assert.equal(me.action, null);
     run(s, 10);
-    assert.equal(a.hp, hp, 'сорванный удар не бьёт');
+    assert.equal(a.hp, hp, 'a cancelled hit does not land');
     assert.equal(until(s, 'swing', HOLD).step, 0);
   }
 });
 
-test('в перекате не бьёт, зажатая кнопка бьёт сразу после', () => {
+test('does not strike while rolling, a held button strikes right after', () => {
   const s = arena(), me = s.hero.actor();
   run(s, 1, { ...HOLD, pressed: ['dodge', 'melee'] });
   while (me.drive && me.drive.t < me.drive.time) { assert.equal(me.action, null); run(s, 1, HOLD); }
@@ -214,7 +214,7 @@ test('в перекате не бьёт, зажатая кнопка бьёт с
   assert.ok(me.action);
 });
 
-test('вспышка обрывает хвост и не рвёт серию, замаху не мешает', () => {
+test('flash cuts the recovery and keeps the combo, does not stop the windup', () => {
   const s = arena(), me = s.hero.actor();
   touchOf(s, 0);
   s.w.hero.flash = 100;
@@ -228,7 +228,7 @@ test('вспышка обрывает хвост и не рвёт серию, з
   assert.equal(until(s, 'touch').step, 1);
 });
 
-test('выстрел ждёт конца хвоста', () => {
+test('shot waits for the recovery to end', () => {
   const s = arena(), me = s.hero.actor();
   run(s, 1, { pressed: ['melee'] });
   let shots = 0;
@@ -237,7 +237,7 @@ test('выстрел ждёт конца хвоста', () => {
   assert.ok(shots > 0);
 });
 
-test('сбит с ног или заморожен: удар не идёт и новый не начинается', () => {
+test('knocked down or frozen: the hit does not go and no new one starts', () => {
   const s = arena(), me = s.hero.actor();
   run(s, 3, HOLD);
   s.combat.status(me, status({ id: 'frozen' }), 0, 0);
@@ -252,9 +252,9 @@ test('сбит с ног или заморожен: удар не идёт и н
   assert.equal(only(run(s, 4, HOLD), 'swing').length, 1);
 });
 
-// ───────────── Смена рук и вещи
+// ───────────── Switching hands and items
 
-test('первый удар после выстрела касается не раньше 0,18 с на любой скорости, следующий как обычно', () => {
+test('first hit after a shot connects no sooner than 0.18 s at any speed, the next as usual', () => {
   for (const id of Object.keys(data.melee)) for (const speed of [0, 0.5]) {
     const s = arena(id), me = s.hero.actor();
     tune(s, 'speed', speed);
@@ -272,7 +272,7 @@ test('первый удар после выстрела касается не р
   }
 });
 
-test('смена оружия срывает замах, а хвост не отменяет', () => {
+test('weapon swap breaks the windup but does not cancel the recovery', () => {
   const s = arena('hammer'), me = s.hero.actor();
   run(s, 5, HOLD);
   wear(s, 'gloves');
@@ -283,13 +283,13 @@ test('смена оружия срывает замах, а хвост не от
   const left = 0.75 * 0.55, from = b.w.time;
   wear(b, 'gloves');
   const e = until(b, 'swing', HOLD);
-  assert.ok(b.w.time - from >= left - 1.01 / 60, 'новое оружие дождалось конца хвоста');
+  assert.ok(b.w.time - from >= left - 1.01 / 60, 'new weapon waited for the recovery to end');
   assert.equal(e.step, 0);
 });
 
-// ───────────── Доводка, ходьба
+// ───────────── Aim assist, walking
 
-test('доводка: ближайший в секторе 25° до 1,3 длины, отключается', () => {
+test('aim assist: nearest in a 25° arc up to 1.3 lengths, can be turned off', () => {
   const face = (at: number, dist: number, assist = true, more: [number, number][] = []): number => {
     const s = arena('spear');
     for (const [a, d] of [[at, dist] as [number, number], ...more]) doll(s, cos(rad(a)) * d, sin(rad(a)) * d);
@@ -306,7 +306,7 @@ test('доводка: ближайший в секторе 25° до 1,3 дли�
   close(face(8, 3, true, [[-8, 2]]), -8, 1e-3);
 });
 
-test('доводка: не выдаёт спрятанных, идёт за врагом весь замах, лицо и удар вместе', () => {
+test('aim assist: does not reveal hidden ones, follows the foe through the windup, face and hit together', () => {
   const s = arena('spear'), a = doll(s, 3, 0.4);
   a.hidden = true;
   close(until(s, 'swing', { pressed: ['melee'] }).face, 0);
@@ -316,13 +316,13 @@ test('доводка: не выдаёт спрятанных, идёт за вр
   assert.ok(me.action!.face > 0.1 && me.face === me.action!.face);
 });
 
-test('курсор на самом герое: бьёт туда, куда смотрит', () => {
+test('cursor on the hero itself: strikes where the hero faces', () => {
   const s = arena(), me = s.hero.actor();
   me.face = 2;
   close(until(s, 'swing', { pressed: ['melee'], aimX: me.x, aimZ: me.z }).face, 2);
 });
 
-test('топор: в ударе получает на 30% меньше, без удара сполна', () => {
+test('axe: takes 30% less while striking, full otherwise', () => {
   const s = arena('axe'), me = s.hero.actor(), from = doll(s, 1.5);
   const take = (): number => { me.safeUntil = 0; return s.combat.hit(me, blow({ tag: 'try', kind: 'melee', scale: 'raw', base: 10, critBonus: -1 }), { source: from.id, team: 'foe', x: from.x, z: from.z }); };
   const idle = take();
@@ -330,10 +330,10 @@ test('топор: в ударе получает на 30% меньше, без �
   close(take() / idle, 0.7);
 });
 
-test('ходьба в ударе 40%, у меча 60%, у кинжалов и перчаток 80%, топор ставит на месте', () => {
+test('walking during a hit 40%, sword 60%, daggers and gloves 80%, axe roots you', () => {
   for (const [id, share] of [['spear', 0.4], ['sword', 0.6], ['daggers', 0.8], ['gloves', 0.8], ['axe', 0]] as const) {
     const s = arena(id), me = s.hero.actor(), i = { ...HOLD, moveX: 1 };
-    // Разгон и шаг начала удара: hero считает ходьбу раньше.
+    // Acceleration and the hit-start tick: hero computes walking earlier.
     run(s, 12, i);
     const x = me.x;
     run(s, 60, i);
@@ -341,26 +341,26 @@ test('ходьба в ударе 40%, у меча 60%, у кинжалов и п
   }
 });
 
-// ───────────── Попадание
+// ───────────── Hit landing
 
-test('удар отбивает снаряд Плевуна', () => {
+test("a hit deflects the Spitter's projectile", () => {
   const s = arena(), me = s.hero.actor();
-  const foe = s.ai.spawn('plevun', 9, 0);
+  const foe = s.ai.spawn('spitter', 9, 0);
   let parried = 0, missed = 0;
   for (let n = 0; n < 60 * 30; n++) {
     const danger = s.w.shots.some((o) => o.team === 'foe' && hypot(o.x - me.x, o.z - me.z) < 4);
     for (const e of run(s, 1, { ...(danger ? HOLD : {}), aimX: foe.x, aimZ: foe.z })) {
-      // Крайние плевки веера летят мимо: счёт только тем, что дошли до героя.
+      // Outer spits of the fan miss: count only those that reached the hero.
       if (e.type === 'shotEnd' && e.why === 'parried') parried++;
       if (e.type === 'shotEnd' && e.why === 'hit') missed++;
     }
     s.w.actors.forEach((a) => { if (a.team === 'foe') a.hp = a.maxHp; });
   }
-  assert.ok(parried > 3 && parried > missed, `отбито ${parried}, пропущено ${missed}`);
+  assert.ok(parried > 3 && parried > missed, `deflected ${parried}, missed ${missed}`);
 });
 
-test('отбивает только то, что можно, и только в секторе', () => {
-  const s = arena(), me = s.hero.actor(), base = { def: 'spit', owner: 0, team: 'foe' as const, face: 0, speed: 0, blow: { ...data.attacks['plevun.spit'], tag: 'spit' } as never };
+test('deflects only what can be deflected, and only within the arc', () => {
+  const s = arena(), me = s.hero.actor(), base = { def: 'spit', owner: 0, team: 'foe' as const, face: 0, speed: 0, blow: { ...data.attacks['spitter.spit'], tag: 'spit' } as never };
   until(s, 'swing', { pressed: ['melee'] });
   while (me.action!.t + 1 / 60 < me.action!.windup) run(s, 1);
   const [ahead, tough, behind, mine] = [[1.5, true], [1.5, false], [-1.5, true], [1.5, true]].map(([x, parry]) => s.ranged.fire({ ...base, x: x as number, z: 0, parry: parry as boolean }));
@@ -370,7 +370,7 @@ test('отбивает только то, что можно, и только в 
   assert.ok(!tough.dead && !behind.dead && !mine.dead);
 });
 
-test('запас возвращается раз за взмах, если задет хоть один враг', () => {
+test('ammo returns once per swing if at least one foe is hit', () => {
   const s = arena(), h = s.w.hero;
   h.ammo = 3;
   h.ammoRefillAt = 1e6;
@@ -381,7 +381,7 @@ test('запас возвращается раз за взмах, если за�
   close(h.ammo, 3 + data.ranged.bow.ammoPerSwing);
 });
 
-test('площадь растит длину корнем, reach прямо', () => {
+test('area grows length by the square root, reach directly', () => {
   const s = arena();
   tune(s, 'area', 0.21);
   doll(s, 2.2 * 1.1 + 0.4 - 0.01);
@@ -392,13 +392,13 @@ test('площадь растит длину корнем, reach прямо', ()
   assert.equal(touchOf(s, 2).targets, 1);
 });
 
-test('скорость не выше +50%, даже если её поднимает сама черта удара', () => {
+test("speed no higher than +50%, even if the hit's own trait raises it", () => {
   const s = arena();
   s.addPerk(s.hero.actor(), 'try.haste');
   close(until(s, 'swing', HOLD).total, 0.38 / 1.5);
 });
 
-test('на любой скорости те же удары и цели, время точно делится на скорость', () => {
+test('same hits and targets at any speed, time divides exactly by speed', () => {
   for (const id of Object.keys(data.melee)) {
     const play = (speed: number) => {
       const s = arena(id), list: [number, number][] = [];
@@ -413,20 +413,20 @@ test('на любой скорости те же удары и цели, вре�
     for (const speed of [0.07, 0.15, 0.29, 0.5]) {
       const fast = play(speed);
       assert.deepEqual(fast.list, slow.list, `${id} +${speed}`);
-      assert.ok(Math.abs(fast.time * (1 + speed) - slow.time) < 3 / 60, `${id} +${speed}: ${fast.time * (1 + speed)} и ${slow.time}`);
+      assert.ok(Math.abs(fast.time * (1 + speed) - slow.time) < 3 / 60, `${id} +${speed}: ${fast.time * (1 + speed)} and ${slow.time}`);
     }
   }
 });
 
-// ───────────── Стены
+// ───────────── Walls
 
-/** Стена поперёк взгляда, проём от z = from до z = to. */
+/** Wall across the view, gap from z = from to z = to. */
 function gapWall(s: Sim, x: number, from: number, to: number, low = false): void {
   s.level.wall({ def: 'try', x, z: -6, x2: x, z2: from - 0.2, r: 0.2, low });
   s.level.wall({ def: 'try', x, z: to + 0.2, x2: x, z2: 6, r: 0.2, low });
 }
 
-test('сквозь стену не бьёт никто из семейств, в том числе сквозь низкую', () => {
+test('no family hits through a wall, low ones included', () => {
   for (const id of Object.keys(data.melee)) for (const low of [false, true]) {
     const s = arena(id), a = doll(s, 1.6);
     s.level.wall({ def: 'try', x: 0.8, z: -3, x2: 0.8, z2: 3, r: 0.2, low });
@@ -435,18 +435,18 @@ test('сквозь стену не бьёт никто из семейств, в
   }
 });
 
-test('в проёме бьёт того, у кого виден хоть бок, а соседа за косяком нет', () => {
+test('in a doorway hits whoever shows even a side, but not the neighbor behind the jamb', () => {
   const s = arena('scythe'), side = doll(s, 1.7, 0.75), hid = doll(s, 1.7, 1.9);
   gapWall(s, 1, -0.5, 0.5);
   assert.equal(s.nav.ray(0, 0, side.x, side.z, true) === 1, true);
   side.z = 0.98;
-  assert.ok(s.nav.ray(0, 0, side.x, side.z, true) < 1, 'середина закрыта');
+  assert.ok(s.nav.ray(0, 0, side.x, side.z, true) < 1, 'middle is blocked');
   touchOf(s, 0, { assist: false });
   assert.ok(lost(side) > 0);
   assert.equal(lost(hid), 0);
 });
 
-test('доводка не ведёт к врагу за стеной и бросает зашедшего за неё', () => {
+test('aim assist does not lead to a foe behind a wall and drops one that steps behind it', () => {
   const s = arena('spear');
   s.level.wall({ def: 'try', x: 1.5, z: 0.2, x2: 1.5, z2: 3, r: 0.1 });
   doll(s, 2.5, 0.7);
@@ -459,7 +459,7 @@ test('доводка не ведёт к врагу за стеной и брос
   close(me.action!.face, 0);
 });
 
-test('снаряд за стеной не отбить', () => {
+test('a projectile behind a wall cannot be deflected', () => {
   const s = arena(), me = s.hero.actor();
   s.level.wall({ def: 'try', x: 0.8, z: -3, x2: 0.8, z2: 3, r: 0.1 });
   until(s, 'swing', { pressed: ['melee'] });
@@ -468,7 +468,7 @@ test('снаряд за стеной не отбить', () => {
   assert.ok(!only(run(s, 1), 'shotEnd').some((e) => e.why === 'parried'));
 });
 
-test('предмет за стеной не бьётся, дверь тайника в самой стене ломается', () => {
+test('a prop behind a wall is not hit, the stash door in the wall itself breaks', () => {
   const struck: number[] = [];
   const s = arena('sword', { props: { 'try.vase': { hit(_s, p) { struck.push(p.id); } } } });
   s.level.wall({ def: 'try', x: 1.2, z: -2, x2: 1.2, z2: 2, r: 0.5 });
@@ -478,7 +478,7 @@ test('предмет за стеной не бьётся, дверь тайни�
   assert.deepEqual(struck, [near.id, wide.id, slim.id]);
 });
 
-test('перекат в стену не съедает хвост: паузы между ударами не короче', () => {
+test('rolling into a wall does not eat the recovery: gaps between hits are no shorter', () => {
   const s = arena('hammer'), me = s.hero.actor();
   s.level.wall({ def: 'try', x: 0, z: 0.7, x2: 3, z2: 0.7, r: 0.2 });
   touchOf(s, 1);
@@ -487,7 +487,7 @@ test('перекат в стену не съедает хвост: паузы м
   assert.equal(me.action, null);
   until(s, 'swing', HOLD);
   assert.ok(s.w.time - from >= HERO.dodge.time - 1e-6, `${s.w.time - from}`);
-  // Хвост короче переката: ждать дольше него незачем.
+  // Tail shorter than a roll: no point waiting longer.
   const b = arena('daggers');
   b.level.wall({ def: 'try', x: 0, z: 0.7, x2: 3, z2: 0.7, r: 0.2 });
   touchOf(b, 1);
@@ -497,7 +497,7 @@ test('перекат в стену не съедает хвост: паузы м
   assert.ok(b.w.time - left < 3 / 60);
 });
 
-test('хвост прежнего оружия прерывают вспышка и перекат', () => {
+test("flash and roll interrupt the previous weapon's recovery", () => {
   const wait = (press: Partial<Input>): number => {
     const s = arena('hammer');
     touchOf(s, 2);
@@ -514,9 +514,9 @@ test('хвост прежнего оружия прерывают вспышка
   assert.ok(rolled >= HERO.dodge.time - 1e-6 && rolled < 0.45, `${rolled}`);
 });
 
-test('вспышка не снимает чужую паузу дальнего боя', () => {
+test('flash does not clear another ranged pause', () => {
   const s = arena(), me = s.hero.actor();
-  // Своя пауза уже была, но дальний бой поставил поверх неё более долгую.
+  // Had its own pause, but ranged set a longer one over it.
   s.w.mod.melee.rest = 4;
   me.restUntil = 5;
   s.melee.cancel('flash');
@@ -524,9 +524,9 @@ test('вспышка не снимает чужую паузу дальнего 
   assert.equal(me.restUntil, 5);
 });
 
-// ───────────── Доводка: кого и докуда
+// ───────────── Aim assist: whom and how far
 
-test('доводка сначала берёт того, на ком курсор', () => {
+test('aim assist takes the one under the cursor first', () => {
   const pick = (x: number, z: number): number => {
     const s = arena('spear');
     doll(s, 1.5, -0.2);
@@ -538,7 +538,7 @@ test('доводка сначала берёт того, на ком курсо�
   close(pick(1.5, 0), 1.5, 0.01);
 });
 
-test('доводка не идёт за взлетевшим, спрятавшимся и вышедшим из сектора', () => {
+test('aim assist does not follow one that took off, hid or left the arc', () => {
   const go = (change: (a: ReturnType<typeof doll>) => void): number => {
     const s = arena('hammer'), a = doll(s, 2, 0.1);
     until(s, 'swing', { pressed: ['melee'] });
@@ -547,7 +547,7 @@ test('доводка не идёт за взлетевшим, спрятавши
     run(s, 2);
     return s.hero.actor().action!.face - was;
   };
-  assert.ok(go((a) => { a.z = 0.4; }) > 0.05, 'за обычным идёт');
+  assert.ok(go((a) => { a.z = 0.4; }) > 0.05, 'follows an ordinary one');
   close(go((a) => { a.z = 0.4; a.layer = 'air'; }), 0);
   close(go((a) => { a.z = 0.4; a.hidden = true; }), 0);
   close(go((a) => { a.x = 0.5; a.z = 1.9; }), 0);
@@ -556,7 +556,7 @@ test('доводка не идёт за взлетевшим, спрятавши
   close(until(s, 'swing', { pressed: ['melee'] }).face, 0);
 });
 
-test('особенность кинжалов не усиливает вторичные удары', () => {
+test('the dagger trait does not boost secondary hits', () => {
   const s = arena('daggers'), a = doll(s, 1.2), me = s.hero.actor();
   a.face = 0;
   const echo = (secondary: boolean): number => s.combat.hit(a, blow({ tag: 'daggers', scale: 'melee', base: 10, secondary }), { source: me.id, team: me.team, x: me.x, z: me.z });
@@ -564,7 +564,7 @@ test('особенность кинжалов не усиливает втори
   close(echo(false), 12.5);
 });
 
-test('счёт целей начинается с каждой серией заново, и после сорванной тоже', () => {
+test('target count restarts with each combo, after a cancelled one too', () => {
   const sums: number[] = [];
   const s = arena('sword', { perks: { 'try.sum': { comboEnd: (_s, _me, _p, ctx) => { sums.push(ctx.hits); } } } });
   s.addPerk(s.hero.actor(), 'try.sum');
@@ -577,7 +577,7 @@ test('счёт целей начинается с каждой серией за
   assert.deepEqual(sums, [3, 3, 3]);
 });
 
-test('об отбитом снаряде узнают он сам и его хозяин', () => {
+test('the projectile and its owner both learn it was deflected', () => {
   const told: string[] = [];
   const s = arena('sword', { shots: { 'try.shot': { end: (_s, _o, why) => { told.push(why); } } }, perks: { 'try.owner': { shotEnd: (_s, a) => { told.push(a.def); } } } });
   const me = s.hero.actor(), far = doll(s, 9);
@@ -589,7 +589,7 @@ test('об отбитом снаряде узнают он сам и его хо
   assert.deepEqual(told, ['parried', 'dummy']);
 });
 
-test('темп героя замедляет замах, хвост и удержание', () => {
+test('hero tempo slows windup, recovery and hold', () => {
   const s = arena('sword', { perks: { 'try.slow': { mods: (_s, me) => { me.tempo = 0.5; } } } }), me = s.hero.actor();
   s.addPerk(me, 'try.slow');
   until(s, 'swing', HOLD);
@@ -601,9 +601,9 @@ test('темп героя замедляет замах, хвост и удер�
   assert.ok(Math.abs(s.w.time - from - 0.76) <= 1.01 / 60);
 });
 
-// ───────────── Крючки
+// ───────────── Hooks
 
-test('порядок крючков удара', () => {
+test('order of hit hooks', () => {
   const calls: string[] = [];
   const names = ['swingStart', 'swingHold', 'swingTouch', 'dealing', 'dealt', 'kill', 'ammoGain', 'swingDone', 'swingEnd', 'comboEnd'] as const;
   const spy = Object.fromEntries(names.map((n) => [n, () => { if (calls.at(-1) !== n) calls.push(n); }])) as PerkBehaviour;
@@ -624,7 +624,7 @@ test('порядок крючков удара', () => {
   assert.deepEqual(calls, ['swingEnd', ...usual.filter((n) => n !== 'swingHold'), 'comboEnd sword 3 3']);
 });
 
-test('крючки прерванного удара: замах молчит, хвост засчитан', () => {
+test('hooks of an interrupted hit: windup is silent, recovery counts', () => {
   const calls: string[] = [];
   const s = arena('sword', { perks: { 'try.spy': { swingEnd: () => { calls.push('swingEnd'); }, comboEnd: () => { calls.push('comboEnd'); } } } });
   s.addPerk(s.hero.actor(), 'try.spy');
@@ -637,9 +637,9 @@ test('крючки прерванного удара: замах молчит, �
   assert.deepEqual(calls, ['swingEnd', 'comboEnd']);
 });
 
-// ───────────── Наброски легендарных на этих крючках
+// ───────────── Legendary sketches on these hooks
 
-test('Тяжёлый вздох: круг до 5 м и урон +40% за 1,5 с удержания, отпустил раньше: бьёт сразу', () => {
+test('Heavy Sigh: circle up to 5 m and +40% damage after 1.5 s of holding, release earlier: strikes at once', () => {
   const s = arena('hammer'), me = s.hero.actor(), near = doll(s, 1.2), far = doll(s, 5.3);
   s.addPerk(me, 'try.breath');
   touchOf(s, 1);
@@ -658,7 +658,7 @@ test('Тяжёлый вздох: круг до 5 м и урон +40% за 1,5 с
   assert.ok((hp - near.hp) / 41 > 1.15 && (hp - near.hp) / 41 < 1.25);
 });
 
-test('Созвездие: 6 ударов по 23% среднего за 3 с после серии, за перекатом в хвосте тоже', () => {
+test('Constellation: 6 strikes of 23% average within 3 s after a combo, also after rolling in the recovery', () => {
   for (const roll of [false, true]) {
     const s = arena('censer'), a = doll(s, 1.5);
     s.addPerk(s.hero.actor(), 'try.stars');
@@ -670,7 +670,7 @@ test('Созвездие: 6 ударов по 23% среднего за 3 с п�
   }
 });
 
-test('Два дыма: эхо третьего удара через 0,4 с, 30%, на том же месте', () => {
+test('Two Smokes: third hit echoes after 0.4 s, 30%, at the same spot', () => {
   const s = arena('axe'), a = doll(s, 1.5);
   s.addPerk(s.hero.actor(), 'try.smoke');
   touchOf(s, 2);
@@ -680,16 +680,16 @@ test('Два дыма: эхо третьего удара через 0,4 с, 30%
   close(hp - a.hp, 36 * 0.3);
 });
 
-// ───────────── Сохранение
+// ───────────── Saving
 
-test('сохранение в любой миг удара даёт тот же отпечаток', () => {
+test('saving at any moment of a hit gives the same fingerprint', () => {
   const script: Record<number, Partial<Input>> = { 0: { pressed: ['ranged'] }, 95: { pressed: ['dodge'], moveZ: 1 }, 130: { pressed: ['flash'] } };
   for (const [id, perk] of [['censer', 'try.stars'], ['hammer', 'try.breath'], ['axe', 'try.smoke'], ['gloves', 'try.calm']]) {
     const go = (s: Sim, n: number): void => void run(s, 1, { ...(n > 40 && n < 50 ? {} : HOLD), moveX: 0.3, ...script[n] });
     const s = arena(id);
     s.addPerk(s.hero.actor(), perk);
     s.w.hero.flash = 100;
-    s.ai.spawn('shoroh', 4, 1);
+    s.ai.spawn('rustle', 4, 1);
     doll(s, 1.4);
     const saves: string[] = [], steps = 200;
     for (let n = 0; n < steps; n++) { saves.push(s.save()); go(s, n); }
@@ -698,7 +698,7 @@ test('сохранение в любой миг удара даёт тот же 
       const b = load(saves[from]);
       assert.equal(b.save(), saves[from]);
       for (let n = from; n < steps; n++) go(b, n);
-      assert.equal(fingerprint(b), end, `${id}: шаг ${from}`);
+      assert.equal(fingerprint(b), end, `${id}: step ${from}`);
     }
   }
 });

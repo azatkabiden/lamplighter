@@ -17,10 +17,10 @@ import { find, freshState, limitOf, lootFrom, parts, state } from './state.ts';
 export { makeItem, starter } from './roll.ts';
 export { scrapEnded } from './smith.ts';
 
-/** Подбор: как близко и через сколько секунд после выпадения, чтобы вещь успела вылететь. */
+/** Pickup: how close and how many seconds after drop, so the item can fly out. */
 const REACH = 1.5, POP = 0.4;
 
-/** Отдать находку герою. */
+/** Give a find to the hero. */
 function grant(s: Sim, d: Drop): void {
   const p = s.w.profile, me = s.hero.actor();
   d.dead = true;
@@ -42,13 +42,13 @@ function drop(s: Sim, kind: Drop['kind'], x: number, z: number, o: Partial<Drop>
   }
   if ((mine.barren && kind !== 'spark') || (kind === 'embers' && d.amount <= 0) || (kind === 'item' && !d.item)) { d.dead = true; return d; }
   if (d.item) named(profile, d.item);
-  // Рядом, но не в стене, воде или пропасти. Угол от номера: несколько находок не ложатся друг на друга.
+  // Nearby, but not in a wall, water or chasm. Angle from the id: several finds don't stack.
   const a = d.id * 2.4, at = s.nav.nearest(x + cos(a) * 0.7, z + sin(a) * 0.7, 0.3);
   d.x = at.x;
   d.z = at.z;
   s.w.drops.push(d);
   s.emit('drop', { drop: d.id, kind, x: d.x, z: d.z });
-  // В лагере и на итогах подбирать некому.
+  // Nobody to pick up in camp and on results.
   if (run.kind === 'camp' || run.over) grant(s, d);
   return d;
 }
@@ -61,7 +61,7 @@ function xp(s: Sim, amount: number): void {
   while (p.xp >= xpToNext(p.level)) {
     p.xp -= xpToNext(p.level);
     if (p.level < HERO.maxLevel) { p.level++; s.emit('levelUp', { level: p.level }); continue; }
-    // Дар огня.
+    // Gift of fire.
     const me = s.hero.actor(), item = s.loot.rollItem(s.w.run.power, 'elite', 'rare');
     s.emit('cue', { id: 'loot.gift', actor: me.id, x: me.x, z: me.z, value: 0 });
     s.loot.drop('item', me.x, me.z, { item });
@@ -101,12 +101,12 @@ function pickup(s: Sim): void {
   }
 }
 
-/** Вылазка завершена: счёт до обещанной легендарной и новый завоз у Галки. */
+/** Run finished: the count to the promised legendary and new stock at Galka's. */
 function complete(s: Sim, run: Run): boolean {
   const p = s.w.profile, mine = parts(p);
   if (mine.done || state(s).idle || run.kind === 'camp') return false;
   mine.done = true;
-  // Вещь на земле ещё станет находкой. found: поднятое за прежнюю вылазку уже в лагере.
+  // An item on the ground will still be a find. found: picked up in a previous run is already in camp.
   const lucky = mine.legend === run.kind || run.found.some((uid) => find(p, uid)?.rarity === 'legendary') || s.w.drops.some((d) => !d.dead && d.item?.rarity === 'legendary');
   mine.dry = lucky ? 0 : mine.dry + 1;
   mine.legend = '';
@@ -121,13 +121,13 @@ export const loot: Module<'loot'> = {
     const mine = parts(s.w.profile), { kind } = s.w.run;
     scrapCommit(s);
     unlend(s);
-    // Спуск в Бездну это много этажей, у остальных вылазок счёт свой.
-    // Лагерь счёт не трогает: оборванную вылазку завершают уже из него.
+    // An Abyss descent is many floors, other runs count separately.
+    // The camp doesn't touch the count: a cut-off run is finished from it.
     if (kind !== 'camp') mine.done = false;
     if (kind !== 'camp' && kind !== 'abyss') mine.legend = '';
   },
   steps: {
-    // На первом шаге, а не в start: abyss и trials успевают поставить bonus, barren и idle.
+    // On the first tick, not in start: abyss and trials get to set bonus, barren and idle.
     input(s) { planOf(s); if (state(s).idle) parts(s.w.profile).done = true; },
     settle(s) {
       settleDrops(s);
@@ -140,7 +140,7 @@ export const loot: Module<'loot'> = {
     kill(s, e) {
       const { run, rng } = s.w;
       if (e.reward <= 0) return;
-      // Голод: искра чаще.
+      // Hunger: sparks more often.
       const luck = run.conditions.reduce((v, id) => Math.max(v, data.conditions[id]?.numbers.spark ?? 0), HERO.spark.chance);
       if (chance(rng.loot, luck)) s.loot.drop('spark', e.x, e.z);
       if (state(s).barren || run.kind === 'camp') return;
@@ -156,14 +156,14 @@ export const loot: Module<'loot'> = {
       const ref = planOf(s)?.boxes.shift();
       if (ref) s.loot.drop('artifact', e.x, e.z, { ref });
     },
-    // Вещь и линзу первой победы вручает campaign.
+    // campaign hands out the item and lens of a first win.
     beacon(s) {
       if (!complete(s, s.w.run)) return;
       const me = s.hero.actor();
       s.loot.drop('embers', me.x, me.z, { amount: incomePerRun(s.w.run.power) * incomeOf(s.w.run).beacon });
     },
     runOver(s, e) {
-      // Что выпало, то найдено: забывать на земле нечего.
+      // What dropped is found: nothing to forget on the ground.
       for (const d of [...s.w.drops]) if (!d.dead && d.kind !== 'spark') grant(s, d);
       if (e.result === 'win') s.loot.complete(s.w.run);
       else parts(s.w.profile).legend = '';

@@ -7,19 +7,19 @@ import { repeated, riding } from '../common/ferry.ts';
 export const CAGE = 'mines.cage';
 const N = data.levels['3-1'].numbers;
 const far = (a: Vec, b: Vec): number => hypot(a.x - b.x, a.z - b.z);
-/** Стоять в клети до отправления, с; ход с боем и пустой, м/с; стук до появления врагов, с; группа первой остановки. */
+/** Stand in the cage before departure, s; speed with fight and empty, m/s; knock before foes appear, s; first stop group. */
 const BOARD = 0.8, SLOW = 1.6, FAST = 5, KNOCK = 1, GROUP = 210;
-const CREW = [['oskolok', 'oskolok', 'oskolok', 'letuchka'], ['kamenschik', 'oskolok', 'oskolok', 'letuchka'], ['kamenschik', 'letuchka', 'letuchka', 'oskolok', 'oskolok']];
-/** Пустая клеть идёт к герою, если он стоит у шахты не дальше этого. */
+const CREW = [['shard', 'shard', 'shard', 'flitter'], ['stonemason', 'shard', 'shard', 'flitter'], ['stonemason', 'flitter', 'flitter', 'shard', 'shard']];
+/** An empty cage goes to the hero if they stand by the shaft no farther than this. */
 const CALL = 10;
 
-/** Клеть ждёт у первой точки. raft: так её зовут пробные куски. */
+/** The cage waits at the first point. raft: that's what trial pieces call it. */
 export function hang(s: Sim): void {
   for (const p of s.w.platforms) if ((p.def === 'cage' || p.def === 'raft') && p.path.length > 1) { p.def = CAGE; p.moving = p.closed = false; p.at = 0; }
 }
-/** Сколько боёв на пути: у каждой точки после первой, но не больше stops. */
+/** How many fights on the way: at each point after the first, but at most stops. */
 const stopsOf = (p: Platform): number => Math.min(N.stops, p.path.length - 1);
-/** Кто убежал дальше AWAY от клети, её уже не держит. */
+/** One who ran farther than AWAY from the cage isn't held by it. */
 const AWAY = 16;
 const fighting = (s: Sim, p: Platform): boolean => p.data.stop > 0 && (s.w.time < p.data.ready || s.w.actors.some((a) => a.ai.group === GROUP + p.data.stop && a.team === 'foe' && !a.dead && far(a, p) < AWAY));
 
@@ -32,7 +32,7 @@ function go(s: Sim, p: Platform, way: 1 | -1, closed: boolean): void {
   p.speed = closed && !p.data.done ? SLOW / (repeated(s) ? N.repeat : 1) : FAST;
   s.emit('cue', { id: 'mines.cage.go', actor: 0, x: p.x, z: p.z, value: way });
 }
-/** Остановка stop: стучат в стены, потом выходят со всех сторон. На повторе уровня их вдвое меньше. */
+/** Stop stop: knocking on walls, then they come from all sides. Half as many on level replay. */
 function knock(s: Sim, p: Platform, stop: number): void {
   const list = CREW[(stop - 1) % CREW.length], n = -Math.floor(-list.length * (repeated(s) ? N.repeat : 1)), me = s.hero.actor();
   p.data.fought = stop;
@@ -40,7 +40,7 @@ function knock(s: Sim, p: Platform, stop: number): void {
   for (let i = 0; i < n; i++) {
     const a = p.face + ((i + 0.5) / n) * TAU, d = Math.max(p.hw, p.hd) + 2, foe = data.foes[list[i]];
     let at = s.nav.nearest(p.x + cos(a) * d, p.z + sin(a) * d, foe.r);
-    // Площадки с этой стороны нет: выйдут с той, где есть, но не на голову герою.
+    // No platform on this side: they come from where there is one, but not onto the hero's head.
     for (let k = 1; k < 8 && (far(at, me) < 1.6 || s.nav.distance(me, at) > 12); k++) at = s.nav.nearest(p.x + cos(a + (k / 8) * TAU) * d, p.z + sin(a + (k / 8) * TAU) * d, foe.r);
     s.after(KNOCK, 'mines.crew', { x: at.x, z: at.z, data: { stop, n: i } });
     s.emit('cue', { id: 'mines.knock', actor: 0, x: at.x, z: at.z, value: KNOCK });
@@ -52,13 +52,13 @@ export function crew(s: Sim, t: { x: number; z: number; data: Record<string, num
   s.emit('cue', { id: 'mines.crew', actor: a.id, x: a.x, z: a.z, value: a.r });
 }
 
-/** Клеть 3-1: встал, поехал, на каждой остановке бой, дальше едет сама, когда все повержены и герой внутри. */
+/** 3-1 cage: boarded, went, a fight at each stop, goes on by itself when all are beaten and the hero is inside. */
 export const cage: PlatformBehaviour = {
   step(s, p) {
     const me = s.hero.actor(), d = p.data, aboard = riding(s, p), last = p.path.length - 1;
     if (p.moving) { if (p.closed && !aboard) { p.closed = false; p.speed = FAST; } return; }
     if (fighting(s, p)) {
-      // Героя унесло на привал: клеть его не ждёт, бой продолжится, когда он вернётся.
+      // Hero taken to a campfire: the cage doesn't wait, the fight resumes when they return.
       if (far(me, p) < AWAY) return;
       d.stop = 0;
     }
@@ -70,18 +70,18 @@ export const cage: PlatformBehaviour = {
     }
     if (!aboard) {
       d.wait = d.aboard = 0;
-      // Возвращается за героем, где бы ни застряла. К дальнему краю только после боёв: остановки считаются от первой точки.
+      // Comes back for the hero wherever it stuck. To the far end only after fights: stops are counted from the first point.
       const end = !d.done || far(me, p.path[0]) < far(me, p.path[last]) ? 0 : last;
       if (me.hp > 0 && p.at !== end && far(me, p.path[end]) < CALL && far(me, p.path[end]) < far(me, p.path[p.at])) go(s, p, end ? 1 : -1, false);
       return;
     }
-    // Отвоёванная посреди боя не увозит: на неё могли только отступить.
+    // One won mid-fight doesn't carry away: you could only retreat onto it.
     if (d.done && s.hero.inCombat()) { d.wait = 0; return; }
     if (d.aboard) return;
     d.wait ||= s.w.time + BOARD;
     if (s.w.time < d.wait) return;
     d.wait = 0;
-    // Не доехали до конца: всегда вперёд, иначе к другому концу.
+    // Didn't reach the end: always forward, else to the other end.
     go(s, p, p.at === last ? -1 : p.at === 0 || !d.done ? 1 : d.way > 0 ? 1 : -1, true);
   },
   arrive(s, p) {

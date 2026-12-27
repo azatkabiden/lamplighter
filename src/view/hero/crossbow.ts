@@ -1,4 +1,4 @@
-// Самозарядный арбалет: ложе у бедра, каждый болт толкает назад, после очереди обе руки коротко дёргают его и взводят дугу.
+// Self-loading crossbow: stock at the hip, each bolt kicks back, after a burst both hands jerk it briefly and cock the bow.
 import { HOLDS } from './holds.ts';
 import { addMoves, like } from './moves.ts';
 

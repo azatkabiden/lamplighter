@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <link rel="icon" href="data:,">
-<title>Интерфейс: набор и бой</title>
+<title>Interface: kit and combat</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0c101c center/cover no-repeat; }
   #pick { position: fixed; left: 8px; top: 8px; z-index: 99; font: 14px system-ui; display: flex; gap: 6px; opacity: .25; }
   #pick:hover, #pick:focus-within { opacity: 1; }
 </style>
 <script type="module">
-  // Слой ui берёт из sim только типы, поэтому настоящий мир странице приносит эта разметка.
+  // The ui layer takes only types from sim, so this page brings it a real world.
   import { makeInput } from '/src/app/input/index.ts';
   import { data } from '/src/data/index.ts';
   import { byId } from '/src/data/units.ts';

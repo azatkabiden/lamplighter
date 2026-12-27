@@ -1,4 +1,4 @@
-// Тыква Тыквача в полёте, она же мелкие осколки.
+// Pumpkineer's pumpkin in flight, also the small shards.
 import { at, define } from '../../kit/index.ts';
 import { gourd } from './gourd.ts';
 

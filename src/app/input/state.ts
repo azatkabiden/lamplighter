@@ -5,13 +5,13 @@ import type { Button } from '../../core/types.ts';
 import { controls, readControls, WALK } from './keys.ts';
 import type { Controls } from './keys.ts';
 
-/** Что включается одним нажатием в режиме press. Самое долгое действие по E длится 1 с, дальше оно отпускается само. */
+/** What one press turns on in press mode. The longest E action lasts 1 s, after that it releases itself. */
 const LATCH: Partial<Record<Button, number>> = { melee: Infinity, ranged: Infinity, use: Math.round(1.1 / DT) };
 
-/** Пока держат Cmd, macOS не сообщает об отпускании других клавиш, поэтому нажатие и отпускание Cmd бросают всё. */
+/** While Cmd is held, macOS does not report releases of other keys, so pressing and releasing Cmd drop everything. */
 const isCmd = (code: string): boolean => code === 'MetaLeft' || code === 'MetaRight';
 
-/** Правила нажатий без страницы: что держат, что нажали, куда идут. */
+/** Press rules without a page: what is held, what was pressed, where to go. */
 export function makeState() {
   let set: Controls = controls();
   const down = new Set<string>(), tapped = new Set<string>(), latch = new Map<Button, number>();
@@ -34,7 +34,7 @@ export function makeState() {
     down(code: string, repeat = false): void {
       if (isCmd(code)) return release();
       if (down.has(code)) return;
-      // Повтор незнакомой клавиши: её держат с тех пор, как окно теряло фокус. Идти можно, бить нельзя.
+      // Repeat of an unknown key: held since the window lost focus. Walking allowed, striking not.
       if (repeat && !walks(code)) return;
       down.add(code);
       tapped.add(code);
@@ -42,7 +42,7 @@ export function makeState() {
     },
     up(code: string): void { if (isCmd(code)) release(); else down.delete(code); },
     release,
-    /** Ввод на один шаг. Нажатие отдаётся один раз, касание короче шага не теряется. */
+    /** Input for one tick. A press is delivered once, a tap shorter than a tick is not lost. */
     read(aim: { x: number; z: number }): Input {
       const on = (code: string): number => Number(down.has(code) || tapped.has(code));
       const x = on(set.keys.right) - on(set.keys.left), z = on(set.keys.down) - on(set.keys.up), len = Math.hypot(x, z) || 1;

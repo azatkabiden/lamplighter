@@ -1,3 +1,3 @@
-// Улица города: форма в street.ts.
+// City street: shape in street.ts.
 import { wall } from './street.ts';
 export default wall(1);

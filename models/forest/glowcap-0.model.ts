@@ -1,3 +1,3 @@
-// Светящаяся семья грибной низины 1-2: форма в houses.ts.
+// Glowing family of 1-2 Mushroom Hollow: shape in houses.ts.
 import { glowcap } from './houses.ts';
 export default glowcap(0);

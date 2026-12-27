@@ -1,4 +1,4 @@
-// Рельеф и расстановка: те же тропа, ручей, маяк и лес, что в раунде 1.
+// Terrain and layout: the same trail, stream, beacon and forest as in round 1.
 import { ss, mix } from './core.js';
 const h2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - v) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * v; };

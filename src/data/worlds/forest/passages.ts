@@ -1,12 +1,12 @@
 import { piece } from '../format.ts';
 
 /*
- * Проходы: вход и привалы. У входа костёр с чужим фонарём (start), за ручьём мишень на островке и кусты с глазами.
- * 1-1 всегда начинается со «Старого кострища»: в нём уроки по пути, метки lesson.* читает лес в первом куске.
- * Один Шорох (lesson.foe) не ближе 12 м от старта, двое (lesson.pair) только за мостиком, все выходы тоже за ним.
+ * Passages: entrance and campfires. At the entrance a fire with someone's lantern (start), past the stream a target on an islet and bushes with eyes.
+ * 1-1 always starts with the "Old Fire Pit": it holds the lessons along the way, the forest reads lesson.* marks in the first piece.
+ * One Rustle (lesson.foe) no closer than 12 m from the start, two (lesson.pair) only past the footbridge, all exits past it too.
  */
 export const passages = [
-  // Старое кострище на берегу: мостик на восток, мишень на островке в заводи.
+  // Old fire pit on the bank: footbridge to the east, a target on an islet in the backwater.
   piece('forest', {
     id: 'forest.oldfire', role: 'passage', size: [32, 24], exits: 'n3 e2 s3',
     map: [
@@ -36,7 +36,7 @@ export const passages = [
       ['chest 4,9', 'note 18,20', 'secret 3,17.5 tracks', 'track 6,13 5,16'],
     ],
   }),
-  // Мельничный брод: стоянка на севере, мостик вниз, мишень на камне посреди разлива.
+  // Mill ford: camp to the north, footbridge down, a target on a stone in the middle of the flood.
   piece('forest', {
     id: 'forest.ferry', role: 'passage', size: [24, 32], exits: 'w3 e3 s2',
     map: [
@@ -70,7 +70,7 @@ export const passages = [
       ['chest 19,27', 'note 3,3', 'secret 21,3 sound'],
     ],
   }),
-  // Вырубка в излучине: ручей огибает стоянку углом, мишень в самом повороте.
+  // Clearing in a bend: the stream rounds the camp in a corner, the target in the very turn.
   piece('forest', {
     id: 'forest.clearing', role: 'passage', size: [32, 32], exits: 'n3 e2 s2 w4',
     map: [
@@ -96,7 +96,7 @@ export const passages = [
       'start 4.5,4', 'rest 23,23', 'decor 6,5 forest.deadfire', 'decor 7,6.5 forest.oldlantern', 'decor 3,8 forest.bedroll',
       'decor 13.5,8@0 forest.bridge',
       'prop 13.5,21 target solid r=0.5', 'zone 21,7 bush r=2.5 cover',
-      // Сторожка дровосека: у двери свечи, вокруг поленницы и пни свежей вырубки.
+      // Woodcutter's lodge: candles by the door, woodpiles and fresh stumps around.
       'block 24,18@90 forest.hut w=4.4 d=3.6', 'decor 22,20.8 25.8,20.8 forest.candles',
       'decor 27.5,17@90 19.5,17.5 forest.woodpile', 'decor 19,21 forest.barrel', 'decor 28,23@20 forest.log', 'decor 17.5,24.5@-60 forest.fallen',
       'decor 18,27 26,27 20,14 29,25 6,29 forest.stump', 'decor 3,16 forest.woodpile', 'decor 27,8 forest.snags',
@@ -108,7 +108,7 @@ export const passages = [
       ['chest 8,2', 'note 4,27', 'note 3,18', 'secret 27.5,5 tracks', 'track 19,13 22,9'],
     ],
   }),
-  // Старая арка над тропой: у ног свечи, вокруг камень. За ручьём заводь с мишенью.
+  // Old arch over the trail: candles at its foot, stone around. Past the stream a backwater with a target.
   piece('forest', {
     id: 'forest.ruins', role: 'passage', size: [32, 32], exits: 'w2 e3 n3 s3',
     map: [
@@ -143,7 +143,7 @@ export const passages = [
       ['chest 26,27', 'note 28,20', 'secret 15.5,3 tracks', 'track 20,9 17,5'],
     ],
   }),
-  // Старый дуб посреди поляны: под корнями светятся грибы, рядом скамья. Ручей отрезал мишень в углу.
+  // Old oak mid glade: mushrooms glow under the roots, a bench beside. The stream cut the target off in a corner.
   piece('forest', {
     id: 'forest.greatoak', role: 'passage', size: [32, 32], exits: 'w3 e2 n2 s3',
     map: [

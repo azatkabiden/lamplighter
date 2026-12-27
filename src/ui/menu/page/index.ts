@@ -12,21 +12,21 @@ import type { Stage } from './states.ts';
 export interface Tools {
   createSim: typeof createSim; newProfile: typeof newProfile; starter: typeof starter; makeItem: typeof makeItem;
   store: Store; keys: KeysPort;
-  /** Настоящие места вместо нарисованных. */
+  /** Real places instead of drawn. */
   saves?: SavesPort; enter?: MenuHost['enter'];
-  /** Настоящие приёмники настроек. */
+  /** Real setting receivers. */
   gear?: Partial<Gear>;
 }
 
 /**
- * Страница просмотра: ?state=title-first&scale=1.4&big&calm. state=none: пустой экран, стол пустой, всё в __menu.
- * Разметку и настоящие модули даёт stand.test.ts: OPEN=1 node --test src/ui/menu/walk.test.ts
+ * Preview page: ?state=title-first&scale=1.4&big&calm. state=none: empty screen, empty table, all in __menu.
+ * Markup and real modules come from stand.test.ts: OPEN=1 node --test src/ui/menu/walk.test.ts
  */
 export function start(t: Tools): void {
-  // Материалы рисуются долго: корень один на все состояния.
+  // Materials take long to draw: one root for all states.
   const ui = mount([hudCss, menuCss]);
   let gone = open(t, ui, new URLSearchParams(location.search).get('state') ?? 'title-first');
-  // Следующее состояние без перезагрузки: страница грузится дольше, чем показывает.
+  // Next state without reload: the page loads longer than it shows.
   (window as { __show?: unknown }).__show = async (id: string): Promise<void> => { gone(); gone = open(t, ui, id); await (window as unknown as { __shown: Promise<void> }).__shown; };
 }
 function open(t: Tools, ui: Ui, id: string): () => void {
@@ -36,7 +36,7 @@ function open(t: Tools, ui: Ui, id: string): () => void {
   const back = (stage: number | null): void => { document.body.dataset.stage = stage === null ? 'cold' : 'warm'; };
   back(null);
   const did = (name: keyof Gear) => (...a: unknown[]): unknown => { log.push([name, ...a]); if (name === 'look') ui.look(a[0] as object); const real = t.gear?.[name] as ((...b: unknown[]) => unknown) | undefined; return real?.(...a) ?? (name === 'fullscreen' ? Promise.resolve(a[0]) : undefined); };
-  const names = ['quality', 'fps', 'fullscreen', 'look', 'volume', 'background', 'controls', 'shake', 'lessFlashes', 'numbers', 'hints', 'outline', 'pace'] as const;
+  const names = ['quality', 'fps', 'fullscreen', 'look', 'volume', 'background', 'controls', 'shake', 'lessFlashes', 'numbers', 'hints', 'outline', 'pace', 'lang'] as const;
   const options = makeOptions(t.store, Object.fromEntries(names.map((n) => [n, did(n)])) as unknown as Gear, t.keys);
   options.start();
   if (q.has('scale') || q.has('big') || q.has('calm')) ui.look({ scale: Number(q.get('scale') ?? 1), bigText: q.has('big'), calm: q.has('calm') });

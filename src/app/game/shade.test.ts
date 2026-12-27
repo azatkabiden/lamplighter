@@ -10,7 +10,7 @@ import { makeShade, shades } from '../../view/fx/shade.ts';
 
 const rnd = makeRng(5, 'shade'), num = (a: number, b: number): number => range(rnd, a, b);
 
-test('рисунок зоны у стены совпадает с уроном: задетое тело касается нарисованного, за стеной пусто', () => {
+test('zone art at a wall matches damage: a hit body touches the drawing, nothing behind the wall', () => {
   let hidden = 0, open = 0;
   const odd: string[] = [];
   for (let k = 0; k < 60; k++) {
@@ -23,19 +23,19 @@ test('рисунок зоны у стены совпадает с уроном: 
     for (let i = 0; i < 150; i++) {
       h.x = num(-5, 5); h.z = num(-5, 5);
       if (!inside(form, 0, 0, face, h.x, h.z, h.r) || !s.nav.free(h.x, h.z, h.r)) continue;
-      // Точки тела, что лежат на рисунке.
+      // Body points that lie on the picture.
       let seen = 0;
       for (let q = 0; q < 200; q++) { const a = q * 2.4, d = Math.sqrt(q / 200) * (h.r + 0.05), x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d; if (inside(form, 0, 0, face, x, z, 0) && lit(x, z)) seen++; }
-      const shut = walled(s, form, 0, 0, face, h), where = `${k}: ${h.x.toFixed(2)}, ${h.z.toFixed(2)}, видно ${seen}`;
-      if (shut) { hidden++; if (seen > 90) odd.push(`закрыт, а рисунок под ним ${where}`); } else { open++; if (!seen) odd.push(`ранит там, где не нарисовано ${where}`); }
+      const shut = walled(s, form, 0, 0, face, h), where = `${k}: ${h.x.toFixed(2)}, ${h.z.toFixed(2)}, visible ${seen}`;
+      if (shut) { hidden++; if (seen > 90) odd.push(`covered, but the drawing is under it ${where}`); } else { open++; if (!seen) odd.push(`hurts where nothing is drawn ${where}`); }
     }
   }
-  // Щель тоньше луча и касание самым краем: редкость, а не правило.
+  // A gap thinner than a ray and an edge-only touch: a rarity, not the rule.
   assert.ok(odd.length < 0.005 * (hidden + open), odd.join('\n'));
   assert.ok(hidden > 100 && open > 300, `${hidden} ${open}`);
 });
 
-test('строка тени нужна только у стены, возвращается и не спорит с выросшей стеной', () => {
+test('shadow row needed only at a wall, comes back and agrees with a grown wall', () => {
   const s = createSim({ kind: 'trial', level: 'test', difficulty: 'dusk', power: 1, seed: 1, conditions: [] }, newProfile(), { modules: yard(mapOf(30, 30)) });
   const zone = Object.assign(blankZone(), { shape: shape({ r: 3 }), team: 'foe' }), shade = makeShade([]);
   assert.equal(shades(zone), false);

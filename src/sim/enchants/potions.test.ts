@@ -6,7 +6,7 @@ import type { StatusId } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { arena, near, run } from './probe.test.ts';
 
-/** Герой с долей здоровья share пьёт зелье. */
+/** Hero with health fraction share drinks a potion. */
 function sip(id: string, share = 0.1, o: Parameters<typeof arena>[1] = {}): Sim {
   const s = arena({}, o), me = s.hero.actor();
   s.w.profile.potion = id;
@@ -18,23 +18,23 @@ const share = (s: Sim): number => s.hero.actor().hp / s.hero.actor().maxHp;
 const hurt = (s: Sim, kind: 'melee' | 'status' | 'zone', base = 1): number => s.combat.hit(s.hero.actor(), blow({ tag: 'try', kind, scale: 'raw', base }), { source: 0, team: 'foe', x: 3, z: 0 });
 const status = (s: Sim, id: StatusId): void => s.combat.status(s.hero.actor(), { id, chance: 1, stacks: 2, time: 0, power: 0, scripted: false }, 0, 10);
 
-test('четыре зелья: сколько лечат и за сколько, перезарядка 25 с', () => {
+test('four potions: how much and how long they heal, 25 s cooldown', () => {
   assert.equal(Object.keys(data.potions).length, 4);
   for (const def of Object.values(data.potions)) {
     const s = sip(def.id);
     run(s, Math.floor((def.time * 60) / 2));
-    assert.ok(share(s) > 0.1 + def.heal * 0.35 && share(s) < 0.1 + def.heal * 0.65, `${def.id}: на середине ${share(s)}`);
+    assert.ok(share(s) > 0.1 + def.heal * 0.35 && share(s) < 0.1 + def.heal * 0.65, `${def.id}: halfway ${share(s)}`);
     run(s, Math.floor((def.time * 60) / 2) + 2);
     assert.ok(near(share(s), 0.1 + def.heal), `${def.id}: ${share(s)}`);
     run(s, 60);
-    assert.ok(near(share(s), 0.1 + def.heal), `${def.id}: дальше не лечит`);
+    assert.ok(near(share(s), 0.1 + def.heal), `${def.id}: heals no further`);
     const c = s.w.cooldowns.potion;
     assert.ok(near(c.ready - c.from, 25));
     assert.ok(!s.enchants.drink());
   }
 });
 
-test('Мятный лёд: снимает состояния и 6 с не пускает новые', () => {
+test('Mint Ice: removes statuses and blocks new ones for 6 s', () => {
   const s = arena(), me = s.hero.actor();
   s.w.profile.potion = 'mint-ice';
   me.hp = 50;
@@ -51,7 +51,7 @@ test('Мятный лёд: снимает состояния и 6 с не пус
   assert.ok(!me.perks.some((p) => p.id.startsWith('potion.')));
 });
 
-test('Кипяток: 5 с бег +20%', () => {
+test('Boiling Water: run +20% for 5 s', () => {
   const s = sip('boiler'), me = s.hero.actor();
   run(s, 20, { moveX: 1 });
   let x = me.x;
@@ -64,7 +64,7 @@ test('Кипяток: 5 с бег +20%', () => {
   assert.ok(near(x - me.x, 5.2, 1e-3));
 });
 
-test('Долгий чай: удар прерывает, огонь, яд и лужа нет, увёрнутый удар нет; Живицу не прервать', () => {
+test('Long Tea: a hit interrupts, fire, poison and pool do not, nor a dodged hit; Resin cannot be interrupted', () => {
   for (const [kind, stops] of [['melee', true], ['status', false], ['zone', false]] as const) {
     const s = sip('long-tea');
     run(s, 120);
@@ -84,7 +84,7 @@ test('Долгий чай: удар прерывает, огонь, яд и лу
   assert.ok(got > 0 && near(share(resin), 0.7 - got / resin.hero.actor().maxHp));
 });
 
-test('с полным здоровьем нельзя, пока вещь не разрешит (potionFull); перезарядка не тратится', () => {
+test('not at full health unless an item allows (potionFull); cooldown not spent', () => {
   const extra: Content = { perks: { 'try.full': { mods(_s, _me, _p, m) { m.potionFull = 1; }, potion(s, me) { s.combat.shield(me, 30, 8); } } } };
   const s = arena({}, { extra: [extra] }), me = s.hero.actor();
   assert.ok(!s.enchants.drink());
@@ -96,7 +96,7 @@ test('с полным здоровьем нельзя, пока вещь не р
   assert.ok(!s.ready('potion'));
 });
 
-test('крючок potion меняет лечение, время и перезарядку', () => {
+test('potion hook changes healing, time and cooldown', () => {
   const extra: Content = { perks: { 'try.mix': { potion(_s, _me, _p, ctx) { ctx.heal = 0.2; ctx.time = 2; ctx.cooldown = 9; } } } };
   const s = arena({}, { extra: [extra] }), me = s.hero.actor();
   s.addPerk(me, 'try.mix');
@@ -109,7 +109,7 @@ test('крючок potion меняет лечение, время и перез�
   assert.ok(near(s.w.cooldowns.potion.ready - s.w.cooldowns.potion.from, 9));
 });
 
-test('гибель выливает зелье: после возврата оно не долечивает', () => {
+test('death spills the potion: after return it does not finish healing', () => {
   const s = sip('long-tea'), me = s.hero.actor();
   hurt(s, 'status', 1e6);
   assert.equal(me.hp, 0);
@@ -118,7 +118,7 @@ test('гибель выливает зелье: после возврата он
   assert.equal(s.w.mod.enchants.drink, null);
 });
 
-test('зелье меняют в лагере и только из имеющихся', () => {
+test('potion is changed in camp and only among owned', () => {
   const no = (s: Sim, id: string): boolean => run(s, 1, { commands: [{ type: 'potion', id }] }).some((e) => e.type === 'denied');
   const s = arena({ kind: 'camp', level: 'camp' });
   assert.ok(no(s, 'boiler'));

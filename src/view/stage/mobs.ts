@@ -1,4 +1,4 @@
-// Враги: состояние существа → движение, место, вспышка удара, гибель. Поза считается только у тех, кого видно.
+// Foes: creature state → motion, place, hit flash, death. Pose is computed only for those visible.
 import * as THREE from 'three';
 import type { GameEvent } from '../../core/events.ts';
 import type { WorldView } from '../../core/types.ts';
@@ -14,7 +14,7 @@ import type { Copy, Foe, Frame, Kit, MobLook, Own } from './types.ts';
 
 const SPAWN = 0.6, DIG = 0.3, CUE = 0.6, SWELL = 1.25;
 const TALL = { small: 1.1, normal: 1.6, heavy: 2.3 };
-/** Цвет элитного: множитель модели по его свойству, и у общей модели, и у своей с узором. Свечение и кольцо рисуют эффекты. */
+/** Elite color: model multiplier by its trait, both for shared model and own patterned one. Effects draw glow and ring. */
 export const TINT: Record<string, readonly [number, number, number]> = {
   'elite.fast': [0.75, 1.6, 1.5], 'elite.fire-trail': [1.8, 0.95, 0.6], 'elite.light-shield': [1.6, 1.45, 0.9], 'elite.twin': [1.35, 1, 1.8], 'elite.thrower': [1.4, 1.2, 1], 'elite.leader': [1.7, 1.25, 0.7],
   'elite.vampire': [1.8, 0.7, 0.95], 'elite.icy': [0.85, 1.4, 1.9], 'elite.teleport': [1.1, 0.8, 1.9], 'elite.magnet': [1.5, 0.75, 1.6], 'elite.mirror': [1.45, 1.55, 1.6], 'elite.last-breath': [0.8, 1.75, 1.1],
@@ -22,11 +22,11 @@ export const TINT: Record<string, readonly [number, number, number]> = {
 const OTHER = [0.95, 1.4, 1.5] as const;
 
 type Body = {
-  id: number; def: string; r: number; /** Верх тела в мире, м; спрятанного нет. */ top: number; look: MobLook; mob: Mob | null; copy: Copy | null; own: Own<Foe> | null; parts: (Copy | null)[]; lamp: WorldLamp | null;
+  id: number; def: string; r: number; /** Body top in world, m; none for hidden. */ top: number; look: MobLook; mob: Mob | null; copy: Copy | null; own: Own<Foe> | null; parts: (Copy | null)[]; lamp: WorldLamp | null;
   x: number; y: number; z: number; turn: number; scale: number; seen: number; recoil: Recoil; act: MobAct;
-  /** Глубина под землёй 0…1 и когда сменился слой. */
+  /** Depth underground 0…1 and when the layer changed. */
   under: number; layer: string; layerAt: number;
-  /** Движение по сигналу cue: имя, когда пришёл, сколько секунд. */
+  /** Motion by cue signal: name, when it came, how many seconds. */
   cue: string; cueAt: number; cueFor: number; dead: number; last: Foe | null; killed: boolean; air: number;
 };
 export type Pack = ReturnType<typeof makeMobs>;
@@ -59,12 +59,12 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
     if (b.lamp) { lamps.splice(lamps.indexOf(b.lamp), 1); lampsChanged = true; }
     all.delete(b.id);
   }
-  /** Что играть. null: стоит или идёт. */
+  /** What to play. null: stands or walks. */
   function choose(b: Body, a: Foe, f: Frame): MobAct | null {
     const clips = b.mob!.kind.clips, act = b.act, loop = (id: string): MobAct => { act.id = id; act.t = f.clock; act.touch = b.mob!.kind.breath; act.total = 2 * act.touch; return act; }, once = (id: string, t: number, total: number): MobAct => { act.id = id; act.t = t; act.touch = total * 0.4; act.total = total; return act; };
     const q = a.action;
     if (q) {
-      if (!clips[q.id]) warn(`у ${a.def} нет движения ${q.id}`);
+      if (!clips[q.id]) warn(`${a.def} has no animation ${q.id}`);
       act.id = q.id; act.t = q.t; act.touch = q.windup; act.total = q.total;
       return act;
     }
@@ -79,7 +79,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
   }
   const frozen = (a: Foe): boolean => { for (const s of a.statuses) if (s.id === 'frozen') return true; return false; };
 
-  /** По правилам до края пропасти доходит середина тела. Широкого рисуем чуть дальше от края, чтобы ноги стояли на земле. */
+  /** By the rules the body middle reaches the chasm edge. A wide one is drawn a bit farther from the edge so its feet stand on ground. */
   function inland(b: Body, a: Foe): void {
     const r = a.r * 1.1, hole = (dx: number, dz: number): number => Math.min(1, Math.max(0, -1.6 - o.walk(b.x + dx * r, b.z + dz * r, 0)) / 2);
     const x = hole(-1, 0) - hole(1, 0), z = hole(0, -1) - hole(0, 1);
@@ -108,7 +108,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
     act.position.set(b.x + recoil.x, b.y + recoil.y, b.z + recoil.z);
     act.floor = floor;
     let sx = b.scale * (0.25 + 0.75 * rise);
-    // последние доли секунды тело оседает и рассыпается эффектом гибели
+    // in the last fractions of a second the body settles and is scattered by the death effect
     if (gone >= 0) { const left = (L.death ?? 0.7) - gone; if (left < 0.22) sx *= Math.max(0.01, left / 0.22); }
     act.scale = sx; act.flash = recoil.flash;
     act.turn.setFromAxisAngle(UP, b.turn);
@@ -128,7 +128,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
       if (p.move) { p.move(it.actor, a, b, kit.height); continue; }
       { const o = p.at ?? ORIGIN; v1.set(o[0], o[1], o[2]); } q1.copy(act.turn);
       if (bone !== undefined) {
-        // мир кости: 3×4 по строкам, из позы покоя в текущую
+        // bone world: 3×4 by rows, rest pose to current
         const w = b.mob!.world, r = bone * 12, rest = b.mob!.kind.skeleton.rest, x = v1.x, y = v1.y, z = v1.z, k = bone * 3;
         v1.set(w[r] * (x - rest[k]) + w[r + 1] * (y - rest[k + 1]) + w[r + 2] * (z - rest[k + 2]) + w[r + 3], w[r + 4] * (x - rest[k]) + w[r + 5] * (y - rest[k + 1]) + w[r + 6] * (z - rest[k + 2]) + w[r + 7], w[r + 8] * (x - rest[k]) + w[r + 9] * (y - rest[k + 1]) + w[r + 10] * (z - rest[k + 2]) + w[r + 11]);
         m1.set(w[r], w[r + 1], w[r + 2], 0, w[r + 4], w[r + 5], w[r + 6], 0, w[r + 8], w[r + 9], w[r + 10], 0, 0, 0, 0, 1);
@@ -140,7 +140,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
 
   return {
     lamps,
-    /** Толпы, из которых собраны враги: по ним силуэт героя узнаёт, кто его закрыл. */
+    /** Crowds the foes are built from: the hero silhouette uses them to find who covered them. */
     crowds: crowds as ReadonlySet<Crowd>,
     get lampsChanged(): boolean { return lampsChanged; }, seen(): void { lampsChanged = false; },
     on(e: GameEvent): void {
@@ -164,7 +164,7 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
       }
       for (const b of all.values()) {
         if (b.seen === tick) continue;
-        // ушёл из мира: погиб или рассеялся. Снимок свой: sim отдаёт объект следующему врагу
+        // left the world: died or dispersed. Own snapshot: sim gives the object to the next foe
         if (!b.dead && b.last) b.last = { ...b.last, dead: true };
         b.dead += f.dt;
         const time = b.own ? (b.own.death ?? 0.5) : (b.look.death ?? 0.7);
@@ -172,9 +172,9 @@ export function makeMobs(kit: Kit, bank: Bank, o: { kinds: Map<string, MobKind>;
         draw(b, b.last, f, true, b.killed ? b.dead : Math.max(b.dead, time - 0.22 + b.dead));
       }
     },
-    /** Высота и место врага в кадре: полоски здоровья, цифры, контур. */
+    /** Foe height and place in frame: health bars, numbers, outline. */
     place: (id: number): { readonly x: number; readonly y: number; readonly z: number } | undefined => all.get(id),
-    /** Кто нарисован между камерой и этим местом и может его закрыть: сами тела, без копий. */
+    /** Who is drawn between camera and this spot and may cover it: the bodies themselves, no copies. */
     before(x: number, y: number, z: number, out: Bulk[]): number {
       let n = 0;
       for (const b of all.values()) if (b.top > b.y && inFront(b, x, y, z)) out[n++] = b;

@@ -1,4 +1,4 @@
-// Движения жителей. Автор пишет, где кисти, стопы и как согнут корпус, а суставы решаются один раз при загрузке: кисть не ломается, стопы не скользят.
+// Townsfolk motions. The author sets where the hands and feet are and how the torso bends, and the joints are solved once at load: the wrist never breaks, the feet don't slide.
 import { mobKind, type Bend, type Clip, type MobKind } from '../anim/clips.ts';
 import { aim, basis, joint, toLocal } from '../anim/ik.ts';
 import { euler, pose, skeleton, solve, STEP, world, type Skeleton } from '../anim/skeleton.ts';
@@ -7,16 +7,16 @@ import { ARM, REST } from '../hero/rig.ts';
 import type { Bone } from '../render/model.ts';
 
 type P3 = readonly [number, number, number];
-/** Кисть. at: где середина кулака от плеча в длинах руки: наружу, вверх, вперёд. y: куда смотрит большой палец, он же верх вещи в кулаке. elbow: куда смотрит локоть. open: 0 кулак, 1 раскрытая ладонь. */
+/** Hand. at: where the middle of the fist is from the shoulder, in arm lengths: out, up, forward. y: where the thumb points, also the top of the item in the fist. elbow: where the elbow points. open: 0 fist, 1 open palm. */
 export type Hold = { at: P3; y: P3; elbow?: P3; open?: number };
-/** Стопа: сдвиг от места покоя, м, и подъём пятки, рад. */
+/** Foot: offset from rest position, m, and heel lift, rad. */
 export type Step = readonly [number, number, number, number?];
-/** Ключ. Чего нет, берётся из прошлого. lids 0 открыты, 1 закрыты; mouth 0 закрыт, 1 открыт. Остальное кости: наклон вперёд, поворот влево, завал, сдвиг. */
+/** Key. Whatever is missing is taken from the previous one. lids 0 open, 1 closed; mouth 0 closed, 1 open. The rest are bones: pitch forward, yaw left, roll, offset. */
 export type Key = { at: number; R?: Hold; L?: Hold; FL?: Step; FR?: Step; lids?: number; mouth?: number; bend?: Readonly<Record<string, Bend>> };
-export type Act = { keys: readonly Key[]; /** Секунд на круг. */ time: number; /** Разовое, как удар: ключи −1…1, касание в нуле, конец не перетекает в начало. */ once?: boolean; /** Переход из прошлого движения, с. */ fade?: number };
+export type Act = { keys: readonly Key[]; /** Seconds per cycle. */ time: number; /** One-shot, like a strike: keys −1…1, contact at zero, the end doesn't flow into the start. */ once?: boolean; /** Blend from the previous motion, s. */ fade?: number };
 
 const POINTS = 60, GONE = 0.03;
-/** Гладкая кривая без выбросов через ключи: по кругу или с покоем на концах. */
+/** Smooth curve through the keys with no overshoot: looped or at rest at the ends. */
 function tracks(at: number[], rows: Float64Array[], u: number, out: Float64Array, once = false): void {
   const n = rows.length, end = (i: number): number => Math.max(0, Math.min(n - 1, i)), T = (i: number): number => (once ? at[end(i)] + i - end(i) : at[((i % n) + n) % n] + Math.floor(i / n)), Q = (i: number): Float64Array => rows[once ? end(i) : ((i % n) + n) % n];
   let k = 0;
@@ -28,7 +28,7 @@ function tracks(at: number[], rows: Float64Array[], u: number, out: Float64Array
 }
 
 const mirrored = (v: ArrayLike<number>, s: number): Vec => vec(v[0] * s, v[1], v[2]);
-/** Всё, что знает о теле решатель. */
+/** Everything the solver knows about the body. */
 function rigOf(s: Skeleton) {
   const at = (n: string): Vec => { const i = s.index[n]; return vec(s.rest[i * 3], s.rest[i * 3 + 1], s.rest[i * 3 + 2]); }, gap = (a: string, b: string): number => { const d = sub(vec(), at(a), at(b)); return Math.sqrt(dot(d, d)); };
   const arm = gap('fore.L', 'twist.L') / ARM.fore, sides = [1, -1].map((k) => {
@@ -52,7 +52,7 @@ export function bake(s: Skeleton, a: Act): Clip {
   const setHand = (i: number, h: Hold): void => { const o = base + i * HAND; row.set([...h.at, ...h.y, ...(h.elbow ?? HOLD.elbow!), h.open ?? HOLD.open!], o); };
   setHand(0, HOLD); setHand(1, HOLD);
   for (const k of a.keys) {
-    for (const [name, v] of Object.entries(k.bend ?? {})) { const b = s.index[name]; if (b === undefined) throw new Error(`в движении кость «${name}», а в скелете её нет`); for (let c = 0; c < 7; c++) row[b * 7 + c] = v[c] ?? (c === 6 ? 1 : 0); }
+    for (const [name, v] of Object.entries(k.bend ?? {})) { const b = s.index[name]; if (b === undefined) throw new Error(`the motion has bone “${name}”, but the skeleton doesn't`); for (let c = 0; c < 7; c++) row[b * 7 + c] = v[c] ?? (c === 6 ? 1 : 0); }
     if (k.lids !== undefined) row[lids * 7 + 6] = Math.max(GONE, k.lids);
     if (k.mouth !== undefined && mouth !== undefined) row[mouth * 7 + 6] = Math.max(GONE, k.mouth);
     if (k.L) setHand(0, k.L); if (k.R) setHand(1, k.R);
@@ -70,10 +70,10 @@ export function bake(s: Skeleton, a: Act): Clip {
   }
   return { data, loop: !a.once, from: a.once ? -1 : 0, fade: a.fade ?? (a.once ? 0.1 : 0.35) };
 }
-/** Сжатое веко и закрытый рот уходят внутрь головы: снаружи не остаётся черты. */
+/** A squeezed eyelid and a closed mouth sink inside the head: no line shows outside. */
 export const hide = (p: Float32Array, b: number, deep = 0.075): void => { const o = b * STEP; p[o + 6] -= deep * (1 - smooth(GONE, 0.2, p[o + 7])); };
 type Side = ReturnType<typeof rigOf>['sides'][number];
-/** Нога: стопа стоит, колено смотрит вперёд и чуть наружу. */
+/** Leg: the foot is planted, the knee points forward and slightly out. */
 function leg(s: Skeleton, d: Side, p: Float32Array, w: Float32Array, v: Float64Array, o: number): void {
   point(S, w, d.thigh, ZERO); put(P, d.ankle[0] + v[o] * d.k, d.ankle[1] + v[o + 1], d.ankle[2] + v[o + 2]);
   put(pole, 0.22 * d.k, 0.05, 1); joint(E, S, P, d.la, d.lb, pole);
@@ -82,13 +82,13 @@ function leg(s: Skeleton, d: Side, p: Float32Array, w: Float32Array, v: Float64A
   aim(rot, d.shinB, f, n); toLocal(p, d.shin * STEP, rot, w, s.parent[d.shin]); solve(s, p, w, d.shin, d.foot + 1);
   const c = Math.cos(v[o + 3]), q = Math.sin(v[o + 3]); rot.set([1, 0, 0, 0, c, -q, 0, q, c]); toLocal(p, d.foot * STEP, rot, w, s.parent[d.foot]); solve(s, p, w, d.foot, d.foot + 1);
 }
-/** Рука: пальцы продолжают предплечье, насколько позволяет вещь, поэтому запястье почти не гнётся. */
+/** Arm: the fingers continue the forearm as far as the item allows, so the wrist barely bends. */
 function reach(s: Skeleton, rig: ReturnType<typeof rigOf>, d: Side, p: Float32Array, w: Float32Array, v: Float64Array, o: number): void {
   const c = rig.chest * 12, dir = (out: Vec, i: number, k = 1): Vec => { const x = v[i] * d.k * k, y = v[i + 1] * k, z = v[i + 2] * k; return put(out, w[c] * x + w[c + 1] * y + w[c + 2] * z, w[c + 4] * x + w[c + 5] * y + w[c + 6] * z, w[c + 8] * x + w[c + 9] * y + w[c + 10] * z); };
   point(S, w, d.arm, ZERO); dir(P, o, rig.reach); mad(P, P, S, 1); norm(dir(Yv, o + 3)); dir(pole, o + 6);
   norm(sub(f, P, S));
   copy(want, Yv);
-  // ось вещи поперёк предплечья с запасом 30°: дальше уступает вещь, а не запястье
+  // item axis across the forearm with a 30° margin: past that the item gives way, not the wrist
   for (let i = 0; i < 9; i++) {
     const tip = Math.max(-0.5, Math.min(0.5, dot(want, f))); perp(Yv, want, f); mad(Yv, put(X, 0, 0, 0), Yv, Math.sqrt(1 - tip * tip)); mad(Yv, Yv, f, tip); norm(Yv);
     perp(X, f, Yv); cross(Zv, X, Yv); if (d.k < 0) put(Zv, -Zv[0], -Zv[1], -Zv[2]);
@@ -105,18 +105,18 @@ function reach(s: Skeleton, rig: ReturnType<typeof rigOf>, d: Side, p: Float32Ar
   d.fingers.forEach((b, i) => { const a = turn[i] * d.k, q = Math.sin(a / 2) * -1, t = b * STEP; p[t] = d.Y[0] * q; p[t + 1] = d.Y[1] * q; p[t + 2] = d.Y[2] * q; p[t + 3] = Math.cos(a / 2); });
 }
 const ZERO = [0, 0, 0] as const;
-/** Вещь на дужке висит отвесно, как бы ни повернулся кулак. */
+/** An item on a bail hangs straight down however the fist turns. */
 function plumb(s: Skeleton, b: number, d: Side, p: Float32Array, w: Float32Array): void {
   solve(s, p, w, d.hand, d.hand + 1);
   put(X, 0, -1, 0); Yv[1] = 0; norm(Yv); cross(Zv, X, Yv); if (d.k < 0) put(Zv, -Zv[0], -Zv[1], -Zv[2]);
   turnTo(d, rot); toLocal(p, b * STEP, rot, w, s.parent[b]);
 }
-/** Поворот кисти покоя в оси X, Yv, Zv. */
+/** Rest wrist rotation in X, Yv, Zv axes. */
 function turnTo(d: Side, out: Float64Array): void {
   const A = [mirrored(REST.X, d.k), d.Y, d.Z], B = [X, Yv, Zv];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out[i * 3 + j] = B[0][i] * A[0][j] + B[1][i] * A[1][j] + B[2][i] * A[2][j];
 }
-/** Житель целиком. Обязательны idle и run (шаг). */
+/** A whole townsperson. idle and run (walk) are required. */
 export function puppet(bones: readonly Bone[], acts: Readonly<Record<string, Act>>, stride: number): MobKind {
   const s = skeleton(bones), stub = mobKind(s, { idle: { loop: true, keys: [{ at: 0 }] }, run: { loop: true, keys: [{ at: 0 }] } }, { stride, breath: acts.idle.time });
   return { ...stub, clips: Object.fromEntries(Object.entries(acts).map(([k, a]) => [k, bake(s, a)])) };

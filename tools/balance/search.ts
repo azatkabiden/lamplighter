@@ -9,7 +9,7 @@ import type { Desk } from './probe.ts';
 import { agree, costOf, costRatio, mean, median, ratio } from './stats.ts';
 import type { Est, Fought } from './stats.ts';
 
-/** Сборки меряются в конце игры: там открыто всё. */
+/** Builds are measured at the endgame: everything is unlocked there. */
 const PLACE = 'high';
 const copy = (b: Build): Build => structuredClone(b);
 export interface Size { starts: number; passes: number; seeds: number; crowd: number; fights: number; final: number }
@@ -19,7 +19,7 @@ export const FULL: Size = { starts: 3, passes: 3, seeds: 3, crowd: 40, fights: 4
 export interface Rated { build: string; how: string; quick: number; boss: number; cost?: Est; time?: number; alive?: number }
 export interface Found { rows: Rated[]; medianBoss: number; medianQuick: number; agree: number | null; tried: number }
 
-/** Случайная разумная сборка: семейства любые, из двух предложенных чар берётся та, что про урон и живучесть. */
+/** Random sensible build: any families, of two offered charms the one about damage and survival is taken. */
 export function sensible(rng: RngState): Build {
   const b = base(), draw = (from: string[]): string => from.splice(int(rng, 0, from.length - 1), 1)[0];
   for (const slot of SLOTS) {
@@ -35,7 +35,7 @@ export function sensible(rng: RngState): Build {
 }
 
 type Put = (change: (c: Build) => void) => void;
-/** Места сборки по порядку, кроме зелья: стенды его не считают, его цена видна в `item`. Каждое перечисляет, что в него можно положить. fights: место влияет и на урон, а не только на живучесть. */
+/** Build slots in order, except potion: stands don't count it, its price shows in `item`. Each lists what can go in. fights: the slot affects damage too, not only survival. */
 const PLACES: { fights: boolean; fill: (b: Build, put: Put) => void }[] = [
   ...SLOTS.map((slot) => ({ fights: true, fill: (_b: Build, put: Put): void => {
     for (const family of Object.keys(data[slot])) put((c) => { Object.assign(c[slot], { family, legend: '' }); });
@@ -51,14 +51,14 @@ const PLACES: { fights: boolean; fill: (b: Build, put: Put) => void }[] = [
 
 export async function search(m: Meter, d: Desk, size: Size, seed: number, say: (t: string) => void): Promise<Found> {
   const seen = new Map<string, number>(), key = (b: Build): string => format(b);
-  // Сколько стоит потеря здоровья, говорит бот: какая доля боёв с мечом без чар кончается без гибели.
+  // What health loss costs, the bot says: what share of fights with a charmless sword end without death.
   const [plain, trial] = await Promise.all([m.runs('bench', key(base()), 8, PLACE), m.runs('fight', key(base()), 24, PLACE)]), alive = Math.min(0.95, Math.max(0.1, trial.filter((o) => !o.deaths).length / trial.length));
   const k = -Math.log(alive) / (mean(plain.map((o) => o.loss)) / mean(plain.map((o) => o.pack)));
   const crowd = async (text: string, n = size.seeds): Promise<number> => { const l = await m.runs('bench', text, n, PLACE), hit = mean(l.map((o) => o.pack)); return hit * Math.exp(-k * (mean(l.map((o) => o.loss)) / hit)); };
   const boss = async (text: string, n = size.seeds): Promise<number> => mean((await m.runs('hunt', text, n, PLACE)).map((o) => o.boss));
 
   const rng = makeRng(seed, 'builds'), some = Array.from({ length: size.crowd }, () => key(sensible(rng))), found: { build: string; how: string }[] = [];
-  /** Жадно: место за местом, в каждое лучшее из возможного. Следующий круг пересматривает выбор уже с готовыми соседями. */
+  /** Greedy: slot by slot, the best possible in each. The next pass revisits choices with neighbors ready. */
   async function climb(from: string, score: (t: string) => Promise<number>, how: string, alive: boolean): Promise<void> {
     let now = from, best = await score(now);
     for (let pass = 0; pass < size.passes; pass++) {
@@ -74,23 +74,23 @@ export async function search(m: Meter, d: Desk, size: Size, seed: number, say: (
       if (now === before) break;
     }
     found.push({ build: now, how });
-    say(`поиск, ${how}: ${now}`);
+    say(`search, ${how}: ${now}`);
   }
   const starts = Array.from({ length: size.starts }, (_, i) => (i ? some[i] : key(base())));
-  await Promise.all(starts.flatMap((from, i) => [climb(from, crowd, `толпа, начало ${i + 1}`, true), climb(from, boss, `босс, начало ${i + 1}`, false)]));
+  await Promise.all(starts.flatMap((from, i) => [climb(from, crowd, `crowd, start ${i + 1}`, true), climb(from, boss, `boss, start ${i + 1}`, false)]));
 
-  const all = [...some.map((build) => ({ build, how: 'случайная' })), ...found.filter((f, i) => found.findIndex((x) => x.build === f.build) === i)];
-  // Свежие зёрна: победитель поиска выбран и по удаче.
+  const all = [...some.map((build) => ({ build, how: 'random' })), ...found.filter((f, i) => found.findIndex((x) => x.build === f.build) === i)];
+  // Fresh seeds: the search winner was chosen partly by luck.
   const rows: Rated[] = await Promise.all(all.map(async ({ build, how }) => ({ build, how, quick: mean([await crowdFresh(build)]), boss: mean((await m.runs('hunt', build, 6, PLACE, d.FRESH)).map((o) => o.boss)) })));
   async function crowdFresh(text: string): Promise<number> { const l = await m.runs('bench', text, 4, PLACE, d.FRESH), hit = mean(l.map((o) => o.pack)); return hit * Math.exp(-k * (mean(l.map((o) => o.loss)) / hit)); }
-  const random = rows.filter((r) => r.how === 'случайная'), medianQuick = median(random.map((r) => r.quick)), medianBoss = median(random.map((r) => r.boss));
+  const random = rows.filter((r) => r.how === 'random'), medianQuick = median(random.map((r) => r.quick)), medianBoss = median(random.map((r) => r.boss));
 
-  // Одна цель: та же граница. Общее для всех сборок здесь то, что бьют все одного босса.
+  // One target: same bound. Common to all builds here is that everyone hits one boss.
   const mid = random.reduce((a, b) => (Math.abs(b.boss - medianBoss) < Math.abs(a.boss - medianBoss) ? b : a));
   const topBoss = rows.reduce((a, b) => (b.boss > a.boss ? b : a)), lowBoss = random.reduce((a, b) => (b.boss < a.boss ? b : a));
   for (const [r, lo, hi] of [[topBoss, undefined, BUILDS.best], [lowBoss, BUILDS.worst, undefined]] as const) {
-    const tip = hi ? 'см. «Лестницу»: первые в ней вещи и ослаблять' : 'смотреть, какие её вещи ничего не дают одной цели';
-    const p = { id: 'build', what: `${hi ? 'лучшая' : 'худшая разумная'} сборка на боссе против середины: ${nameBuild(r.build)}`, law: true, lo, hi, repeat: `build "${r.build}"`, advice: () => tip };
+    const tip = hi ? 'see the “Ladder”: the first items in it are the ones to weaken' : 'look at which of its items give a single target nothing';
+    const p = { id: 'build', what: `${hi ? 'best' : 'worst sensible'} build on the boss against the median: ${nameBuild(r.build)}`, law: true, lo, hi, repeat: `build "${r.build}"`, advice: () => tip };
     const [x, y] = await Promise.all([r, mid].map(async (z) => (await m.runs('hunt', z.build, 12, PLACE, d.FRESH + 1000)).map((o) => o.boss))), e = ratio(x, y);
     d.log(p, e);
     if (hi ? e.v - e.err > hi : e.v + e.err < lo!) d.add(p, e, hi ? 1 : -1);
@@ -98,16 +98,16 @@ export async function search(m: Meter, d: Desk, size: Size, seed: number, say: (
   let same: number | null = null;
   if (size.fights) {
     const fought = async (text: string, n: number, from: number): Promise<Fought[]> => (await m.runs('fight', text, n, PLACE, from)).map((o) => ({ time: o.time, deaths: o.deaths }));
-    const list = [...random.slice(0, 24), ...rows.filter((r) => r.how !== 'случайная')], fights = await Promise.all(list.map((r) => fought(r.build, size.fights, 0))), costs = fights.map(costOf);
+    const list = [...random.slice(0, 24), ...rows.filter((r) => r.how !== 'random')], fights = await Promise.all(list.map((r) => fought(r.build, size.fights, 0))), costs = fights.map(costOf);
     const centre = median(costs.slice(0, 24)), half = costs.indexOf(costs.slice(0, 24).reduce((a, b) => (Math.abs(b - centre) < Math.abs(a - centre) ? b : a)));
     list.forEach((r, i) => { r.cost = costRatio(fights[half], fights[i]); r.time = mean(fights[i].map((f) => f.time)); r.alive = fights[i].filter((f) => !f.deaths).length / fights[i].length; });
     same = agree(list.map((r) => r.quick), costs.map((c) => 1 / c));
-    say(`бои ботов: ${list.length} сборок по ${size.fights}`);
+    say(`bot fights: ${list.length} builds of ${size.fights}`);
     const order = [...list].sort((a, b) => b.cost!.v - a.cost!.v), worst = [...list.slice(0, 24)].sort((a, b) => a.cost!.v - b.cost!.v)[0], ref = await fought(list[half].build, size.final, d.FRESH);
     for (const r of new Set([...order.slice(0, 3), worst])) {
       const low = r === worst && r !== order[0], e = costRatio(ref, await fought(r.build, size.final, d.FRESH));
-      const tip = low ? 'смотреть, какие её вещи ничего не дают' : 'см. «Лестницу»: первые в ней вещи и ослаблять';
-      const p = { id: 'build', what: `${low ? 'худшая разумная' : 'сильная'} сборка в бою бота против середины: ${nameBuild(r.build)}`, law: true, lo: low ? BUILDS.worst : undefined, hi: low ? undefined : BUILDS.best, repeat: `build "${r.build}"`, advice: () => tip };
+      const tip = low ? 'look at which of its items give nothing' : 'see the “Ladder”: the first items in it are the ones to weaken';
+      const p = { id: 'build', what: `${low ? 'worst sensible' : 'strong'} build in bot combat against the median: ${nameBuild(r.build)}`, law: true, lo: low ? BUILDS.worst : undefined, hi: low ? undefined : BUILDS.best, repeat: `build "${r.build}"`, advice: () => tip };
       r.cost = e;
       d.log(p, e);
       if (low ? e.v + e.err < BUILDS.worst : e.v - e.err > BUILDS.best) d.add(p, e, low ? -1 : 1);
@@ -116,9 +116,9 @@ export async function search(m: Meter, d: Desk, size: Size, seed: number, say: (
   return { rows, medianBoss, medianQuick, agree: same, tried: seen.size + some.length };
 }
 
-/** live: во сколько раз быстрее без этой вещи уходит здоровье. */
+/** live: how many times faster health drains without this item. */
 export interface Rung { id: string; boss: Est; pack: Est; live: Est }
-/** Чего стоит каждая вещь сборки: во сколько раз слабее без неё. */
+/** What each build item is worth: how many times weaker without it. */
 export async function ladder(m: Meter, text: string, n: number): Promise<Rung[]> {
   const b = parse(text), list: [string, Build][] = [], put = (id: string, change: (c: Build) => void): void => { const c = copy(b); change(c); list.push([id, c]); };
   for (const slot of SLOTS) {

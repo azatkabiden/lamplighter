@@ -1,3 +1,4 @@
+import { t } from '../../core/text.ts';
 import type { Sim } from '../../core/api.ts';
 import { makeWake } from './wake.ts';
 import { drawAll, drawPaper, paperOf, work } from './chart.ts';
@@ -7,27 +8,27 @@ import { cell, counter, el, icons, textCell, WORDS } from '../kit/index.ts';
 import { tasks } from '../../data/tasks.ts';
 import type { Goal } from './marks.ts';
 
-/** Метров от героя до края мини-карты. */
+/** Meters from hero to minimap edge. */
 const REACH = 26;
-/** Герой прошёл столько метров: пора перерисовать. */
+/** Hero walked this many meters: time to redraw. */
 const MOVE = 0.35;
-/** Поле вокруг уровня на листе, м. */
+/** Margin around level on the sheet, m. */
 const PAD = 2;
-/** Сколько мс кадра можно отдать новому месту. */
+/** How many ms of a frame can go to a new place. */
 const SLICE = 1;
 const SIGNS: Record<string, string> = { beacon: 'beacon', rest: 'rest', chest: 'chest', rescue: 'person', descent: 'key' };
 
-/** Мини-карта в тонком латунном ободке, под ней угольки и строка вылазки. Карту будит новое место, угольки их приход. */
+/** Minimap in a thin brass rim, below it embers and the run line. A new place wakes the map, embers wake on arrival. */
 export function makeMap() {
   const canvas = el('canvas'), embers = counter('ember', WORDS.ember), note = el('p', 'note'), disc = el('div', 'compass', canvas), purse = el('div', 'purse', embers.root), root = el('div', 'corner', disc, purse, note);
   const mapWake = makeWake(disc), purseWake = makeWake(purse), roomNews = cell((_: number) => mapWake.poke()), emberNews = cell((_: number) => purseWake.poke());
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', 'Мини-карта');
+  canvas.setAttribute('aria-label', t('Minimap'));
   const say = textCell(note), show = cell((on: boolean) => { root.classList.toggle('nomap', !on); });
   const images = new Map<string, HTMLImageElement>();
   for (const id of new Set([...Object.values(SIGNS), ...Object.values(tasks).map((t) => t.icon)])) {
     const img = new Image();
-    // Без размера SVG в WebKit на холст не ложится.
+    // Without a size SVG doesn't draw onto canvas in WebKit.
     img.src = `data:image/svg+xml;utf8,${encodeURIComponent(icons[id].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" '))}`;
     img.onload = () => { stale = true; };
     images.set(id, img);
@@ -35,14 +36,14 @@ export function makeMap() {
   const c = canvas.getContext('2d')!, sheet = document.createElement('canvas'), art = document.createElement('canvas');
   let map: GameMap | null = null, rooms = -1, size = 0, stale = true, x = NaN, z = NaN, face = 0, used = -1, k = 1, job: ReturnType<typeof paperOf> | null = null, paper: Path2D | null = null, goalX = NaN, goalZ = NaN;
 
-  /** Спрятанный холст (лагерь, экран поверх) меряется нулём: тогда размера ещё нет, его возьмёт первый показ. */
+  /** A hidden canvas (camp, screen on top) measures zero: no size yet, the first show takes it. */
   function measure(): void {
     size = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio));
     if (size) canvas.width = canvas.height = size;
     map = null; stale = true;
   }
 
-  /** Лист открытых мест: контур и готовая картинка внутри. */
+  /** Sheet of open places: outline and finished picture inside. */
   function lay(s: Sim, path: Path2D): void {
     const b = s.map.bounds, g = sheet.getContext('2d')!;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, sheet.width, sheet.height);
@@ -50,7 +51,7 @@ export function makeMap() {
     drawPaper(g, path, k, () => g.drawImage(art, b.x0 - PAD, b.z0 - PAD, art.width / k, art.height / k));
     stale = true;
   }
-  /** Дорогое на весь уровень сразу: за экраном загрузки или после смены размера. */
+  /** Expensive for the whole level at once: behind the loading screen or after a size change. */
   function build(s: Sim): void {
     const b = s.map.bounds, seen = s.w.mod.level.seen;
     map = s.map; rooms = seen.length; job = paper = null; k = size / 2 / REACH;
@@ -60,7 +61,7 @@ export function makeMap() {
     drawAll(g, s.map, k);
     lay(s, work(paperOf(s.map, seen))!);
   }
-  /** Открылось новое место: контур считается порциями, рисуется отдельным кадром. До того видна прежняя карта. */
+  /** New place opened: outline computed in batches, drawn on a separate frame. Till then the old map shows. */
   function reveal(s: Sim): void {
     const seen = s.w.mod.level.seen;
     if (rooms !== seen.length) { rooms = seen.length; paper = null; job = paperOf(s.map, seen); }
@@ -75,14 +76,14 @@ export function makeMap() {
     c.drawImage(sheet, size / 2 - (me.x - b.x0 + PAD) * k, size / 2 - (me.z - b.z0 + PAD) * k);
     const mark = size * 0.13;
     for (const p of s.w.props) {
-      // Саму цель ниже рисует её кружок.
+      // Its circle draws the goal itself below.
       if (goal.on && p.x === goal.x && p.z === goal.z) continue;
       const img = images.get(SIGNS[p.def]);
       if (!img?.complete || p.dead || p.uses > 0 || (p.def !== 'beacon' && p.def !== 'rest' && p.state !== 'idle') || !seen.includes(p.data.room ?? 0)) continue;
       const px = size / 2 + (p.x - me.x) * k, py = size / 2 + (p.z - me.z) * k;
       if (Math.hypot(px - size / 2, py - size / 2) < size * 0.5) c.drawImage(img, px - mark / 2, py - mark / 2, mark, mark);
     }
-    // Цель видна всегда: далёкая стоит у края в своей стороне.
+    // Goal always visible: a far one sits at the edge in its direction.
     goalX = goal.x; goalZ = goal.z;
     const sign = goal.on ? images.get(goal.icon) : null;
     if (sign?.complete) {
@@ -90,7 +91,7 @@ export function makeMap() {
       c.beginPath(); c.arc(px, py, mark * 0.72, 0, Math.PI * 2); c.fillStyle = color.lamp; c.fill(); c.strokeStyle = color.night; c.lineWidth = size / 90; c.stroke();
       c.drawImage(sign, px - mark / 2, py - mark / 2, mark, mark);
     }
-    // Герой: красный наконечник в сторону взгляда.
+    // Hero: red arrowhead toward facing.
     c.translate(size / 2, size / 2);
     c.rotate(me.face + Math.PI / 2);
     c.beginPath(); c.moveTo(0, -size * 0.06); c.lineTo(size * 0.042, size * 0.045); c.lineTo(0, size * 0.022); c.lineTo(-size * 0.042, size * 0.045); c.closePath();
@@ -102,10 +103,10 @@ export function makeMap() {
   return {
     root,
     resize: measure,
-    /** Новое место: чертёж готов до того, как уйдёт экран загрузки. */
+    /** New place: drawing ready before the loading screen leaves. */
     world(s: Sim): void { show(shows(s)); measure(); if (size && shows(s)) build(s); },
     wake(): void { mapWake.poke(); purseWake.poke(); },
-    /** goal: куда ведёт метка цели, дело уровня или маяк. */
+    /** goal: where the goal mark leads, level task or beacon. */
     update(s: Sim, text: string, dt: number, goal: Goal): void {
       const me = s.actor(s.w.hero.id), level = s.w.mod.level;
       embers.set(s.w.profile.embers);

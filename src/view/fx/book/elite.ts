@@ -1,4 +1,4 @@
-// Элитные свойства и общие враги.
+// Elite traits and common foes.
 import type { Book, Puff } from '../look.ts';
 
 const teal = (n: number, o: Partial<Puff> = {}): Puff => ({ shape: 'mote', ink: 'teal', n, size: [0.17, 0.06], life: [0.4, 0.9], speed: [0.8, 2.4], lift: 0.7, drag: 1.5, fall: -0.8, from: 0.4, y: [0.2, 1.1], ...o });
@@ -13,11 +13,11 @@ export const elite: Book = {
     'elite.mirror': { puffs: [{ shape: 'star', ink: 'light', n: 1, size: [0.9, 0.35], life: [0.18, 0.22], y: [1, 1], key: true }] },
     'elite.twin': { aim: 'actor', puffs: [smoke(12, { speed: [1, 3] }), teal(20), crumbs(10)], marks: [{ shape: 'ring', ink: 'teal', size: [0.4, 2.6], life: 0.5, band: 0.18 }], rays: [{ style: 'thread', ink: 'teal', width: 0.3, life: 0.6 }] },
     'elite.last-breath': { puffs: [crumbs(12), { shape: 'flame', ink: 'teal', n: 14, size: [0.5, 0.2], life: [0.4, 0.7], speed: [0.8, 2], lift: 0.9, fall: -2, from: 0.4, y: [0.2, 1], upright: true }], marks: [{ shape: 'crack', ink: 'teal', size: [0.9, 1.3], life: 1.2 }, { shape: 'ring', ink: 'teal', size: [0.3, 2], life: 0.4, band: 0.12 }], lamp: { ink: 'teal', power: 14, range: 6, life: 0.5 } },
-    // Рассыпался и собрался за поворотом
+    // Fell apart and reassembled around the corner
     'foe.scatter': { puffs: [crumbs(12, { speed: [0.3, 1.2], lift: 0.2 }), smoke(4), { shape: 'mote', ink: 'ember', n: 9, size: [0.12, 0.05], life: [0.7, 1.4], speed: [0.2, 0.9], y: [0.1, 0.6], fall: 0.4 }] },
     'foe.gather': { puffs: [{ shape: 'chip', ink: 'shade', n: 14, size: [0.1, 0.2], life: [0.35, 0.5], speed: [2.6, 3.4], dir: 'in', from: 1.3, y: [0.1, 1], spin: 1 }, { shape: 'mote', ink: 'teal', n: 10, size: [0.08, 0.17], life: [0.35, 0.5], speed: [2.2, 3], dir: 'in', from: 1.2, y: [0.1, 1.2] }], marks: [{ shape: 'swirl', ink: 'teal', size: [1.2, 0.3], life: 0.5, spin: 5 }] },
-    'schitnik.open': { puffs: [{ shape: 'star', ink: 'gold', n: 1, size: [1, 0.4], life: [0.16, 0.2], y: [0.9, 0.9], key: true }, { shape: 'splinter', ink: 'wood', n: 10, size: [0.2, 0.13], life: [0.4, 0.7], speed: [2, 4.5], lift: 0.6, fall: 10, spin: 1.5, y: [0.6, 1] }], marks: [{ shape: 'ring', ink: 'gold', size: [0.3, 1.3], life: 0.35, band: 0.12 }] },
-    'svechkoduv.cut': { puffs: [{ shape: 'streak', ink: 'teal', n: 14, size: [0.1, 0.03], life: [0.2, 0.4], speed: [2, 5], drag: 3, stretch: 0.35, y: [0.8, 1.1] }, { shape: 'star', ink: 'light', n: 1, size: [0.5, 0.2], life: [0.12, 0.16], y: [1, 1], key: true }] },
+    'shieldbearer.open': { puffs: [{ shape: 'star', ink: 'gold', n: 1, size: [1, 0.4], life: [0.16, 0.2], y: [0.9, 0.9], key: true }, { shape: 'splinter', ink: 'wood', n: 10, size: [0.2, 0.13], life: [0.4, 0.7], speed: [2, 4.5], lift: 0.6, fall: 10, spin: 1.5, y: [0.6, 1] }], marks: [{ shape: 'ring', ink: 'gold', size: [0.3, 1.3], life: 0.35, band: 0.12 }] },
+    'candlesnuff.cut': { puffs: [{ shape: 'streak', ink: 'teal', n: 14, size: [0.1, 0.03], life: [0.2, 0.4], speed: [2, 5], drag: 3, stretch: 0.35, y: [0.8, 1.1] }, { shape: 'star', ink: 'light', n: 1, size: [0.5, 0.2], life: [0.12, 0.16], y: [1, 1], key: true }] },
     'thread.shield': { puffs: [teal(6)] },
     noticed: {},
     spawn: { puffs: [smoke(5), { shape: 'mote', ink: 'teal', n: 7, size: [0.08, 0.15], life: [0.35, 0.5], speed: [2, 3], dir: 'in', from: 1, y: [0.1, 1] }] },
@@ -32,8 +32,8 @@ export const elite: Book = {
   auras: {
     'elite.mirror': { orbit: { shape: 'chip', ink: 'steel', n: 6, size: 0.15, y: 0.95, r: 0.72, speed: 4.5 }, mark: { shape: 'ring', ink: 'steel', size: 0.85, alpha: 0.5 } },
     'elite.last-breath': { every: [{ rate: 26, puff: { shape: 'flame', ink: 'teal', n: 1, size: [0.42, 0.14], life: [0.35, 0.6], speed: [0.5, 1.3], lift: 1, fall: -1.8, from: 0.4, y: [0.1, 1.1], upright: true } }], mark: { shape: 'crack', ink: 'teal', size: 1.1 } },
-    // Щит опущен: data.open у щитника
-    'schitnik.open': { orbit: { shape: 'five', ink: 'gold', n: 2, size: 0.15, y: 1.4, r: 0.3, speed: 4, upright: true } },
+    // Shield lowered: the Shieldbearer's data.open
+    'shieldbearer.open': { orbit: { shape: 'five', ink: 'gold', n: 2, size: 0.15, y: 1.4, r: 0.3, speed: 4, upright: true } },
     'elite.leader': { mark: { shape: 'medal', ink: 'teal', size: 1.25, spin: 0.4, alpha: 0.35 } },
     elite: { mark: { shape: 'ring', ink: 'teal', size: 0.78, alpha: 0.15 }, every: [{ rate: 3, puff: teal(1, { size: [0.11, 0.04] }) }] },
   },

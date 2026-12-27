@@ -1,26 +1,26 @@
-/** Чем боты отличаются. Секунды, метры, доли. */
+/** How bots differ. Seconds, meters, shares. */
 export interface Skill {
-  /** От появления угрозы до ответа, с разбросом −20…+40%. */
+  /** From threat appearance to response, with −20…+40% spread. */
   react: number;
-  /** Доля угроз, которые вообще замечает; ошибка в оценке мига удара. */
+  /** Share of threats noticed at all; error in estimating hit moment. */
   notice: number; timing: number;
-  /** Промах прицела. */
+  /** Aim miss. */
   aim: number;
-  /** Решает раз в столько шагов. */
+  /** Decides every this many ticks. */
   think: number;
-  /** Нажатий в секунду не больше стольких, на всех кнопках вместе. Удержание не нажатие. */
+  /** No more than this many presses per second, over all buttons. A hold isn't a press. */
   clicks: number;
-  /** Пьёт зелье ниже этой доли здоровья; ждёт его после боя, если здоровья меньше rest. */
+  /** Drinks potion below this health share; waits for it after a fight if health is below rest. */
   potion: number; rest: number;
-  /** Сколько врагов рядом нужно для вспышки. */
+  /** How many foes nearby are needed for a flash. */
   flash: number;
-  /** Перекатывается, когда не успевает выйти пешком. */
+  /** Rolls when it can't walk out in time. */
   roll: boolean;
-  /** Держит дистанцию: отходит от толпы и на малом здоровье. */
+  /** Keeps distance: backs from crowds and at low health. */
   space: boolean;
-  /** Как выбирает вещи: наугад, по Силе, по счёту урона. */
+  /** How it picks items: at random, by Power, by damage count. */
   taste: 'random' | 'power' | 'best';
-  /** Доля сундуков, записок и секретов, к которым сворачивает. */
+  /** Share of chests, notes and secrets it detours to. */
   curious: number;
 }
 export const skills: Record<string, Skill> = {

@@ -1,7 +1,7 @@
-// Бой: удары по материалу, следы оружия, снаряды, вспышка, состояния, гибель.
+// Combat: hits by material, weapon trails, projectiles, flash, statuses, death.
 import type { AuraLook, Book, Effect, Puff, Slash } from '../look.ts';
 
-/** Крошка: летит по ходу удара и падает. */
+/** Crumb: flies along the hit and falls. */
 const bits = (shape: Puff['shape'], ink: Puff['ink'], n: number, size: number, o: Partial<Puff> = {}): Puff =>
   ({ shape, ink, n, size: [size * 1.25, size * 0.95], life: [0.4, 0.75], speed: [2.2, 5.5], dir: 'along', cone: 0.85, lift: 0.5, drag: 1.5, fall: 13, from: 0.12, y: [0, 0.25], spin: 1.6, ...o });
 const sparks = (ink: Puff['ink'], n: number, o: Partial<Puff> = {}): Puff =>
@@ -30,7 +30,7 @@ const hits: Record<string, Effect> = {
   'hit.poison': { puffs: [bits('drop', 'poison', 6, 0.1, { stretch: 0.12, spin: 0 })] },
   'hit.light': { puffs: [rising('mote', 'light', 5, 0.14)] },
   'hit.shock': { puffs: [sparks('shock', 8, { dir: 'out', speed: [4, 9] }), { shape: 'star', ink: 'shock', n: 1, size: [0.7, 0.3], life: [0.1, 0.14] }] },
-  // удар по герою: алые когти и красная кайма под ногами, лицо не закрыто
+  // hit on the hero: scarlet claws and a red rim underfoot, face not covered
   'hero.hit': { puffs: [bits('leaf', 'hood', 4, 0.1, { fall: 6 }), sparks('hurt', 5)], marks: [{ shape: 'ring', ink: 'hurt', size: [0.35, 0.95], life: 0.32, stay: true, band: 0.09 }, { shape: 'claw', ink: 'hurt', size: [0.7, 0.8], life: 0.35, turn: 'face' }] },
   'hero.hit.heavy': { puffs: [bits('leaf', 'hood', 7, 0.12, { fall: 6 }), sparks('hurt', 9), dust(8, 0.5, { speed: [2, 4] })], marks: [{ shape: 'ring', ink: 'hurt', size: [0.5, 1.7], life: 0.42, stay: true, band: 0.12 }, { shape: 'crack', ink: 'soot', size: [0.9, 1], life: 1.6 }] },
 
@@ -43,7 +43,7 @@ const hits: Record<string, Effect> = {
   'shield.break': { puffs: [{ shape: 'chip', ink: 'teal', n: 13, size: [0.17, 0.09], life: [0.35, 0.7], speed: [2.5, 5.5], lift: 0.4, drag: 2, fall: 9, spin: 1.4, y: [0.5, 1.1] }], marks: [{ shape: 'ring', ink: 'teal', size: [0.5, 1.4], life: 0.35, band: 0.12 }] },
 };
 
-// ───────────── Следы ближнего оружия: имя touch.<семейство>.<номер удара>, нет номера: touch.<семейство>
+// ───────────── Melee weapon trails: name touch.<family>.<hit number>, no number: touch.<family>
 
 const cut = (ink: Slash['ink'], sweep: number, life: number, o: Partial<Slash> = {}): Slash => ({ ink, sweep, life, ...o });
 const swings: Record<string, Effect> = {
@@ -69,7 +69,7 @@ const swings: Record<string, Effect> = {
   'touch.gloves.5': { puffs: [{ shape: 'burst', ink: 'fire', n: 1, size: [0.9, 0.55], life: [0.14, 0.18], speed: [6, 6], dir: 'along', cone: 0, drag: 5, y: [0.85, 0.85], key: true }, sparks('ember', 10)], marks: [{ shape: 'ring', ink: 'ember', size: [0.4, 1.3], life: 0.3, band: 0.12 }], lamp: { ink: 'fire', power: 8, range: 4, life: 0.2 } },
 };
 
-// ───────────── Снаряды
+// ───────────── Projectiles
 
 const shots: Record<string, Effect> = {
   'shot.bow': { puffs: [{ shape: 'arc', ink: 'steel', n: 1, size: [0.35, 0.5], life: [0.12, 0.15] }] },
@@ -97,15 +97,15 @@ const shots: Record<string, Effect> = {
 shots['end.ricochet-bomb.landed'] = shots['end.sling.landed'];
 shots['end.spit.wall'] = shots['end.spit.range'] = shots['end.spit.hit'];
 
-// ───────────── Вспышка и линзы: r места это радиус вспышки
+// ───────────── Flash and lenses: the spot's r is the flash radius
 
 const wave = (ink: Puff['ink'], extra: Puff[], lamp: Puff['ink'] = ink, marks: Effect['marks'] = []): Effect => ({
-  // Герой остаётся тёмной фигурой в центре: свет идёт по земле кольцом и сверху, на нём самом вспышки нет.
+  // The hero stays a dark figure in the center: light moves along the ground as a ring and from above, with no flash on the hero.
   marks: [{ shape: 'pool', ink, size: [0.4, 1], life: 0.26, wide: true, flash: true, alpha: 0.35 }, { shape: 'ring', ink, size: [0.2, 1.04], life: 0.4, wide: true, band: 0.24 }, ...marks],
   puffs: extra,
   lamp: { ink: lamp, power: 26, range: 11, life: 0.4, y: 3.4 },
 });
-/** Мазки разлетаются до края круга: скорость и сопротивление подобраны под радиус. */
+/** Strokes scatter to the circle edge: speed and drag are tuned to the radius. */
 const fly = (shape: Puff['shape'], ink: Puff['ink'], n: number, size: number, o: Partial<Puff> = {}): Puff =>
   ({ shape, ink, n, size: [size, size * 0.4], life: [0.4, 0.75], speed: [1.6, 3.4], wide: false, drag: 2.2, from: 0.8, y: [0.3, 1], lift: 0.1, ...o });
 const flashes: Record<string, Effect> = {
@@ -117,7 +117,7 @@ const flashes: Record<string, Effect> = {
   'flash.sunrise': wave('gold', [fly('mote', 'light', 26, 0.16, { speed: [2, 9], fall: -1.5, life: [0.7, 1.3] }), fly('leaf', 'gold', 10, 0.14, { speed: [3, 8], spin: 0.5 })], 'gold', [{ shape: 'medal', ink: 'gold', size: [0.4, 1], life: 0.7, wide: true, alpha: 0.42 }]),
 };
 
-// ───────────── Гибель: тело рассыпается корой и угольками, наверх уходят светлячки
+// ───────────── Death: the body crumbles into bark and embers, fireflies rise
 
 const crumble = (k: number): Effect => ({
   puffs: [
@@ -132,11 +132,11 @@ const kills: Record<string, Effect> = {
   'kill.small': crumble(0.8), 'kill.normal': crumble(1.4), 'kill.heavy': { ...crumble(2.6), lamp: { ink: 'ember', power: 8, range: 5, life: 0.4 } },
   'kill.elite': { ...crumble(3), marks: [{ shape: 'ring', ink: 'teal', size: [0.4, 2.4], life: 0.6, band: 0.18 }, { shape: 'pool', ink: 'ember', size: [1, 1.5], life: 1 }], lamp: { ink: 'gold', power: 14, range: 7, life: 0.6 } },
   'kill.boss': { ...crumble(7), marks: [{ shape: 'ring', ink: 'gold', size: [0.6, 6.5], life: 0.8, delay: 0.15, band: 0.2 }, { shape: 'pool', ink: 'ember', size: [1.4, 2.6], life: 1, alpha: 0.45 }], rays: [{ style: 'pillar', ink: 'gold', width: 2.4, up: 9, life: 1.6, delay: 0.15 }], lamp: { ink: 'gold', power: 34, range: 13, life: 1.4, y: 2 } },
-  // Босс и стражи: слышно и видно, что начался другой бой
+  // Boss and guardians: you hear and see that a different fight began
   phase: { marks: [{ shape: 'ring', ink: 'gold', size: [1, 5.5], life: 0.55, band: 0.18 }, { shape: 'crack', ink: 'soot', size: [2.6, 2.8], life: 3 }], puffs: [{ ...dust(22, 0.7, { speed: [4, 9] }), from: 1 }, { shape: 'mote', ink: 'teal', n: 20, size: [0.18, 0.05], life: [0.5, 1.1], speed: [2, 5], lift: 0.6, from: 1, y: [0.3, 1.6] }], lamp: { ink: 'teal', power: 26, range: 10, life: 0.5 } },
 };
 
-// ───────────── Состояния: видны по форме, а не только по цвету
+// ───────────── Statuses: readable by shape, not just color
 
 const auras: Record<string, AuraLook> = {
   fire: { every: [{ rate: 20, puff: { shape: 'flame', ink: 'fire', n: 1, size: [0.36, 0.13], life: [0.35, 0.6], speed: [0.4, 0.9], lift: 1, fall: -1.5, from: 0.34, y: [0.15, 0.95], upright: true } }, { rate: 5, puff: { shape: 'mote', ink: 'ember', n: 1, size: [0.08, 0.03], life: [0.5, 0.9], speed: [0.6, 1.4], lift: 0.95, fall: -1.5, from: 0.3, y: [0.5, 1.1] } }], start: 'hit.fire' },
@@ -164,12 +164,12 @@ const hero: Record<string, Effect> = {
   'potion.long-tea': { puffs: [rising('puff', 'warm', 8, 0.3, { to: 'stay', size: [0.2, 0.5], life: [1, 1.8] }), rising('leaf', 'heal', 6, 0.15, { to: 'stay', life: [1, 1.8] })], marks: [{ shape: 'medal', ink: 'warm', size: [0.5, 1], life: 1.6, stay: true, alpha: 0.42 }] },
   'potion.broken': { puffs: [bits('chip', 'ice', 8, 0.11, { dir: 'out', y: [0.8, 1] }), bits('drop', 'warm', 7, 0.12, { dir: 'out', spin: 0, y: [0.8, 1] })], marks: [{ shape: 'splash', ink: 'warm', size: [0.4, 0.6], life: 0.9 }] },
   heal: { puffs: [rising('mote', 'heal', 3, 0.13, { to: 'stay' }), rising('leaf', 'heal', 1.5, 0.13, { to: 'stay', spin: 0.3 })] },
-  // тонкие струи кольцом: крупные белые капли из одной точки слипались в ком снега
+  // thin jets in a ring: large white drops from one point clumped into a snowball
   'fall.deep': { puffs: [bits('drop', 'ice', 22, 0.085, { dir: 'out', speed: [2.6, 5.5], lift: 0.8, spin: 0, stretch: 0.16, from: 0.45 }), { shape: 'puff', ink: 'ward', n: 3, size: [0.16, 0.36], life: [0.3, 0.55], speed: [1, 2], from: 0.5 }], marks: [{ shape: 'ring', ink: 'ice', size: [0.3, 1.8], life: 0.8, band: 0.12 }, { shape: 'ring', ink: 'mist', size: [0.2, 1.4], life: 0.9, delay: 0.15, band: 0.12 }] },
   fall: { puffs: [dust(10, 0.5, { speed: [1, 3] })] },
 };
 
-// ───────────── Враги: общая книга по виду атаки. Замах тянет к телу угольки, удар рассекает воздух
+// ───────────── Foes: shared book by attack kind. Windup pulls embers to the body, the strike slices the air
 
 const gather = (rate: number, o: Partial<Puff> = {}): AuraLook['every'] => [{ rate, puff: { shape: 'mote', ink: 'teal', n: 1, size: [0.06, 0.14], life: [0.22, 0.36], speed: [1.8, 2.8], dir: 'in', from: 0.75, y: [0.3, 1.2], ...o } }];
 const windups: Record<string, AuraLook> = {
@@ -208,7 +208,7 @@ export const combat: Book = {
     dark: { kind: 'dark', edge: 'soft' },
     wind: { kind: 'wind', edge: 'soft' },
     bush: { kind: 'plain', hide: true },
-    // лучи Призмы и свой свет
+    // Prism beams and own light
     'prism-ray': { kind: 'plain', hide: true },
     sunrise: { kind: 'light', edge: 'safe', every: [{ rate: 0.55, perArea: true, puff: rising('mote', 'gold', 1, 0.13) }], lamp: { ink: 'gold', power: 11, range: 8, life: 1, y: 2 } },
   },
@@ -222,14 +222,14 @@ export const combat: Book = {
     ricochet: { ink: 'gold', head: 'star', size: 0.16, tail: 1, width: 0.08 },
     'ricochet-bomb': { ink: 'soot', head: 'dab', size: 0.13, arc: 1.6, y: 0.4, every: [{ rate: 35, puff: { shape: 'mote', ink: 'ember', n: 1, size: [0.11, 0.03], life: [0.2, 0.35], speed: [0.2, 0.6] } }] },
     spit: { ink: 'teal', head: 'drop', size: 0.24, tail: 0.7, width: 0.3, every: [{ rate: 22, puff: { shape: 'drop', ink: 'teal', n: 1, size: [0.1, 0.05], life: [0.25, 0.45], fall: 6, y: [-0.1, 0.1] } }] },
-    // чужой снаряд без своей записи
+    // a foreign projectile without its own entry
     foe: { ink: 'teal', head: 'dab', size: 0.2, tail: 0.8, width: 0.26, every: [{ rate: 16, puff: { shape: 'mote', ink: 'teal', n: 1, size: [0.1, 0.04], life: [0.2, 0.4], speed: [0.1, 0.4] } }] },
     hero: { ink: 'gold', head: 'star', size: 0.18, tail: 1, width: 0.12 },
   },
   matter: {
-    kustar: 'bark', rogach: 'bark', sporovik: 'slime', utopets: 'slime', golovastik: 'slime', gnilushka: 'slime', oskolok: 'stone', kamenschik: 'stone', letuchka: 'rag',
-    snezhnik: 'ice', ledorub: 'ice', vyuga: 'ice', ten: 'rag', maneken: 'rag', fonarnik: 'metal',
+    bushling: 'bark', antlerback: 'bark', sporeling: 'slime', drowner: 'slime', tadpole: 'slime', rotling: 'slime', shard: 'stone', stonemason: 'stone', flitter: 'rag',
+    snowling: 'ice', icepick: 'ice', blizzard: 'ice', shade: 'rag', mannequin: 'rag', lampthief: 'metal',
   },
 };
-/** Из чего общие враги в каждом мире. */
+/** What common foes are made of in each world. */
 export const WORLD_MATTER = { forest: 'bark', swamp: 'slime', mines: 'stone', pass: 'ice', city: 'rag', camp: 'bark' } as const;

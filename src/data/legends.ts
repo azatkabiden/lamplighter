@@ -1,3 +1,4 @@
+import { t } from '../core/text.ts';
 import type { Legend } from './types.ts';
 import { byId } from './units.ts';
 
@@ -5,57 +6,57 @@ type Row = [id: string, name: string, family: string, from: Legend['difficulty']
 const rows = (slot: Legend['slot'], list: Row[]): Legend[] =>
   list.map(([id, name, family, difficulty, about, numbers, joke = '']) => ({ id, name, slot, family, difficulty, about, joke, numbers }));
 
-/** Доли урона share считаются от урона удара, если не сказано иное. radius, reach в метрах, time, window, cooldown в секундах. */
+/** share damage fractions are of hit damage unless stated otherwise. radius, reach in meters, time, window, cooldown in seconds. */
 export const legends = byId<Legend>([
   ...rows('melee', [
-    // damage: урон огня в секунду для Силы 0, как у смолы.
-    ['forge', 'Горн', 'hammer', 'dusk', 'Третий удар оставляет горящую землю на 4 с.', { radius: 2.5, time: 4, damage: 8 }, 'Не суй в карман. Проверено.'],
-    ['deep-breath', 'Тяжёлый вздох', 'hammer', 'night', 'Держи замах: круг шире, урон до +40%.', { hold: 1.5, radius: 5, damage: 0.4 }, 'Вдохни. Ещё. Вот теперь бей.'],
-    ['dawn', 'Рассветный', 'sword', 'dusk', 'Третий удар пускает волну света на 7 м по тем, кого не задел.', { reach: 7, width: 2, speed: 14, share: 0.5 }, 'Петухи завидуют.'],
-    ['debt', 'Долг', 'sword', 'dark', 'Перекат сквозь атаку: один удар за следующие 2 с вдвое сильнее.', { mul: 2, window: 2 }, 'Вернуть с процентами.'],
-    ['whisper', 'Шёпот и Крик', 'daggers', 'dusk', 'Каждый 6-й удар бьёт ещё раз всех недавно раненных.', { every: 6, share: 0.6, window: 3, radius: 6 }, 'Один шепчет, другой орёт.'],
-    // damage: яд считается как от удара с такой базой.
-    ['wasp', 'Осиное жало', 'daggers', 'night', 'Перекат сквозь врага накладывает 2 яда.', { stacks: 2, damage: 10 }, 'Оса против. Жало за.'],
-    ['needle', 'Маячная игла', 'spear', 'dusk', 'Последний удар бросает копьё на 9 м, оно вернётся само.', { reach: 9, speed: 18 }, 'Нитки в комплект не входят.'],
-    ['hitch', 'Коновязь', 'spear', 'dark', 'Третий удар прибивает врага к земле, соседи получают часть его урона.', { pin: 1.5, share: 0.3, radius: 3 }, 'Кони не жаловались. Кони ушли.'],
-    ['harvest', 'Жатва', 'scythe', 'dusk', 'Третий удар притягивает врагов в 5 м.', { radius: 5, stop: 1.5, time: 0.3 }, 'Урожай сам идёт в руки.'],
-    ['moon-sickle', 'Лунный серп', 'scythe', 'night', 'Каждый убитый за удар ускоряет следующий на 8%, до 40%.', { speed: 0.08, max: 0.4 }, 'Тормоза у луны не предусмотрены.'],
-    ['woodcutter', 'Лесоруб', 'axe', 'dusk', 'Удар по одной цели подряд +6%, до 18%.', { damage: 0.06, max: 0.18 }, 'Упрямым деревьям посвящается.'],
-    ['two-smokes', 'Два дыма', 'axe', 'dark', 'Третий удар повторяется эхом через 0,4 с.', { delay: 0.4, share: 0.3 }, 'Второй дым всегда опаздывает.'],
-    ['easter-smoke', 'Пасхальный дым', 'censer', 'dusk', 'Дым остаётся на 3 с, враги в нём бьют на 15% слабее.', { time: 3, radius: 2.5, weaken: 0.15 }, 'Праздник пахнет, враги мякнут.'],
-    ['constellation', 'Созвездие', 'censer', 'night', 'После серии кадило 3 с летает вокруг.', { time: 3, every: 0.5, share: 0.23, radius: 3.2 }, 'Гороскоп: всем вокруг больно.'],
-    ['ember-fists', 'Жар-кулаки', 'gloves', 'dusk', 'Полная серия поджигает руки: 5 с удары жгут.', { time: 5 }, 'Перед ужином не забудь потушить.'],
-    ['thunderclap', 'Гром ладоней', 'gloves', 'dark', 'Последний удар хлопком оглушает в 3 м, раз в 7 с.', { radius: 3, stun: 1, cooldown: 7 }, 'Аплодисменты, от которых падают.'],
+    // damage: fire damage per second for Power 0, like tar.
+    ['forge', t('Furnace'), 'hammer', 'dusk', t('The third hit leaves burning ground for 4 s.'), { radius: 2.5, time: 4, damage: 8 }, t('Do not pocket. Tested.')],
+    ['deep-breath', t('Heavy Sigh'), 'hammer', 'night', t('Hold the windup: wider circle, up to +40% damage.'), { hold: 1.5, radius: 5, damage: 0.4 }, t('Breathe in. More. Now hit.')],
+    ['dawn', t('Daybreaker'), 'sword', 'dusk', t('The third hit sends a 7 m wave of light at those it missed.'), { reach: 7, width: 2, speed: 14, share: 0.5 }, t('Roosters are jealous.')],
+    ['debt', t('The Debt'), 'sword', 'dark', t('Roll through an attack: one hit in the next 2 s deals double.'), { mul: 2, window: 2 }, t('Repay with interest.')],
+    ['whisper', t('Whisper and Shout'), 'daggers', 'dusk', t('Every 6th hit strikes everyone recently wounded again.'), { every: 6, share: 0.6, window: 3, radius: 6 }, t('One whispers, the other yells.')],
+    // damage: poison is computed as from a hit with that base.
+    ['wasp', t('Wasp Sting'), 'daggers', 'night', t('Rolling through an enemy applies 2 poison.'), { stacks: 2, damage: 10 }, t("The wasp objects. The sting's in favor.")],
+    ['needle', t('Beacon Needle'), 'spear', 'dusk', t('The last hit throws the spear 9 m, and it comes back on its own.'), { reach: 9, speed: 18 }, t('Thread not included.')],
+    ['hitch', t('Hitching Post'), 'spear', 'dark', t('The third hit pins an enemy down, neighbors take part of its damage.'), { pin: 1.5, share: 0.3, radius: 3 }, t("The horses didn't complain. The horses left.")],
+    ['harvest', t('Harvest'), 'scythe', 'dusk', t('The third hit pulls in enemies within 5 m.'), { radius: 5, stop: 1.5, time: 0.3 }, t('The crop walks right into your hands.')],
+    ['moon-sickle', t('Moon Sickle'), 'scythe', 'night', t('Each kill in a swing speeds up the next by 8%, up to 40%.'), { speed: 0.08, max: 0.4 }, t("The moon doesn't come with brakes.")],
+    ['woodcutter', t('Woodcutter'), 'axe', 'dusk', t('Consecutive hits on one target +6%, up to 18%.'), { damage: 0.06, max: 0.18 }, t('Dedicated to stubborn trees.')],
+    ['two-smokes', t('Two Smokes'), 'axe', 'dark', t('The third hit echoes after 0.4 s.'), { delay: 0.4, share: 0.3 }, t('The second smoke is always late.')],
+    ['easter-smoke', t('Easter Smoke'), 'censer', 'dusk', t('Smoke lingers for 3 s, enemies in it hit 15% weaker.'), { time: 3, radius: 2.5, weaken: 0.15 }, t('Smells festive, softens enemies.')],
+    ['constellation', t('Constellation'), 'censer', 'night', t('After a combo the censer circles you for 3 s.'), { time: 3, every: 0.5, share: 0.23, radius: 3.2 }, t('Horoscope: pain for everyone nearby.')],
+    ['ember-fists', t('Ember Fists'), 'gloves', 'dusk', t('A full combo lights your fists: hits burn for 5 s.'), { time: 5 }, t('Remember to put out before dinner.')],
+    ['thunderclap', t('Thunderclap'), 'gloves', 'dark', t('The last hit is a clap that stuns within 3 m, once every 7 s.'), { radius: 3, stun: 1, cooldown: 7 }, t('Applause that brings the house down.')],
   ]),
   ...rows('ranged', [
-    ['fan', 'Веер', 'bow', 'dusk', 'Прицел ближе 8 м: 5 стрел. Дальше: одна точная +25%.', { arrows: 5, share: 0.45, from: 8, damage: 0.25, spread: 0.7 }, 'Освежает всех, кто подошёл.'],
-    ['thread', 'Нить', 'bow', 'night', 'Стрелы связывают двух врагов на 5 с: 30% урона одного получает и другой.', { share: 0.3, time: 5, radius: 8 }, 'Друзья навек. Не по своей воле.'],
-    ['clockmaker', 'Часовщик', 'crossbow', 'dusk', 'Третья очередь подряд не тратит заряд.', { every: 3, window: 2 }, 'Третий раз за счёт заведения.'],
-    ['nail-puller', 'Гвоздодёр', 'crossbow', 'dark', 'Болты застревают, ближний удар взрывает их.', { share: 0.55, max: 6, time: 10 }, 'Забил и сразу вытащил. Громко.'],
-    ['pumpkin', 'Тыквач', 'sling', 'dusk', 'Бомба распадается на 4 малых.', { count: 4, share: 0.3, radius: 1.5, distance: 2 }, 'Одна тыква, а праздников пять.'],
-    ['firefly', 'Светляк', 'sling', 'night', 'Бомба сначала светит 2 с и притягивает мелких.', { time: 2, radius: 5, light: 4 }, 'Мелкие летят на свет. Зря.'],
-    ['wick', 'Фитиль', 'wand', 'dusk', 'Луч поджигает землю под собой на 2 с.', { time: 2, width: 1, damage: 8 }, 'Не оставлять без присмотра.'],
-    // damage: доля урона луча за секунду.
-    ['north-wire', 'Северный провод', 'wand', 'dark', '1,5 с на одной цели: молния по 5 врагам.', { hold: 1.5, targets: 5, damage: 1, radius: 7 }, 'Мокрыми лапами не трогать.'],
-    ['moon-pair', 'Луна и Месяц', 'disc', 'dusk', 'Диск 1 с кружит у прицела перед возвратом.', { time: 1, every: 0.5, share: 0.5, radius: 1.5 }, 'Расстаются на секунду. Скучают.'],
-    ['galka-boomerang', 'Бумеранг Галки', 'disc', 'night', 'Пойманный диск следующим броском +10%, до 30%.', { damage: 0.1, max: 0.3 }, 'Вернулся. Галка в изумлении.'],
+    ['fan', t('The Fan'), 'bow', 'dusk', t('Aim within 8 m: 5 arrows. Farther: one precise shot, +25%.'), { arrows: 5, share: 0.45, from: 8, damage: 0.25, spread: 0.7 }, t('Refreshes anyone who comes near.')],
+    ['thread', t('The Thread'), 'bow', 'night', t('Arrows link two enemies for 5 s: 30% of damage to one hits the other, too.'), { share: 0.3, time: 5, radius: 8 }, t('Friends forever. Not by choice.')],
+    ['clockmaker', t('Clockmaker'), 'crossbow', 'dusk', t('Every third burst in a row is free.'), { every: 3, window: 2 }, t("The third one's on the house.")],
+    ['nail-puller', t('Nail Puller'), 'crossbow', 'dark', t('Bolts stick, a melee hit blows them up.'), { share: 0.55, max: 6, time: 10 }, t('Hammered in, pulled right out. Loudly.')],
+    ['pumpkin', t('Pumpkineer'), 'sling', 'dusk', t('The bomb splits into 4 small ones.'), { count: 4, share: 0.3, radius: 1.5, distance: 2 }, t('One pumpkin, five holidays.')],
+    ['firefly', t('Firefly'), 'sling', 'night', t('The bomb first glows for 2 s and draws in small enemies.'), { time: 2, radius: 5, light: 4 }, t('Little ones fly to the light. Bad idea.')],
+    ['wick', t('The Wick'), 'wand', 'dusk', t('The beam sets the ground beneath it on fire for 2 s.'), { time: 2, width: 1, damage: 8 }, t('Do not leave unattended.')],
+    // damage: share of beam damage per second.
+    ['north-wire', t('North Wire'), 'wand', 'dark', t('1.5 s on one target: lightning hits 5 enemies.'), { hold: 1.5, targets: 5, damage: 1, radius: 7 }, t('Do not touch with wet paws.')],
+    ['moon-pair', t('Moon and Crescent'), 'disc', 'dusk', t('The disc circles your aim for 1 s before returning.'), { time: 1, every: 0.5, share: 0.5, radius: 1.5 }, t('They part for a second. They miss each other.')],
+    ['galka-boomerang', t("Galka's Boomerang"), 'disc', 'night', t('A caught disc throws at +10% next time, up to 30%.'), { damage: 0.1, max: 0.3 }, t('It came back. Galka is astonished.')],
   ]),
   ...rows('armor', [
-    ['first-fire', 'Первый огонь', 'cloak', 'dusk', 'После вспышки 5 с удары светят и лечат на 0,5%.', { time: 5, heal: 0.005 }, 'Греет, светит и не просит дров.'],
-    ['ignat-cloak', 'Плащ Игната', 'cloak', 'dark', 'Вспышку можно держать: два заряда.', { charges: 1 }, 'Пахнет тишиной и чуть-чуть котом.'],
-    ['draft', 'Сквозняк', 'jacket', 'dusk', 'Перекат оставляет двойника, враги бьют его 1 с.', { time: 1, radius: 7 }, 'Двойник на всё согласен. Зря.'],
-    ['blank-letter', 'Письмо без адреса', 'jacket', 'night', '3 с без урона: +10% бега и урона, спадает от удара.', { wait: 3, move: 0.1, damage: 0.1 }, 'Без адреса, зато с разбегу.'],
-    ['stone-word', 'Каменное слово', 'shell', 'dusk', 'Стоишь 1 с: −20% урона, пока не сдвинешься.', { wait: 1, taken: 0.2 }, 'Сказано «стой», и стоишь.'],
-    ['beacon-door', 'Дверь маяка', 'shell', 'dark', 'Раз в 30 с смертельный удар оставляет одно здоровье и 2 с неуязвимости.', { cooldown: 30, safe: 2 }, 'Закрывается с первого раза.'],
-    ['evening-bell', 'Вечерний звон', 'chain', 'dusk', 'Отброс ещё и замедляет, раз в 5 с.', { cooldown: 5, slow: 0.3, time: 3 }, 'Зовёт к ужину и даёт по лбу.'],
-    ['third-blow', 'Третий удар', 'chain', 'night', 'Каждый третий полученный удар возвращает врагу 200%.', { every: 3, share: 2 }, 'Дважды вежливо, потом всерьёз.'],
-    ['wolf-shadow', 'Волчья тень', 'hunter', 'dusk', 'Первый выстрел после переката +40%.', { damage: 0.4 }, 'Кувырок, и уже охота.'],
-    ['good-hunt', 'Добрая охота', 'hunter', 'dark', 'Убитый выстрелом возвращает 2 заряда.', { ammo: 2 }, 'Добрым людям стрелы возвращают.'],
-    ['mint-wind', 'Мятный ветер', 'herbalist', 'dusk', 'Зелье лечит и снимает состояния волной, замедляя врагов.', { radius: 5, slow: 0.3, time: 3 }, 'Свежее дыхание всей округе.'],
-    ['tea-for-two', 'Чай на двоих', 'herbalist', 'night', 'Зелье можно пить с полным здоровьем: щит 30% на 8 с.', { shield: 0.3, time: 8 }, 'Второй стакан всегда для кого-то.'],
-    ['last-lamp', 'Последняя лампа', 'miner', 'dusk', 'Ниже 30% здоровья вокруг свет: враги в нём бьют на 20% слабее.', { below: 0.3, radius: 4, weaken: 0.2 }, 'Чем хуже дела, тем уютнее.'],
-    ['bedrock', 'Порода', 'miner', 'dark', 'Каждый элитный за вылазку +4% здоровья, до 20%.', { health: 0.04, max: 0.2 }, 'Копится неспешно, по-каменному.'],
-    ['short-circuit', 'Короткое замыкание', 'mantle', 'dusk', 'Применение артефакта пускает искру по 4 врагам.', { targets: 4, damage: 25, radius: 7 }, 'Искрит. Это не поломка.'],
-    ['fox-stars', 'Созвездие лиса', 'mantle', 'night', 'Третий артефакт за 10 с перезаряжается сразу, раз в 20 с.', { count: 3, window: 10, cooldown: 20 }, 'Хвост считается за три звезды.'],
+    ['first-fire', t('First Fire'), 'cloak', 'dusk', t('For 5 s after a flash, hits apply Light and heal 0.5%.'), { time: 5, heal: 0.005 }, t('Warms, shines and never asks for firewood.')],
+    ['ignat-cloak', t("Ignat's Cloak"), 'cloak', 'dark', t('You can bank your flash: two charges.'), { charges: 1 }, t('Smells of silence and just a bit of cat.')],
+    ['draft', t('Draft'), 'jacket', 'dusk', t('A roll leaves a double, enemies hit it for 1 s.'), { time: 1, radius: 7 }, t('The double agrees to everything. Mistake.')],
+    ['blank-letter', t('Letter Without an Address'), 'jacket', 'night', t('3 s without damage: +10% speed and damage, a hit ends it.'), { wait: 3, move: 0.1, damage: 0.1 }, t('No address, but a running start.')],
+    ['stone-word', t('Word of Stone'), 'shell', 'dusk', t('Stand for 1 s: −20% damage taken until you move.'), { wait: 1, taken: 0.2 }, t('Told to “stay”, and you stay.')],
+    ['beacon-door', t('Beacon Door'), 'shell', 'dark', t('Once every 30 s a lethal hit leaves you 1 health and 2 s of invulnerability.'), { cooldown: 30, safe: 2 }, t('Closes on the first try.')],
+    ['evening-bell', t('Evening Bell'), 'chain', 'dusk', t('The knockback also slows, once every 5 s.'), { cooldown: 5, slow: 0.3, time: 3 }, t('Calls you to supper and bonks you on the head.')],
+    ['third-blow', t('Third Blow'), 'chain', 'night', t('Every third hit you take returns 200% to the enemy.'), { every: 3, share: 2 }, t('Twice politely, then in earnest.')],
+    ['wolf-shadow', t('Wolf Shadow'), 'hunter', 'dusk', t('First shot after a roll +40%.'), { damage: 0.4 }, t('A tumble, and the hunt is on.')],
+    ['good-hunt', t('Good Hunt'), 'hunter', 'dark', t('A kill with a shot returns 2 ammo.'), { ammo: 2 }, t('Good people get their arrows back.')],
+    ['mint-wind', t('Mint Wind'), 'herbalist', 'dusk', t('Potions heal and clear statuses in a wave that slows enemies.'), { radius: 5, slow: 0.3, time: 3 }, t('Fresh breath for the whole neighborhood.')],
+    ['tea-for-two', t('Tea for Two'), 'herbalist', 'night', t('Potions work at full health: a 30% shield for 8 s.'), { shield: 0.3, time: 8 }, t('The second cup is always for someone.')],
+    ['last-lamp', t('Last Lamp'), 'miner', 'dusk', t('Below 30% health you glow: enemies in the light hit 20% weaker.'), { below: 0.3, radius: 4, weaken: 0.2 }, t('The worse it gets, the cozier.')],
+    ['bedrock', t('Bedrock'), 'miner', 'dark', t('Each elite in a run gives +4% health, up to 20%.'), { health: 0.04, max: 0.2 }, t('Builds up slowly, the way rocks do.')],
+    ['short-circuit', t('Short Circuit'), 'mantle', 'dusk', t('Using an artifact sends a spark through 4 enemies.'), { targets: 4, damage: 25, radius: 7 }, t("It sparks. That's not a fault.")],
+    ['fox-stars', t('Fox Stars'), 'mantle', 'night', t('The third artifact within 10 s recharges at once, once every 20 s.'), { count: 3, window: 10, cooldown: 20 }, t('The tail counts as three stars.')],
   ]),
 ]);

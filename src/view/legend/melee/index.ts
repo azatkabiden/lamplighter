@@ -1,11 +1,11 @@
-// Шестнадцать легендарных вещей ближнего боя: облик, свет и то, по чему видно свойство. Хват и удары у них от семейства.
+// Sixteen legendary melee items: look, light and what shows the trait. Grip and hits come from the family.
 import type { Puff } from '../../fx/look.ts';
 import type { LampLook, V3, WeaponLook } from '../../stage/types.ts';
 import { dust, flames, flash, gather, motes, puff, sparks } from './kit.ts';
 import { orbit, thrown } from './things.ts';
 
 type Ink = Puff['ink'];
-/** Ближний и дальний край следа и место огня, в осях вещи. */
+/** Near and far trail edge and flame spot, in item axes. */
 const HOLD: Readonly<Record<string, readonly [V3, V3, V3]>> = {
   sword: [[0, 0.35, 0], [0, 1, 0], [0, 0.6, 0]], daggers: [[0, 0.14, 0], [0, 0.53, 0], [0, 0.32, 0]], hammer: [[0, 0.5, 0], [0, 0.92, 0], [0, 0.72, 0]], axe: [[0.1, 0.5, 0], [0.32, 0.76, 0], [0, 0.66, 0]],
   spear: [[-0.08, 1.4, 0], [0.08, 1.78, 0], [0, 1.6, 0]], scythe: [[0.12, 1.28, 0], [0.6, 1.16, 0], [0.3, 1.2, 0]], gloves: [[0.14, -0.08, 0], [0.14, 0.08, 0], [0.12, 0, 0]], censer: [[0, 0.7, 0], [0, 1, 0], [0, 0.6, 0]],
@@ -16,7 +16,7 @@ function weapon(family: string, id: string, color: string, ink: Ink, power: numb
 }
 
 export const look = gather({
-  // ───────────── Молоты
+  // ───────────── Hammers
   forge: {
     weapon: weapon('hammer', 'forge', '#ff5a1c', 'fire', 7),
     sounds: [''],
@@ -34,11 +34,11 @@ export const look = gather({
       '': { r: 'value', marks: [{ shape: 'ring', ink: 'shock', size: [0.15, 1.05], life: 0.42, wide: true, band: 0.3 }, { shape: 'ring', ink: 'ice', size: [0.1, 0.85], life: 0.5, wide: true, band: 0.16, delay: 0.07 }, { shape: 'swirl', ink: 'mist', size: [0.5, 1.9], life: 0.45, wide: true, spin: 3, alpha: 0.5 }],
         puffs: [puff('puff', 'mist', 9, [0.3, 0.7], [0.25, 0.45], { speed: [7, 12], drag: 3.2, from: 0.8, lift: 0.1, y: [0.1, 0.5] }), puff('puff', 'dust', 14, [0.3, 0.7], [0.4, 0.7], { on: 'ring', speed: [0.6, 1.5], lift: 0.4, drag: 2, y: [0.05, 0.3] })], lamp: { ink: 'shock', power: 14, range: 9, life: 0.4 } },
     },
-    // Меха втягивают воздух: чем шире круг, тем дальше начинают путь мазки
+    // Bellows draw in air: the wider the circle, the farther strokes start
     zone: { kind: 'pull', edge: 'safe', alpha: 0.7, every: [{ rate: 46, puff: puff('streak', 'ice', 1, [0.03, 0.012], [0.3, 0.45], { dir: 'in', from: 1, wide: true, speed: [1.4, 2.2], stretch: 0.3, y: [0.2, 1] }) }, { rate: 14, puff: puff('puff', 'mist', 1, [0.13, 0.03], [0.35, 0.5], { dir: 'in', from: 0.9, wide: true, speed: [1.2, 1.7], y: [0.2, 0.8] }) }], lamp: { ink: 'shock', power: 8, range: 6, life: 1, y: 1.4 } },
   },
 
-  // ───────────── Мечи
+  // ───────────── Swords
   dawn: {
     weapon: weapon('sword', 'dawn', '#ffae38', 'light', 6),
     sounds: ['shot'],
@@ -58,11 +58,11 @@ export const look = gather({
       '': { marks: [{ shape: 'ring', ink: 'hurt', size: [2.6, 0.8], life: 0.35, stay: true, band: 0.16 }], puffs: [flash('hurt', 0.9, 1.1), sparks('hurt', 9, { dir: 'in', from: 1.4, speed: [3, 5] })], lamp: { ink: 'hurt', power: 7, range: 5, life: 0.4 } },
       '.paid': { slashes: [{ ink: 'hurt', kind: 'arc', r: 3, inner: 0.3, arc: 2.5, tilt: 0.7, y: 0.9, sweep: 0.06, life: 0.42 }, { ink: 'gold', kind: 'arc', r: 3, inner: 0.82, arc: 2.5, tilt: -0.7, dir: -1, y: 0.9, sweep: 0.06, life: 0.34, delay: 0.05 }], puffs: [puff('leaf', 'hood', 12, [0.26, 0.14], [0.6, 1.1], { dir: 'along', cone: 0.9, speed: [2, 6], lift: 0.5, drag: 2, fall: 4, spin: 0.8, y: [0.7, 1.2] })], lamp: { ink: 'hurt', power: 14, range: 7, life: 0.35 } },
     },
-    // Пока счёт открыт, у ног горит печать
+    // While the count is open, a seal burns at the feet
     zone: { kind: 'plain', hide: true, every: [{ rate: 26, puff: puff('streak', 'hurt', 1, [0.13, 0.05], [0.3, 0.5], { from: 0.62, speed: [0.3, 0.6], lift: 1, fall: -3, stretch: 0.3, y: [0.05, 0.3], to: 'stay' }) }, { rate: 9, puff: puff('dab', 'hurt', 1, [0.3, 0.08], [0.3, 0.5], { from: 0.6, y: [0.06, 0.1], to: 'stay' }) }], lamp: { ink: 'hurt', power: 8, range: 4.5, life: 1, y: 1 } },
   },
 
-  // ───────────── Кинжалы
+  // ───────────── Daggers
   whisper: {
     weapon: { ...weapon('daggers', 'whisper', '#9fcbff', 'ice', 4), offhand: 'legend/melee/daggers-scream' },
     sounds: [''],
@@ -77,7 +77,7 @@ export const look = gather({
     effects: { '': { puffs: [flash('poison', 0.8, 1), puff('drop', 'poison', 13, [0.19, 0.08], [0.4, 0.75], { speed: [2, 4.5], lift: 0.6, fall: 9, stretch: 0.12, y: [0.7, 1.1] }), puff('splinter', 'gold', 5, [0.42, 0.24], [0.2, 0.32], { speed: [3, 6], drag: 4, y: [0.8, 1.1] }), puff('bubble', 'poison', 6, [0.14, 0.34], [0.5, 0.9], { speed: [0.2, 0.7], lift: 1, from: 0.35, y: [0.4, 1.1], to: 'stay' })], marks: [{ shape: 'splash', ink: 'poison', size: [0.6, 1.7], life: 0.7 }], lamp: { ink: 'poison', power: 7, range: 4.5, life: 0.35 } } },
   },
 
-  // ───────────── Копья
+  // ───────────── Spears
   needle: {
     weapon: { ...weapon('spear', 'needle', '#ffc255', 'gold', 6, { at: [0, 1.62, 0], range: 3.6 }), away: 'legend.needle' },
     sounds: ['shot'],
@@ -98,11 +98,11 @@ export const look = gather({
       hit: { puffs: [flash('ember', 0.8, 0), sparks('ember', 7, { y: [-0.2, 0.2] })] },
     },
     zone: { kind: 'plain', hide: true, every: [{ rate: 7, puff: motes('ember', 1, { from: 0.7, y: [0.1, 0.3] }) }] },
-    // Подкова падает сверху и ложится вокруг ног: из неё не выйти
+    // A horseshoe falls from above and lands around the feet: no leaving it
     thing: { model: 'legend/melee/shoe', fit: 'radius', size: 0.4, south: true, move(out, t, f) { const k = Math.min(1, (f.time - t.since) / 0.12), left = Math.min(1, Math.max(0, (t.until - f.time) / 0.15)); out.y = 0.32 + 2 * (1 - k * k); out.scale = 0.6 + 0.4 * left; } },
   },
 
-  // ───────────── Косы
+  // ───────────── Scythes
   harvest: {
     weapon: weapon('scythe', 'harvest', '#ffb02e', 'gold', 5),
     sounds: [''],
@@ -114,11 +114,11 @@ export const look = gather({
     effects: { '': { r: 'value', marks: [{ shape: 'ring', ink: 'ice', size: [1.2, 3], life: 0.35, wide: true, stay: true, band: 0.14 }], puffs: [puff('arc', 'ice', 3, [0.9, 1.5], [0.2, 0.32], { speed: [1, 3], y: [0.6, 1], to: 'stay' }), puff('star', 'light', 7, [0.34, 0.1], [0.4, 0.75], { speed: [1.5, 3.5], drag: 2, lift: 0.5, y: [0.6, 1.4], spin: 0.4 })], lamp: { ink: 'ice', power: 9, range: 6, life: 0.35 } } },
   },
 
-  // ───────────── Топоры
+  // ───────────── Axes
   woodcutter: {
     weapon: weapon('axe', 'woodcutter', '#a6f05a', 'heal', 3.5),
     sounds: ['.1', '.2', '.3'],
-    // Годовые кольца: сколько ударов подряд, столько колец над целью
+    // Tree rings: as many rings over the target as hits in a row
     effects: Object.fromEntries([1, 2, 3].map((n) => [`.${n}`, {
       puffs: [puff('splinter', 'wood', 5 + n * 4, [0.24, 0.17], [0.4, 0.8], { speed: [2.5, 4 + n * 1.3], lift: 0.6, fall: 11, y: [0.7, 1], spin: 1.6 }), puff('leaf', 'leaf', n * 4, [0.2, 0.13], [0.6, 1.1], { speed: [1, 3], lift: 0.7, fall: 3, drag: 1.6, y: [0.8, 1.2], spin: 0.7 }), ...Array.from({ length: n }, (_, i) => puff('ring', i === 2 ? 'gold' : 'heal', 1, [0.24 + i * 0.3, 0.34 + i * 0.34], [0.7, 0.7], { y: [1.9, 1.9], delay: i * 0.05, to: 'stay', key: true }))],
       lamp: { ink: 'heal', power: 3 + n * 2, range: 4, life: 0.4 },
@@ -131,11 +131,11 @@ export const look = gather({
       '': { slashes: [{ ink: 'smoke', kind: 'chop', r: 2.5, inner: 0.25, y: 0.4, sweep: 0.08, life: 0.6 }, { ink: 'ember', kind: 'chop', r: 2.4, inner: 0.6, y: 0.42, sweep: 0.08, life: 0.36 }], puffs: [puff('puff', 'smoke', 13, [0.4, 1], [0.6, 1.1], { dir: 'along', cone: 0.5, speed: [2, 5], drag: 3, lift: 0.25, y: [0.2, 0.7] }), puff('puff', 'rag', 9, [0.35, 0.9], [0.6, 1.1], { dir: 'along', cone: 0.5, speed: [2, 5], drag: 3, lift: 0.25, y: [0.2, 0.7] }), sparks('ember', 12, { dir: 'along', cone: 0.6 })], lamp: { ink: 'ember', power: 9, range: 6, life: 0.3 } },
       hit: { puffs: [flash('ember', 0.9, 0), puff('puff', 'smoke', 3, [0.3, 0.7], [0.4, 0.7], { speed: [0.5, 1.2], y: [-0.2, 0.2] })] },
     },
-    // Два дыма, светлый и тёмный, набухают там, где ударит эхо
+    // Two smokes, light and dark, swell where the echo will hit
     zone: { kind: 'plain', hide: true, every: [{ rate: 26, puff: puff('puff', 'smoke', 1, [0.2, 0.6], [0.4, 0.7], { speed: [0.2, 0.5], lift: 1, fall: -1.5, y: [0.05, 0.2] }) }, { rate: 20, puff: puff('puff', 'rag', 1, [0.2, 0.55], [0.4, 0.7], { speed: [0.2, 0.5], lift: 1, fall: -1.5, y: [0.05, 0.2] }) }, { rate: 24, puff: motes('ember', 1, { from: 0 }) }] },
   },
 
-  // ───────────── Кадила
+  // ───────────── Censers
   'easter-smoke': {
     weapon: weapon('censer', 'easter-smoke', '#ffb765', 'warm', 5),
     sounds: [''],
@@ -153,7 +153,7 @@ export const look = gather({
     thing: orbit('legend/melee/star', 'ice'),
   },
 
-  // ───────────── Перчатки
+  // ───────────── Gloves
   'ember-fists': {
     weapon: weapon('gloves', 'ember-fists', '#ff5a1e', 'fire', 5),
     sounds: [''],

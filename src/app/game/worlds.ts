@@ -5,13 +5,13 @@ import { sampleOf } from '../../data/worlds/sample/index.ts';
 import { content } from '../../sim/content.ts';
 import { transport } from '../../sim/examples/transport.ts';
 
-/** Пока у мира нет своих кусков, вместо них пробные. Готовые миры не трогает. */
+/** While a world has no pieces of its own, test ones stand in. Finished worlds are left alone. */
 export function fillWorlds(): void {
   for (const world of Object.keys(data.worlds) as World5[]) {
     if (!Object.values(data.pieces).some((p) => p.world === world)) for (const p of sampleOf(world)) data.pieces[p.id] = p;
   }
 }
-/** Набросок перевозок, пока нет настоящих: появятся в своей папке, и набросок уйдёт сам. */
+/** Sketch of transport until real ones exist: they will appear in their folder, and the sketch goes away by itself. */
 export function drafts(): Content[] {
   const has = (kind: keyof Content, id: string): boolean => content.some((c) => c[kind] && id in c[kind]);
   return has('platforms', 'raft') || has('platforms', 'lift') ? [] : [transport];

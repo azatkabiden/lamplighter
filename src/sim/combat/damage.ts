@@ -7,22 +7,22 @@ import { AMMO, COMBAT } from '../../data/rules.ts';
 import { isBig } from './state.ts';
 
 const CAP = COMBAT.caps, { area, percentCaps } = COMBAT;
-/** Сколько последних выстрелов помнить: с запасом на 5 с самой частой стрельбы. */
+/** How many recent shots to remember: enough for 5 s of the fastest shooting. */
 const SHOTS = 32;
 
-/** Потолки характеристик, которыми пользуются другие модули. Урон и крит ограничены в самом ударе: их поднимают ещё и крючки. */
+/** Stat caps used by other modules. Damage and crit are limited in the hit itself: hooks raise them too. */
 export function capMods(m: Mods, potion: number): void {
   if (m.attackSpeed > CAP.attackSpeed) m.attackSpeed = CAP.attackSpeed;
   if (m.shotSpeed > CAP.attackSpeed) m.shotSpeed = CAP.attackSpeed;
   if (m.move > CAP.move) m.move = CAP.move;
   if (m.taken > CAP.taken) m.taken = CAP.taken;
   if (m.artifactRate > CAP.cooldown) m.artifactRate = CAP.cooldown;
-  // «Быстрее на x» делит время: 1 / (1 + x) не меньше 0,6.
+  // "Faster by x" divides time: 1 / (1 + x), at least 0.6.
   if (m.dodgeRate > CAP.cooldown / (1 - CAP.cooldown)) m.dodgeRate = CAP.cooldown / (1 - CAP.cooldown);
   if (m.potionFlat > CAP.cooldown * potion) m.potionFlat = CAP.cooldown * potion;
 }
 
-/** Рост по BALANCE. own — герой задел сам себя: растёт как урон врагов. */
+/** Growth per BALANCE. own: the hero hit themselves: scales like foe damage. */
 export function scaleOf(s: Sim, blow: Blow, source: Actor | null, own: boolean): number {
   if (blow.scale === 'raw' || blow.scale === 'percent') return 1;
   if (own) return foeDamage(s.w.run.power);
@@ -32,7 +32,7 @@ export function scaleOf(s: Sim, blow: Blow, source: Actor | null, own: boolean):
   return item ? growth(item.power) * RARITY[item.rarity] : 1;
 }
 
-/** Сумма прибавок рода «урон» для такого удара. */
+/** Sum of "damage" bonuses for this kind of hit. */
 export function addOf(m: Mods, blow: Blow): number {
   const { kind } = blow;
   const own = kind === 'melee' ? m.meleeDamage : kind === 'ranged' ? m.rangedDamage : kind === 'flash' ? m.flashDamage : kind === 'artifact' ? m.artifactDamage : 0;
@@ -52,9 +52,9 @@ function shotOf(s: Sim, id: number): Shot | null {
 }
 
 /**
- * Доля удара, которую ещё пускает правило «одной цели не больше 120% выстрела».
- * Полный выстрел это base при mul = 1 или больше, если больше был сам mul. Осколок передаёт полный base и свою долю в mul.
- * Другой полный урон (диск туда и обратно: 2) снаряд называет сам в data.full.
+ * Share of a hit still allowed by the rule "one target takes at most 120% of a shot".
+ * A full shot is base at mul = 1, or more if mul itself was higher. A shard passes the full base and its share in mul.
+ * A projectile states another full damage (disc out and back: 2) itself in data.full.
  */
 function shotShare(s: Sim, h: Hit, from: HitFrom, unit: number): number {
   if (!h.swing || from.team !== 'hero' || unit <= 0) return 1;
@@ -79,13 +79,13 @@ function shotShare(s: Sim, h: Hit, from: HitFrom, unit: number): number {
   return give / want;
 }
 
-/** Урон до щита. status — от чего считать огонь и яд: без Света и брони цели, они сработают на каждом тике сами. */
+/** Damage before shield. status: what fire and poison are computed from: without the target's Light and armor, those apply on every tick. */
 export const out = { amount: 0, status: 0 };
 export function measure(s: Sim, h: Hit, from: HitFrom, source: Actor | null, target: Actor, body: Actor, own: boolean, mulBefore: number): void {
   const blow = h.blow, hero = target.id === s.w.hero.id;
   const armor = 1 - clamp(target.mods.taken, -1, CAP.taken);
   let cut = armor;
-  // Снижение от черт (множитель в taking) и от брони вместе не больше 60%. Врагов это не касается: щит Щитника держит 80%.
+  // Reduction from traits (multiplier in taking) and armor together is at most 60%. Not for foes: the Shieldbearer's shield blocks 80%.
   if (hero && mulBefore > 0) {
     const hook = h.mul / mulBefore;
     if (hook > 0 && hook * armor < 1 - CAP.taken) cut = (1 - CAP.taken) / hook;

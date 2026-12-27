@@ -27,16 +27,16 @@ async function open(width: number, height: number, scale: number): Promise<{ pag
   return { page, problems };
 }
 const held = (page: Page): Promise<string[]> => page.evaluate(() => Object.entries(window.__probe.last.held).filter(([, on]) => on).map(([b]) => b));
-/** Сначала страница точно ждёт клавишу, потом нажимаем: иначе клик может её обогнать. */
+/** First the page must surely be waiting for a key, then press: otherwise the click may outrun it. */
 const capture = (page: Page): Promise<void> => page.evaluate(() => { Object.assign(window, { caught: window.__probe.input.capture() }); });
 const caught = (page: Page): Promise<unknown> => page.evaluate('caught');
-/** Ждём шаги боя, а не время: на занятой машине страница может замереть. */
+/** Wait for combat ticks, not time: on a busy machine the page may freeze. */
 async function settle(page: Page): Promise<void> {
   const from = await page.evaluate(() => window.__probe.sim.w.tick);
   await page.waitForFunction((t) => window.__probe.sim.w.tick >= t + 4, from);
 }
 
-test('нажатие → нарисованное движение не дольше 50 мс', { timeout: 60000 }, async () => {
+test('press → drawn motion within 50 ms', { timeout: 60000 }, async () => {
   const { page, problems } = await open(640, 360, 1);
   await page.evaluate(() => {
     const p = window.__probe, log: { ms: number; frames: number }[] = [];
@@ -47,13 +47,13 @@ test('нажатие → нарисованное движение не доль
     Object.assign(window, { log });
   });
   const count = (): Promise<number> => page.evaluate('log.length') as Promise<number>;
-  // Условие «при 60 к/с»: первые полсекунды страница ещё собирает шейдеры и замирает. Ждём 30 кадров без пропусков.
+  // Condition "at 60 fps": for the first half second the page still compiles shaders and freezes. Wait for 30 frames without drops.
   await page.evaluate(() => new Promise<void>((done) => {
     let last = performance.now(), even = 0;
     const tick = (now: number): void => { even = now - last < 25 ? even + 1 : 0; last = now; if (even >= 30) done(); else requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   }));
-  // Лучшая из трёх серий: соседние процессы задержку только увеличивают.
+  // Best of three series: neighbor processes only add latency.
   let best = Infinity;
   for (let round = 0; round < 3 && best > 50; round++) {
     await page.evaluate('log.length = 0');
@@ -66,18 +66,18 @@ test('нажатие → нарисованное движение не доль
       await page.waitForTimeout(20 + (i * 7) % 17);
     }
     const log = (await page.evaluate('log')) as { ms: number; frames: number }[], ms = log.map((l) => l.ms).sort((a, b) => a - b), frames = Math.max(...log.map((l) => l.frames));
-    console.log(`задержка: середина ${ms[12].toFixed(1)}, наибольшая ${ms.at(-1)!.toFixed(1)} мс, кадров до ${frames}`);
+    console.log(`latency: median ${ms[12].toFixed(1)}, max ${ms.at(-1)!.toFixed(1)} ms, frames up to ${frames}`);
     assert.equal(await count(), 24);
-    assert.ok(frames <= 3, `кадров ${frames}`);
+    assert.ok(frames <= 3, `frames ${frames}`);
     best = Math.min(best, ms.at(-1)!);
   }
-  assert.ok(best <= 50, `наибольшая ${best} мс`);
+  assert.ok(best <= 50, `max ${best} ms`);
   assert.deepEqual(problems, []);
   await page.close();
 });
 
 for (const [w, h, scale] of [[1280, 720, 1], [3840, 2160, 1], [1920, 1080, 2]]) {
-  test(`прицел на ${w}×${h}, масштаб ${scale}`, { timeout: 90000 }, async () => {
+  test(`aim at ${w}×${h}, scale ${scale}`, { timeout: 90000 }, async () => {
     const { page, problems } = await open(w, h, scale);
     let worst = 0;
     for (const [px, py] of [[0.5, 0.5], [0.05, 0.08], [0.93, 0.12], [0.1, 0.9], [0.9, 0.95]]) {
@@ -91,14 +91,14 @@ for (const [w, h, scale] of [[1280, 720, 1], [3840, 2160, 1], [1920, 1080, 2]]) 
       assert.equal(got.pixels, w * scale);
       worst = Math.max(worst, Math.hypot(got.at.x - x, got.at.y - y), Math.hypot(got.cursor.x - x, got.cursor.y - y));
     }
-    console.log(`${w}×${h} ×${scale}: ошибка прицела до ${worst.toFixed(4)} точки`);
-    assert.ok(worst < 0.1, `${worst} точки`);
+    console.log(`${w}×${h} ×${scale}: aim error up to ${worst.toFixed(4)} px`);
+    assert.ok(worst < 0.1, `${worst} px`);
     assert.deepEqual(problems, []);
     await page.close();
   });
 }
 
-test('кнопки мыши, меню, прокрутка, Cmd, потеря фокуса, экран поверх', { timeout: 60000 }, async () => {
+test('mouse buttons, menu, scroll, Cmd, focus loss, screen on top', { timeout: 60000 }, async () => {
   const { page, problems } = await open(640, 360, 1);
   await page.evaluate(() => {
     const seen: string[] = [];
@@ -113,7 +113,7 @@ test('кнопки мыши, меню, прокрутка, Cmd, потеря ф�
   assert.deepEqual(await held(page), []);
   assert.deepEqual(await seen(), ['contextmenu:true']);
 
-  // Ctrl отпущен раньше кнопки, ходьба под Ctrl не теряется.
+  // Ctrl released before the button, walking under Ctrl is not lost.
   await page.keyboard.down('ControlLeft'); await page.keyboard.down('KeyD'); await page.mouse.down(); await settle(page);
   assert.deepEqual(await held(page), ['ranged']);
   assert.ok(await page.evaluate(() => window.__probe.last.moveX > 0));
@@ -124,7 +124,7 @@ test('кнопки мыши, меню, прокрутка, Cmd, потеря ф�
   await page.mouse.wheel(0, 100); await page.keyboard.press('Tab'); await settle(page);
   assert.deepEqual((await seen()).sort(), ['keydown:true', 'wheel:true']);
 
-  // Mac под Cmd не присылает keyup: так и делаем.
+  // Mac sends no keyup under Cmd: do the same.
   const walking = (): Promise<boolean> => page.evaluate(() => window.__probe.last.moveZ !== 0);
   const send = (type: string, code: string, o: object = {}): Promise<void> => page.evaluate(([t, i]) => void window.dispatchEvent(new KeyboardEvent(t, { cancelable: true, ...i })), [type, { code, ...o }] as const);
   await send('keydown', 'KeyW', { key: 'w' }); await settle(page);
@@ -149,7 +149,7 @@ test('кнопки мыши, меню, прокрутка, Cmd, потеря ф�
   assert.ok(await page.evaluate(() => document.querySelector<HTMLElement>('.aim-cursor')!.hidden));
   await page.keyboard.up('KeyW');
 
-  // Переназначение: негодная клавиша пропущена, кнопка мыши принята, отмена даёт null.
+  // Rebinding: unfit key skipped, mouse button accepted, cancel gives null.
   await capture(page);
   await page.keyboard.press('F2'); await page.mouse.click(300, 100, { button: 'middle' });
   assert.equal(await caught(page), 'Mouse1');
@@ -162,7 +162,7 @@ const bind = (page: Page, keys: object): Promise<void> => page.evaluate((k) => {
 const enable = (page: Page, on: boolean): Promise<void> => page.evaluate((v) => { window.__probe.input.enabled = v; }, on);
 const menus = (page: Page): Promise<string[]> => page.evaluate(() => window.__probe.menus.splice(0));
 
-test('экраны на кнопках мыши; клик по открытому экрану его не закрывает', { timeout: 60000 }, async () => {
+test('screens on mouse buttons; a click on an open screen does not close it', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await bind(page, { bag: 'Mouse1', map: 'Mouse0', melee: 'KeyF' });
   await page.mouse.click(300, 100, { button: 'middle' });
@@ -176,7 +176,7 @@ test('экраны на кнопках мыши; клик по открытом�
   await page.close();
 });
 
-test('кнопка мыши «Назад» не уводит со страницы и при открытом экране', { timeout: 60000 }, async () => {
+test('mouse “Back” button does not leave the page, even with a screen open', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1), cdp = await page.context().newCDPSession(page);
   await page.evaluate(() => { history.pushState(null, '', '#game'); const seen: boolean[] = []; addEventListener('mouseup', (e) => seen.push(e.defaultPrevented)); Object.assign(window, { seen }); });
   for (const on of [true, false]) {
@@ -189,17 +189,17 @@ test('кнопка мыши «Назад» не уводит со страниц
   await page.close();
 });
 
-test('после назначения кнопки мыши Enter, Пробел и клики нажимают кнопки экрана', { timeout: 60000 }, async () => {
+test('after binding a mouse button, Enter, Space and clicks press screen buttons', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await enable(page, false);
-  await page.evaluate(() => { const b = document.createElement('button'), w = Object.assign(window, { clicks: 0 }); b.textContent = 'Проба'; b.style.cssText = 'position:fixed;left:10px;top:10px;width:100px;height:40px'; b.onclick = () => w.clicks++; document.body.append(b); b.focus(); });
+  await page.evaluate(() => { const b = document.createElement('button'), w = Object.assign(window, { clicks: 0 }); b.textContent = 'Test'; b.style.cssText = 'position:fixed;left:10px;top:10px;width:100px;height:40px'; b.onclick = () => w.clicks++; document.body.append(b); b.focus(); });
   const clicks = (): Promise<unknown> => page.evaluate('clicks');
   for (const button of ['middle', 'right'] as const) {
     await capture(page);
     await page.mouse.click(50, 30, { button });
     assert.equal(await caught(page), button === 'middle' ? 'Mouse1' : 'Mouse2');
     await page.evaluate(() => { document.querySelector('button')!.focus(); (window as unknown as { clicks: number }).clicks = 0; });
-    // Программный клик: так жмут кнопку помощники доступности, detail у него 0.
+    // Programmatic click: how accessibility helpers press a button, its detail is 0.
     await page.evaluate(() => document.querySelector('button')!.click());
     assert.equal(await clicks(), 1);
     await page.keyboard.press('Enter'); await page.keyboard.press('Space');
@@ -213,7 +213,7 @@ test('после назначения кнопки мыши Enter, Пробел 
   await page.close();
 });
 
-test('потерянное отпускание одной кнопки видно, пока держат другую', { timeout: 60000 }, async () => {
+test('a lost release of one button shows while another is held', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await page.mouse.move(300, 100);
   await page.mouse.down(); await page.mouse.down({ button: 'right' }); await settle(page);
@@ -222,7 +222,7 @@ test('потерянное отпускание одной кнопки видн
   assert.deepEqual(await held(page), ['ranged']);
   await page.evaluate(() => void window.dispatchEvent(new PointerEvent('pointermove', { clientX: 302, clientY: 100, buttons: 0 }))); await settle(page);
   assert.deepEqual(await held(page), []);
-  // Бот в WebKit: buttons пустое, кнопку держат до mouseup.
+  // Bot in WebKit: buttons empty, the button is held until mouseup.
   const bot = (type: string): Promise<void> => page.evaluate((t) => void window.dispatchEvent(t === 'pointermove' ? new PointerEvent(t, { buttons: 0 }) : new MouseEvent(t, { button: 0, buttons: 0 })), type);
   await bot('mousedown'); await bot('pointermove'); await settle(page);
   assert.deepEqual(await held(page), ['melee']);
@@ -231,7 +231,7 @@ test('потерянное отпускание одной кнопки видн
   await page.close();
 });
 
-test('Tab: в бою фокус на месте, в открытом экране ходит по кнопкам, а второй Tab закрывает инвентарь', { timeout: 60000 }, async () => {
+test('Tab: in combat focus stays, in an open screen moves over buttons, a second Tab closes inventory', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await page.evaluate(() => { for (const id of ['one', 'two']) { const b = document.createElement('button'); b.id = id; document.body.append(b); } });
   const focus = (): Promise<string> => page.evaluate(() => document.activeElement!.id);
@@ -244,7 +244,7 @@ test('Tab: в бою фокус на месте, в открытом экран�
   await enable(page, false);
   await page.keyboard.press('Tab');
   assert.deepEqual([await focus(), await menus(page)], ['', ['bag']]);
-  // Открыт другой экран: он от Tab отказался.
+  // Another screen is open: it declined Tab.
   await page.evaluate(() => { window.__probe.reply.answer = false; });
   await page.keyboard.press('Tab');
   assert.equal(await focus(), 'one');
@@ -257,7 +257,7 @@ test('Tab: в бою фокус на месте, в открытом экран�
   await page.close();
 });
 
-test('экран поверх: нажатое на паузе не срабатывает после неё', { timeout: 60000 }, async () => {
+test('screen on top: what was pressed on pause does not fire after it', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   const pressed = await page.evaluate(() => {
     const { input, loop } = window.__probe, key = (code: string): void => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code })); };
@@ -272,7 +272,7 @@ test('экран поверх: нажатое на паузе не срабат�
   await page.close();
 });
 
-test('Ctrl и Alt с буквой карту не открывают, сами по себе назначаются', { timeout: 60000 }, async () => {
+test('Ctrl and Alt with a letter do not open the map, alone they can be bound', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   await page.keyboard.press('Control+KeyM'); await page.keyboard.press('Alt+KeyM');
   assert.deepEqual(await menus(page), []);
@@ -283,7 +283,7 @@ test('Ctrl и Alt с буквой карту не открывают, сами �
   await page.close();
 });
 
-test('жесты WebKit гасятся и при открытом экране, неотменяемое колесо не трогаем', { timeout: 60000 }, async () => {
+test('WebKit gestures are suppressed with a screen open too, uncancelable wheel is left alone', { timeout: 60000 }, async () => {
   const { page } = await open(640, 360, 1);
   for (const on of [true, false]) {
     await enable(page, on);

@@ -5,11 +5,11 @@ import { classCell, el, textCell } from '../kit/index.ts';
 import { wordsOf } from './task.ts';
 import type { Task } from './task.ts';
 
-/** Сколько видна строка: при входе, у особого места и после дела, с. Снова у того же места не раньше AGAIN. */
+/** How long a line shows: on entry, at a special spot and after a task, s. At the same spot again no sooner than AGAIN. */
 export const SHOWN = { enter: 7, near: 5, news: 4 };
 const AGAIN = 25, LEAVE = 0.3;
 
-/** Строка дела сверху: при входе, у преграды и после каждого шага. Время своё, по кадрам: на паузе ждёт. */
+/** Task line on top: on entry, at an obstacle and after each step. Own time, by frames: waits on pause. */
 export function makeOrder() {
   const score = el('b'), say = el('span'), root = el('p', 'order', score, say), put = textCell(score), tell = textCell(say), leaving = classCell(root, 'leaving');
   root.setAttribute('role', 'status');
@@ -26,13 +26,13 @@ export function makeOrder() {
       quiet -= dt;
       if (fresh) {
         fresh = false;
-        // Уже спасли или уровень пройден иначе: телеги и кокона нет, и слов о них тоже.
+        // Already rescued or level passed otherwise: no cart or cocoon, no words about them.
         put(level?.name ?? '');
         tell(t && !t.done ? level?.special ?? wordsOf(t)[1] : HOMEWARD);
         if (level) show(SHOWN.enter);
       } else if (t && (!was || t.id !== was.id || t.have !== was.have || t.done !== was.done) && !(t.done && !was)) { words(t); show(SHOWN.news); }
       else if (t?.near && !near && quiet <= 0) { words(t); show(SHOWN.near); }
-      // Плывём или бежим: сколько ещё, видно всю дорогу.
+      // Sailing or running: how much more, visible the whole way.
       else if (t && t.left > 0) { words(t); show(1); }
       was = t;
       near = !!t?.near;

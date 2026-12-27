@@ -1,4 +1,4 @@
-// Волна Рассветного: полумесяц света плашмя, короткие лучи торчат вперёд. Летит носом по +Z.
+// Daybreaker's wave: a flat crescent of light, short rays stick forward. Flies nose along +Z.
 import { at, cone, define, U, type V3 } from '../../kit/index.ts';
 import { slab } from '../../melee/parts.ts';
 import { lit } from './deck.ts';

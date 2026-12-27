@@ -4,18 +4,18 @@ import type { View } from '../render/index.ts';
 import { SOLID_VS } from '../render/glsl.ts';
 
 /**
- * Два слоя: сперва тело и вещи героя пишутся в маску вместе с врагами рядом, потом маска одним куском ложится на кадр.
- * Поэтому силуэт ровный: складки, швы и слои одежды в нём не видны, а кромка идёт только по краю героя.
- * Маска хранит самое близкое к камере место: r и g покрытие и близость героя, a и b врагов. Враг ближе, значит он закрыл.
- * Глубину кадра здесь брать нельзя: бледная преграда перед камерой пишет в неё себя, и врага за ней уже не узнать.
+ * Two layers: first the hero's body and items are written to a mask with nearby foes, then the mask is laid on the frame in one piece.
+ * So the silhouette is clean: folds, seams and clothing layers don't show, and the edge runs only along the hero's outline.
+ * The mask holds the nearest-to-camera spot: r and g coverage and closeness of hero, a and b of foes. Foe closer means it covers.
+ * Frame depth can't be used here: a faded obstacle before the camera writes itself into it, and a foe behind it can't be told apart.
  */
 const SPAN = { hero: [2, 4], foe: [1, 8] } as const;
 const f1 = (v: number): string => v.toFixed(1);
 const MASK = `precision highp float;uniform vec3 uGaze,uMe;uniform float uFoe;in vec3 vWp;out vec4 o;
 void main(){float n=dot(uMe+vec3(0.,.9,0.)-vWp,uGaze);o=uFoe>.5?vec4(0.,0.,clamp((n+${f1(SPAN.foe[0])})/${f1(SPAN.foe[1])},0.,1.),1.):vec4(1.,clamp((n+${f1(SPAN.hero[0])})/${f1(SPAN.hero[1])},0.,1.),0.,0.);}`;
-/** Кусок кадра вокруг героя, м от груди. */
+/** Piece of the frame around the hero, m from the chest. */
 const HALF = 2.2;
-/** Может ли кто-то из толпы закрыть героя: камера смотрит с юга, рост и размах берутся с запасом. Остальные в маску не идут. */
+/** Whether someone from the crowd can cover the hero: camera looks from the south, height and reach taken with margin. The rest don't go into the mask. */
 export function covering(c: Pick<Crowd, 'actors' | 'radius'>, me: { readonly x: number; readonly z: number }): boolean {
   for (const a of c.actors) { const r = c.radius * a.scale, z = a.position.z - me.z; if (a.visible && Math.abs(a.position.x - me.x) < r + 1 && z > -r / 2 && z < r + 2.5) return true; }
   return false;
@@ -31,12 +31,12 @@ void main(){
   float rim=smoothstep(.12,.55,1.-near*.125),glow=1.-far*.125;
   o=vec4(mix(mix(vec3(.42,.07,.03),vec3(.85,.24,.07),glow),vec3(1.5,.78,.32),rim),1.)*(mix(.5,.95,max(rim,glow*.5))*k);}`;
 
-/** Силуэт героя поверх врага, который его закрыл: тёплый, с яркой кромкой. */
+/** Hero silhouette over the foe covering them: warm, with a bright edge. */
 export type Shade = ReturnType<typeof makeShade>;
 export function makeShade(view: View) {
   const uMe = { value: new THREE.Vector3() }, uForce = { value: 0 }, uStep = { value: new THREE.Vector2() };
   const mask = new THREE.WebGLRenderTarget(1, 1, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: false, samples: 4 }), inside = new THREE.Scene();
-  // герой и враги с костями делят одну программу, вещам врагов (щит, гриб) нужна своя
+  // hero and boned foes share one program, foe items (shield, mushroom) need their own
   const cloth = (foe: number, bones: boolean): THREE.RawShaderMaterial => new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3, vertexShader: SOLID_VS, fragmentShader: MASK, defines: { INST: 1, ...(bones ? { SKIN: 1 } : {}), CHAR: 1, HERO: 1, SOFT: 'false' }, uniforms: { ...view.shared, uMe, uFoe: { value: foe } },
     transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
@@ -49,13 +49,13 @@ export function makeShade(view: View) {
   const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float32Array.of(-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0), 3)).setIndex([0, 1, 2, 0, 2, 3]), paint), clear = new THREE.Color();
   inside.matrixWorldAutoUpdate = false;
   quad.visible = false;
-  // маска рисуется прямо перед куском: глубина кадра уже готова
+  // mask is drawn right before the piece: frame depth already ready
   quad.onBeforeRender = (r, _scene, camera) => {
     const to = r.getRenderTarget(), auto = r.autoClear, alpha = r.getClearAlpha();
     if (!to) return;
     const w = Math.max(1, to.width >> 1), h = Math.max(1, to.height >> 1);
     if (mask.width !== w || mask.height !== h) mask.setSize(w, h);
-    // кромка одной толщины при любом размере кадра
+    // edge of one thickness at any frame size
     uStep.value.set(0.0026 * (h / w), 0.0026);
     r.getClearColor(clear); r.setClearColor(0, 0); r.autoClear = true;
     r.setRenderTarget(mask); r.render(inside, camera);
@@ -68,14 +68,14 @@ export function makeShade(view: View) {
     inside.add(it);
     return it;
   };
-  // программа для вещей собирается под экраном загрузки, вместе с первой маской, а не при первом щите в бою
+  // the item program compiles under the loading screen with the first mask, not at the first shield in combat
   const first = new THREE.InstancedBufferGeometry();
   first.boundingSphere = new THREE.Sphere(); first.instanceCount = 0;
   group([first], thing);
   return {
     add(c: Crowd): void { all.set(c, group(c.ranks.slice(0, -1).flatMap((r) => r.geometries), body)); },
     remove(c: Crowd): void { all.get(c)?.removeFromParent(); all.delete(c); },
-    /** crowds: все толпы врагов; рисуются только те, кто рядом с героем, упрощённой сеткой тени. */
+    /** crowds: all foe crowds; only those near the hero are drawn, with a simplified shadow mesh. */
     show(force: number, me: { readonly x: number; readonly y: number; readonly z: number }, crowds: Iterable<Crowd>): void {
       quad.visible = force > 0;
       if (!quad.visible) return;

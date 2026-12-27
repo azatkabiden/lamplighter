@@ -1,4 +1,4 @@
-/** Прицел рисует страница: WebKit прячет системный курсор после нажатия клавиш. */
+/** The page draws the crosshair: WebKit hides the system cursor after key presses. */
 const SIZE = 34;
 const ring = (stroke: string, width: number): string => `<g fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"><circle cx="17" cy="17" r="9"/><path d="M17 3v5M17 26v5M3 17h5M26 17h5"/></g>`;
 

@@ -1,4 +1,4 @@
-// Ледяная Сова: облик, эффекты и имена звуков.
+// Ice Owl: look, effects and sound names.
 import type { Puff } from '../../fx/look.ts';
 import type { ViewContent } from '../../stage/types.ts';
 import { asleep, owl } from './body.ts';
@@ -18,7 +18,7 @@ export const look: ViewContent = {
   fx: [{
     effects: {
       'owl.doze': { puffs: [stars(3, { from: 0.5, speed: [0.2, 0.5] })] },
-      // «Не дышите на звёзды»: ухнула, снег разлетелся кольцом, посыпался пух
+      // "Don't breathe on the stars": hooted, snow flew in a ring, down fell
       'owl.hoot': { puffs: [snow(26, { from: 1.4, speed: [4, 10] }), down(24), stars(22, { speed: [2, 6] })], marks: [{ shape: 'ring', ink: 'ice', size: [1.4, 9], life: 0.6, band: 0.26 }, { shape: 'ring', ink: 'mist', size: [1.2, 7], life: 0.7, delay: 0.18, band: 0.18 }], lamp: { ink: 'ice', power: 22, range: 13, life: 0.9, y: 2.4 } },
       'owl.beat': { puffs: [snow(7, { from: 0.8, speed: [2.5, 5.5], size: [0.4, 1.1] })], marks: [{ shape: 'ring', ink: 'mist', size: [0.8, 3], life: 0.4, band: 0.2, alpha: 0.4 }] },
       'owl.trail': { puffs: [snow(3, { from: 0.5, speed: [1, 3] }), down(1, { from: 0.9, y: [0.6, 1.4] }), wind(2, { dir: 'back', cone: 0.3, speed: [2, 5], from: 0.8 })] },
@@ -34,7 +34,7 @@ export const look: ViewContent = {
       'touch.owl.dive': { puffs: [snow(26, { dir: 'back', cone: 0.9, speed: [4, 10] }), down(12), wind(12, { dir: 'along', cone: 0.25 })], marks: [{ shape: 'ring', ink: 'ice', size: [1, 4], life: 0.35, band: 0.35 }] },
       'windup.owl.cross': { puffs: [snow(8, { from: 1.2, over: 0.3 }), stars(8, { ink: 'gold', over: 0.5 })] },
       'touch.owl.cross': { puffs: [snow(20, { dir: 'back', cone: 0.9, speed: [4, 10] }), stars(16, { ink: 'gold', dir: 'back', cone: 0.8, speed: [3, 8] }), wind(12, { dir: 'along', cone: 0.25 })], marks: [{ shape: 'ring', ink: 'gold', size: [1, 4], life: 0.35, band: 0.35 }], lamp: { ink: 'gold', power: 14, range: 8, life: 0.4, y: 1.4 } },
-      // клюв вошёл в лёд: трещины, осколки, искры из глаз
+      // beak went into ice: cracks, shards, sparks from eyes
       'owl.stuck': { puffs: [shards(40, { speed: [5, 12] }), snow(26, { from: 1.2, speed: [4, 9] }), down(18), { shape: 'star', ink: 'gold', n: 5, size: [0.6, 0.3], life: [0.6, 1.1], speed: [1, 3], lift: 0.9, from: 0.8, y: [1.6, 2.4], key: true }], marks: [{ shape: 'crack', ink: 'ice', size: [3, 3.6], life: 4 }, { shape: 'ring', ink: 'mist', size: [1, 5], life: 0.4, band: 0.4 }], lamp: { ink: 'ice', power: 18, range: 9, life: 0.5, y: 0.8 } },
       'owl.bump': { puffs: [snow(26, { from: 1.2, speed: [4, 9] }), shards(14), down(10)] },
       'windup.owl.feathers': { puffs: [stars(12, { over: 0.5, dir: 'in', from: 2.4, speed: [3, 5], lift: 0.1, fall: 0, y: [0.8, 2] }), down(5, { over: 0.4 })] },
@@ -49,7 +49,7 @@ export const look: ViewContent = {
       'prop.owl.mirror.open': { puffs: [shards(34, { from: 0.5, y: [0.4, 2.2], speed: [3, 9] }), snow(10), stars(12)], marks: [{ shape: 'ring', ink: 'ice', size: [0.6, 3], life: 0.35, band: 0.25 }], lamp: { ink: 'ice', power: 16, range: 7, life: 0.4, y: 1.4 } },
       'prop.owl.brazier.lit': { puffs: [{ shape: 'flame', ink: 'fire', n: 20, size: [0.8, 0.2], life: [0.3, 0.7], speed: [1, 4], lift: 0.9, from: 0.3, y: [0.8, 1.4] }, { shape: 'mote', ink: 'ember', n: 20, size: [0.14, 0.05], life: [0.6, 1.4], speed: [2, 5], lift: 0.8, from: 0.3, y: [0.9, 1.6] }], marks: [{ shape: 'ring', ink: 'warm', size: [0.8, 5], life: 0.6, band: 0.3 }], lamp: { ink: 'fire', power: 26, range: 12, life: 0.6, y: 1.6 } },
       'prop.owl.brazier.idle': { puffs: [{ shape: 'puff', ink: 'smoke', n: 14, size: [0.4, 1.2], life: [0.8, 1.6], speed: [0.6, 2], lift: 0.8, from: 0.3, y: [0.9, 1.4] }, snow(12, { from: 0.4 }), { shape: 'mote', ink: 'ember', n: 8, size: [0.12, 0.04], life: [0.4, 0.9], speed: [2, 5], from: 0.3, y: [0.9, 1.3] }] },
-      // звёзды возвращаются на небо
+      // stars return to the sky
       'kill.owl': {
         puffs: [stars(70, { ink: 'gold', over: 3, lift: 1, speed: [2, 6], fall: -2.6, life: [1.6, 3.2], from: 1.2, key: true }), { shape: 'puff', ink: 'shade', n: 10, size: [0.5, 1.1], life: [0.6, 1.1], speed: [2, 5], from: 1, y: [0.8, 2.6] }, down(30, { over: 1.4 }), snow(20, { from: 1.6 })],
         marks: [{ shape: 'ring', ink: 'gold', size: [1, 13], life: 1.2, band: 0.3 }, { shape: 'pool', ink: 'warm', size: [2, 6], life: 3.6, alpha: 0.5 }],

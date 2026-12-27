@@ -1,10 +1,10 @@
-// Каталог моделей: имя → функция, которая собирает и запекает.
+// Model catalog: name → function that builds and bakes.
 import { build, pack } from './core.js';
 import { hero, POSES } from './hero.js';
-import { shoroh, SHOROH, brute } from './mobs.js';
+import { rustle, RUSTLE, brute } from './mobs.js';
 export const MODELS = {};
 const mk = (n, f, o) => (MODELS[n] = () => ({ groups: build(f(), o), meta: {} }));
-for (const k of 'abc') mk('mob_' + k, () => shoroh(SHOROH[k]), { ground: SHOROH[k].lift ? -1 : 0, q: { a: 0.905, b: 0.76, c: 1 }[k] });
+for (const k of 'abc') mk('mob_' + k, () => rustle(RUSTLE[k]), { ground: RUSTLE[k].lift ? -1 : 0, q: { a: 0.905, b: 0.76, c: 1 }[k] });
 mk('mob_brute', brute, { ground: 0, ao: 1.7 });
 for (const k of ['fight', 'calm']) MODELS['hero_' + k] = () => { const h = hero(POSES[k]); return { groups: build(h.parts, { ground: 0, q: 0.605 }), meta: { lamp: h.lamp, head: h.head } }; };
 import { tower, ruins } from './arch.js';

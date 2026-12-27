@@ -14,7 +14,7 @@ import { SCENE } from './finale.ts';
 const { snuffer } = data.bosses, N = snuffer.numbers;
 const calm = (s: Sim): void => { for (const list of [s.w.zones, s.w.shots, s.w.timers]) for (const o of list) o.dead = true; };
 const lamps = (s: Sim, state?: string): Prop[] => s.w.props.filter((p) => p.def === 'city.lamp' && !p.dead && (!state || p.state === state));
-/** Бой идёт, Гасильщик в покое в середине, герой в x метрах, сам никто ничего не начнёт. */
+/** Fight on, the Snuffer idle in the middle, hero x meters away, nobody starts anything. */
 function duel(phase = 0, d: Difficulty = 'dusk', x = 6): { s: Sim; me: Actor; hero: Actor } {
   const s = field(d), me = s.boss.start('snuffer', 0, 0), hero = s.hero.actor();
   me.perks = me.perks.filter((p) => !p.id.startsWith('elite.'));
@@ -33,10 +33,10 @@ function duel(phase = 0, d: Difficulty = 'dusk', x = 6): { s: Sim; me: Actor; he
 const lost = (s: Sim): number => s.hero.actor().maxHp - s.hero.actor().hp;
 const hits = (seen: GameEvent[], tag: string): number => seen.filter((e) => e.type === 'hit' && e.tag === tag && e.amount > 0).length;
 const cues = (seen: GameEvent[], id: string): number => seen.filter((e) => e.type === 'cue' && e.id === id).length;
-const near = (a: number, b: number, e = 0.01): void => assert.ok(Math.abs(a - b) <= e, `${a} вместо ${b}`);
-const windup = (s: Sim, me: Actor, id: string): void => { assert.ok(s.ai.attack(me, id)); run(s, data.attacks[id].windup - 0.05); assert.equal(lost(s), 0, `${id} ранит до конца замаха`); };
+const near = (a: number, b: number, e = 0.01): void => assert.ok(Math.abs(a - b) <= e, `${a} instead of ${b}`);
+const windup = (s: Sim, me: Actor, id: string): void => { assert.ok(s.ai.attack(me, id)); run(s, data.attacks[id].windup - 0.05); assert.equal(lost(s), 0, `${id} hurts before the windup ends`); };
 
-test('взмах: виден заранее, бьёт перед собой, шаг за бок спасает; второй вдвое слабее', () => {
+test('swing: visible ahead, hits in front, a step aside saves; the second half as strong', () => {
   const { s, me } = duel(0, 'dusk', 2.2);
   windup(s, me, 'snuffer.combo');
   assert.equal(hits(run(s, 0.2), 'snuffer.combo'), 1);
@@ -53,7 +53,7 @@ test('взмах: виден заранее, бьёт перед собой, ш�
   assert.equal(hits(run(side.s, 0.2), 'snuffer.combo'), 0);
 });
 
-test('сгусток: один летит по полосе, в темноте веер из трёх, шаг вбок спасает', () => {
+test('clot: one flies along the strip, in the dark a fan of three, a side step saves', () => {
   for (const [phase, n] of [[0, 1], [1, 3]]) {
     const { s, me } = duel(phase);
     windup(s, me, 'snuffer.bolt');
@@ -68,7 +68,7 @@ test('сгусток: один летит по полосе, в темноте �
   }
 });
 
-test('перекат уводит на 5 м, ненадолго неуязвим, никого не ранит', () => {
+test('roll carries 5 m, briefly invulnerable, hurts nobody', () => {
   const { s, me } = duel(0, 'dusk', 2.5);
   assert.ok(s.ai.attack(me, 'snuffer.roll'));
   run(s, 0.4);
@@ -78,7 +78,7 @@ test('перекат уводит на 5 м, ненадолго неуязвим
   assert.equal(lost(s), 0);
 });
 
-test('колпак гасит одну лампу, Ночью две, а вспышка зажигает снова', () => {
+test('the cap puts out one lamp, two on Night, and a flash relights', () => {
   for (const [d, n] of [['dusk', 1], ['night', 2]] as const) {
     const { s, me } = duel(0, d), p = lamps(s)[0];
     assert.equal(lamps(s, 'lit').length, N.lamps);
@@ -91,7 +91,7 @@ test('колпак гасит одну лампу, Ночью две, а всп�
   }
 });
 
-test('темнота: урон меньше на 40%, у зажжённой лампы больше, свет рядом слепит, лампа сама гаснет', () => {
+test('darkness: damage 40% less, more by a lit lamp, nearby light dazzles, lamp goes out by itself', () => {
   const { s, me } = duel(1);
   assert.ok(s.w.env.dark);
   assert.equal(lamps(s, 'lit').length, 0);
@@ -101,7 +101,7 @@ test('темнота: урон меньше на 40%, у зажжённой ла
   s.place(me, p.x * 0.8, p.z * 0.8);
   s.place(s.hero.actor(), p.x * 0.88, p.z * 0.88 + 1);
   const seen = run(s, N.hold + 0.3, { held: { use: true } as never, pressed: ['use'] }, immortal(s));
-  if (p.state !== 'lit') assert.fail(`лампа ${p.state}`);
+  if (p.state !== 'lit') assert.fail(`lamp ${p.state}`);
   assert.equal(cues(seen, 'snuffer.blind'), 1);
   assert.ok(s.combat.has(me, 'stun'));
   assert.ok(hurt(s, me, 300) > 300);
@@ -109,12 +109,12 @@ test('темнота: урон меньше на 40%, у зажжённой ла
   assert.equal(p.state, 'idle');
 });
 
-test('память: корни, прыжок, нырок и пике видны весь замах, ранят в рисунке и щадят вне его', () => {
+test('memory: roots, jump, dive and swoop shown the whole windup, hurt inside the drawing and spare outside', () => {
   for (const id of ['snuffer.roots', 'snuffer.jump', 'snuffer.burrow', 'snuffer.dive']) {
     const go = (dodge: boolean): number => {
       const { s, me, hero } = duel(2);
       assert.ok(s.ai.attack(me, id));
-      assert.ok(s.w.zones.some((z) => !z.dead && z.owner === me.id), `${id} без рисунка`);
+      assert.ok(s.w.zones.some((z) => !z.dead && z.owner === me.id), `${id} without drawing`);
       const seen = run(s, data.attacks[id].windup - 0.05);
       assert.equal(hits(seen, id), 0, id);
       if (dodge) s.place(hero, 0, id === 'snuffer.roots' || id === 'snuffer.dive' ? 7 : -9);
@@ -125,7 +125,7 @@ test('память: корни, прыжок, нырок и пике видны 
   }
 });
 
-test('Тьма: взмах повторяет тень, через секунду и слабее', () => {
+test('Darkness: a shadow repeats the swing, a second later and weaker', () => {
   const echo = (d: Difficulty): number => {
     const { s, me } = duel(0, d, 2.2);
     windup(s, me, 'snuffer.combo');
@@ -139,18 +139,18 @@ test('Тьма: взмах повторяет тень, через секунд�
   assert.equal(echo('dark'), 1);
 });
 
-/** Довести до сцены: здоровье на дне, Гасильщик ждёт на середине. */
+/** Get to the scene: health at the bottom, the Snuffer waits in the middle. */
 function asked(): ReturnType<typeof duel> {
   const it = duel(2);
   it.s.place(it.me, 4, 3);
   hurt(it.s, it.me, 1e7);
-  assert.ok(!it.me.dead, 'последние капли ударом не отнять');
+  assert.ok(!it.me.dead, 'a hit cannot take the last drops');
   run(it.s, 1.5, {}, immortal(it.s));
   assert.ok(it.me.data.peace);
   near(hypot(it.me.x, it.me.z), 0, 0.3);
   return it;
 }
-test('финал: ждёт на мозаике и больше не бьёт; фонарь, огни по очереди, вместо него сидит Игнат', () => {
+test('finale: waits on the mosaic and no longer strikes; lantern, lights in turn, Ignat sits instead', () => {
   const { s, me, hero } = asked();
   s.place(hero, 1.5, 0);
   assert.equal(hurt(s, me, 1e7), 0);
@@ -162,16 +162,16 @@ test('финал: ждёт на мозаике и больше не бьёт; ф
   assert.equal(lamps(s, 'lit').length, 0);
   run(s, SCENE.lamp + SCENE.step * 3);
   const some = lamps(s, 'lit').length;
-  assert.ok(some > 1 && some < N.lamps, `горит ${some}`);
+  assert.ok(some > 1 && some < N.lamps, `lit ${some}`);
   const end = run(s, SCENE.end);
   assert.ok(me.dead && end.some((e) => e.type === 'bossEnd'));
   assert.equal(lamps(s, 'lit').length, N.lamps);
   assert.ok(!s.w.env.dark);
 });
 
-/** Поляну в пробах расчищают, а при загрузке карта строится заново: подпись карты берём от целой. */
+/** The clearing is cleared in trials, but loading rebuilds the map: take the map signature from the intact one. */
 const again = (s: Sim, resume: boolean): Sim => loadSim(JSON.stringify({ ...JSON.parse(s.save()), map: JSON.parse(quiet().save()).map }), { resume });
-test('загрузка посреди сцены: сцена доходит до конца; возврат в бой начинает зал заново', () => {
+test('load mid-scene: scene plays to the end; return to the fight restarts the hall', () => {
   const { s, hero } = asked();
   s.place(hero, 1.5, 0);
   run(s, N.hold + 0.3, { held: { use: true } as never, pressed: ['use'] });
@@ -184,7 +184,7 @@ test('загрузка посреди сцены: сцена доходит до
   assert.equal(lamps(back, 'lit').length, N.lamps);
 });
 
-test('тень Игната в Бездне фонаря не ждёт: падает от удара, сцены нет', () => {
+test("Ignat's Shadow in the Abyss waits for no lantern: falls from a hit, no scene", () => {
   const { s, me } = duel(1);
   s.abyss.memory = () => true;
   hurt(s, me, 1e7);

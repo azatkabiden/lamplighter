@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Раздаёт dist/ и хранит сохранения. Договор: docs/CONTRACTS.md, раздел «Host».
+"""Serves dist/ and keeps saves. Contract: docs/CONTRACTS.md, section "Host".
 
-serve.py [--port N] [--dist ПАПКА]          сервер, первая строка вывода: адрес
-serve.py --window [-- команда ... {url}]    для игрока: открывает окно и завершается вместе с ним
+serve.py [--port N] [--dist FOLDER]         server, the first line of output is the address
+serve.py --window [-- command ... {url}]    for the player: opens a window and exits with it
 """
 import argparse
 import errno
@@ -27,14 +27,14 @@ from urllib.parse import parse_qs, unquote, urlsplit
 LIMIT = 8 * 1024 * 1024
 KEY = re.compile(r'[a-z0-9-]{1,32}')
 COPIES = 3
-FIRST_WINDOW = 60   # столько ждём первую страницу
-LAST_WINDOW = 4     # столько ждём возврата после закрытия: перезагрузка страницы укладывается
+FIRST_WINDOW = 60   # how long we wait for the first page
+LAST_WINDOW = 4     # how long we wait for a return after closing: enough for a page reload
 TYPES = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png',
     '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm',
 }
-# Открытое соединение и есть признак живого окна: он пропадает и при вылете браузера.
+# An open connection is the sign of a living window: it goes away when the browser crashes too.
 ALIVE = b"new EventSource('/api/alive');"
 
 
@@ -42,9 +42,12 @@ def default_saves():
     if os.environ.get('FONAR_SAVES'):
         return os.path.abspath(os.environ['FONAR_SAVES'])
     if sys.platform == 'darwin':
-        return os.path.expanduser('~/Library/Application Support/Фонарщик')
+        # Version 1.0 kept saves under the Russian name. Whoever has them goes on playing there. Same rule in Shell.swift.
+        home = os.path.expanduser('~/Library/Application Support/')
+        old, new = home + 'Фонарщик', home + 'Lamplighter'
+        return old if os.path.exists(old) and not os.path.exists(new) else new
     base = os.environ.get('XDG_DATA_HOME', '')
-    return os.path.join(base if os.path.isabs(base) else os.path.expanduser('~/.local/share'), 'fonarshchik')
+    return os.path.join(base if os.path.isabs(base) else os.path.expanduser('~/.local/share'), 'lamplighter')
 
 
 class HostError(Exception):
@@ -57,7 +60,7 @@ class HostError(Exception):
 
 
 def sync(fd):
-    # На Mac обычный fsync не доводит данные до диска.
+    # On Mac an ordinary fsync does not bring the data to the disk.
     if hasattr(fcntl, 'F_FULLFSYNC'):
         try:
             fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
@@ -83,7 +86,7 @@ class Saves:
 
     def load(self, key, n):
         try:
-            # Во время сдвига копий файла на миг нет на месте.
+            # While copies shift the file is missing for an instant.
             with self.lock, open(self.path(key, n), 'rb') as f:
                 return f.read()
         except FileNotFoundError:
@@ -117,17 +120,17 @@ class Saves:
             sync(f.fileno())
         with open(path, 'rb') as f:
             if f.read() != data:
-                raise OSError(errno.EIO, 'прочитано не то, что записано')
+                raise OSError(errno.EIO, 'what was read is not what was written')
 
     def shift(self, key):
-        """Текущий файл становится копией 1, но сам остаётся на месте до замены."""
+        """The current file becomes copy 1 but stays in place until replaced."""
         cur, first = self.path(key), self.path(key, 1)
         if not os.path.exists(cur):
             return
-        # Прошлая запись оборвалась между сдвигом и заменой: копия уже снята.
+        # The last write was cut between the shift and the replacement: the copy is already made.
         if os.path.exists(first) and os.path.samefile(cur, first):
             return
-        # Сдвигаем только до первого пропуска, чтобы после обрыва не терять старые копии.
+        # Shift only up to the first gap, so that old copies survive a cut.
         free = next((n for n in range(1, COPIES) if not os.path.exists(self.path(key, n))), COPIES)
         for n in range(free, 1, -1):
             os.replace(self.path(key, n - 1), self.path(key, n))
@@ -136,7 +139,7 @@ class Saves:
         except OSError as e:
             if e.errno in (errno.ENOSPC, errno.EDQUOT):
                 raise
-            # Диск без жёстких ссылок.
+            # A disk without hard links.
             part = os.path.join(self.dir, key + '.copy.tmp')
             shutil.copy2(cur, part)
             os.replace(part, first)
@@ -146,13 +149,13 @@ class Saves:
         try:
             os.fsync(fd)
         except OSError:
-            pass  # не каждая файловая система умеет; сам файл уже на диске
+            pass  # not every file system can; the file itself is already on the disk
         finally:
             os.close(fd)
 
     def remove(self, key):
         with self.lock:
-            # Копии раньше текущего: обрыв не оставит удалённую игру «восстановимой из копии».
+            # Copies go before the current file: a cut will not leave a removed game "restorable from a copy".
             for n in range(COPIES, -1, -1):
                 try:
                     os.unlink(self.path(key, n))
@@ -175,7 +178,7 @@ class Saves:
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
-    request_queue_size = 128  # по умолчанию 5: под нагрузкой ядро рвёт лишние соединения
+    request_queue_size = 128  # 5 by default: under load the kernel drops the extra connections
 
     def __init__(self, port, dist, saves, window):
         super().__init__(('127.0.0.1', port), Handler)
@@ -184,7 +187,7 @@ class Server(ThreadingHTTPServer):
         self.saves = saves
         self.window = window
         self.token = secrets.token_urlsafe(24) if window else ''
-        self.cookie = f'fonar{self.port}'  # куки общие для всех портов 127.0.0.1
+        self.cookie = f'fonar{self.port}'  # cookies are shared by all ports of 127.0.0.1
         self.origins = {f'http://{h}:{self.port}' for h in ('127.0.0.1', 'localhost')}
         self.pages = 0
         self.seen = False
@@ -242,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def handle_any(self):
-        # Тело читается раньше любого отказа, иначе его остаток станет «следующим запросом».
+        # The body is read before any refusal, or its rest would become the "next request".
         try:
             body = self.body()
             try:
@@ -262,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_HEAD = do_PUT = do_POST = do_DELETE = handle_any
 
     def body(self):
-        # PUT без длины нельзя принять за пустой текст: он затёр бы сохранение.
+        # A PUT without a length must not pass for an empty text: it would wipe the save.
         if self.headers.get('Transfer-Encoding') or self.command == 'PUT' and 'Content-Length' not in self.headers:
             self.close_connection = True
             raise HostError('io')
@@ -275,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
             raise HostError('io')
         if size > LIMIT:
             self.close_connection = True
-            left = min(size, 8 * LIMIT)  # дочитываем, чтобы страница увидела ответ, а не обрыв
+            left = min(size, 8 * LIMIT)  # read to the end, so that the page sees an answer and not a cut
             while left > 0:
                 got = len(self.rfile.read(min(left, 1 << 16)))
                 if not got:
@@ -284,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
             raise HostError('toobig')
         data = self.rfile.read(size)
         if len(data) != size:
-            raise ConnectionAbortedError  # страница пропала посреди отправки: половину не пишем
+            raise ConnectionAbortedError  # the page vanished midway: we do not write a half
         return data
 
     def guard(self, path):
@@ -342,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
             self.wfile.write(b'retry: 500\n\n')
-            # Страница сюда ничего не шлёт: готовность к чтению значит, что соединение закрыто.
+            # The page sends nothing here: ready to read means the connection is closed.
             while not select.select([self.connection], [], [], 15)[0]:
                 self.wfile.write(b':\n\n')
         finally:
@@ -377,20 +380,20 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def open_window(server, command):
-    """Открывает окно. Команда не сработала: обычный браузер."""
+    """Opens the window. If the command fails: the default browser."""
     child = None
     if command:
         try:
             child = subprocess.Popen([a.replace('{url}', server.url) for a in command],
                                      stdin=subprocess.DEVNULL, start_new_session=True)
         except OSError as e:
-            print('Окно не открылось:', e, file=sys.stderr)
+            print('The window did not open:', e, file=sys.stderr)
 
     def fallback():
         if child and (child.wait() == 0 or server.seen or server.closing):
             return
         if not webbrowser.open(server.url):
-            print('Открой в браузере:', server.url, file=sys.stderr, flush=True)
+            print('Open in a browser:', server.url, file=sys.stderr, flush=True)
     threading.Thread(target=fallback, daemon=True).start()
     return child
 
@@ -398,8 +401,8 @@ def open_window(server, command):
 def close_window(child):
     if not child or child.poll() is not None:
         return
-    # SIGINT и только главному процессу: так Chrome закрывает окна и шлёт странице pagehide.
-    # По SIGTERM он гаснет молча, а сигнал всей группе убивает его сеть раньше прощальной записи.
+    # SIGINT and only to the main process: that way Chrome closes its windows and sends pagehide to the page.
+    # On SIGTERM it dies silently, and a signal to the whole group kills its network before the last write.
     child.send_signal(signal.SIGINT)
     try:
         child.wait(5)
@@ -414,7 +417,7 @@ def close_window(child):
 
 
 def take(lock):
-    """Ждёт дольше LAST_WINDOW: прошлый запуск мог только что закрыть окно."""
+    """Waits longer than LAST_WINDOW: the previous run may have only just closed its window."""
     for _ in range((LAST_WINDOW + 2) * 5):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -428,7 +431,7 @@ def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     sys.stderr.reconfigure(encoding='utf-8', errors='replace')
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    p = argparse.ArgumentParser(description='Фонарщик: файлы игры и сохранения')
+    p = argparse.ArgumentParser(description='Lamplighter: game files and saves')
     p.add_argument('--port', type=int, default=0)
     p.add_argument('--dist', default=os.path.join(root, 'dist'))
     p.add_argument('--window', action='store_true')
@@ -436,26 +439,26 @@ def main():
     args = p.parse_args()
 
     if args.window and not os.path.isfile(os.path.join(args.dist, 'index.html')):
-        sys.exit(f'Нет готовой игры: {args.dist}/index.html')
+        sys.exit(f'No built game: {args.dist}/index.html')
     saves = Saves(default_saves())
     if args.window:
-        # Два окна с одной папкой затирали бы прогресс друг друга.
+        # Two windows on one folder would overwrite each other's progress.
         try:
             os.makedirs(saves.dir, exist_ok=True)
             guard = open(os.path.join(saves.dir, '.lock'), 'w')
             if not take(guard):
-                sys.exit('Фонарщик уже открыт.')
+                sys.exit('Lamplighter is already open.')
         except OSError as e:
-            print('Папка сохранений недоступна:', e, file=sys.stderr)
+            print('The saves folder is not available:', e, file=sys.stderr)
     try:
         server = Server(args.port, args.dist, saves, args.window)
     except (OSError, OverflowError) as e:
-        sys.exit(f'Порт {args.port} занят или недоступен: {e}')
+        sys.exit(f'Port {args.port} is taken or not available: {e}')
 
     child = None
 
     def leave():
-        # Сначала окно: его прощальная запись должна застать сервер.
+        # The window first: its last write must find the server alive.
         server.closing = True
         close_window(child)
         server.shutdown()
@@ -468,7 +471,7 @@ def main():
     server.serve_forever(poll_interval=0.2)
     server.server_close()
     close_window(child)
-    saves.lock.acquire()  # начатая запись успевает закончиться
+    saves.lock.acquire()  # a write in progress gets to finish
 
 
 if __name__ == '__main__':

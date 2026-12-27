@@ -6,7 +6,7 @@ import { N } from './numbers.ts';
 import { cue, mine } from './state.ts';
 import type { Use } from './state.ts';
 
-/** На самом герое: Перо совы, Зеркальце, Барабан, и на времени: Песочные часы. */
+/** On the hero: Owl Feather, Pocket Mirror, Drum; and on time: Hourglass. */
 
 function buff(s: Sim, me: Actor, id: string, time: number): void {
   const name = `artifact.${id}`;
@@ -15,7 +15,7 @@ function buff(s: Sim, me: Actor, id: string, time: number): void {
   perk.data.from = s.w.time;
   perk.data.until = s.w.time + time;
 }
-/** Черта на время: снимает себя сама. */
+/** Timed trait: removes itself. */
 const timed = (id: string, b: PerkBehaviour): PerkBehaviour => ({
   ...b,
   step(s, me, perk) { if (s.w.time >= perk.data.until) { s.dropPerk(me, perk.id); cue(s, `${id}.end`, me.id, me); } },
@@ -25,7 +25,7 @@ const back = blow({ tag: 'artifact.mirror', kind: 'thorns', scale: 'raw', base: 
 
 const feather: Use = (s, me) => {
   buff(s, me, 'owl-feather', N.feather.time);
-  // Перекаты не тратятся, но для первого нужен хоть один.
+  // Rolls aren't spent, but the first needs at least one.
   s.w.hero.dodge.charges = Math.max(1, s.w.hero.dodge.charges);
 };
 const mirror: Use = (s, me) => buff(s, me, 'mirror', N.mirror.time);
@@ -35,7 +35,7 @@ const hourglass: Use = (s) => {
   s.w.env.foeTempo = 1 - N.sand.slow;
   s.w.env.bossTempo = 1 - N.sand.boss;
 };
-/** До combat: в шаг, когда часы кончились, враги уже идут полным ходом. */
+/** Before combat: on the tick time runs out, foes already move at full speed. */
 export function stepSand(s: Sim): void {
   const st = s.w.mod.artifacts;
   if (!st.sand || s.w.time < st.sand) return;
@@ -54,7 +54,7 @@ export const onSelf: Content = {
     'artifact.drum': timed('drum', { mods(_s, _me, _perk, m) { m.attackSpeed += N.drum.speed; } }),
     'artifact.mirror': timed('mirror', {
       shotMeet(s, me, _perk, shot) { if (shot.team !== me.team) s.ranged.reflect(shot, me); },
-      // Половина уходит обратно, половину герой получает.
+      // Half goes back, the hero gets half.
       taking(_s, _me, _perk, hit) { if (hit.blow.kind === 'melee') hit.mul *= 1 - N.mirror.melee; },
       taken(s, me, _perk, hit, source) {
         const amount = ((hit.amount + hit.absorbed) * N.mirror.melee) / (1 - N.mirror.melee);

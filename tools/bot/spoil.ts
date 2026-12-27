@@ -1,5 +1,5 @@
-// node tools/bot/spoil.ts [--threads 3] [--only 05,17]     порчи sim по одной: сторож обязан поймать каждую
-// Каждая порча меняет одно место в своей копии исходников (.cache/bot-spoil-…) и играет, пока сторож не найдёт ошибку. Код 1: порча прошла молча или место в sim сменилось.
+// node tools/bot/spoil.ts [--threads 3] [--only 05,17]     sim sabotages one by one: the watchdog must catch each
+// Each sabotage changes one spot in its own source copy (.cache/bot-spoil-…) and plays until the watchdog finds an error. Exit 1: a sabotage passed silently or the spot in sim changed.
 import { spawn } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -8,17 +8,17 @@ import { readPlan, writePlan } from './scene.ts';
 import { PLANS, SPOILS } from './spoils.ts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
-/** Без порчи на этих же планах чисто: иначе порчу «поймала» бы чужая ошибка. */
+/** Without sabotage these same plans are clean: else another's error would "catch" the sabotage. */
 async function clean(threads: number): Promise<boolean> {
   const bad = (await runAll(Object.values(PLANS).map((text) => readPlan(text.split(' '))), threads)).filter((r) => r.found);
-  for (const { plan, found } of bad) console.log(`✗ без порчи, ${writePlan(plan)}: ${found!.kind}, шаг ${found!.step}: ${found!.what}`);
+  for (const { plan, found } of bad) console.log(`✗ without sabotage, ${writePlan(plan)}: ${found!.kind}, step ${found!.step}: ${found!.what}`);
   return !bad.length;
 }
-/** Играет в копии, пока сторож молчит. */
+/** Plays in the copy while the watchdog is silent. */
 async function hunt(names: string[]): Promise<void> {
   for (const name of [...new Set([...names, ...Object.keys(PLANS)])]) {
     const [r] = await runAll([readPlan(PLANS[name].split(' '))], 1, () => {}, 20);
-    const what = r.found ? `${r.found.kind}, ${name}, шаг ${r.found.step}: ${r.found.what}` : r.ms > SLOW * 2 ? `предупреждение, ${name}: шаг ${r.ms.toFixed(1)} мс` : '';
+    const what = r.found ? `${r.found.kind}, ${name}, step ${r.found.step}: ${r.found.what}` : r.ms > SLOW * 2 ? `warning, ${name}: step ${r.ms.toFixed(1)} ms` : '';
     if (what) { console.log(what); return; }
   }
   process.exitCode = 2;
@@ -41,7 +41,7 @@ if (import.meta.main) {
       symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
       while (at < list.length) {
         const [name, file, from, to, first = ''] = list[at++], path = join(dir, 'src/sim', file), was = readFileSync(path, 'utf8'), n = was.split(from).length - 1, start = performance.now();
-        if (n !== 1) { silent++; console.log(`✗ ${name}: место в ${file} встретилось ${n} раз, поправь порчу`); continue; }
+        if (n !== 1) { silent++; console.log(`✗ ${name}: the spot in ${file} occurred ${n} times, fix the sabotage`); continue; }
         writeFileSync(path, was.replace(from, () => to));
         const out = await new Promise<string>((ok) => {
           const p = spawn(process.execPath, ['--no-warnings', 'tools/bot/spoil.ts', '--hunt', first], { cwd: dir }), text: string[] = [];
@@ -51,10 +51,10 @@ if (import.meta.main) {
         writeFileSync(path, was);
         const bad = !out || out[0] === '!';
         if (bad) silent++;
-        console.log(`${bad ? '✗' : '✓'} ${name} (${((performance.now() - start) / 1000).toFixed(0)} с): ${out || 'прошла молча'}`);
+        console.log(`${bad ? '✗' : '✓'} ${name} (${((performance.now() - start) / 1000).toFixed(0)} s): ${out || 'passed silently'}`);
       }
     }));
-    console.log(`поймано ${list.length - silent} из ${list.length}`);
+    console.log(`caught ${list.length - silent} of ${list.length}`);
     process.exitCode = silent ? 1 : 0;
   }
 }

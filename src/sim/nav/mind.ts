@@ -8,28 +8,28 @@ import { cm, GOING, HERE, mm, QUEUED, trouble } from './paths.ts';
 import type { Agent, Paths } from './paths.ts';
 import { bumps } from './search.ts';
 
-/** Столько секунд без хода значит пробка: искать путь вокруг. Дважды столько: пора протискиваться. */
+/** This many seconds without progress means a jam: seek a way around. Twice that: time to squeeze. */
 const JAM = 0.7;
-/** К этому времени путь вокруг уже искали. */
+/** By this time a way around was already sought. */
 const WEDGED = 1;
-/** Бьющий ближе этого к цели занимает место. Замерший без дела (манекен под взглядом) только там, где встал бы сам идущий: иначе за ним ждали бы вечно. */
+/** One attacking closer than this to the target takes a spot. A frozen idle one (watched mannequin) only where a walker would stop: else they'd wait behind it forever. */
 const TAKEN = 3;
-/** Столько секунд ждёт за стоящим без дела. Дальше обходит: манекен под взглядом и отдыхающий близнец сами не отойдут. */
+/** Waits this many seconds behind an idle one. Beyond that goes around: a watched mannequin and a resting twin won't move on their own. */
 const PATIENCE = 1;
-/** Один и тот же герой или место, м. */
+/** Same hero or spot, m. */
 const SAME = 1.5;
-/** Дольше путь не живёт: мир вокруг уже другой. */
+/** A path lives no longer: the world around is already different. */
 const OLD = 6;
-/** Думает раз в столько шагов, каждый в свой черёд. */
+/** Thinks once every this many ticks, each in its turn. */
 export const EVERY = 6;
-/** Стоящий в толкотне пробует пойти раз в столько раздумий. */
+/** One standing in a crush tries to move once every this many thinks. */
 const PAUSE = 4;
 
-/** Мысли идущих врагов: куда повернуть, ждать ли, как разойтись. */
+/** Walking foes' thoughts: where to turn, whether to wait, how to get past. */
 export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (Agent | null)[]) {
   let g: Grid;
 
-  /** Сколько ещё идти. */
+  /** How far left to go. */
   function ahead(j: number): number {
     const path = minds[j]?.path ?? [];
     let x = c.x[j], z = c.z[j], sum = 0;
@@ -38,25 +38,25 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
   }
   const sameGoal = (i: number, j: number): boolean => hypot(c.gx[j] - c.gx[i], c.gz[j] - c.gz[i]) < SAME;
 
-  /** Вокруг стража и босса место есть всегда: за его спиной не ждут, а обходят. */
+  /** There's always room around a guardian and boss: don't wait behind their back, go around. */
   const giant = (j: number): boolean => list[j].rank === 'boss' || list[j].rank === 'guard';
 
-  /** Кто рядом стоит или сам застрял: путь ляжет вокруг них. */
+  /** Who stands near or is stuck: the path goes around them. */
   function standing(i: number): number[] {
     const out: number[] = [];
     for (let j = 0; j < c.n; j++) {
       if (j === i || c.layer[j] !== c.layer[i] || (c.going[j] && !c.settled[j] && list[j].move.stuck < JAM / 2)) continue;
       const idle = minds[i]!.idle > 0 && !c.going[j] && !list[j].action;
-      // Попутчик к той же цели не пробка, а очередь.
+      // A companion to the same target isn't a jam but a queue.
       if ((!idle && sameGoal(i, j) && !aloof(c, i, j, ahead(j))) || hypot(c.x[j] - c.x[i], c.z[j] - c.z[i]) > 6) continue;
-      // Стоящий у самой цели обычно сам займёт место. Кого ждать надоело, того путь обходит и там.
+      // One standing right at the target usually takes its own spot. One tired of waiting for is bypassed even there.
       if (!idle && hypot(c.gx[i] - c.x[j], c.gz[i] - c.z[j]) < c.r[j] + list[i].move.stop) continue;
       out.push(cm(c.x[j]), cm(c.z[j]), c.r[j]);
     }
     return out;
   }
 
-  /** Держаться пути: подвинуть хвост за целью, срезать пройденное, попросить новый, если этот испортился. */
+  /** Keep the path: move the tail after the target, trim what's passed, ask for a new one if this went bad. */
   function follow(a: Actor, ag: Agent, fly: boolean): void {
     const m = a.move, path = ag.path, n = path.length, old = s.w.time - ag.made;
     let lost = false;
@@ -75,7 +75,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
     if (old > OLD || (old > 1 && (lost || !g.open(a.x, a.z, path[0], path[1], a.r, fly)))) paths.ask(a.id);
   }
 
-  /** Направление на цель или на точку обхода. */
+  /** Direction to the target or a detour point. */
   function route(i: number, a: Actor, ag: Agent, dist: number): void {
     const m = a.move, now = s.w.time, fly = a.layer === 'air';
     let x = m.x, z = m.z;
@@ -88,7 +88,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
         t.avoid = standing(i);
         paths.ask(a.id);
       }
-      // Проверять до самой цели нельзя: большой не поместится там, где у стены стоит малый.
+      // Can't check all the way to the target: a big one won't fit where a small one stands at a wall.
       const k = dist > 0 ? Math.max(0, dist - Math.max(m.stop, a.r)) / dist : 0;
       if (!(ag.trouble && ag.trouble.detour > now) && g.open(a.x, a.z, a.x + (x - a.x) * k, a.z + (z - a.z) * k, a.r, fly) && s.nav.ray(a.x, a.z, x, z, true) === 1) {
         if (ag.path.length) ag.path = [];
@@ -97,7 +97,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
         follow(a, ag, fly);
         x = ag.path[0];
         z = ag.path[1];
-        // Путь кончился, не дойдя до цели: тела перегородили всё. Ждать нового, уже сквозь них, а не кружить на месте.
+        // Path ended short of the target: bodies blocked everything. Wait for a new one through them, don't circle in place.
         if (ag.path.length === 2 && hypot(x - a.x, z - a.z) < 0.4 && hypot(x - m.x, z - m.z) > a.r + 1) {
           if (ag.trouble?.avoid.length || now > ag.made + 1) { if (ag.trouble) ag.trouble.avoid = []; paths.ask(a.id); }
           x = a.x; z = a.z;
@@ -109,11 +109,11 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
     ag.dz = len > 0.05 ? mm(dz / len) : 0;
   }
 
-  /** Двоим в узком проходе не разойтись: протискиваются, пока не выйдут друг из друга. Великан отдыхает поодаль от цели и запер мелкого у стены: застрял только мелкий, протискивается мимо. */
+  /** Two can't pass in a narrow passage: they squeeze until clear of each other. A giant resting off the target pinned a small one at a wall: only the small one is stuck, squeezes past. */
   function squeeze(i: number, ag: Agent): void {
     const stuck = list[i].move.stuck;
     for (let j = 0; j < c.n; j++) {
-      // Героя не протиснуть: он сам себе хозяин.
+      // The hero can't be squeezed: they're their own master.
       if (j === i || !minds[j] || c.layer[j] !== c.layer[i]) continue;
       const dx = c.x[j] - c.x[i], dz = c.z[j] - c.z[i], R = c.r[i] + c.r[j], dd = dx * dx + dz * dz;
       if (dd > (R + 0.4) * (R + 0.4)) continue;
@@ -138,7 +138,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
       } else {
         const dist = hypot(m.x - a.x, m.z - a.z);
         left = Math.max(0, dist - m.stop);
-        // Дошедший не срывается с места из-за каждого шага цели. Через стену «дошёл» не считается.
+        // An arrived one doesn't dart off at every target step. Across a wall doesn't count as "arrived".
         if (left <= (ag.rest === HERE ? 0.05 + Math.min(0.3, m.stop * 0.3) : 0.04) && s.nav.ray(a.x, a.z, m.x, m.z, m.stop < 3) === 1) {
           ag.path = [];
           ag.idle = 0;
@@ -148,7 +148,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
           return;
         }
         route(i, a, ag, dist);
-        // Разным радиусам путь разный, поэтому долго упёршийся сравнивает длину с запасом. Ненадолго: иначе двое ждали бы друг друга.
+        // Different radii take different paths, so one long stuck compares length with margin. Briefly: else two would wait for each other.
         if (ag.rest === QUEUED || ag.gain < 0.25 * speed) {
           const slack = m.stuck > 2 * JAM ? 4 : 0, near = Math.min(TAKEN, m.stop + a.r);
           if (mustQueue(c, i, ag.dx, ag.dz, ahead, slack, (j) => (!list[j].action ? 0 : giant(j) ? near : TAKEN))) { ag.idle = 0; stop(QUEUED); return; }
@@ -163,7 +163,7 @@ export function makeMind(s: Sim, paths: Paths, c: Crowd, list: Actor[], minds: (
       if (!speed || (!ag.dx && !ag.dz)) { stop(GOING); return; }
       ag.rest = GOING;
       if (m.stuck > WEDGED || (ag.trouble && ag.trouble.soft > s.w.time)) squeeze(i, ag);
-      // Остановился в толкотне: осмотреться не сразу. Иначе топчется туда-сюда.
+      // Stopped in a crush: don't look around at once. Otherwise it shuffles back and forth.
       if (!ag.tx && !ag.tz && m.stuck > 0.05 && m.stuck < 2 * JAM && Math.floor((s.w.tick + a.id) / EVERY) % PAUSE) return;
       steer(c, g, i, ag, ag.dx, ag.dz, speed, left, 1 / (1 + Math.max(0, m.stuck - 0.5)), a.layer === 'air');
       ag.tx = mm(ag.tx); ag.tz = mm(ag.tz);

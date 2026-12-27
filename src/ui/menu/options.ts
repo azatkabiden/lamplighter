@@ -1,9 +1,11 @@
+import { language, t, type Lang } from '../../core/text.ts';
 import { PANELS } from '../kit/index.ts';
 import type { Look, Scheme } from '../kit/index.ts';
 import type { Action, Bus, Controls, Gear, KeysPort, Store } from './host.ts';
 
-/** Все настройки, кроме клавиш. mode и assist лежат в разделе ввода 'controls', остальные в разделе своей вкладки. */
+/** All settings except keys. mode and assist are in the input section 'controls', others in their tab's section. */
 export interface Values {
+  lang: Lang;
   quality: 'auto' | 'low' | 'medium' | 'high'; fps: '60' | '120' | 'free'; fullscreen: boolean; blur: boolean; scale: number;
   all: number; music: number; combat: number; ambient: number; background: boolean;
   mode: 'hold' | 'press'; assist: boolean; shake: boolean; lessFlashes: boolean; numbers: boolean; hints: boolean; panels: number; less: boolean;
@@ -11,43 +13,45 @@ export interface Values {
 }
 export type OptionId = keyof Values;
 export type Tab = 'picture' | 'sound' | 'game' | 'ease' | 'keys';
-export const TABS: { id: Tab; label: string }[] = [{ id: 'picture', label: 'Картинка' }, { id: 'sound', label: 'Звук' }, { id: 'game', label: 'Игра' }, { id: 'ease', label: 'Удобство' }, { id: 'keys', label: 'Клавиши' }];
+export const TABS: { id: Tab; label: string }[] = [{ id: 'picture', label: t('Graphics') }, { id: 'sound', label: t('Sound') }, { id: 'game', label: t('Game') }, { id: 'ease', label: t('Comfort') }, { id: 'keys', label: t('Keys') }];
 
-type Effect = 'quality' | 'fps' | 'fullscreen' | 'look' | 'sound' | 'background' | 'controls' | 'shake' | 'lessFlashes' | 'numbers' | 'hints' | 'outline' | 'pace';
+type Effect = 'quality' | 'fps' | 'fullscreen' | 'look' | 'sound' | 'background' | 'controls' | 'shake' | 'lessFlashes' | 'numbers' | 'hints' | 'outline' | 'pace' | 'lang';
 interface Base { id: OptionId; tab: Tab; label: string; note?: string; effect: Effect }
 export type OptionDef = Base & (
   | { kind: 'toggle'; value: boolean }
   | { kind: 'choice'; value: string; items: { id: string; label: string }[] }
-  | { kind: 'slider'; value: number; min: number; max: number; step: number; /** Действует, когда ползунок отпущен: иначе он уезжает из-под курсора. */ late?: boolean });
+  | { kind: 'slider'; value: number; min: number; max: number; step: number; /** Acts when the slider is released: else it runs from under the cursor. */ late?: boolean });
 
 const volume = (id: OptionId, label: string): OptionDef => ({ id, tab: 'sound', label, effect: 'sound', kind: 'slider', value: 100, min: 0, max: 100, step: 5 });
-/** Новая настройка: строка здесь, поле в Values и дело в EFFECTS. */
+/** New setting: a row here, a field in Values and an action in EFFECTS. */
 export const OPTIONS: readonly OptionDef[] = [
-  { id: 'quality', tab: 'picture', label: 'Качество', note: 'Авто подбирает само, замер идёт в меню', effect: 'quality', kind: 'choice', value: 'auto', items: [{ id: 'auto', label: 'Авто' }, { id: 'low', label: 'Низкое' }, { id: 'medium', label: 'Среднее' }, { id: 'high', label: 'Высокое' }] },
-  { id: 'fps', tab: 'picture', label: 'Предел кадров', note: '60: ноутбук греется вдвое меньше, тише вентилятор', effect: 'fps', kind: 'choice', value: '120', items: [{ id: '60', label: '60' }, { id: '120', label: '120' }, { id: 'free', label: 'Без предела' }] },
-  { id: 'fullscreen', tab: 'picture', label: 'Полный экран', effect: 'fullscreen', kind: 'toggle', value: false },
-  { id: 'blur', tab: 'picture', label: 'Размытие вдали', note: 'На низком качестве его нет', effect: 'quality', kind: 'toggle', value: true },
-  { id: 'scale', tab: 'picture', label: 'Масштаб интерфейса', effect: 'look', kind: 'slider', value: 100, min: 80, max: 140, step: 5, late: true },
-  volume('all', 'Общий'), volume('music', 'Музыка'), volume('combat', 'Бой'), volume('ambient', 'Окружение'),
-  { id: 'background', tab: 'sound', label: 'Звук в фоне', note: 'Играет, когда открыто другое окно', effect: 'background', kind: 'toggle', value: false },
-  { id: 'mode', tab: 'game', label: 'Удар и выстрел', note: 'Нажатие: первое включает, второе выключает', effect: 'controls', kind: 'choice', value: 'hold', items: [{ id: 'hold', label: 'Удержание' }, { id: 'press', label: 'Нажатие' }] },
-  { id: 'assist', tab: 'game', label: 'Доводка удара', note: 'Удар сам находит врага рядом', effect: 'controls', kind: 'toggle', value: true },
-  { id: 'shake', tab: 'game', label: 'Тряска', note: 'Камера вздрагивает от тяжёлых ударов', effect: 'shake', kind: 'toggle', value: true },
-  { id: 'lessFlashes', tab: 'game', label: 'Меньше ярких вспышек', effect: 'lessFlashes', kind: 'toggle', value: false },
-  { id: 'numbers', tab: 'game', label: 'Числа урона', effect: 'numbers', kind: 'toggle', value: true },
-  { id: 'hints', tab: 'game', label: 'Подсказки', note: 'Что делать и какой клавишей', effect: 'hints', kind: 'toggle', value: true },
-  { id: 'panels', tab: 'game', label: 'Заметность панелей в бою', note: 'То, что изменилось, пару секунд всегда яркое', effect: 'look', kind: 'slider', value: Math.round(PANELS * 100), min: 30, max: 100, step: 5 },
-  { id: 'less', tab: 'game', label: 'Меньше интерфейса', note: 'Прячет то, что сейчас не меняется', effect: 'look', kind: 'toggle', value: false },
-  { id: 'outline', tab: 'ease', label: 'Контур врагов и опасных зон', effect: 'outline', kind: 'toggle', value: false },
-  { id: 'scheme', tab: 'ease', label: 'Цвета', note: 'Для тех, кто плохо различает цвета', effect: 'look', kind: 'choice', value: 'plain', items: [{ id: 'plain', label: 'Обычные' }, { id: 'red-green', label: 'Красный и зелёный' }, { id: 'blue-yellow', label: 'Синий и жёлтый' }] },
-  { id: 'bigText', tab: 'ease', label: 'Крупный текст', effect: 'look', kind: 'toggle', value: false },
-  { id: 'calm', tab: 'ease', label: 'Меньше движения', effect: 'look', kind: 'toggle', value: false },
-  { id: 'pace', tab: 'ease', label: 'Скорость боя', note: 'Награды и достижения те же', effect: 'pace', kind: 'slider', value: 100, min: 80, max: 100, step: 5 },
+  { id: 'quality', tab: 'picture', label: t('Quality'), note: t('Auto picks for you, it measures in the menu'), effect: 'quality', kind: 'choice', value: 'auto', items: [{ id: 'auto', label: t('Auto') }, { id: 'low', label: t('Low') }, { id: 'medium', label: t('Medium') }, { id: 'high', label: t('High') }] },
+  { id: 'fps', tab: 'picture', label: t('Frame rate limit'), note: t('60: laptop runs half as hot, quieter fan'), effect: 'fps', kind: 'choice', value: '120', items: [{ id: '60', label: '60' }, { id: '120', label: '120' }, { id: 'free', label: t('No limit') }] },
+  { id: 'fullscreen', tab: 'picture', label: t('Full screen'), effect: 'fullscreen', kind: 'toggle', value: false },
+  { id: 'blur', tab: 'picture', label: t('Distance blur'), note: t('Not available on low quality'), effect: 'quality', kind: 'toggle', value: true },
+  { id: 'scale', tab: 'picture', label: t('Interface scale'), effect: 'look', kind: 'slider', value: 100, min: 80, max: 140, step: 5, late: true },
+  volume('all', t('Master')), volume('music', t('Music')), volume('combat', t('Combat')), volume('ambient', t('Ambience')),
+  { id: 'background', tab: 'sound', label: t('Background sound'), note: t('Plays while another window is open'), effect: 'background', kind: 'toggle', value: false },
+  // Both names are written in their own language.
+  { id: 'lang', tab: 'game', label: t('Language'), note: t('The game saves and reloads'), effect: 'lang', kind: 'choice', value: language(), items: [{ id: 'en', label: 'English' }, { id: 'ru', label: 'Русский' }] },
+  { id: 'mode', tab: 'game', label: t('Strike and shoot'), note: t('Press: first turns it on, second turns it off'), effect: 'controls', kind: 'choice', value: 'hold', items: [{ id: 'hold', label: t('Hold') }, { id: 'press', label: t('Press') }] },
+  { id: 'assist', tab: 'game', label: t('Aim assist'), note: t('Strikes find a nearby enemy on their own'), effect: 'controls', kind: 'toggle', value: true },
+  { id: 'shake', tab: 'game', label: t('Shake'), note: t('The camera shudders at heavy hits'), effect: 'shake', kind: 'toggle', value: true },
+  { id: 'lessFlashes', tab: 'game', label: t('Fewer bright flashes'), effect: 'lessFlashes', kind: 'toggle', value: false },
+  { id: 'numbers', tab: 'game', label: t('Damage numbers'), effect: 'numbers', kind: 'toggle', value: true },
+  { id: 'hints', tab: 'game', label: t('Hints'), note: t('What to do and which key to press'), effect: 'hints', kind: 'toggle', value: true },
+  { id: 'panels', tab: 'game', label: t('Panel visibility in combat'), note: t('Whatever changes stays bright for a few seconds'), effect: 'look', kind: 'slider', value: Math.round(PANELS * 100), min: 30, max: 100, step: 5 },
+  { id: 'less', tab: 'game', label: t('Less interface'), note: t("Hides what isn't changing right now"), effect: 'look', kind: 'toggle', value: false },
+  { id: 'outline', tab: 'ease', label: t('Outline enemies and danger zones'), effect: 'outline', kind: 'toggle', value: false },
+  { id: 'scheme', tab: 'ease', label: t('Colors'), note: t('For those who have trouble telling colors apart'), effect: 'look', kind: 'choice', value: 'plain', items: [{ id: 'plain', label: t('Common') }, { id: 'red-green', label: t('Red and green') }, { id: 'blue-yellow', label: t('Blue and yellow') }] },
+  { id: 'bigText', tab: 'ease', label: t('Large text'), effect: 'look', kind: 'toggle', value: false },
+  { id: 'calm', tab: 'ease', label: t('Less motion'), effect: 'look', kind: 'toggle', value: false },
+  { id: 'pace', tab: 'ease', label: t('Combat speed'), note: t('Same rewards and achievements'), effect: 'pace', kind: 'slider', value: 100, min: 80, max: 100, step: 5 },
 ];
 const byId = new Map(OPTIONS.map((d) => [d.id, d]));
 const sectionOf = (d: OptionDef): string => (d.effect === 'controls' ? 'controls' : d.tab);
 
-/** На слух громкость растёт квадратом: половина ползунка звучит вполовину. */
+/** By ear volume grows as a square: half slider sounds half. */
 const gain = (v: number): number => (v / 100) ** 2;
 const EFFECTS: Record<Effect, (g: Gear, v: Values, c: Controls) => void | Promise<boolean>> = {
   quality: (g, v) => g.quality(v.quality, v.blur),
@@ -63,12 +67,13 @@ const EFFECTS: Record<Effect, (g: Gear, v: Values, c: Controls) => void | Promis
   hints: (g, v) => g.hints(v.hints),
   outline: (g, v) => g.outline(v.outline),
   pace: (g, v) => g.pace(v.pace / 100),
+  lang: (g, v) => g.lang(v.lang),
 };
 
-/** Дольше при выходе не ждём: диск молчит. */
+/** Don't wait longer on quit: disk is silent. */
 const PATIENCE = 2500;
 
-/** Чужое, старое или битое значение: обычное. */
+/** Foreign, old or broken value: the default. */
 function valid(d: OptionDef, v: unknown): string | number | boolean {
   if (d.kind === 'toggle') return typeof v === 'boolean' ? v : d.value;
   if (d.kind === 'choice') return d.items.some((it) => it.id === v) ? (v as string) : d.value;
@@ -76,7 +81,7 @@ function valid(d: OptionDef, v: unknown): string | number | boolean {
 }
 
 /**
- * Настройки: читают файл, действуют и записывают.
+ * Settings: read the file, act and write.
  *   const options = makeOptions(await loadSettings(host), gear, keys); options.start();
  */
 export function makeOptions(store: Store, gear: Gear, keys: KeysPort) {
@@ -88,14 +93,14 @@ export function makeOptions(store: Store, gear: Gear, keys: KeysPort) {
   const tell = (id: OptionId | 'keys'): void => { for (const f of listeners) f(id); };
   function write(section: string): void {
     if (section === 'controls') { store.set('controls', c); return; }
-    // Поля более новой игры остаются.
+    // Fields of a newer game stay.
     store.set(section, { ...(store.get(section) as object | undefined), ...Object.fromEntries(OPTIONS.filter((d) => sectionOf(d) === section).map((d) => [d.id, v[d.id]])) });
   }
   function run(effect: Effect, byHand: boolean): void {
     const done = EFFECTS[effect](gear, values, c);
     if (effect !== 'fullscreen' || !done) return;
     const want = values.fullscreen;
-    // При запуске браузер без нажатия на весь экран не пустит. Это не выбор игрока: в файле остаётся его.
+    // On start the browser won't allow fullscreen without a press. That's not the player's choice: the file keeps theirs.
     void done.catch(() => !want).then((on) => { if (on === want || values.fullscreen !== want) return; v.fullscreen = on; if (byHand) { write('picture'); refused(); } tell('fullscreen'); });
   }
   function put(d: OptionDef, value: unknown): void {
@@ -106,9 +111,9 @@ export function makeOptions(store: Store, gear: Gear, keys: KeysPort) {
     values: values as Readonly<Values>,
     get controls(): Readonly<Controls> { return c; },
     keys,
-    /** Всё в дело: после того, как есть картинка, звук и ввод. Без полного экрана по умолчанию, чтобы не выкинуть из него. */
+    /** Put everything to work: after picture, sound and input exist. Without default fullscreen, so as not to kick out of it. */
     start(): void { for (const e of new Set(OPTIONS.map((d) => d.effect))) if (e !== 'fullscreen' || values.fullscreen) run(e, false); },
-    /** Мир пересобран: картинке и камере нужны их настройки заново. */
+    /** World rebuilt: picture and camera need their settings anew. */
     renew(...effects: Effect[]): void { for (const e of effects) run(e, false); },
     set<K extends OptionId>(id: K, value: Values[K]): void {
       const d = byId.get(id)!, old = v[id];
@@ -118,7 +123,7 @@ export function makeOptions(store: Store, gear: Gear, keys: KeysPort) {
       run(d.effect, true);
       tell(id);
     },
-    /** Экран сменили мимо настроек: зелёная кнопка окна, долгий Esc. */
+    /** Screen changed past settings: the green window button, long Esc. */
     fullscreenIs(on: boolean): void { if (on === values.fullscreen) return; v.fullscreen = on; write('picture'); tell('fullscreen'); },
     bind(action: Action, code: string): void { c = { ...c, keys: { ...c.keys, [action]: code } }; write('controls'); run('controls', true); tell('keys'); },
     reset(tab: Tab): void {
@@ -130,12 +135,12 @@ export function makeOptions(store: Store, gear: Gear, keys: KeysPort) {
       for (const e of new Set(changed.map((d) => d.effect))) run(e, true);
       if (changed[0]) tell(changed[0].id);
     },
-    /** Дописать на диск. Перед выходом зовёт само меню. */
+    /** Write to disk. The menu itself calls before quit. */
     flush: (): Promise<void> => { let timer: ReturnType<typeof setTimeout>; return Promise.race([store.flush?.().catch(() => {}), new Promise<void>((r) => { timer = setTimeout(r, PATIENCE); })]).finally(() => clearTimeout(timer)); },
-    /** Свободна ли клавиша на открытом экране: инвентарь, карта и пауза забирают свои и здесь. */
+    /** Whether a key is free on an open screen: inventory, map and pause take theirs here too. */
     spare: (code: string): boolean => !(['bag', 'map', 'pause'] as const).some((a) => c.keys[a] === code),
     onChange(f: (id: OptionId | 'keys') => void): () => void { listeners.add(f); return () => listeners.delete(f); },
-    /** Полный экран не включился. */
+    /** Fullscreen didn't turn on. */
     onRefused(f: () => void): void { refused = f; },
   };
 }

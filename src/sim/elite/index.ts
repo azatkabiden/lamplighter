@@ -11,7 +11,7 @@ import { fight, lead } from './fight.ts';
 
 const RULE = FOES.elite, ORDER: Difficulty[] = ['dusk', 'night', 'dark'];
 
-/** Мелкий элитный приходит с тремя простыми. В бой они идут за ним: data.escort. */
+/** A small elite comes with three plain ones. They join the fight with it: data.escort. */
 function escort(s: Sim, a: Actor): void {
   for (let i = 0; i < RULE.escort && s.ai.alive() < FOES.alive; i++) {
     const at = s.nav.nearest(a.x + cos((i / RULE.escort) * TAU) * 1.4, a.z + sin((i / RULE.escort) * TAU) * 1.4, 0.4);
@@ -19,7 +19,7 @@ function escort(s: Sim, a: Actor): void {
   }
 }
 
-/** Простой становится элитным. Место с готовым rank: 'elite' (половина двойника) свиты не зовёт. */
+/** A plain one becomes elite. A spot with a preset rank: 'elite' (twin half) brings no escort. */
 function raise(s: Sim, a: Actor): void {
   const fresh = a.rank === 'plain';
   a.rank = 'elite';
@@ -29,7 +29,7 @@ function raise(s: Sim, a: Actor): void {
   if (fresh && a.weight === 'small' && !a.master) escort(s, a);
 }
 
-/** Сколько свойств положено по сложности; на боссах Бездны по этажу. */
+/** How many traits the difficulty grants; for Abyss bosses, by floor. */
 function share(s: Sim, rank: Rank): number {
   const rule = DIFFICULTY[s.difficulty.rules()];
   if (rank === 'boss' && s.w.run.kind === 'abyss') return s.abyss.depth() === ABYSS.shadowFloor ? ABYSS.shadowTraits : ABYSS.bossTraits;
@@ -47,9 +47,9 @@ function follow(s: Sim): void {
 }
 
 /**
- * Элитные. make(a, свойства): простой получает ранг, здоровье, рост, урон и свиту; стражу и боссу только вешает
- * разрешённые им свойства. roll(сколько, ранг): случайные совместимые свойства, доступные по правилам сложности;
- * roll(-1, ранг) сам берёт положенное число.
+ * Elites. make(a, traits): a plain one gets rank, health, growth, damage and escort; a guardian or boss only gets
+ * its allowed traits. roll(count, rank): random compatible traits available by difficulty rules;
+ * roll(-1, rank) takes the due number itself.
  */
 export const elite: Module<'elite'> = {
   name: 'elite',
@@ -59,7 +59,7 @@ export const elite: Module<'elite'> = {
       if (!big && !hasPerk(a, BASE)) raise(s, a);
       for (const id of props) {
         const row = data.elites[id.slice('elite.'.length)];
-        if (!row) throw new Error(`Нет свойства элитного ${id}`);
+        if (!row) throw new Error(`No elite trait ${id}`);
         if ((!big || row.bossAllowed) && !hasPerk(a, id)) s.addPerk(a, id);
       }
     },

@@ -11,14 +11,14 @@ import type { Color, Scheme } from './tokens.ts';
 
 const N = '\u00a0';
 
-test('числа: разряды, запятая, минус, края', () => {
+test('numbers: digit groups, decimal point, minus, edges', () => {
   assert.equal(num(0), '0');
   assert.equal(num(999), '999');
-  assert.equal(num(12_400), `12${N}400`);
-  assert.equal(num(1_402_300), `1${N}402${N}300`);
+  assert.equal(num(12_400), '12,400');
+  assert.equal(num(1_402_300), '1,402,300');
   assert.equal(num(-7), '−7');
   assert.equal(num(-0.2), '0');
-  assert.equal(num(1.25, 1), '1,3');
+  assert.equal(num(1.25, 1), '1.3');
   assert.equal(num(2.0, 1), '2');
   assert.equal(num(NaN), '—');
   assert.equal(num(Infinity), '—');
@@ -26,41 +26,41 @@ test('числа: разряды, запятая, минус, края', () => {
   assert.equal(signed(0.2), '0');
   assert.equal(signed(-5), '−5');
   assert.equal(percent(0.15), '15%');
-  assert.equal(percent(0.003), '0,3%');
+  assert.equal(percent(0.003), '0.3%');
 });
 
-test('короткие числа не приписывают лишнего', () => {
-  assert.equal(short(9999), `9${N}999`);
-  assert.equal(short(12_499), `12,4${N}тыс.`);
-  assert.equal(short(999_999), `999${N}тыс.`);
-  assert.equal(short(1_299_999), `1,2${N}млн`);
-  assert.equal(short(2_000_000_000), `2${N}млрд`);
+test('short numbers do not credit extra', () => {
+  assert.equal(short(9999), '9,999');
+  assert.equal(short(12_499), `12.4K`);
+  assert.equal(short(999_999), `999K`);
+  assert.equal(short(1_299_999), `1.2M`);
+  assert.equal(short(2_000_000_000), `2B`);
 });
 
-test('окончания', () => {
-  const forms = WORDS.item, want: [number, string][] = [[0, 'вещей'], [1, 'вещь'], [2, 'вещи'], [4, 'вещи'], [5, 'вещей'], [11, 'вещей'], [14, 'вещей'], [21, 'вещь'], [22, 'вещи'], [111, 'вещей'], [112, 'вещей'], [121, 'вещь'], [1.5, 'вещи']];
+test('plurals', () => {
+  const forms = WORDS.item, want: [number, string][] = [[0, 'items'], [1, 'item'], [2, 'items'], [4, 'items'], [5, 'items'], [11, 'items'], [14, 'items'], [21, 'items'], [22, 'items'], [111, 'items'], [112, 'items'], [121, 'items'], [1.5, 'items']];
   for (const [n, word] of want) assert.equal(plural(n, forms), word, String(n));
-  assert.equal(count(1000, WORDS.ember), `1${N}000${N}угольков`);
+  assert.equal(count(1000, WORDS.ember), `1,000${N}embers`);
 });
 
-test('число не отрывается от слова', () => {
-  assert.equal(glue('Домой через 10 с, 2 из 3, 80 % силы, 1 000 и x'), `Домой через 10${N}с, 2${N}из 3, 80 %${N}силы, 1 000${N}и x`);
-  assert.equal(glue('Уровень 5'), 'Уровень 5');
-  assert.deepEqual([count(3, WORDS.floor), count(5, WORDS.condition)], [`3${N}этажа`, `5${N}условий`]);
+test('a number is not split from its word', () => {
+  assert.equal(glue('Home in 10 s, 2 of 3, 80% power, 1,000 and x'), `Home in 10${N}s, 2${N}of 3, 80%${N}power, 1,000${N}and x`);
+  assert.equal(glue('Level 5'), 'Level 5');
+  assert.deepEqual([count(3, WORDS.floor), count(5, WORDS.condition)], [`3${N}floors`, `5${N}conditions`]);
 });
 
-test('время и клавиши', () => {
+test('time and keys', () => {
   assert.equal(clock(0), '0:00');
   assert.equal(clock(545.9), '9:05');
   assert.equal(clock(3723), '1:02:03');
   assert.equal(clock(-3), '0:00');
-  assert.equal(shortKey('Правый Shift'), 'Shift пр');
-  assert.equal(shortKey('Цифр. Enter'), 'Ц Ввод');
-  assert.equal(shortKey('Мышь 4'), 'М4');
+  assert.equal(shortKey('Right Shift'), 'R Shift');
+  assert.equal(shortKey('Num Enter'), 'N Enter');
+  assert.equal(shortKey('Mouse 4'), 'M4');
   assert.equal(shortKey('Q'), 'Q');
 });
 
-test('ход выбора по сетке', () => {
+test('focus movement in a grid', () => {
   // 0 1 2
   // 3 4
   const at = (x: number, y: number): Box => ({ x: x * 70, y: y * 70, w: 60, h: 60 }), all = [at(0, 0), at(1, 0), at(2, 0), at(0, 1), at(1, 1)];
@@ -71,20 +71,20 @@ test('ход выбора по сетке', () => {
   assert.equal(go(0, 'right'), 1);
   assert.equal(go(1, 'down'), 4);
   assert.equal(go(4, 'up'), 1);
-  assert.equal(go(2, 'right'), 0, 'с края на другой конец строки');
-  assert.equal(go(2, 'right', false), 2, 'без перехода стоит');
-  assert.equal(go(0, 'up'), 3, 'с края на другой конец столбца');
-  assert.equal(go(2, 'down'), 4, 'под последним пусто: берём ближайший наискось');
+  assert.equal(go(2, 'right'), 0, 'from an edge to the other end of the row');
+  assert.equal(go(2, 'right', false), 2, 'stays without wrapping');
+  assert.equal(go(0, 'up'), 3, 'from an edge to the other end of the column');
+  assert.equal(go(2, 'down'), 4, 'nothing below the last: take the nearest diagonal');
   assert.equal(step(all[0], [], 'down'), -1);
 });
 
-test('ячейка трогает страницу, только когда значение сменилось', () => {
+test('a cell touches the page only when the value changed', () => {
   const seen: number[] = [], put = cell((v: number) => { seen.push(v); });
   for (const v of [1, 1, 2, 2, 2, 1]) put(v);
   assert.deepEqual(seen, [1, 2, 1]);
 });
 
-test('надписи читаются во всех схемах: 4,5 и выше', () => {
+test('labels are readable in all schemes: 4.5 and higher', () => {
   const wood: Color[] = ['night', 'bark', 'wood'], paper: Color[] = ['paper'];
   const pairs: [Color[], Color[]][] = [
     [['cream', 'straw', 'brassLight', 'good', 'bad', 'rare', 'legendary'], wood],
@@ -93,11 +93,11 @@ test('надписи читаются во всех схемах: 4,5 и выш�
   ];
   for (const id of Object.keys(schemes) as Scheme[]) {
     const c: Record<Color, string> = { ...color, ...schemes[id] };
-    for (const [front, back] of pairs) for (const f of front) for (const b of back) assert.ok(contrast(c[f], c[b]) >= 4.5, `${id}: ${f} на ${b} ${contrast(c[f], c[b]).toFixed(2)}`);
+    for (const [front, back] of pairs) for (const f of front) for (const b of back) assert.ok(contrast(c[f], c[b]) >= 4.5, `${id}: ${f} on ${b} ${contrast(c[f], c[b]).toFixed(2)}`);
   }
 });
 
-test('масштаб: растёт с окном и держится в своих краях', () => {
+test('scale: grows with the window and stays within its bounds', () => {
   assert.equal(unit(1280, 720), 10);
   assert.equal(unit(800, 600), 10);
   assert.ok(unit(1728, 1117) > 11 && unit(2560, 1440) > unit(1728, 1117));
@@ -105,12 +105,12 @@ test('масштаб: растёт с окном и держится в свои
   assert.equal(unit(1280, 720, 0.1), 8);
 });
 
-test('опечатку в имени значка ловит проверка типов', () => {
+test('a typo in an icon name is caught by type checking', () => {
   type Icon<I extends string> = Parameters<typeof button<I>>[0]['icon'];
   const good: [Icon<'lamp'>, Notice['icon'], IconName] = ['lamp', 'warn', 'hunter'];
-  // @ts-expect-error такого значка нет
+  // @ts-expect-error there's no such icon
   const bad: [Icon<'nope'>] = ['nope'];
-  // @ts-expect-error такого значка нет
+  // @ts-expect-error there's no such icon
   const note: Notice['icon'] = 'nope';
   assert.deepEqual([good.length, bad.length, note], [3, 1, 'nope']);
 });

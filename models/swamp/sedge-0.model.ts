@@ -1,3 +1,3 @@
-// Растение топей: форма в plants.ts.
+// Marsh plant: shape in plants.ts.
 import { sedge } from './plants.ts';
 export default sedge(0);

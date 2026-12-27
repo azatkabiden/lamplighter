@@ -1,5 +1,5 @@
-// «Заметность панелей в бою» в деле: настоящий экран боя, пауза, настройки, обратно в бой.
-// SHOTS=1 кладёт лист в shots/T35/panels.jpg.
+// "Panel visibility in combat" at work: real combat screen, pause, settings, back to fight.
+// SHOTS=1 puts a sheet into shots/T35/panels.jpg.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
@@ -8,7 +8,7 @@ import { go, page, press, problems, ROOT, stand, text, topIs } from './stand.tes
 stand();
 beforeEach(() => { problems.length = 0; });
 
-/** Бой на этой странице: спокойный герой, экран боя получает кадры сам. */
+/** Fight on this page: calm hero, the combat screen gets frames itself. */
 const fight = (): Promise<void> => page.evaluate(async () => {
   const w = window as any, m = w.__menu, { makeHud } = await import('/src/ui/hud/index.ts' as string), { openSettings } = await import('/src/ui/menu/index.ts' as string);
   const keys = w.__input.controls.keys, s = m.stage.world({ level: '1-2' }, (p: any) => { p.beacons.dusk = 1; });
@@ -19,23 +19,23 @@ const fight = (): Promise<void> => page.evaluate(async () => {
   w.__calm = () => { for (let i = 0; i < 300; i++) { s.w.tick++; hud.update(1 / 60); } };
   w.__calm();
 });
-/** Плотность частей в покое, с учётом всех родителей. */
+/** Part opacity at rest, accounting for all parents. */
 const dense = (): Promise<Record<string, number>> => page.evaluate(() => {
   (window as any).__calm();
   for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
   return Object.fromEntries(['.potion', '.compass', '.life .bar'].map((q) => { let v = 1; for (let n = document.querySelector(q); n; n = n.parentElement) v *= Number(getComputedStyle(n).opacity); return [q, Math.round(v * 100)]; }));
 });
 
-test('ползунок из паузы меняет плотность панелей в бою', async () => {
+test('slider from pause changes panel density in combat', async () => {
   await go('state=none');
   await fight();
   const shots: string[] = [], shot = async (): Promise<void> => { if (process.env.SHOTS) shots.push((await page.screenshot({ type: 'jpeg', quality: 90 })).toString('base64')); };
-  assert.deepEqual(await dense(), { '.potion': 55, '.compass': 55, '.life .bar': 70 }, 'обычная');
+  assert.deepEqual(await dense(), { '.potion': 55, '.compass': 55, '.life .bar': 70 }, 'normal');
   await shot();
   for (const [key, want] of [['Home', { '.potion': 30, '.compass': 30, '.life .bar': 45 }], ['End', { '.potion': 100, '.compass': 100, '.life .bar': 100 }]] as const) {
     await page.evaluate(() => (window as any).__hud.pause());
     await topIs('pause');
-    await page.locator('.pause button', { hasText: 'Настройки' }).click();
+    await page.locator('.pause button', { hasText: 'Settings' }).click();
     await topIs('settings');
     await page.locator('.settings [data-option=panels] input').focus();
     await press(key);

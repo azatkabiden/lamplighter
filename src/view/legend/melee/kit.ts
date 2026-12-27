@@ -2,17 +2,17 @@ import type { Book, Effect, Puff, ShotLook as Flight, ZoneLook } from '../../fx/
 import type { ShotLook, ThingLook, ViewContent, WeaponLook } from '../../stage/types.ts';
 
 /**
- * Легендарная вещь целиком: облик, эффекты, след на земле, снаряд, звуки. Имена те же, что в sim: `legend.<id>`.
- * Ключи effects: '' сигнал свойства, '.full' сигнал с хвостом, 'hit', 'shot', 'end.hit' — событие, к имени которого добавится имя вещи.
+ * A whole legendary item: look, effects, ground trail, projectile, sounds. Names are as in sim: `legend.<id>`.
+ * effects keys: '' trait signal, '.full' signal with tail, 'hit', 'shot', 'end.hit' — the event whose name gets the item name appended.
  */
 export interface Legend {
   weapon?: WeaponLook;
   effects?: Readonly<Record<string, Effect>>;
-  /** Рисунок зоны и, если нужна, модель на ней. */
+  /** Zone drawing and, if needed, a model on it. */
   zone?: ZoneLook; thing?: ThingLook;
-  /** Снаряд: хвост со светом и модель. */
+  /** Projectile: tail with light and a model. */
   flight?: Flight; shot?: ShotLook;
-  /** Что звучит: '' и '.full' на сигналы, 'shot' на вылет. Сам звук лежит в src/audio под именем сигнала. */
+  /** What sounds: '' and '.full' on signals, 'shot' on launch. The sound itself is in src/audio under the signal name. */
   sounds: readonly string[];
 }
 
@@ -21,7 +21,7 @@ const place = (key: string, id: string): string => {
   const [event, ...why] = key.split('.');
   return [event, `legend.${id}`, ...why].join('.');
 };
-/** Таблица вещей в разделы сцены. */
+/** Item table into scene sections. */
 export function gather(items: Readonly<Record<string, Legend>>): ViewContent {
   const effects: Record<string, Effect> = {}, zones: Record<string, ZoneLook> = {}, shots: Record<string, Flight> = {}, sounds: Record<string, string> = {};
   const look = { weapons: {} as Record<string, WeaponLook>, zones: {} as Record<string, ThingLook>, shots: {} as Record<string, ShotLook> };
@@ -39,7 +39,7 @@ export function gather(items: Readonly<Record<string, Legend>>): ViewContent {
   return { ...look, fx: [book], sounds };
 }
 
-// ───────────── Мазки, из которых собраны все легенды
+// ───────────── Strokes all legendaries are built from
 type Ink = Puff['ink'];
 export const puff = (shape: Puff['shape'], ink: Ink, n: number, size: Puff['size'], life: Puff['life'], o: Partial<Puff> = {}): Puff => ({ shape, ink, n, size, life, ...o });
 export const sparks = (ink: Ink, n: number, o: Partial<Puff> = {}): Puff => puff('streak', ink, n, [0.1, 0.03], [0.18, 0.4], { speed: [4, 9], drag: 4, lift: 0.35, fall: 6, stretch: 0.4, y: [0.3, 0.9], ...o });

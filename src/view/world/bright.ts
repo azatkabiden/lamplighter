@@ -1,16 +1,16 @@
-// Ближние огни без рывков. Мест мало, ламп много: место отдаётся другой лампе только погасшим. Без Three.
+// Near lights without jerks. Few slots, many lamps: a slot passes to another lamp only once extinguished. No Three.
 
-/** Полный переход, с. */
+/** Full transition, s. */
 export const FADE = 0.45;
-/** Новая лампа вытесняет старую, только если ближе хотя бы на столько метров: на границе выбор не дрожит. */
+/** A new lamp evicts the old only if at least this many meters closer: at the boundary the choice doesn't jitter. */
 const HOLD = 0.8;
 
 export type Slots = {
-  /** Номер лампы в каждом месте, −1 пусто. */
+  /** Lamp number in each slot, −1 empty. */
   id: Int32Array;
-  /** Сила 0…1, меняется плавно. */
+  /** Strength 0…1, changes smoothly. */
   k: Float32Array;
-  /** near(i): расстояние до лампы i, Infinity значит «не горит». snap: сразу, без перехода (новое место, новые лампы). */
+  /** near(i): distance to lamp i, Infinity means "not lit". snap: at once, no transition (new place, new lamps). */
   step: (count: number, near: (i: number) => number, dt: number, snap: boolean) => void;
 };
 

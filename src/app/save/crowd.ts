@@ -1,12 +1,12 @@
 import type { Sim } from '../../core/api.ts';
 import { emptyInput, fightInput, longFight } from '../../sim/examples/fight.ts';
 
-/** Полный мир для проверок записи: 100 врагов, полные сумка и сундук, повозка, предметы уровня. */
+/** Full world for save checks: 100 foes, full bag and chest, wagon, level items. */
 export function crowded(): Sim {
   const s = longFight(3), i = emptyInput();
   for (let n = 0; n < 1500; n++) s.step(fightInput(s, i));
   const at = (k: number, m: number): number => ((k * 7919) % 1009) / 1009 * m - m / 2;
-  for (let k = 0; k < 100; k++) s.ai.spawn(k % 2 ? 'shoroh' : 'plevun', at(k, 36), at(k + 5, 26), { group: 2 });
+  for (let k = 0; k < 100; k++) s.ai.spawn(k % 2 ? 'rustle' : 'spitter', at(k, 36), at(k + 5, 26), { group: 2 });
   for (let n = 0; n < 60; n++) s.step(fightInput(s, i));
   const p = s.w.profile;
   while (p.bag.length < 60) p.bag.push(s.loot.rollItem(20, 'boss'));

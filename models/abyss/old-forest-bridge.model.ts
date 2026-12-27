@@ -1,4 +1,4 @@
-// Мостки леса в облике Бездны: доски вразнобой, краски в fallen.ts.
+// Forest boardwalk in Abyss guise: uneven planks, paints in fallen.ts.
 import { bridgeOld } from '../forest/timber.ts';
 import { fallen } from './fallen.ts';
 export default fallen(bridgeOld, 0.3);

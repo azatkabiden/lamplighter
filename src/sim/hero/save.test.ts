@@ -8,7 +8,7 @@ import { arena, held, item, options, strike } from './probe.test.ts';
 
 type Script = Record<number, Partial<Input> | ((s: Sim) => void)>;
 
-/** Сценарий идёт целиком, потом ещё раз из сохранения каждого шага. Отпечаток обязан сойтись сразу и в конце. */
+/** The scenario runs whole, then again from a save of each tick. The fingerprint must match at once and at the end. */
 function everyMoment(s: Sim, script: Script, steps: number, always: Partial<Input> = {}): Sim {
   const go = (to: Sim, n: number): void => {
     const act = script[n];
@@ -20,20 +20,20 @@ function everyMoment(s: Sim, script: Script, steps: number, always: Partial<Inpu
   const end = fingerprint(s);
   saves.forEach((text, from) => {
     const b = loadSim(text, options);
-    assert.equal(b.save(), text, `загрузка на шаге ${from}`);
+    assert.equal(b.save(), text, `load at tick ${from}`);
     for (let n = from; n < steps; n++) go(b, n);
-    assert.equal(fingerprint(b), end, `сохранение на шаге ${from}`);
+    assert.equal(fingerprint(b), end, `save at tick ${from}`);
   });
   return s;
 }
 const kill = (s: Sim): void => strike(s, 1e6);
 
-test('сохранение в любой миг переката, и в последний кадр', () => {
+test('save at any moment of a roll, including the last frame', () => {
   const s = everyMoment(arena(), { 5: { pressed: ['dodge'], moveX: 1 }, 27: { pressed: ['dodge'], moveX: -1 } }, 70, { moveX: 1 });
   assert.equal(s.w.hero.dodge.charges, 0);
 });
 
-test('сохранение вокруг гибели в перекате и до возврата', () => {
+test('save around death in a roll and before return', () => {
   const s = arena();
   s.ai.spawn('dummy', 2.5, 0).hp = 500;
   everyMoment(s, { 2: { pressed: ['dodge'] }, 20: kill }, 170, { moveX: 1 });
@@ -41,14 +41,14 @@ test('сохранение вокруг гибели в перекате и до
   assert.ok(s.hero.actor().hp > 0);
 });
 
-test('сохранение вокруг гибели во время зелья', () => {
+test('save around death mid potion', () => {
   const s = arena();
   s.hero.actor().hp = 20;
   everyMoment(s, { 2: { pressed: ['potion'] }, 30: kill }, 170);
   assert.equal(s.w.run.tries, 2);
 });
 
-test('сохранение вокруг гибели в шаг вспышки', () => {
+test('save around death on the flash tick', () => {
   const s = arena();
   s.w.hero.flash = 100;
   s.ai.spawn('dummy', 2, 0).hp = 500;
@@ -56,14 +56,14 @@ test('сохранение вокруг гибели в шаг вспышки', 
   assert.deepEqual([s.w.run.tries, s.w.hero.flash], [2, 0]);
 });
 
-test('сохранение вокруг последней гибели', () => {
+test('save around the last death', () => {
   const s = arena();
   s.w.run.tries = 1;
   everyMoment(s, { 3: kill }, 150);
   assert.equal(s.w.run.over, 'lost');
 });
 
-test('сохранение вокруг смены брони и оружия при 1 здоровье', () => {
+test('save around armor and weapon swap at 1 health', () => {
   const s = arena(), worn = s.w.profile.worn.armor;
   s.hero.actor().hp = 1;
   const mantle = item(s, 'armor', 'mantle', 7).uid, jacket = item(s, 'armor', 'jacket', 3).uid, axe = item(s, 'melee', 'axe').uid, sling = item(s, 'ranged', 'sling').uid;
@@ -72,7 +72,7 @@ test('сохранение вокруг смены брони и оружия п
   assert.ok(Math.abs(s.hero.actor().hp - 1) < 1e-9);
 });
 
-test('сохранение лёжа, в заморозке и с наполовину нажатым рычагом', () => {
+test('save while down, frozen and with a half-pulled lever', () => {
   const s = arena(), lever = s.level.prop('test-lever', 1, 0);
   everyMoment(s, {
     20: (to) => strike(to, 1, { heavy: 1 }),

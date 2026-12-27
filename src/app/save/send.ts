@@ -5,8 +5,8 @@ import type { Answer, Ask } from './send.worker.ts';
 export type Send = (key: string, text: string) => Promise<void>;
 
 /**
- * Обычная запись. У serve.py тело уходит через fetch, а он копирует его на главном потоке дольше 2 мс, поэтому зовётся в Worker.
- * У оболочки Mac это postMessage, он и так дешёвый. Последнюю запись при закрытии Worker не успеет: она идёт мимо, с keepalive.
+ * Ordinary write. With serve.py the body goes via fetch, which copies it on the main thread for over 2 ms, so it is called in a Worker.
+ * In the Mac shell it is postMessage, cheap anyway. The Worker will not make the last write on close: it goes around it, with keepalive.
  */
 export function makeSend(host: Host): Send {
   const waiting = new Map<number, { ok: () => void; no: (e: Error) => void }>();
@@ -20,7 +20,7 @@ export function makeSend(host: Host): Send {
       waiting.delete(e.data.id);
       if (e.data.code) it?.no(toHostError(e.data.code)); else it?.ok();
     };
-    // Не запустился: дальше пишем с главного потока, а начатое повторит расписание.
+    // Did not start: from now on write from the main thread, and the schedule repeats what was begun.
     w.onerror = () => { worker = null; for (const it of waiting.values()) it.no(toHostError('io')); waiting.clear(); };
     worker = w;
   };

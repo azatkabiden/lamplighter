@@ -14,13 +14,13 @@ import { GATE, NOTES } from './singers.ts';
 const W = data.worlds.mines.numbers, L = data.levels['3-1'].numbers;
 const far = (a: Vec, b: Vec): number => hypot(a.x - b.x, a.z - b.z);
 const ground = (kind: Ground['kind'], x: number, z: number, hw: number, hd: number): Ground => ({ kind, x, z, hw, hd, face: 0, level: FOREVER });
-/** Пустая выработка: земля и места как с карты, механика мира включена. */
+/** Empty mine working: ground and spots as from a map, world mechanic on. */
 function pit(grounds: Ground[] = [], lay: (p: Probe) => void = () => {}): Probe {
   const p = probe(), { s } = p;
   s.map.walls.length = 0;
   s.map.grounds.push(...grounds);
   s.map.world = 'mines';
-  // Без волн пробной арены.
+  // No trial arena waves.
   s.map.pieces[0].role = 'passage';
   s.w.navVersion++;
   s.place(p.me, -16, 8);
@@ -28,7 +28,7 @@ function pit(grounds: Ground[] = [], lay: (p: Probe) => void = () => {}): Probe 
   s.step(emptyInput());
   return p;
 }
-/** Мир после загрузки идёт так же. Карту тест поменял руками, поэтому её сверку подменяет отпечатком настоящей. */
+/** The world goes on the same after loading. The test edited the map by hand, so the real map's fingerprint substitutes its check. */
 const real = JSON.parse(quiet().save()).map;
 function same(p: Probe, seconds = 2, i = emptyInput()): void {
   const a = p.s, b = loadSim(JSON.stringify({ ...JSON.parse(a.save()), map: real }));
@@ -39,12 +39,12 @@ function same(p: Probe, seconds = 2, i = emptyInput()): void {
 }
 const slash = (p: Probe, q: Prop, side = 1): void => { p.s.place(p.me, q.x, q.z + (q.r + 0.9) * side); const i = emptyInput(); i.held.melee = true; i.pressed = ['melee']; i.aimX = q.x; i.aimZ = q.z; for (let n = 0; n < 24; n++) { p.s.step(i); i.pressed = []; i.held.melee = false; } };
 
-test('темно: видно на sight вокруг героя, стрелки дальше не бьют', () => {
+test('dark: visible within sight around the hero, shooters do not fire farther', () => {
   const { env } = pit().s.w;
   assert.deepEqual([env.dark, env.sight, env.shootRange], [true, W.sight, W.sight]);
 });
 
-test('кристалл от удара светит crystalTime, новый удар продлевает', () => {
+test('a hit crystal glows for crystalTime, a new hit extends it', () => {
   const p = pit(), c = p.s.level.prop('mines.crystal', 0, 0, { r: 0.8, solid: true });
   assert.ok(!p.s.level.lit(3, 0));
   slash(p, c);
@@ -54,7 +54,7 @@ test('кристалл от удара светит crystalTime, новый уд
   slash(p, c);
   same(p, 1);
   run(p, W.crystalTime - 2);
-  assert.equal(c.state as string, 'lit', 'продлён');
+  assert.equal(c.state as string, 'lit', 'extended');
   run(p, 2);
   assert.ok((c.state as string) === 'idle' && !p.s.level.lit(3, 0));
 });
@@ -62,12 +62,12 @@ test('кристалл от удара светит crystalTime, новый уд
 const RAIL = [ground('rail', 0, 0, 14, 0.85)];
 const carted = (p: Probe): { c: Prop; lamp: Prop } => ({ c: p.s.level.prop('mines.cart', -12, 0, { r: 0.9, solid: true, data: { room: 0 } }), lamp: p.s.level.prop('mines.signal', -12, 2, { r: 0.3, data: { room: 0 } }) });
 
-test('вагонетка: сигнал и полоса заранее, сбивает всех долей здоровья по рангу, на обратном пути снова', () => {
+test('cart: signal and lane in advance, knocks everyone for a health share by rank, again on the way back', () => {
   let it!: ReturnType<typeof carted>;
   const p = pit(RAIL, (q) => { it = carted(q); }), { s } = p, { c, lamp } = it;
-  const line: [string, number, number, Actor['rank']][] = [['oskolok', -6, W.cartFoe, 'plain'], ['kamenschik', -1, W.cartElite, 'elite'], ['kamenschik', 4, W.cartBig, 'guard']];
+  const line: [string, number, number, Actor['rank']][] = [['shard', -6, W.cartFoe, 'plain'], ['stonemason', -1, W.cartElite, 'elite'], ['stonemason', 4, W.cartBig, 'guard']];
   const list = line.map(([def, x, , rank]) => { const a = s.ai.spawn(def, x, 0, { rank }); a.ai.state = 'boss'; a.hp = a.maxHp = 1000; a.speed = 0; return a; });
-  assert.ok(until(p, () => c.state === 'hot', 8), 'сама');
+  assert.ok(until(p, () => c.state === 'hot', 8), 'by itself');
   assert.equal(lamp.state, 'go');
   const z = s.w.zones.find((q) => q.def === 'warn')!, t = s.w.time;
   assert.ok(z.shape.kind === 'line' && z.shape.len > 20 && z.hitAt - t > WARN - 0.1);
@@ -77,15 +77,15 @@ test('вагонетка: сигнал и полоса заранее, сбив�
   let low = p.me.hp;
   for (let n = 0; n < (WARN + 2.6) * 60; n++) { s.step(emptyInput()); low = Math.min(low, p.me.hp); }
   list.forEach((a, i) => assert.ok(Math.abs(1 - a.hp / 1000 - line[i][2]) < 0.005, `${line[i][3]}: ${1 - a.hp / 1000}`));
-  assert.ok(Math.abs(1 - low / p.me.maxHp - W.cartHero) < 0.02, `герой ${1 - low / p.me.maxHp}`);
+  assert.ok(Math.abs(1 - low / p.me.maxHp - W.cartHero) < 0.02, `hero ${1 - low / p.me.maxHp}`);
   assert.ok(until(p, () => !c.data.leg, 3) && c.x > 11 && c.solid && (lamp.state as string) === 'stop', `${c.x}`);
   const was = list[0].hp;
   s.place(p.me, 9, 5);
-  assert.ok(until(p, () => c.x < -11.9 && !c.data.leg, 16), 'вернулась');
+  assert.ok(until(p, () => c.x < -11.9 && !c.data.leg, 16), 'returned');
   assert.ok(list[0].hp < was);
 });
 
-test('сигнал: E пускает вагонетку сразу, но не едущую', () => {
+test('signal: E sends the cart at once, but not a moving one', () => {
   let it!: ReturnType<typeof carted>;
   const p = pit(RAIL, (q) => { it = carted(q); }), b = p.s.reg.props['mines.signal'];
   assert.ok(b.usable!(p.s, it.lamp));
@@ -97,7 +97,7 @@ test('сигнал: E пускает вагонетку сразу, но не е
   same(p, 4);
 });
 
-test('стрелка: прямо мимо завала, с рычагом на ветку, завал пробит, проход открыт', () => {
+test('switch: straight past the rubble, with the lever to the branch, rubble broken, passage open', () => {
   let it!: ReturnType<typeof carted>, fork!: Prop, lever!: Prop, cave!: Prop;
   const p = pit([...RAIL, ground('rail', 2, -6, 0.85, 6)], (q) => {
     it = carted(q);
@@ -106,47 +106,47 @@ test('стрелка: прямо мимо завала, с рычагом на �
     cave = q.s.level.prop('mines.cavein', 2, -12, { r: 2.3, solid: true, data: { room: 0 } });
   }), { s } = p, { c, lamp } = it, send = (): void => { s.reg.props['mines.signal'].use!(s, lamp, p.me); run(p, WARN + 0.2); assert.ok(until(p, () => !c.data.leg, 8)); };
   send();
-  assert.ok(c.x > 11 && cave.state === 'idle', 'прямо');
+  assert.ok(c.x > 11 && cave.state === 'idle', 'straight');
   send();
   assert.ok(c.x < -11.9);
   slash(p, lever);
   assert.deepEqual([lever.state, fork.state], ['on', 'on']);
   assert.ok(!s.nav.free(2, -12, 0.4));
   s.reg.props['mines.signal'].use!(s, lamp, p.me);
-  assert.equal(s.w.zones.filter((z) => z.def === 'warn' && !z.dead).length, 2, 'полоса с поворотом');
+  assert.equal(s.w.zones.filter((z) => z.def === 'warn' && !z.dead).length, 2, 'lane with a turn');
   same(p, 3);
   assert.ok(until(p, () => !c.data.leg && c.z < -5, 8));
   assert.equal(cave.state, 'open');
   assert.ok(s.nav.free(2, -12, 0.4));
   send();
-  assert.ok(Math.abs(c.x + 12) < 0.1 && Math.abs(c.z) < 0.1, 'домой той же дорогой');
+  assert.ok(Math.abs(c.x + 12) < 0.1 && Math.abs(c.z) < 0.1, 'home by the same road');
 });
 
 const shaft = (p: Probe): void => { p.s.level.platform({ def: 'cage', path: [-12, -4, 4, 12].map((x) => ({ x, z: 0 })) }); };
 const cageOf = (p: Probe) => p.s.w.platforms.find((q) => q.def === CAGE)!;
-/** Осколки раскалываются: добить и половинки. */
+/** Shards split: finish off the halves too. */
 const clear = (p: Probe): void => { for (let k = 0; k < 3; k++, run(p, 0.1)) for (const a of [...p.s.w.actors]) if (a !== p.me && !a.dead) p.s.combat.kill(a, p.me.id, 'test'); };
 
-test('клеть: три остановки, на каждой бой со стуком заранее, дальше сама; на повторе врагов вдвое меньше', () => {
+test('cage lift: three stops, a fight at each with a knock in advance, then goes on; half the foes on replay', () => {
   const ride = (again: boolean): { foes: number; time: number } => {
     const p = pit([], shaft), c = cageOf(p), stops: number[] = [], { s } = p;
     s.w.run.kind = 'campaign'; s.w.run.level = '3-1'; s.w.profile.beacons.dusk = data.levels['3-1'].number + (again ? 1 : 0);
     s.place(p.me, 12, 5);
     run(p, 1.5);
-    assert.ok(!c.moving, 'к дальнему краю до боёв не едет');
+    assert.ok(!c.moving, 'does not ride to the far edge before the fights');
     s.place(p.me, -16, 5);
     run(p, 1.5);
-    assert.ok(!c.moving, 'без героя ждёт');
+    assert.ok(!c.moving, 'waits without the hero');
     s.place(p.me, -12, 0);
     assert.ok(until(p, () => c.moving, 2) && c.closed);
     const from = s.w.time;
     for (let stop = 1; stop <= L.stops; stop++) {
       assert.ok(until(p, () => !c.moving, 8));
       stops.push(c.at);
-      assert.ok(!c.closed && s.ai.alive() === 0, 'сначала стук');
+      assert.ok(!c.closed && s.ai.alive() === 0, 'knock first');
       assert.ok(until(p, () => s.ai.alive() > 0, 2));
       run(p, 1.5);
-      assert.ok(!c.moving, 'ждёт конца боя');
+      assert.ok(!c.moving, 'waits for the fight to end');
       s.place(p.me, c.x, c.z);
       clear(p);
       run(p, 1);
@@ -154,7 +154,7 @@ test('клеть: три остановки, на каждой бой со ст�
     assert.deepEqual(stops, [1, 2, 3]);
     assert.ok(c.data.done && !c.moving);
     run(p, 3);
-    assert.ok(!c.moving, 'не увозит, пока герой не сошёл');
+    assert.ok(!c.moving, 'does not carry off until the hero steps off');
     const knock = p.log.find((l) => l.e.type === 'cue' && l.e.id === 'mines.knock')!, out = p.log.find((l) => l.e.type === 'cue' && l.e.id === 'mines.crew')!;
     assert.ok(out.t - knock.t > 0.9);
     return { foes: of(p, 'cue').filter((e) => e.id === 'mines.crew').length, time: s.w.time - from };
@@ -163,14 +163,14 @@ test('клеть: три остановки, на каждой бой со ст�
   assert.ok(two.foes <= one.foes * L.repeat + 1.5 && two.time < one.time, JSON.stringify([one, two]));
 });
 
-test('клеть: герой погиб на остановке, она возвращается, недобитые ждут, новых нет', () => {
+test('cage lift: hero died at a stop, it returns, survivors wait, no new ones', () => {
   const p = pit([], shaft), c = cageOf(p), { s } = p;
   s.place(p.me, -12, 0);
   assert.ok(until(p, () => c.data.stop === 1 && s.ai.alive() > 0, 12));
   same(p, 1);
   for (const a of s.w.actors) if (a !== p.me) a.speed = 0;
   s.place(p.me, -22, 0);
-  assert.ok(until(p, () => c.at === 0 && !c.moving, 12), 'вернулась');
+  assert.ok(until(p, () => c.at === 0 && !c.moving, 12), 'returned');
   const n = s.ai.alive();
   s.place(p.me, -12, 0);
   assert.ok(until(p, () => c.data.stop === 1, 12));
@@ -178,27 +178,27 @@ test('клеть: герой погиб на остановке, она возв
   assert.equal(s.ai.alive(), n);
   s.place(p.me, c.x, c.z);
   clear(p);
-  assert.ok(until(p, () => c.at === 2 && c.moving, 4), 'дальше');
-  // Погиб в пути: борта не держат.
+  assert.ok(until(p, () => c.at === 2 && c.moving, 4), 'next');
+  // Died on the way: the sides don't hold.
   s.place(p.me, -22, 0);
   run(p, 0.2);
   assert.ok(far(p.me, c) > 12 && !c.closed, `${p.me.x}`);
 });
 
-test('клеть: отвоёванная не увозит героя посреди боя', () => {
+test('cage lift: a recaptured one does not carry the hero off mid fight', () => {
   const p = pit([], shaft), c = cageOf(p), { s } = p;
   c.data.done = 1;
-  const foe = s.ai.spawn('shoroh', -8, 0);
+  const foe = s.ai.spawn('rustle', -8, 0);
   foe.hp = foe.maxHp = 1e6;
   s.place(p.me, -12, 0);
   assert.ok(until(p, () => s.hero.inCombat(), 3));
   same(p, 3);
   assert.ok(!c.moving);
   s.combat.kill(foe, p.me.id, 'test');
-  assert.ok(until(p, () => c.moving, 12), 'после боя везёт');
+  assert.ok(until(p, () => c.moving, 12), 'carries after the fight');
 });
 
-test('Искра: пока клеть заклинило, помочь нельзя; держать E, и она свободна', () => {
+test('Spark: while the cage is stuck there is no helping; hold E and it is free', () => {
   let who!: Prop, b!: Prop;
   const p = pit([], (q) => { who = q.s.level.prop('rescue', 6, 0, { solid: true }); b = q.s.level.prop('mines.rescue', 3, 0, { r: 1.3, solid: true }); });
   assert.deepEqual([who.state, b.state], ['trapped', 'idle']);
@@ -206,14 +206,14 @@ test('Искра: пока клеть заклинило, помочь нель�
   const i = emptyInput(); i.held.use = true; i.pressed = ['use'];
   for (let n = 0; n < 48; n++) { p.s.step(i); i.pressed = []; }
   assert.ok(b.data.k > 0.3 && b.state === 'idle');
-  same(p, 0.4, i); // загрузка посреди удержания: доделывают с того же места
-  p.s.w.run.level = '3-1'; // после сверки: у настоящего уровня своя карта
+  same(p, 0.4, i); // loading mid-hold: it's finished from the same point
+  p.s.w.run.level = '3-1'; // after the check: a real level has its own map
   for (let n = 0; n < 48; n++) p.s.step(i);
   assert.deepEqual([b.state, who.state], ['open', 'free']);
-  assert.deepEqual(of(p, 'say').map((e) => e.who), ['iskra']);
+  assert.deepEqual(of(p, 'say').map((e) => e.who), ['spark']);
 });
 
-/** Четыре кристалла в ряд, ворота и тайник. */
+/** Four crystals in a row, a gate and a stash. */
 function choir(seed = 1): { p: Probe; list: Prop[] } {
   let list!: Prop[];
   const p = pit([], (q) => {
@@ -227,22 +227,22 @@ function choir(seed = 1): { p: Probe; list: Prop[] } {
 }
 const melody = (p: Probe): number[] => p.s.w.mod.mines!.songs[0].melody;
 
-test('мелодия: рядом с кристаллами её показывают светом и звуком по порядку, без повторов подряд', () => {
+test('melody: near the crystals it is shown by light and sound in order, no repeats in a row', () => {
   const { p, list } = choir();
   run(p, 3);
-  assert.equal(of(p, 'cue').filter((e) => e.id.startsWith('mines.note')).length, 0, 'издалека молчат');
+  assert.equal(of(p, 'cue').filter((e) => e.id.startsWith('mines.note')).length, 0, 'silent from afar');
   p.s.place(p.me, 0, 5);
   const seen: number[] = [];
   let lit = -1;
   run(p, 4, () => { const now = list.findIndex((q) => q.state === 'lit'); if (now >= 0 && now !== lit) seen.push(now); lit = now; });
-  assert.deepEqual(seen, melody(p), 'видно и без звука');
+  assert.deepEqual(seen, melody(p), 'visible without sound too');
   assert.deepEqual(of(p, 'cue').filter((e) => e.id.startsWith('mines.note')).map((e) => e.value), melody(p));
   assert.equal(melody(p).length, NOTES);
   const all = new Set([1, 2, 3, 4, 5, 6].map((n) => { const m = melody(choir(n).p); m.forEach((v, i) => assert.ok(!i || v !== m[i - 1])); return m.join(); }));
-  assert.ok(all.size > 3, 'зерно меняет мелодию');
+  assert.ok(all.size > 3, 'the seed changes the melody');
 });
 
-test('мелодия: верная открывает короткий путь и тайник, ошибка гасит и начинает заново', () => {
+test('melody: the right one opens a shortcut and stash, a mistake puts it out and restarts', () => {
   const { p, list } = choir(), m = melody(p), { s } = p, shut = (): string[] => s.w.walls.filter((w) => !w.dead).map((w) => w.def);
   const hit = (n: number): void => { slash(p, list[n]); run(p, 0.4); };
   hit(m[0]); hit(m[1]);
@@ -259,8 +259,8 @@ test('мелодия: верная открывает короткий путь 
   assert.ok(!s.reg.props['mines.singer.0'].usable!(s, list[0]));
 });
 
-test('враг бьёт кристаллы света, но песню не сбивает', () => {
-  const { p, list } = choir(), c = p.s.level.prop('mines.crystal', 0, 6, { r: 0.8 }), a = foe(p, 'oskolok', 0, 8);
+test('a foe hits light crystals but does not break the song', () => {
+  const { p, list } = choir(), c = p.s.level.prop('mines.crystal', 0, 6, { r: 0.8 }), a = foe(p, 'shard', 0, 8);
   const blow = { source: a.id, blow: { kind: 'melee' } } as never;
   p.s.reg.props['mines.crystal'].hit!(p.s, c, blow);
   assert.equal(c.state, 'lit');

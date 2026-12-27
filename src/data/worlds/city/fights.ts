@@ -1,9 +1,9 @@
 import { piece } from '../format.ts';
 import { roof, under } from './roofs.ts';
 
-/** Боевые куски города. Порядок решает, на каких уровнях кусок встретится: docs/PIECES.md. */
+/** City combat pieces. Order decides at which levels a piece is met: docs/PIECES.md. */
 export const fights = [
-  // Переулки: три улочки вдоль и проулки поперёк. Из-за угла выходят по одному, зато и бежать есть куда.
+  // Alleys: three lanes along and side passages across. They come out from a corner one by one, but there is room to run.
   piece('city', {
     id: 'city.alleys', role: 'fight', size: [40, 24], exits: 'w2 e2 n3',
     map: [
@@ -31,7 +31,7 @@ export const fights = [
       ['foe 30,14 12,3', 'foe 13,21 far', 'chest 27.5,5', 'note 38,17'],
     ],
   }),
-  // Двор-колодец: дом кольцом, четыре подворотни. Внутри тесно и светло, снаружи просторно и темно.
+  // Courtyard well: a house in a ring, four gateways. Tight and bright inside, roomy and dark outside.
   piece('city', {
     id: 'city.yard', role: 'fight', size: [32, 32], exits: 'n2 s3 w3 e2',
     map: [
@@ -63,7 +63,7 @@ export const fights = [
       ['foe 20,19 8,3', 'foe 29,12 far', 'chest 29,29', 'note 10.5,20'],
     ],
   }),
-  // Рынок: прилавки рядами, через них стреляют, но не ходят. Навес пекарни посередине.
+  // Market: stalls in rows, you shoot across them but do not walk. Bakery awning in the middle.
   piece('city', {
     id: 'city.market', role: 'fight', size: [40, 24], exits: 'w1 e3 s3',
     map: [
@@ -91,7 +91,7 @@ export const fights = [
       ['foe 16,9 31,17', 'foe 3.5,10 far', 'chest 36,2', 'note 22,5'],
     ],
   }),
-  // Канал: вода наискосок и три моста. Кто держит мост, держит берег; сбитый в воду мелкий не вернётся.
+  // Canal: water diagonally and three bridges. Who holds the bridge holds the bank; a small one knocked into water does not return.
   piece('city', {
     id: 'city.canal', role: 'fight', size: [40, 32], exits: 'w2 e3 n2 s4',
     map: [
@@ -124,7 +124,7 @@ export const fights = [
       ['foe 5,18 29,14', 'foe 18.5,3 far', 'chest 20,29.5', 'note 37,11'],
     ],
   }),
-  // Депо: длинный сарай и перроны вдоль путей. Прямой прострел из конца в конец, укрытие только поперёк.
+  // Depot: a long shed and platforms along the tracks. A straight line of fire end to end, cover only across.
   piece('city', {
     id: 'city.depot', role: 'fight', size: [40, 24], exits: 'w2 e1 e3 s2',
     map: [
@@ -153,7 +153,7 @@ export const fights = [
       ['foe 19,10 36,17', 'foe 4,15 far', 'chest 3,6', 'note 28,22.5'],
     ],
   }),
-  // Фонтан: круглая площадь, четыре дома углами. Бой крутится вокруг воды.
+  // Fountain: a round square, four houses at the corners. The fight circles the water.
   piece('city', {
     id: 'city.fountain-square', role: 'fight', size: [32, 32], exits: 'n3 e2 s2 w3',
     map: [
@@ -186,7 +186,7 @@ export const fights = [
       ['foe 21,5 11,27', 'foe 3,12 far', 'chest 22,29', 'note 8,5'],
     ],
   }),
-  // Крыши: четыре кровли над чужим двором, между ними мостки. На одной горит стеклянный фонарь мастерской. Перекат к краю опасен и врагам, и тебе.
+  // Roofs: four roofs over someone's yard, walkways between. On one a workshop skylight burns. A roll to the edge is dangerous for foes and for you.
   piece('city', {
     id: 'city.roofs', role: 'fight', size: [40, 32], exits: 'w1 e4 n5 s2',
     map: [
@@ -221,7 +221,7 @@ export const fights = [
       ['foe 9,7 30,25', 'foe 38,2.5 far', 'chest 2,22', 'note 25.5,1.5'],
     ],
   }),
-  // Уступы: три террасы наискосок, парапеты по пояс. Стреляют сверху вниз, ходят по лестничным проходам.
+  // Ledges: three diagonal terraces, waist-high parapets. Shoot from above, walk by stair passages.
   piece('city', {
     id: 'city.terraces', role: 'fight', size: [40, 32], exits: 'w4 e1 n2 s4',
     map: Array<string>(16).fill(''),
@@ -237,7 +237,7 @@ export const fights = [
       ['foe 22,8 14,21', 'foe 38,21 far', 'chest 2,16', 'note 32,30'],
     ],
   }),
-  // Мансарды: кровля кольцом вокруг светового колодца, поперёк один мостик. По кругу длинно, по мостику страшно.
+  // Mansards: roof in a ring around a light well, one footbridge across. Long way around, scary over the bridge.
   piece('city', {
     id: 'city.attics', role: 'fight', size: [32, 32], exits: 'n3 s2 w2 e3',
     map: [

@@ -11,7 +11,7 @@ import { blankState, EPS, isBig } from './state.ts';
 import { applyStatus, cleanse, findStatus, stepMods, stepStatuses } from './statuses.ts';
 import { reach, stepZones } from './zones.ts';
 
-/** Начальная скорость толчка на метр пути: nav гасит её как exp(−8t), весь путь это скорость / 8. */
+/** Initial knockback speed per meter of path: nav damps it as exp(−8t), total path is speed / 8. */
 const PUSH = 8;
 const PUSH_MAX = 5;
 const none = makeBlow({ tag: '' });
@@ -29,7 +29,7 @@ function setHit(h: Hit, blow: Blow, from: HitFrom, target: Id, x: number, z: num
   h.mul = from.mul ?? 1; h.critMul = 1.5; h.crit = h.cancelled = false; h.secondary = secondary;
 }
 
-/** Рождённое в крючках удара (снаряд, зону, таймер) помечает sim, а своё поведение снаряда бьёт с его пометкой: здесь. */
+/** What's born in hit hooks (projectile, zone, timer) is marked by sim, and a projectile's own behavior hits with its mark: here. */
 function markShots(s: Sim): void {
   for (const [id, b] of Object.entries(s.reg.shots)) {
     const own = { ...b } as Record<string, unknown>;
@@ -42,20 +42,20 @@ function markShots(s: Sim): void {
   }
 }
 
-// Ближайшие раньше, равные по id. Точка общая на модуль: сортировка мгновенная, вложенной не бывает.
+// Nearest first, ties by id. One point shared by the module: sorting is instant, never nested.
 const eye = { x: 0, z: 0 };
 const away = (a: Actor): number => (a.x - eye.x) * (a.x - eye.x) + (a.z - eye.z) * (a.z - eye.z);
 const byAway = (a: Actor, b: Actor): number => away(a) - away(b) || a.id - b.id;
 
 function api(s: Sim): CombatApi {
-  // Загрузка: сохранение выбрасывает нулевые прибавки. В новом мире состояния ещё нет.
+  // Loading: a save drops zero bonuses. A new world has no statuses yet.
   for (const g of s.w.mod.combat?.ghosts ?? []) g.mods = Object.assign(emptyMods(), g.mods);
-  // Удар внутри крючка удара (шипы, эхо) берёт следующий объект.
+  // A hit inside a hit hook (thorns, echo) takes the next object.
   const hits: Hit[] = [], lists: Actor[][] = [];
   let hitDepth = 0, listDepth = 0;
   /**
-   * w.chain: чьи крючки сейчас идут. Всё, что бьёт из крючков первичного удара, становится вторичным, а из крючков вторичного урона уже не выходит.
-   * Тик не вешает и состояний: иначе огонь поджигал бы сам себя вечно. Таймеры, зоны и снаряды помнят chain рождения и бьют под ним же.
+   * w.chain: whose hooks are running. All that hits from primary-hit hooks becomes secondary, and nothing gets out of secondary damage hooks.
+   * A tick applies no statuses either: otherwise fire would reignite itself forever. Timers, zones and projectiles remember their birth chain and hit under it.
    */
   const { w } = s;
   const stopped = (blow: Blow): boolean => w.chain > 2 || (w.chain === 2 && blow.base !== 0);
@@ -66,7 +66,7 @@ function api(s: Sim): CombatApi {
     return b && !b.dead ? b : a;
   };
 
-  /** Замах погибшего не ударит, а то, что уже сработало, остаётся. */
+  /** A dead foe's windup won't hit, but what already fired stays. */
   function quench(a: Actor): void {
     const act = a.action;
     if (!act) return;
@@ -77,7 +77,7 @@ function api(s: Sim): CombatApi {
     const hero = target.id === s.w.hero.id, was = w.chain;
     target.hp = 0;
     target.dead = !hero;
-    // Предсмертный взрыв это своя атака погибшего, а не вторичный удар. Каждый гибнет один раз, цепочка конечна.
+    // A death blast is the dead one's own attack, not a secondary hit. Each dies once, the chain is finite.
     if (!hero) quench(target);
     w.chain = 0;
     try {
@@ -95,13 +95,13 @@ function api(s: Sim): CombatApi {
       reward: paid ? target.reward : 0, charge: paid ? target.charge : 0, power: target.power, x: target.x, z: target.z,
       elite: target.perks.filter((p) => p.id.startsWith('elite.')).map((p) => p.id),
     });
-    // Общее здоровье: остальные гибнут вместе с ним, награда одна.
+    // Shared health: the others die with it, one reward.
     for (const a of s.w.actors) if (a.body === target.id && a !== target && !a.dead) die(a, h, source, false);
   }
 
   function push(target: Actor, h: Hit): void {
     let far = h.blow.push;
-    // Притянуть не дальше, чем вплотную к точке.
+    // Pull no farther than right up to the point.
     if (far < 0) far = -Math.min(-far, Math.max(0, hypot(target.x - h.x, target.z - h.z) - target.r - 0.4));
     target.kx += h.dirX * far * PUSH;
     target.kz += h.dirZ * far * PUSH;
@@ -113,12 +113,12 @@ function api(s: Sim): CombatApi {
     const { blow } = h, now = s.w.time, hero = target.id === s.w.hero.id, body = bodyOf(target);
     const direct = blow.kind !== 'status' && blow.kind !== 'zone';
     const warded = target.wardUntil > now || body.wardUntil > now;
-    // Пропасть не увернёшь: передышка и перекат от падения не спасают, полная защита спасает.
+    // No dodging a chasm: grace and roll don't save from a fall, full protection does.
     const fall = blow.tag === 'fall';
     if (warded || (direct && !fall && (target.safeUntil > now || body.safeUntil > now))) {
       h.cancelled = true;
       if (!direct) return 0;
-      // Конец переката уже уязвим: спасла передышка после удара, а не уворот.
+      // The end of a roll is already vulnerable: grace after a hit saved, not the dodge.
       const d = target.drive, rolling = !fall && d !== null && d.mode === 'dash' && d.ghost && d.t < HERO.dodge.safe;
       if (rolling) {
         s.fire(target, 'dodgeThrough', h);
@@ -131,9 +131,9 @@ function api(s: Sim): CombatApi {
     if (rare && (body.data.percentAt ?? 0) > now + EPS) { h.cancelled = true; return 0; }
     const source = s.actor(from.source), striker = source ?? ghostOf(s, from.source), own = striker?.team === 'hero' && target.team === 'hero';
     w.chain = level;
-    // Готовое число и доля здоровья прибавок не получают: они уже посчитаны.
+    // A ready number and a health fraction get no bonuses: already computed.
     if (!own && blow.scale !== 'raw' && blow.scale !== 'percent') {
-      // У снаряда прибавки запечены при пуске, крит и крючок остаются за живым хозяином.
+      // A projectile has bonuses baked at launch, crit and hook stay with a living owner.
       h.add = from.grown ? (from.add ?? 0) : striker ? addOf(striker.mods, blow) : 0;
       if (striker && !(from.grown && striker.dead)) {
         addCrit(h, striker.mods, striker.id === s.w.hero.id);
@@ -149,17 +149,17 @@ function api(s: Sim): CombatApi {
 
     const holder = target.shield > 0 ? target : body;
     if (holder.shield > 0) {
-      // Вспышка гасит щит врага целиком и бьёт в полную силу.
+      // A flash breaks a foe's shield entirely and hits at full strength.
       const flash = blow.kind === 'flash' && target.team !== 'hero', gone = flash ? holder.shield : Math.min(holder.shield, amount);
       if (!flash) h.absorbed = gone;
       holder.shield -= gone;
       if (gone > 0) s.emit('shield', { target: holder.id, amount: gone, broken: holder.shield <= 0 });
     }
-    // Ровно на порог: вычитание с округлением могло бы остановиться чуть выше, и фаза не сменилась бы.
+    // Exactly to the threshold: rounding in subtraction could stop just above, and the phase wouldn't change.
     const left = Math.min(body.hp, Math.max(body.hpFloor, body.hp - (amount - h.absorbed)));
     h.amount = body.hp - left;
     body.hp = Math.max(0, left);
-    // Дальше здоровье может упасть только во вложенном ударе, и гибель разберёт он сам.
+    // From here health can only drop in a nested hit, and it handles the death itself.
     const fell = body.hp <= 0;
     if (direct && hero && amount > 0) target.safeUntil = Math.max(target.safeUntil, now + HERO.safeAfterHit);
     if (blow.push && !fell && !isBig(target)) push(target, h);
@@ -175,7 +175,7 @@ function api(s: Sim): CombatApi {
     return h.amount;
   }
 
-  /** Последний land дошёл до цели: не увёрнут, не отражён, не упёрся в неуязвимость. */
+  /** The last land reached the target: not dodged, not reflected, not stopped by invulnerability. */
   let landed = false;
   function land(target: Actor, blow: Blow, from: HitFrom, index: number): number {
     landed = false;
@@ -191,7 +191,7 @@ function api(s: Sim): CombatApi {
     } finally { hitDepth--; w.chain = was; }
   }
 
-  /** Чей hit сейчас идёт: круг из него сам предмет снова не задевает, соседей задевает. */
+  /** Whose hit is running: a circle from it doesn't hit that object again, but hits neighbors. */
   const busy: Id[] = [];
   function strikeProps(shape: Shape, x: number, z: number, face: number, blow: Blow, from: HitFrom): void {
     const { props } = s.w;
@@ -220,7 +220,7 @@ function api(s: Sim): CombatApi {
       try {
         s.near(x, z, reach(shape), list);
         let n = 0;
-        // Удары героя проверяет его оружие. Подземному удару (ground) стена не помеха.
+        // Hero hits are checked by their weapon. A wall doesn't stop an underground hit (ground).
         const act = s.actor(from.source)?.action, through = from.team === 'hero' || (!!act && !!s.reg.attacks[act.id]?.ground);
         for (const a of list) if (it.canHit(from.team, a, blow) && !from.hits?.includes(a.id) && inside(shape, x, z, face, a.x, a.z, a.r) && (through || !walled(s, shape, x, z, face, a))) list[n++] = a;
         list.length = n;
@@ -229,7 +229,7 @@ function api(s: Sim): CombatApi {
         if (n > 1) list.sort(byAway);
         let count = 0;
         for (const a of list) {
-          // Соседа мог убить вторичный удар по предыдущей цели.
+          // A secondary hit on the previous target may have killed the neighbor.
           if (!it.canHit(from.team, a, blow)) continue;
           from.hits?.push(a.id);
           land(a, blow, from, (from.index ?? 0) + count);
@@ -240,7 +240,7 @@ function api(s: Sim): CombatApi {
       } finally { listDepth--; }
     },
     heal(target, amount, why) {
-      // Вторичные удары не лечат, а зона лечит сама, кто бы её ни оставил.
+      // Secondary hits don't heal, but a zone heals itself, whoever left it.
       if (w.chain >= 2 && why !== 'potion' && why !== 'rest' && why !== 'zone') return 0;
       const body = bodyOf(target);
       if (body.dead || body.hp <= 0) return 0;
@@ -252,7 +252,7 @@ function api(s: Sim): CombatApi {
     cleanse: (target) => cleanse(s, target),
     has: (target, id) => findStatus(target, id) !== null,
     shield(target, amount, time) {
-      // Слабый щит не сбивает сильный.
+      // A weak shield doesn't override a strong one.
       if (amount < target.shield) return;
       target.shield = amount;
       target.shieldUntil = s.w.time + time;
@@ -268,7 +268,7 @@ function api(s: Sim): CombatApi {
   return it;
 }
 
-/** Урон, состояния, лечение, зоны. */
+/** Damage, statuses, healing, zones. */
 export const combat: Module<'combat'> = {
   name: 'combat', api,
   start(s) { s.w.mod.combat = blankState(); },

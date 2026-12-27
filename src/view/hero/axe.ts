@@ -1,10 +1,10 @@
-// Топор: рубит стоя, ноги врастают в землю. Два удара сверху вниз, третий во весь размах, как в ствол: фонарь на крюке, чтобы не мешал.
+// Axe: chops standing, feet rooted. Two top-down hits, the third a full swing like into a trunk: the lantern is on the hook to stay out of the way.
 import { HOLDS } from './holds.ts';
 import { addMoves, like } from './moves.ts';
 
 const B = HOLDS.axe.base, ROOT = { L: [0.22, 0.15, 0.25], R: [-0.24, -0.15, -0.5] } as const;
 addMoves(B, {
-  // отвесно сверху
+  // straight from above
   'axe.0': { keys: [
     { at: -1 },
     { at: -0.45, hips: [-0.009, 0.009, -0.051], hipTurn: [-0.043, -0.17, 0], lean: [-0.119, -0.221, 0.051], head: [0.017, 0.323, 0], right: { at: [-0.46, 1.33, 0.11], dir: [0.09, 0.75, -0.65], face: [0, 0.71, 0.71] }, stand: ROOT },
@@ -15,7 +15,7 @@ addMoves(B, {
     { at: 0.76, hips: [0, -0.034, 0.009], hipTurn: [0.034, 0, 0], lean: [0.102, 0, 0], head: [-0.102, 0.085, 0], right: { at: [-0.34, 0.86, 0.41], dir: [-0.09, 0.99, 0.13], face: [0.1, -0.1, 0.99] } },
     { ...B, at: 1 },
   ] },
-  // с левого плеча наискось направо
+  // from the left shoulder diagonally to the right
   'axe.1': { keys: [
     { at: -1, lean: [0.085, 0.17, 0], right: { at: [-0.3, 0.86, 0.5], dir: [0.41, 0.89, 0.2], face: [-0.5, 0, 0.86] }, stand: ROOT },
     { at: -0.45, hips: [0.017, -0.009, -0.034], hipTurn: [-0.017, 0.255, 0], lean: [-0.051, 0.391, -0.051], head: [-0.017, -0.468, 0], right: { at: [-0.03, 1.09, 0.5], dir: [0.59, 0.79, -0.18], face: [-0.61, 0.35, 0.71] }, left: { at: [0.71, 0.59, -0.32], dir: [-0.83, 0, -0.56] } },
@@ -25,9 +25,9 @@ addMoves(B, {
     { at: 0.5, hips: [-0.009, -0.068, 0.017], lean: [0.136, -0.272, 0.043], right: { at: [-0.75, 0.69, 0.19], dir: [-0.49, 0.75, 0.45], face: [-0.71, 0, -0.71] }, hit: 0 },
     { ...B, at: 1 },
   ] },
-  // кувырок с топором, прижатым к плечу: из замаха третьего удара он не перекидывается через голову
+  // roll with the axe pressed to the shoulder: from the third hit's windup it doesn't flip over the head
   'axe.dodge': like('dodge', B, { 0: { left: { at: [0.7, 1.01, 0.18], dir: [-0.2, 0.23, 0.95] } }, 1: { left: { at: [0.78, 0.6, -0.12], dir: [0.75, 0.38, 0.54] } }, 4: { left: { at: [0.7, 0.86, 0.43], dir: [-0.85, 0.2, 0.48] } } }),
-  // от правого плеча: топор взлетает за спину, корпус закручен до предела и бьёт весь
+  // from the right shoulder: the axe flies behind the back, the torso is wound to the limit and the whole body hits
   'axe.2': { keys: [
     { at: -1, hook: 1 },
     { at: -0.65, hips: [-0.018, -0.027, -0.027], hipTurn: [0, -0.18, 0], lean: [0.018, -0.27, 0.045], head: [-0.045, 0.378, 0], right: { at: [-0.44, 1.166, 0.273], dir: [-0.016, 0.947, -0.321], face: [0.3, 0.3, 0.9] }, stand: ROOT },

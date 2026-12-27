@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Проходы топей: пристань, хижина, ивовая тропа. */
+/** Marsh passages: pier, hut, willow trail. */
 export const passages = [
-  // Пристань: лодки на приколе, мостки уходят в воду.
+  // Pier: moored boats, boardwalks go into the water.
   piece('swamp', {
     id: 'swamp.pier', role: 'passage', size: [32, 24], exits: 'w2 e1 s3',
     map: [
@@ -36,7 +36,7 @@ export const passages = [
       ['chest 8,21', 'secret 29,9 sound'],
     ],
   }),
-  // Хижина на сваях и потухший фонарь: ниша за сараем.
+  // Stilt hut and a dead lantern: a niche behind the shed.
   piece('swamp', {
     id: 'swamp.stilts', role: 'passage', size: [24, 32], exits: 'w3 e2 n2',
     map: [
@@ -72,7 +72,7 @@ export const passages = [
       ['note 3,29', 'chest 10,26'],
     ],
   }),
-  // Тропа вокруг тихого омута под большой ивой. Рычаг на том берегу открывает нишу.
+  // Trail around a quiet pool under a big willow. A lever on the far shore opens a niche.
   piece('swamp', {
     id: 'swamp.willowbend', role: 'passage', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -108,7 +108,7 @@ export const passages = [
       ['note 28,2', 'chest 3,3'],
     ],
   }),
-  // Ушедший под воду дом: над омутом одна крыша с тёплым окном, по берегу лодки и фонари на сваях.
+  // Sunken house: just a roof with a warm window over the pool, boats and pile lanterns on the shore.
   piece('swamp', {
     id: 'swamp.sunkhouse', role: 'passage', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -142,7 +142,7 @@ export const passages = [
       ['chest 27,24', 'note 4,5', 'secret 28,4 tracks', 'track 22,8 26,6'],
     ],
   }),
-  // Забытый идол на островке посреди мелководья, за ним остов часовни. Гнилушки и два фонаря на сваях.
+  // Forgotten idol on an islet amid shallows, a chapel shell behind. Rotwood and two pile lanterns.
   piece('swamp', {
     id: 'swamp.idolford', role: 'passage', size: [32, 32], exits: 'w3 e2 n2 s3',
     map: [

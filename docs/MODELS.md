@@ -1,19 +1,19 @@
-# Модели и движения
+# Models and motions
 
-Модель это файл `models/<папка>/<имя>.model.ts`. Сборка превращает его в `public/models/<папка>/<имя>.bin` и сразу проверяет. Моделей из интернета и ручных сеток нет. Формат файла и вызовы рендера: [RENDER](RENDER.md). Стиль: [STYLE](STYLE.md). Бюджеты: [ARCHITECTURE](ARCHITECTURE.md).
+A model is a file `models/<folder>/<name>.model.ts`. The build turns it into `public/models/<folder>/<name>.bin` and checks it at once. There are no models from the internet and no hand-made meshes. File format and render calls: [RENDER](RENDER.md). Style: [STYLE](STYLE.md). Budgets: [ARCHITECTURE](ARCHITECTURE.md).
 
-## Новая модель за пять шагов
+## A new model in five steps
 
-1. Создайте файл. Метры, ноль на земле, Y вверх, лицом к +Z, +X это лево самой модели.
-2. `node tools/bake/run.ts props/barrel` печёт только изменённое. Ключи: `--parts` треугольники по деталям, `--force` заново.
-3. Исправьте всё, что напечатано после `✗`. Модель с нарушениями тикет не пройдёт.
-4. Посмотрите снимок рядом с эталоном: `node tools/bake/shot.ts out=shots/T00/barrel.jpg who=props/barrel cam=front,right,game warm=0,1 cols=3`.
-5. `node tools/check.ts --ticket <ваш>`.
+1. Create the file. Meters, zero on the ground, Y up, facing +Z, +X is the model's own left.
+2. `node tools/bake/run.ts props/barrel` bakes only what changed. Flags: `--parts` triangles by part, `--force` anew.
+3. Fix everything printed after `✗`. A model with violations will not pass the ticket.
+4. Look at the screenshot next to the reference: `node tools/bake/shot.ts out=shots/T00/barrel.jpg who=props/barrel cam=front,right,game warm=0,1 cols=3`.
+5. `node tools/check.ts --ticket <yours>`.
 
-Пример целиком: бочка (файла в проекте нет).
+A whole example: a barrel (the project has no such file).
 
 ```ts
-// Бочка: клёпки по кругу, два железных обруча, крышка утоплена.
+// Barrel: staves in a circle, two iron hoops, a sunken lid.
 import { at, define, plank, prism, rng, TAU, tint, torus, type Part } from '../kit/index.ts';
 
 const H = 0.9, N = 10, R = 0.35;
@@ -21,176 +21,176 @@ function parts(): Part[][] {
   const r = rng(7), staves: Part[] = [];
   for (let i = 0; i < N; i++) {
     const a = (i / N) * TAU, x = Math.sin(a), z = Math.cos(a);
-    // от точки до точки; 0.115 и 0.028 половины ширины и толщины; z: куда смотрит лицо доски
-    staves.push(plank([x * R, 0, z * R], [x * R, H * r.r(0.97, 1), z * R], 0.115, 0.028, { name: 'клёпка', z: [x, 0, z], col: tint('#8a5a34', r), tris: 90 }));
+    // from point to point; 0.115 and 0.028 are half the width and thickness; z: where the face of the board looks
+    staves.push(plank([x * R, 0, z * R], [x * R, H * r.r(0.97, 1), z * R], 0.115, 0.028, { name: 'stave', z: [x, 0, z], col: tint('#8a5a34', r), tris: 90 }));
   }
-  const hoop = (y: number): Part => ({ name: 'обруч', n: at(torus(R + 0.048, 0.016, 0.035, 0.008), [0, y, 0]), mat: 'metal', col: '#6d6a72', h: 0.014, tris: 220, wear: 0.02 });
-  const lid: Part = { name: 'крышка', n: at(prism(0.05, 0.33, 0.33, N, 0.01), [0, 0.78, 0]), mat: 'wood', col: '#6f4728', h: 0.02, tris: 80 };
+  const hoop = (y: number): Part => ({ name: 'hoop', n: at(torus(R + 0.048, 0.016, 0.035, 0.008), [0, y, 0]), mat: 'metal', col: '#6d6a72', h: 0.014, tris: 220, wear: 0.02 });
+  const lid: Part = { name: 'lid', n: at(prism(0.05, 0.33, 0.33, N, 0.01), [0, 0.78, 0]), mat: 'wood', col: '#6f4728', h: 0.02, tris: 80 };
   return [staves, [hoop(0.2), hoop(0.68), lid]];
 }
 export default define({ kind: 'prop', size: [0.83, 0.9, 0.83], options: { ground: 0 }, parts });
 ```
 
-### Паспорт `define`
+### The `define` passport
 
-| Поле | Что |
+| Field | What |
 |---|---|
-| `kind` | Вид, от него предел треугольников: `prop` 8000, `weapon` 6000, `tree` 9500, `small` 8000, `normal` 10 000, `heavy` 20 000, `boss` и `house` 40 000. Мелочь делайте намного дешевле, свой предел: `tris` |
-| `size` | Ширина, высота, глубина в метрах. Допуск 6%, свой: `slack` |
-| `options.ground` | `0`, если вещь стоит на земле: низ темнеет, касание земли считается опорой |
-| `options.symmetric` | Проверить зеркальность по x |
-| `options.ao` | Дальность затенения: 1 вещь, 1,2 дом, 1,7 великан |
-| `bones`, `points`, `reach` | Кости, именованные места, на сколько движения выносят за размер |
-| `lods`, `parts(lod)` | Больше одной ступени у деревьев, мелочи россыпью и врагов толпы. В кадре всегда одна из них: 0 или та, что в `step` россыпи; следующая идёт в тень и на Низкое |
+| `kind` | The kind, it sets the triangle limit: `prop` 8000, `weapon` 6000, `tree` 9500, `small` 8000, `normal` 10,000, `heavy` 20,000, `boss` and `house` 40,000. Make small things much cheaper, your own limit: `tris` |
+| `size` | Width, height, depth in meters. Tolerance 6%, your own: `slack` |
+| `options.ground` | `0` if the thing stands on the ground: the bottom darkens, touching the ground counts as support |
+| `options.symmetric` | Check mirror symmetry in x |
+| `options.ao` | Occlusion range: 1 a thing, 1.2 a house, 1.7 a giant |
+| `bones`, `points`, `reach` | Bones, named places, how far motions go beyond the size |
+| `lods`, `parts(lod)` | More than one step for trees, scattered small things and crowd foes. One of them is always in the frame: 0 or the one in the scatter's `step`; the next one goes into the shadow and to Low |
 
-### Деталь `Part`
+### A `Part`
 
-Форма `n`, материал `mat` (список `MAT` в [RENDER](RENDER.md)), цвет `col`. Остальное по желанию.
+Shape `n`, material `mat` (the `MAT` list in [RENDER](RENDER.md)), color `col`. The rest is optional.
 
-- `h` шаг решётки: 0,01 мелкая вещь, 0,015 обычное, 0,03–0,04 крупное. Деталь тоньше двух шагов пропадёт. Вдвое меньший шаг печётся вчетверо дольше.
-- `tris` для гладкого и резного. `facets` и `bev` для рублёного: столько граней, у каждой фаска. `bev: 0` без фаски, в 7 раз дешевле.
-- `wear` ширина потёртого ребра. `X` оси детали, чтобы волокна дерева шли вдоль неё. `seed` сдвиг росписи.
-- `mirror: true` добавит отражение по x, кости `.L` станут `.R`.
-- `glow`, `shine` свечение. `group: 'leaf'` и `sway` для листвы, `'glass'` для стекла.
-- `loose` разрешено висеть, `tuck` ткань заправлена внутрь, `asym` не обязана быть симметричной.
+- `h` grid step: 0.01 a small thing, 0.015 ordinary, 0.03–0.04 large. A part thinner than two steps disappears. Half the step bakes four times longer.
+- `tris` for smooth and carved shapes. `facets` and `bev` for chopped ones: that many facets, each with a bevel. `bev: 0` is without a bevel, 7 times cheaper.
+- `wear` the width of the worn edge. `X` the axes of the part, so that wood grain runs along it. `seed` the shift of the painting.
+- `mirror: true` adds a reflection in x, `.L` bones become `.R`.
+- `glow`, `shine` glowing. `group: 'leaf'` and `sway` for foliage, `'glass'` for glass.
+- `loose` is allowed to float, `tuck` the cloth is tucked in, `asym` need not be symmetric.
 
-Размеры у форм разные, проверяйте по таблице: ошибка вдвое видна только на снимке.
+Shapes take their sizes differently, check the table: an error of a factor of two is visible only on the screenshot.
 
-| Форма | Доводы |
+| Shape | Arguments |
 |---|---|
-| `box(a, b, c, k)` | **Половины** ширины, высоты, глубины, центр в нуле. `k` скругление рёбер |
-| `ell(a, b, c)` | Полуоси эллипсоида |
-| `fell(a, b, c, n, k, зерно)` | Полуоси, то есть тоже половины; `n` граней. Грани срезают форму, поэтому она чуть меньше полуосей |
-| `prism(L, r0, r1, сторон, k)` | **Полная** длина, стоит от y = 0 до y = L; радиусы внизу и вверху |
-| `poly(плоскости, k, r)` | Плоскости `[nx, ny, nz, расстояние от нуля]`: тело по внутреннюю сторону всех сразу. Нормаль любой длины, расстояние в тех же единицах. `r` радиус шара, в который тело точно помещается |
-| `plank(от, до, a, b)` | Концы как точки, `a` и `b` **половины** ширины и толщины |
+| `box(a, b, c, k)` | **Halves** of the width, height, depth, centered at zero. `k` rounding of the edges |
+| `ell(a, b, c)` | Semi-axes of an ellipsoid |
+| `fell(a, b, c, n, k, seed)` | Semi-axes, so also halves; `n` facets. The facets cut the shape, so it is slightly smaller than the semi-axes |
+| `prism(L, r0, r1, sides, k)` | The **full** length, stands from y = 0 to y = L; radii at the bottom and top |
+| `poly(planes, k, r)` | Planes `[nx, ny, nz, distance from zero]`: the body is on the inner side of all of them at once. The normal can have any length, the distance is in the same units. `r` is the radius of a sphere that surely holds the body |
+| `plank(from, to, a, b)` | Ends as points, `a` and `b` are **halves** of the width and thickness |
 
-Готовые приёмы стиля в `models/kit/shapes.ts`: `masonry` стена, `stone`, `plank`, `mossPads`, `claws`, `conifer`. Формы и сложение в `sdf.ts`: `box ell prism limb tube torus cone fell blade`, `U` сплавить, `sub` вычесть, `cut` срезать, `at` поставить, `disp` рябь. Полотна, верёвки и листья в `sheet.ts`: `sheet rope strip`, укладка ткани на тело `drape`. Случайность только `rng(зерно)`: при повторе файл обязан совпасть до байта.
+Ready style techniques are in `models/kit/shapes.ts`: `masonry` a wall, `stone`, `plank`, `mossPads`, `claws`, `conifer`. Shapes and composition are in `sdf.ts`: `box ell prism limb tube torus cone fell blade`, `U` fuse, `sub` subtract, `cut` cut off, `at` place, `disp` ripple. Sheets, ropes and leaves are in `sheet.ts`: `sheet rope strip`, draping cloth on a body `drape`. Randomness only from `rng(seed)`: on a repeat the file must match to the byte.
 
-Образцы: `forest/wall` кладка, `forest/pine` дерево со ступенями, `melee/hammer` оружие, `mobs/common/shoroh` враг, `hero/body` ткань.
+Samples: `forest/wall` masonry, `forest/pine` a tree with steps, `melee/hammer` a weapon, `mobs/common/rustle` a foe, `hero/body` cloth.
 
-### Что значит ошибка
+### What an error means
 
-| Сообщение | Чем лечить |
+| Message | Cure |
 |---|---|
-| `висит: …` | Деталь ни к чему не прикасается. Утопите её в соседа на 5–10 мм |
-| `дыра, открытых рёбер` | Срезано то, что должен был закрыть сосед. Дайте детали больше `tris`, меньше `h` или `cull: false` |
-| `вывернутых граней` | Форма тоньше шага или рябь `disp` слишком крутая. Меньше `h`, слабее рябь, больше `tris` |
-| `пустая деталь` | `h` крупнее самой детали |
-| `ткань внутри тела` | Больше зазор `gap` у `drape` или `tuck: true`, если так задумано |
-| `ширина … а в паспорте` | Ошибка в размере или в `size` |
-| `несимметрично` | `mirror` вместо двух похожих деталей, иначе `asym` |
-| `кость … ничего не двигает` | Лишняя кость либо опечатка в `bone` |
-| `треугольников …` | `--parts` покажет, кто съел. Первым делом прячьте лишнее под соседа и снижайте мелочь |
+| `floating: …` | The part touches nothing. Sink it into its neighbor by 5–10 mm |
+| `a hole, open edges` | Something was cut away that a neighbor should have covered. Give the part more `tris`, a smaller `h` or `cull: false` |
+| `inverted faces` | The shape is thinner than the step or the `disp` ripple is too steep. Smaller `h`, weaker ripple, more `tris` |
+| `empty part` | `h` is larger than the part itself |
+| `fabric inside the body` | A larger `gap` of `drape`, or `tuck: true` if it is intended |
+| `width … but the passport says` | An error in the size or in `size` |
+| `asymmetric` | `mirror` instead of two similar parts, otherwise `asym` |
+| `bone … moves nothing` | An extra bone or a typo in `bone` |
+| `triangles …` | `--parts` shows who ate them. First hide the excess under a neighbor and reduce small things |
 
-## Просмотр
+## Viewing
 
-Страница: `npx vite` и `/dev/models.html`. Любая модель, камера, холод и тепло, любое движение по кадрам. Адрес помнит выбор.
+Page: `npx vite` and `/dev/models.html`. Any model, camera, cold and warm, any motion frame by frame. The address remembers the choice.
 
-Снимки листом: `node tools/bake/shot.ts out=файл who=… act=… t=… cam=… warm=0,1`. Списки через запятую перемножаются, `t=all:8` это восемь кадров на всё движение, `act=run+flash` вспышка на бегу (бег `walk run side back diagonal away`), `ref=файл` кладёт эталон рядом, `bare` убирает лес. Камеры: `game close hero face front left right rear hands head`. `turn` и `zoom` крутят и приближают.
+Screenshots as a sheet: `node tools/bake/shot.ts out=file who=… act=… t=… cam=… warm=0,1`. Comma-separated lists are multiplied, `t=all:8` is eight frames over the whole motion, `act=run+flash` a flash while running (running is `walk run side back diagonal away`), `ref=file` puts the reference next to it, `bare` removes the forest. Cameras: `game close hero face front left right rear hands head`. `turn` and `zoom` rotate and zoom in.
 
-`who`: имя модели, `hero`, `hero:melee/sword` герой с другой вещью, `hero:hero/knight` в броне, можно вместе `hero:melee/sword:hero/knight`.
+`who`: a model name, `hero`, `hero:melee/sword` the hero with another item, `hero:hero/knight` in armor, both together `hero:melee/sword:hero/knight`.
 
-## Оружие
+## Weapons
 
-1. Рукоять вдоль Y, центр ладони в нуле, рабочая часть вверх, хвост вниз. Бьющая сторона: +X или +Z, куда смотрит `face` стойки. Рукоять в хвате не толще `GRIP_R` (0,041 м) из `src/view/hero/rig.ts`, под него вылеплен кулак, и не тоньше его больше чем на 3 мм в самом толстом месте. У молота дерево 0,0385, а виток обмотки доходит ровно до `GRIP_R`: пальцы лежат на обмотке. Свободное место под кулак: от −0,13 до 0,13 м.
-2. `kind: 'weapon'`, одна кость `{ name: 'root', parent: -1, at: [0, 0, 0] }`, `points: { grip, grip2, hit }`. Файл `models/melee/<семейство>.model.ts`, варианты через дефис: `sword-frost`.
-3. Стойка семейства уже есть в `src/view/hero/holds.ts` (`HOLDS`) для всех 13 видов и подобрана по грубой форме. Сверьте с готовой моделью.
-4. Удары: `addMoves(HOLDS.sword.base, { 'sword.0': { keys: […] }, … })` в своём файле рядом: `src/view/hero/sword.ts`, он импортирует `holds.ts` и `moves.ts`. Проверка, подгонка и страница просмотра находят все такие файлы сами, а в игру его подключает строка `import './sword.ts';` в `src/view/hero/index.ts`: без неё тест упадёт. Номер как в `hits`.
-5. В игре: `heroView.arm('sword', модель)`. Второй кинжал и вторую перчатку передайте третьим доводом. Лук целиком там же, а `weapon` у него `null`. Готовую модель впишите в `MODELS` в `src/view/hero/stand.ts` (`'melee/sword'`, у легенды со своим видом `'melee/<легенда>'`): без этого инвентарь её не покажет.
+1. The handle along Y, the center of the palm at zero, the working part up, the tail down. The striking side is +X or +Z, wherever the stance's `face` looks. The handle in the grip is not thicker than `GRIP_R` (0.041 m) from `src/view/hero/rig.ts`, the fist is sculpted for it, and at its thickest place not thinner than it by more than 3 mm. The hammer's wood is 0.0385, and the turn of the wrapping reaches exactly `GRIP_R`: the fingers lie on the wrapping. Free space for the fist: from −0.13 to 0.13 m.
+2. `kind: 'weapon'`, one bone `{ name: 'root', parent: -1, at: [0, 0, 0] }`, `points: { grip, grip2, hit }`. File `models/melee/<family>.model.ts`, variants with a hyphen: `sword-frost`.
+3. The family stance already exists in `src/view/hero/holds.ts` (`HOLDS`) for all 13 kinds and is fitted to a rough shape. Compare it with the ready model.
+4. Strikes: `addMoves(HOLDS.sword.base, { 'sword.0': { keys: […] }, … })` in your own file nearby: `src/view/hero/sword.ts`, it imports `holds.ts` and `moves.ts`. The check, the fitting and the viewer find all such files by themselves; the game gets it through the line `import './sword.ts';` in `src/view/hero/index.ts`: without it a test fails. The number is as in `hits`.
+5. In the game: `heroView.arm('sword', model)`. Pass the second dagger and the second glove as the third argument. The whole bow goes there too, and its `weapon` is `null`. Add the ready model to `MODELS` in `src/view/hero/stand.ts` (`'melee/sword'`, for a legendary with its own look `'melee/<legendary>'`): without this the inventory will not show it.
 
-### Другая модель на те же удары (легенды)
+### Another model on the same strikes (legendaries)
 
-1. Модель `models/melee/<легенда>.model.ts` из деталей `models/melee/parts.ts` (клинки, древки, кольца, уголь), ладонь в нуле и размеры семейства: длина и толщина у ладоней как у `melee/<семейство>`, тогда хват, удары и кувырок уже подобраны.
-2. Подключить: `look.weapons['<легенда>'] = { model: 'melee/<легенда>', family: '<семейство>' }` в своей папке (парным ещё `offhand`), имя в `MODELS` в `stand.ts`. Проверить: `node tools/bake/grip.ts weapon=melee/<легенда> family=<семейство> hard`, потом то же с `new hard`.
-3. У кадила цепь это кости `chain0…chain4` и `bowl`, размеры в `CHAIN` из `src/view/hero/flail.ts`: стройте через `models/melee/thurible.ts`, чаша не шире 0,15 м, и цепь поедет сама.
+1. The model `models/melee/<legendary>.model.ts` from the parts of `models/melee/parts.ts` (blades, shafts, rings, coal), the palm at zero and the sizes of the family: length and thickness at the palms as in `melee/<family>`, then the grip, strikes and roll are already fitted.
+2. Connect: `look.weapons['<legendary>'] = { model: 'melee/<legendary>', family: '<family>' }` in your folder (`offhand` too for a pair), the name in `MODELS` in `stand.ts`. Check: `node tools/bake/grip.ts weapon=melee/<legendary> family=<family> hard`, then the same with `new hard`.
+3. The censer's chain is the bones `chain0…chain4` and `bowl`, the sizes are in `CHAIN` of `src/view/hero/flail.ts`: build through `models/melee/thurible.ts`, the bowl not wider than 0.15 m, and the chain will move by itself.
 
-### Дальнее оружие
+### Ranged weapons
 
-- Модели `models/ranged`, обычная и `-rare`. Выстрел приходит событием в миг нажатия, поэтому движение `<семейство>.shoot` это отдача и перезарядка. Длительность и миг, когда снаряд снова в руке, заданы в `SHOTS` (`src/view/hero/drive.ts`). Натяжение лука `bow.0` и луч жезла `wand.0` держатся, сколько держат кнопку.
-- Лук гнёт `src/view/hero/bow.ts`: кости `limb.* string.* ammo` и размеры `BOW` общие с моделью. Праща едет на цепи кадила, бомба на кости `ammo`. Диск уходит из ладони целиком (`hero.loaded`).
-- Снаряды в полёте: `shots` в `src/view/ranged/index.ts`, носом по +Z. Хвост рисуют эффекты, их светлая головка там же выключена.
-- Смена вещи: `take()` обнуляет `hero.since`, новая вещь вырастает в кулаке за 0,13 с, руки доходят за `SWAP` (0,18 с). Проверка всех пар в `models/ranged/ranged.test.ts`.
+- Models in `models/ranged`, common and `-rare`. The shot comes as an event at the moment of the press, so the motion `<family>.shoot` is the recoil and reload. The duration and the moment when the projectile is in the hand again are set in `SHOTS` (`src/view/hero/drive.ts`). The bow draw `bow.0` and the wand beam `wand.0` last as long as the button is held.
+- The bow is bent by `src/view/hero/bow.ts`: the bones `limb.* string.* ammo` and the sizes `BOW` are shared with the model. The sling rides on the censer's chain, the bomb on the bone `ammo`. The disc leaves the palm whole (`hero.loaded`).
+- Projectiles in flight: `shots` in `src/view/ranged/index.ts`, nose toward +Z. The tail is drawn by effects, their bright head is turned off there.
+- Item swap: `take()` zeroes `hero.since`, the new item grows in the fist in 0.13 s, the hands arrive in `SWAP` (0.18 s). All pairs are checked in `models/ranged/ranged.test.ts`.
 
-### Вещь в левой руке (артефакты)
+### An item in the left hand (artifacts)
 
-`models/artifacts/<id>.model.ts` из деталей `kit.ts`: ручка радиуса `GRIP_R` вдоль Y, тело у мизинца (−Y). Плоскую вещь оберните в `faced`, тогда лицо смотрит вперёд. Та же модель лежит находкой и летит к цели. Посмотреть: `who=hero:artifacts/bell act=idle+boost`.
+`models/artifacts/<id>.model.ts` from the parts of `kit.ts`: a handle of radius `GRIP_R` along Y, the body at the little finger (−Y). Wrap a flat thing in `faced`, then its face looks forward. The same model lies as a find and flies to the target. To look: `who=hero:artifacts/bell act=idle+boost`.
 
-### Ключи движения
+### Motion keys
 
-Время ключа −1 начало замаха, 0 касание, 1 конец. Сами секунды берутся из `src/data`, поэтому удар совпадает с уроном при любых числах. Чего в ключе нет, берётся из прошлого; руки без своего ключа плывут к следующему, где они есть. Поля описаны у типа `Key` в `src/view/hero/track.ts`, образцы в `moves.ts`. Вещь и руки заданы в осях героя, локоть и плечо решаются сами один раз, при загрузке, и дальше едут углами суставов: поэтому кисть не ломается между ключами. В кадре они лишь чуть поправляются, чтобы вещь прошла мимо тела. `hit: 1` ставьте на рабочую часть, `second: 1` вторая рука на рукояти, `hook: 1` фонарь на крюке.
+Key time: −1 the start of the windup, 0 the touch, 1 the end. The seconds themselves come from `src/data`, so the strike coincides with the damage at any numbers. What a key lacks is taken from the previous one; hands without their own key drift to the next one that has them. The fields are described at the type `Key` in `src/view/hero/track.ts`, samples are in `moves.ts`. The item and hands are set in the hero's axes, the elbow and shoulder are solved once, on loading, and then travel as joint angles: so the hand does not break between keys. In the frame they are only slightly corrected, so that the item passes by the body. Put `hit: 1` on the working part, `second: 1` is the second hand on the handle, `hook: 1` the lantern on the hook.
 
-### Фонарь и левая рука
+### The lantern and the left hand
 
-Крюк стоит на кронштейне от пояса слева, на высоте 1,03 м и сбоку от ноги (`HOOK` в `src/view/hero/lamp.ts`, модель `models/hero/hook.model.ts`), виден всегда. Ниже нельзя: фонарь длиной 0,73 м в приседе встаёт на землю и торчит наискось. Бляхи кронштейна лежат на ремне снаружи: у брони место на поясе слева и спереди слева оставляйте свободным. Фонарь либо в ладони, либо на крюке, сам не перемещается ни на кадр: это проверяет `grip.ts`.
+The hook stands on a bracket from the belt on the left, at a height of 1.03 m and to the side of the leg (`HOOK` in `src/view/hero/lamp.ts`, the model `models/hero/hook.model.ts`), always visible. It cannot be lower: a 0.73 m lantern would stand on the ground in a crouch and stick out at an angle. The plates of the bracket lie on the belt outside: keep the place on the belt on the left and front left free in armor. The lantern is either in the palm or on the hook and never moves by itself for a single frame: `grip.ts` checks this.
 
-- В ключах пишут только желание: `hook: 1` повесить, `hook: 0` забрать, `second: 1` взяться за рукоять. Путь руки к крюку и от него, раскрытие кисти и момент передачи считаются сами, ключей `left` на этом отрезке не нужно.
-- Туда рука идёт 0,19 с и 0,05 с смыкает пальцы, обратно столько же. Ставьте `hook: 1` за 0,25 с до того, как нужна вторая рука, лучше сразу в ключе −1. Не успела: возьмётся за рукоять позже.
-- `keep: true` у движения: рукам не до фонаря, он остаётся, где был (кувырок, падение, гибель, отдых). Ставьте и своему `sword.dodge`.
-- Копью, косе, кинжалам, перчаткам, луку и арбалету `hook: 1` задан в стойке: фонарь у них висит всегда.
-- Висящий фонарь качается и отклоняется от ног и земли сам, оружие обходит его само. `grip.ts` следит, что он именно висит: в среднем за сцену не дальше 12° от отвеса, через секунду покоя не дальше 4°. «Фонарь на крюке наискось» значит, что поза опустила таз или подвела ногу под фонарь: приседайте меньше, наклоняйте корпус, а не таз.
-- Общие движения (`down`, `fall`, `death`, `rise`, `rest`, кувырок) рассчитаны на фонарь в ладони. У видов, у которых он висит, левая рука в них сама прижимается к груди; своё движение через `addMoves` ведёт руку как написано.
+- Keys hold only the wish: `hook: 1` hang it, `hook: 0` take it, `second: 1` take the handle. The hand's path to the hook and back, the opening of the hand and the moment of handover are computed by themselves, `left` keys are not needed on this stretch.
+- The hand goes there in 0.19 s and closes the fingers in 0.05 s, the same back. Put `hook: 1` 0.25 s before the second hand is needed, better right in key −1. If it is late, it takes the handle later.
+- `keep: true` on a motion: the hands have no time for the lantern, it stays where it was (roll, fall, death, rest). Put it on your own `sword.dodge` too.
+- The spear, scythe, daggers, gloves, bow and crossbow have `hook: 1` set in the stance: their lantern always hangs.
+- The hanging lantern sways and leans away from the legs and ground by itself, the weapon goes around it by itself. `grip.ts` watches that it really hangs: on average at most 12° off plumb over a scene, at most 4° after a second of rest. A lantern at an angle on the hook means the pose lowered the pelvis or put a leg under the lantern: crouch less, tilt the torso, not the pelvis.
+- The common motions (`down`, `fall`, `death`, `rise`, `rest`, roll) are made for the lantern in the palm. For kinds whose lantern hangs, the left hand presses to the chest by itself; your own motion through `addMoves` moves the hand as written.
 
-Порядок работы:
-1. Грубые ключи: замах, перед касанием, касание, провод, `{ ...база, at: 1 }`.
-2. `node tools/bake/fit-path.ts sword.0 40` сам подвинет руки, чтобы кисти были в пределах, а вещь шла мимо тела. Третий довод: модель вещи, если она называется не как семейство: `fit-path.ts sword.0 40 melee/sword-frost`. Без готовой модели скажет, чем её собрать.
-   Печатает **только** `right` и `left` каждого ключа. Остальное в ключе (`lean hips hipTurn head stand hit hook second free fling`) остаётся вашим: заменяйте в строке одни руки, а не всю строку. У ключа без своих рук, обычно это −1, строка пустая: так и надо, он берёт стойку.
-3. `node tools/bake/grip.ts sword.0 weapon=melee/sword` проверит каждый кадр по [GRIP](GRIP.md). Без имени сцены пройдёт твёрдая выборка (около 90 сцен, она же в тесте молота). `full` полный набор: перекат из каждого кадра каждого удара, все стороны бега, 30, 60 и 120 кадров в секунду. `0/3 1/3 2/3` три части, счёт с нуля, их запускают рядом. `kinds` свод по видам нарушений вместо списка сцен. Ни одной сцены это ошибка с кодом 1.
-   - `hard` без ткани, впятеро быстрее: для подбора ключей. Перед сдачей обязательно без него.
-   - `rough` грубая вещь из `HOLDS` вместо модели, пока её нет.
-   - `offhand=melee/daggers` вещь в левой руке: второй кинжал, лук. Проверяется так же, как правая: пальцы, ладонь, тело, земля. Лук: `weapon=ranged/bow` сам встанет в левую руку.
-4. Раскадровка: `shot.ts who=hero:melee/sword act=sword.0 t=all:8 cam=front,close cols=8`. Любая сцена проверки: `act=@перекат из hammer.2 кадр 17`, имя без запятых и без частоты, `t` от начала сцены.
-5. Свой тест по образцу «молот: …» в `tools/bake/grip.test.ts`.
+Order of work:
+1. Rough keys: windup, before the touch, touch, follow-through, `{ ...base, at: 1 }`.
+2. `node tools/bake/fit-path.ts sword.0 40` moves the hands itself, so that the wrists are within limits and the item passes by the body. The third argument is the item model, if it is not named after the family: `fit-path.ts sword.0 40 melee/sword-frost`. Without a ready model it says how to build one.
+   It prints **only** `right` and `left` of every key. The rest of the key (`lean hips hipTurn head stand hit hook second free fling`) stays yours: replace only the hands in the line, not the whole line. A key without its own hands, usually −1, has an empty line: that is right, it takes the stance.
+3. `node tools/bake/grip.ts sword.0 weapon=melee/sword` checks every frame against [GRIP](GRIP.md). Without a scene name it goes through a fixed sample (about 90 scenes, the same as in the hammer test). `full` is the full set: a roll out of every frame of every strike, all running directions, 30, 60 and 120 frames per second. `0/3 1/3 2/3` are three parts counting from zero, run side by side. `kinds` is a summary by kind of violation instead of a list of scenes. Not a single scene is an error with code 1.
+   - `hard` is without cloth, five times faster: for tuning keys. Before handing in, always without it.
+   - `rough` uses a rough item from `HOLDS` instead of the model while there is none.
+   - `offhand=melee/daggers` is an item in the left hand: the second dagger, the bow. It is checked like the right one: fingers, palm, body, ground. Bow: `weapon=ranged/bow` goes to the left hand by itself.
+4. Storyboard: `shot.ts who=hero:melee/sword act=sword.0 t=all:8 cam=front,close cols=8`. Any scene of the check: `act=@roll out of hammer.2 frame 17`, the name without commas and without the frame rate, `t` from the start of the scene.
+5. Your own test modeled on the hammer one in `tools/bake/grip-moves.test.ts`.
 
-**Допустимый остаток.** Кисти, пальцы, вещи, фонарь, голова и стопы: ноль. Ткань ноль не даёт: край накидки лежит на руке, в кувырке и падении складки между телом и землёй. Её остаток задаёт список `CLOTH` в `tools/bake/grip.test.ts`: вид нарушения, сколько кадров выборки, глубина в метрах. Для своего оружия заведите такой же список: возьмите числа из `grip.ts weapon=… kinds`, но не больше, чем у молота, по глубине. Глубже или новый вид (например, ткань в голове) это ошибка ключей, а не повод поднять число. Худший кадр каждого вида посмотрите игровой камерой.
+**Allowed remainder.** Hands, fingers, items, lantern, head and feet: zero. Cloth does not give zero: the edge of the cape lies on the arm, in a roll and a fall there are folds between the body and the ground. Its remainder is set by the `CLOTH` list in `tools/bake/grip-run.ts`: kind of violation, how many frames of the sample, depth in meters. Make the same list for your weapon: take the numbers from `grip.ts weapon=… kinds`, but in depth not more than the hammer's. Deeper or a new kind (for example, cloth in the head) is an error of the keys, not a reason to raise the number. Look at the worst frame of every kind with the game camera.
 
-Кувырок, падения, гибель, вставание, отдых и выстрел общие и подогнаны под молот. Жесты и толчок от удара общие для всех. Если с вашей вещью они плохи, добавьте своё исполнение тем же `addMoves`: `'sword.dodge'` заменит `dodge`, пока в руках меч. Мечу, кинжалам, перчаткам, косе и копью это понадобится.
+The roll, falls, death, getting up, rest and shot are common and fitted to the hammer. Gestures and the push from a hit are common to all. If they look bad with your item, add your own version with the same `addMoves`: `'sword.dodge'` replaces `dodge` while the sword is in the hands. The sword, daggers, gloves, scythe and spear will need this.
 
-### Слои движения
+### Motion layers
 
-Герой складывается из четырёх слоёв. Каждый живёт своими часами, игра ни одного не ждёт, любой прерывается в любом кадре.
+The hero is made of four layers. Each lives by its own clock, the game waits for none of them, any one can be interrupted at any frame.
 
-| Слой | Откуда | Чем владеет |
+| Layer | From where | What it owns |
 |---|---|---|
-| Ноги | скорость `vx vz` | Стопы, таз на ходу |
-| Движение `act` | удар, `dodge down death rise rest shoot`, свои удары оружия | Всё тело, на бегу кроме ног |
-| Жест `over` | `potion throw place boost flash take light dig` в `gestures.ts` | Левая рука и **добавка** к корпусу и голове. Правая рука с оружием свободна |
-| Толчок `hero.hurt(dirX, dirZ, сила)` | удар по герою: направление в мире, сила 0…1 | Пружина корпуса и головы поверх всего. Движения `hurt` нет |
+| Legs | the speed `vx vz` | Feet, the pelvis on the move |
+| Motion `act` | a strike, `dodge down death rise rest shoot`, a weapon's own strikes | The whole body, except the legs when running |
+| Gesture `over` | `potion throw place boost flash take light dig` in `gestures.ts` | The left hand and an **addition** to the torso and head. The right hand with the weapon is free |
+| Push `hero.hurt(dirX, dirZ, force)` | a hit on the hero: direction in the world, force 0…1 | A spring of the torso and head on top of everything. There is no `hurt` motion |
 
-- **Кто кому уступает.** Левая рука слушается по порядку: крюк, удар, жест, стойка. Удар, берущийся второй рукой (`second`, `hook`), и кувырок жест гасят (`busy` считается сам), одноручный удар идёт вместе с жестом, корпус от жеста при этом получает треть. Последний жест вытесняет прошлый.
-- **Фонарь.** `hand: 'lamp'` (вспышка, действие по E, зажечь) играется рукой с фонарём. `hand: 'free'` (зелье, артефакт, копать) сам вешает фонарь на крюк, берёт вещь и потом забирает фонарь назад. У вида с фонарём на крюке жесты `'lamp'` играет только корпус.
-- **Вещь в жесте.** `heroView.item(модель)` до жеста; видна сама, пока кисть сомкнута на ней. Модель как оружие: ручка вдоль Y, радиус не толще `GRIP_R`, вещь над ладонью, образец `models/hero/flask.model.ts`. Второй кинжал, лук и левая перчатка на это время спрятаны.
-- **Артефакты.** Каждый id из `src/data` отнесён в `ARTIFACT` к одному из трёх жестов: бросить, поставить, усилить себя. Новый артефакт без строки в `ARTIFACT` уронит тест.
-- **`solo: true`** у движения: работает только правая рука, левая остаётся в стойке. Так сделан общий `shoot` (отдача и возврат, 0,42 с). Дальнему виду лучше своё: `'crossbow.shoot'` через `addMoves` заменит его, а `'bow.0'` заиграет, пока в мире идёт натяжение.
-- **Падение.** `down` с направлением `dash`: толчок спереди роняет на спину, в спину даёт `fall`, на колени и руку; корпус сам доворачивается по удару.
-- **Из мира в движения** переводит `Drive` (`drive.ts`): `hear(событие, s)` на каждое событие, `step(s, dt)` раз в кадр возвращает вход `heroView.update`. Он же говорит, какую вещь достать (`item`) и чем герой дрался последним (`slot`). Времена ударов, кувырка, падения и гибели приходят из состояния мира. Удар семейства подхватывается по имени `<семейство>.<номер>` сам: файлу оружия в `drive.ts` править нечего.
-- **Проверка.** `grip.ts new` жесты, удары по герою, падения и отдых; `grip.ts pairs hard` переходы из каждого движения в каждое; ключи те же (`hard full 0/4 kinds weapon=…`). Для своего оружия прогоните и `new`: стойка другая, путь левой руки тоже.
+- **Who yields to whom.** The left hand obeys in this order: hook, strike, gesture, stance. A strike that uses the second hand (`second`, `hook`) and a roll put the gesture out (`busy` is computed by itself), a one-handed strike goes together with the gesture, and the torso then gets a third of the gesture. The last gesture pushes out the previous one.
+- **Lantern.** `hand: 'lamp'` (flash, the E action, lighting) is played by the hand with the lantern. `hand: 'free'` (potion, artifact, digging) hangs the lantern on the hook by itself, takes the item and then takes the lantern back. For a kind with the lantern on the hook only the torso plays `'lamp'` gestures.
+- **An item in a gesture.** `heroView.item(model)` before the gesture; it is visible by itself while the hand is closed on it. The model is like a weapon: the handle along Y, the radius not thicker than `GRIP_R`, the item above the palm, sample `models/hero/flask.model.ts`. The second dagger, the bow and the left glove are hidden meanwhile.
+- **Artifacts.** Every id from `src/data` is assigned in `ARTIFACT` to one of three gestures: throw, place, boost oneself. A new artifact without a row in `ARTIFACT` fails a test.
+- **`solo: true`** on a motion: only the right hand works, the left stays in the stance. The common `shoot` is made so (recoil and return, 0.42 s). A ranged kind is better with its own: `'crossbow.shoot'` through `addMoves` replaces it, and `'bow.0'` plays while the draw goes on in the world.
+- **Falling.** `down` with the direction `dash`: a push from the front knocks the hero onto the back, a push in the back gives `fall`, onto the knees and a hand; the torso turns along the hit by itself.
+- **From the world to motions** translates `Drive` (`drive.ts`): `hear(event, s)` on every event, `step(s, dt)` once a frame returns the input of `heroView.update`. It also says which item to take out (`item`) and what the hero fought with last (`slot`). The times of strikes, roll, fall and death come from the state of the world. A family strike is picked up by the name `<family>.<number>` by itself: a weapon file has nothing to edit in `drive.ts`.
+- **Check.** `grip.ts new` is gestures, hits on the hero, falls and rest; `grip.ts pairs hard` transitions from every motion into every other; the flags are the same (`hard full 0/4 kinds weapon=…`). For your own weapon run `new` too: the stance is different, and so is the path of the left hand.
 
-Инвентарь: `createStand(place, s)` из `stand.ts` это готовый `host.hero`: живой герой в нынешних вещах, поворот мышью, `refresh()` после смены вещи, `dispose()` при закрытии.
+Inventory: `createStand(place, s)` from `stand.ts` is a ready `host.hero`: a living hero in the current items, turned with the mouse, `refresh()` after an item change, `dispose()` on closing.
 
-## Броня
+## Armor
 
-Модель заменяет `hero/body`, голова отдельно. `kind: 'hero'`, `bones: BONES` из `src/view/hero/rig.ts`, скелет не менять. Треугольников вместе с головой до 25 000, то есть броне до 14 400. Какая кость ведёт точку, решают готовые функции `models/hero/skin.ts`: `torso skirt sleeve leg cape cloak`. Части обычной одежды берите из `body.model.ts`: `tunic trousers boots sleeves gloves cape`. Перчатки берите всегда оттуда: по ним проверяются пальцы. В игре `heroView.dress(модель)`. Прежняя броня и прежнее оружие уходят со сцены вместе со своей толпой, сам герой уходит вызовом `heroView.free()`. Впишите её в `MODELS` в `src/view/hero/stand.ts` как `armor/<вид>`. Проверка: `grip.ts run body=hero/knight`, `down` и `grip.ts new body=hero/knight`: жесты поднимают левую руку выше плеча, наплечник ей мешать не должен.
+The model replaces `hero/body`, the head is separate. `kind: 'hero'`, `bones: BONES` from `src/view/hero/rig.ts`, do not change the skeleton. Up to 25,000 triangles together with the head, so up to 14,400 for armor. Which bone leads a point is decided by the ready functions of `models/hero/skin.ts`: `torso skirt sleeve leg cape cloak`. Take parts of the ordinary clothes from `body.model.ts`: `tunic trousers boots sleeves gloves cape`. Always take the gloves from there: the fingers are checked by them. In the game `heroView.dress(model)`. The previous armor and weapon leave the scene together with their crowd, the hero leaves with the call `heroView.free()`. Add it to `MODELS` in `src/view/hero/stand.ts` as `armor/<kind>`. Check: `grip.ts run body=hero/knight`, `down` and `grip.ts new body=hero/knight`: gestures raise the left hand above the shoulder, a pauldron must not get in its way.
 
-## Враг
+## Foe
 
-1. Модель с костями, образец `models/mobs/common/shoroh.model.ts`. До 16 костей у мелких, до 48 у остальных. Родитель в списке раньше ребёнка, пары `.L` и `.R`.
-2. Движения в `src/view/anim/<имя>.ts`, образец `shoroh.ts`. Кость: наклон вперёд, поворот влево, завал в радианах, сдвиг x, y, z, растяжение. Обязательны круговые `idle` и `run`, ещё `death` и каждая атака под своим именем из `src/data/foes.ts` (`shoroh.bite`). `stride` это метры на круг бега. Лапы, которые не должны уходить в землю и скользить, перечислите в `paws`: кость, точки подошвы в покое (первая стоит на месте) и `on`, доля круга, когда лапа на земле. Дорожка поправится сама при загрузке, в кадре это ничего не стоит.
-3. Строка в `MOBS` в `tools/bake/mobs.ts`: враг появится на странице и в снимках.
-4. В игре на каждого `new Mob(kind, номер)`, в кадре `update(x, z, угол, действие, dt)` и `write(crowd.bones, actor.row)`, при попадании `flinch`, при возврате в запас `clear`.
+1. A model with bones, sample `models/mobs/common/rustle.model.ts`. Up to 16 bones for small ones, up to 48 for the rest. A parent is earlier in the list than its child, `.L` and `.R` pairs.
+2. Motions in `src/view/anim/<name>.ts`, sample `rustle.ts`. A bone: lean forward, turn left, roll in radians, shift x, y, z, stretch. Looping `idle` and `run` are required, also `death` and every attack under its own name from `src/data/foes.ts` (`rustle.bite`). `stride` is meters per running cycle. List the paws that must not sink into the ground or slide in `paws`: the bone, the points of the sole at rest (the first one stays in place) and `on`, the share of the cycle when the paw is on the ground. The track is corrected by itself on loading, in the frame it costs nothing.
+3. A row in `MOBS` in `tools/bake/mobs.ts`: the foe appears on the page and in screenshots.
+4. In the game for each one `new Mob(kind, number)`, in the frame `update(x, z, angle, action, dt)` and `write(crowd.bones, actor.row)`, on a hit `flinch`, on return to the pool `clear`.
 
-### Ступени
+### Steps
 
-Камера всегда на одном расстоянии от героя, поэтому герою и оружию вторая ступень не нужна: она бы никогда не включилась. Врагам толпы нужна: она идёт в тени и рисует всех врагов на Низком качестве, поэтому глаза, зубы и язык на ней оставляйте простыми гранями. На Среднем и Высоком враг всегда в полной модели, рядом и вдали; лишние грани снимает последний шаг запекания (`finish` в `tools/bake/thin.ts`). `lods: 2` и `simpler(детали, доля, что выбросить)` из набора. У Шороха 6118 и 2594 треугольника, мелкому врагу не больше 6500 и 2800.
+The camera is always at the same distance from the hero, so the hero and weapons do not need a second step: it would never turn on. Crowd foes need it: it goes into the shadow and draws all foes on Low quality, so leave the eyes, teeth and tongue on it as simple facets. On Medium and High a foe is always in the full model, near and far; extra faces are removed by the last step of baking (`finish` in `tools/bake/thin.ts`). `lods: 2` and `simpler(parts, share, what to drop)` from the kit. Rustle has 6118 and 2594 triangles, a small foe at most 6500 and 2800.
 
-### Память
+### Memory
 
-В кадре ничего не выделяется: `node --expose-gc --min-semi-space-size=128 --max-semi-space-size=128 tools/bake/garbage.ts` покажет байты на кадр. Векторы только `vec()` из `anim/vec.ts`, это Float64Array: обычные массивы и `Math.hypot` кладут числа в кучу незаметно.
+Nothing is allocated in the frame: `node --expose-gc --min-semi-space-size=128 --max-semi-space-size=128 tools/bake/garbage.ts` shows bytes per frame. Vectors only from `vec()` of `anim/vec.ts`, it is a Float64Array: ordinary arrays and `Math.hypot` quietly put numbers on the heap.
 
-Угол `sim` в поворот модели: `Math.PI / 2 - angle`.
+The `sim` angle into the turn of the model: `Math.PI / 2 - angle`.
 
-## Перед сдачей
+## Before handing in
 
-- Крупно и с игровой камеры, холод и тепло, рядом с эталоном.
-- Силуэт узнаётся с игровой камеры, нет ровных пятен без росписи.
-- `run.ts` без `✗`, повтор с `--force` не меняет файлы, `check.ts --ticket` зелёный.
+- Close up and from the game camera, cold and warm, next to the reference.
+- The silhouette is recognized from the game camera, there are no flat spots without painting.
+- `run.ts` without `✗`, a repeat with `--force` does not change files, `check.ts --ticket` is green.

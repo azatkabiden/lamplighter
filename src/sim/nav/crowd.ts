@@ -3,31 +3,31 @@ import type { Grid } from './grid.ts';
 import { HERE } from './paths.ts';
 import type { Agent } from './paths.ts';
 
-/** На столько секунд вперёд существо видит столкновение. */
+/** An actor sees a collision this many seconds ahead. */
 const AHEAD = 0.9;
-/** Личное место сверх радиусов, м. */
+/** Personal space beyond radii, m. */
 const ELBOW = 0.08;
-/** Что пробуем: поворот от желаемого направления, доля скорости, цена. Дешёвые первыми: остальные чаще отсекаются. */
+/** What we try: turn from desired direction, speed share, cost. Cheap first: the rest get cut off more often. */
 const TRIES = [[0, 1], [0.45, 1], [-0.45, 1], [0, 0.5], [0.45, 0.5], [-0.45, 0.5], [0, 0], [0.9, 1], [-0.9, 1], [1.4, 1], [-1.4, 1], [2, 1], [-2, 1]].map(([a, k]) => {
   const c = cos(a), n = sin(a);
-  // Стоять чуть хуже, чем медленно идти. Равных обходят справа, чтобы двое не качались в одну сторону.
+  // Standing is slightly worse than walking slowly. Equals are passed on the right, so two don't sway the same way.
   return { c, n, k, extra: Math.sqrt((c * k - 1) * (c * k - 1) + n * k * n * k) + (k ? 0 : 0.7) + (a < 0 ? 0.04 : 0) };
 });
 
-/** Тела шага: числа по столбцам, чтобы не ходить по объектам в парных циклах. Живёт один шаг. */
+/** Tick bodies: numbers in columns, so pair loops don't walk objects. Lives one tick. */
 export function makeCrowd() {
   let size = 0;
   const col = (): Float64Array => new Float64Array(size);
   const c = {
     n: 0,
     x: col(), z: col(), r: col(), vx: col(), vz: col(),
-    /** Обратная масса: 0 не сдвинуть. */
+    /** Inverse mass: 0 can't be moved. */
     w: col(),
-    /** 0 — ни с кем не сталкивается, 1 — на земле, 2 — в воздухе. */
+    /** 0: collides with nobody, 1: on the ground, 2: in the air. */
     layer: col(),
-    /** Хочет идти, иначе стоит и другим не уступает. */
+    /** Wants to walk, else stands and doesn't yield to others. */
     going: col(), dx: col(), dz: col(), gx: col(), gz: col(),
-    /** Дошёл или ждёт за дошедшими. */
+    /** Arrived or waits behind the arrived. */
     settled: col(), soft: col(),
   };
   const names = ['x', 'z', 'r', 'vx', 'vz', 'w', 'layer', 'going', 'dx', 'dz', 'gx', 'gz', 'settled', 'soft'] as const;
@@ -42,10 +42,10 @@ export function makeCrowd() {
 }
 export type Crowd = ReturnType<typeof makeCrowd>;
 
-/** Дошёл до своего места и встал так далеко от цели, что перед ним ещё поместятся: он не сдвинется, ждать за ним нечего. */
+/** Arrived at its spot and stopped so far from the target that more fit ahead: it won't move, no point waiting behind it. */
 export const aloof = (c: Crowd, i: number, j: number, left: number): boolean => c.settled[j] === HERE && left > c.r[j] + 2 * c.r[i] + 0.6;
 
-/** ahead: сколько кому идти, near: ближе скольких метров к цели стоящий без дела занимает место. Впереди стоит тот, кто ближе к той же цели и уже никуда не идёт: место занято, пора ждать. */
+/** ahead: how far each must go, near: closer than how many meters to the target an idle one takes a spot. Ahead stands one closer to the same target and going nowhere: the spot is taken, time to wait. */
 export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j: number) => number, slack: number, near: (j: number) => number): boolean {
   const goalLeft = ahead(i) + slack;
   for (let j = 0; j < c.n; j++) {
@@ -59,7 +59,7 @@ export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j
       const left = ahead(j);
       if (left < goalLeft && !aloof(c, i, j, left)) return true;
     } else {
-      // Стоящий без цели (бьёт, ждёт) занимает место сам по себе, только если он у цели.
+      // One standing without a target (attacking, waiting) takes a spot by itself only if at the target.
       const tx = c.gx[i] - c.x[j], tz = c.gz[i] - c.z[j], d = Math.sqrt(tx * tx + tz * tz);
       if (d < goalLeft && d < near(j)) return true;
     }
@@ -67,14 +67,14 @@ export function mustQueue(c: Crowd, i: number, dx: number, dz: number, ahead: (j
   return false;
 }
 
-/** Цена разворота. */
+/** Turning cost. */
 const BACK = 1.5;
-/** Соседи того, кто сейчас думает: место от него, радиус, скорость. */
+/** Neighbors of the one thinking now: offset from it, radius, speed. */
 const MAX = 16;
 const nx = new Float64Array(MAX), nz = new Float64Array(MAX), nc = new Float64Array(MAX), nvx = new Float64Array(MAX), nvz = new Float64Array(MAX), share = new Float64Array(MAX);
 /**
- * Выбрать скорость: ближе всего к желаемой, без столкновений и без метаний. Пробует дюжину направлений.
- * Идущие навстречу делят поворот поровну, стоящего обходит тот, кто идёт. patience: чем дольше застрял, тем слабее уступает.
+ * Pick velocity: closest to desired, no collisions, no thrashing. Tries a dozen directions.
+ * Head-on walkers split the turn, a stander is passed by the walker. patience: the longer stuck, the less it yields.
  */
 export function steer(c: Crowd, g: Grid, i: number, ag: Agent, dx: number, dz: number, v: number, left: number, patience: number, fly: boolean): void {
   const x = c.x[i], z = c.z[i], r = c.r[i], vx = c.vx[i], vz = c.vz[i], near = v * AHEAD * 1.3 + r, layer = c.layer[i], goal = left < 1e8;
@@ -83,9 +83,9 @@ export function steer(c: Crowd, g: Grid, i: number, ag: Agent, dx: number, dz: n
     const px = c.x[j] - x, pz = c.z[j] - z, R = c.r[j], reach = near + R;
     if (px > reach || px < -reach || pz > reach || pz < -reach || j === i || c.layer[j] !== layer) continue;
     const dd = px * px + pz * pz, sum = r + R + ELBOW;
-    // Тот, кто сзади и не задевает, не мешает.
+    // One behind and not touching doesn't interfere.
     if (dd > reach * reach || (px * dx + pz * dz < -0.3 * R && dd > sum * sum)) continue;
-    // Цель внутри чужого тела: к нему и идём.
+    // Target inside another body: go to that body.
     const tx = c.gx[i] - c.x[j], tz = c.gz[i] - c.z[j];
     if ((goal && tx * tx + tz * tz < R * R) || (c.soft[i] && c.soft[j])) continue;
     const both = c.going[j] === 1 && c.settled[j] === 0;
@@ -95,20 +95,20 @@ export function steer(c: Crowd, g: Grid, i: number, ag: Agent, dx: number, dz: n
   }
   const walls = g.clear[g.cellAt(x, z)] <= r + v * 0.4 + 0.4, shore = !fly && g.risky(x, z);
   const wx = dx * v, wz = dz * v;
-  // Впереди никого и ничего: обычный случай в поле.
+  // Nobody and nothing ahead: the usual case in open field.
   if (!n && !walls && !shore) { ag.tx = wx; ag.tz = wz; return; }
   const limit = Math.min(AHEAD, left / v + 0.1), urge = 2.6 * patience;
   let best = 1e9, bx = 0, bz = 0;
   for (let t = 0; t < TRIES.length; t++) {
     const { c: tc, n: tn, k, extra } = TRIES[t], cx = (wx * tc - wz * tn) * k, cz = (wx * tn + wz * tc) * k;
     const ox = cx - ag.tx, oz = cz - ag.tz;
-    // Отклонение от желаемого у каждой попытки постоянно, поэтому считано заранее.
+    // Each try's deviation from desired is constant, so precomputed.
     let cost = extra + (0.3 * Math.sqrt(ox * ox + oz * oz)) / v;
-    // Развернуться на ходу дорого: сначала постоять. Иначе в толкотне мечется туда-сюда.
+    // Turning around on the move is costly: stand first. Otherwise it dashes back and forth in a crush.
     if (cx * ag.tx + cz * ag.tz < 0) cost += BACK;
     if (cost >= best) continue;
     if (k > 0 && (walls || shore)) {
-      // Дальше полуметра смотреть нельзя: взгляд перескочит тонкую стену.
+      // Can't look farther than half a meter: the glance would jump a thin wall.
       const look = Math.min(0.3, 0.5 / (v * k)), qx = x + cx * look, qz = z + cz * look, room = walls ? g.room(qx, qz) - r : 1;
       if (room < 0) cost += Math.min(1.5, -room * 5);
       if (shore) { const cell = g.cellAt(qx, qz); if (g.deadly[g.top[cell]] === 1 && !g.deck[cell]) cost += 2; }
@@ -131,18 +131,18 @@ export function steer(c: Crowd, g: Grid, i: number, ag: Agent, dx: number, dz: n
   ag.tz = bz;
 }
 
-/** Насколько перекрытие исправляется за проход: быстро, но без рывка. */
+/** How much overlap is fixed per pass: fast but without a jerk. */
 const FIX = 0.06;
-/** Пары шага подряд: i, j. */
+/** Tick's pairs in a row: i, j. */
 const pairs: number[] = [];
 /**
- * Развести перекрывшихся в два приёма: part находит пары, push двигает. Новые места сразу в x, z, чтобы поправки от нескольких соседей не складывались с перебором.
- * Скорость внутрь соседа гасится, чужая не прибавляется.
+ * Separate overlapping in two steps: part finds pairs, push moves. New positions go into x, z at once so corrections from several neighbors don't add up to overshoot.
+ * Velocity into a neighbor is damped, none of another's is added.
  */
 export function part(c: Crowd): void {
   const { n, x, z, r } = c;
   let m = 0;
-  // Близкие пары ищем один раз: за шаг далёкие не успеют сойтись.
+  // Close pairs are found once: distant ones can't meet within a tick.
   for (let i = 0; i < n; i++) {
     const layer = c.layer[i];
     if (!layer) continue;
@@ -153,14 +153,14 @@ export function part(c: Crowd): void {
   }
   pairs.length = m;
 }
-/** Кто ещё протискивается сквозь соседа: им рано твердеть, иначе вытолкнет рывком. */
+/** Who's still squeezing through a neighbor: too early to solidify, or they'd be pushed out with a jerk. */
 export function inside(c: Crowd, keep: (i: number) => void): void {
   for (let q = 0; q < pairs.length; q += 2) {
     const i = pairs[q], j = pairs[q + 1];
     if (c.soft[i] && c.soft[j] && hypot(c.x[j] - c.x[i], c.z[j] - c.z[i]) < c.r[i] + c.r[j]) { keep(i); keep(j); }
   }
 }
-/** Один проход по найденным парам. false: все на своих местах. */
+/** One pass over found pairs. false: all in place. */
 export function push(c: Crowd): boolean {
   const { x, z, r } = c;
   let any = false;

@@ -2,13 +2,13 @@ import type { Difficulty, Profile, RunSpec } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { HERO } from '../../data/rules.ts';
 
-/** Правила по одному прогрессу: порядок уровней, открытия, куда ехать. */
+/** Rules on progress alone: level order, unlocks, where to go. */
 
-/** Свет: по 1 за каждый из 15 маяков. На Ночи и Тьме те же маяки, Света они не прибавляют. */
+/** Light: 1 per each of 15 beacons. Night and Darkness have the same beacons, they add no Light. */
 export const light = (p: Profile): number => p.beacons.dusk;
 export const stage = (p: Profile): number => Math.floor(light(p) / 3);
 
-/** До первого маяка ни лагеря, ни карты. */
+/** No camp or map before the first beacon. */
 export const campOpen = (p: Profile): boolean => p.beacons.dusk > 0;
 
 export function levelOpen(p: Profile, level: string, difficulty: Difficulty): boolean {
@@ -16,7 +16,7 @@ export function levelOpen(p: Profile, level: string, difficulty: Difficulty): bo
   return !!def && (difficulty === 'dusk' || p.unlocked.includes(`difficulty:${difficulty}`)) && def.number <= p.beacons[difficulty];
 }
 
-/** Всё, что положено за маяки и уровень героя. Слоты артефактов: 'slot:2' и 'slot:3', первый открыт всегда. */
+/** Everything due for beacons and hero level. Artifact slots: 'slot:2' and 'slot:3', the first is always open. */
 export function due(p: Profile): string[] {
   return [
     ...data.unlocks.filter((u) => p.beacons[u.difficulty] > data.levels[u.level].number).flatMap((u) => u.gives),
@@ -35,8 +35,8 @@ export function open(p: Profile, id: string): void {
 
 export const levelRun = (level: string, difficulty: Difficulty, seed: number): RunSpec =>
   ({ kind: 'campaign', level, difficulty, power: data.levels[level].power[difficulty], seed, conditions: [] });
-/** Первая вылазка новой игры. */
+/** First run of a new game. */
 export const firstRun = (seed: number): RunSpec => levelRun('1-1', 'dusk', seed);
-/** Куда герой попадает после вылазки. Лагерь помнит её сложность и Р: они нужны карте и лавке. */
+/** Where the hero goes after a run. The camp remembers its difficulty and P: map and shop need them. */
 export const homeRun = (p: Profile, last: Pick<RunSpec, 'difficulty' | 'power'>, seed: number): RunSpec =>
   (campOpen(p) ? { kind: 'camp', level: 'camp', difficulty: last.difficulty, power: last.power, seed, conditions: [] } : firstRun(seed));

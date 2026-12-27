@@ -10,12 +10,12 @@ import type { TrialsDay } from '../needs.ts';
 import { states } from './states.ts';
 import type { Tools } from './states.ts';
 
-/** Образцы записок из STORY, пока T86 не положил свои. */
+/** Note samples from STORY until T86 adds its own. */
 const NOTES: Record<string, string> = {
-  '1-1.1': '«Масло кончилось. Лес пока видно и так. И.»', '1-1.2': '«Тропа на месте. Телега нет. Захар»', '1-2.1': '«Грибы светят лучше маяка. Обидно.»', '1-3.2': '«Зажёг шесть огней. Никто не пришёл посмотреть. И.»', '2-1.1': '«Мостки держат одного. Или двух худых.»',
+  '1-1.1': '“Out of oil. The forest is visible without it, for now. — I.”', '1-1.2': "“The trail is there. The cart isn't. Zahar”", '1-2.1': '“The mushrooms outshine the beacon. Rude.”', '1-3.2': '“Lit six fires. Nobody came to look. — I.”', '2-1.1': '“The boardwalk holds one. Or two thin ones.”',
 };
 
-/** ?state=book-foes&scale=1.4&big&scheme=red-green&calm&bare. __ui.refuse: команды молчат, как сейчас у заглушек. */
+/** ?state=book-foes&scale=1.4&big&scheme=red-green&calm&bare. __ui.refuse: commands silent, as stubs now. */
 export function start(t: Tools): void {
   const q = new URLSearchParams(location.search), id = q.get('state') ?? 'book-foes', state = states.find((x) => x.id === id) ?? states[0];
   for (const [k, v] of Object.entries(NOTES)) data.text[`note.${k}`] ??= v;
@@ -25,9 +25,9 @@ export function start(t: Tools): void {
   const spec: RunSpec = { kind: 'camp', level: 'camp', difficulty: 'dusk', power: 20, seed: 5, conditions: [], ...state.spec };
   const p = t.starter(t.newProfile());
   p.beacons.dusk = 1;
-  const s = t.createSim(spec, p, { listeners: [] }), out = { refuse: q.has('refuse'), /** Своя игра теста вместо pretend. */ play: null as ((c: Command) => void) | null, keys: { KeyQ: 'Й', KeyE: 'У', Escape: 'Esc' } as Record<string, string> };
+  const s = t.createSim(spec, p, { listeners: [] }), out = { refuse: q.has('refuse'), /** The test's own game instead of pretend. */ play: null as ((c: Command) => void) | null, keys: { KeyQ: 'Q', KeyE: 'E', Escape: 'Esc' } as Record<string, string> };
   Object.assign(p, { beacons: { dusk: 0, night: 0, dark: 0 }, unlocked: [], decor: [], artifacts: [], lenses: ['plain'], seenItems: [] });
-  /** Коротко то, что сделают T84, T88 и T89. */
+  /** Briefly what T84, T88 and T89 will do. */
   const pretend = (c: Command): void => {
     const day = s.w.mod.trials as unknown as TrialsDay, run = (s.w.mod as { abyss?: { rest: boolean } }).abyss;
     if (c.type === 'decor') { const free = freeDecor(p); p.decor.push(c.id); if (free) Object.assign(p.parts, { meta: { free: free - 1 } }); else p.embers -= data.decor[c.id].price; }

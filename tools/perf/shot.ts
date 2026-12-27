@@ -1,4 +1,4 @@
-// Снимок пробы. node tools/perf/shot.ts out=имя shot=0 q=high w=1280 h=720 crowd=0 n=4 [eval=код]
+// Probe screenshot. node tools/perf/shot.ts out=name shot=0 q=high w=1280 h=720 crowd=0 n=4 [eval=code]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { launch, needProbe, root, serve } from './browser.ts';

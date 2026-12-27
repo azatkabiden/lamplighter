@@ -1,4 +1,4 @@
-// Печёт модели эталона F2 его же генератором в .cache/T02/m. node tools/perf/bake-f2.ts [имя…]
+// Bakes F2 reference models with its own generator into .cache/T02/m. node tools/perf/bake-f2.ts [name…]
 import { existsSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -30,7 +30,7 @@ if (process.argv[2] === '--one') {
   const run = async (): Promise<void> => {
     for (let n = jobs.shift(); n; n = jobs.shift()) {
       const code = await new Promise((done) => spawn(process.execPath, [import.meta.filename, '--one', n!], { stdio: 'inherit' }).on('exit', done));
-      if (code !== 0) { console.error('не испеклось', n); process.exitCode = 1; }
+      if (code !== 0) { console.error('did not bake', n); process.exitCode = 1; }
     }
   };
   await Promise.all(Array.from({ length: 6 }, run));

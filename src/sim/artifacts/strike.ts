@@ -7,12 +7,12 @@ import { ride, toss, toward } from './place.ts';
 import { boost, cue, mine } from './state.ts';
 import type { Use } from './state.ts';
 
-/** По врагам сразу: Ледяной колокол, Банка грома, Крюк. И помощники: Светлячки. */
+/** Instantly on foes: Ice Bell, Jar of Thunder, Hook. And helpers: Fireflies. */
 
 const chill = blow({ tag: 'artifact.bell', kind: 'artifact', element: 'cold', scale: 'hero', area: true, hitsAir: true, statuses: [status({ id: 'cold', stacks: N.bell.stacks })] });
 const bolt = blow({ tag: 'artifact.thunder-jar', kind: 'artifact', element: 'shock', scale: 'hero', base: N.jar.damage, hitsAir: true });
 const grab = blow({ tag: 'artifact.hook', kind: 'artifact', scale: 'hero', hitsAir: true });
-// Помощник жжёт понемногу, как лужа: прямой удар дважды в секунду сбивал бы мелким каждый замах.
+// A helper burns a little at a time, like a puddle: a direct hit twice a second would break every windup of small foes.
 const spark = blow({ tag: 'artifact.fireflies', kind: 'zone', element: 'light', scale: 'hero', base: N.fireflies.damage * N.fireflies.every, hitsAir: true });
 
 const bell: Use = (s, me) => { s.combat.strike(shape({ r: N.bell.radius }), me.x, me.z, 0, chill, { ...mine(me), swing: s.newId() }); };
@@ -20,11 +20,11 @@ const bell: Use = (s, me) => { s.combat.strike(shape({ r: N.bell.radius }), me.x
 const near = (at: Vec) => (a: Actor, b: Actor): number => hypot(a.x - at.x, a.z - at.z) - hypot(b.x - at.x, b.z - at.z) || a.id - b.id;
 const sees = (s: Sim, p: Vec, a: Actor): boolean => s.nav.ray(p.x, p.z, a.x, a.z, false) === 1;
 
-/** Спрятанного не берут, как и удары героя. */
+/** Hidden ones aren't targeted, same as with hero hits. */
 const seen = (s: Sim, a: Actor): boolean => !a.hidden || a.revealUntil > s.w.time;
 
 const thunder: Use = (s, me, aim) => {
-  // Прыгает от места прицела, но первая цель не дальше самого броска.
+  // Jumps from the aim point, but the first target is no farther than the throw itself.
   const first = (o: Actor): boolean => hypot(o.x - me.x, o.z - me.z) <= N.jar.reach + o.r;
   const n = N.jar, at = toss(s, me, aim, n.reach), swing = s.newId(), done: number[] = [];
   let from: Vec = at, mul = 1;
@@ -32,7 +32,7 @@ const thunder: Use = (s, me, aim) => {
     const a = s.near(from.x, from.z, n.radius).filter((o) => !done.includes(o.id) && (i > 0 || first(o)) && seen(s, o) && s.combat.canHit(me.team, o, bolt) && sees(s, from, o)).sort(near(from))[0];
     if (!a) break;
     done.push(a.id);
-    // Погибший уйдёт в запас, место нужно и после удара.
+    // The dead go back to the pool; the spot is needed after the hit too.
     const next = { x: a.x, z: a.z };
     cue(s, 'thunder-jar', a.id, next, i);
     s.combat.hit(a, bolt, { source: me.id, team: me.team, x: from.x, z: from.z, swing, index: i, mul, secondary: i > 0 });
@@ -42,7 +42,7 @@ const thunder: Use = (s, me, aim) => {
   return done.length > 0;
 };
 
-/** Лёгкого тянет к герою, к остальным тянет героя. Стена на пути: не зацепить. */
+/** Light ones are pulled to the hero, for others the hero is pulled to them. Wall in the way: can't hook. */
 const hook: Use = (s, me, aim) => {
   const n = N.hook, to = toward(me, aim);
   const along = (a: Actor): number => (a.x - me.x) * to.x + (a.z - me.z) * to.z;
@@ -63,7 +63,7 @@ const hook: Use = (s, me, aim) => {
   }
   return false;
 };
-/** Замершего и замедленного крюк везёт так же быстро. После ai и до nav: думать цель от этого не начнёт, а свой tempo combat вернёт в начале шага. */
+/** The hook moves frozen and slowed ones just as fast. After ai and before nav: it won't start thinking about a target, and combat restores its tempo at the tick start. */
 export function stepHook(s: Sim): void {
   const st = s.w.mod.artifacts, a = st.hooked ? s.actor(st.hooked) : null, d = a?.drive;
   if (!a || a.dead || d?.mode !== 'pull' || d.t >= d.time) st.hooked = 0;

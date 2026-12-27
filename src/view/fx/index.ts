@@ -1,8 +1,8 @@
-// Эффекты. Снаружи:
-//   const fx = createFx(view, { quality: 'high', height: (x, z) => высота земли, lamp: высота огня маяка });
-//   listeners: [fx.on]                      события sim
-//   fx.frame(s.w, alpha, dt, camera.position); view.setLamps(лампы мира и fx.lamps); view.render(…);
-//   fx.add(book); fx.play('имя', x, z, { face, r });   свои эффекты, язык в look.ts
+// Effects. From outside:
+// const fx = createFx(view, { quality: 'high', height: (x, z) => ground height, lamp: beacon flame height });
+// listeners: [fx.on]                      sim events
+// fx.frame(s.w, alpha, dt, camera.position); view.setLamps(world lamps and fx.lamps); view.render(…);
+// fx.add(book); fx.play('name', x, z, { face, r });   own effects, language in look.ts
 import type * as THREE from 'three';
 import type { GameEvent } from '../../core/events.ts';
 import type { Layer, WorldView } from '../../core/types.ts';
@@ -25,22 +25,22 @@ export type * from './look.ts';
 export type { Scheme } from './inks.ts';
 export type { Ribbon } from './engine.ts';
 export const BOOKS: readonly Book[] = [combat, elite, artifacts, world];
-/** Плотность частиц по качеству. Важное для чтения боя (key) не редеет никогда. */
+/** Particle density by quality. What matters for reading combat (key) never thins out. */
 export const DENSITY: Record<Level, number> = { low: 0.45, medium: 0.75, high: 1 };
 
 export interface FxOptions {
   quality?: Level;
-  /** «Меньше вспышек», «Меньше движения», схема цветов зон, числа урона. */
-  lessFlashes?: boolean; lessMotion?: boolean; /** жирный край опасных зон */ bold?: boolean; scheme?: Scheme; numbers?: boolean;
-  /** Высота земли и высота огня маяка над его основанием. */
+  /** "Fewer flashes", "Reduce motion", zone color scheme, damage numbers. */
+  lessFlashes?: boolean; lessMotion?: boolean; /** bold edge of danger zones */ bold?: boolean; scheme?: Scheme; numbers?: boolean;
+  /** Ground height and beacon flame height above its base. */
   height?: (x: number, z: number) => number; lamp?: number;
-  /** Стены уровня: за ними опасная зона не рисуется, туда она и не бьёт. */
+  /** Level walls: no danger zone is drawn behind them, it doesn't hit there either. */
   walls?: readonly Segment[];
 }
 type Actor = WorldView['actors'][number];
 type How = Partial<Pick<Place, 'y' | 'face' | 'r' | 'arc' | 'tx' | 'ty' | 'tz' | 'anchor' | 'dir' | 'scale' | 'wait'>>;
 const CHEST = 0.85;
-/** Ведут свою линию от точки к точке: общий розыгрыш по имени им не подходит. */
+/** They drive their own line point to point: the shared by-name playback doesn't suit them. */
 const OWN = new Set(['hook', 'thunder-jar']);
 
 export function createFx(view: View, o: FxOptions = {}) {
@@ -50,7 +50,7 @@ export function createFx(view: View, o: FxOptions = {}) {
   let w: WorldView | null = null, prized = -9;
   const bolt = { x: 0.5, z: 0.5, at: -9.5 }, layers = new Map<number, Layer>();
 
-  /** Имя из трёх частей без склейки строк: в бою их десятки в секунду. */
+  /** Three-part name without string concatenation: there are dozens per second in combat. */
   const names = new Map<string, Map<string, Map<string | number, Effect | null>>>();
   function named(kind: string, id: string, sub: string | number = ''): Effect | null {
     let ids = names.get(kind);
@@ -76,7 +76,7 @@ export function createFx(view: View, o: FxOptions = {}) {
   set({ quality: 'high', ...o });
 
   const at = (x: number, z: number): Place => fx.at(x, z, height(x, z));
-  /** Сыграть в here. value: число из cue. */
+  /** Play into here. value: number from the cue. */
   function go(e: Effect | null | undefined, times = 1, value = 0): boolean {
     if (!e) return false;
     if (e.r === 'value' && value > 0) here.r = value;
@@ -84,7 +84,7 @@ export function createFx(view: View, o: FxOptions = {}) {
     fx.play(e, here, times);
     return true;
   }
-  /** Сыграть по имени. Нет такого: false. y от земли. */
+  /** Play by name. No such one: false. y from the ground. */
   function play(name: string, x: number, z: number, how?: How, times = 1, value = 0): boolean {
     if (!effects[name]) return false;
     at(x, z);
@@ -93,15 +93,15 @@ export function createFx(view: View, o: FxOptions = {}) {
   }
   const zones = makeZones(fx, looks, (name, x, z, face, r) => { if (!effects[name]) return; at(x, z); here.face = face; here.r = r; go(effects[name]); }, height, o.walls);
 
-  // ───────────── События
+  // ───────────── Events
 
   const actor = (id: number): Actor | undefined => (w ? moment.find(id) : undefined);
   const hero = (): Actor | undefined => (w ? moment.find(w.hero.id) : undefined);
-  /** На теле: летит вместе с ним. */
+  /** On the body: flies along with it. */
   function body(a: Actor): Place { at(a.x, a.z); here.anchor = a.id === w!.hero.id ? 0 : fx.anchor(a.id); here.scale = sizeOf(a); here.face = a.face; return here; }
   function on(name: string, a: Actor | undefined): void { if (a && effects[name]) { body(a); go(effects[name]); } }
   let where: keyof typeof WORLD_MATTER = 'forest';
-  /** Удары в этом кадре: сороковая искра за кадр ничего не добавит, а героя закроет. */
+  /** Hits this frame: a fortieth spark per frame adds nothing but covers the hero. */
   let busy = 0;
 
   type On = { [K in GameEvent['type']]?: (e: Extract<GameEvent, { type: K }>) => void };
@@ -151,7 +151,7 @@ export function createFx(view: View, o: FxOptions = {}) {
     swing(e) {
       const a = actor(e.actor), look = named('swing', e.id, e.step) ?? named('swing', e.id), s = look?.slashes?.[0], hit = data.melee[e.id]?.hits[e.step];
       if (!a || !s) return;
-      // Мазок начинается чуть раньше касания: остриё доходит до середины ровно в миг удара.
+      // The stroke starts slightly before contact: the tip reaches the middle exactly at the moment of the hit.
       const lead = Math.min(s.sweep * 0.6, e.windup * 0.4);
       at(a.x, a.z); here.anchor = e.actor === w!.hero.id ? 0 : fx.anchor(a.id); here.face = e.face; here.r = a.action?.data.reach ?? hit?.reach ?? 2; here.arc = hit?.arc ?? 2; here.dir = e.step % 2 ? -1 : 1; here.wait = e.windup - lead;
       go(look);
@@ -177,7 +177,7 @@ export function createFx(view: View, o: FxOptions = {}) {
       if (e.layer === 'ground') layers.delete(e.actor); else layers.set(e.actor, e.layer);
       if (!a || was === e.layer) return;
       const kind = e.layer === 'under' ? 'layer.under' : was === 'under' ? 'layer.out' : e.layer === 'air' ? 'layer.air' : 'layer.land';
-      // Нора героя: у артефакта свой вид.
+      // Hero's burrow: the artifact has its own look.
       if (a.id === w!.hero.id && (e.layer === 'under' || was === 'under')) return;
       body(a); go(named(kind, a.def) ?? effects[kind]);
     },
@@ -223,12 +223,12 @@ export function createFx(view: View, o: FxOptions = {}) {
     levelUp() { on('levelUp', hero()); },
     drop(e) {
       const d = w!.drops.find((q) => q.id === e.drop), rarity = d?.item?.rarity ?? 'legendary', gem = e.kind === 'item' ? rarity : e.kind === 'artifact' || e.kind === 'lens' ? 'legendary' : e.kind;
-      // Награда стража, босса или тайника: небо открывается ещё до падения вещи.
+      // Guardian, boss or stash reward: the sky opens before the item even falls.
       if (gem === 'legendary' && fx.now - prized < 4) play('drop.promised', e.x, e.z);
       at(e.x, e.z); go(named('drop', gem));
     },
     pickup(e) {
-      // У события нет места: вещь ещё лежит в списке, берём ближайшую такого рода.
+      // The event has no position: the item is still in the list, take the nearest of that kind.
       const { hero: me } = moment;
       let { x, z } = me, best = 9;
       for (let i = 0; i < w!.drops.length; i++) { const d = w!.drops[i], q = (d.x - me.x) ** 2 + (d.z - me.z) ** 2; if (d.kind === e.kind && q < best) { best = q; x = d.x; z = d.z; } }
@@ -253,9 +253,9 @@ export function createFx(view: View, o: FxOptions = {}) {
   };
 
   return {
-    /** Слушатель событий sim: зовётся внутри шага. До первого кадра молчит. */
+    /** sim event listener: called inside the tick. Silent until the first frame. */
     on: (e: GameEvent): void => { if (w) (handlers[e.type] as ((e: GameEvent) => void) | undefined)?.(e); },
-    /** Каждый кадр перед view.render. alpha: доля между шагами, dt: секунды кадра (0 при остановке кадра). */
+    /** Every frame before view.render. alpha: fraction between ticks, dt: frame seconds (0 during frame freeze). */
     frame(s: WorldView, alpha: number, dt: number, eye: THREE.Vector3): void {
       if (w !== s) { fx.clear(); zones.clear(); numbers.clear(); moment.clear(); layers.clear(); prized = bolt.at = -9; }
       w = s; busy = 0;
@@ -264,15 +264,15 @@ export function createFx(view: View, o: FxOptions = {}) {
       fx.finish();
     },
     add, play, set, bounce: moment.bounce,
-    /** Камень жезла в этом кадре: оттуда бьёт луч. null: в руке не жезл. */
+    /** Wand stone this frame: the beam fires from there. null: not holding a wand. */
     tip(p: ArrayLike<number> | null): void { const t = moment.tip; t.on = !!p; if (p) { t.x = p[0]; t.y = p[1]; t.z = p[2]; } },
-    /** Снаряды из руки: первые кадры сдвинуты к концу вещи. */
+    /** Projectiles from the hand: the first frames are shifted to the item's end. */
     lead(l: typeof moment.leads): void { moment.leads = l; },
-    /** Мир карты: из чего общие враги. */
+    /** Map's world: what common foes are made of. */
     world(id: keyof typeof WORLD_MATTER): void { where = id; },
-    /** Лампы этого кадра: до шести вспышек и до четырёх от зон, снарядов и предметов. Массив один и тот же. */
+    /** This frame's lamps: up to six flashes and up to four from zones, projectiles and items. Always the same array. */
     lamps: fx.lamps,
-    /** Лента за настоящим клинком: взять, каждый кадр push, в конце on = false. */
+    /** Ribbon behind a real blade: take it, push every frame, on = false at the end. */
     ribbon: fx.ribbon, push: fx.push,
     stats: fx.stats, engine: fx, zones, numbers,
     names: () => ({ effects: Object.keys(effects), zones: Object.keys(looks), shots: Object.keys(shelf.shots), auras: Object.keys(auras), props: Object.keys(shelf.props), throws: Object.keys(shelf.throws) }),

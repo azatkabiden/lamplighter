@@ -1,4 +1,4 @@
-// Эффекты и звуки мест леса: шорох куста, шляпка-трамплин, споры, паутина, телега, сторожевые огни.
+// Effects and sounds of forest places: bush rustle, trampoline cap, spores, web, cart, watchfires.
 import type { Book, Puff } from '../../fx/look.ts';
 
 const leaves = (n: number, o: Partial<Puff> = {}): Puff => ({ shape: 'leaf', ink: 'leaf', n, size: [0.17, 0.12], life: [0.5, 1], speed: [0.8, 2], lift: 0.7, drag: 2, fall: 3, from: 0.9, y: [0.6, 1.3], spin: 0.8, ...o });
@@ -18,7 +18,7 @@ export const book: Book = {
     'prop.target.open': { puffs: [{ shape: 'star', ink: 'gold', n: 1, size: [1, 0.4], life: [0.2, 0.25], y: [1.1, 1.1], key: true }, { shape: 'splinter', ink: 'wood', n: 8, size: [0.18, 0.1], life: [0.4, 0.7], speed: [2, 4], lift: 0.6, fall: 10, y: [0.9, 1.3], spin: 1.4 }] },
     'prop.forest.firepit.lit': { puffs: [{ ...flames(10), y: [0.2, 0.5] }] },
   },
-  // угли ещё живы: дымок, искры и жар видно от входа; разожжённый горит заметно ярче
+  // embers still alive: smoke, sparks and heat seen from the entrance; a lit one burns noticeably brighter
   props: {
     'forest.firepit.idle': {
       every: [
@@ -32,10 +32,10 @@ export const book: Book = {
       { rate: 6, puff: { shape: 'mote', ink: 'ember', n: 1, size: [0.12, 0.03], life: [0.8, 1.6], speed: [1, 2.2], lift: 0.95, fall: -0.4, from: 0.2, y: [0.6, 0.9] } },
     ] },
   },
-  // без опасной кромки: место доброе
+  // no danger edge: it's a kind place
   zones: { bush: { kind: 'plain', hide: true }, spores: { kind: 'plain', edge: 'soft', alpha: 0.25, every: [{ rate: 9, puff: motes(1, { on: 'circle', y: [0.1, 0.8], speed: [0.1, 0.4] }) }] } },
 };
-/** Имена звуков из src/audio: свои записи не нужны. */
+/** Sound names from src/audio: no own recordings needed. */
 export const sounds: Readonly<Record<string, string>> = {
-  'cue.forest.rustle': 'kustar.rustle', 'cue.forest.bounce': 'sporovik.cloud', 'cue.forest.web': 'salvage', 'cue.forest.cart': 'rogach.crash', 'cue.forest.watchfire': 'fire', 'cue.forest.glade': 'lantern', 'prop.target.open': 'wood', 'prop.forest.firepit.lit': 'fire',
+  'cue.forest.rustle': 'bushling.rustle', 'cue.forest.bounce': 'sporeling.cloud', 'cue.forest.web': 'salvage', 'cue.forest.cart': 'antlerback.crash', 'cue.forest.watchfire': 'fire', 'cue.forest.glade': 'lantern', 'prop.target.open': 'wood', 'prop.forest.firepit.lit': 'fire',
 };

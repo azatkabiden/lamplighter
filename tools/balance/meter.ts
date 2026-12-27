@@ -3,7 +3,7 @@ import type { Job, Place } from './jobs.ts';
 import type { Out } from './stands.ts';
 import type { Setup } from './worker.ts';
 
-/** Очередь замеров на потоки. Каждый замер помнится: сборка, стенд и зерно считаются один раз за прогон. */
+/** Measurement queue across threads. Each is remembered: build, stand and seed computed once per run. */
 export function makeMeter(threads: number, setup: Setup, seed = 1) {
   const memo = new Map<string, Promise<Out>>(), queue: { job: Job; ok: (o: Out) => void; fail: (e: Error) => void }[] = [], idle: Worker[] = [], all: Worker[] = [];
   const busy = new Map<Worker, { ok: (o: Out) => void; fail: (e: Error) => void }>();
@@ -25,7 +25,7 @@ export function makeMeter(threads: number, setup: Setup, seed = 1) {
   return {
     get done(): number { return done; },
     get left(): number { return queue.length + busy.size; },
-    /** n прогонов подряд. from: сдвиг зёрен, перепроверка берёт свежие. */
+    /** n runs in a row. from: seed offset, recheck takes fresh ones. */
     runs(stand: string, build: string, n: number, place: Place = 'low', from = 0): Promise<Out[]> {
       const list = Array.from({ length: n }, (_, i) => {
         const job: Job = { stand, build, seed: seed * 100_000 + from + i, place }, key = `${stand}|${build}|${job.seed}|${place}`;

@@ -1,30 +1,30 @@
 #!/bin/bash
-# Собирает build/Фонарщик.app из готовой dist/. Нужны только Command Line Tools.
+# Builds build/Lamplighter.app from a ready dist/. Needs only the Command Line Tools.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here="$root/shell/mac"
-ready="$root/build/Фонарщик.app"
-# Во временной папке: неудачная сборка не тронет готовую игру, а iCloud не добавит атрибутов под подпись.
+ready="$root/build/Lamplighter.app"
+# In a temporary folder: a failed build leaves the ready game alone, and iCloud adds no attributes under the signature.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-app="$work/Фонарщик.app"
-bin="$app/Contents/MacOS/Fonarshchik"
+app="$work/Lamplighter.app"
+bin="$app/Contents/MacOS/Lamplighter"
 log="$root/build/swiftc.log"
 
 fail() { echo "$1" >&2; exit 1; }
 
-[ "$(uname -s)" = Darwin ] || fail 'Сборка идёт только на Mac.'
+[ "$(uname -s)" = Darwin ] || fail 'This builds only on a Mac.'
 version=$(sw_vers -productVersion)
-[ "${version%%.*}" -ge 14 ] || fail "Нужна macOS 14 или новее, здесь $version."
-xcode-select -p >/dev/null 2>&1 || fail 'Нужны инструменты Apple. Выполни xcode-select --install и повтори.'
-[ -f "$root/dist/index.html" ] || fail "Нет готовой игры: $root/dist/index.html"
+[ "${version%%.*}" -ge 14 ] || fail "macOS 14 or newer is needed, this is $version."
+xcode-select -p >/dev/null 2>&1 || fail 'Apple tools are needed. Run xcode-select --install and try again.'
+[ -f "$root/dist/index.html" ] || fail "No built game: $root/dist/index.html. Run npm run build first."
 
 mkdir -p "$root/build" "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$here/Info.plist" "$app/Contents/Info.plist"
 cp "$here/icon.icns" "$app/Contents/Resources/icon.icns"
 cp -R "$root/dist" "$app/Contents/Resources/dist"
 
-# Одно приложение для обоих видов Mac: Apple Silicon и Intel.
+# One app for both kinds of Mac: Apple Silicon and Intel.
 compile() {
   for cpu in arm64 x86_64; do
     xcrun swiftc -O -parse-as-library -swift-version 5 -target "$cpu-apple-macosx14.0" "$@" \
@@ -32,19 +32,19 @@ compile() {
   done
   lipo -create "$work/arm64" "$work/x86_64" -output "$bin"
 }
-echo 'Собираю оболочку...'
+echo 'Building the shell...'
 if ! compile >"$log" 2>&1; then
-  echo '--- второй вид, для старого SDK ---' >>"$log"
-  compile -D REPLY_PLAIN >>"$log" 2>&1 || { cat "$log" >&2; fail "Swift не собрался, журнал: $log. Играть можно через shell/mac/play.command"; }
+  echo '--- second form, for the older SDK ---' >>"$log"
+  compile -D REPLY_PLAIN >>"$log" 2>&1 || { cat "$log" >&2; fail "Swift did not build, log: $log. You can play with shell/mac/play.command"; }
 fi
 
 xattr -cr "$app"
 codesign --force -s - "$app" && codesign --verify --strict "$app" ||
-  fail 'Подпись не удалась. Играть можно через shell/mac/play.command'
-echo 'Проверяю оболочку...'
-"$bin" --selftest || fail 'Самопроверка не прошла.'
+  fail 'Signing failed. You can play with shell/mac/play.command'
+echo 'Checking the shell...'
+"$bin" --selftest || fail 'The self-test failed.'
 rm -rf "$ready.new"
 cp -R "$app" "$ready.new"
 rm -rf "$ready"
 mv "$ready.new" "$ready"
-echo "Готово: $ready ($(du -sh "$ready" | cut -f1))"
+echo "Done: $ready ($(du -sh "$ready" | cut -f1))"

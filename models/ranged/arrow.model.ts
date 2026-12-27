@@ -1,4 +1,4 @@
-// Стрела в полёте: нос по +Z, середина в нуле.
+// Arrow in flight: nose along +Z, middle at zero.
 import { at, define } from '../kit/index.ts';
 import { arrow, BOW } from './parts.ts';
 

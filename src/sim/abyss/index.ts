@@ -9,31 +9,31 @@ import { content, type Weather } from './conditions.ts';
 import { bossAt, conditionsAt, floorSpec, lossOf, lostItems, restAfter, startsFor } from './rules.ts';
 
 interface Sum { embers: number; items: number }
-/** Что спуск проносит с этажа на этаж: каждый этаж это новый мир. */
+/** What the descent carries floor to floor: each floor is a new world. */
 interface Next extends Pick<Run, 'kills' | 'secrets' | 'xp' | 'embers' | 'found'> {
-  /** Зерно и первый этаж спуска, этаж, для которого это написано. */
+  /** Descent seed and first floor, the floor this is written for. */
   seed: number; from: number; floor: number;
   bonus: number; risks: number;
   seconds: number; levelFrom: number; news: string[];
-  /** Доли здоровья и запаса, заряд вспышки, перезарядки от начала нового этажа. */
+  /** Health and stock shares, flash charge, cooldowns from the start of the new floor. */
   hp: number; ammo: number; flash: number; cooldowns: World['cooldowns'];
 }
 interface State extends Weather {
   seed: number; from: number;
-  /** Рисков подряд. */
+  /** Risks in a row. */
   risks: number;
-  /** Герой на привале и ещё не выбрал; привал этого этажа уже был. */
+  /** Hero at the campfire and has not chosen yet; this floor's campfire already happened. */
   rest: boolean; rested: boolean;
-  /** Игру открыли снова на привале: показать его экран. */
+  /** Game reopened at a campfire: show its screen. */
   again: boolean;
   bonus: number; nextBonus: number;
   stake: Sum; lose: Sum;
-  /** Что осталось внизу, когда спуск сорвался. */
+  /** What stayed below when a descent failed. */
   lost?: Sum;
   ahead: { floor: number; power: number; conditions: string[]; boss: string }[];
 }
 interface Part {
-  /** Рекорд глубины по ближнему семейству и этажи, с которых можно начать. */
+  /** Depth record by melee family and floors you can start from. */
   records: Record<string, number>; starts: number[];
   next: Next | null;
 }
@@ -43,9 +43,9 @@ declare module '../../core/types.ts' {
 }
 declare module '../../core/api.ts' {
   interface AbyssApi {
-    /** Гасильщик без сцены с фонарём: в Бездне он воспоминание на любой глубине. */
+    /** The Snuffer without the lantern scene: in the Abyss it is a memory at any depth. */
     memory(): boolean;
-    /** Этот босс сейчас Тень Игната: Гасильщик 50-го этажа, имя и слова у него свои. */
+    /** This boss is now Ignat's Shadow: the floor 50 Snuffer, with own name and words. */
     shadow(def: string): boolean;
   }
 }
@@ -57,12 +57,12 @@ const blank = (seed: number, from: number): State => ({
   seed, from, risks: 0, rest: false, rested: false, again: false, bonus: 0, nextBonus: riskier(0), stake: { embers: 0, items: 0 }, lose: { embers: 0, items: 0 }, ahead: [], litAt: 0, sight: FOREVER, set: FOREVER,
 });
 
-/** Находки спуска, которые ещё у героя: разобранные уже стали угольками. */
+/** Descent finds still with the hero: salvaged ones already became embers. */
 const finds = (s: Sim, run: Run): string[] => run.found.filter((uid) => s.loot.find(uid));
 
-// ───────────── Этаж
+// ───────────── Floor
 
-/** Начало этажа. Без написанного прошлым этажом это начало спуска. */
+/** Floor start. Without what the previous floor wrote it is the descent start. */
 function enter(s: Sim): void {
   const { run, hero: h, mod, cooldowns } = s.w, mine = part(s), floor = depth(s), me = s.hero.actor();
   const next = mine.next?.floor === floor && hashText(`${mine.next.seed}:${floor}`) === run.seed ? mine.next : null;
@@ -80,18 +80,18 @@ function enter(s: Sim): void {
     h.flash = next.flash;
   }
   mod.loot.bonus = mod.abyss.bonus;
-  // Начал сразу с глубины, где не бывал: рекорд пойдёт со следующего этажа, до которого дойдёт сам.
+  // Started right at a depth never visited: the record counts from the next floor reached on one's own.
   const deepest = s.w.profile.counters['abyss.best'] ?? 0, own = floor > 1 && !next && floor > deepest ? 0 : floor, best = Math.max(own, deepest), family = s.hero.weapon('melee')?.family;
   mine.starts = startsFor(best);
   if (family && own) mine.records[family] = Math.max(own, mine.records[family] ?? 0);
   s.meta.best('abyss.best', own);
-  // Маяков в Бездне нет, а на арене босса он стоит ровно там, где спуск.
+  // There are no beacons in the Abyss, and on a boss arena it stands exactly where the descent is.
   for (const p of s.w.props) if (p.def === 'beacon') { p.dead = true; s.w.navVersion++; }
-  // На пробной арене спуска нет: ставим сами, иначе этаж без конца.
+  // The test arena has no descent: place it ourselves, otherwise the floor is endless.
   if (!s.w.props.some((p) => p.def === 'descent')) { const at = s.nav.nearest(me.x + 9, me.z, 1.2); s.level.prop('descent', at.x, at.z, { r: 1.2 }); }
 }
 
-/** Этаж пройден: начатые бои кончены, босс побеждён, рядом никого. */
+/** Floor passed: started fights are over, boss defeated, nobody nearby. */
 function passed(s: Sim): boolean {
   const { rooms } = s.w.mod.level, last = s.map.spots.find((p) => p.kind === 'boss'), room = last?.tags.find((t) => t.startsWith('room='));
   return !s.hero.inCombat() && !s.boss.active() && !rooms.some((r) => r.state === 'fight') && (!room || rooms[Number(room.slice(5))].state === 'clear');
@@ -100,7 +100,7 @@ function passed(s: Sim): boolean {
 function down(s: Sim): void {
   const { run, hero: h, mod, time } = s.w, m = mod.abyss, me = s.hero.actor(), floor = depth(s) + 1;
   if (mod.campaign.away) return;
-  // Отложенный разбор до счёта: иначе угольки за находки легли бы мимо того, что на кону.
+  // Deferred salvage before the count: otherwise its embers would miss what is at stake.
   s.loot.settleScrap();
   part(s).next = {
     seed: m.seed, from: m.from, floor, bonus: m.bonus, risks: m.risks,
@@ -116,9 +116,9 @@ function leave(s: Sim, spec: ReturnType<typeof floorSpec>): void {
   s.emit('travel', { spec });
 }
 
-// ───────────── Привал
+// ───────────── Campfire
 
-/** Что на кону. Пересчитывается, пока герой у костра: вещь могли разобрать. */
+/** What is at stake. Recomputed while the hero is by the fire: an item may get salvaged. */
 function weigh(s: Sim): void {
   const m = s.w.mod.abyss;
   m.stake.embers = s.w.run.embers;
@@ -130,7 +130,7 @@ function camp(s: Sim, p: Prop): void {
   const m = s.w.mod.abyss, floor = depth(s);
   if (!m.rested) {
     m.rest = m.rested = true;
-    // Добыча уже своя: что бы ни случилось у костра, это «забрать».
+    // The loot is already yours: whatever happens by the fire, this is "take".
     s.w.run.done = true;
     s.hero.rest(p);
     m.ahead = Array.from({ length: ABYSS.restEvery }, (_, i) => floor + 1 + i).map((f) => ({ floor: f, power: abyssPower(f), conditions: conditionsAt(m.seed, f), boss: bossAt(f) }));
@@ -139,7 +139,7 @@ function camp(s: Sim, p: Prop): void {
   s.emit('cue', { id: 'abyss.rest', actor: 0, x: p.x, z: p.z, value: floor });
 }
 
-/** Гибель и уход между привалами. Опыт остаётся. */
+/** Death and leaving between campfires. Experience stays. */
 function lose(s: Sim, run: Run): Sum {
   const gone = lostItems(run.seed, finds(s, run)), embers = Math.min(s.w.profile.embers, lossOf({ embers: run.embers, items: 0 }).embers);
   if (gone.length) s.loot.lose(gone);
@@ -149,9 +149,9 @@ function lose(s: Sim, run: Run): Sum {
 }
 
 /**
- * Бездна и условия вылазки (условия действуют и в испытаниях).
- * Спуск живёт в mod.abyss, между этажами в profile.parts.abyss.next. Счёт вылазки (run.embers, run.found, время) идёт за весь спуск.
- * E у спуска: следующий этаж, а после каждого третьего привал и cue abyss.rest. Закрыл экран привала — та же E покажет его снова.
+ * The Abyss and run conditions (conditions apply in trials too).
+ * The descent lives in mod.abyss, between floors in profile.parts.abyss.next. Run tally (run.embers, run.found, time) covers the whole descent.
+ * E at the descent: next floor, and after every third a campfire and cue abyss.rest. Closed the campfire screen — the same E shows it again.
  */
 export const abyss: Module<'abyss'> = {
   name: 'abyss',
@@ -171,7 +171,7 @@ export const abyss: Module<'abyss'> = {
       c?.start?.(s);
     }
   },
-  // Запись могла быть сделана до появления раздела.
+  // The save may predate the section.
   resume(s) { const m = (s.w.mod.abyss ??= blank(s.w.run.seed, depth(s))); m.again = m.rest; },
   steps: {
     mods(s) { for (const id of s.w.run.conditions) s.reg.conditions[id]?.mods?.(s); },
@@ -180,7 +180,7 @@ export const abyss: Module<'abyss'> = {
       if (!depth(s)) return;
       const m = s.w.mod.abyss, door = m.again ? s.w.props.find((p) => p.def === 'descent') : null;
       if (door) { m.again = false; camp(s, door); } else if (m.rest) weigh(s);
-      // Просьба взять фонарь держит Гасильщику последнюю каплю здоровья, а здесь просить некому.
+      // The request to take the lantern keeps the Snuffer's last drop of health, and there is nobody to ask here.
       const b = s.boss.active();
       if (b?.def === 'snuffer' && b.hpFloor > 0 && s.boss.phase(b) >= s.reg.bosses.snuffer.phases.length) b.hpFloor = 0;
     },
@@ -190,20 +190,20 @@ export const abyss: Module<'abyss'> = {
       const a = s.actor(e.actor);
       if (a?.team === 'foe') for (const id of s.w.run.conditions) { const foe = s.reg.conditions[id]?.foe; if (foe) s.addPerk(a, foe); }
     },
-    // Долгая ночь: любое попадание по врагу возвращает свет.
+    // Long Night: any hit on a foe brings the light back.
     hit(s, e) { if (e.source === s.w.hero.id && e.target !== e.source && e.amount + e.absorbed > 0) s.w.mod.abyss.litAt = s.w.time; },
-    // Голод: второго зелья до привала нет, привал снимает эту перезарядку сам.
+    // Hunger: no second potion before a campfire, the campfire clears this cooldown itself.
     potion(s) { if (s.w.run.conditions.includes('hunger')) s.w.cooldowns.potion.ready = FOREVER; },
     runOver(s, e) {
       const { run, mod } = s.w, m = mod.abyss;
       if (!depth(s)) return;
-      // campaign считает вылазку, только если сам её завершил.
+      // campaign counts a run only if it ended it itself.
       if (m.rested) s.meta.count('runs', 1);
       m.rest = false;
       part(s).next = null;
       if (e.result === 'win') return;
       const { embers } = lose(s, run);
-      // Итоги уже сняты: в них то, что осталось у героя.
+      // Results are already taken: they hold what the hero kept.
       if (mod.campaign.summary) mod.campaign.summary.embers -= embers;
     },
   },
@@ -214,7 +214,7 @@ export const abyss: Module<'abyss'> = {
       else if (p.wagon.filter((it) => !scrap.includes(it.uid)).length > STORAGE.wagon) s.emit('denied', { what: 'wagon' });
       else if (!s.w.mod.campaign.away) {
         const seed = Math.floor(s.rnd('level') * 4294967296);
-        // Первый этаж носит зерно всего спуска: по нему он себя и узнаёт.
+        // The first floor carries the whole descent's seed: it recognizes itself by it.
         leave(s, { ...floorSpec(seed, c.floor), seed });
       }
     },

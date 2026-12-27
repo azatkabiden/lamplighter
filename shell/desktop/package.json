@@ -1,8 +1,8 @@
 {
-  "name": "fonarshchik",
-  "productName": "Fonarshchik",
-  "version": "1.0.0",
-  "description": "Фонарщик: уютная экшен-RPG с видом сверху",
+  "name": "lamplighter",
+  "productName": "Lamplighter",
+  "version": "1.1.0",
+  "description": "Lamplighter: a cozy top-down action RPG",
   "homepage": "https://github.com/azatkabiden/lamplighter",
   "author": "Azat Kabiden",
   "private": true,
@@ -19,8 +19,8 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "local.fonarshchik",
-    "productName": "Fonarshchik",
+    "appId": "local.lamplighter",
+    "productName": "Lamplighter",
     "directories": { "output": "../../build/desktop" },
     "files": ["main.js", "store.js", "preload.cjs"],
     "extraResources": [{ "from": "../../dist", "to": "dist" }],
@@ -28,16 +28,16 @@
     "icon": "icon.png",
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }],
-      "artifactName": "Fonarshchik-Windows.${ext}"
+      "artifactName": "Lamplighter-Windows.${ext}"
     },
-    "nsis": { "oneClick": true, "perMachine": false, "shortcutName": "Фонарщик", "artifactName": "Fonarshchik-Windows-Setup.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "shortcutName": "Lamplighter", "artifactName": "Lamplighter-Windows-Setup.${ext}" },
     "linux": {
       "target": [{ "target": "AppImage", "arch": ["x64"] }, { "target": "tar.gz", "arch": ["x64"] }],
-      "artifactName": "Fonarshchik-Linux.${ext}",
-      "executableName": "fonarshchik",
+      "artifactName": "Lamplighter-Linux.${ext}",
+      "executableName": "lamplighter",
       "maintainer": "Azat Kabiden",
       "category": "Game",
-      "desktop": { "entry": { "Name": "Фонарщик", "Comment": "Уютная экшен-RPG" } }
+      "desktop": { "entry": { "Name": "Lamplighter", "Comment": "A cozy top-down action RPG" } }
     },
     "afterPack": "./pack.cjs"
   }

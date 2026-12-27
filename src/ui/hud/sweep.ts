@@ -1,6 +1,6 @@
 /**
- * Движение по времени мира. Анимация стоит на паузе, а долю ставит кадр: замедление боя, песочные часы и пауза
- * сами попадают в такт, на странице ничего не меняется. null: движение снято, вид снова за стилями.
+ * Motion on world time. Animation is paused, the frame sets the share: fight slow-mo, hourglass and pause
+ * keep the beat themselves, nothing changes on the page. null: motion removed, look back to styles.
  */
 export function sweep(node: Element, from: string, to: string): (share: number | null) => void {
   let anim: Animation | null = null, last = -1;

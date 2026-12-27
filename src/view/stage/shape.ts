@@ -1,12 +1,12 @@
-// Силуэт модели: по нему сцена узнаёт, что вещь закрывает героя. Меряется по сетке, руками ничего задавать не надо.
+// Model silhouette: the scene uses it to know an item covers the hero. Measured from the mesh, nothing to set by hand.
 import type { Blocker } from '../camera/index.ts';
 import { UNIT, type Model } from '../render/model.ts';
 
-/** Все размеры в метрах модели, середина в (cx, cz). Вдоль длинной стороны тянется отрезок ±x или ±z. */
-export interface Shape { cx: number; cz: number; x: number; z: number; r: number; top: number; /** Доля r на каждом этаже снизу вверх. */ wide: readonly number[] }
+/** All sizes in model meters, middle at (cx, cz). A segment ±x or ±z runs along the long side. */
+export interface Shape { cx: number; cz: number; x: number; z: number; r: number; top: number; /** Fraction r on each level bottom to top. */ wide: readonly number[] }
 
 const FLOORS = 10;
-/** Кончики веток редкие: силуэт чуть уже самых дальних точек. */
+/** Branch tips are sparse: silhouette slightly narrower than the farthest points. */
 const TIPS = 0.92;
 const known = new WeakMap<Model, Shape>();
 
@@ -24,7 +24,7 @@ export function shapeOf(model: Model): Shape {
   const away = (p: Int16Array, i: number): number => Math.hypot(Math.max(0, Math.abs(p[i] * UNIT - cx) - x), Math.max(0, Math.abs(p[i + 2] * UNIT - cz) - z));
   const floor = (y: number): number => Math.min(FLOORS - 1, Math.max(0, Math.floor((y / top) * FLOORS)));
   if (top > 0) for (const { position: p, index } of groups) for (let t = 0; t < index.length; t += 3) for (let k = 0; k < 3; k++) {
-    // ребро проходит этажи целиком: у ствола точки только внизу и вверху
+    // an edge goes through levels entirely: a trunk has points only at bottom and top
     let a = index[t + k] * 4, b = index[t + ((k + 1) % 3)] * 4;
     if (p[a + 1] > p[b + 1]) [a, b] = [b, a];
     const ya = p[a + 1] * UNIT, yb = p[b + 1] * UNIT, ra = away(p, a), rb = away(p, b), from = floor(ya), to = floor(yb);
@@ -38,10 +38,10 @@ export function shapeOf(model: Model): Shape {
   return shape;
 }
 
-/** Ниже метра и тоньше ладони вещь героя не прячет. */
+/** An item below a meter and thinner than a palm doesn't hide the hero. */
 export const hides = (s: Shape, size: number): boolean => s.top * size > 1 && s.r * size > 0.12;
 
-/** Преграда из модели, поставленной в (x, z) с поворотом turn. y: на сколько модель поднята. long: своя полудлина вдоль X, если вещь собрана из копий. */
+/** Obstacle from a model placed at (x, z) rotated turn. y: how much the model is raised. long: own half-length along X if the item is assembled from copies. */
 export function blockerOf(s: Shape, id: number, x: number, z: number, turn: number, size: number, y = 0, long = s.x * size): Blocker {
   const c = Math.cos(turn), n = Math.sin(turn), mx = x + (s.cx * c + s.cz * n) * size, mz = z + (s.cz * c - s.cx * n) * size, dx = long * c + s.z * size * n, dz = s.z * size * c - long * n;
   return { id, x: mx - dx, z: mz - dz, x2: mx + dx, z2: mz + dz, r: s.r * size, y0: y, y1: y + s.top * size, wide: s.wide };

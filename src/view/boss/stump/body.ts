@@ -1,4 +1,4 @@
-// Тело деда: что он сейчас делает, кувырок, накладки фаз и корни под кулаком.
+// Old man's body: what he's doing now, somersault, phase overlays and roots under the fist.
 import * as THREE from 'three';
 import { Mob, type MobAct } from '../../anim/clips.ts';
 import { ease } from '../../anim/vec.ts';
@@ -7,7 +7,7 @@ import { kindOf, makeScenes, sleeper, stick, UP, wear } from '../common/index.ts
 import { stumpKind } from './moves.ts';
 
 const B = 'boss/stump/', DEATH = 5, CHANGE = 3.2, MOVE = 0.7, DASH = 1.1;
-/** Лёжа катится вокруг своей середины: высота середины и радиус обода. */
+/** Lying, rolls around its middle: middle height and rim radius. */
 const MIDDLE = 1.45, RIM = 1.5;
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const q1 = new THREE.Quaternion(), v1 = new THREE.Vector3(), kind = kindOf(stumpKind);
@@ -31,7 +31,7 @@ function alive(kit: Kit, first: Foe, twin: boolean): Own<Foe> {
     return null;
   }
 
-  // среди тёмной травы его должно быть видно первым
+  // in dark grass it must be seen first
   body.actor.tint.setScalar(1.35);
   return {
     death: twin ? 0.05 : DEATH,
@@ -46,12 +46,12 @@ function alive(kit: Kit, first: Foe, twin: boolean): Own<Foe> {
       mob.write(body.bones, A.row);
       A.visible = !(twin && gone) && !a.hidden; A.flash = at.flash ?? 0;
 
-      // ── кувырок: валится набок и катится, как бревно
+      // ── somersault: flops on side and rolls like a log
       const rolling = !gone && q?.id === 'stump.roll' && q.t > q.windup - 0.14 && q.t < q.windup + DASH && !q.data.stopped, way = Math.hypot(at.x - px, at.z - pz);
       px = at.x; pz = at.z;
       tip += ((rolling ? 1 : 0) - tip) * ease(rolling ? 13 : 9, f.dt);
       if (rolling) angle += Math.min(way, 2) / RIM; else { angle %= Math.PI * 2; angle += ((angle > Math.PI ? Math.PI * 2 : 0) - angle) * ease(9, f.dt); }
-      // спилом к камере: дна не видно
+      // cut side to camera: bottom not visible
       if (tip < 0.05) side = Math.sin(at.turn) >= 0 ? 1 : -1;
       A.turn.setFromAxisAngle(UP, at.turn);
       A.position.set(at.x, at.y, at.z);
@@ -61,21 +61,21 @@ function alive(kit: Kit, first: Foe, twin: boolean): Own<Foe> {
         A.position.y += MIDDLE + 0.12 * tip * Math.abs(Math.sin(angle * 2.5)); A.position.sub(v1);
       }
 
-      // ── облик фазы
+      // ── phase look
       layers.forEach((c, i) => { if (!c) return; const on = !gone && i === Math.min(2, phase); if (on) { wear(c, body, mob, 'top'); c.actor.tint.setScalar(1 + 0.3 * Math.sin(f.clock * (i === 2 ? 9 : 4))); } c.actor.visible = on && A.visible; });
       if (spark) { const on = !gone && phase < 2 && f.time - (d.movedAt ?? -999) < 900; if (on) { wear(spark, body, mob, 'top'); spark.actor.tint.setScalar(1.1 + 0.4 * Math.sin(f.clock * 7) * Math.sin(f.clock * 3.1)); } spark.actor.visible = on && A.visible; }
 
-      // ── пыль из-под корней, искры из дупла
+      // ── dust from under roots, sparks from hollow
       if (rolling && q.t > q.windup && f.time - puff > 0.07) { puff = f.time; kit.fx.play('stump.trail', at.x, at.z, { face: a.face }); }
       if (mob.walk > 0.5 && !act && Math.floor(mob.phase * 2) !== step) { step = Math.floor(mob.phase * 2); kit.fx.play('stump.step', at.x, at.z); }
       if (phase >= 2 && !gone && f.time - burn > 0.13) { burn = f.time; kit.fx.play('stump.burn', at.x, at.z, { y: tip > 0.5 ? 1.4 : 2.9 }); }
 
-      // ── вехи длинных сцен
+      // ── long scene milestones
       const mark = scene.mark(act), id = act?.id;
       if (mark === 'begin' && id !== 'change' && id !== 'death') kit.fx.play('stump.rise', at.x, at.z);
       if (mark === 'peak') kit.fx.play(`stump.${id === 'wake' ? 'roar' : id === 'rouse' ? 'land' : id === 'death' ? 'sit' : 'burst'}`, at.x, at.z, { face: a.face });
 
-      // ── кулак ушёл в землю, а вышел под героем
+      // ── fist went into ground and came out under the hero
       if (q?.id === 'stump.fist' && q.t >= q.windup && f.time - slammed > 1) { slammed = f.time; sx = q.x; sz = q.z; }
       const since = f.time - slammed;
       if (since < 1.2) roots.forEach((c, i) => {
@@ -90,5 +90,5 @@ const USES = ['cracks', 'fire', 'spark', 'root'].map((n) => B + n);
 export const stump: MobLook = { model: B + 'stump', uses: USES, tall: 3.5, lamp: { at: [0, 1.6, 2.5], color: '#5fe9f2', power: 5, range: 6 }, make: (kit, a) => alive(kit, a, false) };
 export const twin: MobLook = { ...stump, make: (kit, a) => alive(kit, a, true) };
 
-/** Добрый дед: спит на месте боя, на темени берёзка. */
+/** Kind old man: sleeps at the fight spot, a little birch on his crown. */
 export const asleep = sleeper({ model: B + 'stump', kind, breath: 3.4, death: DEATH, tint: 1.35, lamp: { at: [0, 3.6, 0.6], color: '#ffc66e', power: 9, range: 7 }, bloom: { model: B + 'bloom', bone: 'top', from: [0, 1.25, 0] }, snore: { fx: 'stump.snore', every: 3.4, ahead: 1.5 } });

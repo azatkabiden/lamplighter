@@ -1,83 +1,84 @@
-# Как содержимое попадает на экран
+# How content gets on screen
 
-Папка вида отдаёт `look: ViewContent` из своего `index.ts`. Все папки уже подключены в `src/view/stage/content.ts`, список не менять. Типы с пояснениями: `src/view/stage/types.ts`. Модель это имя файла из `public/models` без расширения ([MODELS](MODELS.md)).
+A look folder exports `look: ViewContent` from its `index.ts`. All folders are already connected in `src/view/stage/content.ts`, do not change the list. Types with explanations: `src/view/stage/types.ts`. A model is the name of a file from `public/models` without the extension ([MODELS](MODELS.md)).
 
-## Посмотреть своё
+## See your own work
 
-`/?level=1-1&seed=3` открывает место сразу, без меню и сохранений. Снимок: `node tools/shot.ts '/?level=1-1&seed=3&spot=chest' --size 1920x1080 --out T50/chest.png` (файл ляжет в `shots/`, ошибки консоли валят команду).
+`/?level=1-1&seed=3` opens a place at once, without the menu and saves. Screenshot: `node tools/shot.ts '/?level=1-1&seed=3&spot=chest' --size 1920x1080 --out T50/chest.png` (the file goes to `shots/`, console errors fail the command).
 
-| Слово | Что делает |
+| Word | What it does |
 |---|---|
-| `level` | `1-1` … `5-3` или `camp`; у миров без своих кусков пробные |
-| `seed`, `difficulty` | зерно карты; `dusk`, `night`, `dark` |
-| `stage`, `beacons` | этап лагеря 0…5 или число маяков |
-| `spot`, `n` | встать у места карты: `start`, `foe`, `chest`, `beacon`, `lamp`… или по метке; `n` номер по счёту с нуля |
-| `foes` | поставить врагов рядом: `foes=shoroh:6,kustar:2` |
-| `props` | состояние предметов: `props=chest:open` |
-| `gear` | надеть: `gear=hammer,bow` или имя легенды |
-| `warm` | `warm=1`: маяк уже горит |
-| `quality`, `hud`, `speed` | `low`, `medium`, `high`; `hud=0` без экрана боя; `speed=5` быстрее |
-| `bot` | `bot=medium:1`: играет бот из `tools/bot`, вид и зерно; без `level` проходит настоящее меню и сохранения места 1 |
+| `level` | `1-1` … `5-3` or `camp`; worlds without their own pieces use trial ones |
+| `seed`, `difficulty` | map seed; `dusk`, `night`, `dark` |
+| `stage`, `beacons` | camp stage 0…5 or the number of beacons |
+| `spot`, `n` | stand at a map spot: `start`, `foe`, `chest`, `beacon`, `lamp`… or by tag; `n` is the number counting from zero |
+| `foes` | put foes nearby: `foes=rustle:6,bushling:2` |
+| `props` | prop states: `props=chest:open` |
+| `gear` | put on: `gear=hammer,bow` or the name of a legendary |
+| `warm` | `warm=1`: the beacon is already lit |
+| `quality`, `hud`, `speed` | `low`, `medium`, `high`; `hud=0` without the combat screen; `speed=5` faster |
+| `lang` | `en` or `ru`, whatever the settings say |
+| `bot` | `bot=medium:1`: a bot from `tools/bot` plays, kind and seed; without `level` it goes through the real menu and the saves of slot 1 |
 
-В консоли разработки: `__sim` мир, `__stage` сцена, `__game` настройки, звук и камера. `__ready` значит, что место нарисовано. В собранной игре их включает `?dev`.
+In the development console: `__sim` the world, `__stage` the scene, `__game` settings, sound and camera. `__ready` means the place is drawn. In the built game `?dev` turns them on.
 
-Правила общие:
+Common rules:
 
-- Ключ это `def` из sim. Есть запись: сцена сама загрузит модель, поставит, сгладит движение, уберёт. Нет записи: на месте стоит лиловая заготовка с жёлтой шапкой, а в консоли разработки одно предупреждение `вид: нет mobs.kustar`.
-- `'chest@swamp'` важнее `'chest'`: так вещь меняется от места к месту. `'camp.*'` подходит ко всем с таким началом. Места: `forest swamp mines pass city camp abyss`.
-- Загружаются только модели нужного уровня: место, жители карты, враги мира, страж или босс, надетые вещи.
-- Вид ничего не меняет в мире sim. В функциях кадра (`move`, `update`) не создавайте объектов.
-- Угол `face` из sim уходит в поворот сам, модель смотрит в +Z.
+- The key is `def` from sim. If there is an entry, the scene loads the model, places it, smooths the motion and removes it by itself. If there is none, a purple placeholder with a yellow cap stands there, with one warning in the development console, `no mobs.bushling`.
+- `'chest@swamp'` beats `'chest'`: this way a thing changes from place to place. `'camp.*'` fits everything with that beginning. Places: `forest swamp mines pass city camp abyss`.
+- Only the models of the needed level are loaded: the place, map villagers, foes of the world, the guardian or boss, worn items.
+- The look changes nothing in the sim world. Do not create objects in frame functions (`move`, `update`).
+- The angle `face` from sim goes into the turn by itself, the model looks toward +Z.
 
-## Враг
+## Foe
 
 ```ts
 // src/view/mobs/forest/index.ts
 import { mobKind } from '../../anim/clips.ts';
 import { skeleton } from '../../anim/skeleton.ts';
 import type { MobLook, ViewContent } from '../../stage/types.ts';
-import { KUSTAR, PAWS } from './kustar.ts';              // движения по образцу src/view/anim/shoroh.ts
+import { BUSHLING, PAWS } from './bushling.ts';              // motions modeled on src/view/anim/rustle.ts
 
-const kustar: MobLook = {
-  model: 'mobs/forest/kustar',
-  kind: (bones) => mobKind(skeleton(bones), KUSTAR, { stride: 1.4, paws: PAWS }),
+const bushling: MobLook = {
+  model: 'mobs/forest/bushling',
+  kind: (bones) => mobKind(skeleton(bones), BUSHLING, { stride: 1.4, paws: PAWS }),
 };
 export const look: ViewContent = {
-  mobs: { kustar },
-  fx: [{ effects: { 'touch.kustar.lunge': { … } }, matter: { kustar: 'bark' } }],
-  sounds: { 'windup.kustar.lunge': 'kustar.windup', 'kill.kustar': 'kustar.death' },
+  mobs: { bushling },
+  fx: [{ effects: { 'touch.bushling.lunge': { … } }, matter: { bushling: 'bark' } }],
+  sounds: { 'windup.bushling.lunge': 'bushling.windup', 'kill.bushling': 'bushling.death' },
 };
 ```
 
-Состояние выбирает движение по имени:
+The state chooses the motion by name:
 
-| Что в мире | Движение | Если его нет |
+| What is in the world | Motion | If it is missing |
 |---|---|---|
-| стоит, идёт | `idle`, `run` | обязательны |
-| атака `kustar.lunge` | `'kustar.lunge'`: −1 начало замаха, 0 касание, 1 конец | ошибка в консоли разработки |
-| гибель | `death`, лежит `death` секунд | обязательно |
-| спит (`ai.state` `sleep`) | `sleep`, круговое | `idle` вдвое медленнее, глаза ниже |
-| появился | `spawn`, 0,6 с | вырастает из земли |
-| оглушён, заморожен | `stun`, круговое | покачивается |
-| в воздухе | `air`, круговое | `idle` на высоте `air` |
-| под землёй и обратно | `dig`, `out` | уходит вниз, выезжает вверх |
-| сигнал `cue` с этим врагом: `kustar.rustle` | имя после точки: `rustle`, `value` секунд (0: 0,6 с). Замах важнее | ничего |
+| stands, walks | `idle`, `run` | required |
+| attack `bushling.lunge` | `'bushling.lunge'`: −1 start of the windup, 0 touch, 1 end | an error in the development console |
+| death | `death`, lies for `death` seconds | required |
+| sleeps (`ai.state` `sleep`) | `sleep`, looping | `idle` twice as slow, eyes lower |
+| appeared | `spawn`, 0.6 s | grows out of the ground |
+| stunned, frozen | `stun`, looping | sways |
+| in the air | `air`, looping | `idle` at the height `air` |
+| underground and back | `dig`, `out` | goes down, comes up |
+| signal `cue` with this foe: `bushling.rustle` | the name after the dot: `rustle`, `value` seconds (0: 0.6 s). A windup matters more | nothing |
 
-Один вид в пяти мирах: `{ shoroh: base, 'shoroh@swamp': { ...base, model: 'mobs/common/shoroh-swamp' } }`. Элитный растёт на 25% и получает цвет свойства сам, и со своей моделью с узором (`elite`) тоже. Вещи без костей (щит, свеча): `parts` с условием `when`. Необычный (босс из кусков, рой): `make`, пример ниже.
+One kind in five worlds: `{ rustle: base, 'rustle@swamp': { ...base, model: 'mobs/common/rustle-swamp' } }`. An elite grows by 25% and gets the trait color by itself, with its own patterned model (`elite`) too. Boneless things (a shield, a candle): `parts` with a `when` condition. The unusual (a boss made of pieces, a swarm): `make`, an example is below.
 
-## Предмет, постройка, дверь, мелочь, платформа, зона, житель
+## Prop, building, door, small thing, platform, zone, villager
 
-Запись у всех одна, `ThingLook`, разделы разные: `props`, `walls`, `decor`, `platforms`, `zones`, `people`, `drops`.
+All have the same entry, `ThingLook`, the sections differ: `props`, `walls`, `decor`, `platforms`, `zones`, `people`, `drops`.
 
 ```ts
 export const look: ViewContent = {
   props: {
-    chest: {                                               // состояния: idle, open
+    chest: {                                               // states: idle, open
       model: 'forest/chest',
       parts: [{ model: 'forest/chest-lid', at: [0, 0.5, -0.3], move(out, t, f) { out.pitch = t.state === 'open' ? -1.9 * Math.min(1, (f.time - t.since) / 0.35) : 0; } }],
     },
-    brazier: { model: 'pass/brazier', lamp: { lit: { at: [0, 1.1, 0], color: '#ff9a4a', power: 14, range: 8, flicker: 0.12 } } },   // лампа только в состоянии lit
-    trunk: { model: ['forest/trunk-a', 'forest/trunk-b'], still: true, tall: 1.8 },   // не двигается: склеить
+    brazier: { model: 'pass/brazier', lamp: { lit: { at: [0, 1.1, 0], color: '#ff9a4a', power: 14, range: 8, flicker: 0.12 } } },   // a lamp only in the lit state
+    trunk: { model: ['forest/trunk-a', 'forest/trunk-b'], still: true, tall: 1.8 },   // does not move: merge it
   },
   walls: { 'camp.forge': { model: 'camp/forge', still: true, tall: 4 }, 'secret.crack': { model: 'forest/crack', fit: 'width', size: 4 } },
   decor: { logs: { model: 'forest/logs', still: true } },
@@ -87,15 +88,15 @@ export const look: ViewContent = {
 };
 ```
 
-- Скелет не нужен, пока хватает частей: `parts` крутятся вокруг `at` функцией `move`. С костями: `kind`, движение называется как состояние вещи (`open`), круговое идёт по кругу, обычное доходит до конца и держится.
-- Сигнал `cue` без существа (`actor` 0) достаётся вещи или зоне, что стоит в его точке: `t.cue` имя после точки (`rustle` у `forest.rustle`), `t.cueAt` когда. Дрожь в `move`: `out.roll = 0.05 * Math.exp(-5 * (f.time - t.cueAt)) * Math.sin(f.clock * 30)`.
-- Всё выше метра (вещь, стена, дерево, куст) само становится прозрачным перед героем и врагами рядом: силуэт сцена меряет по модели. Не гаснут только вещи с костями и `make`. Угроза гаснет не до конца, иначе её не видно: `pale: { hot: 0.78, run: 0.78 }`, доля по состояниям (вагонетка).
-- `still` кладёт в склейку: почти бесплатно, но сдвинуть нельзя. Исчезнуть может, это дороже: рядом перестраивается кусок. Вещь с размахом больше ±12 м (с учётом `scale`) не склеивайте: край не поместится в числа куска и вывернется.
-- `ground.round` обрывает землю по дуге вокруг босса: круглый зал на башне. Обрыв прячет юбка самого зала (`city/hall-skirt`).
-- Лампу предмету с `light > 0` сцена ставит сама. Своя: `lamp`, одна или по состояниям.
-- Дороги, заборы и дома-стены, что длиннее модели: `fit: 'width'`, `size` ширина модели.
+- No skeleton is needed while parts are enough: `parts` turn around `at` with the `move` function. With bones: `kind`, the motion is named after the state of the thing (`open`), a looping one goes round, an ordinary one reaches the end and holds.
+- A `cue` signal without a creature (`actor` 0) goes to the thing or zone standing at its point: `t.cue` is the name after the dot (`rustle` of `forest.rustle`), `t.cueAt` is when. A shiver in `move`: `out.roll = 0.05 * Math.exp(-5 * (f.time - t.cueAt)) * Math.sin(f.clock * 30)`.
+- Everything taller than a meter (a thing, wall, tree, bush) becomes transparent by itself in front of the hero and foes nearby: the scene measures the silhouette from the model. Only things with bones and `make` do not fade. A threat does not fade all the way, otherwise it could not be seen: `pale: { hot: 0.78, run: 0.78 }`, a share per state (minecart).
+- `still` puts it into the merge: almost free, but it cannot be moved. It can disappear, that costs more: a piece nearby is rebuilt. Do not merge a thing with a reach over ±12 m (including `scale`): its edge will not fit into the numbers of the piece and will turn inside out.
+- `ground.round` cuts the ground off in an arc around the boss: a round hall on the tower. The cut is hidden by the skirt of the hall itself (`city/hall-skirt`).
+- The scene puts a lamp on a prop with `light > 0` by itself. Your own: `lamp`, one or per state.
+- Roads, fences and house walls longer than the model: `fit: 'width'`, `size` is the width of the model.
 
-## Место: земля, стены, растения, мост
+## Place: ground, walls, plants, bridge
 
 ```ts
 // src/view/worlds/forest/index.ts
@@ -110,43 +111,43 @@ export const look: ViewContent = { places: { forest: {
   bridge: { model: 'forest/bridge', long: 2, deep: 3, high: 0.4 },
   scatter: [
     { model: 'forest/pine', per: 9, apart: 1.7, step: 1, height: 6, shadow: true, size: [0.8, 1.25],
-      thick: (a) => (a.wall < 0.3 || a.outside > 0 ? 1 : 0) },                         // только в стенах и за краем
+      thick: (a) => (a.wall < 0.3 || a.outside > 0 ? 1 : 0) },                         // only in walls and beyond the edge
     { model: ['forest/grass-a', 'forest/grass-b'], per: 420, grass: true, step: 1, height: 0.4, thick: edges },
     { model: 'forest/mushroom', per: 14, height: 0.3, thick: (a) => edges(a) * (a.patch > 0.6 ? 1 : 0.1) },
   ],
 } } };
 ```
 
-`Around` это расстояния от точки до стены, воды, дороги, места боя, края карты и плавный шум. Правило «у боя реже, по краям гуще» готово: `edges(a)`. Дорогу, берега, площадки, цвет земли, воду и погоду сцена и `src/view/world` делают сами, косые стены выкладываются по отрезку.
+`Around` is the distances from a point to a wall, water, road, combat spot and map edge, and smooth noise. The rule “sparser around combat, denser at the edges” is ready: `edges(a)`. The road, banks, clearings, ground color, water and weather are made by the scene and `src/view/world` themselves, slanted walls are laid along the segment.
 
-## Вещи героя
+## Hero items
 
 ```ts
 export const look: ViewContent = {
   weapons: { sword: { model: 'melee/sword', trail: { from: [0, 0.35, 0], to: [0, 1.15, 0], ink: 'light' } }, bow: { model: null, offhand: 'ranged/bow' }, daggers: { model: 'melee/daggers', offhand: 'melee/daggers' } },
   armor: { knight: { model: 'armor/knight' } },
-  shots: { disc: { model: 'ranged/disc-shot', spin: { how: 'flat', speed: 4 } }, crossbow: { model: 'ranged/bolt' } },   // без spin летит носом вперёд
-  held: { hook: 'artifacts/hook' },                        // в левой руке на время жеста
-  props: { 'artifact.gate': { model: 'artifacts/gate' } }, // что артефакт ставит на землю
+  shots: { disc: { model: 'ranged/disc-shot', spin: { how: 'flat', speed: 4 } }, crossbow: { model: 'ranged/bolt' } },   // without spin it flies nose first
+  held: { hook: 'artifacts/hook' },                        // in the left hand for the time of the gesture
+  props: { 'artifact.gate': { model: 'artifacts/gate' } }, // what an artifact puts on the ground
 };
 ```
 
-Оружие ищется так: легенда (`winter`), потом редкая вещь (`'sword.rare'`), потом семейство (`sword`). Комплект без записи берёт обычную одежду. Снаряду с моделью эффекты по-прежнему рисуют светлую головку и хвост: не нужны, задайте снаряду свою запись в `fx`.
+A weapon is looked up like this: the legendary (`winter`), then the rare item (`'sword.rare'`), then the family (`sword`). A set without an entry takes the ordinary clothes. Effects still draw a bright head and a tail for a projectile with a model: if they are not needed, give the projectile its own entry in `fx`.
 
-## Эффекты и звук
+## Effects and sound
 
-- `fx`: книги из `src/view/fx/look.ts`, играются сами по имени события (`touch.<атака>`, `kill.<враг>`, `prop.<def>.<состояние>`, `cue`).
-- `sounds`: то же имя события → звук. Готовые: `src/audio/sfx/catalog.ts`. Новый добавьте в `src/audio/<ваша папка>/index.ts`:
+- `fx`: books from `src/view/fx/look.ts`, played by themselves by event name (`touch.<attack>`, `kill.<foe>`, `prop.<def>.<state>`, `cue`).
+- `sounds`: the same event name → a sound. Ready ones: `src/audio/sfx/catalog.ts`. Add a new one in `src/audio/<your folder>/index.ts`:
 
 ```ts
 import { Patch } from '../../sfx/synth.ts'
 import type { SoundContent } from '../../sfx/catalog.ts'
-export const sounds: SoundContent = { 'kustar.windup': { patch: new Patch().air(0, .4, 900, 2, .1), peak: .3, priority: 3 } }
+export const sounds: SoundContent = { 'bushling.windup': { patch: new Patch().air(0, .4, 900, 2, .1), peak: .3, priority: 3 } }
 ```
 
-Без записи звучит общее: замах по весу врага, материал по миру, шаги по земле.
+Without an entry the common sound plays: the windup by the foe's weight, the material by the world, steps by the ground.
 
-## Своя функция
+## Your own function
 
 ```ts
 mobs: { 'boss.toad': { model: 'boss/toad', uses: ['boss/toad-tongue'], make(kit, a) {
@@ -160,19 +161,19 @@ mobs: { 'boss.toad': { model: 'boss/toad', uses: ['boss/toad-tongue'], make(kit,
 } } }
 ```
 
-То же есть у вещей (`ThingLook.make`) и снарядов (`ShotLook.make`).
+Things (`ThingLook.make`) and projectiles (`ShotLook.make`) have the same.
 
-## Ощущение удара
+## Combat feel
 
-Делает сцена сама, для любого врага и оружия: `src/view/feel`. Все числа в `rules.ts`: остановка по тегу оружия, крит, добивание, тяжёлый удар, удар по герою, сбитый щит, толчок и тряска камеры.
+The scene does it by itself, for any foe and weapon: `src/view/feel`. All numbers are in `rules.ts`: the freeze by weapon tag, crit, finishing blow, heavy hit, hit on the hero, broken shield, camera kick and shake.
 
-- Мир не останавливается. Картинка смотрит на снимок прошлого шага и потом догоняет за 80 мс. Поэтому после каждого `sim.step` приложение зовёт `stage.step()`, а события отдаёт в `stage.on(e)` внутри шага.
-- В `move`, `make` и `update` читай мир и время только из того, что пришло в аргументах, не из `__sim`: во время остановки они разные. `f.dt` в остановке 0, `f.real` идёт всегда.
-- Вспышку, дрожь, отлёт и полёт добитого получает и своё тело (`make`): место уже сдвинуто в `at`, вспышка в `at.flash` (0…1), её надо передать своим копиям: `body.actor.flash = at.flash ?? 0`.
-- Босс погиб: камера 5 с сдвинута к нему, управление у игрока (`WATCH`). Маяк зажёгся (событие `lit`): камера уходит к нему и возвращается (`TOUR` в `src/view/camera`), преграды в это время не бледнеют, ввод игрока пропадает. При «Меньше движения» камера остаётся с героем.
-- Настройки: «Меньше движения» убирает толчок, тряску и дрожь, а полёт укорачивает вдвое, «Меньше ярких вспышек» оставляет треть вспышки, «Тряска» отключает только камеру.
-- Новому оружию нужна строка в `LIGHT`, иначе остановка будет как у меча.
+- The world does not stop. The picture looks at a snapshot of the previous step and then catches up in 80 ms. So after every `sim.step` the app calls `stage.step()`, and gives events to `stage.on(e)` inside the step.
+- In `move`, `make` and `update` read the world and time only from what came in the arguments, not from `__sim`: during a freeze they differ. `f.dt` is 0 in a freeze, `f.real` always runs.
+- Your own body (`make`) also gets the flash, shiver, knockback and the flight of the finished: the place is already shifted in `at`, the flash is in `at.flash` (0…1), pass it on to your copies: `body.actor.flash = at.flash ?? 0`.
+- The boss died: the camera is shifted toward it for 5 s, the player keeps control (`WATCH`). The beacon was lit (event `lit`): the camera goes to it and comes back (`TOUR` in `src/view/camera`), obstacles do not fade meanwhile, the player's input is dropped. With “Less motion” the camera stays with the hero.
+- Settings: “Less motion” removes the kick, shake and shiver and halves the flight, “Fewer bright flashes” leaves a third of the flash, “Shake” turns off only the camera.
+- A new weapon needs a row in `LIGHT`, otherwise the freeze will be like the sword's.
 
-## Сигналы экранам
+## Signals to screens
 
-`cue` с этими именами открывает экран игры (`src/app/game/index.ts`): `camp.chest`, `camp.board`, `camp.trials`, `camp.abyss`, `camp.book`, `camp.decor` и `abyss.rest`, привал Бездны. Последний шлёт `src/sim/abyss`, когда этаж пройден и `s.w.mod.abyss` готов: `s.emit('cue', { id: 'abyss.rest', actor: 0, x, z, value: этаж })`. Бот экранов не открывает.
+A `cue` with these names opens a game screen (`src/app/game/index.ts`): `camp.chest`, `camp.board`, `camp.trials`, `camp.abyss`, `camp.book`, `camp.decor` and `abyss.rest`, the Abyss campfire. The last one is sent by `src/sim/abyss` when the floor is cleared and `s.w.mod.abyss` is ready: `s.emit('cue', { id: 'abyss.rest', actor: 0, x, z, value: floor })`. The bot does not open screens.

@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Развилки: по гати напрямик или берегом. */
+/** Forks: straight by the corduroy road or along the shore. */
 export const forks = [
-  // Омут делит дорогу: по гати напрямик под пузырями или берегом.
+  // The pool splits the road: straight by the corduroy road under bubbles or along the shore.
   piece('swamp', {
     id: 'swamp.split', role: 'fork', size: [40, 24], exits: 'w2 e1 e3 n2',
     map: [
@@ -35,7 +35,7 @@ export const forks = [
       ['foe 30,3 12,5', 'foe 24,12 far', 'chest 9,3', 'note 24,21'],
     ],
   }),
-  // Три протоки сходятся: через каждую своя гать.
+  // Three channels meet: each has its own road across.
   piece('swamp', {
     id: 'swamp.delta', role: 'fork', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -74,10 +74,10 @@ export const forks = [
   }),
 ];
 
-/** Уникальные места по уровням: плот и лодка Мяты (2-1), колокольня (2-2), светлячковый омут (2-3). */
+/** Unique spots by level: raft and Mint's boat (2-1), belfry (2-2), Firefly Pool (2-3). */
 export const specials = [
-  // 2-1: омут во всю середину. Плот срезает путь, но держись на нём, пока он плывёт.
-  // У дальнего берега, носом в воде, лодка Мяты в коряге.
+  // 2-1: a pool over the whole middle. The raft cuts the path, but stay on it while it floats.
+  // By the far shore, nose in water, Mint's boat in a snag.
   piece('swamp', {
     id: 'swamp.raft', role: 'special', size: [40, 32], exits: 'w1 e4 e1 s1',
     map: [
@@ -121,7 +121,7 @@ export const specials = [
       ['foe 16,3 22,28', 'foe 37,4 far', 'chest 3,23', 'note 18,29.5'],
     ],
   }),
-  // 2-2: колокольня по пояс в воде и три колокола на берегах. Чем ниже вода, тем больше гатей.
+  // 2-2: a belfry waist-deep and three bells on the shores. The lower the water, the more roads.
   piece('swamp', {
     id: 'swamp.belfry', role: 'special', size: [40, 32], exits: 'w2 e3 n3 s4',
     map: [
@@ -162,7 +162,7 @@ export const specials = [
       ['foe 34,9 6,23', 'foe 3,4 far', 'chest 37,28', 'note 28,3'],
     ],
   }),
-  // 2-3: ночной омут. Светлячки летят перед фонарём и показывают, где брод.
+  // 2-3: night pool. Fireflies fly before the lantern and show where the ford is.
   piece('swamp', {
     id: 'swamp.glade', role: 'special', size: [40, 32], exits: 'w2 e3 n2 s4',
     map: [
@@ -202,9 +202,9 @@ export const specials = [
   }),
 ];
 
-/** Отмель стража и остров Царь-Жабы. */
+/** Guardian shoal and Toad King's island. */
 export const arenas = [
-  // Отмель стража: открытая середина, по краям две крыши и заливы.
+  // Guardian shoal: open middle, two roofs and inlets at the edges.
   piece('swamp', {
     id: 'swamp.shoal', role: 'arena', size: [32, 32], exits: 'w2 s3',
     map: [
@@ -238,7 +238,7 @@ export const arenas = [
       ['block 10,10@90 swamp.roof-broken w=5 d=3.2'],
     ],
   }),
-  // Остров Царь-Жабы посреди чёрной воды. Край ниже середины: в Тьму вода его съедает.
+  // Toad King's island amid black water. The rim is lower than the middle: in Darkness the water eats it.
   piece('swamp', {
     id: 'swamp.lair', role: 'arena', size: [40, 32], exits: 'w2',
     map: [

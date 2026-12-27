@@ -1,42 +1,42 @@
 import { el } from './dom.ts';
 import { FOCUSABLE, focusables, walk } from './focus.ts';
 
-/** Имена из src/audio/sfx: сборка играет их сама. */
+/** Names from src/audio/sfx: assembly plays them itself. */
 export type UiSound = 'ui.focus' | 'ui.accept' | 'ui.back' | 'ui.error';
 export type MenuKey = 'bag' | 'map' | 'pause';
-/** Событие корня: экран открылся или закрылся. Сообщения ищут себе место заново. */
+/** Root event: screen opened or closed. Messages seek a place anew. */
 export const SCREENS = 'ui-screens';
 
 export interface Screen {
   id: string;
   root: HTMLElement;
-  /** Клавиша, которая открыла экран и его же закрывает. */
+  /** Key that opened the screen and also closes it. */
   key?: MenuKey;
-  /** false: Esc не закрывает, выйти можно только кнопкой (итоги). */
+  /** false: Esc doesn't close, only a button exits (results). */
   closable?: boolean;
-  /** Где выбор при открытии, иначе первая доступная кнопка. */
+  /** Where selection is on open, else the first available button. */
   first?(): HTMLElement | null | undefined;
-  /** Экран выскочил сам, посреди боя: столько мс ни клавиши, ни щелчки не считаются. */
+  /** Screen popped up mid-fight by itself: this many ms neither keys nor clicks count. */
   guard?: number;
-  /** Своя клавиша экрана, её спрашивают первой. true: обработана. Закрывающая клавиша (Esc или та, что назначена паузе) приходит сюда как Escape. */
+  /** Screen's own key, asked first. true: handled. The closing key (Esc or the one bound to pause) arrives here as Escape. */
   onKey?(e: KeyboardEvent): boolean;
-  /** Экран закрыт любым путём. */
+  /** Screen closed by any means. */
   onClose?(): void;
 }
 export interface ScreensOptions {
   sound?(name: UiSound): void;
-  /** Открыт ли хоть один экран: сборка ставит input.enabled = !open и паузу. */
+  /** Whether any screen is open: assembly sets input.enabled = !open and pauses. */
   onChange?(open: boolean): void;
 }
-/** Дольше экран не открывается: правило 100 мс. */
+/** A screen opens no slower: the 100 ms rule. */
 const LEAVE = 90;
 
-interface Entry { screen: Screen; back: HTMLElement | null; at: number; box: HTMLElement; /** Где стоял выбор и который он по счёту. */ last: HTMLElement | null; nth: number }
+interface Entry { screen: Screen; back: HTMLElement | null; at: number; box: HTMLElement; /** Where selection was and its index. */ last: HTMLElement | null; nth: number }
 
 /**
- * Стопка экранов: верхний слышит клавиши, под ним всё неживое, после закрытия выбор возвращается.
- * Наведение только подсвечивает (:hover) и показывает подсказку, выбор ставят щелчок и клавиши.
- * Кнопка под выбором погасла или пропала: выбор сам встаёт на ближайшую. Щелчок мимо кнопок и по погашенной выбор не снимает.
+ * Screen stack: the top one hears keys, all below is inactive, selection returns after close.
+ * Hover only highlights (:hover) and shows the tooltip; click and keys set selection.
+ * Selected button disabled or gone: selection moves to the nearest itself. A click past buttons or on a disabled one doesn't clear selection.
  */
 export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
   const stack: Entry[] = [];
@@ -45,10 +45,10 @@ export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
   const sound = (name: UiSound): void => o.sound?.(name);
   const top = (): Screen | null => stack.at(-1)?.screen ?? null;
   const live = (): void => { stack.forEach((s, i) => { s.box.inert = i < stack.length - 1; }); };
-  /** Выбор только что поставил сам экран: без щелчка. */
+  /** Selection just set by the screen itself: without a click. */
   let quiet = false;
   const aim = (node: HTMLElement | null | undefined): void => { quiet = true; node?.focus({ preventScroll: true }); quiet = false; };
-  /** Выбор ушёл в никуда: прежняя кнопка, если жива, иначе та, что теперь на её месте. */
+  /** Selection went nowhere: the previous button if alive, else the one now in its place. */
   const mend = (): void => {
     const s = stack.at(-1), now = document.activeElement as HTMLButtonElement | null;
     if (!s || (now && s.box.contains(now) && !now.disabled && !now.closest('[hidden]'))) return;
@@ -80,12 +80,12 @@ export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
       if (stack.length === 1) o.onChange?.(true);
       host.dispatchEvent(new Event(SCREENS));
     },
-    /** Без id закрывает верхний. */
+    /** Without id closes the top one. */
     close(id?: string): void {
       const i = id === undefined ? stack.length - 1 : stack.findIndex((s) => s.screen.id === id);
       if (i < 0) return;
       const [gone] = stack.splice(i, 1);
-      // Экран выше открыли с кнопки, которой не стало: он вернёт выбор туда же, куда вернул бы этот.
+      // The screen above was opened from a button that's gone: it returns selection where this one would.
       if (stack[i]?.back && gone.box.contains(stack[i].back)) stack[i].back = gone.back;
       gone.box.inert = true;
       gone.box.classList.add('leaving');
@@ -98,15 +98,15 @@ export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
     },
     closeAll(): void { while (stack.length) screens.close(); },
     /**
-     * Для onMenu ввода. true: клавиша потрачена здесь. false при пустой стопке: сборка открывает нужный экран сама,
-     * false на чужом экране: Tab пойдёт по кнопкам.
+     * For input onMenu. true: key spent here. false with an empty stack: assembly opens the screen itself,
+     * false on a foreign screen: Tab walks buttons.
      */
     menu(key: MenuKey): boolean {
       const s = top();
       if (!s) return false;
       if (s.key !== key && key !== 'pause') return false;
       if (fresh()) return true;
-      // Ввод забирает Escape себе раньше страницы, поэтому экран спрашиваем и здесь.
+      // Input takes Escape before the page, so ask the screen here too.
       if (key === 'pause' && s.onKey?.(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }))) return true;
       return leave(key);
     },
@@ -117,10 +117,10 @@ export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
   document.addEventListener('keydown', (e) => {
     const s = stack.at(-1);
     if (!s || e.defaultPrevented) return;
-    // Выбор только что сняли, а таймер ещё не вернул его: ход от прежнего места, не с первой кнопки.
+    // Selection just cleared and the timer hasn't returned it: move from the old place, not the first button.
     mend();
     const press = e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter';
-    // Держали клавишу в бою, и она же нажала бы кнопку на выскочившем экране.
+    // Held a key in the fight, and it would press a button on a popped-up screen.
     if (fresh() || (press && e.repeat)) { e.preventDefault(); return; }
     if (s.screen.onKey?.(e)) { e.preventDefault(); return; }
     if (e.code === 'Escape' && !e.repeat) { leave('pause'); e.preventDefault(); return; }
@@ -128,7 +128,7 @@ export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
   }, { signal: off.signal });
   let clicked = 0;
   layer.addEventListener('click', (e) => {
-    // Второй щелчок двойного: первый открыл этот экран, под курсором уже чужая кнопка.
+    // Second click of a double: the first opened this screen, another button is under the cursor already.
     const stray = e.detail > 1 && clicked <= (stack.at(-1)?.at ?? 0);
     clicked = performance.now();
     if (fresh() || stray) { e.preventDefault(); e.stopPropagation(); }
@@ -139,9 +139,9 @@ export function makeScreens(host: HTMLElement, o: ScreensOptions = {}) {
     if (s?.box.contains(node)) { s.last = node; s.nth = focusables(s.box).indexOf(node); }
     if (!quiet) sound('ui.focus');
   }, { signal: off.signal });
-  // Щелчок по погашенной кнопке события не даёт, а выбор снимает: возвращаем его, чем бы он ни был снят.
+  // A click on a disabled button gives no event but clears selection: restore it, however it was cleared.
   layer.addEventListener('focusout', (e) => { if (!e.relatedTarget) setTimeout(mend); }, { signal: off.signal });
-  // WebKit кнопку щелчком не выбирает. Щелчок мимо кнопок не должен оставить экран без выбора.
+  // WebKit doesn't select a button on click. A click past buttons mustn't leave the screen without selection.
   layer.addEventListener('mousedown', (e) => {
     const node = (e.target as Element).closest<HTMLElement>(FOCUSABLE);
     if (node) node.focus({ preventScroll: true }); else e.preventDefault();

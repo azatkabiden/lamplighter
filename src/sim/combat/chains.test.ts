@@ -12,7 +12,7 @@ import { arena, dummy, mine, near, plain, run, theirs } from './probe.test.ts';
 
 const HOOKS = ['dealing', 'taking', 'dealt', 'taken', 'kill', 'died', 'lethal'] as const;
 
-/** Случайная черта-злодейка: на любой крючок отвечает ударом, взрывом, снарядом, лужей, состоянием или лечением и признак «вторичный» не проверяет. */
+/** Random villain trait: answers any hook with a hit, blast, projectile, puddle, status or heal and doesn't check the "secondary" flag. */
 function wild(r: RngState): PerkBehaviour {
   const b: Blow = plain({ base: 1, secondary: next(r) < 0.5, area: true, push: next(r) < 0.3 ? 1 : 0, kind: pick(r, ['melee', 'echo', 'thorns', 'ranged', 'zone', 'flash'] as const), statuses: next(r) < 0.3 ? [status({ id: pick(r, ['fire', 'poison', 'cold', 'smolder', 'stun'] as const) })] : [] });
   const zero = next(r) < 0.2 ? { ...b, base: 0, push: 1 } : b, act = int(r, 0, 5), hook = pick(r, HOOKS);
@@ -28,7 +28,7 @@ function wild(r: RngState): PerkBehaviour {
   return { [hook]: (s: Sim, me: Actor) => go(s, me) };
 }
 
-test('случайные сочетания черт: цепочка вторичных ударов всегда кончается', () => {
+test('random perk combos: the secondary hit chain always ends', () => {
   for (let seed = 1; seed <= 300; seed++) {
     const r = makeRng(seed, 'wild'), perks: Record<string, PerkBehaviour> = {};
     for (let i = 0; i < 6; i++) perks[`p${i}`] = wild(r);
@@ -36,16 +36,16 @@ test('случайные сочетания черт: цепочка втори�
     for (let i = 0; i < 6; i++) dummy(s, 1 + (i % 3), i - 3, { hp: 1e6, maxHp: 1e6 });
     for (const a of s.w.actors) for (let i = 0; i < 4; i++) s.addPerk(a, `p${int(r, 0, 5)}`);
     const count = (): number => s.events.filter((e) => e.type === 'hit' && e.kind !== 'status').length;
-    // Один взмах по шести: на каждого до 4 черт у героя и 4 у цели, каждая отвечает не больше чем по семи.
+    // One swing on six: each has up to 4 traits on the hero and 4 on the target, each answers no more than seven.
     s.combat.strike(shape({ r: 9 }), 0, 0, 0, plain({ base: 1, scale: 'foe' }), mine(s));
-    assert.ok(count() < 3000, `зерно ${seed}: ${count()} ударов за один взмах`);
+    assert.ok(count() < 3000, `seed ${seed}: ${count()} hits from one swing`);
     run(s, 6, () => { me.hp = me.maxHp; });
     const late = run(s, 1).filter((e) => e.type === 'hit');
-    assert.equal(late.length, 0, `зерно ${seed}: удары идут и через 6 с`);
+    assert.equal(late.length, 0, `seed ${seed}: hits still coming after 6 s`);
   }
 });
 
-test('вторичный удар: крючки видят признак, новый урон не рождается, лечения нет, толчок без урона проходит', () => {
+test('secondary hit: hooks see the flag, no new damage is born, no healing, a damageless push passes', () => {
   const seen: string[] = [];
   const echo = plain({ base: 10, kind: 'echo', secondary: true });
   const s = arena({ extra: [{ perks: {
@@ -59,13 +59,13 @@ test('вторичный удар: крючки видят признак, но�
   assert.deepEqual(seen, ['false', 'true']);
   assert.equal(a.hp, 890);
   assert.deepEqual(s.events.filter((e) => e.type === 'hit' && e.target === a.id).map((e) => e.type === 'hit' && e.secondary), [false, true]);
-  assert.ok(me.kx < 0, 'отброс от шипов дошёл');
+  assert.ok(me.kx < 0, 'thorn knockback arrived');
   seen.length = 0;
   s.combat.hit(a, plain(), mine(s, { secondary: true }));
   assert.deepEqual(seen, ['true']);
 });
 
-test('взрыв за убийство не взрывает дальше, а предсмертные взрывы идут цепочкой до последнего', () => {
+test('an on-kill blast does not blast further, while death blasts chain to the last', () => {
   const boom = (o: Partial<Blow>): Blow => plain({ base: 1e4, area: false, ...o });
   const row = (perk: PerkBehaviour, own: boolean): number => {
     const s = arena({ extra: [{ perks: { boom: perk } }] }), list = Array.from({ length: 30 }, (_, i) => dummy(s, i - 15, 5));
@@ -78,7 +78,7 @@ test('взрыв за убийство не взрывает дальше, а п
   assert.equal(row({ died(s, me) { blast(s, me, me, 'none', false); } }, false), 30);
 });
 
-test('снаряд осколком от удара: сам вторичный, а от вторичного удара не рождается', () => {
+test('a shard projectile from a hit: itself secondary, not born from a secondary hit', () => {
   const s = arena({ extra: [{ perks: { split: { dealt(it, me) { it.ranged.fire({ def: 'try', owner: me.id, team: me.team, x: 0, z: 0, face: 0, speed: 20, blow: plain({ base: 1 }) }); } } } }] }), a = dummy(s, 3);
   s.addPerk(s.hero.actor(), 'split');
   s.combat.hit(a, plain(), mine(s));
@@ -87,7 +87,7 @@ test('снаряд осколком от удара: сам вторичный, 
   assert.equal(a.hp, 899);
 });
 
-test('черта без проверки hit.secondary бьёт через таймер, зону и снаряд своим ударом: один вторичный ответ, цепочки нет и после загрузки', () => {
+test('a perk without a hit.secondary check hits via timer, zone and projectile with its own hit: one secondary reply, no chain even after a load', () => {
   const b = plain({ base: 1 }), from = (me: Actor) => ({ source: me.id, team: me.team, x: me.x, z: me.z });
   const all = (s: Sim, me: Actor): void => { for (const a of [...s.near(3, 0, 1)]) if (a.team !== me.team) s.combat.hit(a, b, from(me)); };
   const owner = (s: Sim, id: number): Actor => s.actor(id)!;
@@ -105,7 +105,7 @@ test('черта без проверки hit.secondary бьёт через та�
       shot: { dealt: (s, me) => shoot(s, me, 'late') },
       both: { dealt: (s, me) => { s.after(0.1, 'pool', { owner: me.id }); } },
       bow: { dealt: (s, me) => { s.after(0.1, 'bow', { owner: me.id }); } },
-      // Таймер заводит снаряд, а отвечает на его попадание.
+      // A timer fires a projectile, and answers its hit.
       loop: { dealt: (s, me) => shoot(s, me, 'plain'), shotEnd: (s, me) => all(s, me) },
     } satisfies Record<string, PerkBehaviour>,
   }] };
@@ -116,14 +116,14 @@ test('черта без проверки hit.secondary бьёт через та�
     s.combat.hit(s.near(3, 0, 0.1)[0], plain(), mine(s));
     if (reload) s = loadSim(s.save(), extra);
     const hits = run(s, 3).filter((e) => e.type === 'hit');
-    assert.equal(hits.length, want, `${id}, загрузка ${reload}`);
+    assert.equal(hits.length, want, `${id}, load ${reload}`);
     assert.ok(hits.every((e) => e.type === 'hit' && e.secondary), id);
     assert.equal(s.w.chain, 0);
-    assert.ok(!s.w.timers.length && !s.w.zones.some((z) => z.def === 'late'), 'ничего не ждёт');
+    assert.ok(!s.w.timers.length && !s.w.zones.some((z) => z.def === 'late'), 'nothing pending');
   }
 });
 
-test('взрыв погибшего через таймер бьёт как первичный, а вторичный удар лечить не может: привал и зона могут', () => {
+test("a dead one's blast via timer hits as primary, and a secondary hit cannot heal: campfire and zone can", () => {
   const got: number[] = [];
   const s = arena({ extra: [{
     timers: { boom: (it, t) => { it.combat.strike(shape({ r: 2 }), t.x, t.z, 0, plain({ base: 7 }), { source: t.owner, team: 'none', x: t.x, z: t.z }); } },
@@ -141,18 +141,18 @@ test('взрыв погибшего через таймер бьёт как пе
   assert.deepEqual(boom.map((e) => e.type === 'hit' && [e.target, e.amount, e.secondary]), [[b.id, 7, false]]);
 });
 
-test('предмет, который бьёт кругом из своего hit: себя не задевает, цепочка разных предметов доходит до конца', () => {
+test('an item hitting around from its own hit: does not touch itself, a chain of different items runs to the end', () => {
   const seen: number[] = [];
   const s = arena({ extra: [{ props: { keg: { hit: (it, p) => { seen.push(p.x); it.combat.strike(shape({ r: 1.2 }), p.x, p.z, 0, plain({ base: 5, kind: 'hazard' }), { source: 0, team: 'none', x: p.x, z: p.z }); } } } }] });
   for (let i = 0; i < 6; i++) s.level.prop('keg', 5 + i, 0);
   s.combat.strike(shape({ r: 0.3 }), 5, 0, 0, plain(), mine(s));
   assert.deepEqual(seen, [5, 6, 7, 8, 9, 10]);
-  // Запрет только на время своего hit: следующий удар снова доходит.
+  // Ban only during own hit: the next hit gets through again.
   s.combat.strike(shape({ r: 0.3 }), 10, 0, 0, plain(), mine(s));
   assert.deepEqual(seen.slice(6), [10, 9, 8, 7, 6, 5]);
 });
 
-test('крючки снаряда: из первичного рождается вторичное, из вторичного и отскочившего урона нет', () => {
+test('projectile hooks: primary spawns secondary, none from secondary or ricocheted damage', () => {
   const all = (s: Sim, me: Actor, x: number): void => { for (const a of [...s.near(x, 0, 0.6)]) s.combat.hit(a, plain({ base: 1 }), mine(s, { source: me.id })); };
   const hits = (perk: PerkBehaviour, o: Partial<Blow>, data: Record<string, number>): boolean[] => {
     const s = arena({ extra: [{ perks: { it: perk } }] }), me = s.hero.actor();
@@ -166,11 +166,11 @@ test('крючки снаряда: из первичного рождается 
   for (const perk of [{ shotHit: (s, me) => all(s, me, 3) }, { shotEnd: (s, me) => all(s, me, 3) }, { shotHit: again }, { shotEnd: again }, { shotHit: (s, me) => { s.after(0.1, 'it', { owner: me.id }); }, timer: (s, me) => all(s, me, 3) }] satisfies PerkBehaviour[]) {
     assert.deepEqual(hits(perk, {}, {}), [false, true]);
     assert.deepEqual(hits(perk, { secondary: true }, {}), [true], 'blow.secondary');
-    assert.deepEqual(hits(perk, {}, { second: 1 }), [true], 'отскок');
+    assert.deepEqual(hits(perk, {}, { second: 1 }), [true], 'ricochet');
   }
 });
 
-test('своё поведение отскочившего снаряда бьёт вторично', () => {
+test("a ricocheted projectile's own behavior hits as secondary", () => {
   for (const [o, data, want] of [[{}, {}, false], [{ secondary: true }, {}, true], [{}, { second: 1 }, true]] as const) {
     const s = arena({ extra: [{ shots: { jar: { end: (it) => { it.combat.hit(it.near(3, 5, 0.5)[0], plain({ base: 7 }), mine(it)); } } } }] });
     dummy(s, 3, 5);
@@ -180,7 +180,7 @@ test('своё поведение отскочившего снаряда бьё
   }
 });
 
-test('chain равен 0 после каждого шага, и в том шаге, где сработал таймер из крючка', () => {
+test('chain is 0 after every tick, also on the tick a hook timer fired', () => {
   let rang = 0;
   const s = arena({ extra: [{ perks: { late: { dealt: (it, me) => { it.after(0.05, 'late', { owner: me.id }); }, timer: (it) => { rang = it.w.tick; assert.equal(it.w.chain, 1); } } } }] });
   s.addPerk(s.hero.actor(), 'late');
@@ -191,7 +191,7 @@ test('chain равен 0 после каждого шага, и в том шаг
   assert.equal(after, 0);
 });
 
-test('из крючка вторичного удара: толчок без урона проходит, удар нет; предмет видит, что его задели вторично', () => {
+test('from a secondary hit hook: damageless push passes, a hit does not; the item sees it was hit secondarily', () => {
   const seen: boolean[] = [];
   const s = arena({ extra: [{
     props: { bell: { hit: (_s, _p, h) => { seen.push(h.secondary!); } } },
@@ -207,7 +207,7 @@ test('из крючка вторичного удара: толчок без у�
   assert.deepEqual(seen, [false, true]);
 });
 
-test('призванный из крючка тика яда бьёт своими таймерами и зонами в полную силу, а чужие таймеры того же крючка молчат', () => {
+test('one summoned from a poison tick hook hits with its timers and zones at full power, other timers of the hook stay silent', () => {
   const bite = (s: Sim, me: Actor): void => { s.combat.hit(s.hero.actor(), plain({ base: 1, kind: 'zone' }), { source: me.id, team: me.team, x: me.x, z: me.z }); };
   const s = arena({ extra: [{ perks: {
     own: { equip(it, me) { it.after(0.1, 'own', { owner: me.id }); it.addZone({ def: 'try', owner: me.id, team: 'foe', x: 0, z: 0, shape: { r: 1 }, hitAt: it.w.time + 0.2, until: it.w.time + 0.3, blow: plain({ base: 2, kind: 'zone' }) }); }, timer: (it, me) => { bite(it, me); if (it.w.time < 3) it.after(0.5, 'own', { owner: me.id }); } },

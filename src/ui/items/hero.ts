@@ -1,6 +1,6 @@
 import { svg } from '../kit/index.ts';
 
-/** Рисованный герой: стоит, пока сборка не даст живую модель. Приметы те же: красный капюшон, жёлтый шарф, фонарь. */
+/** Drawn hero: stands until assembly gives a live model. Same features: red hood, yellow scarf, lantern. */
 const HERO = `<svg viewBox="0 0 240 320" fill="none" stroke="#130c11" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
 <defs><radialGradient id="hero-glow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".85"/><stop offset=".4" stop-color="#ffb04a" stop-opacity=".28"/><stop offset="1" stop-color="#ffb04a" stop-opacity="0"/></radialGradient>
 <linearGradient id="hero-cape" x1="0" x2="1"><stop offset="0" stop-color="#8f2618"/><stop offset=".55" stop-color="#c23f25"/><stop offset="1" stop-color="#e8693a"/></linearGradient>

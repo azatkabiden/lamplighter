@@ -1,8 +1,8 @@
-// Ткань, которая лежит на теле: полотнище выносится наружу, сдвиг сглаживается, складки остаются мягкими.
+// Cloth lying on a body: the panel is pushed outward, the offset is smoothed, folds stay soft.
 import { V, type V3 } from './math.ts';
 import type { Sdf } from './sdf.ts';
 
-/** Уложить полотнище fn(u, v) → [x, y, z, затенение] на тело F с зазором gap. nu, nv те же, что потом у sheet. up: насколько ткань поднимается, когда её выталкивает. axis: вокруг какой точки (x, z) она обёрнута. */
+/** Drape panel fn(u, v) → [x, y, z, shading] on body F with gap. nu, nv are the same as later in sheet. up: how much the cloth rises when pushed out. axis: the point (x, z) it wraps around. */
 export function drape(fn: (u: number, v: number) => V3, F: Sdf['f'], gap: number, nu: number, nv: number, o: { rows?: (t: number) => number; up?: number; axis?: readonly [number, number] } = {}): (u: number, v: number) => V3 {
   const W = nu + 1, rows = o.rows ?? ((t: number): number => t), [ax, az] = o.axis ?? [0, 0], G: V3[] = [], e = 0.012;
   const grad = (p: V3): number[] => V.norm([F(p[0] + e, p[1], p[2]) - F(p[0] - e, p[1], p[2]), F(p[0], p[1] + e, p[2]) - F(p[0], p[1] - e, p[2]), F(p[0], p[1], p[2] + e) - F(p[0], p[1], p[2] - e)]);
@@ -22,5 +22,5 @@ export function drape(fn: (u: number, v: number) => V3, F: Sdf['f'], gap: number
   });
   return (u, v) => { const a = Math.round(u * nu) + Math.round(v * nv) * W, q = V.add(G[a], O[a]); return [q[0], q[1], q[2], G[a][3] ?? 1]; };
 }
-/** Глубина складки 0…1 в точке обхода a: мелкие складки поверх крупных. */
+/** Fold depth 0…1 at sweep angle a: small folds over large ones. */
 export const pleat = (a: number, n: number, ph = 0.4): number => Math.sin(a * n + 0.9 * Math.sin(a * 2.1 + ph)) * 0.72 + 0.38 * Math.sin(a * (n * 2 - 1) + 1.7);

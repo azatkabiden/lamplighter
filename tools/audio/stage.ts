@@ -1,4 +1,4 @@
-// Страница для listen.ts: настоящая игра с ботом звучит через настоящий makeSound, только часы идут без реального времени.
+// Page for listen.ts: the real game with a bot sounds through the real makeSound, only the clock runs without real time.
 import { makeSound } from '../../src/app/game/sound.ts';
 import { addContent } from '../../src/audio/content.ts';
 import { createMixer, prepare } from '../../src/audio/core/mixer.ts';
@@ -16,7 +16,7 @@ const offline = OfflineAudioContext.prototype;
 const pause = (ms = 0): Promise<void> => new Promise((ok) => { setTimeout(ok, ms); });
 const send = (b: AudioBuffer): Float32Array[] => [0, 1].map((c) => b.getChannelData(c).slice());
 
-/** Отдаёт Int16 стерео строкой base64: иначе минуты звука не пролезают из страницы. */
+/** Returns Int16 stereo as a base64 string: otherwise minutes of sound don't fit out of the page. */
 function pack(channels: Float32Array[]): string {
   const pcm = new Int16Array(channels[0].length * 2), raw = new Uint8Array(pcm.buffer);
   channels.forEach((x, c) => x.forEach((v, i) => { pcm[i * 2 + c] = Math.round(Math.max(-1, Math.min(1, v)) * 32767); }));
@@ -25,7 +25,7 @@ function pack(channels: Float32Array[]): string {
   return btoa(s);
 }
 
-/** Одна сцена. skip: сколько секунд пройти молча до первого боя; crowd: сколько лишних врагов шумит вокруг; mute: какие шины молчат. */
+/** One scene. skip: how many seconds to pass silently to the first fight; crowd: how many extra foes make noise around; mute: which buses are muted. */
 export async function scene(words: string[], seconds: number, { skip = 0, fight = false, crowd = 0, mute = [], talk = -1 }: { skip?: number; fight?: boolean; crowd?: number; mute?: Bus[]; talk?: number } = {}) {
   const play = makePlay(readPlan(words)), g = play.game;
   let quiet = 0;
@@ -38,7 +38,7 @@ export async function scene(words: string[], seconds: number, { skip = 0, fight 
     createBuffer: (...a: [number, number, number]) => { built++; return buffer(...a); },
     createBufferSource: () => { const s = source(); made++; live++; most = Math.max(most, live); s.addEventListener('ended', () => { live--; }); return s; },
   });
-  // Музыка узнаёт офлайн по startRendering и ждёт ручных тактов. Прячем его: пусть ведёт себя как в игре.
+  // Music detects offline by startRendering and waits for manual bars. Hide it: let it behave as in the game.
   Object.setPrototypeOf(ctx, BaseAudioContext.prototype);
   let clock = (): void => {};
   const timer = window.setInterval, Real = window.AudioContext;
@@ -55,7 +55,7 @@ export async function scene(words: string[], seconds: number, { skip = 0, fight 
   let world = g.s, n = 0, ended = false;
   const quantum = 128 / RATE;
   const at = (i: number): number => Math.max(1, Math.round((i * STEP) / quantum)) * quantum;
-  // Остановки ставим заранее пачкой по две на кадр вперёд, дальше каждая готовит следующую.
+  // Stops are set ahead in a batch two per frame forward, then each prepares the next.
   let next = offline.suspend.call(ctx, at(1));
   const done = offline.startRendering.call(ctx);
   for (let i = 1; i <= total; i++) {
@@ -64,10 +64,10 @@ export async function scene(words: string[], seconds: number, { skip = 0, fight 
     if (g.s !== world) sound.world(world = g.s);
     if (!ended) for (const e of g.events) sound.event(e);
     const me = g.s.hero.actor();
-    // Толпа: каждый враг бьёт раз в 2,2 с, герой попадает шесть раз в секунду, двое в секунду гибнут.
+    // Crowd: each foe strikes every 2.2 s, the hero hits six times a second, two die a second.
     if (crowd) for (let k = 0; k < crowd; k++) if ((i + Math.floor(pick(132, k))) % 132 === 0) { n++; const def = foes[Math.floor(pick(foes.length, k))], a = pick(6.28, n), r = 2 + pick(9, n + 7), attack = def.attacks[0]; sound.event({ type: 'windup', id: attack, def: def.id, x: me.x + Math.cos(a) * r, z: me.z + Math.sin(a) * r, time: 0.7 } as unknown as GameEvent); }
     if (crowd && i % 10 === 0) { n++; const def = foes[Math.floor(pick(foes.length, n))], p = { x: me.x + pick(3, n), z: me.z + pick(3, n + 3) }; sound.event({ type: 'hit', target: -1, source: g.s.w.hero.id, targetDef: def.id, amount: 20, kind: 'melee', crit: n % 7 === 0, heavy: n % 3 === 0, ...p } as unknown as GameEvent); if (n % 3 === 0) sound.event({ type: 'kill', def: def.id, ...p } as unknown as GameEvent); }
-    if (talk >= 0 && (i * STEP) % 4 < STEP && i * STEP > talk) sound.speak('zakhar');
+    if (talk >= 0 && (i * STEP) % 4 < STEP && i * STEP > talk) sound.speak('zahar');
     sound.frame(me, false);
     clock();
     if (i % 12 === 0) await pause();
@@ -77,7 +77,7 @@ export async function scene(words: string[], seconds: number, { skip = 0, fight 
   return { pcm: pack(send(await done)), most, made, left: live, ended, level: g.s.w.run.level };
 }
 
-/** Одна тема целиком: bars тактов, moods меняет настроение с такта. */
+/** One whole theme: bars bars, moods changes the mood from a bar. */
 export async function tune(theme: Theme, bars: number, { stage = 5, moods = [], warm = false }: { stage?: number; moods?: [number, Intensity][]; warm?: boolean } = {}) {
   const long = barLength(theme), ctx = new OfflineAudioContext(2, Math.ceil((bars * long + 9) * RATE), RATE);
   const music = createMusic(ctx, createMixer(ctx, new Map()).buses, await prepareMusic(ctx), 321), starts: number[] = [], source = ctx.createBufferSource.bind(ctx);
@@ -89,7 +89,7 @@ export async function tune(theme: Theme, bars: number, { stage = 5, moods = [], 
   const out = await ctx.startRendering();
   return { pcm: pack(send(out)), long, starts };
 }
-/** Звуки один за другим через настоящий микшер: сравнить оружие, материалы, шаги. */
+/** Sounds one by one through the real mixer: compare weapons, materials, steps. */
 export async function parade(ids: string[], gap: number) {
   addContent();
   const ctx = new OfflineAudioContext(2, Math.ceil((ids.length * gap + 1.5) * RATE), RATE), names = new Set(ids);

@@ -4,31 +4,31 @@ import type { EventMap, GameEvent } from '../../src/core/events.ts';
 import { data } from '../../src/data/index.ts';
 import { COMBAT, FOES, HERO } from '../../src/data/rules.ts';
 
-/** Лечение по видам: не больше обещанного data, и обещанное пришло. Здоровье меняют только объявленные удары и лечение. */
+/** Healing by kind: no more than data promises, and the promised arrived. Health changes only by announced hits and healing. */
 const CAP = COMBAT.caps, EPS = 1e-6;
-/** Круги лечат дважды в секунду, покой раз в полсекунды. */
+/** Circles heal twice a second, rest once every half second. */
 const PULSE = 0.5;
-/** Тёплый камень и круг Рассвета под ногами разом. */
+/** Warm Stone and Sunrise circle underfoot at once. */
 const ZONES = data.lenses.sunrise.numbers.heal * PULSE, STONE = data.artifacts['warm-stone'].numbers.heal * PULSE;
-/** Сколько враг лечит себя или соседа за раз, долей здоровья. На возврате героя элитные и стражи лечатся больше. */
-const FOE = { other: Math.max(0.1, data.foes.svechkoduv.numbers.heal), hit: { plain: data.elites.vampire.numbers.heal, big: data.elites.vampire.numbers.bossHeal } };
-/** Споры леса лечат раз в полсекунды. */
+/** How much a foe heals itself or a neighbor at once, share of health. On hero return elites and guardians heal more. */
+const FOE = { other: Math.max(0.1, data.foes.candlesnuff.numbers.heal), hit: { plain: data.elites.vampire.numbers.heal, big: data.elites.vampire.numbers.bossHeal } };
+/** Forest spores heal once every half second. */
 const SPORES = data.levels['1-2'].numbers.heal * 0.5;
-/** Щит врага, долей здоровья: нить Свечкодува или свойство «Щит светом». */
-const SHIELD = Math.max(data.foes.svechkoduv.numbers.shield, data.elites['light-shield'].numbers.shield);
+/** Foe shield, share of health: Candlesnuff thread or "Light Shield" trait. */
+const SHIELD = Math.max(data.foes.candlesnuff.numbers.shield, data.elites['light-shield'].numbers.shield);
 
 export function makeHeals() {
   let hp = 0, maxHp = 0;
-  /** Недавние доли: ударами и всего, кроме зелья и привала. */
+  /** Recent shares: of hits and everything but potion and campfire. */
   const recent: { tick: number; hit: number; all: number }[] = [];
-  /** Зелье в деле: сколько ещё обещано, к какому времени, чем могло сорваться. */
+  /** Potion in action: how much still promised, by when, what could interrupt it. */
   let drink: { id: string; left: number; share: number; by: number; full: boolean } | null = null;
-  /** Искры, которые ещё не долечили, долей здоровья, и до какого времени ждать первую. */
+  /** Sparks not yet fully healed, share of health, and how long to wait for the first. */
   let sparks = 0, sparkBy = 0;
-  /** До какого времени есть лечащий круг: последний раз он лечит и тут же гаснет. */
+  /** Until when a healing circle exists: it heals one last time and fades. */
   let circle = -1;
 
-  /** same — вернулись в ту же вылазку: начатое зелье долечивает. */
+  /** same — returned to the same run: a started potion finishes healing. */
   function enter(s: Sim, same: boolean): void {
     const me = s.hero.actor();
     hp = me.hp; maxHp = me.maxHp; recent.length = 0; sparks = 1; sparkBy = 0;
@@ -36,15 +36,15 @@ export function makeHeals() {
   }
 
   function hero(s: Sim, e: EventMap['heal'], events: readonly GameEvent[]): string {
-    const me = s.hero.actor(), share = e.amount / me.maxHp, m = me.mods, over = (most: number): string => (share > most * 1.01 + EPS ? `${e.why} вылечило ${(share * 100).toFixed(1)}% за раз, по данным не больше ${(most * 100).toFixed(1)}%` : '');
+    const me = s.hero.actor(), share = e.amount / me.maxHp, m = me.mods, over = (most: number): string => (share > most * 1.01 + EPS ? `${e.why} healed ${(share * 100).toFixed(1)}% at once, by the data no more than ${(most * 100).toFixed(1)}%` : '');
     if (e.why === 'potion') {
-      if (!drink) return 'зелье лечит, а его не пили';
+      if (!drink) return 'the potion heals, but nobody drank it';
       drink.left -= share;
-      return over(drink.share) || (drink.left < -0.01 ? `${drink.id} вылечило больше обещанного на ${(-drink.left * 100).toFixed(1)}%` : '');
+      return over(drink.share) || (drink.left < -0.01 ? `${drink.id} healed ${(-drink.left * 100).toFixed(1)}% more than promised` : '');
     }
-    if (e.why === 'rest') return events.some((o) => o.type === 'rest') ? '' : 'привал лечит, а привала нет';
-    if (e.why === 'spark') { sparks -= share; sparkBy = 0; return sparks < -0.01 ? 'искры вылечили больше обещанного' : ''; }
-    if (e.why === 'zone') return circle >= s.w.time - 0.02 ? over(Math.max(ZONES, STONE, SPORES)) : 'круг лечит, а его нет';
+    if (e.why === 'rest') return events.some((o) => o.type === 'rest') ? '' : 'the campfire heals, but there is no campfire';
+    if (e.why === 'spark') { sparks -= share; sparkBy = 0; return sparks < -0.01 ? 'sparks healed more than promised' : ''; }
+    if (e.why === 'zone') return circle >= s.w.time - 0.02 ? over(Math.max(ZONES, STONE, SPORES)) : "the circle heals, but it isn't there";
     if (e.why === 'hit') return over(Math.max(...data.charms['life-spark'].levels.heal));
     if (e.why === 'regen') return over(m.regen * PULSE);
     return '';
@@ -54,8 +54,8 @@ export function makeHeals() {
     const me = s.hero.actor(), now = s.w.time, was = hp, top = maxHp, back = events.some((e) => e.type === 'revive' || e.type === 'heroDown' || e.type === 'equipped' || (e.type === 'kill' && e.target === me.id));
     hp = me.hp; maxHp = me.maxHp;
     for (const a of s.w.actors) {
-      if (a.hp > a.maxHp * (1 + EPS)) return `у ${a.def} здоровья ${a.hp.toFixed(1)} из ${a.maxHp.toFixed(1)}`;
-      if (a.shield > a.maxHp * SHIELD * 1.01) return `у ${a.def} щит ${a.shield.toFixed(1)} при здоровье ${a.maxHp.toFixed(1)}, по данным доля ${SHIELD}`;
+      if (a.hp > a.maxHp * (1 + EPS)) return `${a.def} has ${a.hp.toFixed(1)} of ${a.maxHp.toFixed(1)} health`;
+      if (a.shield > a.maxHp * SHIELD * 1.01) return `${a.def} has shield ${a.shield.toFixed(1)} with health ${a.maxHp.toFixed(1)}, by the data share ${SHIELD}`;
     }
     for (const e of events) {
       if (e.type === 'potion') {
@@ -81,37 +81,37 @@ export function makeHeals() {
       const a = s.actor(e.target);
       if (!a) continue;
       const big = a.rank === 'guard' || a.rank === 'boss', most = e.why === 'hit' ? FOE.hit[big ? 'big' : 'plain'] : events.some((o) => o.type === 'revive') ? (a.rank === 'elite' ? 1 : big ? FOES.boss.reviveHeal : 0) + FOE.other : FOE.other;
-      if (e.amount > a.maxHp * most * 1.01) return `${a.def} вылечен на ${((e.amount / a.maxHp) * 100).toFixed(1)}% (${e.why}), по данным не больше ${most * 100}%`;
+      if (e.amount > a.maxHp * most * 1.01) return `${a.def} healed by ${((e.amount / a.maxHp) * 100).toFixed(1)}% (${e.why}), by the data no more than ${most * 100}%`;
     }
-    // Лечение не ждут: полон (хотя бы до удара в этом же шаге), погиб, сорвано ударом или выброшено сменой мира.
+    // Healing isn't awaited: full (at least before a hit this same tick), died, interrupted by a hit or thrown away by a world change.
     const done = me.hp <= 0 || me.hp + hurt >= me.maxHp * (1 - EPS) || back;
     if (done || (drink && data.potions[drink.id].numbers.breaks && events.some((e) => e.type === 'cue' && e.id === 'potion.broken'))) { if (drink) drink.full = true; sparkBy = 0; }
     if (drink && now > drink.by) {
       const d = drink;
       drink = null;
-      if (!d.full && d.left > 0.01) return `${d.id} недолечило ${(d.left * 100).toFixed(0)}% здоровья`;
+      if (!d.full && d.left > 0.01) return `${d.id} underhealed ${(d.left * 100).toFixed(0)}% of health`;
     }
-    if (sparkBy && now > sparkBy) { sparkBy = 0; return 'искра поднята и не лечит'; }
-    if (events.some((e) => e.type === 'rest') && !events.some((e) => e.type === 'hit' && e.target === me.id) && me.hp > 0 && me.hp < me.maxHp * (1 - 1e-4)) return `привал не вылечил: ${me.hp.toFixed(1)} из ${me.maxHp.toFixed(1)}`;
+    if (sparkBy && now > sparkBy) { sparkBy = 0; return "the spark is picked up and doesn't heal"; }
+    if (events.some((e) => e.type === 'rest') && !events.some((e) => e.type === 'hit' && e.target === me.id) && me.hp > 0 && me.hp < me.maxHp * (1 - 1e-4)) return `the campfire did not heal: ${me.hp.toFixed(1)} of ${me.maxHp.toFixed(1)}`;
 
     if (all > 0) recent.push({ tick: s.w.tick, hit: hit / me.maxHp, all: all / me.maxHp });
     while (recent.length && recent[0].tick <= s.w.tick - 60) recent.shift();
     const sum = recent.reduce((v, h) => ({ hit: v.hit + h.hit, all: v.all + h.all }), { hit: 0, all: 0 });
-    if (sum.all > CAP.heal * 1.001) return `за секунду вылечено ${(sum.all * 100).toFixed(1)}% здоровья, предел ${CAP.heal * 100}%`;
-    if (sum.hit > CAP.hitHeal * 1.001) return `ударами за секунду вылечено ${(sum.hit * 100).toFixed(1)}%, предел ${CAP.hitHeal * 100}%`;
-    // «Дверь маяка»: смертельный удар оставляет одно здоровье.
-    if (events.some((e) => e.type === 'cue' && e.id === 'legend.beacon-door' && e.actor === me.id)) return hp === 1 ? '' : `«Дверь маяка» оставила ${hp.toFixed(2)} здоровья, а не 1`;
+    if (sum.all > CAP.heal * 1.001) return `${(sum.all * 100).toFixed(1)}% of health healed in a second, limit ${CAP.heal * 100}%`;
+    if (sum.hit > CAP.hitHeal * 1.001) return `${(sum.hit * 100).toFixed(1)}% healed by hits in a second, limit ${CAP.hitHeal * 100}%`;
+    // "Beacon Door": a fatal hit leaves one health.
+    if (events.some((e) => e.type === 'cue' && e.id === 'legend.beacon-door' && e.actor === me.id)) return hp === 1 ? '' : `“Beacon Door” left ${hp.toFixed(2)} health, not 1`;
     if (top !== maxHp || back) return '';
-    return Math.abs(hp - (was + gain - hurt)) > maxHp * 1e-5 ? `было ${was.toFixed(2)}, вылечено ${gain.toFixed(2)}, ранено ${hurt.toFixed(2)}, стало ${hp.toFixed(2)}` : '';
+    return Math.abs(hp - (was + gain - hurt)) > maxHp * 1e-5 ? `was ${was.toFixed(2)}, healed ${gain.toFixed(2)}, wounded ${hurt.toFixed(2)}, became ${hp.toFixed(2)}` : '';
   }
 
   return {
     enter, check,
-    /** Смена вещей хранит долю здоровья. */
+    /** Swapping items keeps the health share. */
     command(s: Sim): string {
       const me = s.hero.actor(), was = hp / maxHp, now = me.hp / me.maxHp, home = s.w.run.kind === 'camp';
       hp = me.hp; maxHp = me.maxHp;
-      return !home && now > was + 1e-6 ? `команда вылечила: ${(was * 100).toFixed(1)}% и ${(now * 100).toFixed(1)}%` : '';
+      return !home && now > was + 1e-6 ? `the command healed: ${(was * 100).toFixed(1)}% and ${(now * 100).toFixed(1)}%` : '';
     },
   };
 }

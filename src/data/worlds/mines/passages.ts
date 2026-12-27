@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Проходы штолен: устье, кузня, подземное озеро. */
+/** Mine passages: adit mouth, forge, underground lake. */
 export const passages = [
-  // Устье штольни: крепь, лампа и верстак, дальше темно.
+  // Adit mouth: support, lamp and workbench, dark beyond.
   piece('mines', {
     id: 'mines.adit', role: 'passage', size: [32, 24], exits: 'w2 e1 s3',
     map: [
@@ -36,7 +36,7 @@ export const passages = [
       ['chest 8,19', 'secret 21,6 sound'],
     ],
   }),
-  // Кузня под сводом и погасший фонарь у замурованной кладовой.
+  // Vaulted forge and a dead lamp by a walled-up storeroom.
   piece('mines', {
     id: 'mines.smithy', role: 'passage', size: [24, 32], exits: 'w3 e2 n2',
     map: [
@@ -72,7 +72,7 @@ export const passages = [
       ['note 4,29', 'chest 11,27'],
     ],
   }),
-  // Подземное озеро: тихо, капает, рычаг на том берегу открывает нишу.
+  // Underground lake: quiet, dripping, a lever on the far bank opens a niche.
   piece('mines', {
     id: 'mines.underlake', role: 'passage', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -109,7 +109,7 @@ export const passages = [
       ['note 28,2', 'chest 6,13'],
     ],
   }),
-  // Заброшенный ствол: копёр с фонарём над рельсами, лебёдка и опрокинутая вагонетка.
+  // Abandoned shaft: headframe with a lantern over rails, winch and a tipped minecart.
   piece('mines', {
     id: 'mines.oldshaft', role: 'passage', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -145,7 +145,7 @@ export const passages = [
       ['chest 27,25', 'note 5,4.5', 'secret 26,4 tracks', 'track 20,6 23,5'],
     ],
   }),
-  // Самоцветная купель: шпиль посреди чёрной воды, по кромке горят камни.
+  // Gem pool: a spire amid black water, stones burning along the edge.
   piece('mines', {
     id: 'mines.geode', role: 'passage', size: [32, 32], exits: 'w3 e2 n2 s3',
     map: [

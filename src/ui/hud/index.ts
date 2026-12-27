@@ -1,3 +1,4 @@
+import { t } from '../../core/text.ts';
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
 import { HERO, LEVEL } from '../../data/rules.ts';
@@ -22,16 +23,16 @@ export { hudCss } from './style.ts';
 export { taskOf, wordsOf } from './task.ts';
 export { LATE } from './words.ts';
 
-/** Мир стоит дольше: пауза, биение полосок тоже встаёт. */
+/** World stands longer: pause, bar pulsing stops too. */
 const STILL = 0.12;
-/** Дело уровня перечитываем раз в столько шагов мира. */
+/** Reread the level task once every this many world ticks. */
 const TASK_EVERY = 6;
 
 /**
- * Экран боя. Порядок кадра: камера → hud.update(dt) → рисование.
- *   listeners: [(e) => hud.event(e)] при создании мира, hud.world(s) после него и на каждом новом месте.
- * В покое части полупрозрачны (Look.panels), будит каждую только своё: wake.ts.
- * Размеры меряет сам, когда ui.look() или окно их сменили. Раскладка или назначения сменились: relabel(), он обновит и открытые экраны.
+ * Combat screen. Frame order: camera → hud.update(dt) → drawing.
+ *   listeners: [(e) => hud.event(e)] when creating the world, hud.world(s) after it and at each new place.
+ * At rest parts are translucent (Look.panels), only its own wakes each: wake.ts.
+ * Measures sizes itself when ui.look() or the window changed them. Layout or bindings changed: relabel(), it updates open screens too.
  */
 export function makeHud(root: HTMLElement, kit: Kit) {
   const { host } = kit, bar = makeBar(host), boss = makeBoss(), map = makeMap(), marks = makeMarks(host), down = makeDown(), news = makeNews((n) => host.sound?.(n)), order = makeOrder();
@@ -43,17 +44,17 @@ export function makeHud(root: HTMLElement, kit: Kit) {
   const resize = (): void => { bar.resize(); map.resize(); zones.resize(); marks.resize(innerWidth, innerHeight, zones.rem, zones.at); };
   root.addEventListener(LOOK, resize);
 
-  /** Прогулка после маяка: сколько осталось до итогов. */
+  /** Stroll after beacon: how long until results. */
   function note(w: Sim['w']): string {
     if (!w.run.done || w.run.over || w.run.kind !== 'campaign' || w.mod.campaign.lightAt) return '';
     const left = Math.min(LEVEL.beaconWalk, Math.ceil((w.mod.campaign?.walkUntil ?? 0) - w.time));
-    if (left !== walk) { walk = left; walkText = left > 0 ? `Маяк горит. Домой через ${num(left)}\u00a0с` : ''; }
+    if (left !== walk) { walk = left; walkText = left > 0 ? t`Beacon lit. Home in ${num(left)}\u00a0s` : ''; }
     return walkText;
   }
 
   return {
     root: hud,
-    /** Новый мир: от прежнего не остаётся ничего своего, ни чисел, ни экранов, ни сообщений. */
+    /** New world: nothing of its own remains from the old, no numbers, screens or messages. */
     world(next: Sim): void {
       s = next; tick = walk = -1; still = 0; shown = null; walkText = ''; task = null; read = -TASK_EVERY;
       news.clear(); marks.reset(); boss.reset(); order.world(); bar.wake(); map.wake();
@@ -67,7 +68,7 @@ export function makeHud(root: HTMLElement, kit: Kit) {
       else if (e.type === 'denied') { if (e.what !== 'artifact') bar.deny(e.what); else s.w.profile.artifactSlots.forEach((_, i) => { if (s!.w.hero.buffered[(['art1', 'art2', 'art3'] as const)[i]] === s!.w.time || s!.w.hero.held[(['art1', 'art2', 'art3'] as const)[i]]) bar.denySlot(i); }); }
       news.event(s, e);
     },
-    /** Каждый кадр, dt настоящий, с. */
+    /** Every frame, dt real, s. */
     update(dt: number): void {
       if (!s) return;
       const { w } = s, me = s.actor(w.hero.id);
@@ -90,7 +91,7 @@ export function makeHud(root: HTMLElement, kit: Kit) {
       if (shown === null && (sum || w.run.over)) { shown = sum ?? w.run.over; openResults(s, kit); }
     },
     relabel(): void { relabel(root); },
-    /** Зовётся сам от ui.look() и окна. */
+    /** Called itself from ui.look() and the window. */
     resize,
     pause(): void { if (s && !kit.screens.open) openPause(s, kit); },
     dispose(): void { root.removeEventListener(LOOK, resize); zones.dispose(); hud.remove(); },

@@ -1,4 +1,4 @@
-// Общий стенд: страница app/story/page.ts в настоящем Chromium. Сам ничего не проверяет, каждый файл зовёт stand() и идёт своим процессом.
+// Shared stand: page app/story/page.ts in real Chromium. Checks nothing itself, each file calls stand() and runs in its own process.
 import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before } from 'node:test';
@@ -7,12 +7,12 @@ import { createServer } from 'vite';
 import type { ViteDevServer } from 'vite';
 import { launch } from '../kit/chrome.test.ts';
 
-/** Мир, экран боя и story собирает страница app: слой ui их не знает. */
-const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><link rel="icon" href="data:,"><title>Обучение и реплики</title>
+/** World, combat screen and story are assembled by the app page: the ui layer doesn't know them. */
+const html = `<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="data:,"><title>Tutorial and lines</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#0c101c url(/references/img/F2-0.jpg) center/cover no-repeat}</style>
 <script type="module">import { start, states } from '/src/app/story/page.ts'; window.__states = states.map((s) => s.id); start();</script></html>`;
 export const ROOT = resolve(import.meta.dirname, '../../..');
-/** Ошибки и предупреждения страниц за весь файл. */
+/** Page errors and warnings over the whole file. */
 export const problems: string[] = [];
 export let page: Page;
 let server: ViteDevServer, browser: Browser, url = '';
@@ -37,7 +37,7 @@ export const go = async (state: string): Promise<void> => {
   await page.waitForFunction(() => window.__ready === true, undefined, { timeout: 60_000 }).catch((e: Error) => { throw new Error(`${state}: ${problems.join('; ') || e.message}`); });
 };
 export const run = <T = any>(f: (ui: any, a: any) => T | Promise<T>, a?: unknown): Promise<T> => page.evaluate(([code, arg]) => (0, eval)(`(${code})`)((window as any).__ui, arg), [f.toString(), a] as [string, unknown]) as Promise<T>;
-/** Окно, масштаб, крупные надписи и самые длинные клавиши. */
+/** Window, scale, large labels and longest keys. */
 export async function shape(width: number, height: number, scale: number, large: boolean): Promise<void> {
   await page.setViewportSize({ width, height });
   await run((ui, [k, big]) => { ui.keys(big); ui.look(k, big); }, [scale, large]);

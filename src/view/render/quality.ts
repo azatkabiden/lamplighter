@@ -1,12 +1,12 @@
-// Качества, выключатели и выбор «Авто». Чистые данные, без Three.
+// Quality levels, switches and "Auto" choice. Pure data, no Three.
 
 export type Quality = {
-  /** доля разрешения экрана, в котором рисуется мир */
+  /** share of screen resolution the world is drawn at */
   scale: number;
-  /** поверх FXAA: без него тонкие края и трава дрожат при движении камеры */
+  /** on top of FXAA: without it thin edges and grass shimmer on camera movement */
   msaa: 0 | 2;
   fxaa: boolean;
-  /** выборок крупного затенения в половине разрешения, 0: только в вершинах */
+  /** coarse occlusion fetches at half resolution, 0: vertices only */
   ao: 0 | 6 | 8;
   dof: boolean;
   bloom: boolean;
@@ -14,11 +14,11 @@ export type Quality = {
   sunTaps: 1 | 4;
   lanternSize: 0 | 256 | 512;
   lamps: 0 | 4 | 8;
-  /** какая доля травы рисуется */
+  /** what share of grass is drawn */
   grass: number;
-  /** до какого расстояния видны рельеф росписи и блики: 0 или дальше края кадра, иначе они проступали бы на ходу */
+  /** distance to which paint relief and highlights show: 0 or beyond the frame edge, or they'd pop in on the move */
   detail: number;
-  /** на сколько ступеней модели грубее обычного. От расстояния ступень не зависит */
+  /** how many levels coarser than normal models. Level doesn't depend on distance */
   step: 0 | 1;
 };
 export type Level = 'low' | 'medium' | 'high';
@@ -29,23 +29,23 @@ export const QUALITY: Record<Level, Quality> = {
   low: { scale: 0.7, msaa: 0, fxaa: true, ao: 0, dof: false, bloom: true, sunSize: 1536, sunTaps: 1, lanternSize: 256, lamps: 4, grass: 0.6, detail: 0, step: 1 },
 };
 
-/** Упрощения в порядке ARCHITECTURE: берутся по одному, пока кадр не уложится. Состав и сетки видимого не трогают. */
+/** Simplifications in ARCHITECTURE order: taken one by one until the frame fits. Don't touch composition and meshes of what's visible. */
 export const SIMPLIFY: { name: string; set: (q: Quality) => Partial<Quality> }[] = [
-  { name: 'затенение только в вершинах', set: () => ({ ao: 0 }) },
-  { name: 'без размытия вдали', set: () => ({ dof: false }) },
-  { name: 'тень фонаря вполовину', set: () => ({ lanternSize: 256 }) },
-  { name: 'точечных ламп 4', set: () => ({ lamps: 4 }) },
-  { name: 'тень солнца вполовину', set: (q) => ({ sunSize: q.sunSize / 2 }) },
-  { name: 'разрешение кадра 85%', set: (q) => ({ scale: q.scale * 0.85 }) },
+  { name: 'shading at vertices only', set: () => ({ ao: 0 }) },
+  { name: 'no distance blur', set: () => ({ dof: false }) },
+  { name: 'lantern shadow halved', set: () => ({ lanternSize: 256 }) },
+  { name: '4 point lamps', set: () => ({ lamps: 4 }) },
+  { name: 'sun shadow halved', set: (q) => ({ sunSize: q.sunSize / 2 }) },
+  { name: 'frame resolution 85%', set: (q) => ({ scale: q.scale * 0.85 }) },
 ];
 
-/** Время кадра видеокарты в мс, при котором остаётся запас до 120 к/с и до 60 к/с. */
+/** GPU frame time in ms that leaves headroom for 120 fps and 60 fps. */
 export const TARGET = { smooth: 6.5, playable: 13 };
 
-/** Замер «Авто» идёт в меню, а бой с толпой там же в 1,45 раза дороже. С этой поправкой предел smooth значит 8,3 мс на весь кадр боя, playable 16,6. */
+/** "Auto" measurement runs in the menu, but a crowd fight costs 1.45 times more there. With this correction the smooth limit means 8.3 ms for a whole combat frame, playable 16.6. */
 export const FIGHT = (1.45 * TARGET.smooth) / 8.3;
 
-/** «Авто»: замеры от лучшего качества к худшему, берём первое гладкое, иначе лучшее терпимое. */
+/** "Auto": measure from best quality to worst, take the first smooth one, else the best tolerable. */
 export async function chooseLevel(measure: (l: Level) => Promise<number>): Promise<{ level: Level; ms: Partial<Record<Level, number>> }> {
   const order: Level[] = ['high', 'medium', 'low'];
   const ms: Partial<Record<Level, number>> = {};

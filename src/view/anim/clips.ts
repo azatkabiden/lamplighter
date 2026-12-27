@@ -1,12 +1,12 @@
-// Движения врагов. Ключи пишет автор, при загрузке они разворачиваются в дорожки 60 точек, в кадре остаются выборка и смешивание. Память в кадре не выделяется.
+// Foe motions. The author writes keys, on load they unroll into 60-point tracks, a frame only samples and blends. No memory allocated per frame.
 import { blend, euler, multiply, pose, reset, solve, STEP, world, write, type BoneSink, type Pose, type Skeleton, type World } from './skeleton.ts';
 import { clamp, smooth } from './vec.ts';
 
-/** Кость в ключе: наклон вперёд, поворот влево, завал (рад), сдвиг x, y, z (м), растяжение по высоте. Хвост можно не писать. */
+/** Bone in a key: forward tilt, left turn, roll (rad), x, y, z shift (m), height stretch. The tail may be omitted. */
 export type Bend = readonly [number, number, number, number?, number?, number?, number?];
-/** Ключ: at как у героя, −1 начало замаха, 0 касание, 1 конец; у круговых движений 0…1. Кость без записи берётся из прошлого ключа. */
+/** Key: at as for the hero, −1 windup start, 0 touch, 1 end; looping motions 0…1. A bone without an entry is taken from the previous key. */
 export type ClipKey = { at: number } & { [bone: string]: Bend | number };
-export type ClipDef = { keys: readonly ClipKey[]; /** Круговое: стойка, шаг. */ loop?: boolean; /** Переход из прошлого, с. */ fade?: number };
+export type ClipDef = { keys: readonly ClipKey[]; /** Looping: idle, step. */ loop?: boolean; /** Transition from previous, s. */ fade?: number };
 export type Clip = { readonly data: Float32Array; readonly loop: boolean; readonly from: number; readonly fade: number };
 const POINTS = 60, FULL: Bend = [0, 0, 0, 0, 0, 0, 1];
 
@@ -17,7 +17,7 @@ export function clip(s: Skeleton, d: ClipDef): Clip {
     for (const [name, v] of Object.entries(k)) {
       if (name === 'at') continue;
       const b = s.index[name];
-      if (b === undefined) throw new Error(`в движении кость «${name}», а в скелете её нет`);
+      if (b === undefined) throw new Error(`the motion has bone “${name}”, but the skeleton doesn't`);
       for (let c = 0; c < 7; c++) row[b * 7 + c] = (v as Bend)[c] ?? FULL[c]!;
     }
     rows.push(row.slice());
@@ -39,7 +39,7 @@ export function clip(s: Skeleton, d: ClipDef): Clip {
   }
   return { data, loop: !!d.loop, from, fade: d.fade ?? 0.12 };
 }
-/** Поза в точке u: у обычных −1…1, у круговых по кругу. */
+/** Pose at u: normal ones −1…1, looping ones cyclic. */
 export function play(out: Pose, c: Clip, u: number): void {
   const size = out.length, x = (c.loop ? u - Math.floor(u) : clamp((u - c.from) / (1 - c.from))) * POINTS, i = Math.min(POINTS - 1, Math.floor(x)), t = x - i, a = i * size, b = a + size, d = c.data;
   for (let o = 0; o < size; o += STEP) {
@@ -49,9 +49,9 @@ export function play(out: Pose, c: Clip, u: number): void {
   }
 }
 
-/** Лапа, которая не уходит под землю. on: доли круга бега, когда она стоит (второе число может быть больше 1). Пока стоит, на месте в мире, поэтому не скользит. */
-export type Paw = { bone: string; /** Точки подошвы в покое: носок, пятка, когти. На земле самая низкая, на месте в мире первая. */ at: readonly (readonly [number, number, number])[]; on?: readonly [number, number] };
-/** Поправить дорожку: подошвы на земле. Считается один раз при загрузке, лапа дотягивается сдвигом своей кости. */
+/** Paw that doesn't go underground. on: run cycle shares when it stands (the second number may exceed 1). While standing it's fixed in the world, so doesn't slide. */
+export type Paw = { bone: string; /** Sole points at rest: toe, heel, claws. Lowest on the ground, first fixed in the world. */ at: readonly (readonly [number, number, number])[]; on?: readonly [number, number] };
+/** Fix the track: soles on ground. Computed once on load, the paw reaches by shifting its bone. */
 function plant(s: Skeleton, c: Clip, paws: readonly Paw[], stride: number): void {
   const w = world(s), size = s.count * STEP, p = new Float32Array(size), R = s.rest;
   for (let i = 0; i <= POINTS; i++) {
@@ -61,39 +61,39 @@ function plant(s: Skeleton, c: Clip, paws: readonly Paw[], stride: number): void
       const Y = Math.min(...paw.at.map((q) => w[t + 4] * (q[0] - R[l]) + w[t + 5] * (q[1] - R[l + 1]) + w[t + 6] * (q[2] - R[l + 2]) + w[t + 7]));
       let dy = Math.max(0, -Y), dz = 0;
       if (paw.on && stride > 0) {
-        const [a, e] = paw.on, mid = (a + e) / 2, half = (e - a) / 2, u = i / POINTS - mid, near = u - Math.round(u), k = 1 - smooth(half, half + 0.1, Math.abs(near)); // near: сколько круга до середины опоры
+        const [a, e] = paw.on, mid = (a + e) / 2, half = (e - a) / 2, u = i / POINTS - mid, near = u - Math.round(u), k = 1 - smooth(half, half + 0.1, Math.abs(near)); // near: how much of the cycle to mid-stance
         dy += (-Y - dy) * k; dz = (paw.at[0][2] - near * stride - Z) * k;
       }
       if (!dy && !dz) continue;
-      // сдвиг из мира в оси родителя: у него свой поворот и растяжение
+      // shift from world into parent axes: it has its own rotation and stretch
       const m = par * 12, A = w[m], B = w[m + 1], C = w[m + 2], D = w[m + 4], E = w[m + 5], F = w[m + 6], G = w[m + 8], H = w[m + 9], I = w[m + 10], det = A * (E * I - F * H) - B * (D * I - F * G) + C * (D * H - E * G), o = i * size + b * STEP;
       c.data[o + 4] += ((C * H - B * I) * dy + (B * F - C * E) * dz) / det; c.data[o + 5] += ((A * I - C * G) * dy + (C * D - A * F) * dz) / det; c.data[o + 6] += ((B * G - A * H) * dy + (A * E - B * D) * dz) / det;
     }
   }
 }
-/** Вид врага: скелет и движения. Обязательны idle и run, остальные зовутся как атаки в данных (shoroh.bite), и ещё death. */
-export type MobKind = { readonly skeleton: Skeleton; readonly clips: Readonly<Record<string, Clip>>; /** Метров на круг бега, секунд на круг стойки. */ readonly stride: number; readonly breath: number; /** Кость, которая вздрагивает от удара. */ readonly flinch: number };
+/** Foe look: skeleton and motions. idle and run required, others named like attacks in data (rustle.bite), plus death. */
+export type MobKind = { readonly skeleton: Skeleton; readonly clips: Readonly<Record<string, Clip>>; /** Meters per run cycle, seconds per idle cycle. */ readonly stride: number; readonly breath: number; /** Bone that flinches on a hit. */ readonly flinch: number };
 export function mobKind(skeleton: Skeleton, defs: Readonly<Record<string, ClipDef>>, o: { stride: number; breath?: number; flinch?: string; paws?: readonly Paw[] }): MobKind {
-  if (!defs.idle?.loop || !defs.run?.loop) throw new Error('врагу нужны круговые движения idle и run');
+  if (!defs.idle?.loop || !defs.run?.loop) throw new Error('a foe needs looping motions idle and run');
   const clips = Object.fromEntries(Object.entries(defs).map(([k, d]) => [k, clip(skeleton, d)]));
   if (o.paws) for (const [k, c] of Object.entries(clips)) plant(skeleton, c, o.paws, k === 'run' ? o.stride : 0);
   return { skeleton, clips, stride: o.stride, breath: o.breath ?? 1.8, flinch: skeleton.index[o.flinch ?? skeleton.bones[0].name] };
 }
-/** Что враг делает: движение и время. touch когда касание, total всё движение, с. */
+/** What the foe is doing: motion and time. touch when the touch is, total the whole motion, s. */
 export type MobAct = { id: string; t: number; touch: number; total: number };
 
-/** Поза одного врага между кадрами. */
+/** One foe's pose between frames. */
 export class Mob {
   readonly kind: MobKind; readonly pose: Pose; readonly world: World;
-  /** Доля бега 0…1 и круг шага: по ним ставят пыль и звук. */
+  /** Run share 0…1 and step cycle: dust and sound are placed by them. */
   walk = 0; phase: number;
   readonly #from: Pose; readonly #tmp: Pose;
   #act = ''; #since = 9; #time: number; #hitX = 0; #hitZ = 0; #hit = 0; #px = NaN; #pz = 0; #last = 0;
-  /** seed разводит соседей по фазе. */
+  /** seed spreads neighbors in phase. */
   constructor(kind: MobKind, seed = 0) { this.kind = kind; this.pose = pose(kind.skeleton); this.#from = pose(kind.skeleton); this.#tmp = pose(kind.skeleton); this.world = world(kind.skeleton); this.phase = (seed * 0.618) % 1; this.#time = this.phase * kind.breath; }
-  /** Удар: отшатнуться. dx, dz направление толчка в мире, face куда смотрит, force 1 обычный. */
+  /** Hit: recoil. dx, dz knockback direction in world, face where it looks, force 1 normal. */
   flinch(dx: number, dz: number, face: number, force = 1): void { const s = Math.sin(face), c = Math.cos(face), l = Math.hypot(dx, dz) || 1; this.#hitX = (dx * c - dz * s) / l; this.#hitZ = (dx * s + dz * c) / l; this.#hit = Math.min(1.6, force); this.#last = 0; }
-  /** Вернуть в покой для нового врага из запаса. */
+  /** Reset to rest for a new foe from the pool. */
   clear(): void { reset(this.pose); reset(this.#from); this.#act = ''; this.#since = 9; this.#hit = this.#last = 0; this.#px = NaN; this.#pz = 0; this.walk = 0; solve(this.kind.skeleton, this.pose, this.world); }
 
   update(x: number, z: number, face: number, act: MobAct | null, dt: number): void {
@@ -101,7 +101,7 @@ export class Mob {
     this.#px = x; this.#pz = z; this.#time += dt; this.#since += dt; this.#last += dt;
     const id = act && k.clips[act.id] ? act.id : '';
     if (id !== this.#act) { this.#from.set(p); this.#act = id; this.#since = 0; }
-    // телепорт не раскручивает лапы
+    // a teleport doesn't spin the paws
     if (side < 1) this.phase += (moved < -0.3 * side ? -side : side) / k.stride;
     this.walk += (smooth(0.15, 1.2, speed) - this.walk) * (1 - Math.exp(-12 * dt));
     if (id) { const u = act!.t < act!.touch ? act!.t / Math.max(1e-3, act!.touch) - 1 : (act!.t - act!.touch) / Math.max(1e-3, act!.total - act!.touch); play(p, k.clips[id], u); }

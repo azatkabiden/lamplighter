@@ -1,8 +1,8 @@
-// Грубая вещь из отрезков HOLDS[…].body: пока модели нет, стойку и движения вида уже можно проверить.
+// Rough item from HOLDS[…].body segments: without a model the kind's stance and motions can already be checked.
 import { UNIT, type Model } from '../../src/view/render/model.ts';
 import type { Hold } from '../../src/view/hero/holds.ts';
 
-/** Гранёные трубки по отрезкам: только точки и грани, для проверок, а не для показа. */
+/** Faceted tubes along segments: only points and faces, for checks, not display. */
 export function rough(hold: Hold): Model | null {
   const pos: number[] = [], index: number[] = [], ring = 8, rows = 14;
   for (const [a, b, r] of hold.body) {

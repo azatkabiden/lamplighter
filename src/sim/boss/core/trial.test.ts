@@ -1,4 +1,4 @@
-/** Пробный босс в три фазы и пробная своя атака стража, самих проб здесь нет. Имя .test.ts: только тестам можно брать из соседних модулей. */
+/** Trial three-phase boss and a trial guardian attack, no tests here. Name is .test.ts: only tests may import from neighbor modules. */
 import type { Content } from '../../../core/api.ts';
 import { blow, shape } from '../../../core/make.ts';
 import { cos, sin } from '../../../core/math.ts';
@@ -12,7 +12,7 @@ export const trial: Content = {
       phases: [0.65, 0.3],
       start(s, me, again) { me.data.again = again ? 1 : 0; ring(s, me, 'trunk', 4, 7, { solid: true, r: 1 }); },
       resume(s, me) { for (const p of things(s, 'trunk')) p.dead = true; ring(s, me, 'trunk', 4, 7, { solid: true, r: 1 }); },
-      phase(s, me, n) { if (n === 1) s.boss.summon(me, 'shoroh', 9); },
+      phase(s, me, n) { if (n === 1) s.boss.summon(me, 'rustle', 9); },
       think(s, me, phase) {
         const t = s.ai.target(me)!;
         if (me.action) return;
@@ -34,8 +34,8 @@ export const trial: Content = {
         if (p) { p.dead = true; s.w.navVersion++; }
       },
     },
-    'kosolap.roar': { windup: 1, tail: 0.4, seat: 'free', touch(s, me) { s.boss.summon(me, 'shoroh', 3); } },
-    'hor.beat': { windup: 0.9, tail: 0.6, seat: 'free', warn: { r: 2.5 }, blow: hit },
+    'bruin.roar': { windup: 1, tail: 0.4, seat: 'free', touch(s, me) { s.boss.summon(me, 'rustle', 3); } },
+    'choir.beat': { windup: 0.9, tail: 0.6, seat: 'free', warn: { r: 2.5 }, blow: hit },
   },
   props: { trunk: {} },
 };

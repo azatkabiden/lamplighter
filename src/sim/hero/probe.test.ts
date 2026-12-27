@@ -1,4 +1,4 @@
-/** Общее для проб героя, самих проб здесь нет. Имя .test.ts: только тестам можно брать из соседних модулей. */
+/** Shared by hero trials, no trials here. Name is .test.ts: only tests may import from neighbor modules. */
 import type { Content, Sim } from '../../core/api.ts';
 import type { Input } from '../../core/commands.ts';
 import type { GameEvent } from '../../core/events.ts';
@@ -6,7 +6,7 @@ import { blow, buttons } from '../../core/make.ts';
 import type { Button, Item, Rarity, Slot } from '../../core/types.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
 
-/** Подопечные проб: удар внутри шага, рычаг с удержанием, босс. */
+/** Trial subjects: hit within a tick, lever with hold, boss. */
 export const probe: Content = {
   timers: {
     'try.hit'(s, t) {
@@ -21,12 +21,12 @@ export const probe: Content = {
 export const options = { extra: [probe] };
 export const arena = (): Sim => quiet(options);
 
-/** Удар по герою в конце следующего шага. */
+/** A hit on the hero at the end of the next tick. */
 export const strike = (s: Sim, base: number, more: Record<string, number> = {}, owner = 0): void =>
   void s.after(0, 'try.hit', { owner, x: s.hero.actor().x + 1, z: s.hero.actor().z, data: { base, ...more } });
 
 export const held = (...on: Button[]): Record<Button, boolean> => ({ ...buttons(false), ...Object.fromEntries(on.map((b) => [b, true])) });
-/** Шаги: нажатия и команды только в первом. Возвращает события. */
+/** Ticks: presses and commands only in the first. Returns events. */
 export function run(s: Sim, steps: number, i: Partial<Input> = {}): GameEvent[] {
   const seen: GameEvent[] = [];
   for (let n = 0; n < steps; n++) {

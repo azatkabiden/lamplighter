@@ -1,4 +1,4 @@
-// Сервер + один headless Chrome. bun shoot.js [--final] запрос запрос …   запрос: "out=имя&shot=0" или "out=имя&m=hero_fight&cam=…"
+// Server + one headless Chrome. bun shoot.js [--final] query query …   query: "out=name&shot=0" or "out=name&m=hero_fight&cam=…"
 import { mkdirSync, writeFileSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
 const D = dirname(new URL(import.meta.url).pathname), ROOT = join(D, '../../..'), C = join(ROOT, '.cache/refs-F2'), OUT = join(C, 'out'); mkdirSync(OUT, { recursive: true });
@@ -14,4 +14,4 @@ const srv = Bun.serve({ port: 0, maxRequestBodySize: 2e8, async fetch(r) {
   if (u.pathname === '/next') { const n = q.shift(); if (!n) setTimeout(done, 100); return new Response(n ? url(n) : ''); } return new Response('', { status: 404 });
 } });
 const p = Bun.spawn(['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '--headless=new', '--user-data-dir=' + join(C, 'chrome'), '--use-angle=metal', '--hide-scrollbars', '--no-first-run', '--disable-extensions', '--force-device-scale-factor=1', '--window-size=1280,800', '--remote-debugging-port=0', url(q.shift())], { stdout: 'ignore', stderr: 'ignore' });
-const w = setInterval(() => { if (Date.now() - last > 150000) { console.log('таймаут'); process.exitCode = 1; done(); } }, 2000); await fin; clearInterval(w); p.kill(); await p.exited; srv.stop(true); process.exit(process.exitCode || 0);
+const w = setInterval(() => { if (Date.now() - last > 150000) { console.log('timeout'); process.exitCode = 1; done(); } }, 2000); await fin; clearInterval(w); p.kill(); await p.exited; srv.stop(true); process.exit(process.exitCode || 0);

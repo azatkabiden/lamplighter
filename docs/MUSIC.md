@@ -1,6 +1,6 @@
-# Музыка «Фонарщика»
+# Lamplighter music
 
-Один банк на контекст, один плеер на забег. Подготовку можно начать при загрузке.
+One bank per context, one player per run. Preparation can start during loading.
 
 ```ts
 import {createMusic, prepareMusic} from 'src/audio/music/index.ts'
@@ -22,15 +22,15 @@ music.stinger('beacon')
 music.stop()
 ```
 
-Вызывать по событиям. Плеер запоминает последние значения до следующего такта. В реальном времени часы идут сами. В OfflineAudioContext вызвать `tick()` за 75 мс до каждой черты. Горизонт планирования 120 мс. Уровень меняет силу новых партий на протяжении такта. При смене темы прежняя тает за 0,9 с, потом 1,3 с тишины (у боссов 0,25 с), новая начинается с первого такта. Вступления `danger` и `beacon` звучат сразу. После `stop()` следующий `setTheme` начнёт с первого такта. При входе в холодный лес сбросить `setWarm(false)`.
+Call on events. The player remembers the last values until the next bar. In real time the clock runs by itself. In an OfflineAudioContext call `tick()` 75 ms before each bar line. The scheduling horizon is 120 ms. The intensity changes the strength of new parts over a bar. When the theme changes, the previous one fades in 0.9 s, then 1.3 s of silence (0.25 s with bosses), and the new one starts from the first bar. The stingers `danger` and `beacon` sound at once. After `stop()` the next `setTheme` starts from the first bar. When entering a cold forest reset with `setWarm(false)`.
 
-Лагерь начинает с арфы. Партию клавиш в партитуре везде, кроме Города и Гасильщика, играет арфа: замена стоит в `score`. Там же `form` раскладывает тему на громкие и тихие части и добавляет второй голос. На этапе 1 Захар приносит бас, Галка щётки. Затем Мята добавляет флейту, Искра колокольчик, Тихон струны, Игнат гитару. Лагерь всегда в мажоре. В лесу уровень `boss` усиливает текущую партию при 78 ударах в минуту. Пень-Дед (`stump`, 102 удара) начинает с виолончели, скрипа и тяжёлого шага. С 17-го такта вступает второй смычок, с 41-го идут короткие штрихи. При синхронизации с боем вызывать `setBossPhase(1)`, затем 2 и 3 при переходах по здоровью. Вызов без аргумента возвращает автоматическое развитие.
+The camp starts with the harp. Everywhere except the City and The Snuffer the harp plays the keyboard part of the score: the substitution is in `score`. There `form` also splits a theme into loud and quiet parts and adds a second voice. At stage 1 Zahar brings the bass, Galka the brushes. Then Mint adds the flute, Spark the glockenspiel, Tikhon the strings, Ignat the guitar. The camp is always in major. In the forest the `boss` intensity strengthens the current part at 78 beats per minute. Old Man Stump (`stump`, 102 beats) starts with a cello, a creak and a heavy step. From bar 17 the second bow enters, from bar 41 come short strokes. To synchronize with the fight call `setBossPhase(1)`, then 2 and 3 on the health transitions. A call without an argument returns the automatic development.
 
-В начале тяжёлого замаха вызвать `duck(длительностьВСекундах)`. Бас и бочка уходят на 2,5 дБ вниз, постоянная времени атаки 12 мс, восстановления 75 мс. Перекрывающиеся замахи держат приглушение до конца последнего по времени. `hush(секунды)` опускает всю музыку на 7 дБ под реплику, `speak` зовёт его сам.
+At the start of a heavy windup call `duck(durationInSeconds)`. The bass and kick go down by 2.5 dB, the attack time constant is 12 ms, the release 75 ms. Overlapping windups keep the ducking until the end of the last one. `hush(seconds)` lowers all music by 7 dB under a line, `speak` calls it by itself.
 
-## Как добавить тему
+## How to add a theme
 
-1. В `score.ts` добавить темп в `bpm`, партитуру в `songs`. Каждая пара строк задаёт восемь тактов. Первая строка содержит ступени баса, вторая содержит мелодию по восемь восьмых на такт через пробел. Ступени от 0 до f, 7 означает октаву, точка даёт паузу, дефис продлевает ноту. Знак v задаёт нижнюю доминанту. Написать восемь самостоятельных частей по восемь тактов. Для основной мелодии выставить последний аргумент `add` в true, чтобы тест различал её и украшения.
-2. В `score` выбрать регистр и тембр солиста. Вызов `add` принимает инструмент, долю от нуля, ступень, длительность в долях, громкость, панораму и минимальный уровень 0–3. Использовать поток `rng` данного такта. Для другого размера изменить также `barLength`, сетку и аккомпанемент, сейчас они в 4/4.
-3. Для нового тембра добавить в `bank.ts` базовую MIDI-ноту, число образцов с шагом в квинту и длину в секундах, затем формулу в `synth`. Для новой среды выбрать петлю в `ambience`.
-4. Проверить `node --test src/audio/music/*.test.ts` и `node tools/audio/music.ts`. Второй прогон рендерит через микшер в Chromium, измеряет старт тактов, время, громкость и пики, пишет три Ogg в `shots/T32` и временную смесь с боем в `.cache/T32`.
+1. In `score.ts` add the tempo to `bpm` and the score to `songs`. Every pair of lines sets eight bars. The first line holds the bass degrees, the second the melody, eight eighths per bar, separated by a space. Degrees go from 0 to f, 7 means an octave, a dot is a rest, a hyphen extends the note. The sign v sets the lower dominant. Write eight independent parts of eight bars. For the main melody set the last argument of `add` to true, so that the test tells it from ornaments.
+2. In `score` choose the register and timbre of the soloist. A call to `add` takes the instrument, the beat from zero, the degree, the length in beats, the loudness, the pan and the minimum intensity 0–3. Use the `rng` stream of the given bar. For another meter also change `barLength`, the grid and the accompaniment, now they are in 4/4.
+3. For a new timbre add to `bank.ts` the base MIDI note, the number of samples a fifth apart and the length in seconds, then the formula in `synth`. For a new environment choose a loop in `ambience`.
+4. Check `node --test src/audio/music/*.test.ts` and `node tools/audio/music.ts`. The second run renders through the mixer in Chromium, measures bar starts, time, loudness and peaks, writes three Ogg files to `shots/T32` and a temporary mix with combat to `.cache/T32`.

@@ -3,21 +3,21 @@ import { atan2, cos, hypot, sin, TAU } from '../../../core/math.ts';
 import type { Prop, Vec } from '../../../core/types.ts';
 import { crusher } from '../common/crush.ts';
 
-/** Сигнал горит и вагонетка дрожит WARN с, едет SPEED м/с, потом стоит REST с. Без героя ближе NEAR м стоит. */
+/** Signal lit and cart trembles WARN s, goes SPEED m/s, then stands REST s. Without a hero within NEAR m it stands. */
 export const WARN = 1.8, REST = 7;
 const SPEED = 9, NEAR = 24, STEP = 0.5, FAR = 60, END = 1;
 const CARTS = ['mines.cart', 'mines.cart.ore', 'mines.cart.gem'];
 const isCart = (p: Prop): boolean => CARTS.includes(p.def);
 const ram = crusher('cart');
 const far = (a: Vec, b: Vec): number => hypot(a.x - b.x, a.z - b.z);
-/** Ближайший предмет вида def к точке, не дальше r. */
+/** Nearest object of kind def to the point, no farther than r. */
 function closest(s: Sim, at: Vec, r: number, ok: (p: Prop) => boolean): Prop | null {
   let best: Prop | null = null;
   for (const p of s.w.props) if (!p.dead && ok(p) && far(p, at) < r) { best = p; r = far(p, at); }
   return best;
 }
 
-/** Идти по рельсам прямо, пока они не кончатся, до завала или до стрелки. */
+/** Follow rails straight until they end, to a rubble pile or a switch. */
 function along(s: Sim, from: Vec, face: number, skip: Prop | null, most = FAR): { end: Vec; fork: Prop | null; len: number } {
   const c = cos(face), n = sin(face), at = { x: from.x, z: from.z };
   let len = 0;
@@ -30,19 +30,19 @@ function along(s: Sim, from: Vec, face: number, skip: Prop | null, most = FAR): 
   }
   return { end: at, fork: null, len };
 }
-/** Стороны, куда от точки уходят рельсы, самая длинная первой. Оси берутся у земли под точкой. */
+/** Directions rails leave the point, longest first. Axes taken from the ground under the point. */
 function sides(s: Sim, at: Vec, skip: Prop | null): { face: number; len: number }[] {
   const g = s.map.grounds.find((q) => { const c = cos(q.face), n = sin(q.face), dx = at.x - q.x, dz = at.z - q.z; return q.kind === 'rail' && Math.abs(dx * c + dz * n) <= q.hw && Math.abs(dz * c - dx * n) <= q.hd; });
   return [0, 1, 2, 3].map((i) => { const face = (g?.face ?? 0) + (i * TAU) / 4; return { face, len: along(s, at, face, skip).len }; }).sort((a, b) => b.len - a.len);
 }
-/** Путь от вагонетки до конца рельсов: на каждой включённой стрелке сворачивает на ветку. */
+/** Path from cart to rail end: turns onto the branch at each switched-on switch. */
 export function track(s: Sim, p: Prop): Vec[] {
   const way: Vec[] = [{ x: p.x, z: p.z }];
   let face = sides(s, p, null)[0].face, skip: Prop | null = null;
   for (let i = 0; i < 6; i++) {
     const leg = along(s, way[way.length - 1], face, skip);
     if (!leg.fork) {
-      // Не до самого края: вагонетка длинная.
+      // Not to the very edge: the cart is long.
       const cut = Math.min(END, leg.len);
       if (leg.len > cut) way.push({ x: leg.end.x - cos(face) * cut, z: leg.end.z - sin(face) * cut });
       break;
@@ -57,11 +57,11 @@ export function track(s: Sim, p: Prop): Vec[] {
 }
 const wayOf = (p: Prop): Vec[] => Array.from({ length: p.data.n }, (_, i) => ({ x: p.data[`x${i}`], z: p.data[`z${i}`] }));
 
-/** Зажечь сигнал: полоса на рельсах, потом вагонетка поедет. */
+/** Light the signal: strip on rails, then the cart goes. */
 function call(s: Sim, p: Prop): void {
   const d = p.data;
   if (p.state !== 'idle') return;
-  // Уехала: назад той же дорогой. Дома: дорога по нынешним стрелкам.
+  // Gone: back the same way. Home: route by current switches.
   let way = d.away ? wayOf(p).reverse() : track(s, p);
   if (way.length < 2) { d.next = s.w.time + REST; return; }
   if (way.length > 8) way = way.slice(0, 8);
@@ -79,7 +79,7 @@ function call(s: Sim, p: Prop): void {
   s.emit('cue', { id: 'mines.signal', actor: 0, x: p.x, z: p.z, value: WARN });
 }
 function lamp(s: Sim, p: Prop, state: string): void { for (const q of s.w.props) if (q.def === 'mines.signal' && q.state !== state && cartOf(s, q) === p) s.level.setProp(q, state); }
-/** Сигнал служит ближайшей вагонетке своего куска: по месту, где она стояла сначала. */
+/** A signal serves the nearest cart of its piece: by where it first stood. */
 const cartOf = (s: Sim, q: Prop): Prop | null => {
   let best: Prop | null = null, d = 1e9;
   for (const p of s.w.props) if (isCart(p) && !p.dead && p.data.room === q.data.room) { const k = hypot((p.data.hx ?? p.x) - q.x, (p.data.hz ?? p.z) - q.z); if (k < d) { d = k; best = p; } }
@@ -102,7 +102,7 @@ function park(s: Sim, p: Prop): void {
   if (cave) { cave.solid = false; s.w.navVersion++; s.level.setProp(cave, 'open'); }
 }
 
-/** Вагонетка (idle, hot, run; data.leg — к какой точке пути едет): ездит по рельсам по сигналу, сбивает всех на пути долей здоровья, с разгона пробивает завал. */
+/** Cart (idle, hot, run; data.leg: which path point it heads to): runs rails on signal, knocks down all on the way for a health share, breaks a rubble pile at speed. */
 export const cart: PropBehaviour = {
   step(s, p, dt) {
     const d = p.data, me = s.hero.actor();
@@ -126,7 +126,7 @@ export const cart: PropBehaviour = {
   },
   expire(s, p) {
     if (p.state !== 'hot') return;
-    // Стоявшая загораживала дорогу, едущая сбивает.
+    // A standing one blocked the road, a moving one knocks down.
     p.solid = false;
     s.w.navVersion++;
     p.data.leg = 1;
@@ -134,12 +134,12 @@ export const cart: PropBehaviour = {
     s.emit('cue', { id: 'mines.cart.go', actor: 0, x: p.x, z: p.z, value: p.r });
   },
 };
-/** Лампа у рельсов: E пускает вагонетку сразу. */
+/** Rail lamp: E sends the cart at once. */
 export const signal: PropBehaviour = {
   usable(s, p) { const c = cartOf(s, p); return !!c && c.state === 'idle'; },
   use(s, p, by) { const c = cartOf(s, p); if (c) { c.data.by = by.id; call(s, c); } },
 };
-/** Рычаг стрелки: E или удар переводит ближайшую стрелку своего куска. */
+/** Switch lever: E or a hit flips the nearest switch of its piece. */
 export const points: PropBehaviour = {
   use: (s, p) => turn(s, p),
   hit(s, p, hit) { if (hit.source === s.w.hero.id && s.w.time - p.since > 0.4) turn(s, p); },

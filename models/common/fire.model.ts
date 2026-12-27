@@ -1,4 +1,4 @@
-// Пламя костра отдельной моделью: вид заставляет его плясать.
+// Campfire flame as a separate model: the view makes it dance.
 import { define } from '../kit/index.ts';
 import { flames } from './lib.ts';
 

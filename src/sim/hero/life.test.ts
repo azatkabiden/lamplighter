@@ -5,10 +5,10 @@ import { quiet } from '../examples/fight.ts';
 import { loadSim } from '../sim.ts';
 import { arena, held, options, run, strike, wear } from './probe.test.ts';
 
-const near = (a: number, b: number, eps = 1e-6): void => assert.ok(Math.abs(a - b) <= eps, `${a} вместо ${b}`);
+const near = (a: number, b: number, eps = 1e-6): void => assert.ok(Math.abs(a - b) <= eps, `${a} instead of ${b}`);
 const DEADLY = 1e6;
 
-test('в бою: враг заметил героя, и пока он жив и видит', () => {
+test('in combat: a foe noticed the hero, while alive and seeing', () => {
   const s = arena();
   assert.equal(s.hero.inCombat(), false);
   const foe = s.ai.spawn('dummy', 13, 0);
@@ -20,7 +20,7 @@ test('в бою: враг заметил героя, и пока он жив и 
   assert.equal(s.hero.inCombat(), false);
 });
 
-test('вылазка кончилась посреди боя: на итогах мир стоит, а боя уже нет', () => {
+test('run ended mid-fight: on results the world stands, the fight is over', () => {
   const s = arena();
   strike(s, 5);
   run(s, 1);
@@ -29,16 +29,16 @@ test('вылазка кончилась посреди боя: на итогах
   assert.equal(s.hero.inCombat(), false);
 });
 
-test('спящий, стоящий и идущий домой враг боя не начинает', () => {
+test('a sleeping, standing or homebound foe starts no fight', () => {
   for (const state of ['sleep', 'idle', 'home']) {
     const s = arena();
-    s.ai.spawn('shoroh', 18, 0).ai.state = state;
+    s.ai.spawn('rustle', 18, 0).ai.state = state;
     run(s, 2);
     assert.equal(s.hero.inCombat(), false, state);
   }
 });
 
-test('в бою: 3 с после урона любой стороне, нулевой урон не в счёт', () => {
+test('in combat: 3 s after damage to either side, zero damage does not count', () => {
   const s = arena();
   strike(s, 5);
   run(s, 1);
@@ -60,14 +60,14 @@ test('в бою: 3 с после урона любой стороне, нуле�
   assert.equal(b.hero.inCombat(), false);
 });
 
-test('в лагере боя нет: манекен не мешает менять броню', () => {
+test('no combat in camp: the mannequin does not stop armor swaps', () => {
   const s = quiet(options, { kind: 'camp', level: 'camp' });
   s.ai.spawn('dummy', 1.5, 0).hp = 1e6;
   run(s, 60, { held: held('melee') });
   assert.equal(s.hero.inCombat(), false);
 });
 
-test('после удара 0,35 с неуязвимости', () => {
+test('0.35 s invulnerability after a hit', () => {
   const s = arena(), me = s.hero.actor();
   strike(s, 10);
   run(s, 20);
@@ -80,7 +80,7 @@ test('после удара 0,35 с неуязвимости', () => {
   near(me.hp, me.maxHp - 20);
 });
 
-test('тяжёлый удар сбивает на 0,6 с, не чаще раза в 3 с', () => {
+test('a heavy hit knocks down for 0.6 s, at most once per 3 s', () => {
   const s = arena(), me = s.hero.actor();
   strike(s, 1, { heavy: 1 });
   run(s, 1);
@@ -90,14 +90,14 @@ test('тяжёлый удар сбивает на 0,6 с, не чаще раза
   assert.ok(me.x > 0);
   strike(s, 1, { heavy: 1 });
   run(s, 1);
-  assert.ok(s.w.hero.downUntil < s.w.time, 'второй раз рано');
+  assert.ok(s.w.hero.downUntil < s.w.time, 'second time too soon');
   run(s, 145);
   strike(s, 1, { heavy: 1 });
   run(s, 1);
   assert.ok(s.w.hero.downUntil > s.w.time);
 });
 
-test('лёгкий удар не сбивает; нажатый лёжа перекат срабатывает, как только встал', () => {
+test('a light hit does not knock down; a roll pressed while down fires on rising', () => {
   const s = arena();
   strike(s, 1);
   run(s, 1);
@@ -108,7 +108,7 @@ test('лёгкий удар не сбивает; нажатый лёжа пер�
   assert.ok(run(s, 9, { pressed: ['dodge'] }).some((e) => e.type === 'dodge'));
 });
 
-test('тяжёлый удар в хвосте переката обрывает его', () => {
+test('a heavy hit at the tail of a roll cuts it', () => {
   const s = arena(), me = s.hero.actor();
   run(s, 17, { pressed: ['dodge'] });
   strike(s, 1, { heavy: 1 });
@@ -119,7 +119,7 @@ test('тяжёлый удар в хвосте переката обрывает 
   assert.ok(me.x < 4 && Math.abs(me.x - x) < 0.3);
 });
 
-test('гибель: 3 попытки, возврат через 2 с с полным здоровьем, потом поражение', () => {
+test('death: 3 attempts, return after 2 s at full health, then defeat', () => {
   const s = arena(), me = s.hero.actor();
   for (const left of [2, 1]) {
     run(s, 30, { moveX: 1 });
@@ -142,7 +142,7 @@ test('гибель: 3 попытки, возврат через 2 с с полн
   assert.equal(me.hp, 0);
 });
 
-test('возврат у последнего привала; привал лечит, возвращает зелье и служит один раз', () => {
+test('return at the last campfire; a campfire heals, returns the potion and serves once', () => {
   const s = arena(), me = s.hero.actor(), rest = s.w.props.find((p) => p.def === 'rest')!;
   s.place(me, rest.x + 1, rest.z);
   me.hp = 10;
@@ -160,7 +160,7 @@ test('возврат у последнего привала; привал леч
   assert.ok(Math.abs(me.x - rest.x) < 1 && Math.abs(me.z - rest.z) < 1);
 });
 
-test('возврат: состояния сняты, 2 с неуязвимости, старые нажатия забыты', () => {
+test('return: statuses removed, 2 s invulnerability, old presses forgotten', () => {
   const s = arena(), me = s.hero.actor();
   s.combat.status(me, status({ id: 'poison', time: 60 }), 0, 1);
   strike(s, DEADLY);
@@ -171,7 +171,7 @@ test('возврат: состояния сняты, 2 с неуязвимост
   assert.ok(me.wardUntil > s.w.time + 1.9 && me.wardUntil <= s.w.time + 2);
 });
 
-test('после возврата страж и босс +15%, но не выше порога фазы, элитный полон, обычный как был, убитые мертвы', () => {
+test('after return guard and boss +15% but not above the phase threshold, elite full, normal as was, killed stay dead', () => {
   const s = arena(), me = s.hero.actor();
   const put = (rank: 'plain' | 'elite' | 'guard') => { const a = s.ai.spawn('dummy', 14, 8, { rank }); a.maxHp = 1000; a.hp = 300; return a; };
   const plain = put('plain'), elite = put('elite'), guard = put('guard'), gone = put('plain');
@@ -191,7 +191,7 @@ test('после возврата страж и босс +15%, но не выш�
   assert.ok(!s.w.actors.includes(gone));
 });
 
-test('гибель во время переката: дальше не катится, крючки парой', () => {
+test('death mid-roll: no more rolling, hooks in pairs', () => {
   const s = arena(), me = s.hero.actor();
   run(s, 18, { pressed: ['dodge'] });
   strike(s, DEADLY);
@@ -202,7 +202,7 @@ test('гибель во время переката: дальше не кати�
   assert.equal(me.data.roll, 0);
 });
 
-test('гибель во время зелья: лечение не поднимает и попытку не бережёт', () => {
+test('death mid-potion: healing does not revive or save the attempt', () => {
   const s = arena(), me = s.hero.actor();
   me.hp = 20;
   run(s, 20, { pressed: ['potion'] });
@@ -217,7 +217,7 @@ test('гибель во время зелья: лечение не подним�
   assert.equal(me.hp, me.maxHp);
 });
 
-test('гибель в шаг вспышки: вспышка сработала, заряд потрачен, попытка одна', () => {
+test('death on the flash tick: flash fired, charge spent, one attempt', () => {
   const s = arena(), foe = s.ai.spawn('dummy', 2, 0);
   foe.hp = foe.maxHp = 1000;
   s.w.hero.flash = 100;
@@ -228,7 +228,7 @@ test('гибель в шаг вспышки: вспышка сработала, 
   assert.equal(s.w.run.tries, 2);
 });
 
-test('маяк уже горит: гибель не тратит попытку и не ведёт к поражению, герой встаёт на месте', () => {
+test('beacon already lit: death spends no attempt and no defeat, hero rises in place', () => {
   const s = arena(), me = s.hero.actor();
   s.w.run.tries = 1;
   s.w.run.done = true;
@@ -243,7 +243,7 @@ test('маяк уже горит: гибель не тратит попытку 
   assert.ok(Math.abs(me.x - x) < 0.6);
 });
 
-test('гибель после конца вылазки: ни попытки, ни heroDown, итог прежний', () => {
+test('death after the run ended: no attempt, no heroDown, same result', () => {
   for (const over of ['win', 'left', 'lost'] as const) {
     const s = arena(), me = s.hero.actor();
     s.w.run.over = over;
@@ -255,7 +255,7 @@ test('гибель после конца вылазки: ни попытки, н
   }
 });
 
-test('герой и страж погибли одним ударом: победа, попытка цела', () => {
+test('hero and guard died from one hit: a win, attempt intact', () => {
   const s = quiet(options, { kind: 'campaign', level: '1-1' }), guard = s.ai.spawn('dummy', 1.5, 0, { rank: 'guard' });
   s.after(0, 'try.kill', { target: guard.id });
   strike(s, DEADLY);
@@ -264,7 +264,7 @@ test('герой и страж погибли одним ударом: побе�
   assert.ok(!seen.some((e) => e.type === 'heroDown'));
 });
 
-test('продолжение вылазки: герой на привале, без лечения, ничего не делает', () => {
+test('resuming a run: hero at the campfire, no healing, doing nothing', () => {
   let s = arena(), me = s.hero.actor();
   const rest = s.level.spot('rest')[0];
   s.w.run.rest = rest.id;
@@ -272,7 +272,7 @@ test('продолжение вылазки: герой на привале, б�
   s.w.hero.flash = 40;
   s.w.hero.dodge.charges = 1;
   run(s, 5, { pressed: ['dodge'], held: held('melee') });
-  // Обычная загрузка мир не трогает, продолжение из меню ставит на привал.
+  // A normal load doesn't touch the world, continuing from the menu puts you at the campfire.
   const text = s.save();
   assert.equal(loadSim(text, options).save(), text);
   s = loadSim(text, { ...options, resume: true });
@@ -285,7 +285,7 @@ test('продолжение вылазки: герой на привале, б�
   assert.equal(me.x, x);
 });
 
-test('вспышка: нужно 100, начальный заряд 0, по Q, плащ копит на 15% быстрее, больше 100 не копится', () => {
+test('flash: needs 100, starts at 0, on Q, cloak builds 15% faster, no build above 100', () => {
   const s = arena(), h = s.w.hero;
   assert.equal(h.flash, 0);
   run(s, 1);
@@ -299,7 +299,7 @@ test('вспышка: нужно 100, начальный заряд 0, по Q, �
   assert.equal(h.flash, 0);
 });
 
-test('вспышка: нажатая в перекате ждёт его конца, круг 5 м', () => {
+test('flash: pressed mid-roll waits for its end, 5 m circle', () => {
   const s = arena(), close = s.ai.spawn('dummy', 4, 4.5), far = s.ai.spawn('dummy', 4, -6);
   for (const a of [close, far]) a.hp = a.maxHp = 1000;
   s.w.hero.flash = 100;
@@ -310,7 +310,7 @@ test('вспышка: нажатая в перекате ждёт его кон�
   assert.equal(far.hp, 1000);
 });
 
-test('заряд вспышки за убитых: 3, 6, 10, элитный 25', () => {
+test('flash charge for kills: 3, 6, 10, elite 25', () => {
   const s = arena(), me = s.hero.actor();
   wear(s, 'armor', 'shell');
   run(s, 1);
@@ -319,14 +319,14 @@ test('заряд вспышки за убитых: 3, 6, 10, элитный 25',
     foe.weight = weight;
     const before = s.w.hero.flash;
     s.combat.kill(foe, me.id, 'try');
-    // События вне шага раздаёт команда.
+    // Events outside a tick are dispatched by the command.
     s.command({ type: 'equip', uid: s.w.profile.worn.armor });
     near(s.w.hero.flash - before, gain);
     run(s, 1);
   }
 });
 
-test('зелье: 60% за 1 с, перезарядка 25 с', () => {
+test('potion: 60% over 1 s, 25 s cooldown', () => {
   const s = arena(), me = s.hero.actor();
   me.hp = 10;
   run(s, 30, { pressed: ['potion'] });
@@ -338,14 +338,14 @@ test('зелье: 60% за 1 с, перезарядка 25 с', () => {
   assert.ok(run(s, 1, { pressed: ['potion'] }).some((e) => e.type === 'potion'));
 });
 
-test('артефакты по 1, 2, 3 из своих мест', () => {
+test('artifacts on 1, 2, 3 from their slots', () => {
   const s = arena();
   s.w.profile.artifactSlots = ['', 'bell', ''];
   assert.ok(run(s, 1, { pressed: ['art1'] }).every((e) => e.type !== 'artifact'));
   assert.ok(run(s, 1, { pressed: ['art2'] }).some((e) => e.type === 'artifact' && e.slot === 1));
 });
 
-test('удар в щит тоже начинает бой', () => {
+test('a hit into a shield also starts a fight', () => {
   const s = arena(), me = s.hero.actor();
   s.combat.shield(me, 50, 5);
   s.after(0, 'try.hit', { data: { base: 10 }, x: 1 });

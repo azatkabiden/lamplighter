@@ -1,11 +1,11 @@
-// Из формы в сетку: обход решётки и упрощение, которое бережёт рёбра и тени.
+// Shape to mesh: grid traversal and simplification that preserves edges and shadows.
 import { clamp, V } from './math.ts';
 import type { Sdf } from './sdf.ts';
 
-/** Сетка поверхности с шагом h: P точки, T треугольники против часовой стрелки. */
+/** Surface mesh with step h: P points, T counterclockwise triangles. */
 export function surface(n: Sdf, h: number): { P: Float64Array; T: Int32Array } {
   const F = n.f, R = n.r + h * 2, B = 6, lo = n.c.map((v) => v - R), N = lo.map(() => Math.ceil((2 * R) / h / B) * B + 1), [nx, ny, nz] = N, sy = nx, sz = nx * ny, D = new Float32Array(nx * ny * nz);
-  // Далёкие от поверхности кубы 6×6×6 не считаем
+  // Cubes of 6×6×6 far from the surface are not computed
   const br = h * B * 0.866 * 1.25 + h;
   for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) {
     const c = F(lo[0] + (i + B / 2) * h, lo[1] + (j + B / 2) * h, lo[2] + (k + B / 2) * h), far = Math.abs(c) > br * (n.thin ?? 1);
@@ -20,7 +20,7 @@ export function surface(n: Sdf, h: number): { P: Float64Array; T: Int32Array } {
     let X = 0, Y = 0, Z = 0, c = 0;
     for (let a = 0; a < 8; a++) for (let s = 1; s < 8; s <<= 1) { const b = a | s; if (b === a || ((m >> a) & 1) === ((m >> b) & 1)) continue; const t = v[a] / (v[a] - v[b]); X += (a & 1) + (s === 1 ? t : 0); Y += ((a >> 1) & 1) + (s === 2 ? t : 0); Z += (a >> 2) + (s === 4 ? t : 0); c++; }
     let x = lo[0] + (i + X / c) * h, y = lo[1] + (j + Y / c) * h, z = lo[2] + (k + Z / c) * h;
-    for (let it = 0; it < 2; it++) { // точнее на поверхность
+    for (let it = 0; it < 2; it++) { // more precisely onto the surface
       const d = F(x, y, z), gx = F(x + e, y, z) - F(x - e, y, z), gy = F(x, y + e, z) - F(x, y - e, z), gz = F(x, y, z + e) - F(x, y, z - e), l2 = (gx * gx + gy * gy + gz * gz) / (4 * e * e);
       if (l2 < 0.05) break;
       const s = clamp(d / l2, -h * 0.6, h * 0.6) / (2 * e);
@@ -39,8 +39,8 @@ export function surface(n: Sdf, h: number): { P: Float64Array; T: Int32Array } {
   return { P: Float64Array.from(P), T: Int32Array.from(T) };
 }
 
-/** Упрощение до target треугольников. Ошибка считается сразу по пяти числам: место, потёртость и затенение (A), поэтому рёбра и щели остаются. free: что можно убрать даром, flipK: насколько грани дозволено повернуться. */
-export function decimate(P: Float64Array, T: Int32Array, A: Float64Array, target: number, free = 1e-10, flipK = 0.35, /** Спрятана ли точка под соседом: край разреза обязан остаться под ним. */ hidden: (x: number, y: number, z: number) => boolean = () => true): { keep: number[]; T: number[] } {
+/** Simplification to target triangles. Error is computed over five numbers at once: position, wear and occlusion (A), so edges and gaps stay. free: what can be removed for nothing, flipK: how much faces may turn. */
+export function decimate(P: Float64Array, T: Int32Array, A: Float64Array, target: number, free = 1e-10, flipK = 0.35, /** Whether a point is hidden under a neighbor: a cut edge must stay under it. */ hidden: (x: number, y: number, z: number) => boolean = () => true): { keep: number[]; T: number[] } {
   const n = P.length / 3, m = T.length / 3, K = 5, X = new Float64Array(n * K), QN = 21, Q = new Float64Array(n * QN);
   for (let i = 0; i < n; i++) { X[i * K] = P[i * 3]; X[i * K + 1] = P[i * 3 + 1]; X[i * K + 2] = P[i * 3 + 2]; X[i * K + 3] = A[i * 2]; X[i * K + 4] = A[i * 2 + 1]; }
   const tri = Int32Array.from(T), dead = new Uint8Array(m), vt: number[][] = Array.from({ length: n }, () => []);
@@ -68,9 +68,9 @@ export function decimate(P: Float64Array, T: Int32Array, A: Float64Array, target
     addQ(a, w); addQ(b, w); addQ(c, w);
     for (const [u, v] of [[a, b], [b, c], [c, a]]) { const k = u < v ? u * n + v : v * n + u; edges.set(k, edges.has(k) ? -1 : t); }
   }
-  // край разреза спрятан под соседом: его вершины ходят только вдоль края, иначе он вылезет наружу дырой
+  // cut edge is hidden under a neighbor: its vertices move only along the edge, otherwise it pokes out as a hole
   const rim = new Uint8Array(n);
-  for (const [k, t] of edges) if (t >= 0) { // открытый край держим плоскостью
+  for (const [k, t] of edges) if (t >= 0) { // hold the open edge with a plane
     const v = k % n, u = (k - v) / n; rim[u] = rim[v] = 1;
     const N = V.norm(nrm(tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2])), d = [P[v * 3] - P[u * 3], P[v * 3 + 1] - P[u * 3 + 1], P[v * 3 + 2] - P[u * 3 + 2]], l = V.len(d), b = V.norm(V.cross(d, N)), D = -(b[0] * P[u * 3] + b[1] * P[u * 3 + 1] + b[2] * P[u * 3 + 2]), z = [...b, 0, 0];
     let o = 0;
@@ -80,7 +80,7 @@ export function decimate(P: Float64Array, T: Int32Array, A: Float64Array, target
     addQ(u, l * l); addQ(v, l * l);
   }
   const ev = (a: number, b: number, x: number): number => { const oa = a * QN, ob = b * QN, ox = x * K; let s = 0, o = 0; for (let i = 0; i < K; i++) for (let j = i; j < K; j++, o++) s += (Q[oa + o] + Q[ob + o]) * X[ox + i] * X[ox + j] * (i === j ? 1 : 2); for (let i = 0; i < K; i++, o++) s += 2 * (Q[oa + o] + Q[ob + o]) * X[ox + i]; return s + Q[oa + o] + Q[ob + o]; };
-  // очередь стягиваний, дешёвые вперёд
+  // queue of collapses, cheap ones first
   let hc = new Float64Array(edges.size * 4 + 64), ha = new Int32Array(hc.length), hb = new Int32Array(hc.length), hv = new Int32Array(hc.length), hn = 0;
   const ver = new Int32Array(n);
   const grow = (): void => { const a = new Float64Array(hc.length * 2); a.set(hc); hc = a; const g = (s: Int32Array): Int32Array<ArrayBuffer> => { const z = new Int32Array(s.length * 2); z.set(s); return z; }; ha = g(ha); hb = g(hb); hv = g(hv); };
@@ -122,7 +122,7 @@ export function decimate(P: Float64Array, T: Int32Array, A: Float64Array, target
       const seen = new Set<number>();
       for (const t of vt[b]) if (!dead[t]) for (let c = 0; c < 3; c++) { const x = tri[t * 3 + c]; if (x !== a && x !== b && mark[x] === mk && !seen.has(x)) { seen.add(x); com++; } }
       if (com > 2 || (com > 1 && rim[a] && rim[b])) continue;
-      if (rim[a]) { // новый край от b к прежнему соседу вершины a не выходит наружу
+      if (rim[a]) { // the new edge from b to a former neighbor of vertex a does not come outside
         let far = -1, bare = false;
         for (const t of vt[a]) if (!dead[t]) for (let c = 0; c < 3; c++) { const x = tri[t * 3 + c]; if (x === a || x === b || !rim[x]) continue; let on = 0; for (const s of vt[a]) if (!dead[s] && (tri[s * 3] === x || tri[s * 3 + 1] === x || tri[s * 3 + 2] === x)) on++; if (on === 1) far = x; }
         if (far >= 0) for (const k of [0.25, 0.5, 0.75]) if (!hidden(P[b * 3] + (P[far * 3] - P[b * 3]) * k, P[b * 3 + 1] + (P[far * 3 + 1] - P[b * 3 + 1]) * k, P[b * 3 + 2] + (P[far * 3 + 2] - P[b * 3 + 2]) * k)) { bare = true; break; }

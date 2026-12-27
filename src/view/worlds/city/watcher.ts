@@ -1,4 +1,4 @@
-// Тот, кто ждёт на верху лестницы: Гасильщик в маске и с фонарём. Лица до финала не видно, поэтому модель босса, а не жителя.
+// The one waiting atop the stairs: the Snuffer in a mask with a lantern. The face isn't seen till the finale, so it's the boss model, not a townsperson.
 import * as THREE from 'three';
 import { Mob, type MobAct } from '../../anim/clips.ts';
 import { ease, wrap } from '../../anim/vec.ts';
@@ -7,7 +7,7 @@ import { kind } from '../../boss/snuffer/finale.ts';
 import type { Own, Thing, ThingLook } from '../../stage/types.ts';
 
 const BODY = 'boss/snuffer/snuffer', LANTERN = 'hero/lantern';
-/** Верх столпа лестницы, м; рост; с этой секунды после последнего слова накрывает огонь колпаком. */
+/** Top of the stair pillar, m; height; from this second after the last word caps the flame. */
 const TOP = 4.05, SIZE = 1.1, COVER = 2.7, TURN = Math.PI * 0.45;
 const v = new THREE.Vector3();
 
@@ -20,7 +20,7 @@ export const watcher: ThingLook = {
     return {
       update(it, at, f) {
         const a = body.actor, l = light.actor, left = it.state === 'leave' ? f.time - it.since - COVER : -1;
-        // Смотрит вслед герою, но спиной к камере не встаёт: маску видно всегда.
+        // Watches the hero but never turns its back to the camera: the mask is always visible.
         const to = Math.max(-TURN, Math.min(TURN, wrap(Math.atan2(f.hero.x - at.x, f.hero.z - at.z))));
         turn += (to - turn) * ease(2, f.dt);
         act.t = left;

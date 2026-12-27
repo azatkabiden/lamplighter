@@ -1,4 +1,4 @@
-// Пробная сцена на каждый мир: предметы эталона F2 и простые предметы из world-props.ts на своей земле.
+// Test scene for each world: F2 reference items and simple props from world-props.ts on its own ground.
 import * as THREE from 'three';
 import { blankActor, blankZone } from '../src/core/make.ts';
 import { FOREVER, type Env, type Ground } from '../src/core/types.ts';
@@ -25,7 +25,7 @@ const LAND: Record<Place, Ground[]> = {
   camp: [], abyss: [G('deep', -9, 0, 6, 4, 0.4), G('shallow', 7, -5, 4, 2, -0.3), G('deep', 8, -13, 7, 3, 0.2)],
 };
 
-/** Земля сеткой 0,5 м по высоте дна; тропа вдоль z, как ждёт рендер. */
+/** Ground as a 0.5 m grid following bottom height; a path along z, as the renderer expects. */
 function soil(world: World, shores: Shores, pathX: (z: number) => number, height: (x: number, z: number) => number): void {
   const S = 12, N = 24;
   for (let cx = -48; cx < 48; cx += S) for (let cz = -54; cz < 30; cz += S) {
@@ -45,7 +45,7 @@ function soil(world: World, shores: Shores, pathX: (z: number) => number, height
   }
 }
 
-/** Вода эталона: глубина уже лежит в вершинах. */
+/** Reference water: depth is already stored in the vertices. */
 function riverOf(d: ProbeData): Shores {
   const g = d.ground.find((x) => x.water)!, m = unpackModel(bytes(g.lods[0].model)).lods[0].solid!, n = m.position.length / 4, place = new Float32Array(n * 4), kind = new Float32Array(n * 2), nodes: number[][] = [];
   for (let i = 0; i < n; i++) { const [x, y, z] = [0, 1, 2].map((k) => m.position[i * 4 + k] * UNIT * g.scale), deep = m.paint[i * 4 + 1] * UNIT; place.set([x, z, y - deep, y], i * 4); kind[i * 2 + 1] = deep; nodes.push([x, z, deep, y]); }
@@ -55,7 +55,7 @@ function riverOf(d: ProbeData): Shores {
 }
 
 const TREES = /pine|far|horizon/, GREEN = /grass|tuft|fern|clover|dock|bells|reed|lily|flower|leaf|twig|ivy/;
-/** Перекрашивает листву: множитель и снег сверху. */
+/** Repaints foliage: a multiplier and snow on top. */
 function recolor(g: Group, k: [number, number, number], snow = 0): Group {
   const c = g.color.slice();
   for (let i = 0; i < c.length; i += 4) {
@@ -97,7 +97,7 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
   if (forest) for (const g of data.ground) { if (!g.water) view.addGround(unpackModel(bytes(g.lods[0].model)).lods[0].solid!, g); }
   else soil(world, shores, path, (x, z) => (place === 'city' ? -0.02 : (Math.sin(x * 0.7) * Math.cos(z * 0.6) + Math.sin(x * 0.31 + z * 0.4)) * (place === 'pass' ? 0.07 : 0.035)));
 
-  // ---------- лампы: общие от эталона и свои ----------
+  // ---------- lamps: shared from the reference and own ----------
   const lamps: WorldLamp[] = [{ at: [-0.05, 0.6, 2.35], color: '#ff9a45', power: 6, range: 4, cold: 1, warm: 0.2 }, { at: [1.4, 2.5, 2.3], color: '#ffb27a', power: 9, range: 7, cold: 1, warm: 0.3 }, { at: [-4.2, 5.6, -7.6], color: '#ffa54e', power: 85, range: 24, under: 0.42 }], T = '#46d8e0';
   const post = (x: number, y: number, z: number, color = '#ffa348', power = 11, range = 7, cold = 0): void => void lamps.push({ at: [x, y, z], color, power, range, cold, flicker: 0.12 });
   if (place !== 'city') for (const p of data.posts) post(p[0], p[1], p[2]);
@@ -135,7 +135,7 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
   view.addStatic(statics);
   world.setLamps(lamps);
 
-  // ---------- живые ----------
+  // ---------- living ----------
   const crowds = new Map<string, ReturnType<typeof view.addCrowd>>(), actors: Actor[] = [], lift = forest ? null : 0;
   for (const a of data.actors) {
     let c = crowds.get(a.model);
@@ -144,7 +144,7 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
     o.position.set(x, lift ?? y, z); o.turn.set(q[0], q[1], q[2], q[3]); o.scale = s;
     actors.push(o);
   }
-  // толпа вокруг героя: копии врагов эталона по кольцам
+  // crowd around the hero: copies of reference foes in rings
   const foesOf = data.actors.filter((a) => a.kind !== 'hero');
   for (let i = 0; actors.length - 1 < crowd; i++) {
     const a = foesOf[i % foesOf.length], turn = i * 2.39996, r = 3 + Math.sqrt(i) * 1.45, o = crowds.get(a.model)!.add();
@@ -158,7 +158,7 @@ export function openScene(canvas: HTMLCanvasElement, data: ProbeData, place: Pla
   const foes = actors.map((a, i) => ({ ...blankActor(), id: i + 1, x: a.position.x, z: a.position.z }));
   const state = { time: 10, env, zones: [] as ReturnType<typeof blankZone>[], props: place === 'swamp' ? [[-4.6, -4.4], [3.6, 3.4], [7, -6.5]].map(([x, z], i) => ({ id: i + 40, def: 'gas', x, z, face: 0, px: x, pz: z, vx: 0, vz: 0, r: 0.5, state: '', since: 0, until: 0, hp: 1, uses: 0, light: 0, solid: false, spot: '', dead: false, data: {} })) : [], actors: foes, hero: { id: actors.indexOf(hero) + 1 } };
   const focus = new THREE.Vector3(start.x, 0.9, start.z);
-  // свет от фонаря на самом герое, как в эталоне: идёт за ним
+  // lantern light on the hero itself, as in the reference: follows the hero
   const own = [[-0.5, 2], [0.9, 2.7]];
   const scene: Scene = {
     world, state: state as unknown as Scene['state'], focus, hero,

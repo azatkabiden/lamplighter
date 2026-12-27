@@ -1,27 +1,27 @@
 /*
-# Музыка миров
+# World music
 
-Используется один плеер из `../music/index.ts`. Перед первым `setTheme` задать тепло, уровень и, для Бездны, этаж с единицы. В дальнейшем изменения вступают со следующего такта. Вызов `setBossPhase()` возвращает развитие по тактам, фазы начинаются с тактов 1, 17 и 41. При переходе между боссами сбрасывать фазу.
+One player from `../music/index.ts` is used. Before the first `setTheme` set warmth, level and, for the Abyss, the floor counting from one. Later changes take effect from the next bar. Calling `setBossPhase()` restores bar-by-bar development, phases start at bars 1, 17 and 41. When switching between bosses reset the phase.
 
-| Мир | setTheme | Босс |
+| World | setTheme | Boss |
 |---|---|---|
-| Топи | marsh | toad |
-| Штольни | mine | drill |
-| Перевал | pass | owl |
-| Город | city | snuffer |
-| Бездна | abyss | по встрече |
+| Marshes | marsh | toad |
+| Mines | mine | drill |
+| Pass | pass | owl |
+| City | city | snuffer |
+| Abyss | abyss | per encounter |
 
-`setAbyssFloor(floor)` оставляет мелодию на три этажа. На привале меняются солист, тональность и точка входа в форму. С глубиной уходят ответы и вторые ноты. В пределе остаются опорные бас и солист. Тепло включает гитару и меняет фон.
+`setAbyssFloor(floor)` keeps a melody for three floors. At a campfire the soloist, key and form entry point change. With depth the answers and second notes go. In the limit the anchor bass and soloist remain. Warmth turns on the guitar and changes the ambience.
 
-`finale` и `credits` берут полный состав лагеря независимо от этапа. В финале Игнат ведёт первую половину фразы. В титрах четыре такта играют одни клавиши.
+`finale` and `credits` take the full camp lineup regardless of stage. In the finale Ignat leads the first half of the phrase. In the credits keys alone play for four bars.
 
-На начало реплики вызвать `speak(who)` один раз. В порядке появления это `zakhar`, `galka`, `myata`, `iskra`, `tikhon`, `ignat`. Передать плееру весь `mixer.buses`, чтобы работал отдельный регулятор голосов.
+At the start of a line call `speak(who)` once. In order of appearance these are `zahar`, `galka`, `mint`, `spark`, `tikhon`, `ignat`. Pass the player the whole `mixer.buses` so the separate voice control works.
 
-## Прослушивание T91
+## T91 listening
 
-В `shots/T91` записи названы по ключам тем. В четырёх мирах тревога с такта 9, бой с 15, босс с 21, тёплый покой с 27. В Бездне каждые восемь тактов показаны этажи 1, 4, 7, 13, 22, 40 и 52, с 33-го такта включено тепло. В `voices.ogg` голоса по очереди с интервалом 6,67 секунды с 3,3 секунды, музыка лагеря приглушена до 29%.
+In `shots/T91` recordings are named by theme keys. In the four worlds alert from bar 9, combat from 15, boss from 21, warm calm from 27. In the Abyss every eight bars show floors 1, 4, 7, 13, 22, 40 and 52, warmth is on from bar 33. In `voices.ogg` voices take turns 6.67 seconds apart from 3.3 seconds, camp music is ducked to 29%.
 
-Проверка формы и переходов — `node --test src/audio/{music,worlds}/*.test.ts`. Для рендера использована схема из `tools/audio/musicScene.ts` с зерном 321, 44,1 кГц, стерео, до 64 тактов в пределах 143 секунд плюс секунда на затухание. Громкость оценивается по всему Ogg через `ffmpeg -i shots/T91/mine.ogg -af ebur128=peak=true:framelog=verbose -f null -`.
+Form and transition check — `node --test src/audio/{music,worlds}/*.test.ts`. Rendering used the scheme from `tools/audio/musicScene.ts` with seed 321, 44.1 kHz, stereo, up to 64 bars within 143 seconds plus a second for the tail. Loudness is measured over the whole Ogg with `ffmpeg -i shots/T91/mine.ogg -af ebur128=peak=true:framelog=verbose -f null -`.
 */
 import {makeRng,next,pick} from '../../core/rng.ts'
 import type {Instrument} from '../music/bank.ts'
@@ -189,7 +189,7 @@ export function arrange(seed:number,bar:number,theme:Piece,state:State,previous:
     }
     if(lastBoss) {
       if(quote) {
-        // Корни, двойной прыжок, вращение бура, пике.
+        // Roots, double jump, drill spin, dive.
         const [voice,steps,times]=([
           ['cello',[-3,-3,-5,-6,0],[.5,1,2,3,3.5]],
           ['reed',[-5,-5,-3,0],[.5,1,2.5,3.5]],
@@ -216,7 +216,7 @@ export function arrange(seed:number,bar:number,theme:Piece,state:State,previous:
     if(phase===3&&!breath) accent(3.5,-4)
   }
   if(depth) {
-    // Оставляем опорный бас и первую ноту, затем постепенно убираем ответы.
+    // Keep the anchor bass and first note, then gradually remove the answers.
     const spare=notes.filter(n=>!n.melody&&n.time>0&&n.voice!=='guitar')
     const count=Math.floor(spare.length*depth/(depth+5)+(bar*37%64)/64)
     for(let i=0;i<count;i++) notes.splice(notes.indexOf(spare[spare.length-1-i]),1)

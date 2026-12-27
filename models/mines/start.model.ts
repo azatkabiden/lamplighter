@@ -1,3 +1,3 @@
-// Вход в мир: форма в common/ends.ts.
+// World entrance: shape in common/ends.ts.
 import { start } from '../common/ends.ts';
 export default start(2);

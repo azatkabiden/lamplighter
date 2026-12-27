@@ -5,7 +5,7 @@ import { content } from '../../src/sim/content.ts';
 import { quiet } from '../../src/sim/examples/fight.ts';
 import { makeItem } from '../../src/sim/loot/index.ts';
 
-/** Сборка одной строкой: 'forge+sharp3+coal3 bow+aim3 cloak bell drum heat boiler'. Слова в любом порядке: вещь или легендарная с чарами, артефакты, линза, зелье. */
+/** Build in one line: 'forge+sharp3+coal3 bow+aim3 cloak bell drum heat boiler'. Words in any order: item or legendary with charms, artifacts, lens, potion. */
 export interface Gear { family: string; legend: string; charms: Record<string, number> }
 export interface Build { melee: Gear; ranged: Gear; armor: Gear; art: string[]; lens: string; potion: string }
 export const SLOTS: readonly Slot[] = ['melee', 'ranged', 'armor'];
@@ -26,34 +26,34 @@ export function parse(text: string): Build {
       const [slot, g] = gear;
       for (const c of charms) {
         const m = /^(.*?)([123])?$/.exec(c)!, def = data.charms[m[1]];
-        if (def?.slot !== slot) throw new Error(`Чары ${m[1]} для «${id}» нет`);
+        if (def?.slot !== slot) throw new Error(`No charm ${m[1]} for “${id}”`);
         g.charms[m[1]] = Number(m[2] ?? 3);
       }
       b[slot] = g;
     } else if (data.artifacts[id]) b.art.push(id);
     else if (data.lenses[id]) b.lens = id;
     else if (data.potions[id]) b.potion = id;
-    else throw new Error(`Не знаю слова «${id}»: нужна вещь, легендарная, артефакт, линза или зелье`);
+    else throw new Error(`Unknown word “${id}”: an item, legendary, artifact, lens or potion is required`);
   }
-  if (b.art.length > 3) throw new Error('Мест под артефакты три');
+  if (b.art.length > 3) throw new Error('There are three artifact slots');
   return b;
 }
 const word = (g: Gear): string => [g.legend || g.family, ...Object.entries(g.charms).filter(([, n]) => n > 0).map(([id, n]) => `${id}${n}`).sort()].join('+');
-/** Одна и та же сборка всегда даёт одну строку: по ней помнятся замеры. */
+/** The same build always gives one string: measurements are remembered by it. */
 export const format = (b: Build): string => [...SLOTS.map((s) => word(b[s])), ...[...b.art].sort(), ...(b.lens === 'plain' ? [] : [b.lens]), ...(b.potion === 'resin' ? [] : [b.potion])].join(' ');
 
 const NAMES = (): Record<string, { name: string }>[] => [data.legends, data.melee, data.ranged, data.armor, data.artifacts, data.lenses, data.potions, data.charms, data.foes];
 export const nameOf = (id: string): string => NAMES().find((t) => t[id])?.[id].name ?? id;
 export const nameBuild = (text: string): string => text.split(' ').map((w) => { const [id, ...c] = w.split('+'); return nameOf(id) + (c.length ? ` (${c.map((x) => nameOf(x.slice(0, -1))).join(', ')})` : ''); }).join(' · ');
 
-// ───────────── Что уже работает
+// ───────────── What already works
 
 const real = new Set(content.flatMap((c) => Object.keys(c.perks ?? {})));
-/** Легендарные с поведением. Остальные ждут своих тикетов и появятся здесь сами. */
+/** Legendaries with behavior. The rest await their tickets and appear here by themselves. */
 export const legendsReady = (): string[] => Object.keys(data.legends).filter((id) => real.has(`legend.${id}`));
 export const legendsWaiting = (): string[] => Object.keys(data.legends).filter((id) => !real.has(`legend.${id}`));
 
-// ───────────── Мир
+// ───────────── World
 
 export interface WorldOptions { power: number; diff: Difficulty; rarity: Rarity; seed: number; walls: boolean; extra?: Content }
 export function wear(p: Profile, slot: Slot, g: Gear, power: number, rarity: Rarity): Item {
@@ -63,10 +63,10 @@ export function wear(p: Profile, slot: Slot, g: Gear, power: number, rarity: Rar
   p.worn[slot] = it.uid;
   return it;
 }
-/** Порча sim для проверки самого симулятора, см. plant.ts. */
+/** sim sabotage to check the simulator itself, see plant.ts. */
 export const patches: ((s: Sim) => void)[] = [];
 
-/** Герой в этой сборке на пробной арене. Врагов нет. */
+/** Hero with this build on a test arena. No foes. */
 export function world(b: Build, o: WorldOptions): Sim {
   const s = quiet({ extra: [{ perks: { 'balance.watch': {} } }, ...(o.extra ? [o.extra] : [])] }, { power: o.power, difficulty: o.diff, seed: o.seed });
   for (const patch of patches) patch(s);

@@ -1,11 +1,11 @@
-// Съёмка одной картинки в браузере: свой простой свет по цветам модели, прозрачный фон, общий тёмный контур.
+// Shooting one picture in the browser: own simple light by model colors, transparent background, shared dark outline.
 import * as THREE from 'three';
 import { loadModel } from '../../src/view/anim/load.ts';
 import { FOREST } from '../../src/view/render/mood.ts';
 import { MAT, UNIT, type Group } from '../../src/view/render/model.ts';
 import type { Job } from './jobs.ts';
 
-/** Сторона готовой картинки и запас на сглаживание, точки. */
+/** Finished picture side and antialiasing margin, points. */
 const SIZE = 192, SUPER = 4, OUTLINE = 4.5, MARGIN = 0.05;
 const INK = '#160f1c';
 const METAL: readonly number[] = [MAT.metal, MAT.steel, MAT.gem];
@@ -19,7 +19,7 @@ const glows = FOREST.cold.glow.map(([hex, k]) => new THREE.Color(hex).multiplySc
 const material = new THREE.RawShaderMaterial({
   glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
   vertexShader: 'in vec3 position,normal,tint,light;in vec3 bake;uniform mat4 modelViewMatrix,projectionMatrix;uniform mat3 normalMatrix;out vec3 vN,vC,vL,vB;void main(){vN=normalMatrix*normal;vC=tint;vL=light;vB=bake;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  // Свет задан в осях камеры: ключевой сверху слева, холодная заливка справа, кромка по краю.
+  // Light is set in camera axes: key from top left, cold fill from right, rim at the edge.
   fragmentShader: `precision highp float;in vec3 vN,vC,vL,vB;out vec4 o;
 void main(){
   vec3 n=normalize(vN);if(n.z<0.)n=-n;
@@ -42,7 +42,7 @@ function geometry(g: Group): THREE.BufferGeometry {
     for (let c = 0; c < 3; c++) {
       position[i * 3 + c] = g.position[at + c] * UNIT;
       normal[i * 3 + c] = g.normal[at + c] / 127;
-      // Светящееся не освещаем, а только зажигаем своим цветом.
+      // Glowing things aren't lit, only lit with their own color.
       tint[i * 3 + c] = glow ? 0 : color[c];
       light[i * 3 + c] = glow ? color[c] * [glow.r, glow.g, glow.b][c] : color[c] * (g.color[at + 3] / 255) * 4;
     }
@@ -68,7 +68,7 @@ const points = (root: THREE.Object3D): THREE.Vector3[] => {
   });
   return out;
 };
-/** Главные оси вещи, от длинной к тонкой. */
+/** Item's main axes, long to thin. */
 function axes(list: THREE.Vector3[]): THREE.Vector3[] {
   const mid = list.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(list.length), c = [0, 0, 0, 0, 0, 0, 0, 0, 0];
   for (const p of list) { const d = [p.x - mid.x, p.y - mid.y, p.z - mid.z]; for (let i = 0; i < 9; i++) c[i] += d[(i / 3) | 0] * d[i % 3]; }
@@ -79,19 +79,19 @@ function axes(list: THREE.Vector3[]): THREE.Vector3[] {
     return v;
   };
   const a = top(), b = top(a), t = new THREE.Vector3().crossVectors(a, b);
-  // От рукояти (начало координат) к концу, лицом к тому, что было спереди.
+  // From grip (origin) to tip, facing what was in front.
   if (mid.dot(a) < 0) a.negate();
   if (t.z < 0 || (t.z === 0 && t.x < 0)) t.negate();
   return [a, new THREE.Vector3().crossVectors(t, a), t];
 }
-/** Положить вещь наискосок: длинная ось вверх вправо, тонкая к камере. angle: направление клинка, рад. */
+/** Lay the item diagonally: long axis up right, thin toward camera. angle: blade direction, rad. */
 function lay(part: THREE.Group, angle: number): THREE.Group {
   const [a, b, t] = axes(points(part)), from = new THREE.Matrix4().makeBasis(a, b, t).transpose(), holder = new THREE.Group(), inner = new THREE.Group();
-  // Древко и клинок чуть толще настоящих: тонкое в 48 точках пропадает.
+  // Shaft and blade slightly thicker than real: thin vanishes at 48 points.
   const spread = (axis: THREE.Vector3): number => { const all = points(part).map((v) => v.dot(axis)); return all.reduce((m, v) => Math.max(m, v), -1e9) - all.reduce((m, v) => Math.min(m, v), 1e9); };
   const fat = Math.min(1.6, Math.max(1, spread(a) / spread(b) / 3.5));
   inner.add(part);
-  // Лёгкий поворот вокруг клинка даёт объём.
+  // A slight turn around the blade gives volume.
   inner.applyMatrix4(new THREE.Matrix4().makeRotationX(0.32).multiply(new THREE.Matrix4().makeScale(1, fat, fat)).multiply(from));
   holder.add(inner);
   holder.rotation.z = angle;
@@ -125,16 +125,16 @@ async function scene(job: Job): Promise<THREE.Group> {
   for (const p of parts) all.add(p);
   const yaw = { wear: -0.35, thing: -0.55, creature: -0.45, portrait: -0.3 }[job.pose], pitch = { wear: 0.12, thing: 0.45, creature: 0.22, portrait: 0.08 }[job.pose];
   const out = turned(all, yaw, pitch), size = new THREE.Box3().setFromPoints(points(out)).getSize(new THREE.Vector3()), tall = new THREE.Group();
-  // Узкую стоячую вещь кладём наискосок: в 48 точках палочку не разглядеть.
+  // A narrow standing item is laid diagonally: at 48 points a stick can't be made out.
   if (job.kind === 'artifact' && size.y > 2.2 * size.x) tall.rotation.z = -0.65;
   return tall.add(out);
 }
 
-/** Квадрат кадра по тому, что видно: у жителя голова и плечи, у всего остального всё целиком. */
+/** Frame square by what's visible: for a townsperson head and shoulders, everything else whole. */
 function frame(job: Job, list: THREE.Vector3[]): THREE.OrthographicCamera {
   let box = new THREE.Box3().setFromPoints(list);
   const tall = box.max.y - box.min.y;
-  // Высокий житель: только верх. Кошки и сорока целиком.
+  // Tall townsperson: top only. Cats and magpie whole.
   if (job.pose === 'portrait' && tall > 1.2) box = new THREE.Box3().setFromPoints(list.filter((p) => p.y > box.max.y - tall * 0.46));
   const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3()), half = (Math.max(size.x, size.y) / 2) * (1 + 2 * MARGIN);
   const camera = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 100);
@@ -167,7 +167,7 @@ async function shoot(job: Job): Promise<string> {
   return out.toDataURL('image/webp', 0.9);
 }
 
-/** Лист для глаз: каждая картинка крупно (96) и мелко (48) на бумаге гнезда, с подписью. */
+/** Sheet for the eyes: each picture large (96) and small (48) on slot paper, with caption. */
 async function sheet(cells: { name: string; url: string }[], columns: number): Promise<string> {
   const W = 176, H = 124, [out, g] = paper(columns * W, Math.ceil(cells.length / columns) * H);
   g.fillStyle = '#4a2f22'; g.fillRect(0, 0, out.width, out.height);

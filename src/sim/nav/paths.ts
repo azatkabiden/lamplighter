@@ -8,51 +8,51 @@ import type { Grid } from './grid.ts';
 import { makeSearch, regions, snap, straighten } from './search.ts';
 import type { Search } from './search.ts';
 
-/** Память об идущем враге. Лежит в сохранении, поэтому короткая: стоящим и герою не нужна, числа округлены, остальное считается заново. */
+/** Memory of a walking foe. Saved, so short: standing ones and the hero don't need it, numbers rounded, the rest recomputed. */
 export interface Agent {
-  /** Оставшиеся точки обхода подряд (x, z, …). Пусто: идёт прямо. made — когда проложен. */
+  /** Remaining detour points in a row (x, z, …). Empty: walks straight. made: when laid. */
   path: number[]; made: number;
-  /** Куда хочет идти и какую скорость выбрал. */
+  /** Where it wants to go and what speed it chose. */
   dx: number; dz: number; tx: number; tz: number;
-  /** Средняя скорость продвижения. */
+  /** Average progress speed. */
   gain: number;
   rest: typeof GOING | typeof HERE | typeof QUEUED;
-  /** Просьба, по которой думал в прошлый раз. */
+  /** Request it thought about last time. */
   mode: 'dir' | 'to'; mx: number; mz: number;
-  /** С какого времени ждёт за тем, кто стоит без дела. 0: не ждёт. */
+  /** Since when it waits behind an idle one. 0: not waiting. */
   idle: number;
   trouble: Trouble | null;
 }
-/** Идёт; дошёл; ждёт за теми, кто дошёл раньше. */
+/** Walking; arrived; waiting behind those arrived earlier. */
 export const GOING = 0, HERE = 1, QUEUED = 2;
-/** Пробка или нет пути. */
+/** Jam or no path. */
 export interface Trouble {
-  /** До этого времени прямой ход запрещён: по прямой уже застревал. */
+  /** Straight movement forbidden until this time: already got stuck going straight. */
   detour: number;
-  /** Раньше новый путь не просить. */
+  /** Don't request a new path earlier. */
   again: number;
-  /** До этого времени расходится со встречным, протискиваясь. */
+  /** Until this time it passes a head-on one by squeezing. */
   soft: number;
-  /** Стоящие тела, которые обходит путь: x, z, радиус подряд. */
+  /** Standing bodies the path goes around: x, z, radius in a row. */
   avoid: number[];
 }
 export const trouble = (ag: Agent): Trouble => (ag.trouble ??= { detour: 0, again: 0, soft: 0, avoid: [] });
-/** До сотых и тысячных: в сохранении коротко, в движении незаметно. */
+/** To hundredths and thousandths: short in saves, unnoticeable in motion. */
 export const cm = (v: number): number => Math.floor(v * 100 + 0.5) / 100;
 export const mm = (v: number): number => Math.floor(v * 1000 + 0.5) / 1000;
 
 interface Job { id: Id; from: number; to: number; r: number; fly: boolean; avoid: number[]; n: number }
 export interface NavState {
-  /** Отпечаток проходимости прошлого шага. */
+  /** Passability fingerprint of the last tick. */
   sign: number;
   agents: Record<Id, Agent>;
   queue: Id[];
   job: Job | null;
-  /** Области без выхода: клетка внутри и радиус. Поиск из них наружу не нужен. */
+  /** Areas with no way out: a cell inside and radius. No search from them outward. */
   sealed: { cell: number; r: number; fly: boolean }[];
-  /** До этого времени упавший герой сам в воду не шагнёт. */
+  /** Until this time a fallen hero won't step into water themselves. */
   dry: number;
-  /** Зоны и предметы, что стоят на платформах, и первый id, которого прошлый шаг ещё не видел. */
+  /** Zones and objects standing on platforms, and the first id the last tick hasn't seen. */
   cargo: Id[]; next: Id;
 }
 declare module '../../core/types.ts' { interface ModuleState { nav: NavState } }
@@ -60,19 +60,19 @@ declare module '../../core/types.ts' { interface ModuleState { nav: NavState } }
 export const blankState = (): NavState => ({ sign: 0, agents: {}, queue: [], job: null, sealed: [], dry: 0, cargo: [], next: 0 });
 const blankAgent = (): Agent => ({ path: [], made: 0, dx: 0, dz: 0, tx: 0, tz: 0, gain: 0, rest: GOING, mode: 'to', mx: 0, mz: 0, idle: 0, trouble: null });
 
-/** Клеток поиска за шаг на всех: держит худший шаг в пределах. */
+/** Search cells per tick for all: keeps the worst tick bounded. */
 const BUDGET = 600;
 const HURRY = 1.2;
 const RETRY = 2, SEALED_MAX = 6;
 
 export type Paths = ReturnType<typeof makePaths>;
 
-/** Поиск пути по очереди. Незаконченный поиск в мире записан номером шага: после загрузки он повторяется до того же места. */
+/** Queued pathfinding. An unfinished search is recorded in the world as a tick number: after loading it repeats to the same spot. */
 export function makePaths(s: Sim) {
   let g: Grid | null = null, seen = 0;
   let live: Search | null = null, liveJob: Job | null = null, spare: Search | null = null;
   let masks: Uint8Array[] = [];
-  /** Связные области пешего и летучего размером с героя. Считаются, когда спросили. */
+  /** Connected areas of a walker and flyer of hero size. Computed when asked. */
   let land: Int32Array | null = null, sky: Int32Array | null = null;
 
   const state = (): NavState => (s.w.mod.nav ??= blankState());
@@ -80,15 +80,15 @@ export function makePaths(s: Sim) {
   const it = {
     state,
     agent: (id: Id): Agent => (state().agents[id] ??= blankAgent()),
-    /** Сетка, верная на сейчас. */
+    /** Grid true for now. */
     grid(): Grid {
       if (!g?.fits(s.map)) { g = makeGrid(s, s.map); live = spare = null; seen = 0; } else g.sync();
       if (seen !== g.version) { seen = g.version; masks = []; land = sky = liveJob = null; }
       return g;
     },
-    /** Только карта: временное может отставать. Для лучей этого довольно. */
+    /** Map only: temporaries may lag. Enough for rays. */
     still: (): Grid => (g?.fits(s.map) ? g : it.grid()),
-    /** Раз в шаг: заметить новую стену и посчитать часть путей. */
+    /** Once a tick: notice a new wall and compute some paths. */
     step(): void {
       const st = state(), grid = it.grid(), sign = grid.sign();
       if (sign !== st.sign) {
@@ -104,12 +104,12 @@ export function makePaths(s: Sim) {
       const st = state();
       if (st.job?.id !== id && !st.queue.includes(id)) st.queue.push(id);
     },
-    /** Есть ли ход между клетками. */
+    /** Whether there's a way between cells. */
     joined(a: number, b: number, fly: boolean): boolean {
       const grid = it.grid(), map = fly ? (sky ??= regions(grid, HERO.radius, true)) : (land ??= regions(grid, HERO.radius, false));
       return map[a] === map[b];
     },
-    /** Куда из from приземлиться, целясь в to: за стену, откуда нет хода, не прыгают. Тогда последнее достижимое место на отрезке. */
+    /** Where to land from from aiming at to: no jumping over a wall with no way through. Then the last reachable spot on the segment. */
     landing(from: Vec, to: Vec, r: number, fly: boolean): Vec {
       const grid = it.grid();
       if (grid.open(from.x, from.z, to.x, to.z, r, fly)) return to;
@@ -140,7 +140,7 @@ export function makePaths(s: Sim) {
     },
   };
 
-  /** Уже известно, что из a в b хода нет. */
+  /** Already known there's no way from a to b. */
   function closed(grid: Grid, a: number, b: number, r: number, fly: boolean): boolean {
     const { sealed } = state();
     for (let i = masks.length; i < sealed.length; i++) {
@@ -159,7 +159,7 @@ export function makePaths(s: Sim) {
 
   function pump(grid: Grid, st: NavState): void {
     let left = BUDGET;
-    // Каждый запрос стоит хоть что-то: проверки начала и конца не бесплатны.
+    // Each request costs something: start and end checks aren't free.
     while (left > 0) {
       if (!st.job) {
         const id = st.queue.shift();
@@ -203,7 +203,7 @@ export function makePaths(s: Sim) {
     const path = straighten(grid, live!.trail(), a.x, a.z, job.r, job.fly, job.avoid), n = path.length;
     ag.path = path;
     ag.made = cm(s.w.time);
-    // Последняя точка — сама цель, если до неё можно дотянуться.
+    // The last point is the target itself, if reachable.
     const x = n > 2 ? path[n - 4] : a.x, z = n > 2 ? path[n - 3] : a.z;
     if (grid.open(x, z, a.move.x, a.move.z, job.r, job.fly)) { path[n - 2] = a.move.x; path[n - 1] = a.move.z; }
     for (let i = 0; i < n; i++) path[i] = cm(path[i]);

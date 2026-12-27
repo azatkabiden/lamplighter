@@ -6,7 +6,7 @@ const TURN = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 const QUARTER = 3.141592653589793 / 2;
 type At = Pick<Placed, 'x' | 'z' | 'quarter' | 'mirror' | 'w' | 'd'>;
 
-/** Точка куска (от левого верхнего угла) на карте: зеркало слева направо, четверть оборота от x к z, сдвиг. x, z куска — его середина, w, d — размер до поворота. */
+/** Piece point (from the top left corner) on the map: left-right mirror, quarter turn from x to z, shift. A piece's x, z is its middle, w, d is size before rotation. */
 export function toMap(p: At, x: number, z: number): Vec {
   const u = p.mirror ? p.w / 2 - x : x - p.w / 2, v = z - p.d / 2, [c, n] = TURN[p.quarter];
   return { x: p.x + u * c - v * n, z: p.z + u * n + v * c };
@@ -25,7 +25,7 @@ export const groundOnMap = (p: At, g: PieceDef['grounds'][number]): Ground => {
   const [x, z, w, d] = g.at;
   return { kind: g.kind as GroundKind, ...toMap(p, x + w / 2, z + d / 2), hw: w / 2, hd: d / 2, face: faceOnMap(p, g.face ?? 0), level: g.level ?? (g.kind === 'shallow' ? 0 : FOREVER) };
 };
-/** Внутри ли точка куска на карте; inset — на сколько отступить от краёв. */
+/** Whether a point is inside a piece on the map; inset is how far to step in from the edges. */
 export function within(p: At, x: number, z: number, inset = 0): boolean {
   const hx = (p.quarter % 2 ? p.d : p.w) / 2 - inset, hz = (p.quarter % 2 ? p.w : p.d) / 2 - inset;
   return Math.abs(x - p.x) <= hx && Math.abs(z - p.z) <= hz;
@@ -33,7 +33,7 @@ export function within(p: At, x: number, z: number, inset = 0): boolean {
 
 export const EDGE = 0.5;
 type Exit = PieceDef['exits'][number];
-/** Стены по краю куска с проёмами в открытых выходах. */
+/** Walls along the piece edge with openings at open exits. */
 export function edges(p: Pick<PieceDef, 'w' | 'd'>, open: Exit[]): PieceDef['walls'] {
   const out: PieceDef['walls'] = [];
   for (const side of ['n', 'e', 's', 'w'] as const) {

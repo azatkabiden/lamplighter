@@ -1,4 +1,4 @@
-// Полноэкранные проходы: крупное затенение, свечение и размытие в половине разрешения, сборка кадра.
+// Full-screen passes: coarse occlusion, glow and blur at half resolution, frame composition.
 import * as THREE from 'three';
 import { fullscreen } from './paint.ts';
 import type { Quality } from './quality.ts';
@@ -52,7 +52,7 @@ export type DepthLinks = { tDepth: THREE.IUniform<THREE.Texture | null>; uNear: 
 
 export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
   const camera = new THREE.Camera();
-  // 11 бит на цвет вдвое легче полуточности; где такая цель не рисуется, берём полуточность
+  // 11 bits per color is half the size of half float; where such a target isn't renderable, use half float
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const light = !!gl.getExtension('EXT_color_buffer_float');
   const hdr = light ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } as const : { type: THREE.HalfFloatType, format: THREE.RGBAFormat } as const;
@@ -85,14 +85,14 @@ export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
     u.map.uGain.value = gain;
     draw(mesh, to);
   };
-  // отдача уровней свечения: ближнее ореолом, дальнее широким облаком
+  // glow level output: near as halo, far as wide cloud
   const GAIN = [0.44, 0.52, 0.6, 0.68, 0.76];
 
   const meshes = [ao, blur, down, up, final];
   return {
     meshes,
     get target() { return main; },
-    /** Тот же цвет без глубины: сюда рисуют слои, которым глубину нужно читать. */
+    /** Same color without depth: layers that need to read depth draw here. */
     get late() { return late; },
     resize(width: number, height: number, q: Quality) {
       const now = JSON.stringify([width, height, q]);
@@ -104,7 +104,7 @@ export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
       const w = Math.round(width * q.scale), h = Math.round(height * q.scale), hw = w >> 1, hh = h >> 1;
       const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
       main = target(w, h, { depthBuffer: true, depthTexture, samples: q.msaa });
-      // заводится до первого рисования: при заведении Three выделяет общий цвет заново и стирает его
+      // created before first drawing: on creation Three allocates the shared color anew and wipes it
       renderer.initRenderTarget(main);
       late = target(w, h);
       late.texture.dispose();
@@ -132,7 +132,7 @@ export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
       u.final.uPx.value.set(1 / w, 1 / h);
       u.ao.uPx.value.set(1 / hw, 1 / hh);
     },
-    /** focus: расстояние резкости, запас резкости, пикселей на метр, предел в пикселях (при высоте 1080) */
+    /** focus: focus distance, focus margin, pixels per meter, limit in pixels (at height 1080) */
     finish(cam: THREE.PerspectiveCamera, look: { focus: [number, number, number, number]; grade: THREE.Vector3; exposure: number; bloom: number }, out: THREE.WebGLRenderTarget | null) {
       const ty = Math.tan((cam.fov * Math.PI) / 360), px = main.height / 1080;
       shared.uNear.value.set(cam.near, cam.far);
@@ -153,7 +153,7 @@ export function makePost(renderer: THREE.WebGLRenderer, links: DepthLinks) {
       u.final.uBloom.value = GAIN[0] * look.bloom;
       draw(final, out);
     },
-    /** Полноэкранные проходы: сколько раз закрашен кадр и сколько выборок на пиксель кадра. */
+    /** Full-screen passes: how many times the frame is filled and fetches per frame pixel. */
     cost(): { fullscreen: number; passes: number; taps: number } {
       const s = quality.scale ** 2;
       let f = 1, n = 1, taps = 1 + (quality.fxaa ? 8 : 0) / s + (quality.dof ? 5 : 0) + (quality.ao ? 1 : 0) + (quality.bloom ? 1 : 0);

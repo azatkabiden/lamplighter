@@ -1,4 +1,4 @@
-// Страница просмотра: ?film=intro&at=7.5 показывает миг и стоит, без at картинки идут как в игре.
+// Viewer page: ?film=intro&at=7.5 shows that moment and holds, without at the cutscene plays as in the game.
 import { openCinema, type FilmName } from '../src/view/cinema/index.ts';
 
 const q = new URLSearchParams(location.search), at = q.get('at'), name = (q.get('film') ?? 'intro') as FilmName;

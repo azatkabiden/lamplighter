@@ -1,5 +1,5 @@
-// Скелет героя: один на все виды брони и оружия. Поза покоя: руки разведены и согнуты, все повороты костей нулевые.
-// Менять нельзя: на эти места сели модели, решённые руки и проверки.
+// Hero skeleton: one for all armor and weapon kinds. Rest pose: arms spread and bent, all bone rotations zero.
+// Must not change: models, solved arms and tests are built on these positions.
 type P3 = [number, number, number];
 export type Bone = { name: string; parent: number; at: P3 };
 
@@ -8,25 +8,25 @@ const mad = (a: P3, b: P3, s: number): P3 => [a[0] + b[0] * s, a[1] + b[1] * s, 
 const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a: P3): P3 => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
 
-/** Длина плеча и предплечья; от запястья до оси рукояти: вдоль кисти и от тыльной стороны. */
+/** Upper arm and forearm length; from wrist to grip axis: along the hand and from the back side. */
 export const ARM = { upper: 0.29, fore: 0.24, palm: 0.215, back: 0.075 };
-/** Толщина (радиус) рукояти в месте хвата. Одна на все вещи: под неё вылеплен кулак. */
+/** Grip thickness (radius) at the hold. One for all items: the fist is sculpted for it. */
 export const GRIP_R = 0.041;
-/** Полуширина кулака вдоль рукояти. */
+/** Fist half-width along the grip. */
 export const FIST = 0.13;
 
-// Левая рука покоя. Правая это её отражение.
+// Rest left arm. The right one mirrors it.
 const S: P3 = [0.225, 1.075, 0], U = norm([0.66, -0.74, 0.1]), F = norm([0.42, -0.52, 0.74]);
 const E = mad(S, U, ARM.upper), W = mad(E, F, ARM.fore);
-// Ось рукояти поперёк предплечья, большим пальцем вверх и внутрь
+// Grip axis across the forearm, thumb up and in
 const Y = norm(mad([-0.25, 0.9, 0.3], F, -(F[0] * -0.25 + F[1] * 0.9 + F[2] * 0.3))), Z = cross(F, Y);
 const hand = (x: number, y: number, z: number): P3 => mad(mad(mad(mad(mad(W, F, ARM.palm), Z, ARM.back), F, x), Y, y), Z, z);
-/** Левая рука в покое: плечо, локоть, запястье, центр хвата и оси кисти (X к пальцам, Y вдоль рукояти к большому пальцу, Z из ладони). */
+/** Left arm at rest: shoulder, elbow, wrist, grip center and hand axes (X to fingers, Y along grip to thumb, Z out of palm). */
 export const REST = { shoulder: S, elbow: E, wrist: W, grip: hand(0, 0, 0), u: U, f: F, X: F, Y, Z };
 export const HIP: P3 = [0.1, 0.62, 0], KNEE: P3 = [0.125, 0.36, 0.075], ANKLE: P3 = [0.13, 0.13, 0];
-/** Разворот стопы в покое, рад. */
+/** Foot yaw at rest, rad. */
 export const TOE = 0.22;
-/** Центр лица. */
+/** Face center. */
 export const FACE: P3 = [0, 1.435, 0.035];
 
 const list: [string, string, P3][] = [
@@ -45,6 +45,6 @@ const list: [string, string, P3][] = [
   }),
 ];
 export const BONES: readonly Bone[] = list.map(([name, parent, at]) => ({ name, parent: list.findIndex((b) => b[0] === parent), at }));
-/** Номер кости по имени. */
+/** Bone index by name. */
 export const B: Readonly<Record<string, number>> = Object.fromEntries(BONES.map((b, i) => [b.name, i]));
 export const relative = (b: Bone): P3 => (b.parent < 0 ? b.at : sub(b.at, BONES[b.parent].at));

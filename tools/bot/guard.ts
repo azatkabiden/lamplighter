@@ -15,37 +15,37 @@ import type { Plan } from './scene.ts';
 import type { Turn } from './words.ts';
 
 /**
- * Что ловит сторож: NaN; за картой и сквозь стены; стоит; вечный бой; не дошёл за предел времени; вещи; угольки; опыт; награда;
- * принята запретная команда; здоровье; перезарядки; запас; урон, состояния и защита от них; скорость и замах; попытки; ход уровня; враг замер; погасшее копится;
- * выход с возвратом изменил игру; загруженная копия разошлась; ошибка в коде; шаг завис; запись разошлась с игрой.
+ * What the watchdog catches: NaN; off map and through walls; standing; eternal fight; not finished in time limit; items; embers; experience; reward;
+ forbidden command accepted; health; cooldowns; stock; damage, statuses and protection; speed and windup; attempts; level progress; foe frozen; extinguished piling up;
+ exit with return changed the game; loaded copy diverged; code error; tick hung; record diverged from game.
  */
 export type Kind = 'nan' | 'outside' | 'stuck' | 'endless' | 'late' | 'items' | 'embers' | 'xp' | 'reward' | 'rules' | 'heal' | 'cooldown' | 'ammo' | 'damage' | 'speed' | 'tries' | 'room' | 'idle' | 'leak' | 'resume' | 'save' | 'crash' | 'hang' | 'record';
 export interface Found { kind: Kind; step: number; what: string; stack: string }
 
-/** Пределы, с: стоит на месте; бой без единого события, которое его двигает. Хулигану на месте стоять можно дольше. */
+/** Limits, s: standing still; fight without a single event moving it. Hooligan may stand longer. */
 const STUCK = 60, IDLER = 150, ENDLESS = 300, LONG = 120;
-/** Полная проверка чисел раз в столько шагов; сколько шагов копия мира идёт рядом. */
+/** Full number check every this many ticks; how many ticks a world copy runs alongside. */
 const DEEP = 300, BESIDE = 90;
-/** Сдвинуло дело: стоять при этом не стыдно. */
+/** Task moved: standing then is no shame. */
 const MOVES = new Set(['pickup', 'prop', 'wave', 'travel', 'beacon', 'equipped', 'revive', 'heroDown', 'embers']);
 const TURNS = new Set(['kill', 'heroDown', 'phase', 'bossEnd', 'travel', 'beacon', 'runOver']);
-/** Эти враги героя не видят: в бою не участвуют. */
+/** These foes don't see the hero: not in the fight. */
 const AWAY = new Set(['idle', 'sleep', 'home']);
 
 const big = (a: Actor): boolean => a.rank === 'guard' || a.rank === 'boss';
 
-/** Те, с кем идёт бой: видят героя или рядом с ним. Ближние первыми. */
+/** Those in the fight: see the hero or near them. Nearest first. */
 function foesOf(s: Sim): string {
   const me = s.hero.actor(), far = (a: Actor): number => hypot(a.x - me.x, a.z - me.z);
   const list = s.w.actors.filter((a) => a.team === 'foe' && !a.dead && (!AWAY.has(a.ai.state) || far(a) < 6)).sort((a, b) => far(a) - far(b));
-  return list.slice(0, 5).map((a) => `${a.def}#${a.id} ${a.ai.state} ${Math.ceil(a.hp)}/${Math.ceil(a.maxHp)} в ${far(a).toFixed(1)} м${a.wardUntil > s.w.time ? ', неуязвим' : ''}`).join('; ') || 'рядом никого, бой держит сам герой';
+  return list.slice(0, 5).map((a) => `${a.def}#${a.id} ${a.ai.state} ${Math.ceil(a.hp)}/${Math.ceil(a.maxHp)} at ${far(a).toFixed(1)} m${a.wardUntil > s.w.time ? ', invulnerable' : ''}`).join('; ') || 'nobody nearby, the hero alone keeps the fight going';
 }
 
-/** Смотрит на мир после каждого действия и ничего в нём не меняет. */
+/** Looks at the world after each action and changes nothing in it. */
 export function makeGuard(plan: Plan) {
   const ledger = makeLedger(), rules = makeRules(), rooms = makeRooms();
   let s: Sim | null = null, x = 0, z = 0, since = 0, fight = 0, calm = 0, clock = 0, early: Fault = null;
-  /** Долгие бои с одним врагом, ранен он или нет: не ошибка, а сведение для баланса. */
+  /** Long fights with one foe, wounded or not: not an error but balance info. */
   const duels = new Map<Id, { def: string; time: number; low: number }>(), long: { def: string; seconds: number }[] = [];
   let beside: { s: Sim; from: Sim; left: number } | null = null, held: { hp: number; flash: number; ammo: number; big: boolean; foes: Map<Id, number> } | null = null;
 
@@ -64,15 +64,15 @@ export function makeGuard(plan: Plan) {
     },
   };
 
-  /** После выхода с возвратом всё как было. Бой с боссом начинается заново, и набранное в нём отнимают: стать меньше можно, больше нельзя. */
+  /** After exit with return all as before. Boss fight restarts and what was gained in it is taken: may become less, not more. */
   function returned(now: Sim): Fault {
     const me = now.hero.actor(), h = now.w.hero;
-    for (const [name, was, is] of [['здоровье', held!.hp, me.hp], ['вспышка', held!.flash, h.flash], ['запас', held!.ammo, h.ammo]] as const) if (is > was + 1e-6 || (!held!.big && is < was - 1e-6)) return { kind: 'resume', what: `${name} до выхода ${was.toFixed(1)}, после возврата ${is.toFixed(1)}` };
-    for (const a of now.w.actors) { const was = held!.foes.get(a.id); if (was !== undefined && a.id !== me.id && !big(a) && a.hp !== was) return { kind: 'resume', what: `у ${a.def} до выхода ${was.toFixed(1)} здоровья, после возврата ${a.hp.toFixed(1)}` }; }
+    for (const [name, was, is] of [['health', held!.hp, me.hp], ['flash', held!.flash, h.flash], ['reserve', held!.ammo, h.ammo]] as const) if (is > was + 1e-6 || (!held!.big && is < was - 1e-6)) return { kind: 'resume', what: `${name} before quitting ${was.toFixed(1)}, after return ${is.toFixed(1)}` };
+    for (const a of now.w.actors) { const was = held!.foes.get(a.id); if (was !== undefined && a.id !== me.id && !big(a) && a.hp !== was) return { kind: 'resume', what: `${a.def} had ${was.toFixed(1)} health before quitting, after return ${a.hp.toFixed(1)}` }; }
     return null;
   }
 
-  /** Кого-то из бойцов ранили сильнее прежнего: бой движется. */
+  /** Some fighter was wounded more than before: fight moves. */
   function duel(now: Sim, fresh: boolean): boolean {
     let moved = false;
     if (fresh) duels.clear();
@@ -93,26 +93,26 @@ export function makeGuard(plan: Plan) {
     clock += 1 / 60;
     for (const a of now.w.actors) if (!Number.isFinite(a.x + a.z + a.hp + a.vx + a.vz + a.face + a.kx + a.kz)) return { kind: 'nan', what: `${a.def}: x ${a.x}, z ${a.z}, hp ${a.hp}, v ${a.vx} ${a.vz}` };
     for (const list of [now.w.shots, now.w.zones]) for (const o of list) if (!Number.isFinite(o.x + o.z)) return { kind: 'nan', what: `${o.def}: x ${o.x}, z ${o.z}` };
-    if (!Number.isFinite(now.w.hero.flash + now.w.hero.ammo)) return { kind: 'nan', what: `вспышка ${now.w.hero.flash}, запас ${now.w.hero.ammo}` };
+    if (!Number.isFinite(now.w.hero.flash + now.w.hero.ammo)) return { kind: 'nan', what: `flash ${now.w.hero.flash}, reserve ${now.w.hero.ammo}` };
     if (step % DEEP === 0) try { checkNumbers(now.w, ''); } catch (e) { return { kind: 'nan', what: (e as Error).message }; }
 
     const b = now.map.bounds;
-    for (const a of now.w.actors) if (!a.dead && (a.x < b.x0 - 1 || a.x > b.x1 + 1 || a.z < b.z0 - 1 || a.z > b.z1 + 1)) return { kind: 'outside', what: `${a.def} в (${a.x}, ${a.z}), карта ${b.x0}…${b.x1} на ${b.z0}…${b.z1}` };
-    if (now.map.pieces.length && !now.map.pieces.some((it) => within(it, me.x, me.z, -1))) return { kind: 'outside', what: `герой вне кусков карты: (${me.x}, ${me.z})` };
+    for (const a of now.w.actors) if (!a.dead && (a.x < b.x0 - 1 || a.x > b.x1 + 1 || a.z < b.z0 - 1 || a.z > b.z1 + 1)) return { kind: 'outside', what: `${a.def} at (${a.x}, ${a.z}), map ${b.x0}…${b.x1} by ${b.z0}…${b.z1}` };
+    if (now.map.pieces.length && !now.map.pieces.some((it) => within(it, me.x, me.z, -1))) return { kind: 'outside', what: `the hero is outside the map pieces: (${me.x}, ${me.z})` };
     if (early) return early;
 
     if (fresh || hypot(me.x - x, me.z - z) > 2 || events.some((e) => MOVES.has(e.type) || (e.type === 'hit' && e.source === me.id && e.amount > 0))) { x = me.x; z = me.z; since = clock; }
     const limit = plan.bot === 'hooligan' ? IDLER : STUCK;
-    if (clock - since > limit) return { kind: 'stuck', what: `${limit} с у (${me.x.toFixed(1)}, ${me.z.toFixed(1)}), ${now.w.run.level}` };
+    if (clock - since > limit) return { kind: 'stuck', what: `${limit} s at (${me.x.toFixed(1)}, ${me.z.toFixed(1)}), ${now.w.run.level}` };
     if (now.hero.inCombat()) { fight += 1 / 60; calm = 0; } else if ((calm += 1 / 60) > 5) fight = 0;
     if (duel(now, fresh) || fresh || events.some((e) => TURNS.has(e.type))) fight = 0;
-    if (fight > ENDLESS) return { kind: 'endless', what: `${ENDLESS} с боя без убитых, раненых и гибелей: ${foesOf(now)}` };
+    if (fight > ENDLESS) return { kind: 'endless', what: `${ENDLESS} s of combat with no kills, wounded or deaths: ${foesOf(now)}` };
 
     if (beside && beside.from === now) {
       if (--beside.left <= 0) {
-        const same = fingerprint(beside.s) === fingerprint(now), what = same ? '' : differ(JSON.parse(beside.s.save()), JSON.parse(now.save())) || 'только порядок полей';
+        const same = fingerprint(beside.s) === fingerprint(now), what = same ? '' : differ(JSON.parse(beside.s.save()), JSON.parse(now.save())) || 'only the field order';
         beside = null;
-        if (!same) return { kind: 'save', what: `загруженная копия разошлась за ${BESIDE} шагов: ${what}` };
+        if (!same) return { kind: 'save', what: `the loaded copy diverged within ${BESIDE} steps: ${what}` };
       }
     } else beside = null;
     s = now;
@@ -121,9 +121,9 @@ export function makeGuard(plan: Plan) {
 
   return {
     watch,
-    /** Находку записали и играют дальше: сверки по действиям продолжаются. */
+    /** Finding recorded and play goes on: per-action checks continue. */
     forgive(): void { early = null; },
-    /** Перед ходом: копия делает тот же ход. */
+    /** Before a move: the copy makes the same move. */
     before(now: Sim, turn: Turn, step: number): void {
       if (plan.twin && step % (plan.twin * 60) === plan.twin * 30) beside = { s: loadSim(now.save(), options()), from: now, left: BESIDE };
       if (!beside) return;
@@ -135,9 +135,9 @@ export function makeGuard(plan: Plan) {
       const f = check(now, events, step);
       return f && { ...f, step, stack: '' };
     },
-    /** Бои с одним врагом дольше двух минут. */
+    /** Fights with one foe longer than two minutes. */
     get long(): readonly { def: string; seconds: number }[] { return [...long, ...[...duels.values()].filter((d) => d.time > LONG).map((d) => ({ def: d.def, seconds: Math.round(d.time) }))]; },
-    /** Мир упал: что успели заметить до этого, важнее. */
+    /** World crashed: what was noticed before matters more. */
     get early(): Fault { return early; },
   };
 }

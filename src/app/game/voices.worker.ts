@@ -2,7 +2,7 @@ import { addContent } from '../../audio/content.ts';
 import { catalog, spanOf } from '../../audio/sfx/catalog.ts';
 
 export interface Wish { id: string; index: number }
-/** room: место под отсчёты, ходит туда и обратно; size: сколько отсчётов в нём занято. */
+/** room: space for samples, goes back and forth; size: how many samples of it are used. */
 export interface Order extends Wish { room: Float32Array<ArrayBuffer> }
 export interface Voice extends Order { size: number }
 

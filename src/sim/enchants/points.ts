@@ -9,7 +9,7 @@ import { partOf } from './state.ts';
 const deny = (s: Sim, what: string): void => s.emit('denied', { what });
 const spent = (item: Item): number => item.charms.reduce((sum, c) => sum + charmCost(c.level), 0);
 
-/** Очки нигде не хранятся: свободно то, что не вложено. Вещь исчезла (разбор, испытание, гибель в Бездне), и её очки снова свободны. */
+/** Points are stored nowhere: whatever isn't invested is free. Item gone (salvage, trial, death in the Abyss), and its points are free again. */
 export function points(s: Sim): number {
   const p = s.w.profile;
   let free = p.level - 1;
@@ -17,7 +17,7 @@ export function points(s: Sim): number {
   return free;
 }
 
-/** «Мена»: ступени вещи сдвинуты по кругу между выбранными чарами. Порядок решают зерно и этаж, сама вещь не меняется. */
+/** "Swap": the item's ranks are rotated among chosen charms. Seed and floor decide the order, the item itself doesn't change. */
 function levelsOf(s: Sim, item: Item, chosen: Charm[]): number[] {
   const levels = chosen.map((c) => c.level as number), { conditions, seed, level } = s.w.run;
   if (levels.length < 2 || !conditions.includes('swap')) return levels;
@@ -25,7 +25,7 @@ function levelsOf(s: Sim, item: Item, chosen: Charm[]): number[] {
   return levels.map((_, i) => levels[(i + by) % levels.length]);
 }
 
-/** Чары, семейство, комплект и легенда вещи: черты с приставками. Нет поведения — вещь работает без особенности. */
+/** Item charms, family, set and legend: traits with prefixes. No behavior: the item works without the special. */
 export function perksOf(s: Sim, item: Item): { id: string; level: number }[] {
   const ids = [{ id: `${item.slot === 'armor' ? 'kit' : 'family'}.${item.family}`, level: 1 }];
   if (item.legend) ids.push({ id: `legend.${item.legend}`, level: 1 });
@@ -34,15 +34,15 @@ export function perksOf(s: Sim, item: Item): { id: string; level: number }[] {
   return ids.filter((p) => s.reg.perks[p.id]);
 }
 
-// ───────────── Команды
+// ───────────── Commands
 
-/** Вещь по команде. Ждущую разбора не трогаем: её очки ещё вложены, а угольки за перековку сгорели бы. */
+/** Item by command. One awaiting salvage is left alone: its points are still invested, and recut embers would be lost. */
 const itemOf = (s: Sim, uid: string): Item | null => (s.w.profile.parts.loot?.scrap?.uids.includes(uid) ? null : s.loot.find(uid));
 
-/** Выбрать вариант или передумать можно, пока в чаре нет очков. Без очков она не действует, поэтому и в бою тоже, кроме «Мены». */
+/** You can pick a variant or change your mind while the charm has no points. Without points it doesn't work, so in combat too, except under "Swap". */
 export function charmPick(s: Sim, c: CommandMap['charmPick']): void {
   const charm = itemOf(s, c.uid)?.charms[c.place];
-  // Под «Меной» выбранная чара без очков получает чужую ступень, поэтому в бою отказ.
+  // Under "Swap" a chosen charm without points gets another's rank, so refused in combat.
   if (!charm || charm.level > 0 || !charm.options[c.option] || (s.hero.inCombat() && s.w.run.conditions.includes('swap'))) return deny(s, 'charmPick');
   charm.pick = c.option;
   if (!s.hero.inCombat()) s.hero.refresh();
@@ -62,7 +62,7 @@ export function charmsReset(s: Sim, c: CommandMap['charmsReset']): void {
   s.hero.refresh();
 }
 
-/** Искра: угольки сразу, потом выбор recutPick. Новые варианты не повторяют ничего, что уже есть на вещи. */
+/** Spark: embers right away, then pick via recutPick. New variants repeat nothing already on the item. */
 export function recut(s: Sim, c: CommandMap['recut']): void {
   const item = itemOf(s, c.uid), part = partOf(s);
   if (part.recut && !s.loot.find(part.recut.uid)) part.recut = null;
@@ -74,7 +74,7 @@ export function recut(s: Sim, c: CommandMap['recut']): void {
   part.recut = { uid: item.uid, place: c.place, options: [first, second] };
 }
 
-/** 0 и 1: новая чара с той же ступенью. 2: оставить старую. */
+/** 0 and 1: new charm with the same rank. 2: keep the old. */
 export function recutPick(s: Sim, c: CommandMap['recutPick']): void {
   const part = partOf(s), offer = part.recut, charm = offer && s.loot.find(offer.uid)?.charms[offer.place];
   if (!offer || !charm || s.hero.inCombat()) return deny(s, 'recutPick');

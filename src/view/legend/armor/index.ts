@@ -1,4 +1,4 @@
-// Облик 16 легендарных броней. Голова у всех одна, без капюшона: шляпу, маску и венок несёт сама броня (models/legend/armor).
+// Look of 16 legendary armors. All share one head without hood: the armor itself carries hat, mask and wreath (models/legend/armor).
 import { data } from '../../../data/index.ts';
 import type { ViewContent } from '../../stage/types.ts';
 import { effects } from './effects.ts';

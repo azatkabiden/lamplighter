@@ -1,4 +1,4 @@
-// Страница пробы: вид, переключатели, замер. Параметры адреса: shot=0|1, q=low|medium|high, w, h, crowd, still=1 (без панели).
+// Probe page: view, toggles, measurement. URL params: shot=0|1, q=low|medium|high, w, h, crowd, still=1 (no panel).
 import * as THREE from 'three';
 import { buildProbe, type Probe, type ProbeData } from './probe.ts';
 import { benchmark, NAMES, OFF, report, type BenchRow } from './bench.ts';
@@ -11,7 +11,7 @@ type Global = { __PROBE?: (shot: number) => Promise<ProbeData>; __probe?: unknow
 const g = window as unknown as Global;
 const load = g.__PROBE ?? (async (shot: number): Promise<ProbeData> => {
   const r = await fetch(`../.cache/T02/probe-${shot}.json`);
-  if (!r.ok) throw new Error('нет сцены: сначала node tools/perf/prepare.ts');
+  if (!r.ok) throw new Error('no scene: run node tools/perf/prepare.ts first');
   return r.json() as Promise<ProbeData>;
 });
 
@@ -40,19 +40,19 @@ if (running) buildPanel(); else { panel.hidden = true; probe!.frame(0); }
 function buildPanel(): void {
   const out = document.createElement('pre'), fps = document.createElement('div');
   const button = (text: string, f: () => void): HTMLButtonElement => { const b = document.createElement('button'); b.textContent = text; b.onclick = f; panel.append(b); return b; };
-  const start = button('Замерить скорость', () => { void run(); });
-  button('Ночь и бой', () => { void open(0); });
-  button('День и покой', () => { void open(1); });
+  const start = button('Measure speed', () => { void run(); });
+  button('Night and combat', () => { void open(0); });
+  button('Day and idle', () => { void open(1); });
   const list = document.createElement('select');
-  list.ariaLabel = 'Качество';
-  list.add(new Option('Авто', 'auto'));
-  for (const [k, t] of [['high', 'Высокое'], ['medium', 'Среднее'], ['low', 'Низкое']]) list.add(new Option(t, k, false, k === level));
+  list.ariaLabel = 'Quality';
+  list.add(new Option('Auto', 'auto'));
+  for (const [k, t] of [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']]) list.add(new Option(t, k, false, k === level));
   list.onchange = async () => {
     if (list.value === 'auto') {
       running = false;
       const r = await probe.view.auto(() => probe.frame(1, 1 / 60));
       quality = QUALITY[r.level];
-      out.textContent = `Авто выбрало: ${NAMES[r.level]}\n` + Object.entries(r.ms).map(([k, ms]) => `${ms.toFixed(1)} мс  ${NAMES[k as Level]}`).join('\n');
+      out.textContent = `Auto chose: ${NAMES[r.level]}\n` + Object.entries(r.ms).map(([k, ms]) => `${ms.toFixed(1)} ms  ${NAMES[k as Level]}`).join('\n');
       running = true;
       return;
     }
@@ -63,7 +63,7 @@ function buildPanel(): void {
   check.type = 'checkbox';
   check.checked = crowd > 0;
   check.onchange = () => { crowd = check.checked ? 40 : 0; probe.setCrowd(crowd); };
-  box.append(check, ' толпа из 40 врагов');
+  box.append(check, ' crowd of 40 foes');
   panel.append(box, fps, out);
   let last = performance.now(), shown = last, frames = 0;
   const tick = (now: number): void => {
@@ -74,7 +74,7 @@ function buildPanel(): void {
     probe.frame(t, Math.min(0.05, (now - last) / 1000));
     last = now;
     frames++;
-    if (now - shown > 1000) { const s = probe.view.stats(); fps.textContent = `${Math.round((frames * 1000) / (now - shown))} кадров/с, ${s.calls} вызовов, ${(s.triangles / 1e6).toFixed(2)} млн треугольников`; frames = 0; shown = now; }
+    if (now - shown > 1000) { const s = probe.view.stats(); fps.textContent = `${Math.round((frames * 1000) / (now - shown))} frames/s, ${s.calls} calls, ${(s.triangles / 1e6).toFixed(2)} million triangles`; frames = 0; shown = now; }
   };
   requestAnimationFrame(tick);
   async function run(): Promise<void> {
@@ -82,9 +82,9 @@ function buildPanel(): void {
     start.disabled = true;
     const keep = [crowd, quality] as const, rows: BenchRow[] = [];
     const [w, h] = size();
-    // сначала условие бюджета, затем то, что на экране сейчас
+    // first the budget condition, then what's on screen now
     for (const s of [[2560, 1440], [w, h]] as [number, number][]) {
-      if (rows.length && s[0] === 2560 && s[1] === 1440) continue; // экран и есть 2560×1440
+      if (rows.length && s[0] === 2560 && s[1] === 1440) continue; // the screen is 2560×1440
       rows.push(...(await benchmark(probe, s, (r) => { out.textContent = report([...rows, ...r], navigator.userAgent, probe.view); })));
     }
     probe.setCrowd(keep[0]);

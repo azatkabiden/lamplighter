@@ -18,7 +18,7 @@ const extra: SimOptions = { extra: [{
 }] };
 const IDS: StatusId[] = ['fire', 'cold', 'frozen', 'poison', 'stun', 'slow', 'light', 'smolder'];
 
-/** Случайная драка: всё, что умеет бой. Решает только мир, поэтому обе копии делают одно и то же. */
+/** Random brawl: everything combat can do. Only the world decides, so both copies do the same. */
 function brawl(s: Sim): void {
   const r = makeRng(s.w.tick, 'brawl'), me = s.hero.actor(), foes = s.w.actors.filter((a) => a !== me && !a.dead);
   if (me.hp < 40) s.combat.heal(me, 60, 'potion');
@@ -36,7 +36,7 @@ function brawl(s: Sim): void {
   }
 }
 
-test('сохранение посреди любых состояний: загруженный бой идёт точно так же', () => {
+test('save amid any statuses: the loaded fight goes exactly the same', () => {
   const a = quiet(extra), seen = new Set<string>();
   for (const id of ['buff', 'echo']) a.addPerk(a.hero.actor(), id);
   let b = loadSim(a.save(), extra), ghosts = 0;
@@ -45,9 +45,9 @@ test('сохранение посреди любых состояний: заг�
     for (const it of a.w.actors) for (const st of it.statuses) seen.add(st.id);
     ghosts += a.w.mod.combat.ghosts.length;
     if (n % 23 !== 0) continue;
-    assert.equal(fingerprint(b), fingerprint(a), `шаг ${n}`);
+    assert.equal(fingerprint(b), fingerprint(a), `tick ${n}`);
     b = loadSim(b.save(), extra);
-    assert.equal(b.save(), a.save(), `шаг ${n}: загрузка сама ничего не меняет`);
+    assert.equal(b.save(), a.save(), `tick ${n}: the load itself changes nothing`);
   }
   assert.deepEqual([...seen].sort(), [...IDS, 'chill-immune'].sort());
   assert.ok(ghosts > 0 && a.w.run.kills > 50);

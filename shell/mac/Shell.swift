@@ -1,9 +1,9 @@
-// Оболочка «Фонарщик»: окно с системным WebKit, адреса game:// и сохранения.
-// Запуск из терминала: Fonarshchik [--bot СТРОКА] [--selftest]
+// The Lamplighter shell: a window with the system WebKit, game:// addresses and saves.
+// From a terminal: Lamplighter [--bot LINE] [--selftest]
 import AppKit
 import WebKit
 
-// В новых SDK этот тип строже. build.sh пробует первый вид, затем второй.
+// Newer SDKs are stricter about this type. build.sh tries the first form, then the second.
 #if REPLY_PLAIN
 typealias Answer = (Any?, String?) -> Void
 #else
@@ -18,32 +18,40 @@ func argument(after name: String) -> String? {
 
 let bot = argument(after: "--bot")
 
+/// Messages of the shell itself follow the system language: the page and its settings may not have loaded yet.
+let russian = Locale.preferredLanguages.first?.hasPrefix("ru") == true
+func say(_ en: String, _ ru: String) -> String { russian ? ru : en }
+
 func savesFolder() -> String {
     if let dir = ProcessInfo.processInfo.environment["FONAR_SAVES"], !dir.isEmpty {
         return URL(fileURLWithPath: dir).path
     }
-    // Бот не должен трогать прогресс игрока.
-    if bot != nil { return NSTemporaryDirectory() + "fonarshchik-bot" }
-    return NSHomeDirectory() + "/Library/Application Support/Фонарщик"
+    // The bot must not touch the player's progress.
+    if bot != nil { return NSTemporaryDirectory() + "lamplighter-bot" }
+    let base = NSHomeDirectory() + "/Library/Application Support/"
+    // Version 1.0 kept saves under the Russian name. Whoever has them goes on playing there. Same rule in serve.py.
+    let old = base + "Фонарщик", new = base + "Lamplighter"
+    let disk = FileManager.default
+    return disk.fileExists(atPath: old) && !disk.fileExists(atPath: new) ? old : new
 }
 
-// MARK: - Окно и страница
+// MARK: - Window and page
 
 final class GameWindow: NSWindow {
-    // Бот играет в окне позади остальных, а WebKit шлёт клавиши только «ключевому» окну.
+    // The bot plays in a window behind the others, and WebKit sends keys only to the key window.
     override var isKeyWindow: Bool { bot != nil || super.isKeyWindow }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
-    // Сюда приходят клавиши, которые страница не взяла: без этого Tab уводит выбор,
-    // Esc выключает полный экран, остальные пищат.
+    // Keys the page did not take arrive here: without this Tab moves the focus away,
+    // Esc leaves full screen and the rest beep.
     override func keyDown(with event: NSEvent) {}
     override func cancelOperation(_ sender: Any?) {}
     override func noResponder(for eventSelector: Selector) {}
 }
 
 final class GameView: WKWebView {
-    // Сначала меню: страница гасит свои клавиши, а Q у неё вспышка, и Cmd+Q иначе не сработал бы.
+    // The menu goes first: the page swallows its own keys, Q is the flash there, and Cmd+Q would not work otherwise.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.contains(.command), let menu = NSApp.mainMenu, menu.performKeyEquivalent(with: event) {
             return true
@@ -59,7 +67,7 @@ final class GameFiles: NSObject, WKURLSchemeHandler {
     let site: Site
     init(site: Site) { self.site = site }
 
-    // Всё за один вызов: ответ после stop уронил бы приложение.
+    // All in one call: an answer after stop would crash the app.
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url else {
             urlSchemeTask.didFailWithError(URLError(.badURL))
@@ -85,10 +93,10 @@ final class GameFiles: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
 }
 
-/// Закрытые переключатели WebKit. Нет такого в этой версии системы: возвращает false, игра работает без него.
+/// Private WebKit switches. If this version of the system lacks one, returns false and the game works without it.
 @MainActor
 enum Hidden {
-    /// WebKit по умолчанию держит страницу около 60 к/с даже на экране 120 Гц.
+    /// By default WebKit keeps a page near 60 fps even on a 120 Hz screen.
     static func unlockFrameRate(_ prefs: WKPreferences) -> Bool {
         typealias List = @convention(c) (AnyObject, Selector) -> Unmanaged<AnyObject>?
         typealias Switch = @convention(c) (AnyObject, Selector, Bool, AnyObject) -> Void
@@ -116,7 +124,7 @@ enum Hidden {
     }
 }
 
-// MARK: - Приложение
+// MARK: - App
 
 @MainActor
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
@@ -132,21 +140,21 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     var recovered = false
     var crashes: [Date] = []
-    var saved = false       // страница сохранилась и сама позвала quit
-    var waiting = false     // система ждёт ответа, можно ли закрываться
+    var saved = false       // the page has saved and called quit itself
+    var waiting = false     // the system waits to hear whether it may close
     var wantFull = false
-    var turning = false     // идёт переход в полный экран или обратно
-    var frame = NSRect.zero // место обычного окна, без полного экрана
+    var turning = false     // entering or leaving full screen right now
+    var frame = NSRect.zero // place of the ordinary window, not of full screen
 
     var placeFile: String { store.dir + "/.window" }
 
-    // MARK: Запуск
+    // MARK: Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         lockSaves()
         UserDefaults.standard.register(defaults: [
             "ApplePressAndHoldEnabled": false,
-            // Запасной путь к тому же переключателю частоты кадров.
+            // A spare way to the same frame rate switch.
             "WebKitPreferPageRenderingUpdatesNear60FPSEnabled": false,
             "WebKitDebugPreferPageRenderingUpdatesNear60FPSEnabled": false,
         ])
@@ -156,7 +164,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         hands = Hands(view: view)
         view.load(URLRequest(url: home))
         if bot != nil {
-            // Окно закрыто другими, но кадры идти должны.
+            // Other windows cover this one, but frames must go on.
             Hidden.turnOff("_setWindowOcclusionDetectionEnabled:", view)
             activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "bot")
             window.orderBack(nil)
@@ -168,18 +176,21 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         if wantFull && bot == nil { window.toggleFullScreen(nil) }
     }
 
-    /// Две игры с одной папкой затирали бы прогресс друг друга. Замок общий с serve.py.
+    /// Two games on one folder would overwrite each other's progress. The lock is shared with serve.py.
     func lockSaves() {
-        // Файл замка остаётся открытым до конца работы: вместе с ним держится замок.
+        // The lock file stays open until exit: the lock lives as long as it does.
         switch store.lock() {
         case .mine: return
         case .taken:
             if bot != nil { exit(1) }
-            tell("Фонарщик уже открыт", "Закрой другое окно игры и запусти её снова.")
+            tell(say("Lamplighter is already open", "Фонарщик уже открыт"),
+                 say("Close the other game window and start it again.", "Закрой другое окно игры и запусти её снова."))
         case .shut(let why):
-            // Без замка вторая копия затёрла бы прогресс, а сохранить его всё равно некуда.
-            if bot != nil { FileHandle.standardError.write(Data("Папка сохранений недоступна: \(why)\n".utf8)); exit(1) }
-            tell("Не открывается папка сохранений", "Игра не запустилась, чтобы не потерять прогресс. Проверь, что в эту папку можно записывать и на диске есть место, затем запусти игру снова.\n\n\(store.dir)\n\(why)")
+            // Without the lock a second copy would overwrite progress, and there is nowhere to save it anyway.
+            if bot != nil { FileHandle.standardError.write(Data("The saves folder is not available: \(why)\n".utf8)); exit(1) }
+            tell(say("The saves folder won't open", "Не открывается папка сохранений"),
+                 say("The game did not start, so that no progress is lost. Check that this folder can be written to and the disk has space, then start the game again.",
+                     "Игра не запустилась, чтобы не потерять прогресс. Проверь, что в эту папку можно записывать и на диске есть место, затем запусти игру снова.") + "\n\n\(store.dir)\n\(why)")
         }
         exit(0)
     }
@@ -190,26 +201,26 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         config.mediaTypesRequiringUserActionForPlayback = []
         config.setURLSchemeHandler(files, forURLScheme: "game")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "host")
-        // Действия WebKit по этим клавишам отменены, сама страница нажатия получает.
+        // WebKit's own actions for these keys are off; the page still gets the presses.
         config.userContentController.addUserScript(WKUserScript(source: """
             addEventListener('keydown', e => { if (e.code === 'Tab' || e.code === 'Escape') e.preventDefault(); }, true);
             addEventListener('contextmenu', e => e.preventDefault(), true);
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if !Hidden.unlockFrameRate(config.preferences) {
-            NSLog("Фонарщик: переключатель частоты кадров не найден, возможно 60 к/с")
+            NSLog("Lamplighter: the frame rate switch was not found, expect 60 fps")
         }
         view = GameView(frame: NSRect(x: 0, y: 0, width: 1440, height: 810), configuration: config)
         view.navigationDelegate = self
         view.allowsMagnification = false
         view.allowsLinkPreview = false
         view.underPageBackgroundColor = .black
-        Hidden.turnOff("_setDrawsBackground:", view)  // без белой вспышки до первого кадра
+        Hidden.turnOff("_setDrawsBackground:", view)  // no white flash before the first frame
     }
 
     func makeWindow() {
         window = GameWindow(contentRect: view.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable],
                             backing: .buffered, defer: false)
-        window.title = "Фонарщик"
+        window.title = say("Lamplighter", "Фонарщик")
         window.backgroundColor = .black
         window.isReleasedWhenClosed = false
         window.isRestorable = false
@@ -228,7 +239,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         frame = window.frame
     }
 
-    /// Возвращает окно на экран, если монитор отключили или он стал меньше.
+    /// Brings the window back on screen if a display was unplugged or got smaller.
     func fitted(_ r: NSRect) -> NSRect {
         func area(_ s: NSScreen) -> CGFloat {
             let i = s.visibleFrame.intersection(r)
@@ -263,15 +274,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             bar.addItem(item)
             return menu
         }
-        let app = add("Фонарщик")
-        app.addItem(withTitle: "Скрыть Фонарщик", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        let others = app.addItem(withTitle: "Скрыть остальные", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        let app = add(say("Lamplighter", "Фонарщик"))
+        app.addItem(withTitle: say("Hide Lamplighter", "Скрыть Фонарщик"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let others = app.addItem(withTitle: say("Hide Others", "Скрыть остальные"), action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         others.keyEquivalentModifierMask = [.command, .option]
         app.addItem(NSMenuItem.separator())
-        app.addItem(withTitle: "Завершить Фонарщик", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let win = add("Окно")
-        win.addItem(withTitle: "Свернуть", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        let full = win.addItem(withTitle: "Полный экран", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        app.addItem(withTitle: say("Quit Lamplighter", "Завершить Фонарщик"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let win = add(say("Window", "Окно"))
+        win.addItem(withTitle: say("Minimize", "Свернуть"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        let full = win.addItem(withTitle: say("Full Screen", "Полный экран"), action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         full.keyEquivalentModifierMask = [.command, .control]
         NSApp.windowsMenu = win
         return bar
@@ -284,7 +295,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         alert.runModal()
     }
 
-    // MARK: Окно
+    // MARK: Window
 
     var isFull: Bool { window.styleMask.contains(.fullScreen) }
 
@@ -296,7 +307,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     func turned() {
         turning = false
         if isFull != wantFull {
-            // Пока шёл переход, попросили обратно.
+            // During the transition we were asked to go back.
             DispatchQueue.main.async { self.setFull(self.wantFull) }
             return
         }
@@ -314,7 +325,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     func windowWillExitFullScreen(_ notification: Notification) { turning = true; wantFull = false }
     func windowDidEnterFullScreen(_ notification: Notification) { turned() }
     func windowDidExitFullScreen(_ notification: Notification) { turned() }
-    // После отказа не повторяем: иначе просьба ходила бы по кругу.
+    // No retry after a refusal: the request would go round in circles.
     func windowDidFailToEnterFullScreen(_ window: NSWindow) { wantFull = false; turned() }
     func windowDidFailToExitFullScreen(_ window: NSWindow) { wantFull = true; turned() }
     func windowDidBecomeKey(_ notification: Notification) { emit("{type:'focus'}") }
@@ -335,7 +346,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
-    // MARK: Выход
+    // MARK: Quit
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         NSApp.terminate(nil)
@@ -351,8 +362,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         if !waiting {
             waiting = true
             emit("{type:'before-quit'}")
-            // Пока система ждёт ответа, цикл событий идёт в особом режиме: обычный таймер в нём молчит.
-            // Страница пишет до 2,5 с и ещё до 0,6 с закрывает звук.
+            // While the system waits for the answer the event loop runs in a special mode where an ordinary timer is silent.
+            // The page writes for up to 2.5 s and closes the sound for up to 0.6 s more.
             let timer = Timer(timeInterval: 3.5, repeats: false) { _ in
                 DispatchQueue.main.async { self.finish() }
             }
@@ -373,7 +384,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         }
     }
 
-    // MARK: Страница
+    // MARK: Page
 
     func emit(_ detail: String) {
         view?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('host',{detail:\(detail)}))", completionHandler: nil)
@@ -387,7 +398,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         hands.release()
         crashes = crashes.filter { $0.timeIntervalSinceNow > -60 } + [Date()]
         if crashes.count > 3 {
-            tell("Картинка не запускается", "Игра несколько раз подряд остановилась. Сохранения целы: \(store.dir)")
+            tell(say("The picture won't start", "Картинка не запускается"),
+                 say("The game stopped several times in a row. Your saves are safe: ", "Игра несколько раз подряд остановилась. Сохранения целы: ") + store.dir)
             saved = true
             NSApp.terminate(nil)
             return
@@ -397,11 +409,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-        // Брошенный в окно файл или ссылка не должны заменить игру.
+        // A file or link dropped on the window must not replace the game.
         navigationAction.request.url?.scheme == "game" ? .allow : .cancel
     }
 
-    // Именно замыкание, а не async: у async порядок двух подряд посланных сообщений не обещан.
+    // A closure on purpose, not async: async does not promise the order of two messages sent in a row.
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping Answer) {
         guard let body = message.body as? [String: Any], let op = body["op"] as? String else {
@@ -453,7 +465,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         }
     }
 
-    /// Одна очередь на все записи: порядок сохраняется, а окно не ждёт диск.
+    /// One queue for all writes: the order holds and the window does not wait for the disk.
     func onDisk(_ answer: @escaping Answer, _ work: @escaping @Sendable () throws -> Any) {
         disk.async {
             var value: Any?
@@ -465,10 +477,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     }
 }
 
-/// Пустое значение для страницы: null, а не undefined.
+/// An empty value for the page: null, not undefined.
 func orNull(_ value: Any?) -> Any { value ?? NSNull() }
 
-// MARK: - Нажатия бота
+// MARK: - Bot key presses
 
 @MainActor
 final class Hands {
@@ -555,7 +567,7 @@ final class Hands {
         }
     }
 
-    /// Новая страница не знает о клавишах, зажатых при прошлой.
+    /// A new page knows nothing of the keys held on the previous one.
     func release() {
         flags = []
         held = []
@@ -563,16 +575,16 @@ final class Hands {
     }
 }
 
-// MARK: - Самопроверка: build.sh запускает её после сборки
+// MARK: - Self-test: build.sh runs it after building
 
 @MainActor
 func selftest() -> Int32 {
     var bad: Int32 = 0
     func check(_ name: String, _ ok: Bool) {
-        print(ok ? "  верно  " : "  ОШИБКА ", name)
+        print(ok ? "  ok    " : "  ERROR ", name)
         if !ok { bad = 1 }
     }
-    let dir = NSTemporaryDirectory() + "fonarshchik-test-\(getpid())"
+    let dir = NSTemporaryDirectory() + "lamplighter-test-\(getpid())"
     let store = Store(dir: dir)
     defer { try? FileManager.default.removeItem(atPath: dir) }
     func count() -> Int {
@@ -582,40 +594,40 @@ func selftest() -> Int32 {
         do { try work(); return "" } catch { return (error as? HostError)?.code ?? "?" }
     }
     func text(_ n: Int) -> String {
-        do { return try store.load("slot1", backup: n) ?? "нет" } catch { return "сбой" }
+        do { return try store.load("slot1", backup: n) ?? "none" } catch { return "failed" }
     }
-    check("нет файла", text(0) == "нет")
-    check("пять записей", code { for i in 1...5 { try store.save("slot1", "огонь \(i)") } } == "")
-    check("текущий и три копии", [text(0), text(1), text(2), text(3)]
-        == ["огонь 5", "огонь 4", "огонь 3", "огонь 2"])
-    check("список копий", count() == 3)
-    check("чужой ключ", code { try store.save("../x", "") } == "badkey")
-    check("слишком большой", code { try store.save("slot2", String(repeating: "a", count: Store.limit + 1)) } == "toobig")
-    check("удаление", code { try store.remove("slot1") } == "" && text(0) == "нет" && count() == 0)
-    check("замок взят", store.lock() == .mine)
-    check("вторая копия видит замок", Store(dir: dir).lock() == .taken)
-    // На месте папки файл: её не создать и не открыть.
+    check("no file", text(0) == "none")
+    check("five writes", code { for i in 1...5 { try store.save("slot1", "é \(i)") } } == "")
+    check("the current file and three copies", [text(0), text(1), text(2), text(3)]
+        == ["é 5", "é 4", "é 3", "é 2"])
+    check("list of copies", count() == 3)
+    check("foreign key", code { try store.save("../x", "") } == "badkey")
+    check("too big", code { try store.save("slot2", String(repeating: "a", count: Store.limit + 1)) } == "toobig")
+    check("removal", code { try store.remove("slot1") } == "" && text(0) == "none" && count() == 0)
+    check("lock taken", store.lock() == .mine)
+    check("a second copy sees the lock", Store(dir: dir).lock() == .taken)
+    // A file sits where the folder should be: it can be neither created nor opened.
     let wall = dir + "/wall"
     FileManager.default.createFile(atPath: wall, contents: nil)
-    if case .shut(let why) = Store(dir: wall).lock() { check("папка недоступна, причина есть", !why.isEmpty) } else { check("папка недоступна, причина есть", false) }
+    if case .shut(let why) = Store(dir: wall).lock() { check("folder not available, a reason is given", !why.isEmpty) } else { check("folder not available, a reason is given", false) }
     let shut = dir + "/shut"
     try? FileManager.default.createDirectory(atPath: shut, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o500])
-    if case .shut = Store(dir: shut).lock() { check("папка без права записи", true) } else { check("папка без права записи", getuid() == 0) }
-    // gzip от «фонарь»
-    let packed = Data(base64Encoded: "H4sIAAAAAAACA7vYcmHfhb0XNlxsuNgDANnf9eIMAAAA") ?? Data()
-    check("распаковка gzip", Site.gunzip(packed) == Data("фонарь".utf8))
+    if case .shut = Store(dir: shut).lock() { check("folder without write permission", true) } else { check("folder without write permission", getuid() == 0) }
+    // gzip of "lantern"
+    let packed = Data(base64Encoded: "H4sIAAAAAAAC/8tJzCtJLcoDABeFkikHAAAA") ?? Data()
+    check("gzip unpacking", Site.gunzip(packed) == Data("lantern".utf8))
     let site = Site(root: (Bundle.main.resourcePath ?? ".") + "/dist")
-    check("index.html внутри", site.file("/")?.type == "text/html; charset=utf-8")
-    check("выход из папки закрыт", site.file("/../../Info.plist") == nil)
-    // Не ошибка: игра пойдёт и без него, но на 60 к/с.
-    print(Hidden.unlockFrameRate(WKPreferences()) ? "  верно   переключатель 120 к/с" : "  ВНИМАНИЕ переключатель 120 к/с не найден")
+    check("index.html inside", site.file("/")?.type == "text/html; charset=utf-8")
+    check("no way out of the folder", site.file("/../../Info.plist") == nil)
+    // Not an error: the game runs without it too, but at 60 fps.
+    print(Hidden.unlockFrameRate(WKPreferences()) ? "  ok     120 fps switch" : "  NOTE   120 fps switch not found")
     return bad
 }
 
 @main
 @MainActor
 enum Main {
-    static let app = App()  // NSApplication держит помощника слабо
+    static let app = App()  // NSApplication holds its delegate weakly
 
     static func main() {
         if CommandLine.arguments.contains("--selftest") { exit(selftest()) }

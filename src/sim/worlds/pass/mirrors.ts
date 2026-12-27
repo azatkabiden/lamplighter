@@ -6,23 +6,23 @@ import { tag } from '../../../data/worlds/format.ts';
 
 export const DOOR = 'pass.ice-door', BEAM = 'pass.beam', MELT = 3;
 const MIRROR = 'pass.mirror', SCOPE = 'pass.telescope';
-/** Луч бьёт на REACH м. Стену самой двери при взгляде на неё не считаем: DEEP м. */
+/** Beam reaches REACH m. The door's own wall doesn't count when looking at it: DEEP m. */
 const REACH = 18, DEEP = 1.2, GLOW = 4;
 
 const far = (a: Prop, b: Prop): number => hypot(a.x - b.x, a.z - b.z);
 const toward = (a: Prop, b: Prop): number => atan2(b.z - a.z, b.x - a.x);
 const list = (s: Sim, def: string, room: number): Prop[] => s.w.props.filter((p) => p.def === def && !p.dead && roomOf(p) === room);
 const sees = (s: Sim, a: Prop, b: Prop): boolean => { const d = far(a, b); return d < REACH && s.nav.ray(a.x, a.z, b.x, b.z, false) * d >= d - (b.def === DOOR ? DEEP : 0.05); };
-/** Куда зеркало может смотреть: другие зеркала и дверь куска, которые оно видит, по кругу. */
+/** Where a mirror can look: other mirrors and the piece door it sees, in a circle. */
 const aims = (s: Sim, p: Prop): Prop[] => [...list(s, MIRROR, roomOf(p)), ...list(s, DOOR, roomOf(p))].filter((q) => q !== p && sees(s, p, q)).sort((a, b) => toward(p, a) - toward(p, b) || a.id - b.id);
 
-/** Дверь стоит на месте своей стены: у стены нет состояний, лёд показывает предмет. Зеркала сначала смотрят не туда. */
+/** The door stands at its wall spot: a wall has no states, the object shows the ice. Mirrors first look the wrong way. */
 export function setMirrors(s: Sim): void {
   for (const q of gates(s, DOOR)) s.level.prop(DOOR, q.x, q.z, { face: q.face, r: 0.5, data: { room: tag(q.tags, 'room', 0) } });
   for (const p of s.w.props.filter((it) => it.def === MIRROR)) p.data.to = 0;
   for (const p of s.w.props.filter((it) => it.def === SCOPE)) shine(s, roomOf(p));
 }
-/** Проложить луч заново: телескоп → ближайшее видимое зеркало → куда смотрит каждое. */
+/** Lay the beam anew: telescope → nearest visible mirror → where each looks. */
 function shine(s: Sim, room: number): void {
   for (const z of s.w.zones) if (z.def === BEAM && z.data.room === room) z.dead = true;
   const scope = list(s, SCOPE, room)[0], all = list(s, MIRROR, room), passed: Prop[] = [], door = list(s, DOOR, room)[0];
@@ -52,15 +52,15 @@ function turn(s: Sim, p: Prop): void {
   s.emit('cue', { id: 'pass.mirror', actor: 0, x: p.x, z: p.z, value: p.face });
   shine(s, roomOf(p));
 }
-/** 4-3: зеркало поворачивают рукой или ударом на следующую цель. */
+/** 4-3: a mirror is turned by hand or hit to the next target. */
 export const mirror: PropBehaviour = {
   usable: (s, p) => list(s, DOOR, roomOf(p)).some((q) => q.state !== 'open'), use: turn,
   hit(s, p, hit) { if (hit.source === s.w.hero.id && hit.blow.kind !== 'flash') turn(s, p); },
 };
-/** Лёд тает, пока на нём луч, и не нарастает снова. */
+/** Ice melts while the beam is on it and doesn't regrow. */
 export const iceDoor: PropBehaviour = {
   step(s, p, dt) {
-    // Луч живёт, пока есть кому его держать: сам себя не переживёт.
+    // The beam lives while something holds it: won't outlive itself.
     if (s.w.tick % 30 === 0) for (const z of s.w.zones) if (z.def === BEAM && z.data.room === roomOf(p) && !z.dead) z.until = s.w.time + 2;
     if (!p.data.warm || p.state === 'open') return;
     p.data.melt = (p.data.melt ?? 0) + dt;

@@ -11,14 +11,14 @@ export const SLOTS: readonly Slot[] = ['melee', 'ranged', 'armor'];
 
 export const flashMax = (m: Mods): number => FLASH.cost * (1 + m.flashFlat);
 
-/** Здоровье по броне и прибавкам, доля сохраняется. */
+/** Health from armor and bonuses, the fraction is kept. */
 export function health(s: Sim, me: Actor, m: Mods): void {
   const item = s.hero.weapon('armor');
   const max = HERO.health * (item ? data.armor[item.family].health * growth(item.power) * RARITY[item.rarity] : 1) * (1 + m.health);
   if (max !== me.maxHp) { me.hp = (me.hp / me.maxHp) * max; me.maxHp = max; }
 }
 
-/** Черты по надетому. Оставшиеся не снимаются: их счётчики в perk.data целы. */
+/** Traits by what's worn. Remaining ones aren't removed: their perk.data counters stay intact. */
 export function refresh(s: Sim): void {
   const me = s.hero.actor(), h = s.w.hero;
   const want = SLOTS.flatMap((slot) => {
@@ -31,7 +31,7 @@ export function refresh(s: Sim): void {
     if (p) p.level = w.level;
     else s.addPerk(me, w.id, w.level, w.from);
   }
-  // Вещь могли сменить на паузе, а me.mods соберутся только на следующем шаге.
+  // The item may have changed on pause, and me.mods gather only next tick.
   const m = emptyMods();
   s.fire(me, 'mods', m);
   health(s, me, m);
@@ -40,7 +40,7 @@ export function refresh(s: Sim): void {
   h.flash = Math.min(h.flash, flashMax(m));
 }
 
-/** Надеть можно только из сумки, броню только вне боя. Место вещи, выданной на испытание, до его конца закрыто. */
+/** Equip only from the bag, armor only out of combat. The slot of a trial-issued item is closed until it ends. */
 export function equip(s: Sim, c: CommandMap['equip']): void {
   const { bag, worn } = s.w.profile, item = bag.find((it) => it.uid === c.uid);
   const closed = bag.some((it) => it.temporary && it.slot === item?.slot && it !== item);
@@ -52,7 +52,7 @@ export function equip(s: Sim, c: CommandMap['equip']): void {
   worn[item.slot] = item.uid;
   item.fresh = false;
   refresh(s);
-  // Иначе перекладывание через оружие с малым запасом ускоряло бы возврат зарядов.
+  // Otherwise swapping via a low-stock weapon would speed up charge return.
   if (item.slot === 'ranged' && s.hero.inCombat()) h.ammo = Math.min(h.ammo, had);
   s.emit('equipped', { slot: item.slot, uid: item.uid });
 }

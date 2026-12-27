@@ -6,50 +6,50 @@ import type {
   Stream, Team, TempWall, Timer, Vec, World, Zone,
 } from './types.ts';
 
-// ───────────── Поведение содержимого: реестры по id
+// ───────────── Content behavior: registries by id
 
 export interface MobBehaviour {
   spawn?(s: Sim, me: Actor): void;
-  /** Решает, что делать: пишет me.move, зовёт s.ai.attack. Не зовётся в drive, под оглушением и заморозкой. */
+  /** Decides what to do: writes me.move, calls s.ai.attack. Not called during drive, stun or freeze. */
   think?(s: Sim, me: Actor, dt: number): void;
   died?(s: Sim, me: Actor, hit: Hit): void;
-  /** Можно ли сейчас выбрать этот удар. Нет: каркас возьмёт другой. */
+  /** Whether this strike can be chosen now. No: the frame picks another. */
   can?(s: Sim, me: Actor, id: string): boolean;
-  /** Только страж. Начало боя, все тела уже стоят; me — главное, у остальных body === me.id. */
+  /** Guardian only. Fight start, all bodies already stand; me is the main one, the rest have body === me.id. */
   start?(s: Sim, me: Actor, again: boolean): void;
-  /** Только страж. Бой начат заново после выхода из игры, start не зовётся: вернуть предметы арены. */
+  /** Guardian only. Fight restarted after leaving the game, start is not called: restore arena items. */
   resume?(s: Sim, me: Actor): void;
-  /** Только страж. Атаки, в которых все тела бьют разом. */
+  /** Guardian only. Attacks in which all bodies strike at once. */
   together?: string[];
 }
-/** Атака врага. Замах, зону и очередь ведёт ai, числа берёт из данных. */
+/** Foe attack. ai runs windup, zone and queue, numbers come from data. */
 export interface AttackBehaviour {
   windup: number;
   tail: number;
-  /** Место в очереди атак. free — вне очереди (босс, поддержка). */
+  /** Slot in the attack queue. free — outside the queue (boss, support). */
   seat: 'melee' | 'ranged' | 'free';
-  /** Предупреждение на земле, рисуется с начала замаха. */
+  /** Ground warning, drawn from the start of windup. */
   warn?: Partial<Shape>;
-  /** Зона стоит у цели, а не у врага. */
+  /** Zone stands at the target, not at the foe. */
   atTarget?: boolean;
   start?(s: Sim, me: Actor, act: Action): void;
-  /** Замах сорван: прерван или хозяин погиб. Вместо touch и end. */
+  /** Windup broken: interrupted or the owner died. Instead of touch and end. */
   cancel?(s: Sim, me: Actor, act: Action): void;
-  /** Каждый шаг замаха. */
+  /** Every windup tick. */
   windupStep?(s: Sim, me: Actor, act: Action, dt: number): void;
-  /** Удар. Нет — blow по фигуре warn. */
+  /** Hit. Absent — blow over the warn shape. */
   touch?(s: Sim, me: Actor, act: Action): void;
   blow?: Blow;
-  /** Удар идёт по земле: стена между ним и целью не помеха. Только для blow, в touch стену проверяет сама атака. */
+  /** Hit travels along the ground: a wall between it and the target does not block. Only for blow, in touch the attack checks the wall itself. */
   ground?: boolean;
   tailStep?(s: Sim, me: Actor, act: Action, dt: number): void;
   end?(s: Sim, me: Actor, act: Action): void;
 }
 export interface BossBehaviour {
-  /** Пороги здоровья следующих фаз: [0.65, 0.30]. Смену, неуязвимость 1,5 с, hpFloor и hpCap ведёт boss. */
+  /** Health thresholds of next phases: [0.65, 0.30]. boss runs the change, 1.5 s invulnerability, hpFloor and hpCap. */
   phases: number[];
   start?(s: Sim, me: Actor, again: boolean): void;
-  /** Продолжение вылазки, бой начинается заново: здоровье, фазу и призванных boss уже сбросил, start не зовётся. Предметы и черты на месте, вернуть их в начало. */
+  /** Run resumed, the fight restarts: boss already reset health, phase and summons, start is not called. Items and traits are in place, return them to the beginning. */
   resume?(s: Sim, me: Actor): void;
   phase?(s: Sim, me: Actor, phase: number): void;
   think(s: Sim, me: Actor, phase: number, dt: number): void;
@@ -58,39 +58,39 @@ export interface ShotBehaviour {
   step?(s: Sim, shot: Shot, dt: number): void;
   hit?(s: Sim, shot: Shot, target: Actor): void;
   wall?(s: Sim, shot: Shot): void;
-  /** Упал, кончилась дальность или пойман. */
+  /** Fell, ran out of range or was caught. */
   end?(s: Sim, shot: Shot, why: EventMap['shotEnd']['why']): void;
 }
 export interface ZoneBehaviour {
   step?(s: Sim, zone: Zone, dt: number): void;
-  /** Предупреждение заполнилось. */
+  /** Warning filled. */
   hit?(s: Sim, zone: Zone): void;
-  /** Тик по существу внутри (раз в every), до урона blow. */
+  /** Tick on a creature inside (once per every), before blow damage. */
   tick?(s: Sim, zone: Zone, a: Actor): void;
   end?(s: Sim, zone: Zone): void;
 }
 export interface PropBehaviour {
-  /** Действие по E. hold — сколько секунд держать; нет use — подсказки нет. */
+  /** E action. hold — seconds to hold; no use — no hint. */
   use?(s: Sim, prop: Prop, by: Actor): void;
   hold?: number;
   usable?(s: Sim, prop: Prop): boolean;
-  /** Удар, снаряд, вспышка, огонь. */
+  /** Hit, projectile, flash, fire. */
   hit?(s: Sim, prop: Prop, hit: Hit): void;
   step?(s: Sim, prop: Prop, dt: number): void;
   touch?(s: Sim, prop: Prop, a: Actor): void;
-  /** Дошло время until. */
+  /** Time until has come. */
   expire?(s: Sim, prop: Prop): void;
 }
 export interface PlatformBehaviour {
-  /** Доехала до точки at. Стоит, пока снова не поставят moving. */
+  /** Arrived at point at. Stands until moving is set again. */
   arrive?(s: Sim, p: Platform): void;
   step?(s: Sim, p: Platform, dt: number): void;
 }
-/** use вернул false: применить было нельзя, перезарядка не тратится. */
+/** use returned false: could not be used, cooldown is not spent. */
 export interface ArtifactBehaviour { use(s: Sim, me: Actor, aim: Vec): boolean | void }
 export interface LensBehaviour { flash(s: Sim, me: Actor, r: number): void }
 export interface PotionBehaviour { drink(s: Sim, me: Actor): void }
-/** Условие Бездны: черты всем врагам или герою и свои шаги. */
+/** Abyss condition: traits for all foes or the hero and own ticks. */
 export interface ConditionBehaviour { hero?: string; foe?: string; start?(s: Sim): void; step?(s: Sim, dt: number): void }
 export interface LevelBehaviour { start?(s: Sim): void; step?(s: Sim, dt: number): void }
 
@@ -110,22 +110,22 @@ export interface Registry {
   conditions: Record<string, ConditionBehaviour>;
   levels: Record<string, LevelBehaviour>;
 }
-/** Что папка содержимого отдаёт наружу. Повтор id — ошибка при запуске. */
+/** What a content folder exports. A repeated id is an error at startup. */
 export type Content = { [K in keyof Registry]?: Registry[K] };
 
-// ───────────── Модули
+// ───────────── Modules
 
-/** Порядок шага. Внутри фазы модули идут в порядке списка из sim/modules.ts. */
+/** Tick order. Within a phase modules run in list order from sim/modules.ts. */
 export const PHASES = ['input', 'mods', 'act', 'think', 'world', 'zones', 'move', 'shots', 'settle'] as const;
 export type Phase = (typeof PHASES)[number];
 
 export interface Module<Name extends keyof Apis = keyof Apis> {
   name: Name;
-  /** Вызывается один раз при создании Sim. Закрытое состояние здесь не хранить: только s.w.mod. */
+  /** Called once when Sim is created. Keep no private state here: only s.w.mod. */
   api(s: Sim): Apis[Name];
-  /** Новый мир: положить своё начальное состояние. При загрузке не зовётся. */
+  /** New world: put own initial state. Not called on load. */
   start?(s: Sim): void;
-  /** Продолжение вылазки (loadSim с resume: true): по порядку модулей, до первого шага. */
+  /** Run resume (loadSim with resume: true): in module order, before the first tick. */
   resume?(s: Sim): void;
   steps?: { [P in Phase]?: (s: Sim, dt: number, input: Input) => void };
   on?: { [K in EventType]?: (s: Sim, e: EventMap[K]) => void };
@@ -137,20 +137,20 @@ export interface SpawnOptions { rank?: Rank; power?: number; team?: Team; master
 
 export interface HeroApi {
   actor(): Actor;
-  /** Пересобрать черты и здоровье по надетому. Доля здоровья и запаса сохраняется. */
+  /** Rebuild traits and health from what is worn. Health and stock shares are kept. */
   refresh(): void;
   addFlash(amount: number): void;
   inCombat(): boolean;
-  /** Полное здоровье, зелье, точка возврата. */
+  /** Full health, potion, return point. */
   rest(prop: Prop): void;
   weapon(slot: 'melee' | 'ranged' | 'armor'): Item | null;
-  /** Сила героя: среднее по трём вещам. */
+  /** Hero Power: average over three items. */
   power(): number;
 }
 export interface CombatApi {
-  /** Единственный путь нанести урон. Возвращает итог. x, z — откуда пришёл удар. */
+  /** The only way to deal damage. Returns the result. x, z — where the hit came from. */
   hit(target: Actor, blow: Blow, from: HitFrom): number;
-  /** Удар по всем чужим внутри фигуры и по предметам. Возвращает, сколько существ задето. */
+  /** Hit all enemies inside the shape and items. Returns how many creatures were touched. */
   strike(shape: Shape, x: number, z: number, face: number, blow: Blow, from: HitFrom): number;
   heal(target: Actor, amount: number, why: HealCtx['why']): number;
   status(target: Actor, spec: StatusSpec, source: Id, damage: number): void;
@@ -158,15 +158,15 @@ export interface CombatApi {
   has(target: Actor, id: StatusSpec['id']): boolean;
   shield(target: Actor, amount: number, time: number): void;
   kill(target: Actor, source: Id, tag: string): void;
-  /** Можно ли сейчас ранить: слой, смерть, сторона. */
+  /** Whether it can be wounded now: layer, death, team. */
   canHit(team: Team, target: Actor, blow: Blow): boolean;
-  /** Рост и сумма прибавок хозяина сейчас: ranged.fire кладёт их в снаряд. Необязателен, пока его нет в combat. */
+  /** Owner's growth and bonus sum now: ranged.fire puts them into the projectile. Optional until it is in combat. */
   bake?(blow: Blow, source: Actor): { grown: number; add: number };
 }
-export interface HitFrom { source: Id; team: Team; x: number; z: number; via?: Id; swing?: Id; mul?: number; index?: number; hits?: Id[] | null; secondary?: boolean; /** Запечено при пуске снаряда: рост вместо роста источника и сумма его прибавок вместо mods. */ grown?: number; add?: number }
+export interface HitFrom { source: Id; team: Team; x: number; z: number; via?: Id; swing?: Id; mul?: number; index?: number; hits?: Id[] | null; secondary?: boolean; /** Baked at projectile launch: growth instead of the source's growth and its bonus sum instead of mods. */ grown?: number; add?: number }
 export interface MeleeApi { cancel(why: 'dodge' | 'flash' | 'down' | 'swap'): void; busy(): boolean }
 export interface RangedApi {
-  /** Любой снаряд, героя и врагов. */
+  /** Any projectile, hero's and foes'. */
   fire(spec: ShotSpec): Shot;
   addAmmo(amount: number): void;
   cancel(): void;
@@ -174,37 +174,37 @@ export interface RangedApi {
 }
 export interface ShotSpec extends Partial<Omit<Shot, 'id' | 'dead' | 'hits' | 'vx' | 'vz'>> { def: string; owner: Id; team: Team; x: number; z: number; face: number; speed: number; blow: Blow }
 export interface NavApi {
-  /** Свободен ли круг: стены, предметы, вода и пропасть. */
+  /** Whether the circle is free: walls, items, water and chasm. */
   free(x: number, z: number, r: number): boolean;
-  /** Ближайшее свободное место. */
+  /** Nearest free spot. */
   nearest(x: number, z: number, r: number): Vec;
-  /** Доля отрезка 0…1 до стены. 1 — путь чист. low — считать и низкие стены. */
+  /** Share of the segment 0…1 up to a wall. 1 — path clear. low — count low walls too. */
   ray(x: number, z: number, x2: number, z2: number, low: boolean): number;
-  /** Нормаль стены последнего ray: для рикошета. */
+  /** Wall normal of the last ray: for ricochet. */
   normal(): Vec;
   sees(a: Actor, b: Actor): boolean;
   ground(x: number, z: number): 'floor' | 'shallow' | 'deep' | 'pit' | 'lava' | 'ice' | 'rail';
   dash(a: Actor, x: number, z: number, time: number, ghost?: boolean): void;
-  /** Прыжок: слой air, приземление в точке. */
+  /** Jump: air layer, landing at a point. */
   leap(a: Actor, x: number, z: number, time: number): void;
   pull(a: Actor, x: number, z: number, time: number): void;
-  /** Длина пути по проходам, FOREVER — пути нет. */
+  /** Path length through passages, FOREVER — no path. */
   distance(from: Vec, to: Vec): number;
 }
 export interface AiApi {
   spawn(def: string, x: number, z: number, o?: SpawnOptions): Actor;
-  /** Начать атаку, если есть место в очереди. */
+  /** Start an attack if there is a slot in the queue. */
   attack(me: Actor, id: string, target?: Vec): boolean;
-  /** Сорвать замах: cancel атаки, событие, и гаснут не сработавшие зоны с тем же swing. */
+  /** Break a windup: attack's cancel, event, and unfired zones with the same swing go out. */
   interrupt(me: Actor): void;
-  /** Повторить начатую атаку через delay секунд с новым предупреждением (Эхо). */
+  /** Repeat a started attack after delay seconds with a new warning (Echo). */
   repeat(me: Actor, act: Action, delay: number): void;
-  /** Приманка: чужие в круге бьют это существо. Боссы не поддаются, если не сказано. */
+  /** Decoy: enemies in the circle hit this creature. Bosses do not fall for it unless stated. */
   lure(by: Actor, r: number, time: number, bosses?: boolean): void;
-  /** Кого бить сейчас: приманка, цель, герой. null — некого. */
+  /** Whom to hit now: decoy, target, hero. null — nobody. */
   target(me: Actor): Actor | null;
   alive(group?: number): number;
-  /** Идёт бой в его куске, и герой внутри: отсюда домой не уходят. */
+  /** A fight is on in its piece and the hero is inside: no going home from here. */
   besieged(me: Actor): boolean;
 }
 export interface EliteApi { make(a: Actor, props: string[]): void; roll(count: number, rank: Rank): string[] }
@@ -218,9 +218,9 @@ export interface LevelApi {
   wall(o: Partial<TempWall> & { def: string; x: number; z: number; x2: number; z2: number }): TempWall;
   dropWall(id: Id): void;
   water(level: number, speed: number): void;
-  /** Освещено ли место: фонарь героя не считается. */
+  /** Whether the spot is lit: the hero's lantern does not count. */
   lit(x: number, z: number): boolean;
-  /** Первый сундук 1-1 ещё должен молот. */
+  /** The first 1-1 chest still owes a hammer. */
   owesHammer(): boolean;
 }
 export interface LootApi {
@@ -230,7 +230,7 @@ export interface LootApi {
   embers(amount: number, why: string): boolean;
   xp(amount: number): void;
   find(uid: string): Item | null;
-  /** Вылазка завершена удачно: новый завоз у Галки и счёт до легендарной. Один раз на вылазку, повтор ничего не делает. run может быть прежней: мир уже лагерь. */
+  /** Run finished successfully: new stock at Galka's and count toward a legendary. Once per run, repeat does nothing. run may be the previous one: the world is already camp. */
   complete(run: Run): void;
 }
 export interface EnchantsApi { perksOf(item: Item): { id: string; level: number }[]; points(): number; flash(): boolean; drink(): boolean }
@@ -238,7 +238,7 @@ export interface ArtifactsApi { use(slot: 0 | 1 | 2): boolean; own(id: string): 
 export interface CampaignApi { beacon(): void; over(result: 'win' | 'lost' | 'left'): void; unlocked(id: string): boolean }
 export interface AbyssApi { depth(): number }
 export interface TrialsApi { active(): boolean }
-export interface DifficultyApi { /** Чьи правила поведения действуют: в Бездне и испытаниях зависит от Р. */ rules(): Difficulty }
+export interface DifficultyApi { /** Whose behavior rules apply: in the Abyss and trials depends on P. */ rules(): Difficulty }
 export interface MetaApi { count(id: string, add: number): void }
 
 export interface Apis {
@@ -246,7 +246,7 @@ export interface Apis {
   level: LevelApi; loot: LootApi; enchants: EnchantsApi; artifacts: ArtifactsApi; campaign: CampaignApi; abyss: AbyssApi; trials: TrialsApi; meta: MetaApi; difficulty: DifficultyApi;
 }
 
-// ───────────── Sim: мир и всё, чем им пользуются модули
+// ───────────── Sim: the world and all modules use
 
 export interface ZoneSpec extends Partial<Omit<Zone, 'id' | 'shape' | 'dead'>> { def: string; x: number; z: number; shape: Partial<Shape> }
 
@@ -254,16 +254,16 @@ export interface Sim extends Apis {
   readonly w: World;
   readonly map: GameMap;
   readonly reg: Registry;
-  /** События этого шага: живут до начала следующего. */
+  /** Events of this tick: live until the start of the next. */
   readonly events: GameEvent[];
 
   step(input: Input): void;
-  /** Команда вне шага: на паузе в инвентаре. */
+  /** Command outside a tick: on pause in the inventory. */
   command(c: Command): void;
   save(): string;
 
   emit<K extends EventType>(type: K, data: EventMap[K]): void;
-  /** Крючок всем чертам существа. */
+  /** Hook to all traits of a creature. */
   fire<K extends HookName>(a: Actor, hook: K, ...args: HookArgs[K]): void;
   rnd(stream: Stream): number;
 
@@ -273,13 +273,13 @@ export interface Sim extends Apis {
   zone(id: Id): Zone | null;
   newId(): Id;
 
-  /** Живые существа в круге (по краю тела). Массив переиспользуется: вложенный поиск только со своим out. */
+  /** Living creatures in a circle (by body edge). The array is reused: a nested search only with its own out. */
   near(x: number, z: number, r: number, out?: Actor[]): Actor[];
-  /** Поставить существо мимо nav: телепорт, возврат. Картинка не тянет след. */
+  /** Place a creature bypassing nav: teleport, return. The picture drags no trail. */
   place(a: Actor, x: number, z: number): void;
-  /** Пустое существо из пула: обычно нужен s.ai.spawn. */
+  /** Empty creature from the pool: usually s.ai.spawn is what you want. */
   addActor(def: string, x: number, z: number): Actor;
-  /** Пустой снаряд из пула: обычно нужен s.ranged.fire. */
+  /** Empty projectile from the pool: usually s.ranged.fire is what you want. */
   addShot(o: Partial<Shot>): Shot;
   addZone(spec: ZoneSpec): Zone;
   addPerk(a: Actor, id: string, level?: number, from?: string): void;

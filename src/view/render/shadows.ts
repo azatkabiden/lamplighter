@@ -1,6 +1,6 @@
-// Тень солнца: неподвижное рисуется в запасную карту по частям и подменяется целиком. Живое каждый кадр рисуется в свою
-// карту вдвое меньше: копировать готовую карту нельзя, copyTextureToTexture у Three каждый раз ждёт видеокарту.
-// Тень фонаря: одна развёртка вокруг него, один вызов на каждую группу предметов.
+// Sun shadow: static is drawn into a spare map in parts and swapped whole. Living are drawn every frame into their own
+// map half as big: copying a ready map isn't possible, Three's copyTextureToTexture waits for the GPU each time.
+// Lantern shadow: one unwrap around it, one call per prop group.
 import * as THREE from 'three';
 
 const depthTarget = (w: number, h: number, type: THREE.TextureDataType = THREE.UnsignedIntType): THREE.WebGLRenderTarget => {
@@ -12,19 +12,19 @@ const depthTarget = (w: number, h: number, type: THREE.TextureDataType = THREE.U
 
 type Sheet = { rt: THREE.WebGLRenderTarget; matrix: THREE.Matrix4; camera: THREE.OrthographicCamera; ready: boolean };
 
-/** Полуширина квадрата земли под тенью и запас, на который герой уходит без перерисовки, метры. */
+/** Half-width of the ground square under shadow and margin the hero moves without redraw, meters. */
 export const REACH = 22;
 export const MARGIN = 2;
-/** То же для карты живых: дальше тени врагов уже не разглядеть. */
+/** Same for the living map: farther, foe shadows can't be made out. */
 export const LIVE_REACH = 16;
-/** На сколько кадров делится перерисовка неподвижного. */
+/** Over how many frames static redraw is split. */
 const SPREAD = 6;
 
-/** Солнце сдвинулось: насколько раньше тень не перестраиваем, радианы, и за сколько кадров старая тень переходит в новую. */
+/** Sun moved: how much before it we don't rebuild the shadow, radians, and over how many frames the old shadow turns into the new. */
 export const SUN_STEP = 0.08;
 export const FADE = 30;
 
-/** Точка карты, привязанная к сетке текселей: без этого край тени дрожит при ходьбе. */
+/** Map point snapped to the texel grid: without it the shadow edge trembles on walking. */
 export function snap(center: THREE.Vector3, camera: THREE.OrthographicCamera, size: number, reach = REACH): THREE.Vector3 {
   const texel = (reach * 2) / size, q = camera.quaternion;
   const p = center.clone().applyQuaternion(q.clone().invert());
@@ -41,7 +41,7 @@ export class SunShadow {
   readonly liveMatrix = new THREE.Matrix4();
   readonly oldMap = { value: null as THREE.Texture | null };
   readonly oldMatrix = new THREE.Matrix4();
-  /** x: доля новой карты, пока солнце переходит с прежней; y: есть ли живые. */
+  /** x: new map share while the sun moves from the old; y: whether living exist. */
   readonly mix = { value: new THREE.Vector2(1, 0) };
   size = 0;
   rebuilds = 0;
@@ -61,11 +61,11 @@ export class SunShadow {
     if (size === this.size) return;
     this.dispose();
     this.size = size;
-    // 16 бит на глубину: на 89 м света это шаг 1,4 мм, а весит карта вдвое меньше
+    // 16-bit depth: at 89 m of light it's a 1.4 mm step, and the map weighs half
     const type = THREE.UnsignedShortType, sheet = (): Sheet => ({ rt: depthTarget(size, size, type), matrix: new THREE.Matrix4(), camera: new THREE.OrthographicCamera(-REACH, REACH, REACH, -REACH, 1, 90), ready: false });
     this.#front = sheet();
     this.#back = sheet();
-    // цвет карте теней не нужен, но без него цель не собрать: на две карты хватит одного
+    // shadow map needs no color, but the target can't be built without it: one serves two maps
     this.#back.rt.texture.dispose();
     this.#back.rt.texture = this.#front.rt.texture;
     this.#live = depthTarget(size / 2, size / 2, type);
@@ -77,7 +77,7 @@ export class SunShadow {
     this.touch();
   }
 
-  /** Новое место на тех же картах: прежние тени не показывать. */
+  /** New place on the same maps: don't show old shadows. */
   reset(): void {
     if (this.size) this.#front.ready = this.#back.ready = false;
     this.#fresh = true;
@@ -86,7 +86,7 @@ export class SunShadow {
     this.touch();
   }
 
-  /** Неподвижное изменилось: новый кусок, сломанный предмет, потеря контекста. */
+  /** Static changed: new chunk, broken prop, context loss. */
   touch(): void { this.#dirty = true; this.#step = -1; }
 
   #aim(c: THREE.OrthographicCamera, matrix: THREE.Matrix4, size: number, center: THREE.Vector3, dir: THREE.Vector3): void {
@@ -97,11 +97,11 @@ export class SunShadow {
     matrix.makeScale(0.5, 0.5, 0.5).setPosition(0.5, 0.5, 0.5).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
   }
 
-  /** still: неподвижные отбрасыватели, live: живые. */
+  /** still: static casters, live: living. */
   update(renderer: THREE.WebGLRenderer, focus: THREE.Vector3, dir: THREE.Vector3, still: THREE.Scene, live: THREE.Scene, prepare: (c: THREE.OrthographicCamera) => void): void {
     const mix = this.mix.value;
     mix.x = Math.min(1, mix.x + 1 / FADE);
-    // солнце идёт шагами, а когда остановилось, тень догоняет его точно
+    // the sun moves in steps, and when it stops the shadow catches up exactly
     const turn = dir.distanceTo(this.#dir), moved = this.#dirty || focus.distanceTo(this.#center) > MARGIN || turn > SUN_STEP || (turn > 1e-3 && dir.equals(this.#lastDir));
     this.#lastDir.copy(dir);
     if (this.#step < 0 && mix.x === 1 && moved) {
@@ -115,10 +115,10 @@ export class SunShadow {
       this.rebuilds++;
     }
     const clear = renderer.autoClear;
-    // первый раз показывать нечего, поэтому все части идут в одном кадре
+    // first time there's nothing to show, so all parts go in one frame
     if (this.#step >= 0) do this.#part(renderer, still); while (this.#step >= 0 && !this.#front.ready);
     renderer.autoClear = true;
-    if (this.#fresh) { this.#fresh = false; renderer.setRenderTarget(this.#live); renderer.clear(); } // пустую текстуру глубины видеокарта читать откажется
+    if (this.#fresh) { this.#fresh = false; renderer.setRenderTarget(this.#live); renderer.clear(); } // the GPU refuses to read an empty depth texture
     this.map.value = this.#front.rt.depthTexture;
     this.oldMap.value = (this.#back.ready ? this.#back : this.#front).rt.depthTexture;
     this.matrix.copy(this.#front.matrix);
@@ -126,7 +126,7 @@ export class SunShadow {
     mix.y = 0;
     for (const o of live.children) if (o.visible && (o as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry.instanceCount > 0) mix.y = 1;
     if (mix.y) {
-      // живые идут за солнцем каждый кадр, шаги им не нужны
+      // living follow the sun every frame, no steps needed
       this.#aim(this.#camera, this.liveMatrix, this.#live.width, focus, dir);
       renderer.setRenderTarget(this.#live);
       renderer.render(live, this.#camera);
@@ -134,7 +134,7 @@ export class SunShadow {
     renderer.autoClear = clear;
   }
 
-  /** Одна часть неподвижного: доля сеток, в конце обмен карт. */
+  /** One part of static: share of meshes, map swap at the end. */
   #part(renderer: THREE.WebGLRenderer, still: THREE.Scene): void {
     const list = still.children;
     for (let i = 0; i < list.length; i++) list[i].visible = i % SPREAD === this.#step;
@@ -143,12 +143,12 @@ export class SunShadow {
     renderer.render(still, this.#back.camera);
     if (++this.#step < SPREAD) return;
     [this.#front, this.#back] = [this.#back, this.#front];
-    if (this.#back.ready && this.#turned) this.mix.value.x = 0; // после обмена это прежняя карта
+    if (this.#back.ready && this.#turned) this.mix.value.x = 0; // after swap it's the old map
     this.#front.ready = true;
     this.#step = -1;
   }
 
-  /** Черновой показ материалов: карта живых всё равно перерисуется в этом же кадре. */
+  /** Draft material show: the living map is redrawn this frame anyway. */
   rehearse(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
     if (!this.#front.ready) { renderer.setRenderTarget(this.#front.rt); renderer.clear(); }
     renderer.setRenderTarget(this.#live);
@@ -176,7 +176,7 @@ export class LanternShadow {
     this.map.value = this.#rt.depthTexture;
   }
 
-  /** Без этого выключенная тень остаётся пустой текстурой, и видеокарта пропускает все вызовы, где она привязана. */
+  /** Without this a disabled shadow stays an empty texture, and the GPU skips all calls where it's bound. */
   clear(renderer: THREE.WebGLRenderer): void {
     renderer.setRenderTarget(this.#rt);
     renderer.clear();

@@ -7,13 +7,13 @@ import { passable, snap, straighten } from '../../src/sim/nav/search.ts';
 import { DIRS, STAY } from './words.ts';
 
 const R = HERO.radius;
-/** Прямой шаг и шаг наискосок в целых: очередь по стоимостям без кучи. */
+/** Straight and diagonal step in integers: a cost queue without a heap. */
 const STRAIGHT = 5, SLANT = 7, WALL = 3, RING = SLANT + WALL + 1;
 const UNIT = CELL / STRAIGHT;
 
 /**
- * Дороги по тому, что бот уже видел. Сетка своя, на том же коде, что у nav: вопросы бота не трогают мир и его кеши,
- * поэтому запись ввода без бота даёт ту же игру.
+ * Roads by what the bot has seen. Own grid on the same code as nav: the bot's queries don't touch the world and its caches,
+ * so an input record without the bot gives the same game.
  */
 export function makeRoad(s: Sim, before: Uint8Array | null) {
   const g = makeGrid(s, s.map), { cols, count } = g;
@@ -22,19 +22,19 @@ export function makeRoad(s: Sim, before: Uint8Array | null) {
   const steps = [1, -1, cols, -cols, cols + 1, cols - 1, -cols + 1, -cols - 1];
   const rings: number[][] = Array.from({ length: RING }, () => []);
   const touched: number[] = [];
-  /** Клетки у края известного, ближние первыми. */
+  /** Cells at the edge of the known, nearest first. */
   const edge: number[] = [];
   const N = { x: 0, z: 0 };
 
   const road = {
     known,
     sync(): void { g.sync(); },
-    /** Открыть прямоугольник: кусок на мини-карте или то, что на экране. see — видно ли точку. */
+    /** Reveal a rectangle: minimap chunk or what's on screen. see — whether a point is visible. */
     reveal(x0: number, z0: number, x1: number, z1: number, see?: (x: number, z: number) => boolean): void {
       const a = g.cellAt(x0, z0), b = g.cellAt(x1, z1), w = (b % cols) - (a % cols);
       for (let row = a; row <= b; row += cols) for (let c = row; c <= row + w; c++) if (!known[c] && (!see || see(g.cellX(c), g.cellZ(c)))) known[c] = 1;
     },
-    /** Разлить путь от точки по известному. far — не дальше, м. Возвращает, сошлось ли хоть одно начало. */
+    /** Flood a path from a point over the known. far — no farther, m. Returns whether any start connected. */
     flood(at: Vec, far = 1e6): boolean {
       for (const c of touched) cost[c] = -1;
       touched.length = edge.length = 0;
@@ -56,7 +56,7 @@ export function makeRoad(s: Sim, before: Uint8Array | null) {
           for (let k = 0; k < 8; k++) {
             const to = c + steps[k];
             if (!known[to]) { rim ||= k < 4; continue; }
-            // Наискосок только если свободны обе соседние: угол не срезать.
+            // Diagonal only if both neighbors are free: don't cut corners.
             if (!passable(g, to, R, false) || (k > 3 && (!passable(g, c + (k === 4 || k === 6 ? 1 : -1), R, false) || !passable(g, c + (k < 6 ? cols : -cols), R, false)))) continue;
             const next = v + (k > 3 ? SLANT : STRAIGHT) + (g.clear[to] < R + 0.4 ? WALL : 0);
             if (cost[to] >= 0 && cost[to] <= next) continue;
@@ -71,9 +71,9 @@ export function makeRoad(s: Sim, before: Uint8Array | null) {
       }
       return true;
     },
-    /** Длина пути после flood, −1 — не дойти. near — на сколько можно не дойти до самой точки. */
+    /** Path length after flood, −1 unreachable. near — how short of the point is acceptable. */
     length(x: number, z: number, near = 1): number { const c = road.cell(x, z, near); return c < 0 ? -1 : cost[c] * UNIT; },
-    /** Ближайшая к точке клетка, куда дошёл flood. */
+    /** Cell nearest the point that flood reached. */
     cell(x: number, z: number, near: number): number {
       const k = Math.floor(near / CELL) + 1, at = g.cellAt(x, z), cx = at % cols, cz = Math.floor(at / cols);
       let best = -1, dist = near + 1e-9;
@@ -88,12 +88,12 @@ export function makeRoad(s: Sim, before: Uint8Array | null) {
     },
     at: (c: number): Vec => ({ x: g.cellX(c), z: g.cellZ(c) }),
     edge: (): readonly number[] => edge,
-    /** Есть ли рядом с точкой ещё не виденное. */
+    /** Whether something unseen is near the point. */
     dim(x: number, z: number): boolean { const c = g.cellAt(x, z); return steps.some((d, k) => k < 4 && !known[c + d]); },
-    /** Клетки, куда дошёл flood. */
+    /** Cells flood reached. */
     reached: (): readonly number[] => touched,
     far: (c: number): number => cost[c] * UNIT,
-    /** Точки пути к клетке после flood. */
+    /** Path points to a cell after flood. */
     path(to: number, at: Vec): Vec[] {
       const cells: number[] = [];
       for (let c = to; c >= 0; c = from[c]) cells.push(c);
@@ -101,15 +101,15 @@ export function makeRoad(s: Sim, before: Uint8Array | null) {
       for (let i = 0; i < flat.length; i += 2) out.push({ x: flat[i], z: flat[i + 1] });
       return out;
     },
-    /** Пройти по прямой. На едущей платформе земли под сеткой нет, там меряем борта. */
+    /** Go straight. On a moving platform there's no ground under the grid, measure by its sides. */
     open(ax: number, az: number, bx: number, bz: number): boolean {
       const me = s.hero.actor(), deck = me.platform ? s.platform(me.platform) : null;
       if (deck?.moving) return onPlatform({ ...deck, hw: deck.hw - R, hd: deck.hd - R }, bx, bz);
       return g.open(ax, az, bx, bz, R, false);
     },
-    /** Чист ли прострел. low — считать и низкие стены: через них не ударить. */
+    /** Whether the line of fire is clear. low — count low walls too: you can't hit through them. */
     clear: (ax: number, az: number, bx: number, bz: number, low: boolean): boolean => g.ray(ax, az, bx, bz, low, N) === 1,
-    /** Из восьми сторон та, что ближе к нужной и свободна. */
+    /** Of eight directions the free one closest to desired. */
     steer(x: number, z: number, wx: number, wz: number, look = 0.6): number {
       const len = hypot(wx, wz);
       if (len < 0.05) return STAY;
@@ -122,7 +122,7 @@ export function makeRoad(s: Sim, before: Uint8Array | null) {
         }
         return best;
       }, best = pick((nx, nz) => road.open(x, z, nx, nz));
-      // Втиснулся в щель (сундук у стены): по сетке закрыто даже место под ногами, а игра выпускает. Мерим вдвое тоньше.
+      // Squeezed into a slot (chest by wall): the grid says even the spot underfoot is closed, but the game lets out. Measure half as thin.
       return best === STAY && !road.open(x, z, x, z) ? pick((nx, nz) => g.open(x, z, nx, nz, R / 2, false)) : best;
     },
     grid: g,

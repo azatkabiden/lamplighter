@@ -1,7 +1,7 @@
 // node tools/smoke.ts [--only 1-1,camp-0,abyss-11] [--threads 3] [--time 40] [--no-build]
-// Прогон готовой игры перед выпуском: сборка, сервер игрока (shell/serve.py), Chromium, бот.
-// Таблица .cache/T92/browser.md, по снимку каждого места листом shots/T92/all.jpg. Код 1: есть находки.
-// Перед каждой перестановкой героя и снимком сверяется, что открыто: чужое место под чужим именем не попадает.
+// Run of the finished game before release: build, player server (shell/serve.py), Chromium, bot.
+// Table .cache/T92/browser.md, a screenshot of each place on sheet shots/T92/all.jpg. Exit 1: findings.
+// Before each hero move and screenshot what's open is verified: a foreign place doesn't get in under another's name.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,12 +17,12 @@ const { values: o } = parseArgs({ options: { only: { type: 'string' }, threads: 
 const WORK = join(ROOT, '.cache/T92'), DIST = join(WORK, 'dist'), OUT = join(WORK, 'browser'), SHOTS = join(ROOT, 'shots/T92');
 const SECONDS = Number(o.time ?? 40), THREADS = Math.min(3, Number(o.threads ?? 3));
 
-/** Сборка игры молчит о заготовках и неизвестных звуках: в этой они пишут в консоль. */
+/** The game build keeps silent about placeholders and unknown sounds: here they log to console. */
 const TELL: [string, RegExp, string][] = [
   ['src/view/stage/book.ts', /if \(\(import\.meta as [^\n]*\?\.DEV\) console\.info/, 'console.info'],
-  ['src/app/game/sound.ts', /if \(!kind\) return false;/, 'if (!kind) { if (id) console.info(`звук: ${id}`); return false; }'],
+  ['src/app/game/sound.ts', /if \(!kind\) return false;/, 'if (!kind) { if (id) console.info(`sound: ${id}`); return false; }'],
 ];
-/** Эти имена только спрашивают, нет ли своего звука: промах обычен. */
+/** These names only ask whether there's an own sound: a miss is normal. */
 const OPTIONAL = /^(windup|touch|voice|zone|platform|cue|end|shot|kill|prop|artifact|wave)\./;
 
 function tell(): Plugin {
@@ -32,56 +32,56 @@ function tell(): Plugin {
     transform(code, id) {
       const hit = TELL.find(([file]) => id.endsWith(file));
       if (!hit) return null;
-      if (!hit[1].test(code)) throw new Error(`smoke: в ${hit[0]} не нашлось место для слежки`);
+      if (!hit[1].test(code)) throw new Error(`smoke: no place for the tracing found in ${hit[0]}`);
       done.add(hit[0]);
       return code.replace(hit[1], hit[2]);
     },
-    buildEnd() { if (done.size < TELL.length) throw new Error('smoke: не все файлы слежки вошли в сборку'); },
+    buildEnd() { if (done.size < TELL.length) throw new Error('smoke: not all tracing files made it into the build'); },
   };
 }
 
 interface Result { place: string; wrong: string[]; errors: string[]; missing: string[]; stubs: string[]; sounds: string[]; texts: string[]; nodes: [number, number]; note: string }
 
-// ───────────── Страница
+// ───────────── Page
 
-/** Видимый текст, которого игрок видеть не должен. */
+/** Visible text the player mustn't see. */
 const SCAN = (): string[] => {
   const out: string[] = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const text = n.textContent!.trim(), box = n.parentElement!;
     if (!text || box.closest('style,script') || !box.getClientRects().length) continue;
-    if (/undefined|NaN|\[object|Infinity|[a-z]{3,}[._-][a-z]{2,}|^Действие$/.test(text)) out.push(`текст «${text.slice(0, 80)}»`);
+    if (/undefined|NaN|\[object|Infinity|[a-z]{3,}[._][a-z]{2,}|^Interact$/.test(text)) out.push(`text “${text.slice(0, 80)}”`);
   }
-  for (const img of document.images) if (img.complete && !img.naturalWidth && img.getAttribute('src')) out.push(`картинка не показана: ${img.getAttribute('src')!.slice(0, 80)}`);
+  for (const img of document.images) if (img.complete && !img.naturalWidth && img.getAttribute('src')) out.push(`picture not shown: ${img.getAttribute('src')!.slice(0, 80)}`);
   return out;
 };
 
 interface Ctx {
   page: Page; url: string;
-  /** Открыто ли то, что ждали, словами WHERE; нет — это находка. */
+  /** Whether what was expected is open, in WHERE words; no is a finding. */
   here(want: string): Promise<boolean>;
-  /** Снимает, только если и до, и после снимка открыто нужное. */
+  /** Shoots only if the right thing is open both before and after. */
   shot(want: string): Promise<void>;
-  scan(): Promise<void>; /** Отсюда меряется рост DOM. */ base(): Promise<void>;
+  scan(): Promise<void>; /** DOM growth is measured from here. */ base(): Promise<void>;
 }
-/** Что сейчас на экране: фильм или вылазка с уровнем (этажом, этапом лагеря), концом и открытым окном. */
+/** What's on screen now: a film or a run with level (floor, camp stage), end and open window. */
 const WHERE = (): string => {
   const film = document.querySelector('.film');
-  if (film) return `фильм ${film.classList[1]}`;
+  if (film) return `movie ${film.classList[1]}`;
   const s = window.__sim!, r = s.w.run, screen = (window as unknown as { __game: { screens: { top?: { id: string } } } }).__game.screens.top?.id;
-  return `${r.kind} ${r.kind === 'camp' ? s.w.mod.campaign.stage : r.level}${r.over ? `, кончена: ${r.over}` : ''}${screen ? `, окно ${screen}` : ''}`;
+  return `${r.kind} ${r.kind === 'camp' ? s.w.mod.campaign.stage : r.level}${r.over ? `, ended: ${r.over}` : ''}${screen ? `, window ${screen}` : ''}`;
 };
-/** Герой из адреса на больших этажах гибнет с одного удара, а жизнь там одна: долив не успевает, нужна броня покрепче. */
+/** The URL hero dies in one hit on high floors, and there's one life: refilling isn't in time, needs sturdier armor. */
 const TOUGH = `{ const s = window.__sim, p = s.w.profile, me = s.hero.actor(); p.bag.find((i) => i.uid === p.worn.armor).power = 150; me.hp = me.maxHp = 1e5; }`;
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const ready = (page: Page): Promise<unknown> => page.waitForFunction(() => window.__ready === true, undefined, { timeout: 120_000 });
 const inRun = (page: Page, kind: string): Promise<unknown> => page.waitForFunction((k) => window.__sim?.w.run.kind === k, kind, { timeout: 90_000 });
 const act = (page: Page, code: string): Promise<unknown> => page.evaluate(code);
-/** Браузер пускает звук только после нажатия: без него ошибки звука не всплыли бы. */
+/** The browser allows sound only after a press: without it sound errors wouldn't surface. */
 const wake = (page: Page): Promise<void> => page.keyboard.press('ShiftLeft');
 async function press(page: Page, key: string, wait = 800): Promise<void> { await page.keyboard.press(key, { delay: 80 }); await sleep(wait); }
 
-/** Переносит героя по местам уровня, бот дерётся там, где очутился; здоровье не кончается. Последним идёт босс: там снимок. */
+/** Moves the hero over level spots, the bot fights where it lands; health never runs out. Boss comes last: the screenshot is there. */
 async function explore(c: Ctx, want: string): Promise<void> {
   if (!await c.here(want)) return;
   await act(c.page, TOUGH);
@@ -97,7 +97,7 @@ async function explore(c: Ctx, want: string): Promise<void> {
     await c.page.evaluate(({ x, z }) => { const s = window.__sim!, me = s.hero.actor(), f = s.nav.nearest(x + 1, z + 1.5, me.r); s.place(me, f.x, f.z); }, p);
     const last = i === points.length - 1;
     await sleep(last ? Math.min(each, 2000) : each);
-    // Снимок сразу: пройдя уровень, бот уезжает домой.
+    // Screenshot at once: after clearing the level the bot goes home.
     if (last) await c.shot(want);
     if (last) await sleep(each * 2);
     await c.scan();
@@ -105,7 +105,7 @@ async function explore(c: Ctx, want: string): Promise<void> {
 }
 
 async function level(c: Ctx, id: string, n: number): Promise<void> {
-  // Вещи по силе уровня, разные на разных уровнях: заодно видно больше моделей.
+  // Items by level power, different across levels: also shows more models.
   const gear = (['melee', 'ranged', 'armor'] as const).map((slot) => { const all = Object.keys(data[slot]); return all[n % all.length]; });
   await c.page.goto(`${c.url}?dev&level=${id}&bot=medium:${n + 1}&speed=3&gear=${gear.join(',')}`);
   await ready(c.page);
@@ -125,7 +125,7 @@ async function camp(c: Ctx, stage: number): Promise<void> {
   });
   await wake(c.page);
   const escape = async (): Promise<void> => { for (let i = 0; i < 4 && await c.page.evaluate('!!window.__game.screens.open'); i++) await press(c.page, 'Escape', 500); };
-  // Два обхода всех экранов: первый заводит их узлы, на втором расти уже нечему.
+  // Two passes over all screens: the first creates their nodes, on the second nothing to grow.
   for (let round = 0; round < 2; round++) {
     const seen = new Set<string>();
     for (const t of targets) {
@@ -147,7 +147,7 @@ async function camp(c: Ctx, stage: number): Promise<void> {
   }
 }
 
-/** Вылазка из лагеря: Бездна или испытание, дальше играет бот. */
+/** Run from camp: Abyss or trial, then the bot plays. */
 async function sortie(c: Ctx, kind: 'abyss' | 'trial', floor = 1): Promise<void> {
   await c.page.goto(`${c.url}?dev&level=camp&stage=5&bot=medium:${floor}&speed=3`);
   await ready(c.page);
@@ -157,31 +157,31 @@ async function sortie(c: Ctx, kind: 'abyss' | 'trial', floor = 1): Promise<void>
   await act(c.page, `const p = window.__sim.w.profile; p.parts.abyss = { records: {}, starts: [1, 11, 21], next: null }; p.beacons.dusk = 15; window.__sim.command(${JSON.stringify(command)})`);
   await inRun(c.page, kind);
   await sleep(2000);
-  // Уровень испытания выбирает день: важно, что это испытание и что оно не сменилось по дороге.
+  // The day picks the trial level: what matters is that it's a trial and it didn't change on the way.
   await explore(c, kind === 'abyss' ? `abyss floor-${floor}` : await c.page.evaluate(WHERE));
 }
 
-/** Меню, новая игра, заставка, первый уровень, потом долг по титрам и домой: титры. */
+/** Menu, new game, intro, first level, then debt by credits and home: credits. */
 async function film(c: Ctx, which: 'intro' | 'credits'): Promise<void> {
   await c.page.goto(`${c.url}?dev`);
   await ready(c.page);
   await sleep(2500);
   await c.scan();
-  await c.page.getByRole('button', { name: /Новая игра/ }).click();
+  await c.page.getByRole('button', { name: /New game/ }).click();
   const cinema = c.page.locator('.film');
   await cinema.waitFor({ state: 'attached', timeout: 90_000 });
   await sleep(which === 'intro' ? 8000 : 3000);
-  if (which === 'intro') { await c.shot('фильм intro'); await c.scan(); }
+  if (which === 'intro') { await c.shot('movie intro'); await c.scan(); }
   await press(c.page, 'Escape', 3000);
   await inRun(c.page, 'campaign');
   if (which === 'intro') { await sleep(4000); await c.scan(); return; }
   await act(c.page, `const p = window.__sim.w.profile; p.beacons.dusk = 15; p.parts.credits = 'due'; window.__sim.command({ type: 'goHome' })`);
   await sleep(4000);
   await c.scan();
-  await c.page.getByRole('button', { name: /лагер|домой/i }).first().click({ timeout: 30_000 });
+  await c.page.getByRole('button', { name: /camp|home/i }).first().click({ timeout: 30_000 });
   await cinema.waitFor({ state: 'attached', timeout: 90_000 });
   await sleep(10_000);
-  await c.shot('фильм credits');
+  await c.shot('movie credits');
   await c.scan();
   await press(c.page, 'Escape', 3000);
   await inRun(c.page, 'camp');
@@ -197,12 +197,12 @@ const PLACES: [string, (c: Ctx) => Promise<void>][] = [
   ['credits', (c) => film(c, 'credits')],
 ];
 
-/** Свой сервер и пустая папка сохранений на место: два окна с одной папкой мешают друг другу. */
+/** Own server and empty save folder per place: two windows with one folder interfere. */
 async function host(place: string): Promise<{ url: string; close(): void }> {
   const saves = join(WORK, `saves-${process.pid}-${place}`);
   rmSync(saves, { recursive: true, force: true });
   const server = spawn('python3', ['-u', join(ROOT, 'shell/serve.py'), '--dist', DIST], { env: { ...process.env, FONAR_SAVES: saves }, stdio: ['ignore', 'pipe', 'inherit'] });
-  const url = await new Promise<string>((done, fail) => { createInterface(server.stdout).once('line', done); server.once('exit', () => fail(new Error('Сервер игры не запустился'))); });
+  const url = await new Promise<string>((done, fail) => { createInterface(server.stdout).once('line', done); server.once('exit', () => fail(new Error('The game server did not start'))); });
   return { url, close() { server.kill(); rmSync(saves, { recursive: true, force: true }); } };
 }
 
@@ -213,13 +213,13 @@ async function run(place: string, play: (c: Ctx) => Promise<void>): Promise<Resu
   const wrong = new Set<string>(), file = join(OUT, `${place}.jpg`);
   rmSync(file, { force: true });
   const r: Result = { place, wrong: [], errors: [], missing: [], stubs: [], sounds: [], texts: [], nodes: [0, 0], note: '' };
-  // 404 на чтении сохранения значит «такого ещё нет»: так велит договор Host.
+  // 404 on reading a save means "doesn't exist yet": that's the Host contract.
   page.on('response', (a) => { const path = new URL(a.url()).pathname; if (a.status() >= 400 && !(a.status() === 404 && path.startsWith('/api/save/'))) missing.add(`${a.status()} ${path}`); });
-  page.on('requestfailed', (q) => { if (!q.url().includes('/api/')) missing.add(`обрыв ${new URL(q.url()).pathname} ${q.failure()?.errorText ?? ''}`); });
+  page.on('requestfailed', (q) => { if (!q.url().includes('/api/')) missing.add(`broken off ${new URL(q.url()).pathname} ${q.failure()?.errorText ?? ''}`); });
   page.on('console', (m) => {
     const text = m.text();
-    if (text.startsWith('вид: ')) stubs.add(text.slice(5));
-    else if (text.startsWith('звук: ') && !OPTIONAL.test(text.slice(6))) sounds.add(text.slice(6));
+    if (text.startsWith('kind: ')) stubs.add(text.slice(6));
+    else if (text.startsWith('sound: ') && !OPTIONAL.test(text.slice(7))) sounds.add(text.slice(7));
   });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
@@ -231,7 +231,7 @@ async function run(place: string, play: (c: Ctx) => Promise<void>): Promise<Resu
     page, url: server.url,
     async here(want) {
       const got = await page.evaluate(WHERE);
-      if (got !== want) wrong.add(`ждали «${want}», открыто «${got}»`);
+      if (got !== want) wrong.add(`expected “${want}”, open is “${got}”`);
       return got === want;
     },
     async shot(want) {
@@ -249,25 +249,25 @@ async function run(place: string, play: (c: Ctx) => Promise<void>): Promise<Resu
     await play(c);
     r.nodes[1] = await nodes();
     const screen = await page.evaluate(() => (window as unknown as { __game?: { screens: { top?: { id: string } } } }).__game?.screens.top?.id ?? '');
-    if (screen) r.note = `в конце открыт экран ${screen}`;
+    if (screen) r.note = `at the end screen ${screen} is open`;
   } catch (e) {
-    r.note = `не дошёл: ${(e instanceof Error ? e.message : String(e)).split('\n')[0]}`;
-    // Не под именем места: что на таком снимке, неизвестно.
+    r.note = `did not reach: ${(e instanceof Error ? e.message : String(e)).split('\n')[0]}`;
+    // Not under the place name: what's on such a screenshot is unknown.
     await page.screenshot({ path: join(OUT, `${place}-fail.jpg`), type: 'jpeg', quality: 80 }).catch(() => {});
   } finally { await browser.close(); server.close(); }
   Object.assign(r, { wrong: [...wrong], errors: [...new Set(problems.map((p) => p.slice(0, 300)))], missing: [...missing], stubs: [...stubs], sounds: [...sounds], texts: [...texts] });
   return r;
 }
 
-// ───────────── Отчёт
+// ───────────── Report
 
 const saved = (place: string): Result | null => { const f = join(OUT, `${place}.json`); return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as Result) : null; };
-const bad = (r: Result): number => r.wrong.length + r.errors.length + r.missing.length + r.stubs.length + r.sounds.length + r.texts.length + (r.note.startsWith('не дошёл') ? 1 : 0);
+const bad = (r: Result): number => r.wrong.length + r.errors.length + r.missing.length + r.stubs.length + r.sounds.length + r.texts.length + (r.note.startsWith('did not reach') ? 1 : 0);
 
 function report(): number {
   const all = PLACES.map(([p]) => saved(p)).filter((r) => r !== null), row = (r: Result): string => `| ${r.place} | ${r.wrong.length} | ${r.errors.length} | ${r.missing.length} | ${r.stubs.length} | ${r.sounds.length} | ${r.texts.length} | ${r.nodes[0]} → ${r.nodes[1]} | ${r.note} |`;
-  const details = all.filter(bad).map((r) => `## ${r.place}\n\n${[...(r.note.startsWith('не дошёл') ? [r.note] : []), ...r.wrong.map((t) => `не то место: ${t}`), ...r.errors, ...r.missing, ...r.stubs.map((t) => `заготовка: ${t}`), ...r.sounds.map((t) => `нет звука: ${t}`), ...r.texts].map((t) => `- ${t.replaceAll('\n', ' ')}`).join('\n')}`);
-  writeFileSync(join(WORK, 'browser.md'), `# Готовая игра в браузере\n\nnode tools/smoke.ts, ${new Date().toISOString().slice(0, 16)}. Мест ${all.length} из ${PLACES.length}. Узлы DOM: живые после уборки мусора, в начале и в конце.\n\n| место | не то место | ошибки консоли | 404 | заготовки | нет звука | подписи и картинки | узлы DOM | прочее |\n|---|---|---|---|---|---|---|---|---|\n${all.map(row).join('\n')}\n\n${details.join('\n\n')}\n`);
+  const details = all.filter(bad).map((r) => `## ${r.place}\n\n${[...(r.note.startsWith('did not reach') ? [r.note] : []), ...r.wrong.map((t) => `wrong spot: ${t}`), ...r.errors, ...r.missing, ...r.stubs.map((t) => `stub: ${t}`), ...r.sounds.map((t) => `no sound: ${t}`), ...r.texts].map((t) => `- ${t.replaceAll('\n', ' ')}`).join('\n')}`);
+  writeFileSync(join(WORK, 'browser.md'), `# Finished game in the browser\n\nnode tools/smoke.ts, ${new Date().toISOString().slice(0, 16)}. Spots ${all.length} of ${PLACES.length}. DOM nodes: alive after garbage collection, at the start and at the end.\n\n| spot | wrong spot | console errors | 404 | stubs | no sound | captions and pictures | DOM nodes | other |\n|---|---|---|---|---|---|---|---|---|\n${all.map(row).join('\n')}\n\n${details.join('\n\n')}\n`);
   return details.length;
 }
 
@@ -279,10 +279,10 @@ async function sheet(): Promise<void> {
   await browser.close();
 }
 
-// ───────────── Прогон
+// ───────────── Run
 
 const only = o.only?.split(','), todo = PLACES.filter(([p]) => !only || only.includes(p));
-if (!todo.length) throw new Error(`Нет таких мест, есть: ${PLACES.map(([p]) => p).join(', ')}`);
+if (!todo.length) throw new Error(`No such spots, there are: ${PLACES.map(([p]) => p).join(', ')}`);
 mkdirSync(OUT, { recursive: true });
 mkdirSync(SHOTS, { recursive: true });
 if (!o['no-build']) await build({ root: ROOT, configFile: join(ROOT, 'vite.config.ts'), logLevel: 'warn', cacheDir: join(WORK, 'vite'), plugins: [tell()], build: { outDir: DIST, emptyOutDir: true } });
@@ -292,10 +292,10 @@ await Promise.all(Array.from({ length: THREADS }, async () => {
   for (let next = queue.shift(); next; next = queue.shift()) {
     const [place, play] = next, r = await run(place, play);
     writeFileSync(join(OUT, `${place}.json`), JSON.stringify(r));
-    console.log(`${place}: ${bad(r) ? `находок ${bad(r)}` : 'чисто'} ${r.note}`);
+    console.log(`${place}: ${bad(r) ? `finds ${bad(r)}` : 'clean'} ${r.note}`);
   }
 }));
 await sheet();
 const found = report();
-console.log(`мест с находками: ${found}. ${join(WORK, 'browser.md')}, ${join(SHOTS, 'all.jpg')}`);
+console.log(`spots with finds: ${found}. ${join(WORK, 'browser.md')}, ${join(SHOTS, 'all.jpg')}`);
 if (found) process.exitCode = 1;

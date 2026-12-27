@@ -1,7 +1,7 @@
-// Сосулька Вьюги: падает остриём вниз и касается земли, когда кончается её зона.
+// Blizzard's icicle: falls point down and touches ground when its zone ends.
 import type { Kit, Own, Thing } from '../../stage/types.ts';
 
-/** С какой высоты, м. */
+/** From what height, m. */
 const HIGH = 4.6;
 export function icicle(kit: Kit): Own<Thing> {
   const copy = kit.copy('mobs/pass/icicle', 'prop');

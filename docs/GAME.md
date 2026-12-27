@@ -1,192 +1,192 @@
-# Фонарщик: правила игры
+# Lamplighter: game rules
 
-Экшен-RPG для Mac, Windows и Linux с видом сверху под углом. Мир погас. Герой ходит в вылазки, бьёт Угасших и зажигает маяки.
-Цель: красивая уютная игра, где всегда хочется сделать ещё одну вылазку, без багов и рывков. Бой, лут и атмосфера важны одинаково. Мир и модели свои.
+An action RPG for Mac, Windows and Linux seen from above at an angle. In Russian it is called Фонарщик. The world went dark. The hero goes on runs, strikes the Faded and lights beacons.
+The goal: a beautiful, cozy game where you always want one more run, without bugs or stutter. Combat, loot and atmosphere matter equally. The world and the models are our own.
 
-## Словарь
+## Glossary
 
-- **Вылазка**: один проход уровня, 8–12 минут.
-- **Угасшие**: все враги. Они не умирают, а рассыпаются угольками и светлячками.
-- **Угольки**: деньги.
-- **Свет**: по 1 за первое зажжение каждого из 15 маяков. Этап лагеря = Свет ÷ 3 без остатка.
-- **Сила (С)**: число на оружии и броне. Сила героя: среднее по ближнему оружию, дальнему и броне.
-- **Вспышка**: удар светом из фонаря. **Линза** меняет её.
-- **Страж**: сильный враг в конце 1-го и 2-го уровня мира. **Босс**: в конце 3-го.
-- **Бездна**: бесконечный спуск после кампании.
+- **Run**: one pass of a level, 8–12 minutes.
+- **The Faded**: all foes. They do not die, they scatter into embers and fireflies.
+- **Embers**: money.
+- **Light**: 1 for the first lighting of each of the 15 beacons. Camp stage = Light ÷ 3, rounded down.
+- **Power**: a number on weapons and armor. Hero Power: the average of melee weapon, ranged weapon and armor. **P** is the recommended Power of a level.
+- **Flash**: a strike of light from the lantern. A **lens** changes it.
+- **Guardian**: a strong foe at the end of the 1st and 2nd level of a world. **Boss**: at the end of the 3rd.
+- **The Abyss**: an endless descent after the campaign.
 
-## Цикл
+## Loop
 
-Лагерь → карта → уровень и сложность → бои, развилки, секреты → страж или босс → босс доигрывает гибель (страж 2,5 с, босс 5,2 с, герой уже неуязвим) → маяк загорается, местность за 4 секунды из холодной становится тёплой, камера на пару секунд уходит к маяку и возвращается (герой это время стоит и 3 секунды неуязвим) → 60 секунд спокойной прогулки за оставшимся лутом или сразу домой → итоги → лагерь → улучшение.
+Camp → map → level and difficulty → fights, forks, secrets → guardian or boss → the boss plays out its death (guardian 2.5 s, boss 5.2 s, the hero is already invulnerable) → the beacon lights up, the land turns from cold to warm in 4 seconds, the camera goes to the beacon for a couple of seconds and returns (the hero stands still for that time and is invulnerable for 3 seconds) → 60 seconds of a calm walk for the remaining loot or straight home → results → camp → upgrade.
 
-## Управление
+## Controls
 
-| Действие | Клавиша |
+| Action | Key |
 |---|---|
-| Ходьба | WASD |
-| Прицел | мышь, герой повёрнут к курсору в бою и по ходу движения вне боя. Удар и выстрел вне боя держат его лицом к прицелу, пока зажата кнопка и ещё 0,6 с, потом он плавно поворачивается к бегу |
-| Ближний бой | ЛКМ, удержание продолжает серию |
-| Дальний бой | ПКМ, удержание повторяет выстрел или заряжает |
-| Перекат | Пробел, в сторону движения, без движения к курсору |
-| Вспышка | Q |
-| Артефакты | 1, 2, 3 |
-| Зелье | R |
-| Действие по подсказке | E |
-| Инвентарь, карта, пауза | Tab, M, Esc |
+| Walk | WASD |
+| Aim | mouse, the hero faces the cursor in combat and the direction of movement out of combat. A strike or a shot out of combat keeps the hero facing the aim while the button is held and 0.6 s more, then the hero turns smoothly to the run |
+| Melee | LMB, holding continues the combo |
+| Ranged | RMB, holding repeats the shot or charges it |
+| Roll | Space, in the direction of movement, toward the cursor when standing |
+| Flash | Q |
+| Artifacts | 1, 2, 3 |
+| Potion | R |
+| Prompted action | E |
+| Inventory, map, pause | Tab, M, Esc |
 
-Все клавиши переназначаются. Последнее нажатие удара, выстрела, вспышки или второго переката ждёт конца идущего переката или удара и ещё 0,15 с: раннее нажатие не теряется. Перекат, упёршийся прямо в стену или в угол, не тратит заряд, а под углом едет вдоль неё. Перекат прерывает любой удар до момента касания и после него. Удар доводится на ближайшего врага в секторе 25° и на расстоянии до 1,3 длины удара, доводка отключается. Если курсор на теле врага в этих пределах, удар идёт в него, а не в ближайшего. Хвост удара прерывают только перекат и вспышка, выстрел ждёт его конца. Серия сбрасывается через 0,8 с простоя или перекатом. Первый удар после смены рук касается не раньше 0,18 с, смена показана внутри него. Где висит фонарь, влияет только на картинку: центр света и вспышки всегда герой.
+All keys can be rebound. The last press of strike, shot, flash or a second roll waits for the end of the current roll or strike and 0.15 s more: an early press is not lost. A roll straight into a wall or a corner does not spend a charge, at an angle it slides along the wall. A roll interrupts any strike before the moment of contact and after it. A strike is steered to the nearest foe within a 25° arc and up to 1.3 of the strike length, steering can be turned off. If the cursor is on a foe's body within these limits, the strike goes to that foe, not to the nearest one. Only a roll and a flash interrupt the tail of a strike, a shot waits for its end. The combo resets after 0.8 s of idling or with a roll. The first strike after switching hands connects no sooner than 0.18 s, the switch is shown inside it. Where the lantern hangs affects only the picture: the center of light and flash is always the hero.
 
-## Герой
+## Hero
 
-Рост 1,7 м. Мера в игре: метр.
+Height 1.7 m. The unit in the game is the meter.
 
-- **Старт:** обычные меч, лук и плащ фонарщика, Сила 1, на каждой по одной чаре, зелье Живица, обычная линза. Первый слот артефакта открыт. Редкий молот Силы 3 лежит в первом сундуке 1-1 один раз за игру, дальше там обычная находка.
-- **«В бою»** значит: враг заметил героя или за последние 3 с кто-то из них получил урон.
-- **Смена вещей:** в бою можно менять только оружие, остальное вне боя. Здоровье и запас сохраняют долю, а при смене дальнего оружия в бою зарядов не становится больше, чем было. Перезарядка принадлежит вещи и идёт в сумке, поставленный артефакт можно применить только через полное время его перезарядки. Надетую вещь нельзя разобрать и отдать в переплавку. Вещь, ждущую разбора, надеть можно: это снимает её с разбора. Пока после перековки не выбрана чара, вещь тоже нельзя разобрать и отдать в переплавку.
+- **Start:** common Sword, Bow and Lamplighter's Cloak, Power 1, one charm on each, Resin potion, Plain Lens. The first artifact slot is open. A rare Hammer of Power 3 lies in the first chest of 1-1 once per game, after that there is an ordinary find.
+- **"In combat"** means: a foe has noticed the hero, or one of them took damage in the last 3 s.
+- **Changing items:** in combat only weapons can be changed, the rest out of combat. Health and ammo keep their share, and changing the ranged weapon in combat never gives more ammo than there was. The cooldown belongs to the item and runs in the bag, an artifact just slotted can be used only after its full cooldown. An equipped item cannot be salvaged or given to a transfer. An item waiting for salvage can be equipped: this takes it off salvage. Until a charm is chosen after a recut, the item cannot be salvaged or given to a transfer either.
 
-- **Здоровье** 100 × рост от Силы брони (формула в BALANCE). Ходьба 5,2 м/с, во время удара 40%, с мечом 60%, с кинжалами и перчатками 80%, с топором стоит на месте.
-- **Перекат**: 4 м за 0,38 с, неуязвимость первые 0,25 с, 2 заряда, заряд за 2,5 с.
-- **Зелье**: лечит 60% за 1 с, перезарядка 25 с, запас не кончается.
-- **Вспышка**: круг 5 м, урон 60 (растёт с Силой), отталкивает на 2 м, показывает спрятавшихся, гасит теневые щиты. Нужно 100 заряда, начальный 0. Обычные враги дают заряд один раз, при гибели: мелкий 3, обычный 6, тяжёлый 10, элитный 25. Страж и босс дают 5 за каждые 2% здоровья, урон по их щиту считается так же. Щиты остальных врагов заряда не дают.
-- **Искра здоровья** падает с 8% убитых врагов и лечит 6%. Призванные её не дают.
-- **Получил удар**: 0,35 с неуязвимости, лёгкое отшатывание. Тяжёлый удар сбивает с ног на 0,6 с, не чаще раза в 3 с.
-- **Мало здоровья** (ниже 25%): мягкий пульс по краю экрана и приглушённый звук.
-- **Смерть**: 3 попытки на вылазку, то есть 2 возврата. Возврат через 2 с у последнего фонаря-привала, а если его ещё не было, у входа, с полным здоровьем, убитые не возвращаются. Страж и босс лечатся на 15%, но не выше порога текущей фазы, элитный полностью. Попытки кончились: лагерь, опыт, угольки и вещи остаются, Света и награды маяка нет.
-- **Уровень героя**: от 1 до 60, каждый новый, начиная со 2-го, даёт 1 очко чар. Здоровья и урона уровень не даёт. После 60 полоска опыта выдаёт «Дар огня»: сундук с редкой вещью.
-- **Очки чар** вкладываются в чары на вещи (1-я ступень 1 очко, 2-я 2, 3-я 3) и перекладываются в инвентаре где угодно вне боя, при разборе возвращаются сами. Чару из двух вариантов можно передумать до первого вложенного очка, дальше только у Искры.
+- **Health** 100 × growth from armor Power (formula in BALANCE). Walking 5.2 m/s, during a strike 40%, with the Sword 60%, with Daggers and Coal Gloves 80%, with the Axe the hero stands still.
+- **Roll**: 4 m in 0.38 s, invulnerable for the first 0.25 s, 2 charges, one charge per 2.5 s.
+- **Potion**: heals 60% over 1 s, cooldown 25 s, never runs out.
+- **Flash**: circle 5 m, damage 60 (grows with Power), pushes back 2 m, reveals the hidden, puts out shadow shields. It needs 100 charge and starts at 0. Ordinary foes give charge once, on death: small 3, normal 6, heavy 10, elite 25. Guardian and boss give 5 for every 2% of health, damage to their shield counts the same. Shields of other foes give no charge.
+- **Health spark** drops from 8% of slain foes and heals 6%. The summoned do not give it.
+- **When hit**: 0.35 s of invulnerability, a light stagger. A heavy hit knocks down for 0.6 s, no more than once per 3 s.
+- **Low health** (below 25%): a soft pulse at the screen edge and muffled sound.
+- **Death**: 3 attempts per run, that is 2 returns. The return comes after 2 s at the last campfire, or at the entrance if there was none, with full health, the slain do not come back. Guardian and boss heal 15%, but not above the threshold of the current phase, an elite heals fully. Out of attempts: camp, XP, embers and items stay, there is no Light and no beacon reward.
+- **Hero level**: from 1 to 60, each new one from the 2nd on gives 1 charm point. A level gives no health or damage. After 60 the XP bar gives a “Gift of fire”: a chest with a rare item.
+- **Charm points** are spent on item charms (rank 1 costs 1 point, rank 2 costs 2, rank 3 costs 3) and are moved in the inventory anywhere out of combat, they return by themselves on salvage. A charm picked from two options can be reconsidered until the first point is spent, after that only at Spark's.
 
-## Конец вылазки
+## End of a run
 
-- Маяк зажжён: вылазка пройдена, даже если игру закрыли на прогулке или на итогах. Герой и босс погибли одновременно: победа.
-- **Завершённая вылазка** (для лавки и счёта легендарных): зажжён маяк, испытание пройдено впервые за день (с любого захода) или в Бездне выбрано «забрать». Гибель и возврат в лагерь завершением не считаются.
-- Добровольный возврат в лагерь оставляет то же, что гибель на последней попытке: опыт, угольки, вещи.
-- Вещи с итогов лежат в сохранении, пока игрок их не разберёт или не возьмёт.
-- Сумка (60) и сундук (120) полны: на итогах и на «забрать» в Бездне лишнее ждёт в «повозке Галки» без предела мест, но начать новую вылазку можно, только разобрав её до 20 вещей.
-- Когда Захар открыл разбор, разбирать вещи можно и посреди вылазки вне боя.
+- The beacon is lit: the run is cleared, even if the game was closed during the walk or on the results. The hero and the boss died at the same time: a win.
+- **A completed run** (for the shop and the legendary count): a beacon is lit, a trial is cleared for the first time that day (on any entry) or “Take” is chosen in the Abyss. Death and leaving for camp do not count as completion.
+- Leaving for camp by choice keeps the same as death on the last attempt: XP, embers, items.
+- Items from the results stay in the save until the player salvages or takes them.
+- The bag (60) and the chest (120) are full: on the results and on “Take” in the Abyss the extra waits in Galka's wagon with no limit on space, but a new run can start only after the wagon is salvaged down to 20 items.
+- Once Zahar has unlocked salvage, items can be salvaged mid-run out of combat too.
 
-## Первый запуск
+## First launch
 
-Новая игра → заставка → сразу 1-1, у мёртвого костра с чужим фонарём. Лагерь игрок впервые видит после первого маяка. До конца 1-1 карта мира и лагерь закрыты: и возврат из паузы, и гибель на последней попытке начинают 1-1 заново. Опыт, угольки и вещи остаются.
+New game → intro → straight into 1-1, by a dead campfire with someone else's lantern. The player first sees the camp after the first beacon. Until the end of 1-1 the world map and the camp are closed: both leaving from the pause and death on the last attempt start 1-1 over. XP, embers and items stay.
 
-До первого маяка 1-1 ласковее обычной: в первых трёх боевых кусках врагов разом не больше 3 и нет тяжёлых, дальше не больше 5. Рогач, Щитник и Косолап бьют на 60% обычного урона, элитный враг не оставляет огненного следа. Первый сундук с молотом всегда стоит в начале пути. Повторы 1-1 идут по обычным правилам. В 1-2 и 1-3 до их маяка врагов обычное число, но Рогач и Щитник бьют на 90% и 75% обычного урона.
+Before the first beacon 1-1 is gentler than usual: in the first three combat pieces there are at most 3 foes at once and no heavy ones, after that at most 5. Antlerback, Shieldbearer and Old Bruin hit for 60% of the usual damage, an elite leaves no fire trail. The first chest with the hammer always stands at the start of the way. Repeats of 1-1 follow the usual rules. In 1-2 and 1-3 before their beacon the number of foes is usual, but Antlerback and Shieldbearer hit for 90% and 75% of the usual damage.
 
-## Состояния
+## Statuses
 
-| Состояние | Что делает | Предел |
+| Status | What it does | Limit |
 |---|---|---|
-| Огонь | 30% урона удара за 3 с | не складывается, остаётся сильнейший |
-| Холод | замедление 10% за заряд, 5 зарядов: заморозка 1,5 с; заряды сходят через 4 с | после заморозки 6 с невосприимчивости |
-| Яд | 8% урона удара в секунду, 5 с, до 4 зарядов | |
-| Оглушение | враг не двигается 1 с | каждое следующее за 6 с вдвое короче |
-| Замедление | −30% скорости | сильнейшее, не складывается |
-| Свет | враг получает +10% урона 4 с, виден за преградой | не складывается |
+| Fire | 30% of hit damage over 3 s | does not stack, the strongest stays |
+| Cold | slows by 10% per stack, 5 stacks freeze for 1.5 s; stacks fade after 4 s | after a freeze 6 s of immunity |
+| Poison | 8% of hit damage per second, 5 s, up to 4 stacks | |
+| Stun | the foe can't move for 1 s | each next one within 6 s is half as long |
+| Slow | −30% speed | the strongest, does not stack |
+| Light | the foe takes +10% damage for 4 s, shows through obstacles | does not stack |
 
-На герое: огонь, холод, яд и замедление действуют так же, заморозка 0,8 с, оглушения нет. Боссы и стражи: заморозка и оглушение превращаются в замедление 20% на то же время. Исключение: оглушение, прописанное в самом бою (ствол, газ у пасти, колокол, лёд, стена у Косолапа), действует целиком и не сокращается.
+On the hero: Fire, Cold, Poison and Slow work the same, Frozen lasts 0.8 s, there is no Stun. Bosses and guardians: freeze and stun turn into a 20% slow for the same time. Exception: a stun written into the fight itself (trunk, gas at the mouth, bell, ice, a wall for Old Bruin) works in full and is not shortened.
 
-## Ход кампании
+## Campaign order
 
-| После | Открывается |
+| After | Unlocks |
 |---|---|
-| Старая тропа (1-1) | кузнец Захар: улучшение и разбор. До этого улучшать нечего |
-| Грибная низина (1-2) | Галка: лавка |
-| Пень-Дед (1-3) | линза Жар, топи, поляна с манекеном |
-| Гнилые мостки (2-1) | травница Мята: выбор зелья, артефакты в продаже |
-| Царь-Жаба (2-3) | линза Прилив, штольни |
-| Подъёмник (3-1) | огранщица Искра: перековка чары |
-| Слепой Бур (3-3) | линза Призма, перевал |
-| Канатная станция (4-1) | проводник Тихон: испытания дня |
-| Ледяная Сова (4-3) | линза Иней, город |
-| Гасильщик (5-3) | линза Рассвет, сложность **Ночь**, Бездна и её смотритель Игнат |
-| Гасильщик на Ночи | сложность **Тьма** |
+| Old Trail (1-1) | blacksmith Zahar: upgrade and salvage. Before that there is nothing to upgrade |
+| Mushroom Hollow (1-2) | Galka: shop |
+| Old Man Stump (1-3) | Heat lens, the marshes, the clearing with the training dummy |
+| Rotten Boardwalk (2-1) | herbalist Mint: choice of potion, artifacts on sale |
+| Toad King (2-3) | Tide lens, the mines |
+| The Hoist (3-1) | gem cutter Spark: charm recut |
+| Blind Drill (3-3) | Prism lens, the pass |
+| Cable Station (4-1) | guide Tikhon: daily trials |
+| Ice Owl (4-3) | Rime lens, the city |
+| The Snuffer (5-3) | Sunrise lens, **Night** difficulty, the Abyss and its keeper Ignat |
+| The Snuffer on Night | **Darkness** difficulty |
 
-Уровни идут по порядку, на каждой сложности свой порядок от 1-1 до 5-3. Пройденный на этой сложности можно повторять. Второй слот артефакта открывается на 5-м уровне героя, третий на 12-м.
+Levels go in order, each difficulty has its own order from 1-1 to 5-3. A level cleared on this difficulty can be repeated. The second artifact slot opens at hero level 5, the third at 12.
 
-**Зелья Мяты** (одно на выбор): Живица (обычное), Мятный лёд (лечит 40%, снимает и 6 с не пускает состояния), Кипяток (лечит 35%, 5 с +20% скорости бега), Долгий чай (лечит 80% за 8 с, прерывается ударом).
+**Mint's potions** (one of your choice): Resin (the usual one), Mint Ice (heals 40%, clears statuses and blocks them for 6 s), Boiling Water (heals 35%, for 5 s run speed +20%), Long Tea (heals 80% over 8 s, a hit interrupts it).
 
-## Сложности
+## Difficulties
 
-| | Сумерки | Ночь | Тьма |
+| | Dusk | Night | Darkness |
 |---|---|---|---|
-| Рекомендованная Сила | 1–45 | 45–80 | 80–115 |
-| Сила врагов в кампании | по рекомендованной | выше на 7 | выше на 7 |
-| Элитных на уровень | 3–4, 1 свойство | 5–6, 1–2 | 6–7, 2 |
-| Поведение | обычное | враги обходят сбоку, стрелки отступают, замахи короче на 10%, но не ниже 0,35 с | чаще связки разных видов, замахи короче на 20% |
-| Боссы | 3 фазы | новая атака | новая атака, передышки на 25% короче |
-| Легендарные | первые 21 | ещё 11 | ещё 10 |
+| Recommended Power | 1–45 | 45–80 | 80–115 |
+| Foe Power in the campaign | as recommended | higher by 7 | higher by 7 |
+| Elites per level | 3–4, 1 trait | 5–6, 1–2 | 6–7, 2 |
+| Behavior | usual | foes flank, shooters retreat, windups 10% shorter, but not below 0.35 s | more groups of different kinds, windups 20% shorter |
+| Bosses | 3 phases | new attack | new attack, pauses 25% shorter |
+| Legendaries | the first 21 | 11 more | 10 more |
 
-## Лагерь
+## Camp
 
-Поляна у костра, по ней ходишь сам, 40 × 30 м, весь путь до любого жителя не дольше 6 с. Шесть этапов по числу пройденных миров (0–5):
+A clearing by the fire, you walk it yourself, 40 × 30 m, the way to any villager is at most 6 s. Six stages by the number of cleared worlds (0–5):
 
-0. Костёр, палатка, сундук вещей, доска карты под дырявым навесом, темнота за границей света.
-1. Кузница Захара, повозка Галки, манекен, первые гирлянды, кот Уголёк.
-2. Теплица Мяты, мостик через ручей, кошка Пенка.
-3. Мастерская Искры в срубе, кристальные фонари, дорожки из камня.
-4. Доска испытаний и вышка Тихона, снежная горка, кот Сугроб.
-5. Спуск в Бездну с Игнатом, площадь, все огни горят, кошка Свечка.
+0. Campfire, tent, item chest, map board under a leaky awning, darkness beyond the edge of light.
+1. Zahar's forge, Galka's wagon, training dummy, the first garlands, Cinder the cat.
+2. Mint's greenhouse, a footbridge over the stream, Foam the cat.
+3. Spark's workshop in a log cabin, crystal lanterns, stone paths.
+4. Trial board and Tikhon's tower, a snow slide, Snowdrift the cat.
+5. The descent into the Abyss with Ignat, the square, all lights on, Candle the cat.
 
-Спасение засчитывается, когда на уровне зажжён маяк. До этого при новой попытке житель снова ждёт на своём месте. После маяка он живёт в палатке и сразу оказывает все свои услуги, постройка встаёт на следующем этапе. На повторах и других сложностях на месте спасения стоит сундук из числа сундуков уровня. Котов можно гладить, это ничего не даёт. **Украшения** (12, за угольки и достижения, флажки и скамья даются бесплатно после 1-1): флажки, качели, скамья, пруд с кувшинками, клумба, воздушный змей, птичий домик, снеговик, пугало, фонтан, большая гирлянда, статуя героя.
+A rescue counts when the beacon on the level is lit. Before that the villager waits in the same place again on a new attempt. After the beacon they live in a tent and offer all their services at once, the building appears at the next stage. On repeats and other difficulties a chest from the level's chest count stands at the rescue spot. Cats can be petted, this gives nothing. **Decorations** (12, for embers and achievements, Bunting and Bench are given free after 1-1): Bunting, Swing, Bench, Lily Pond, Flower Bed, Kite, Birdhouse, Snowman, Scarecrow, Fountain, Big Garland, Hero Statue.
 
-**Сундук вещей**: 60 мест в сумке героя и 120 в лагере. Сумка полна: вещь ждёт на итогах вылазки, где её можно взять, разобрать или отдать взамен. Находка никогда не пропадает молча.
+**Item storage**: 60 places in the hero's bag and 120 in the chest at camp. The bag is full: the item waits on the run results, where it can be taken, salvaged or swapped in. A find never disappears silently.
 
-**Лавка Галки**: 3 вещи и 1 артефакт (пока есть ненайденные), обновляется после каждой завершённой вылазки. Когда найдены все артефакты, на их полке четвёртая вещь. Сила товара: Р последней вылазки −1 … +3, после Ночи и Тьмы не меньше средней Силы лучших вещей героя −1 … +3, обычные 60%, редкие 40%, можно обновить за угольки один раз. **Манекен** показывает урон в секунду, серию и состояния.
+**Galka's shop**: 3 items and 1 artifact (while some are not found yet), restocked after every completed run. When all artifacts are found, their place holds a fourth item. Power of the goods: P of the last run −1 … +3, after Night and Darkness no lower than the average Power of the hero's best items −1 … +3, common 60%, rare 40%, can be restocked for embers once. The **training dummy** shows damage per second, combo and statuses.
 
-## Бездна
+## The Abyss
 
-Открывается после кампании. Этаж: 3–4 минуты, 3–5 кусков карты одного мира, миры чередуются.
-- Рекомендованная Сила: 50 на первом этаже, +4 за этаж до 19-го (122), дальше +0,4. Рост врагов тот же. До Р 80 правила Ночи, дальше Тьмы, 2 элитных на этаж.
-- Этаж даёт треть вылазки: 2–3 вещи, треть угольков и опыта для своего Р. Сила находок в Бездне не выше 60, после Ночи не выше 95, после Тьмы только общий потолок (BALANCE, «Лут»): один спуск не заменяет следующую сложность. Враги растут по этажам как прежде. Потолок написан у входа. Вещи Ночи падают сразу, вещи Тьмы после её открытия.
-- Привал через каждые 3 этажа от начала спуска: **забрать** (спуск окончен, всё твоё) или **рискнуть**: вещей и угольков в следующих трёх этажах на 25% больше, складывается до +100%. При гибели или возврате в лагерь между привалами пропадает 75% всех угольков и вещей спуска, какие именно, решает зерно. Отложенный разбор завершается раньше счёта, поэтому порядок действий потерю не уменьшает. Опыт не теряется. Закрытие игры спуск сохраняет: продолжение с начала текущего этажа, убитые и открытые сундуки не возвращаются. Пропала надетая вещь: на её место встаёт самая сильная из оставшихся, а если такой нет, стартовая Силы 1, которая разбирается за 0 угольков.
-- Одна попытка от привала до привала. На привале здоровье полное.
-- Условия добавляются на этажах 6, 11, 16 и дальше через 5, действуют последние 3.
-- Повторный Гасильщик на Ночи, Тьме и в Бездне это «воспоминание»: Игнат у костра говорит об этом одну строку.
-- Каждые 10 этажей босс по порядку миров с одним элитным свойством. На 50-м Тень Игната: Гасильщик по правилам Тьмы с двумя элитными свойствами, без сцены с фонарём. Дальше порядок боссов повторяется.
-- Начать можно с 1-го этажа или с 11, 21, 31…, если дошёл до них раньше. После пройденной Ночи с 11-го этажа можно начать сразу, после Тьмы и с 21-го. Рекорд и достижения такой старт не даёт: они идут со следующего этажа. Потолок находок прежний. Условия сразу такие, какие положены этажу.
-- Рекорд глубины хранится отдельно для каждого ближнего оружия.
+Opens after the campaign. A floor: 3–4 minutes, 3–5 map pieces of one world, worlds take turns.
+- Recommended Power: 50 on the first floor, +4 per floor up to the 19th (122), then +0.4. Foe growth is the same. Up to P 80 Night rules, then Darkness, 2 elites per floor.
+- A floor gives a third of a run: 2–3 items, a third of embers and XP for its P. Power of Abyss finds is at most 60, after Night at most 95, after Darkness only the general cap (BALANCE, "Loot"): one descent does not replace the next difficulty. Foes grow by floor as before. The cap is written at the entrance. Night items drop at once, Darkness items after it is unlocked.
+- A campfire every 3 floors from the start of the descent: **Take** (the descent is over, everything is yours) or **Take the risk**: 25% more items and embers on the next three floors, adds up to +100%. Death or leaving for camp between campfires loses 75% of all embers and items of the descent, the seed decides which. Pending salvage finishes before the count, so the order of actions does not reduce the loss. XP is not lost. Closing the game keeps the descent: it continues from the start of the current floor, the slain and the opened chests do not come back. If an equipped item is lost, the strongest of the remaining ones takes its place, and if there is none, a starter one of Power 1, which salvages for 0 embers.
+- One attempt from campfire to campfire. At a campfire health is full.
+- Conditions are added on floors 6, 11, 16 and then every 5, the last 3 apply.
+- A repeated Snuffer on Night, Darkness and in the Abyss is a “memory”: Ignat by the fire says one line about it.
+- Every 10 floors a boss in the order of worlds with one elite trait. On the 50th Ignat's Shadow: The Snuffer by Darkness rules with two elite traits, without the lantern scene. Then the boss order repeats.
+- You can start from floor 1 or from 11, 21, 31… if you reached them before. After Night is cleared you can start from floor 11 at once, after Darkness also from 21. Such a start gives no record or achievements: they count from the next floor. The cap on finds is the same. Conditions are at once those the floor calls for.
+- The depth record is kept separately for each melee weapon.
 
-**Условия (12):**
+**Conditions (12):**
 
-| Условие | Что делает |
+| Condition | What it does |
 |---|---|
-| Сквозняк | вспышка копится вдвое медленнее |
-| Толпа | мелких на 40% больше, здоровья у них на 30% меньше |
-| Железо | щитников вдвое больше |
-| Туман | видно на 9 м, стрелки бьют не дальше 8 м |
-| Гололёд | разгон и остановка героя и врагов 0,5 с вместо 0,1 с |
-| Вспыльчивые | убитый взрывается через 1 с: круг 2 м, урон 12, виден |
-| Голод | зелье один раз между привалами, искра здоровья падает с 15% врагов вместо 8% |
-| Эхо | каждая третья атака врага повторяется через 0,8 с, зона видна заново |
-| Кочевники | элитных вдвое больше |
-| Долгая ночь | свет сжимается с 10 до 5 м за 8 с, попадание по врагу возвращает его; стрелки бьют только со света |
-| Мена | на каждой вещи ступени чар переставлены между чарами, сумма та же, меняется раз в этаж |
-| Тишина | нет зон на земле, но замах, звук и поза остаются, замахи длиннее на 25% |
+| Draught | flash charges half as fast |
+| Crowd | 40% more small foes, 30% less health on them |
+| Iron | twice as many Shieldbearers |
+| Fog | you see only 9 m, shooters reach no more than 8 m |
+| Black Ice | the hero and foes speed up and stop in 0.5 s instead of 0.1 s |
+| Hotheads | the slain explode after 1 s: circle 2 m, damage 12, the circle shows |
+| Hunger | one potion between campfires, a health spark drops from 15% of foes instead of 8% |
+| Echo | every third foe attack repeats after 0.8 s, its zone shows again |
+| Nomads | twice as many elites |
+| Long Night | light shrinks from 10 to 5 m over 8 s, hitting a foe restores it; shooters fire only from the light |
+| Swap | on each item charm ranks are shuffled between charms, the sum is the same, anew on each floor |
+| Silence | no ground zones, but the windup, sound and pose remain, windups are 25% longer |
 
-Не сочетаются: Туман и Долгая ночь; Тишина с Туманом или Долгой ночью.
+They do not combine: Fog and Long Night; Silence with Fog or Long Night.
 
-## Испытания дня
+## Daily trials
 
-Каждый день 3 вылазки с одним зерном на дату Mac: лёгкая, средняя, трудная. У каждой 1, 2 или 3 условия из списка Бездны и заданный тип оружия (вещь выдаётся на время). Р: Сила героя −5, 0 и +5. Награда раз в день: угольки, редкая вещь, за все три ключ «сундука Тихона» с выбором одной вещи из трёх. Открытый сундук ждёт выбора и после смены дня, пока вещь не взята. Пропуск дня ничего не отнимает. Награды помнятся списком дат. Новая дата засчитывается не раньше 20 часов после прошлой по часам Mac, а если часы ушли назад, по времени игры. Повторный проход испытания в тот же день угольков, опыта и вещей не даёт. Р закрепляется при первом входе в испытание этой даты. Первый заход отдаёт всё найденное, даже если уйти или погибнуть. Следующие заходы в ту же дату без находок и опыта, но победа по-прежнему даёт награду дня один раз, доска об этом пишет. Закрыл игру и продолжил: это тот же заход.
+Every day 3 runs with one seed for the computer's date: easy, medium, hard. Each has 1, 2 or 3 conditions from the Abyss list and a set weapon type (the item is lent for the time). P: hero Power −5, 0 and +5. The reward comes once a day: embers, a rare item, for all three the key to Tikhon's chest with a choice of one item out of three. An opened chest waits for the choice even after the day changes, until the item is taken. Skipping a day takes nothing away. Rewards are remembered as a list of dates. A new date counts no sooner than 20 hours after the last one by the computer's clock, and if the clock went back, by game time. A repeat clear of a trial on the same day gives no embers, XP or items. P is fixed at the first entry into the trial of that date. The first entry gives everything found, even if you leave or die. Later entries on the same date have no finds or XP, but a win still gives the day's reward once, the board says so. Closed the game and continued: it is the same entry.
 
-- Уровень выбирает зерно из пройденных. Поведение врагов: до Р 45 правила Сумерек, до 80 Ночи, выше Тьмы, но не труднее открытой сложности. Попыток три, как в обычной вылазке.
-- Сила героя для испытания считается по самым сильным его вещам, включая сумку и сундук.
-- Место выданного оружия до конца испытания закрыто: своё и найденное оружие того же вида надевается только после. Остальные вещи менять можно.
-- Временную вещь нельзя разобрать, улучшить, переплавить, перековать и убрать в сундук. После испытания она исчезает, очки чар возвращаются.
+- The seed picks the level from the cleared ones. Foe behavior: up to P 45 Dusk rules, up to 80 Night, above that Darkness, but no harder than the unlocked difficulty. Three attempts, as in a usual run.
+- Hero Power for a trial counts the hero's strongest items, bag and chest included.
+- The slot of the lent weapon is closed until the end of the trial: your own and found weapons of that kind can be equipped only afterwards. Other items can be changed.
+- The lent item cannot be salvaged, upgraded, transferred, recut or put into the chest. After the trial it disappears, charm points return.
 
-## Коллекция и достижения
+## Collection and achievements
 
-Книга: вещи, враги (рисунок, повадки, слабость, счётчик), записки, жители. 40 достижений, каждое даёт 80 × 1,03^С угольков, отмеченные ★ ещё одно неполученное украшение на выбор бесплатно. Если получены все, вместо него 2000 угольков.
+The book: items, foes (picture, habits, weakness, counter), notes, villagers. 40 achievements, each gives 80 × 1.03^Power embers, those marked ★ also one decoration you do not have, your choice, free. If you have them all, 2000 embers instead.
 
-- **Путь (8):** первый маяк; каждый из 5 миров; вся Ночь ★; вся Тьма ★.
-- **Бой (10):** 1000 Угасших (призванные боссом, стражем или врагом в счёт достижений не идут); 10 врагов одной вспышкой; серия из 30 ударов без полученного урона; страж без урона; босс без зелья; босс без урона ★; 50 перекатов сквозь атаку; 100 врагов чужими руками (газ, вагонетка, споры, их же снаряды); победить элитного за 5 с; уровень без дальнего боя.
-- **Вещи (8):** первая легендарная; по легендарной каждого из 8 ближних семейств; каждого из 5 дальних; все комплекты брони ★; все артефакты; все линзы; вещь улучшена до предела; полностью раскрытые чары на одной вещи.
-- **Исследование (6):** 10 секретов; 50 секретов ★; все записки; все враги в книге; все коты поглажены ★; каждый кусок карты каждого мира увиден ★.
-- **Бездна и испытания (8):** этажи 10, 20, 30 ★, 50 ★; рискнуть 4 раза подряд; 7 испытаний; 30 испытаний ★; три испытания за день.
+- **Journey (8):** the first beacon; each of the 5 worlds; all of Night ★; all of Darkness ★.
+- **Combat (10):** 1000 Faded (those summoned by a boss, guardian or foe do not count toward achievements); 10 foes with one flash; 30 hits in a row without taking damage; a guardian without damage; a boss without a potion; a boss without damage ★; 50 rolls through an attack; 100 foes by other hands (gas, minecart, spores, their own projectiles); beat an elite in 5 s; a level without ranged attacks.
+- **Items (8):** the first legendary; a legendary from each of the 8 melee families; from each of the 5 ranged ones; all armor sets ★; all artifacts; all lenses; an item upgraded to the limit; every charm unlocked on one item.
+- **Exploration (6):** 10 secrets; 50 secrets ★; all notes; all foes in the book; all cats petted ★; every map piece of every world seen ★.
+- **The Abyss and trials (8):** floors 10, 20, 30 ★, 50 ★; take the risk 4 times in a row; 7 trials; 30 trials ★; three trials in a day.
 
-## Ощущение боя
+## Combat feel
 
-- От нажатия до начала движения не больше 50 мс.
-- Остановка кадра при попадании: лёгкий удар 30 мс, тяжёлый 70, добивание элитного 120, босса 300 с замедлением. При нескольких целях берётся одна, не сумма. Останавливается только картинка, расчёт боя идёт дальше, затем картинка догоняет за 80 мс.
-- **Когда удар прерывает врага:** мелкого любой в первые 60% замаха; обычного удар с базой от 25, не чаще раза в 3 с; тяжёлого и элитного только оглушение и заморозка; стража и босса только оглушение по своим правилам. Отшатывание на вид не сбивает замах.
-- Враг при ударе: белая вспышка 60 мс, отшатывание по весу, наклон, искры по материалу, звук по материалу.
-- Тряска камеры только от тяжёлых ударов, до 0,12 м, отключается. Числа урона включены, крит крупнее, на толпе суммируются.
-- Камера: наклон и поле зрения как в кадре F2-0, герой у центра, сдвиг к курсору до 1,5 м. То, что закрывает героя или врага рядом, становится прозрачным. На арене босса камера отъезжает на 15%.
-- Правило честности: каждая атака врага видна и слышна заранее, опасная зона нарисована на земле. Нарисованное и есть опасное: удар не выходит за рисунок больше чем на 0,2 м, а полоса рывка горит до его конца. Одновременно бьют не больше 3 врагов ближнего боя и 2 стрелков. За пределами экрана враг не начинает атаку.
+- From a press to the start of movement at most 50 ms.
+- Frame stop on a hit: light hit 30 ms, heavy 70, finishing an elite 120, a boss 300 with slow motion. With several targets one is taken, not the sum. Only the picture stops, the combat calculation goes on, then the picture catches up in 80 ms.
+- **When a hit interrupts a foe:** a small one by any hit in the first 60% of the windup; a normal one by a hit with a base of 25 or more, no more than once per 3 s; heavy and elite ones only by stun and freeze; guardian and boss only by stun by their own rules. A visible stagger does not break the windup.
+- A foe when hit: a white flash of 60 ms, a stagger by weight, a lean, sparks by material, sound by material.
+- Camera shake only from heavy hits, up to 0.12 m, can be turned off. Damage numbers are on, crits are larger, on a crowd they add up.
+- Camera: tilt and field of view as in frame F2-0, the hero near the center, shift toward the cursor up to 1.5 m. Whatever covers the hero or a foe nearby becomes transparent. In a boss arena the camera moves back by 15%.
+- The rule of fairness: every foe attack is seen and heard in advance, the danger zone is drawn on the ground. What is drawn is what is dangerous: a hit does not go beyond the drawing by more than 0.2 m, and the strip of a dash glows until it ends. At most 3 melee foes and 2 shooters attack at once. A foe does not start an attack off screen.

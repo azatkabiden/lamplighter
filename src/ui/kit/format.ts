@@ -1,47 +1,47 @@
-/** Числа и окончания по-русски. Пробелы внутри числа и перед словом неразрывные. */
-const NBSP = '\u00a0', MINUS = '−';
+/** Numbers, dates and keys in the player's language. Spaces inside a number and before a word are non-breaking. */
+import { forms, language, plural, t, type Forms } from '../../core/text.ts';
 
-/** 12 400 · 1,3 · −7. digits: сколько знаков после запятой самое большее. */
+const NBSP = '\u00a0', MINUS = '−', RU = language() === 'ru', GROUP = RU ? NBSP : ',', POINT = RU ? ',' : '.';
+const THOUSAND = t('K'), MILLION = t('M'), BILLION = t('B');
+const after = (word: string): RegExp => new RegExp(`^${word}(.+)$`), RIGHT = after(t('Right ')), NUM = after(t('Num ')), MOUSE = after(t('Mouse '));
+
+/** 12,400 · 1.3 · −7, in Russian 12 400 · 1,3. digits: most decimals. */
 export function num(v: number, digits = 0): string {
   if (!Number.isFinite(v)) return '—';
   const [whole, part = ''] = Math.abs(v).toFixed(digits).split('.');
-  const tail = part.replace(/0+$/, ''), text = whole.replace(/\B(?=(\d{3})+$)/g, NBSP) + (tail && `,${tail}`);
+  const tail = part.replace(/0+$/, ''), text = whole.replace(/\B(?=(\d{3})+$)/g, GROUP) + (tail && POINT + tail);
   return v < 0 && text !== '0' ? MINUS + text : text;
 }
-/** Для тесных мест: 9 999, 12,4 тыс., 1,3 млн. Вниз: чужих угольков не приписываем. */
+/** For tight places: 9,999, 12.4K, 1.3M. Rounds down: don't credit embers that aren't there. */
 export function short(v: number): string {
   const a = Math.abs(v), cut = (n: number): string => { const step = a / n < 100 ? 10 : 1; return num((Math.floor((a / n) * step) / step) * Math.sign(v), 1); };
   if (a < 10_000) return num(v);
-  if (a < 1e6) return `${cut(1e3)}${NBSP}тыс.`;
-  return a < 1e9 ? `${cut(1e6)}${NBSP}млн` : `${cut(1e9)}${NBSP}млрд`;
+  if (a < 1e6) return cut(1e3) + THOUSAND;
+  return a < 1e9 ? cut(1e6) + MILLION : cut(1e9) + BILLION;
 }
-export const signed = (v: number, digits = 0): string => { const t = num(v, digits); return v > 0 && t !== '0' ? `+${t}` : t; };
-/** Доля в проценты: 0,15 → 15%. */
+export const signed = (v: number, digits = 0): string => { const text = num(v, digits); return v > 0 && text !== '0' ? `+${text}` : text; };
+/** Share to percent: 0.15 → 15%. */
 export const percent = (v: number, digits = 1): string => `${num(v * 100, digits)}%`;
 
-/** Одна, две, пять. У дробей всегда вторая форма: 1,3 уголька. */
-export type Forms = readonly [one: string, few: string, many: string];
-export function plural(n: number, [one, few, many]: Forms): string {
-  const a = Math.abs(n);
-  if (a % 1) return few;
-  const tens = a % 100, last = a % 10;
-  if (tens > 10 && tens < 15) return many;
-  return last === 1 ? one : last > 1 && last < 5 ? few : many;
-}
+export { plural };
+export type { Forms };
 export const count = (n: number, forms: Forms): string => `${num(n)}${NBSP}${plural(n, forms)}`;
 export const WORDS = {
-  ember: ['уголёк', 'уголька', 'угольков'], item: ['вещь', 'вещи', 'вещей'], attempt: ['попытка', 'попытки', 'попыток'], foe: ['Угасший', 'Угасших', 'Угасших'],
-  level: ['уровень', 'уровня', 'уровней'], point: ['очко', 'очка', 'очков'], second: ['секунда', 'секунды', 'секунд'], secret: ['секрет', 'секрета', 'секретов'],
-  floor: ['этаж', 'этажа', 'этажей'], condition: ['условие', 'условия', 'условий'],
-  charge: ['заряд', 'заряда', 'зарядов'],
+  ember: forms('ember', 'embers'), item: forms('item', 'items'), attempt: forms('attempt', 'attempts'),
+  level: forms('level', 'levels'), point: forms('point', 'points'), second: forms('second', 'seconds'), secret: forms('secret', 'secrets'),
+  floor: forms('floor', 'floors'), condition: forms('condition', 'conditions'), charge: forms('charge', 'charges'),
 } satisfies Record<string, Forms>;
 
 /** 9:05, 1:02:03. */
 export function clock(seconds: number): string {
-  const t = Math.max(0, Math.floor(seconds)), two = (n: number): string => String(n).padStart(2, '0'), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60;
-  return h ? `${h}:${two(m)}:${two(t % 60)}` : `${m}:${two(t % 60)}`;
+  const all = Math.max(0, Math.floor(seconds)), two = (n: number): string => String(n).padStart(2, '0'), h = Math.floor(all / 3600), m = Math.floor(all / 60) % 60;
+  return h ? `${h}:${two(m)}:${two(all % 60)}` : `${m}:${two(all % 60)}`;
 }
 
-/** Подпись клавиши для тесных мест: «Правый Shift» не лезет под гнездо. */
+/** Key label for tight places: "Right Shift" doesn't fit under a slot. */
 export const shortKey = (label: string): string => label
-  .replace(/^Правый (.+)$/, '$1 пр').replace(/^Цифр\. (.+)$/, 'Ц $1').replace('Backspace', 'Bksp').replace(/^Мышь (\d)$/, 'М$1').replace('Enter', 'Ввод');
+  .replace(RIGHT, t('R $1')).replace(NUM, t('N $1')).replace('Backspace', 'Bksp').replace(MOUSE, t('M$1')).replace('Enter', t('Enter', 'key'));
+
+const MONTHS = t('January February March April May June July August September October November December').split(' ');
+/** May 12; month counts from 1. */
+export const dayOf = (month: number, day: number): string => (!MONTHS[month - 1] || !day ? '' : RU ? `${day}${NBSP}${MONTHS[month - 1]}` : `${MONTHS[month - 1]}${NBSP}${day}`);

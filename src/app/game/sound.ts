@@ -12,29 +12,29 @@ import { sounds } from '../../view/stage/index.ts';
 import { makeOutput } from './output.ts';
 import { makeVoices } from './voices.ts';
 
-/** Чем звенит удар по врагу своего мира. */
+/** What a hit on a foe of one's world sounds like. */
 const MATERIAL: Record<string, string> = { forest: 'bark', swamp: 'bark', mines: 'stone', pass: 'ice', city: 'cloth' };
-/** Музыка мира: у топей и штолен темы названы по-своему. */
+/** World music: the marshes and mines themes are named their own way. */
 const THEME: Record<Sim['map']['world'], Theme> = { camp: 'camp', forest: 'forest', swamp: 'marsh', mines: 'mine', pass: 'pass', city: 'city' };
 const GROUND: Record<string, string> = { forest: 'grass', swamp: 'mud', mines: 'stone', pass: 'snow', city: 'stone', camp: 'grass' };
-/** Голос похожего врага, пока у содержимого нет своего. */
-const VOICE: Record<string, string> = { shoroh: 'rustle', plevun: 'spitter', schitnik: 'shield', svechkoduv: 'snuffer' };
-/** Как место отвечает эхом. */
+/** Voice of a similar foe while the content has none of its own. */
+const VOICE: Record<string, string> = { rustle: 'rustle', spitter: 'spitter', shieldbearer: 'shield', candlesnuff: 'snuffer' };
+/** How a place echoes. */
 const ROOM: Record<string, Room> = { camp: 'camp', mines: 'cave', city: 'street' };
 const PROP: Record<string, string> = { 'chest.open': 'chest', 'lantern.lit': 'lantern', 'deadlamp.lit': 'lantern', 'stash.open': 'salvage', 'mound.open': 'salvage', 'thicket.open': 'step.grass', 'rescue.free': 'upgrade' };
-/** Метров между шагами. Дальше FAR не слышно. */
+/** Meters between steps. Past FAR nothing is heard. */
 const STEP = 1.35, FAR = 24;
-/** Столько мс на паузе без музыки, и звук отпускает систему. */
+/** This many ms on pause without music, and sound releases the system. */
 const REST = 15_000;
-/** Угольки подряд звенят всё выше, по пентатонике. */
+/** Embers in a row ring ever higher, along the pentatonic scale. */
 const LADDER = [0, 2, 4, 7, 9, 12].map((n) => 2 ** (n / 12)), STREAK = 0.9;
 
 type Mixer = ReturnType<typeof createMixer>;
 type Music = ReturnType<typeof createMusic>;
 
 /**
- * Звук и музыка по событиям мира. Браузер пускает звук только после нажатия: до него всё копится в виде пожеланий.
- *   sound.world(s) на новом месте; sound.event(e) из слушателя мира; sound.frame(...) каждый кадр.
+ * Sound and music by world events. The browser allows sound only after a click: until then all piles up as wishes.
+ *   sound.world(s) on a new place; sound.event(e) from the world listener; sound.frame(...) every frame.
  */
 export function makeSound(seed: number) {
   addContent();
@@ -50,7 +50,7 @@ export function makeSound(seed: number) {
       for (const b of Object.keys(gains) as Bus[]) made.buses[b].gain.value = gains[b];
       mixer = made;
       const bank = await prepareMusic(c);
-      // пока готовили, игра могла закрыть звук
+      // the game may have closed sound while we prepared
       if (out.ctx !== c) return;
       music = createMusic(c, made.buses, bank, seed);
       tune(); out.set({});
@@ -67,16 +67,16 @@ export function makeSound(seed: number) {
     if (idle) { idle = 0; out.set({ rest: false }); }
     if (!at) { mixer.play(id, { gain, rate }); return true; }
     const dx = at.x - focus.x, dz = at.z - focus.z, d = Math.hypot(dx, dz);
-    // Замах издалека слышно почти как вблизи: по нему уворачиваются.
+    // A windup from afar is heard almost as near: you dodge by it.
     const near = kind.priority === 3 ? Math.sqrt(Math.max(0, 1 - d / FAR)) : (1 - d / FAR) / (1 + (d / 14) ** 2);
     if (d < FAR) mixer.play(id, { pan: Math.max(-0.85, Math.min(0.85, dx / 14)), gain: gain * near, rate });
     return true;
   }
-  /** Звук из содержимого по имени события: из таблицы вида или прямо из каталога. */
+  /** Sound from content by event name: from the kind table or straight from the catalog. */
   const own = (key: string, at?: { x: number; z: number }): boolean => play(sounds[key] ?? key, at);
   const family = (slot: 'melee' | 'ranged'): string => s?.hero.weapon(slot)?.family ?? '';
   const voice = (def: string): string => VOICE[def] ?? (data.bosses[def] || data.guards[def] ? 'boss' : data.foes[def]?.weight === 'heavy' ? 'heavy' : 'rustle');
-  const material = (def: string): string => sounds[`hit.${def}`] ?? (def === 'schitnik' ? 'metal' : MATERIAL[s?.map.world ?? 'forest'] ?? 'bark');
+  const material = (def: string): string => sounds[`hit.${def}`] ?? (def === 'shieldbearer' ? 'metal' : MATERIAL[s?.map.world ?? 'forest'] ?? 'bark');
   const pick = (options: readonly string[]): void => { for (const id of options) if (play(id)) return; };
 
   function event(e: GameEvent): void {
@@ -133,14 +133,14 @@ export function makeSound(seed: number) {
 
   return {
     event,
-    /** Оболочка Mac пускает звук без нажатия: музыка меню начинается сразу. */
+    /** The Mac shell allows sound without a click: menu music starts at once. */
     wake,
     ui: (id: string): void => pick([id]),
-    /** null: меню. */
+    /** null: menu. */
     world(next: Sim | null): void { s = next; boss = ''; theme = next ? home(next) : 'camp'; gathered = wary = -9; music?.setBossPhase(undefined); if (next?.w.run.kind === 'abyss') music?.setAbyssFloor(Number(next.w.run.level.replace(/\D/g, '')) || 1); const me = next?.hero.actor(); if (me) { x = me.x; z = me.z; } voices?.trim(); tune(); },
-    /** Своя музыка поверх места: титры. null вернёт музыку места. */
+    /** Own music over the place: credits. null returns the place music. */
     song(t: Theme | null): void { theme = t ?? (s ? home(s) : 'camp'); tune(); },
-    /** at: куда смотрит камера. */
+    /** at: where the camera looks. */
     frame(at: { x: number; z: number }, still: boolean): void {
       focus = at;
       if (!mixer) return;
@@ -154,22 +154,22 @@ export function makeSound(seed: number) {
       music?.setIntensity(mood); music?.setWarm(w.env.warm > 0.5);
       const d = Math.hypot(me.x - x, me.z - z);
       x = me.x; z = me.z;
-      // бросок и возврат к привалу шагов не дают
+      // a throw and a return to the campfire give no footsteps
       if (still || d > 1.5 || me.data.roll) return;
       walked += d;
       if (walked > STEP) { walked = 0; play(me.platform ? 'step.wood' : s.nav.ground(x, z) === 'shallow' ? 'step.water' : `step.${GROUND[s.map.world] ?? 'grass'}`, undefined, 0.8); }
     },
     volume(bus: Bus, gain: number): void { gains[bus] = gain; if (mixer && out.ctx) mixer.buses[bus].gain.setTargetAtTime(gain, out.ctx.currentTime, 0.03); },
     background(on: boolean): void { out.set({ background: on }); },
-    /** Окно ушло из фокуса или вернулось. */
+    /** Window lost focus or came back. */
     away(on: boolean): void { out.set({ away: on }); },
-    /** Окно свернули или развернули. */
+    /** Window minimized or restored. */
     hidden(on: boolean): void { out.set({ hidden: on }); },
-    /** Перед выходом: затихнуть и закрыть. Не дольше 0,6 с, ошибок не бросает. */
+    /** Before exit: fade and close. No longer than 0.6 s, throws no errors. */
     async close(): Promise<void> {
       await out.close((c) => { if (mixer) for (const b of Object.values(mixer.buses)) b.gain.setTargetAtTime(0, c.currentTime, 0.02); });
     },
-    /** Выйти не удалось: звук нужен снова. */
+    /** Exit failed: sound is needed again. */
     reopen(): void { music?.halt(); mixer = voices = music = null; state = ''; out.reset(); wake(); },
     speak: (who: Resident): void => music?.speak(who),
     get ready(): boolean { return !!music; },

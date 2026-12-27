@@ -1,4 +1,4 @@
-// Ядро: функции расстояния из рубленых плоскостей, сетка (surface nets), запекание масок, упрощение.
+// Core: distance functions of hewn planes, mesh (surface nets), mask baking, simplification.
 export const rng = (seed) => {
   let s = (seed * 2654435761) >>> 0 || 1;
   const f = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -17,20 +17,20 @@ export const noise3 = (x, y, z) => {
   const b = mix(mix(hs3(i, j, k + 1), hs3(i + 1, j, k + 1), u), mix(hs3(i, j + 1, k + 1), hs3(i + 1, j + 1, k + 1), u), v);
   return mix(a, b, w) * 2 - 1;
 };
-// ---------- векторы и системы координат ----------
+// ---------- vectors and coordinate systems ----------
 export const V = {
   add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
   dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len: (a) => Math.hypot(...a), norm: (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
   cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], mix: (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)],
 };
-// матрица: 9 чисел поворота по строкам, перенос, масштаб
+// matrix: 9 rotation numbers by rows, translation, scale
 export const M = {
   id: () => ({ m: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0], s: 1 }),
-  euler(p = [0, 0, 0], r = [0, 0, 0], s = 1) { // порядок XYZ, как в three
+  euler(p = [0, 0, 0], r = [0, 0, 0], s = 1) { // XYZ order, as in three
     const [a, b, c, d, e, f] = [Math.cos(r[0]), Math.sin(r[0]), Math.cos(r[1]), Math.sin(r[1]), Math.cos(r[2]), Math.sin(r[2])];
     return { m: [c * e, -c * f, d, a * f + b * e * d, a * e - b * f * d, -b * c, b * f - a * e * d, b * e + a * f * d, a * c], t: p, s };
   },
-  frame(o, y, zh = [0, 0, 1], s = 1) { // ось Y вдоль y, Z как можно ближе к zh
+  frame(o, y, zh = [0, 0, 1], s = 1) { // Y axis along y, Z as close to zh as possible
     y = V.norm(y); let x = V.cross(y, zh); if (V.len(x) < 1e-4) x = V.cross(y, [1, 0, 0.01]); x = V.norm(x); const z = V.cross(x, y);
     return { m: [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]], t: o, s };
   },
@@ -38,7 +38,7 @@ export const M = {
   inv: (M, x, y, z) => { const m = M.m, i = 1 / M.s; x -= M.t[0]; y -= M.t[1]; z -= M.t[2]; return [(m[0] * x + m[3] * y + m[6] * z) * i, (m[1] * x + m[4] * y + m[7] * z) * i, (m[2] * x + m[5] * y + m[8] * z) * i]; },
   mul(A, B) { const a = A.m, b = B.m, m = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) m.push(a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]); return { m, t: M.pt(A, B.t), s: A.s * B.s }; },
 };
-// ---------- узлы SDF: {f, c, r} ----------
+// ---------- SDF nodes: {f, c, r} ----------
 export const node = (f, c, r) => ({ f, c, r });
 export function at(n, p = [0, 0, 0], r = [0, 0, 0], s = 1) { return tm(n, M.euler(p, r, s)); }
 export function tm(n, X) {
@@ -61,26 +61,26 @@ export const isect = (k, a, b) => { const F = a.f, G = b.f; return node((x, y, z
 export const cut = (k, a, planes) => { const F = a.f, P = planes; return node((x, y, z) => { let d = F(x, y, z); for (const q of P) d = smax(d, x * q[0] + y * q[1] + z * q[2] - q[3], k); return d; }, a.c, a.r); };
 export const offset = (a, o) => { const F = a.f; return node((x, y, z) => F(x, y, z) - o, a.c, a.r + o); };
 export const disp = (a, g, amp) => { const F = a.f; return node((x, y, z) => { const d = F(x, y, z); return d > amp * 3 || d < -amp * 3 ? d : d + g(x, y, z); }, a.c, a.r + amp); };
-// ---------- примитивы ----------
+// ---------- primitives ----------
 export const ball = (r) => node((x, y, z) => Math.sqrt(x * x + y * y + z * z) - r, [0, 0, 0], r);
 export const ell = (a, b, c) => node((x, y, z) => { const k0 = Math.hypot(x / a, y / b, z / c), k1 = Math.hypot(x / (a * a), y / (b * b), z / (c * c)); return k1 < 1e-6 ? -Math.min(a, b, c) : (k0 * (k0 - 1)) / k1; }, [0, 0, 0], Math.max(a, b, c));
 export const box = (a, b, c, k = 0.02) => node((x, y, z) => smax(smax(Math.abs(x) - a, Math.abs(y) - b, k), Math.abs(z) - c, k), [0, 0, 0], Math.hypot(a, b, c));
 export const poly = (P, k, r, c = [0, 0, 0]) => { const n = P.length, a = new Float64Array(n * 4); P.forEach((p, i) => { const l = Math.hypot(p[0], p[1], p[2]); a.set([p[0] / l, p[1] / l, p[2] / l, p[3] / l], i * 4); }); return node((x, y, z) => { let d = -1e6; for (let i = 0; i < n * 4; i += 4) d = smax(d, a[i] * x + a[i + 1] * y + a[i + 2] * z - a[i + 3], k); return d; }, c, r); };
 const fib = (n, R, jit) => { const o = []; for (let i = 0; i < n; i++) { const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996 + R() * jit; o.push(V.norm([Math.cos(a) * r + (R() - 0.5) * jit, y + (R() - 0.5) * jit, Math.sin(a) * r + (R() - 0.5) * jit])); } return o; };
-// гранёный эллипсоид: огибающая касательных плоскостей
+// faceted ellipsoid: envelope of tangent planes
 export const fell = (a, b, c, n = 22, k = 0.03, seed = 1, jit = 0.25, sym = false) => {
   const R = rng(seed); let D = fib(sym ? n * 2 : n, R, jit); if (sym) D = D.filter((d) => d[0] > -0.02).map((d) => (d[0] < 0.18 ? V.norm([0, d[1], d[2]]) : d));
   const p = poly(D.map((d) => [...d, Math.hypot(a * d[0], b * d[1], c * d[2]) * 0.96]), k, Math.max(a, b, c) * 1.22); return sym ? mirror(p) : p;
 };
-export const cone = (a, b, ra, rb) => { // капсула с разными радиусами
+export const cone = (a, b, ra, rb) => { // capsule with different radii
   const d = V.sub(b, a), l2 = V.dot(d, d) || 1e-9, c = V.mix(a, b, 0.5), [ax, ay, az] = a, [dx, dy, dz] = d;
   return node((x, y, z) => { x -= ax; y -= ay; z -= az; const t = clamp((x * dx + y * dy + z * dz) / l2); return Math.hypot(x - dx * t, y - dy * t, z - dz * t) - (ra + (rb - ra) * t); }, c, Math.sqrt(l2) / 2 + Math.max(ra, rb));
 };
-export const tube = (pts, rs, flat = 1, k = 0) => { // ломаная с переменным радиусом
+export const tube = (pts, rs, flat = 1, k = 0) => { // polyline with variable radius
   const cs = []; for (let i = 0; i < pts.length - 1; i++) cs.push(cone(pts[i], pts[i + 1], Array.isArray(rs) ? rs[i] : rs, Array.isArray(rs) ? rs[i + 1] : rs)); return U(k, cs);
 };
 export const bez = (p, n = 8) => { const o = []; for (let i = 0; i <= n; i++) { const t = i / n, q = p.length === 3 ? [(1 - t) ** 2, 2 * t * (1 - t), t * t] : [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3]; o.push([0, 1, 2].map((a) => p.reduce((s, v, j) => s + v[a] * q[j], 0))); } return o; };
-// гранёная призма вдоль Y от 0 до L, r0 внизу, r1 вверху
+// faceted prism along Y from 0 to L, r0 bottom, r1 top
 export const prism = (L, r0, r1, sides = 7, k = 0.02, o = {}) => {
   const cs = [], ph = o.ph ?? 0.3, sl = (r0 - r1) / L, q = 1 / Math.hypot(1, sl), bu = o.bulge || 0, sx = o.sx || 1, sz = o.sz || 1; for (let i = 0; i < sides; i++) { const a = ph + (i / sides) * 6.28318; cs.push(Math.cos(a), Math.sin(a)); }
   return node((x, y, z) => { let d = -1e6; const X = x / sx, Z = z / sz; for (let i = 0; i < cs.length; i += 2) d = smax(d, X * cs[i] + Z * cs[i + 1], k); const t = clamp(y / L); d = (d - (r0 + (r1 - r0) * t + bu * 4 * t * (1 - t))) * q * Math.min(sx, sz, 1); return smax(smax(d, y - L, k), -y, k); }, [0, L / 2, 0], Math.hypot(L / 2, Math.max(r0, r1) * 1.12 * Math.max(sx, sz, 1) + bu));
@@ -88,7 +88,7 @@ export const prism = (L, r0, r1, sides = 7, k = 0.02, o = {}) => {
 export const limb = (a, b, ra, rb, sides = 7, k = 0.025, o = {}) => { const d = V.sub(b, a); return tm(prism(V.len(d), ra, rb, sides, k, o), M.frame(a, d, o.z || [0, 0, 1])); };
 export const torus = (R, a, b = a, k = 0) => node((x, y, z) => { const q = Math.hypot(x, z) - R; if (k) return smax(Math.abs(q) - a, Math.abs(y) - b, k); const m = Math.hypot(q / a, y / b); return (m - 1) * Math.min(a, b); }, [0, 0, 0], R + Math.max(a, b) * 1.1);
 
-// ---------- сетка ----------
+// ---------- mesh ----------
 export function surface(n, h) {
   const F = n.f, R = n.r + h * 2, B = 6, lo = n.lo || n.c.map((v) => v - R), hi = n.hi || n.c.map((v) => v + R);
   const N = lo.map((v, i) => Math.ceil((hi[i] - v) / h / B) * B + 1), [nx, ny, nz] = N, sy = nx, sz = nx * ny, D = new Float32Array(nx * ny * nz);
@@ -118,7 +118,7 @@ export function surface(n, h) {
   return { P: Float64Array.from(P), T: Int32Array.from(T) };
 }
 
-// ---------- упрощение: квадрики в 5 измерениях (положение, потёртость, затенение) ----------
+// ---------- simplification: quadrics in 5 dimensions (position, wear, occlusion) ----------
 export function decimate(P, T, A, target, free = 1e-10, flipK = 0.35) {
   const n = P.length / 3, m = T.length / 3, K = 5, X = new Float64Array(n * K), QN = 21, Q = new Float64Array(n * QN);
   for (let i = 0; i < n; i++) { X[i * K] = P[i * 3]; X[i * K + 1] = P[i * 3 + 1]; X[i * K + 2] = P[i * 3 + 2]; X[i * K + 3] = A[i * 2]; X[i * K + 4] = A[i * 2 + 1]; }
@@ -135,12 +135,12 @@ export function decimate(P, T, A, target, free = 1e-10, flipK = 0.35) {
     const w = Math.hypot(...nrm(a, b, c)) / 6; addQ(a, w); addQ(b, w); addQ(c, w);
     for (const [u, v] of [[a, b], [b, c], [c, a]]) { const k = u < v ? u * n + v : v * n + u; const g = edges.get(k); edges.set(k, g === undefined ? t : -1); }
   }
-  for (const [k, t] of edges) if (t >= 0) { // открытый край держим плоскостью
+  for (const [k, t] of edges) if (t >= 0) { // hold the open edge with a plane
     const v = k % n, u = (k - v) / n, N = V.norm(nrm(tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2])), d = [P[v * 3] - P[u * 3], P[v * 3 + 1] - P[u * 3 + 1], P[v * 3 + 2] - P[u * 3 + 2]], l = V.len(d), b = V.norm(V.cross(d, N)), D = -(b[0] * P[u * 3] + b[1] * P[u * 3 + 1] + b[2] * P[u * 3 + 2]), z = [...b, 0, 0];
     let o = 0; for (let i = 0; i < K; i++) for (let j = i; j < K; j++) q[o++] = z[i] * z[j]; for (let i = 0; i < K; i++) q[o++] = z[i] * D; q[o] = D * D; addQ(u, l * l); addQ(v, l * l);
   }
   const ev = (a, b, x) => { const oa = a * QN, ob = b * QN, ox = x * K; let s = 0, o = 0; for (let i = 0; i < K; i++) for (let j = i; j < K; j++, o++) s += (Q[oa + o] + Q[ob + o]) * X[ox + i] * X[ox + j] * (i === j ? 1 : 2); for (let i = 0; i < K; i++, o++) s += 2 * (Q[oa + o] + Q[ob + o]) * X[ox + i]; return s + Q[oa + o] + Q[ob + o]; };
-  // куча
+  // heap
   let hc = new Float64Array(edges.size * 4 + 64), ha = new Int32Array(hc.length), hb = new Int32Array(hc.length), hv = new Int32Array(hc.length), hn = 0; const ver = new Int32Array(n);
   const grow = () => { const g = (A, C) => { const z = new C(A.length * 2); z.set(A); return z; }; hc = g(hc, Float64Array); ha = g(ha, Int32Array); hb = g(hb, Int32Array); hv = g(hv, Int32Array); };
   const put = (i, c, a, b, v) => { hc[i] = c; ha[i] = a; hb[i] = b; hv[i] = v; };
@@ -163,7 +163,7 @@ export function decimate(P, T, A, target, free = 1e-10, flipK = 0.35) {
   return { keep, T: out };
 }
 
-// ---------- сборка модели ----------
+// ---------- model build ----------
 // part: {n: SDF, mat, col, h, tris, uvw, wear, layer, hide}
 export const MAT = { stone: 0, wood: 1, cloth: 2, leather: 3, metal: 4, skin: 5, leaf: 6, fur: 7, horn: 8, moss: 9, hair: 10, eye: 11, plain: 12, gem: 13, mush: 14, hood: 15, cyl: 16, knit: 17, engr: 18, lstitch: 19, bcuff: 22, gcuff: 23 };
 export function build(parts, opt = {}) {
@@ -176,11 +176,11 @@ export function build(parts, opt = {}) {
     const h = p.h || opt.h || 0.02, F = p.n.f, reach = 0.35 * aoS;
     if (p.ghost) continue;
     const near = solid.filter((q) => q !== p && !(q.ghost && q.tag === p.tag) && Math.hypot(q.n.c[0] - p.n.c[0], q.n.c[1] - p.n.c[1], q.n.c[2] - p.n.c[2]) < q.n.r + p.n.r + reach), others = near.length ? U(0, near.map((q) => q.n)).f : () => 1e6, hard = near.filter((q) => !q.ghost), othersC = hard.length ? U(0, hard.map((q) => q.n)).f : () => 1e6;
-    if (p.mesh) { // готовая сетка: ткань, пряди, вязка. Затенение от соседей плюс своё
+    if (p.mesh) { // ready mesh: cloth, strands, knit. Occlusion from neighbors plus its own
       const m = p.mesh, n = m.pos.length / 3, g = (out[p.layer || 'main'] ??= { pos: [], nor: [], col: [], bake: [], uvw: [], idx: [] }), b0 = g.pos.length / 3, cf = typeof p.col === 'function' ? p.col : null, cc = cf ? null : hex(p.col);
       for (let i = 0; i < n; i++) { const x = m.pos[i * 3], y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2], g0 = [m.nor[i * 3], m.nor[i * 3 + 1], m.nor[i * 3 + 2]]; let oc = 0; const HS = [0.03, 0.07, 0.14, 0.26]; for (const l0 of HS) { const l = l0 * aoS, X = x + g0[0] * l, Y = y + g0[1] * l, Z = z + g0[2] * l; oc += 0.25 * clamp(1 - Math.min(others(X, Y, Z), Y - ground) / l, 0, 1.2); }
         const c = cf ? cf(x, y, z, g0[1], i) : cc; g.pos.push(x, y, z); g.nor.push(...g0); g.col.push(c[0], c[1], c[2]); g.bake.push(clamp((1 - oc * 1.05) * (m.ao ? m.ao[i] : 1)), m.ed[i], m.cv[i], p.id ?? MAT[p.mat] ?? 12); g.uvw.push(m.uvw[i * 3], m.uvw[i * 3 + 1], m.uvw[i * 3 + 2]); }
-      const at0 = (a, i) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]]; // обход вершин согласуем с нормалями, иначе одностороннему материалу грань не видна
+      const at0 = (a, i) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]]; // match vertex winding with normals, otherwise a one-sided material does not show the face
       for (let t = 0; t < m.idx.length; t += 3) { let [i, j, k] = [m.idx[t], m.idx[t + 1], m.idx[t + 2]]; if (p.layer !== 'cloth') { const c = V.cross(V.sub(at0(m.pos, j), at0(m.pos, i)), V.sub(at0(m.pos, k), at0(m.pos, i))), q = V.add(V.add(at0(m.nor, i), at0(m.nor, j)), at0(m.nor, k)); if (V.dot(c, q) < 0) [j, k] = [k, j]; } g.idx.push(b0 + i, b0 + j, b0 + k); } p.done(); continue; }
     let { P, T } = surface(p.n, h); if (!T.length) continue; const n = P.length / 3;
     if (p.cull !== false && near.length) { const ins = new Uint8Array(n); for (let i = 0; i < n; i++) ins[i] = othersC(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]) < -(p.cull ?? h * 0.8) ? 1 : 0; const Q = []; for (let t = 0; t < T.length; t += 3) if (!(ins[T[t]] && ins[T[t + 1]] && ins[T[t + 2]])) Q.push(T[t], T[t + 1], T[t + 2]); T = Q; if (!T.length) continue; }
@@ -203,7 +203,7 @@ export function build(parts, opt = {}) {
       g.pos.push(x, y, z); g.nor.push(...n0); const c = cf ? cf(...cp, n0[1]) : cc; g.col.push(c[0], c[1], c[2]);
       g.bake.push(bk[0], bk[1], bk[2], p.id ?? MAT[p.mat] ?? 12); const u = p.uvw ? wrapU(p.uvw(...cp)) : X ? M.inv(X, x, y, z) : [x, y, z]; g.uvw.push(u[0] + (p.uvw || p.loc ? 0 : sd * 3.1), u[1] + (p.uvw || p.loc ? 0 : sd * 1.7), u[2]); return g.pos.length / 3 - 1;
     };
-    if (p.facets) { // каждая грань: плоская середина и фаска к соседям
+    if (p.facets) { // each face: a flat middle and a bevel toward neighbors
       const Vt = d.keep.map((v) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]), m = d.T.length / 3, fn = [], ct = [], ar = [], em = new Map(), nv = Vt.length;
       for (let t = 0; t < m; t++) { const [i, j, k] = [d.T[t * 3], d.T[t * 3 + 1], d.T[t * 3 + 2]], c = V.cross(V.sub(Vt[j], Vt[i]), V.sub(Vt[k], Vt[i])); ar.push(V.len(c) / 2); fn.push(V.norm(c)); ct.push(V.mul(V.add(V.add(Vt[i], Vt[j]), Vt[k]), 1 / 3)); for (const [u, v] of [[i, j], [j, k], [k, i]]) { const q = u < v ? u * nv + v : v * nv + u; (em.get(q) || em.set(q, []).get(q)).push(t); } }
       const bw = p.bev || 0.012, ao = new Map(), soft = p.soft ?? 0.0, vn = d.keep.map((v) => [N[v * 3], N[v * 3 + 1], N[v * 3 + 2]]);
@@ -212,7 +212,7 @@ export function build(parts, opt = {}) {
         if (p.wrap) { uRef = null; uRef = p.uvw(...ct[t])[0]; }
         const inn = [0, 1, 2].map((i) => { const j = (i + 1) % 3, k = (i + 2) % 3, a = 1 - bc[j] - bc[k]; return V.add(V.add(V.mul(C3[i], a), V.mul(C3[j], bc[j])), V.mul(C3[k], bc[k])); });
         const iv = inn.map((q, i) => { const nn = soft ? V.norm(V.mix(n0, vn[id[i]], soft)) : n0; return emit(...q, nn, [occ(...q, n0), 0, 0]); }); g.idx.push(...iv);
-        for (let k = 0; k < 3; k++) { // ребро напротив k: вершины i, j
+        for (let k = 0; k < 3; k++) { // edge opposite k: vertices i, j
           const i = (k + 1) % 3, j = (k + 2) % 3, u = id[i], v = id[j], q = u < v ? u * nv + v : v * nv + u, o = em.get(q).find((z) => z !== t); let ne = n0, ed = 0.6, cv = 0;
           if (o !== undefined) { ne = V.norm(V.add(n0, fn[o])); const an = Math.acos(clamp(V.dot(n0, fn[o]), -1, 1)), cx = V.dot(n0, V.sub(ct[o], ct[t])) < 0; ed = cx ? clamp((an - 0.12) * 1.5) : 0; cv = cx ? 0 : clamp(an * 1.2); if (an < 0.05) { ne = n0; } }
           const mk = (c) => { const key = q * 4 + (c === u ? 0 : 1); let a = ao.get(key); if (a === undefined) ao.set(key, (a = occ(...Vt[c], vn[c]))); return emit(...Vt[c], ne, [a, ed, cv]); }; const a = mk(u), b = mk(v); g.idx.push(a, b, iv[j], a, iv[j], iv[i]);
@@ -226,7 +226,7 @@ export function build(parts, opt = {}) {
   if (process.env.STAT) { const m = {}; for (const [k, v] of stat) m[k] = (m[k] || 0) + v; console.log(JSON.stringify(m)); }
   return out;
 }
-// ---------- формат: JSON-заголовок и массивы ----------
+// ---------- format: JSON header and arrays ----------
 export function pack(groups) {
   const head = {}, bufs = []; let off = 0;
   for (const [k, g] of Object.entries(groups)) { const h = (head[k] = {}); for (const [a, v] of Object.entries(g)) { const arr = a === 'idx' ? Uint32Array.from(v) : Float32Array.from(v); h[a] = [off, arr.length]; bufs.push(arr); off += arr.byteLength; } }

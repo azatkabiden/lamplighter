@@ -3,12 +3,12 @@ import { shape } from './make.ts';
 import { cos, sin } from './math.ts';
 import type { Action, Actor, Blow } from './types.ts';
 
-/** Удар идёт чуть впереди тела, иначе оно толкало бы героя перед собой, не раня. */
+/** The hit goes slightly ahead of the body, otherwise it would push the hero ahead without wounding. */
 const FRONT = 0.4;
 
 /**
- * Удар телом в рывке, каждый шаг. Общее правило всех рывков: опасно ровно то, что нарисовано.
- * Бьёт только ту часть, что лежит на полосе замаха: ни за её концом, ни сбоку. Каждого раз за рывок.
+ * Body hit in a dash, every tick. Common rule of all dashes: exactly what is drawn is dangerous.
+ * Hits only the part lying on the windup strip: not past its end nor aside. Each once per dash.
  */
 export function sweep(s: Sim, me: Actor, act: Action, blow: Blow): void {
   const lane = s.zone(act.zone);

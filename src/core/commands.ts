@@ -1,6 +1,6 @@
 import type { Button, Difficulty, Slot } from './types.ts';
 
-/** Разовые действия игрока и интерфейса. У каждого ровно один модуль-исполнитель. Отказ: событие denied. */
+/** One-off actions of player and UI. Each has exactly one executing module. Refusal: event denied. */
 export interface CommandMap {
   // hero
   equip: { uid: string };
@@ -34,26 +34,26 @@ export interface CommandMap {
   trialStart: { index: 0 | 1 | 2; date: string };
   trialPick: { index: 0 | 1 | 2 };
   decor: { id: string };
-  /** app присылает дату YYYY-MM-DD и часы (мс с 1970) при запуске и раз в минуту: своих часов у sim нет. Исполняет trials. */
+  /** app sends date YYYY-MM-DD and clock (ms since 1970) at start and once a minute: sim has no clock. Executed by trials. */
   clock: { date: string; now: number };
-  // только для разработки: app принимает их лишь с ?dev
+  // development only: app accepts them only with ?dev
   dev: { what: string; value: number; ref: string };
 }
 export type CommandType = keyof CommandMap;
 export type Command = { [K in CommandType]: { type: K } & CommandMap[K] }[CommandType];
 export type CommandOf<K extends CommandType> = { type: K } & CommandMap[K];
 
-/** Ввод одного шага: человек, бот и повтор дают одно и то же. */
+/** Input of one tick: human, bot and replay give the same. */
 export interface Input {
-  /** Ходьба в осях мира, длина до 1. */
+  /** Walking in world axes, length up to 1. */
   moveX: number; moveZ: number;
-  /** Точка прицела на земле. */
+  /** Aim point on the ground. */
   aimX: number; aimZ: number;
   held: Record<Button, boolean>;
-  /** Нажатия с прошлого шага: короткое нажатие не теряется. */
+  /** Presses since the previous tick: a short press is not lost. */
   pressed: Button[];
   commands: Command[];
-  /** Настройка «доводка удара». */
+  /** "Strike aim assist" setting. */
   assist: boolean;
 }
 export type { Slot };

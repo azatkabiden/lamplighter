@@ -4,9 +4,9 @@ import { inside, shape } from './make.ts';
 import { atan2, cos, exp, log, PI, pow, sin, wrap } from './math.ts';
 import { int, makeRng, next, weighted } from './rng.ts';
 
-const near = (a: number, b: number, eps: number, what: string): void => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} вместо ${b}`);
+const near = (a: number, b: number, eps: number, what: string): void => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} instead of ${b}`);
 
-test('своя математика совпадает с настоящей', () => {
+test('own math matches the real one', () => {
   for (let i = -400; i <= 400; i++) {
     const x = i * 0.137;
     near(sin(x), Math.sin(x), 1e-9, `sin ${x}`);
@@ -21,21 +21,21 @@ test('своя математика совпадает с настоящей', (
   near(wrap(7), 7 - 2 * Math.PI, 1e-12, 'wrap');
 });
 
-test('поток случайности: ровный, независимый, продолжается из сохранённого состояния', () => {
+test('random stream: even, independent, continues from saved state', () => {
   const a = makeRng(5, 'loot'), b = makeRng(5, 'ai');
   let sum = 0;
   for (let i = 0; i < 20000; i++) sum += next(a);
-  near(sum / 20000, 0.5, 0.01, 'среднее');
+  near(sum / 20000, 0.5, 0.01, 'mean');
   assert.notEqual(next(a), next(b));
   const copy = JSON.parse(JSON.stringify(a));
   assert.deepEqual([next(a), next(a)], [next(copy), next(copy)]);
   const counts = [0, 0, 0];
   for (let i = 0; i < 10000; i++) counts[weighted(a, [70, 27, 3])]++;
-  near(counts[0] / 10000, 0.7, 0.02, 'вес');
+  near(counts[0] / 10000, 0.7, 0.02, 'weight');
   for (let i = 0; i < 1000; i++) assert.ok([1, 2, 3].includes(int(a, 1, 3)));
 });
 
-test('фигуры', () => {
+test('shapes', () => {
   const sector = shape({ kind: 'sector', r: 2, arc: PI / 2 });
   assert.ok(inside(sector, 0, 0, 0, 1.5, 0, 0.1));
   assert.ok(!inside(sector, 0, 0, 0, 0, 1.5, 0.1));
@@ -45,7 +45,7 @@ test('фигуры', () => {
   assert.ok(!inside(line, 0, 0, 0, 8, 0.8, 0.1));
   assert.ok(!inside(line, 0, 0, 0, -1, 0, 0.1));
   const ring = shape({ kind: 'ring', r: 6, r0: 5, gaps: [0, 0.6] });
-  assert.ok(!inside(ring, 0, 0, 0, 5.5, 0, 0.3), 'в проходе безопасно');
+  assert.ok(!inside(ring, 0, 0, 0, 5.5, 0, 0.3), 'safe in the gap');
   assert.ok(inside(ring, 0, 0, 0, 0, 5.5, 0.3));
   assert.ok(!inside(ring, 0, 0, 0, 0, 3, 0.3));
 });

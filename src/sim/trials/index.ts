@@ -7,35 +7,35 @@ import { STORAGE, TRIALS } from '../../data/rules.ts';
 
 interface Trial {
   level: string; difficulty: Difficulty; power: number; conditions: string[];
-  /** Вещь на время. */
+  /** Temporary item. */
   slot: 'melee' | 'ranged'; family: string;
   embers: number;
-  /** Награда за эту дату уже выдана. */
+  /** Reward for this date already given. */
   done: boolean;
-  /** Сегодня его уже начинали: до победы только награда дня, без находок и опыта. */
+  /** Already started today: until a win only the day reward, no finds or XP. */
   tried?: boolean;
 }
 interface Chest { day: string; choice: Item[] }
 interface Part {
   day: string; list: Trial[];
-  /** Когда приняли этот день: по часам, мс, и по времени игры, с. */
+  /** When this day was taken: by clock, ms, and by game time, s. */
   at: number; played: number;
-  /** Что награждено: 'дата:номер'. Отсюда ничего не убирают, поэтому перевод часов второй награды не даёт. */
+  /** What was rewarded: 'date:number'. Nothing is removed from here, so changing the clock gives no second reward. */
   paid: string[];
-  /** Что начинали, по тому же ключу: Сила и правила закреплены первым входом. Старые записи раздела не знают. */
+  /** What was started, same key: Power and rules fixed at first entry. Old records lack the section. */
   begun?: Record<string, Pick<Trial, 'power' | 'difficulty'>>;
-  /** Открытые сундуки по порядку: первый ждёт выбора. За один день он бывает один. */
+  /** Opened chests in order: the first awaits a choice. There's one per day. */
   chests: Chest[]; keys: string[];
-  /** Идущее испытание. */
-  run: { day: string; index: number; seed: number; trial: Trial; /** Повторный заход. */ again?: boolean } | null;
+  /** Ongoing trial. */
+  run: { day: string; index: number; seed: number; trial: Trial; /** Repeat entry. */ again?: boolean } | null;
 }
 interface State {
   date: string; now: number;
-  /** Остальное есть, когда доска Тихона открыта и день уже наступил. */
+  /** The rest exists when Tikhon's board is open and the day has come. */
   day?: string; list?: Trial[];
   nextIn?: number; clock?: 'ok' | 'early' | 'back';
   chest?: 'closed' | 'open' | 'taken'; chestDay?: string; choice?: Item[];
-  /** Страж испытания повержен: когда показать итоги. */
+  /** Trial guardian defeated: when to show results. */
   endAt?: number;
 }
 declare module '../../core/types.ts' {
@@ -44,7 +44,7 @@ declare module '../../core/types.ts' {
 }
 
 const WAIT = TRIALS.resetHours * 3600, DAY = 24 * 3600;
-/** Столько секунд после победы, чтобы увидеть её и подобрать находки. */
+/** This many seconds after the win, to see it and pick up finds. */
 const AFTER = 4;
 const SLOTS: Slot[] = ['melee', 'ranged', 'armor'];
 
@@ -54,16 +54,16 @@ const played = (s: Sim): number => s.w.profile.playSeconds + s.w.time;
 const keyOf = (day: string, index: number): string => `${day}:${index}`;
 const paid = (p: Part, day: string, index: number): boolean => p.paid.includes(keyOf(day, index));
 
-// ───────────── Три вылазки дня
+// ───────────── Three daily runs
 
-/** Сила героя по самым сильным вещам, включая сумку и сундук: снять вещи ради лёгкого испытания нельзя. */
+/** Hero power by the strongest items, including bag and chest: can't take items off for an easy trial. */
 function strength(s: Sim): number {
   const { bag, chest } = s.w.profile, all = [...bag, ...chest].filter((it) => !it.temporary);
   return SLOTS.reduce((sum, slot) => sum + all.reduce((v, it) => (it.slot === slot ? Math.max(v, it.power) : v), 1), 0) / SLOTS.length;
 }
 const openTo = (s: Sim): Difficulty => (s.campaign.unlocked('difficulty:dark') ? 'dark' : s.campaign.unlocked('difficulty:night') ? 'night' : 'dusk');
 
-/** count условий, которые сочетаются. */
+/** count conditions that combine. */
 function conditionsOf(rng: RngState, count: number): string[] {
   const out: string[] = [];
   let pool = Object.values(data.conditions);
@@ -75,7 +75,7 @@ function conditionsOf(rng: RngState, count: number): string[] {
   return out;
 }
 
-/** Р и награда по нынешней Силе героя, пока испытание не начинали. Остальное решила дата. */
+/** P and reward by current hero Power until the trial is started. The date decided the rest. */
 function fit(s: Sim, t: Trial, day: string, index: number): void {
   const fixed = part(s).begun?.[keyOf(day, index)];
   t.tried = !!fixed;
@@ -97,9 +97,9 @@ function draw(s: Sim, day: string): Trial[] {
   });
 }
 
-// ───────────── Часы
+// ───────────── Clock
 
-/** Сколько ещё ждать новой даты, с. Часы ушли назад: считаем время игры. */
+/** How long to wait for a new date, s. Clock went back: count game time. */
 function wait(s: Sim, p: Part): number {
   const { now } = s.w.mod.trials;
   return Math.max(0, WAIT - (now < p.at ? played(s) - p.played : (now - p.at) / 1000));
@@ -113,14 +113,14 @@ function tell(s: Sim): void {
   m.list = p.list;
   m.nextIn = wants;
   m.clock = back ? 'back' : m.date > p.day && wants > 0 ? 'early' : 'ok';
-  // Срок вышел, а полночь ещё нет: часового пояса мы не знаем, но позже суток от начала дня она не наступит.
+  // Time's up but no midnight yet: we don't know the time zone, but it comes no later than a day after day start.
   if (!wants && m.date === p.day) m.nextIn = Math.max(0, p.at / 1000 + DAY - m.now / 1000);
   m.chest = first ? 'open' : p.keys.includes(p.day) ? 'taken' : 'closed';
   m.chestDay = first?.day ?? (m.chest === 'taken' ? p.day : '');
   m.choice = first?.choice ?? [];
 }
 
-/** Время от app: сменить день, если пора. Дата, которая уже была, вернётся со своими отметками о наградах. */
+/** Time from app: change the day if due. A date already seen returns with its reward marks. */
 function tick(s: Sim): void {
   const m = s.w.mod.trials;
   if (m.date && s.campaign.unlocked('service:trials') && s.w.profile.beacons.dusk > 0) {
@@ -131,20 +131,20 @@ function tick(s: Sim): void {
   tell(s);
 }
 
-// ───────────── Награды
+// ───────────── Rewards
 
 function hand(s: Sim, item: Item): void {
   s.loot.give(item);
   s.emit('pickup', { kind: 'item', amount: 1, ref: '', item, ...(s.w.profile.wagon.includes(item) ? { wagon: true } : {}) });
 }
 
-/** Испытание пройдено. Один раз за дату, откуда бы ни позвали. */
+/** Trial passed. Once per date, wherever called from. */
 function reward(s: Sim): void {
   const p = part(s), { run } = p;
   if (!run || paid(p, run.day, run.index)) return;
   p.paid.push(keyOf(run.day, run.index));
   const { power, embers } = run.trial;
-  // За время вылазки день мог смениться: тогда на доске уже другие.
+  // The day may have changed during the run: then the board already holds others.
   if (p.day === run.day) Object.assign(p.list[run.index], { power, embers, done: true });
   s.loot.embers(embers, 'trial');
   const { news } = s.w.mod.campaign;
@@ -162,19 +162,19 @@ function reward(s: Sim): void {
   tell(s);
 }
 
-/** Первый вход закрепляет Силу и правила. true: сегодня сюда уже входили. */
+/** First entry fixes Power and rules. true: already entered today. */
 function begin(p: Part, { day, index, trial: { power, difficulty } }: Pick<NonNullable<Part['run']>, 'day' | 'index' | 'trial'>): boolean {
   const begun = (p.begun ??= {}), key = keyOf(day, index), again = key in begun;
   if (!again) begun[key] = { power, difficulty };
   return again;
 }
 
-/** Идёт испытание с доски, а не мир, собранный мимо неё. */
+/** A trial from the board is running, not a world built past it. */
 const live = (s: Sim): boolean => s.w.run.kind === 'trial' && s.w.profile.parts.trials?.run?.seed === s.w.run.seed;
 
 /**
- * Испытания дня. Дату и часы шлёт app командой clock. День, список и награды лежат в прогрессе, экран читает mod.trials.
- * Новый день наступает не раньше 20 ч после прошлого, поэтому перевод часов вперёд только тратит будущие даты.
+ * Daily trials. app sends date and time via the clock command. Day, list and rewards are in progress, the screen reads mod.trials.
+ * A new day comes no earlier than 20 h after the last, so moving the clock forward only spends future dates.
  */
 export const trials: Module<'trials'> = {
   name: 'trials',
@@ -187,20 +187,20 @@ export const trials: Module<'trials'> = {
     tell(s);
     if (!live(s)) return;
     const p = part(s), { day, index, trial: t, again } = p.run!;
-    // Повтор после ухода или гибели тоже пуст: иначе первые сундуки собирали бы сколько угодно раз.
+    // A repeat after leaving or dying is empty too: else the first chests could be farmed any number of times.
     s.w.mod.loot.barren = !!again || paid(p, day, index);
-    // А вот в счёт вылазок идёт первая победа дня, с какого бы захода она ни была.
+    // But the day's first win counts toward runs, whatever entry it was.
     s.w.mod.loot.idle = paid(p, day, index);
-    // Сила вещи как у героя: добавка трудного испытания и поблажка лёгкого остаются на врагах.
+    // Item Power as the hero's: the hard trial bonus and easy one's slack stay on foes.
     s.loot.lend(t.slot, t.family, Math.max(1, t.power - TRIALS.power[index]));
   },
-  // После загрузки списки в мире и в прогрессе это уже разные объекты.
+  // After loading, the lists in world and progress are different objects.
   resume(s) {
     s.w.mod.trials ??= blank();
     const { run } = s.w.profile.parts.trials ?? {};
-    // Испытание из записи, где начатое ещё не помнили.
+    // Trial from a record that didn't remember started ones yet.
     if (run) begin(part(s), run);
-    // Запись, где выданное успели снять: оно снова в руках.
+    // Record where the issued item had been taken off: it's in hand again.
     const { bag, worn } = s.w.profile, given = live(s) ? bag.find((it) => it.temporary && worn[it.slot] !== it.uid) : null;
     if (given) s.command({ type: 'equip', uid: given.uid });
     tell(s);

@@ -8,13 +8,13 @@ import { repeated } from '../common/ferry.ts';
 import { sheltered } from './storm.ts';
 
 const N = data.levels['4-2'].numbers;
-/** Вал шириной LANE м: на широкий склон их встаёт несколько рядом. Гул WARN с, катится SPEED м/с, следующий через EVERY с после прошлого гула. */
+/** Wave LANE m wide: several stand side by side on a wide slope. Rumble WARN s, rolls SPEED m/s, next one EVERY s after the last rumble. */
 export const LANE = 6, WARN = 3, SPEED = 11, EVERY = 8;
 const DEPTH = 1.5, FIRST = 0.5;
 const DEF = 'pass.avalanche';
 const snow = crusher('avalanche', 4);
 
-/** Крайние валы встают рядом с тем, что на карте. Склон помнит каждый: где верх, ширина и длина. */
+/** Outer waves stand next to the one on the map. The slope remembers each: where the top is, width and length. */
 export function pile(s: Sim): void {
   for (const p of s.w.props.filter((q) => q.def === DEF)) {
     const top = { x: p.x, z: p.z }, tags = s.map.spots.find((q) => q.id === p.spot)?.tags ?? [], w = tag(tags, 'w', 24), run = tag(tags, 'run', 26), n = Math.max(1, Math.floor(w / LANE + 0.5));
@@ -25,22 +25,22 @@ export function pile(s: Sim): void {
     }
   }
 }
-/** Место на склоне: вниз от верха и вбок от середины. */
+/** Slope position: down from the top and sideways from the middle. */
 const onSlope = (p: Prop, a: { x: number; z: number }): { down: number; side: number } => { const c = cos(p.face), n = sin(p.face), dx = a.x - p.data.x, dz = a.z - p.data.z; return { down: dx * c + dz * n, side: dz * c - dx * n }; };
 const parts = (s: Sim, p: Prop): Prop[] => s.w.props.filter((q) => q === p || (q.def === DEF && q.data.lead === p.id));
 const set = (s: Sim, p: Prop, state: string, time?: number): void => { for (const q of parts(s, p)) { q.vx = q.vz = 0; if (q === p) s.level.setProp(q, state, time); else s.level.setProp(q, state); } };
-/** Вернуть валы наверх. */
+/** Return waves to the top. */
 function home(s: Sim, p: Prop): void { for (const q of parts(s, p)) { q.x = q.px = q.data.hx; q.z = q.pz = q.data.hz; } set(s, p, 'idle'); snow.clear(p); }
 
 /**
- * 4-2: герой ступил на склон, и 40 с сверху идут валы. Кто за стеной или в укрытии, того не сбивает: и героя, и врагов.
- * idle: стоит наверху; hot: гул и полоса на земле; run: катится. Состояния ведёт вал с карты, соседи повторяют.
+ * 4-2: the hero stepped on the slope, and waves come from above for 40 s. One behind a wall or in shelter isn't knocked down: hero and foes alike.
+ * idle: stands at top; hot: rumble and strip on the ground; run: rolling. The map wave drives states, neighbors follow.
  */
 export const avalanche: PropBehaviour = {
   step(s, p, dt) {
     const d = p.data, me = s.hero.actor(), now = s.w.time;
     if (d.lead) return;
-    // Погиб, хоть бы и под самим валом: бежать заново.
+    // Died, even under the wave: run again.
     if (me.hp <= 0) d.end = 0;
     if (p.state === 'run') {
       d.way = Math.min(d.run, d.way + SPEED * dt);

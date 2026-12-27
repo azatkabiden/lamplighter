@@ -1,4 +1,4 @@
-// Луна и Месяц в полёте, плашмя.
+// Moon and Crescent in flight, flat.
 import { moon } from './moon.ts';
 
 export default moon(false);

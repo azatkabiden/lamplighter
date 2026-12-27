@@ -1,10 +1,10 @@
 import { piece } from '../format.ts';
 
-/** Места перевала и города для пробных миров: на них видно и проверяется механика, пока нет настоящих кусков. По одному на уровень. */
+/** Pass and city spots for test worlds: mechanics are seen and checked on them until there are real pieces. One per level. */
 const EMPTY = ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
 
 export const passPlaces = [
-  // Вагончик над пропастью. Обход по краям длиннее. На том берегу кабинка Тихона.
+  // Car over the chasm. The way around the edges is longer. On the far side Tikhon's cabin.
   piece('pass', {
     id: 'pass.sample.gondola', role: 'special', size: [40, 32], exits: 'w1 e4 e1 s1',
     map: ['', '', '', '........oooooooooooooooooooooooo', '........oooooooooooooooooooooooo', '........oooooooooooooooooooooooo', '........oooooooooooooooooooooooo', '........oooooooooooooooooooooooo', '........oooooooooooooooooooooooo', '', '', '', '', '', '', ''],
@@ -14,7 +14,7 @@ export const passPlaces = [
     ],
     layouts: [['foe 35,26 far', 'chest 5,29', 'note 4,26'], ['foe 5,26 far', 'chest 5,29', 'note 28,4'], ['foe 34,27 far', 'chest 18,29', 'note 36,27']],
   }),
-  // Склон сверху вниз, укрытия шахматкой, обход слева.
+  // Slope top to bottom, shelters in a checkerboard, way around on the left.
   piece('pass', {
     id: 'pass.sample.slope', role: 'special', size: [40, 32], exits: 'w1 e4 w4 n3',
     map: EMPTY,
@@ -25,7 +25,7 @@ export const passPlaces = [
     ],
     layouts: [['foe 20,29 far', 'chest 37,2.5', 'note 3,28'], ['foe 36,29 far', 'chest 3,29', 'note 3,10'], ['foe 5,28 far', 'chest 20,29.5', 'note 37,3']],
   }),
-  // Зал зеркал: телескоп слева, дверь справа внизу закрывает короткий ход через стену.
+  // Mirror hall: telescope on the left, a door at bottom right closes the short way through the wall.
   piece('pass', {
     id: 'pass.sample.mirrors', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: EMPTY,
@@ -40,7 +40,7 @@ export const passPlaces = [
 ];
 
 export const cityPlaces = [
-  // Трамвай через весь квартал.
+  // Tram across the whole block.
   piece('city', {
     id: 'city.sample.tram', role: 'special', size: [40, 32], exits: 'w1 e4 e1 s1',
     map: EMPTY,
@@ -52,7 +52,7 @@ export const cityPlaces = [
     ],
     layouts: [['foe 24,29 far', 'chest 37,8', 'note 3,29'], ['foe 5,9 far', 'chest 12,29.5', 'note 20,3'], ['foe 26,4 far', 'chest 36,28', 'note 14,4']],
   }),
-  // Площадь: круг часов 8 м чист, укрытие и окна по краям.
+  // Square: the 8 m clock circle is clear, cover and windows at the edges.
   piece('city', {
     id: 'city.sample.clock', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: EMPTY,
@@ -60,7 +60,7 @@ export const cityPlaces = [
     spots: ['foe 14,10 26,10 14,22 26,22 20,6 5,24 35,8 20,27', 'prop 20,16 city.hand r=0.6', 'decor 20,16 city.plaza', 'prop 5.5,4.4@90 34.5,27.6@270 city.window r=0.5'],
     layouts: [['foe 33,17 far', 'chest 36,3', 'note 4,29'], ['foe 7,12 far', 'chest 4,29', 'note 36,3'], ['foe 26,28 far', 'chest 37,22', 'note 4,9']],
   }),
-  // Четыре рамы по кругу, ворота открывают ход посередине стены.
+  // Four frames in a circle, the gate opens a way through the middle of the wall.
   piece('city', {
     id: 'city.sample.tower', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: EMPTY,

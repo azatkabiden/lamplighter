@@ -2,25 +2,25 @@ import type { Difficulty, RunKind } from '../../core/types.ts';
 import { hashText } from '../../core/rng.ts';
 
 /**
- * Файл: `fonar <версия> <сумма>`, строка заголовка (Head), строка с миром.
- * Первая строка и сумма одинаковы во всех версиях: по ним старая игра узнаёт файл новой и не трогает его.
- * Версия 1: голый мир без заголовка и суммы, так писал первый каркас.
+ * File: `fonar <version> <checksum>`, a header line (Head), a line with the world.
+ * The first line and checksum are the same in all versions: an old game recognizes a newer file by them and leaves it alone.
+ * Version 1: a bare world without header or checksum, as the first skeleton wrote it.
  */
 export const FORMAT = 2;
 
-/** Сводка места: экран сохранений рисуется без разбора мира. Картинку выбирают по level и beacons. */
+/** Slot summary: the saves screen is drawn without parsing the world. The picture is chosen by level and beacons. */
 export interface Card {
   kind: RunKind; level: string; difficulty: Difficulty;
   heroLevel: number; seconds: number; createdAt: number;
   beacons: Record<Difficulty, number>;
 }
 export interface Head {
-  /** Номер записи: растёт всегда, самая свежая копия та, где он больше. */
+  /** Write number: always grows, the freshest copy is the one with the larger. */
   seq: number;
-  /** Часы компьютера, мс. */
+  /** Computer clock, ms. */
   time: number;
   packed: boolean;
-  /** Версия мира (SAVE_VERSION). Нет у первых файлов и у настроек. */
+  /** World version (SAVE_VERSION). Absent in the first files and in settings. */
   world?: number;
   card: Card | null;
 }
@@ -57,27 +57,27 @@ function futureSeq(head: string): number {
   try { return Number((JSON.parse(head) as Head).seq) || Infinity; } catch { return Infinity; }
 }
 
-// ───────────── Сжатие
+// ───────────── Compression
 
 /*
- * Последняя запись при закрытии страницы идёт с keepalive, а браузер пускает так не больше 64 КБ.
- * Своё, а не CompressionStream: тот асинхронный и не успевает.
- * Каждый бит предсказывается по 1, 3 и 6 прошлым байтам и пишется арифметическим кодом. Считает десятки мс, в бою не зовётся.
+ * The last write on page close goes with keepalive, and the browser allows no more than 64 KB that way.
+ * Own, not CompressionStream: that one is async and too slow.
+ * Each bit is predicted from 1, 3 and 6 past bytes and written by arithmetic coding. Takes tens of ms, not called in combat.
  */
 const ORDERS = [1, 3, 6], BITS = 18, SIZE = 1 << BITS;
 
-/** Предсказатель одинаков у писателя и читателя: только + × ÷, поэтому и в разных браузерах считает одно и то же. */
+/** The predictor is the same for writer and reader: only + × ÷, so it computes the same in different browsers too. */
 function model() {
   const chance = ORDERS.map(() => new Uint16Array(SIZE).fill(32768)), seen = ORDERS.map(() => new Uint8Array(SIZE));
   const past = new Uint8Array(8), base = ORDERS.map(() => 0), at = ORDERS.map(() => 0);
   let node = 1;
   return {
-    /** Вероятность единицы, 1…4095 из 4096. */
+    /** Probability of a one, 1…4095 of 4096. */
     guess(): number {
       let sum = 0, all = 0;
       for (let k = 0; k < ORDERS.length; k++) {
         const i = (at[k] = Math.imul(base[k] + node, 0x9e3779b1) >>> (32 - BITS)), n = seen[k][i], p = chance[k][i];
-        // Верим тому, кто видел больше, уверен сильнее и помнит дальше.
+        // Trust the one that saw more, is more sure and remembers further.
         const sure = Math.abs(p - 32768) / 32768, w = n ? (0.02 + sure * sure * sure) * n * (k * k + 1) : 0.0001;
         sum += p * w; all += w;
       }
@@ -101,7 +101,7 @@ function model() {
   };
 }
 
-/** Знак несёт 15 бит, занимает 3 байта UTF-8 и не попадает на суррогаты. */
+/** A character carries 15 bits, takes 3 UTF-8 bytes and does not land on surrogates. */
 export function pack(text: string): string {
   const bytes = new TextEncoder().encode(text), m = model(), codes: number[] = [];
   let lo = 0, hi = 0xffffffff, acc = 0, bits = 0;

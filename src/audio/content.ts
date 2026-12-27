@@ -15,9 +15,9 @@ import { sounds as legendMelee } from './legend/melee/index.ts'
 import { sounds as legendRanged } from './legend/ranged/index.ts'
 import { sounds as legendArmor } from './legend/armor/index.ts'
 
-/** Звуки содержимого. Пустые папки ждут своих тикетов, список менять не нужно. Позвать до createMixer: он готовит всё, что есть в каталоге. */
+/** Content sounds. Empty folders await their tickets, the list need not change. Call before createMixer: it prepares all in the catalog. */
 export const content: readonly SoundContent[] = [places, mobsCommon, mobsForest, mobsSwamp, mobsMines, mobsPass, mobsCity, bossStump, bossToad, bossDrill, bossOwl, bossSnuffer, legendMelee, legendRanged, legendArmor]
 export function addContent(): void {
-  // Легенды в руках героя громкие, но не опасность: предупреждения врагов главнее.
+  // Legendaries in the hero's hands are loud but not a danger: foe warnings matter more.
   for (const list of content) for (const [id, s] of Object.entries(list)) catalog.set(id, { peak: .22, bus: 'combat', priority: 1, ...s, ...(id.startsWith('legend.') && { priority: Math.min(2, s.priority ?? 1) }) })
 }

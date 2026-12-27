@@ -1,8 +1,8 @@
-// Каждая надпись кузницы, лавки, травницы и огранщицы сверена с миром и данными: сверка в seen.test.ts.
+// Each label of forge, shop, herbalist and gem cutter checked against world and data: check in seen.test.ts.
 import { test } from 'node:test';
 import { everything } from './seen.test.ts';
 import { stand } from './stand.test.ts';
 
 stand();
 
-test('жители лагеря, каждая вещь: числа, слова, метки и порядок сходятся с миром', { timeout: 120_000 }, () => everything((s) => !/^(bag|charms|relics|chest)/.test(s.id), 6));
+test('camp folk, every item: numbers, words, marks and order match the world', { timeout: 120_000 }, () => everything((s) => !/^(bag|charms|relics|chest)/.test(s.id), 6));

@@ -20,28 +20,28 @@ const of = <K extends GameEvent['type']>(g: Game, type: K) => g.seen.filter((e):
 const steps = (g: Game, n: number): void => { for (let i = 0; i < n; i++) g.s.step(emptyInput()); };
 const hero = (): Profile => ({ ...starter(newProfile()), beacons: { dusk: 12, night: 0, dark: 0 } });
 const home = (p = hero()): Game => world(CAMP, p);
-/** Часы app: at часов от полудня 10-го. */
+/** app clock: at hours from noon of the 10th. */
 function clock(g: Game, at: number): void { const now = NOON + at * HOUR; g.s.command({ type: 'clock', date: new Date(now).toISOString().slice(0, 10), now }); }
-const board = (g: Game) => { const m = g.s.w.mod.trials; assert.ok(m.list && m.day, 'доски нет'); return m as Required<typeof m>; };
+const board = (g: Game) => { const m = g.s.w.mod.trials; assert.ok(m.list && m.day, 'no board'); return m as Required<typeof m>; };
 const paidList = (g: Game): boolean[] => board(g).list.map((t) => t.done);
 function begin(g: Game, index: number): Game {
   g.s.command({ type: 'trialStart', index: index as 0, date: board(g).day });
   const e = of(g, 'travel').at(-1);
-  assert.ok(e, 'испытание не началось');
+  assert.ok(e, 'trial did not start');
   assert.equal(g.s.w.mod.campaign.away, true);
   return world(e.spec, g.s.w.profile);
 }
-/** Победить стража или босса уровня и вернуться домой. */
+/** Beat a level guardian or boss and return home. */
 function win(g: Game): Game {
   const { s } = g;
-  s.combat.kill(s.ai.spawn('schitnik', s.hero.actor().x + 3, s.hero.actor().z, { rank: 'guard' }), s.w.hero.id, 'x');
+  s.combat.kill(s.ai.spawn('shieldbearer', s.hero.actor().x + 3, s.hero.actor().z, { rank: 'guard' }), s.w.hero.id, 'x');
   steps(g, 60 * 5);
   assert.equal(s.w.run.over, 'win');
   return home(s.w.profile);
 }
 const play = (g: Game, index: number): Game => win(begin(g, index));
 
-test('доска: открыта с Тихоном, три вылазки, одно зерно на дату', () => {
+test('board: opens with Tikhon, three runs, one seed per date', () => {
   const early = home({ ...hero(), beacons: { dusk: 3, night: 0, dark: 0 } });
   clock(early, 0);
   assert.equal(early.s.w.mod.trials.list, undefined);
@@ -49,7 +49,7 @@ test('доска: открыта с Тихоном, три вылазки, од�
   clock(a, 0);
   clock(b, 5);
   const { list } = board(a), shape = (g: Game): string => JSON.stringify(board(g).list);
-  assert.equal(shape(a), shape(b), 'в один день у всех одно');
+  assert.equal(shape(a), shape(b), 'everyone gets the same on a given day');
   assert.deepEqual(list.map((t) => t.conditions.length), [1, 2, 3]);
   const power = a.s.hero.power();
   assert.deepEqual(list.map((t) => t.power), [Math.max(1, power - 5), power, power + 5].map((v) => Math.floor(v + 0.5)));
@@ -63,15 +63,15 @@ test('доска: открыта с Тихоном, три вылазки, од�
   assert.equal(days.size, 10);
 });
 
-test('Сила по самым сильным вещам: снять их или убрать в сундук ради лёгкого нельзя', () => {
+test('Power from the strongest items: no removing or stashing them for an easier one', () => {
   const p = hero();
   for (const slot of ['melee', 'ranged', 'armor'] as const) p.chest.push(makeItem(p, slot, Object.keys(data[slot])[0], 60));
   const g = home(p);
   clock(g, 0);
-  assert.deepEqual(board(g).list.map((t) => [t.power, t.difficulty]), [[55, 'dusk'], [60, 'dusk'], [65, 'dusk']], 'Ночь ещё закрыта');
+  assert.deepEqual(board(g).list.map((t) => [t.power, t.difficulty]), [[55, 'dusk'], [60, 'dusk'], [65, 'dusk']], 'Night still locked');
 });
 
-test('правила: до Р 45 Сумерки, до 80 Ночь, выше Тьма', () => {
+test('rules: up to P 45 Dusk, up to 80 Night, above Darkness', () => {
   const rules = (power: number): string[] => {
     const p = { ...hero(), beacons: { dusk: 15, night: 15, dark: 0 } };
     for (const slot of ['melee', 'ranged', 'armor'] as const) p.bag.push(makeItem(p, slot, Object.keys(data[slot])[0], power));
@@ -82,7 +82,7 @@ test('правила: до Р 45 Сумерки, до 80 Ночь, выше Ть
   assert.deepEqual([rules(30), rules(60), rules(100)], [['dusk', 'dusk', 'dusk'], ['night', 'night', 'night'], ['dark', 'dark', 'dark']]);
 });
 
-test('вещь на время: в руках на испытании, дома исчезает, прежняя снова надета', () => {
+test('loaner item: held for the trial, gone at home, the old one worn again', () => {
   let g = home();
   clock(g, 0);
   const t = board(g).list[1], worn = g.s.w.profile.worn[t.slot];
@@ -95,7 +95,7 @@ test('вещь на время: в руках на испытании, дома 
   assert.ok([...g.s.w.profile.bag, ...g.s.w.profile.chest].every((it) => !it.temporary));
 });
 
-test('место выданного оружия закрыто: ни своё, ни найденное, ни после загрузки; остальное менять можно', () => {
+test('the issued weapon slot is locked: no own, no found, not after loading; the rest can be swapped', () => {
   for (const index of [0, 1, 2]) {
     let g = home();
     clock(g, 0);
@@ -114,7 +114,7 @@ test('место выданного оружия закрыто: ни своё, 
     assert.ok(of(g, 'denied').filter((e) => e.what === 'equip').length >= 2);
     const again = loadSim(g.s.save(), { resume: true });
     tries(again);
-    // Запись, сделанная до правила: своё уже надето, продолжение возвращает выданное.
+    // Record made before the rule: own already worn, resume brings back the issued.
     again.w.profile.worn[slot] = mine;
     const old = loadSim(again.save(), { resume: true });
     assert.equal(old.w.profile.worn[slot], lent);
@@ -123,11 +123,11 @@ test('место выданного оружия закрыто: ни своё, 
     const found = old.w.profile.bag.find((it) => it.slot === slot && it.uid !== mine)!.uid;
     assert.deepEqual([old.w.profile.worn[slot], old.loot.find(lent)], [mine, null]);
     old.command({ type: 'equip', uid: found });
-    assert.equal(old.w.profile.worn[slot], found, 'найденное надевается после');
+    assert.equal(old.w.profile.worn[slot], found, 'the found one can be worn after');
   }
 });
 
-test('завершённая вылазка: победа с любого захода один раз в день, гибель и повтор лавку не обновляют', () => {
+test('finished run: a win on any attempt once a day, death and replay do not refresh the shop', () => {
   const read = (g: Game) => { const { dry, shop } = g.s.w.profile.parts.loot!; return { dry, shop: JSON.stringify(shop) }; };
   let g = home();
   clock(g, 0);
@@ -142,9 +142,9 @@ test('завершённая вылазка: победа с любого зах
   }
   g = play(g, 0);
   const won = read(g);
-  assert.ok(won.dry === 1 && won.shop !== 'null', 'победа с четвёртого захода');
-  for (let i = 0; i < 2; i++) { clock(g, 1); g = play(g, 0); assert.deepEqual(read(g), won, 'пройденное сегодня уже не в счёт'); }
-  // Закрыл игру сразу после победы: засчитывает лагерь, и тоже один раз.
+  assert.ok(won.dry === 1 && won.shop !== 'null', 'win on the fourth attempt');
+  for (let i = 0; i < 2; i++) { clock(g, 1); g = play(g, 0); assert.deepEqual(read(g), won, 'what was passed today no longer counts'); }
+  // Closed the game right after winning: camp counts it, and also once.
   clock(g, 1);
   g = begin(g, 1);
   g.s.campaign.over('left');
@@ -154,14 +154,14 @@ test('завершённая вылазка: победа с любого зах
   g = begin(g, 1);
   steps(g, 2);
   const { s } = g;
-  s.combat.kill(s.ai.spawn('schitnik', s.hero.actor().x + 3, s.hero.actor().z, { rank: 'guard' }), s.w.hero.id, 'x');
+  s.combat.kill(s.ai.spawn('shieldbearer', s.hero.actor().x + 3, s.hero.actor().z, { rank: 'guard' }), s.w.hero.id, 'x');
   steps(g, 2);
   const back = home(s.w.profile);
   for (let i = 0; i < 2; i++) { back.s.trials.ended!(s.w.run, 'win'); back.s.loot.complete(s.w.run); }
   assert.equal(read(back).dry, 2);
 });
 
-test('награда: угольки и редкая вещь один раз, повтор в тот же день пуст', () => {
+test('reward: embers and a rare item once, a repeat the same day is empty', () => {
   let g = home();
   clock(g, 0);
   const t = board(g).list[0];
@@ -180,7 +180,7 @@ test('награда: угольки и редкая вещь один раз, �
   assert.equal(JSON.stringify([p.embers, p.xp, p.counters.trials]), was);
 });
 
-test('гибель и уход: ничего не засчитано, испытание можно начать снова', () => {
+test('death and leaving: nothing counted, the trial can be started again', () => {
   let g = home();
   clock(g, 0);
   g = begin(g, 0);
@@ -193,25 +193,25 @@ test('гибель и уход: ничего не засчитано, испыт
   begin(back, 0);
 });
 
-test('повтор после ухода или гибели: Сила прежняя, находок нет, награда дня одна', () => {
+test('replay after leaving or death: same Power, no finds, one daily reward', () => {
   for (const how of ['left', 'lost'] as const) {
     let g = home();
     clock(g, 0);
     const { power, difficulty, embers } = board(g).list[2];
     g = begin(g, 2);
-    assert.equal(g.s.w.mod.loot.barren, false, 'первый заход богат, как обычно');
+    assert.equal(g.s.w.mod.loot.barren, false, 'first attempt is rich as usual');
     g.s.campaign.over(how);
     steps(g, 1);
     const p = g.s.w.profile;
     for (const slot of ['melee', 'ranged', 'armor'] as const) p.chest.push(makeItem(p, slot, Object.keys(data[slot])[0], 49));
     g = home(p);
     clock(g, 1);
-    assert.ok(g.s.hero.power() < 49 && board(g).list[1].power === 49, 'не начатое растёт вместе с вещами');
+    assert.ok(g.s.hero.power() < 49 && board(g).list[1].power === 49, 'an unstarted one grows with items');
     assert.deepEqual([board(g).list[2].power, board(g).list[2].difficulty, board(g).list.map((t) => !!t.tried)], [power, difficulty, [false, false, true]]);
     g = begin(g, 2);
     const { s } = g, was = JSON.stringify([s.w.profile.embers, s.w.profile.xp, s.w.profile.bag.length]);
     assert.deepEqual([s.w.run.power, s.w.mod.loot.barren], [power, true]);
-    for (let i = 0; i < 5; i++) s.combat.kill(s.ai.spawn('schitnik', s.hero.actor().x + 3, s.hero.actor().z, { rank: 'elite' }), s.w.hero.id, 'x');
+    for (let i = 0; i < 5; i++) s.combat.kill(s.ai.spawn('shieldbearer', s.hero.actor().x + 3, s.hero.actor().z, { rank: 'elite' }), s.w.hero.id, 'x');
     for (const c of s.w.props.filter((q) => q.def === 'chest')) s.reg.props.chest.use!(s, c, s.hero.actor());
     steps(g, 60);
     assert.equal(JSON.stringify([s.w.profile.embers, s.w.profile.xp, s.w.profile.bag.length]), was, how);
@@ -221,7 +221,7 @@ test('повтор после ухода или гибели: Сила преж�
   }
 });
 
-test('закрыл игру посреди испытания и продолжил: это тот же заход, находки остаются', () => {
+test('closed the game mid trial and continued: same attempt, finds remain', () => {
   let g = home();
   clock(g, 0);
   g = begin(g, 0);
@@ -230,7 +230,7 @@ test('закрыл игру посреди испытания и продолж�
   assert.deepEqual([s.w.mod.loot.barren, !!s.w.mod.loot.plan], [false, true]);
 });
 
-test('дата вернулась переводом часов: начатое помнит Силу и повтор', () => {
+test('date moved back by changing the clock: the started one remembers Power and replay', () => {
   let g = home();
   clock(g, 0);
   const { power } = board(g).list[0];
@@ -243,7 +243,7 @@ test('дата вернулась переводом часов: начатое 
   assert.equal(begin(g, 0).s.w.mod.loot.barren, true);
 });
 
-test('старое сохранение: доска и начатое испытание открываются, новый заход считается повтором', () => {
+test('old save: board and started trial open, a new attempt counts as a replay', () => {
   let g = home();
   clock(g, 0);
   const forget = (p: Profile): void => { const t = p.parts.trials!; delete t.begun; for (const it of t.list) delete it.tried; };
@@ -254,7 +254,7 @@ test('старое сохранение: доска и начатое испыт
   const body = JSON.parse(g.s.save()), w = body.w ?? body;
   forget(w.profile);
   const s = loadSim(JSON.stringify(body), { resume: true });
-  assert.equal(s.w.mod.loot.barren, false, 'идущий заход прежний');
+  assert.equal(s.w.mod.loot.barren, false, 'the ongoing attempt stays');
   s.campaign.over('left');
   s.step(emptyInput());
   const back = home(s.w.profile);
@@ -262,7 +262,7 @@ test('старое сохранение: доска и начатое испыт
   assert.equal(begin(back, 0).s.w.mod.loot.barren, true);
 });
 
-test('часы вперёд: новый день только через 20 ч, и будущая дата тратится', () => {
+test('clock forward: a new day only after 20 h, and a future date gets spent', () => {
   let g = home();
   clock(g, 0);
   const day = board(g).day;
@@ -273,12 +273,12 @@ test('часы вперёд: новый день только через 20 ч, 
   clock(g, 21);
   assert.deepEqual([board(g).day, board(g).clock, paidList(g)], ['2026-01-11', 'ok', [false, false, false]]);
   g = play(g, 0);
-  // Настоящее утро 11-го: та же дата, награды уже нет.
+  // Real morning of the 11th: same date, no reward now.
   clock(g, 21);
   assert.deepEqual(paidList(g), [true, false, false]);
 });
 
-test('часы назад: ждём 20 ч игры, старая дата помнит свои награды', () => {
+test('clock back: wait 20 h of play, an old date remembers its rewards', () => {
   let g = home();
   clock(g, 48);
   g = play(g, 1);
@@ -289,7 +289,7 @@ test('часы назад: ждём 20 ч игры, старая дата пом
   clock(g, 0);
   assert.equal(board(g).day, '2026-01-10');
   g = play(g, 1);
-  // И снова на 12-е: за него уже заплачено.
+  // And again on the 12th: already paid for it.
   g.s.w.profile.playSeconds += 21 * 3600;
   clock(g, 48);
   assert.deepEqual([board(g).day, paidList(g)], ['2026-01-12', [false, true, false]]);
@@ -297,7 +297,7 @@ test('часы назад: ждём 20 ч игры, старая дата пом
   assert.equal(play(g, 1).s.w.profile.embers, embers);
 });
 
-test('перевод часов туда и обратно: за каждую дату и номер ровно одна награда', () => {
+test('clock moved there and back: exactly one reward per date and number', () => {
   let g = home(), wins = 0;
   const dates = new Set<string>();
   for (const at of [0, 30, 0, 60, 30, 0, 200, 61, 0]) {
@@ -313,7 +313,7 @@ test('перевод часов туда и обратно: за каждую д
   assert.deepEqual([p.counters.trials, p.parts.trials!.paid.length, new Set(p.parts.trials!.paid).size], [dates.size, dates.size, dates.size]);
 });
 
-test('победа говорит о награде дня: один раз за номер, после третьего о ключе', () => {
+test('victory announces the daily reward: once per number, after the third about the key', () => {
   let g = home();
   clock(g, 0);
   for (const i of [0, 1, 1, 2]) {
@@ -326,7 +326,7 @@ test('победа говорит о награде дня: один раз за
   }
 });
 
-test('сундук Тихона: три ключа, выбор одной из трёх, ждёт и после смены дня', () => {
+test("Tikhon's chest: three keys, a choice of one of three, waits even after the day changes", () => {
   let g = home();
   clock(g, 0);
   for (const i of [0, 1, 2]) { assert.equal(board(g).chest, 'closed'); g = play(g, i); clock(g, 1); }
@@ -344,7 +344,7 @@ test('сундук Тихона: три ключа, выбор одной из �
   assert.equal(p.parts.trials!.keys.length, 1);
 });
 
-test('отказ: чужая дата, посреди вылазки, полная повозка', () => {
+test('refusal: wrong date, mid run, full wagon', () => {
   const g = home();
   clock(g, 0);
   g.s.command({ type: 'trialStart', index: 0, date: '2030-01-01' });
@@ -359,7 +359,7 @@ test('отказ: чужая дата, посреди вылазки, полна
   assert.ok(of(run, 'denied').some((e) => e.what === 'trialStart'));
 });
 
-test('смена дня посреди испытания: награда за свой день', () => {
+test('day change mid trial: reward for its own day', () => {
   let g = home();
   clock(g, 0);
   g = begin(g, 0);
@@ -370,7 +370,7 @@ test('смена дня посреди испытания: награда за �
   assert.deepEqual([g.s.w.profile.parts.trials!.paid, paidList(g)], [['2026-01-10:0'], [false, false, false]]);
 });
 
-test('ended: победа до выхода из игры засчитана, остальное нет', () => {
+test('ended: a win before quitting counts, the rest does not', () => {
   const g = home();
   clock(g, 0);
   const run = begin(g, 0).s.w;
@@ -383,7 +383,7 @@ test('ended: победа до выхода из игры засчитана, о
   assert.deepEqual([b.s.w.profile.parts.trials!.paid, b.s.w.profile.parts.trials!.run], [[], null]);
 });
 
-test('сохранение: на доске и посреди испытания тот же отпечаток', () => {
+test('save: same fingerprint on the board and mid trial', () => {
   const g = home();
   clock(g, 0);
   for (const s of [g.s, begin(g, 2).s]) {

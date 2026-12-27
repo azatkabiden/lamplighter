@@ -1,4 +1,6 @@
-// Подписи клавиш. Браузер на Linux знает раскладку сам, WebKit не знает, поэтому она угадывается по нажатиям.
+// Key labels. A browser on Linux knows the layout itself, WebKit does not, so it is guessed from presses.
+import { t } from '../../core/text.ts';
+
 const table = (rows: [string, string][]): Record<string, string> => Object.fromEntries(rows.flatMap(([codes, chars]) => codes.split(' ').map((c, i) => [c, [...chars][i]])));
 const LETTERS = [...'QWERTYUIOP'].map((c) => `Key${c}`).join(' ') + ' BracketLeft BracketRight';
 const MIDDLE = [...'ASDFGHJKL'].map((c) => `Key${c}`).join(' ') + ' Semicolon Quote';
@@ -7,9 +9,9 @@ const LATIN = table([[LETTERS, 'QWERTYUIOP[]'], [MIDDLE, "ASDFGHJKL;'"], [LOWER,
 const RUSSIAN = table([[LETTERS, 'ЙЦУКЕНГШЩЗХЪ'], [MIDDLE, 'ФЫВАПРОЛДЖЭ'], [LOWER, 'ЯЧСМИТЬБЮ.'], ['Backquote Minus Equal Backslash', 'Ё-=\\']]);
 
 const NAMES: Record<string, string> = {
-  Mouse0: 'ЛКМ', Mouse1: 'СКМ', Mouse2: 'ПКМ', Space: 'Пробел', Escape: 'Esc', Enter: 'Enter', Backspace: 'Backspace', Tab: 'Tab',
+  Mouse0: t('LMB'), Mouse1: t('MMB'), Mouse2: t('RMB'), Space: t('Space'), Escape: 'Esc', Enter: 'Enter', Backspace: 'Backspace', Tab: 'Tab',
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
-  NumpadAdd: 'Цифр. +', NumpadSubtract: 'Цифр. −', NumpadMultiply: 'Цифр. ×', NumpadDivide: 'Цифр. /', NumpadDecimal: 'Цифр. .', NumpadEnter: 'Цифр. Enter',
+  ...Object.fromEntries(Object.entries({ Add: '+', Subtract: '−', Multiply: '×', Divide: '/', Decimal: '.', Enter: 'Enter' }).map(([k, sign]) => [`Numpad${k}`, t('Num ') + sign])),
 };
 
 export function makeLabels(onChange: () => void = () => {}) {
@@ -19,20 +21,20 @@ export function makeLabels(onChange: () => void = () => {}) {
   return {
     label(code: string): string {
       const side = /^(Shift|Control|Alt)(Left|Right)$/.exec(code);
-      if (side) return `${side[2] === 'Right' ? 'Правый ' : ''}${side[1] === 'Control' ? 'Ctrl' : side[1]}`;
-      return NAMES[code] ?? (letter(code) || code.replace(/^Digit/, '').replace(/^Numpad/, 'Цифр. ').replace(/^Mouse(\d+)$/, (_, n) => `Мышь ${Number(n) + 1}`));
+      if (side) return `${side[2] === 'Right' ? t('Right ') : ''}${side[1] === 'Control' ? 'Ctrl' : side[1]}`;
+      return NAMES[code] ?? (letter(code) || code.replace(/^Digit/, '').replace(/^Numpad/, t('Num ')).replace(/^Mouse(\d+)$/, (_, n) => t('Mouse ') + String(Number(n) + 1)));
     },
-    /** Нажатие без Shift, Alt, Ctrl и Cmd: key говорит, что напечатано на клавише сейчас. */
+    /** A press without Shift, Alt, Ctrl or Cmd: key tells what is printed on the key now. */
     learn(code: string, key: string): void {
       if (!(code in LATIN) || [...key].length !== 1) return;
       const char = key.toUpperCase();
       if (letter(code) === char) return;
-      // Одна буква выдаёт раскладку целиком, но знаки препинания у обеих почти общие.
-      const whole = code.startsWith('Key') ? [LATIN, RUSSIAN].find((t) => t[code] === char) : undefined;
+      // One letter gives away the whole layout, but punctuation is nearly shared by both.
+      const whole = code.startsWith('Key') ? [LATIN, RUSSIAN].find((k) => k[code] === char) : undefined;
       if (whole && whole !== base) { base = whole; own.clear(); } else own.set(code, char);
       onChange();
     },
-    /** Карта раскладки Chromium: точна для латинских раскладок, где буквы стоят иначе. */
+    /** Chromium layout map: exact for Latin layouts where letters sit differently. */
     adopt(map: Iterable<[string, string]>): void {
       base = LATIN;
       own.clear();

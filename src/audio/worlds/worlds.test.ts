@@ -7,7 +7,7 @@ import {tempos} from './arrange.ts'
 const base:State={theme:'marsh',intensity:'calm',warm:false,stage:0}
 const bars=(s:State,seed=321)=>Array.from({length:64},(_,i)=>score(seed,i,s))
 for(const theme of Object.keys(tempos) as Theme[]) {
-  test(theme+' — восемь разных фраз, длительность и зерно',()=>{
+  test(theme+' — eight different phrases, duration and seed',()=>{
     const s={...base,theme}
     const song=bars(s)
     assert.ok(64*barLength(theme)>120)
@@ -22,7 +22,7 @@ for(const theme of Object.keys(tempos) as Theme[]) {
       assert.ok(melody.slice(i,i+8).filter((n,k)=>n!==melody[j+k]).length>=6)
   })
 }
-test('Вальс и смена света, четыре уровня без потери мелодии',()=>{
+test('Waltz and light change, four levels without losing the melody',()=>{
   assert.equal(barLength('city'),180/88)
   const beds=new Set()
   for(const theme of ['marsh','mine','pass','city','abyss'] as const) {
@@ -44,7 +44,7 @@ test('Вальс и смена света, четыре уровня без по
   }
   assert.equal(beds.size,10)
 })
-test('Каждые три этажа звучание меняется и становится реже',()=>{
+test('Every three floors the sound changes and grows sparser',()=>{
   let count=Infinity
   for(let floor=1;floor<=52;floor+=3) {
     const s={...base,theme:'abyss',floor} as const
@@ -54,7 +54,7 @@ test('Каждые три этажа звучание меняется и ста
     count=song.flat().length
   }
 })
-test('Боссы развиваются сами или по здоровью',()=>{
+test('Bosses develop on their own or by health',()=>{
   for(const theme of ['toad','drill','owl','snuffer'] as const) {
     const s={...base,theme}
     let count=0
@@ -67,9 +67,9 @@ test('Боссы развиваются сами или по здоровью',(
     }
   }
 })
-test('У каждого жителя свой голос и короткая фраза',()=>{
+test('Each villager has their own voice and short phrase',()=>{
   const instruments=new Set()
-  for(const who of ['zakhar','galka','myata','iskra','tikhon','ignat'] as const) {
+  for(const who of ['zahar','galka','mint','spark','tikhon','ignat'] as const) {
     const line=syllables(who,0)
     instruments.add(line[0].voice)
     assert.ok(line.every(n=>n.time+n.length<.8))
@@ -78,7 +78,7 @@ test('У каждого жителя свой голос и короткая ф�
   assert.equal(instruments.size,6)
 })
 
-test('Бур слушает перед серией, кирка отвечает между нотами',()=>{
+test('The Drill listens before a series, the pickaxe answers between notes',()=>{
   const song=bars({...base,theme:'drill',bossPhase:3})
   for(const [i,bar] of song.entries()) {
     assert.equal(bar.filter(n=>n.voice==='cello').length,1)
@@ -92,7 +92,7 @@ test('Бур слушает перед серией, кирка отвечает
   }
 })
 
-test('У Гасильщика три ноты города, низкий ответ и четыре воспоминания',()=>{
+test("The Snuffer has the city's three notes, a low answer and four memories",()=>{
   const song=bars({...base,theme:'snuffer'})
   assert.deepEqual(song[0].filter(n=>n.melody).map(n=>n.pitch),[69,64,60])
   assert.ok(song[1].some(n=>n.voice==='guitar'&&n.pitch<57&&n.time>1))
@@ -100,13 +100,13 @@ test('У Гасильщика три ноты города, низкий отв�
     assert.ok(song[40+i*2].filter(n=>n.voice===voice).length>=4)
 })
 
-test('Титры открывают четыре такта арфы, на пятом вступает лагерь',()=>{
+test('Credits open with four bars of harp, the camp joins on the fifth',()=>{
   const song=bars({...base,theme:'credits'})
   assert.ok(song.slice(0,4).flat().every(n=>n.voice==='harp'))
   assert.ok(song[4].some(n=>n.voice==='guitar'))
 })
 
-test('В Бездне после 22-го этажа остаются одиночные щипки',()=>{
+test('In the Abyss after floor 22 only single plucks remain',()=>{
   const count=(floor:number)=>bars({...base,theme:'abyss',warm:true,floor}).flat().filter(n=>n.voice==='guitar').length
   assert.ok(count(21)>count(22)&&count(22)>count(40)&&count(40)>count(52))
 })

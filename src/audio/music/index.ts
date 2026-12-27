@@ -7,7 +7,7 @@ export type {Theme,Stage,Intensity} from './score.ts'
 
 type Buses = {music:GainNode,ambient:GainNode,voices?:GainNode}
 
-/** Боссы вступают почти сразу: ждать тишины в бою некогда. */
+/** Bosses come in almost at once: no time to wait for quiet in a fight. */
 const brisk={stump:1,toad:1,drill:1,owl:1,snuffer:1}
 
 export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:number) {
@@ -16,7 +16,7 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
   let bar=0, boundary=Infinity, ready=0
   let timer:ReturnType<typeof setInterval>|undefined
   const active=new Set<AudioBufferSourceNode>()
-  /** Ноты отдельно от постелей: при смене темы замолкают только они. */
+  /** Notes are separate from pads: on a theme change only they fall silent. */
   const singing=new Set<AudioBufferSourceNode>()
   const beds=new Map<Instrument,GainNode>()
   const master=ctx.createGain(), song=ctx.createGain(), talk=ctx.createGain()
@@ -31,7 +31,7 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     low.gain.setTargetAtTime(wanted.theme==='drill'?.55:.75,now,.012)
     low.gain.setTargetAtTime(1,duckUntil,.075)
   }
-  /** Говорят: мелодия отходит назад и возвращается, когда договорили. */
+  /** Speaking: the melody steps back and returns when done. */
   let hushUntil=0
   function hush(seconds:number) {
     if(!Number.isFinite(seconds)||seconds<=0) return
@@ -42,7 +42,7 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     talk.gain.setTargetAtTime(1,hushUntil,.5)
   }
   master.connect(buses.music)
-  // Два ранних отражения и дальний ответ с разными сторонами.
+  // Two early reflections and a far answer on different sides.
   for(const [seconds,pan,level] of [[.047,.62,.14],[.079,-.7,.11],[.36,-.4,.09]]) {
     const delay=ctx.createDelay(), side=ctx.createStereoPanner(), gain=ctx.createGain()
     delay.delayTime.value=seconds
@@ -91,7 +91,7 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     for(const [voice,node] of beds)
       node.gain.setTargetAtTime(voice===bed ? .095:voice==='tape' ? .012:0,at,.36)
   }
-  /** Свёрнутому окну таймер приходит раз в секунду: тогда и заглядываем дальше. */
+  /** A minimized window gets a timer once a second: that is when we look further ahead. */
   let asked=0
   function clock() {
     const now=ctx.currentTime, gap=now-asked
@@ -108,11 +108,11 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     last={...wanted}
     bar++
     boundary+=barLength(last.theme)
-    // Круг пройден: слышно только место, потом песня начинается заново.
+    // Loop done: only the place is heard, then the song starts over.
     if(bar%64===0&&last.intensity==='calm'&&wanted.theme!=='credits'&&wanted.theme!=='finale') boundary+=7
   }
   const FADE=.9
-  /** Прежняя тема дотаивает, потом вдох тишины и новая с первого такта. */
+  /** Previous theme fades out, then a breath of silence and the new one from the first bar. */
   function leave() {
     const now=ctx.currentTime, start=now+FADE+(wanted.theme in brisk?.25:1.3)
     song.gain.cancelScheduledValues(now)
@@ -164,7 +164,7 @@ export function createMusic(ctx:BaseAudioContext,buses:Buses,bank:Bank,seed:numb
     hush(2.4)
     for(const n of syllables(who,phrase++)) play(ctx.currentTime+.01,n,buses.voices)
   }
-  /** Контекст закрыт: стихать нечему, остаётся таймер. */
+  /** Context closed: nothing to fade, the timer remains. */
   const halt=()=>clearInterval(timer)
   return {speak,halt,setAbyssFloor:(floor:number)=>{wanted.floor=Math.max(1,Math.floor(floor))},
     setTheme,setIntensity:(level:Intensity)=>{wanted.intensity=level},

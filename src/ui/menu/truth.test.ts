@@ -1,4 +1,4 @@
-// Правда карты мира: каждый уровень на каждой сложности в начале, середине и конце игры против настоящих игры, добычи и наград.
+// Truth of the world map: every level on every difficulty at early, mid and late game against real play, loot and rewards.
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { go, page, problems, stand } from './stand.test.ts';
@@ -10,24 +10,24 @@ interface Row {
   at: string; level: string; way: string; open: boolean; lit: boolean; button: string; off: boolean; state: string; why: string;
   need: string; own: string; word: string; wantNeed: number; wantOwn: number; foe: string; wantFoe: string; finds: string; wantFinds: string; gifts: string[]; wantGifts: string[]; again: boolean;
 }
-const STAGES: [string, [number, number, number], number][] = [['начало', [1, 0, 0], 3], ['середина', [15, 5, 0], 58], ['конец', [15, 15, 15], 128]];
+const STAGES: [string, [number, number, number], number][] = [['start', [1, 0, 0], 3], ['middle', [15, 5, 0], 58], ['end', [15, 15, 15], 128]];
 
-test('свод: 15 уровней, 3 сложности, начало, середина, конец', { timeout: 100_000 }, async () => {
+test('summary: 15 levels, 3 difficulties, start, middle, end', { timeout: 100_000 }, async () => {
   await go('state=none');
   const rows = await page.evaluate(async (stages): Promise<Row[]> => {
     const load = (p: string): Promise<any> => import(p), m = (window as any).__menu, out: Row[] = [];
     const [{ createSim, newProfile }, { starter }, { levelRun, levelOpen, due, open }, { openWorldMap }, { data }, { ARTIFACT_GIFTS }, { LATE, newsLine }] = await Promise.all(['/src/sim/sim.ts', '/src/sim/loot/index.ts', '/src/sim/campaign/rules.ts', '/src/ui/menu/world.ts', '/src/data/index.ts', '/src/data/rules.ts', '/src/ui/hud/words.ts'].map(load));
     const profile = (dusk: number, night: number, dark: number): any => { const p = starter(newProfile()); p.beacons = { dusk, night, dark }; for (const id of due(p)) open(p, id); return p; };
-    const levels: any[] = (Object.values(data.levels) as any[]).sort((a, b) => a.number - b.number), DIFF = ['dusk', 'night', 'dark'], NAMES = ['Сумерки', 'Ночь', 'Тьма'];
-    // Награды: настоящая вылазка, в которой этот маяк загорается впервые.
+    const levels: any[] = (Object.values(data.levels) as any[]).sort((a, b) => a.number - b.number), DIFF = ['dusk', 'night', 'dark'], NAMES = ['Dusk', 'Night', 'Darkness'];
+    // Rewards: a real run where this beacon lights for the first time.
     const prizes = new Map<string, string[]>();
     for (const [k, d] of DIFF.entries()) for (const l of levels) {
       const p = profile(...([0, 1, 2].map((i) => (i < k ? 15 : i > k ? 0 : l.number)) as [number, number, number])), got: string[] = [];
       const s = createSim(levelRun(l.id, d, 7), p, {}), now = s.w.profile, things = (): any[] => [...now.bag, ...now.wagon], had = new Set([...now.unlocked, ...things().map((it) => it.uid)]);
       s.campaign.beacon();
-      // Кто сядет к костру после 5-3, карта заранее не выдаёт.
-      for (const id of now.unlocked) if (!had.has(id) && !LATE.includes(id)) got.push(newsLine(id)?.title ?? `молча: ${id}`);
-      for (const it of things()) if (!had.has(it.uid)) got.push(d === 'dusk' && it.rarity !== 'common' ? 'Вещь не хуже редкой' : it.rarity === 'legendary' ? 'Легендарная вещь' : `вещь ${it.rarity}`);
+      // Who sits by the fire after 5-3, the map doesn't reveal in advance.
+      for (const id of now.unlocked) if (!had.has(id) && !LATE.includes(id)) got.push(newsLine(id)?.title ?? `silently: ${id}`);
+      for (const it of things()) if (!had.has(it.uid)) got.push(d === 'dusk' && it.rarity !== 'common' ? 'An item, rare or better' : it.rarity === 'legendary' ? 'Legendary item' : `item ${it.rarity}`);
       if (d === 'dusk' && ARTIFACT_GIFTS[l.id]) got.push(data.artifacts[ARTIFACT_GIFTS[l.id]].name);
       prizes.set(`${l.id} ${d}`, got.sort());
     }
@@ -42,17 +42,17 @@ test('свод: 15 уровней, 3 сложности, начало, сере�
         for (const l of levels) {
           const pin = [...root.querySelectorAll<HTMLElement>('.pin')].find((n) => n.textContent === l.id)!;
           pin.focus();
-          // Находки: сколько Силы у вещей, которые и правда выпадают здесь со всех врагов.
+          // Finds: how much Power items really dropping here from all foes have.
           let low = Infinity, high = 0;
           for (const rank of ['plain', 'elite', 'guard', 'boss']) for (let i = 0; i < 60; i++) { const v = s.loot.rollItem(l.power[d], rank).power; low = Math.min(low, v); high = Math.max(high, v); }
           const was = levels[p.beacons[d]], shut = d !== 'dusk' && !p.unlocked.includes(`difficulty:${d}`), start = root.querySelector<HTMLButtonElement>('.deeds .main')!, nums = [...root.querySelectorAll('.power b')].map((b) => b.textContent!), rest = words('.rest');
           out.push({
             at: `${name} ${l.id} ${d}`, level: l.id, way: pin.dataset.way!, open: levelOpen(p, l.id, d), lit: l.number < p.beacons[d], button: start.querySelector('.label')?.textContent ?? start.textContent!, off: start.disabled, state: words('.state'),
-            why: shut ? `Сначала победи Гасильщика ${d === 'night' ? 'на Сумерках' : 'на Ночи'}` : `Сначала зажги маяк «${was?.name}»`,
+            why: shut ? `First beat The Snuffer ${d === 'night' ? 'on Dusk' : 'on Night'}` : `First light the “${was?.name}” beacon`,
             need: nums[0], own: nums[1], word: words('.power .word'), wantNeed: Math.round(l.power[d]), wantOwn: Math.round(s.hero.power()),
-            foe: /(Страж|Босс): [^.]+/.exec(rest)?.[0] ?? '', wantFoe: l.boss ? `Босс: ${data.bosses[l.boss].name}` : `Страж: ${data.guards[l.guard].name}`,
-            finds: /Находки Силы ([\d–]+)/.exec(rest)?.[1] ?? '', wantFinds: `${low}–${high}`,
-            gifts: [...root.querySelectorAll('.gift b')].map((b) => b.textContent!).sort(), wantGifts: prizes.get(`${l.id} ${d}`)!, again: rest.includes('Первые награды уже получены'),
+            foe: /(Guardian|Boss): [^.]+/.exec(rest)?.[0] ?? '', wantFoe: l.boss ? `Boss: ${data.bosses[l.boss].name}` : `Guardian: ${data.guards[l.guard].name}`,
+            finds: /Finds of Power ([\d–]+)/.exec(rest)?.[1] ?? '', wantFinds: `${low}–${high}`,
+            gifts: [...root.querySelectorAll('.gift b')].map((b) => b.textContent!).sort(), wantGifts: prizes.get(`${l.id} ${d}`)!, again: rest.includes('First-time rewards are already claimed'),
           });
         }
       }
@@ -61,26 +61,26 @@ test('свод: 15 уровней, 3 сложности, начало, сере�
     return out;
   }, STAGES);
   assert.equal(rows.length, 135);
-  const wrong: string[] = [], same = (at: string, what: string, a: unknown, b: unknown): void => { if (JSON.stringify(a) !== JSON.stringify(b)) wrong.push(`${at}, ${what}: на карте ${JSON.stringify(a)}, в игре ${JSON.stringify(b)}`); };
+  const wrong: string[] = [], same = (at: string, what: string, a: unknown, b: unknown): void => { if (JSON.stringify(a) !== JSON.stringify(b)) wrong.push(`${at}, ${what}: on the map ${JSON.stringify(a)}, in game ${JSON.stringify(b)}`); };
   for (const r of rows) {
     const way = !r.open ? 'closed' : r.lit ? 'done' : 'next', gap = r.wantOwn - r.wantNeed;
-    same(r.at, 'открыто', r.way, way);
-    same(r.at, 'слова', r.state, way === 'closed' ? r.why : way === 'done' ? 'Маяк горит, можно пройти снова' : 'Дорога открыта, маяк ждёт');
-    same(r.at, 'кнопка', [r.button.replace(/Ввод|Enter|⏎|↵/, '').trim(), r.off], [way === 'done' ? 'Повторить' : 'В путь', way === 'closed']);
-    same(r.at, 'враг', r.foe, r.wantFoe);
-    same(r.at, 'Сила', [r.need, r.own], [String(r.wantNeed), String(r.wantOwn)]);
-    same(r.at, 'по силам', r.word, gap >= 0 ? 'По силам' : gap <= -8 ? 'Очень тяжело' : 'Будет труднее');
-    same(r.at, 'находки', r.finds, r.wantFinds);
-    same(r.at, 'награды', r.gifts, way === 'done' ? [] : r.wantGifts);
-    same(r.at, 'повтор', r.again, way === 'done');
+    same(r.at, 'unlocked', r.way, way);
+    same(r.at, 'words', r.state, way === 'closed' ? r.why : way === 'done' ? 'The beacon is lit, you can go again' : 'The road is open, the beacon awaits');
+    same(r.at, 'button', [r.button.replace(/Enter|⏎|↵/, '').trim(), r.off], [way === 'done' ? 'Replay' : 'Set out', way === 'closed']);
+    same(r.at, 'enemy', r.foe, r.wantFoe);
+    same(r.at, 'Power', [r.need, r.own], [String(r.wantNeed), String(r.wantOwn)]);
+    same(r.at, 'within reach', r.word, gap >= 0 ? 'Within reach' : gap <= -8 ? 'Very hard' : 'A bit harder');
+    same(r.at, 'finds', r.finds, r.wantFinds);
+    same(r.at, 'rewards', r.gifts, way === 'done' ? [] : r.wantGifts);
+    same(r.at, 'repeat', r.again, way === 'done');
   }
   assert.deepEqual(wrong, []);
-  // Свод видел все случаи, а не один и тот же.
+  // The sweep saw all cases, not one and the same.
   assert.deepEqual([new Set(rows.map((r) => r.way)).size, new Set(rows.map((r) => r.word)).size, new Set(rows.map((r) => r.wantFoe)).size], [3, 3, 15]);
   assert.deepEqual(problems, []);
 });
 
-test('Сила рядом с нужной: слово меняется ровно на границе', async () => {
+test('Power next to required: the word changes exactly at the border', async () => {
   await go('state=none');
   const got = await page.evaluate(async () => {
     const { openWorldMap } = await import('/src/ui/menu/world.ts' as string), { LEVELS } = await import('/src/ui/menu/words.ts' as string), m = (window as any).__menu, out: [number, string][] = [];
@@ -95,11 +95,11 @@ test('Сила рядом с нужной: слово меняется ровн�
     }
     return out;
   });
-  for (const [gap, word] of got) assert.equal(word, gap >= 0 ? 'По силам' : gap <= -8 ? 'Очень тяжело' : 'Будет труднее', String(gap));
+  for (const [gap, word] of got) assert.equal(word, gap >= 0 ? 'Within reach' : gap <= -8 ? 'Very hard' : 'A bit harder', String(gap));
   assert.ok(got.some(([g]) => g === -1) && got.some(([g]) => g === 0) && got.some(([g]) => g === -8), JSON.stringify(got));
 });
 
-test('карта уровня: стрелка смотрит туда же, куда герой', async () => {
+test('level map: the arrow points where the hero does', async () => {
   await go('state=none');
   const got = await page.evaluate(async () => {
     const { openLevelMap } = await import('/src/ui/menu/map.ts' as string), { color } = await import('/src/ui/kit/tokens.ts' as string), m = (window as any).__menu, want = [1, 3, 5].map((i) => parseInt(color.hoodLight.slice(i, i + 2), 16)), out: [number, number, number][] = [];
@@ -116,10 +116,10 @@ test('карта уровня: стрелка смотрит туда же, ку
     }
     return out;
   });
-  for (const [n, front, back] of got) assert.ok(n > 30 && front < back * 0.7, `спереди остриё, сзади крылья: ${JSON.stringify(got)}`);
+  for (const [n, front, back] of got) assert.ok(n > 30 && front < back * 0.7, `point in front, wings behind: ${JSON.stringify(got)}`);
 });
 
-test('карта уровня закрыта: за размером больше никто не следит', async () => {
+test('level map closed: nobody watches the size anymore', async () => {
   await go('state=none');
   const got = await page.evaluate(async () => {
     const w = window as any, m = w.__menu, { openLevelMap } = await import('/src/ui/menu/map.ts' as string), Real = w.ResizeObserver, live = new Map<object, Element[]>();

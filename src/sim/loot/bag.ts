@@ -6,10 +6,10 @@ import { STORAGE } from '../../data/rules.ts';
 import { addCharms, basic, bookId, makeItem, remember } from './roll.ts';
 import { atHome, find, isPending, isWorn, lists, parts } from './state.ts';
 
-/** Вещь испытания места не занимает: иначе её выдача вытеснила бы находку. */
+/** A trial item takes no slot: otherwise issuing it would push out a find. */
 export const room = (p: Profile, to: 'bag' | 'chest'): boolean => p[to].filter((it) => !it.temporary).length < STORAGE[to];
 
-/** Находка: в сумку, а если полна, в повозку. */
+/** Find: into the bag, or the wagon if full. */
 export function give(s: Sim, item: Item): void {
   const p = s.w.profile, mine = parts(p);
   if (find(p, item.uid)) return;
@@ -18,7 +18,7 @@ export function give(s: Sim, item: Item): void {
   remember({ recent: mine.recent, seen: p.seenItems }, item);
   if (item.rarity === 'legendary') { mine.legend = s.w.run.kind; mine.dry = 0; }
 }
-/** Покупка: в книгу попадает, находкой не считается. */
+/** Purchase: goes into the book, doesn't count as a find. */
 export function store(p: Profile, item: Item): void {
   (room(p, 'bag') ? p.bag : p.chest).push(item);
   if (!p.seenItems.includes(bookId(item))) p.seenItems.push(bookId(item));
@@ -40,7 +40,7 @@ export function seen(s: Sim, c: CommandMap['seen']): void {
   if (item) item.fresh = false; else s.emit('denied', { what: 'seen' });
 }
 
-/** Убрать вещи. На место надетой: прежняя до испытания, иначе сильнейшая, иначе стартовая. */
+/** Remove items. In place of a worn one: the pre-trial one, else the strongest, else the starter. */
 export function lose(s: Sim, uids: string[]): void {
   const p = s.w.profile, { lent } = parts(p);
   for (const list of lists(p)) list.splice(0, list.length, ...list.filter((it) => !uids.includes(it.uid)));
@@ -72,7 +72,7 @@ export function lend(s: Sim, slot: Slot, family: string, power: number): Item {
   s.emit('equipped', { slot, uid: item.uid });
   return item;
 }
-/** Испытание кончилось: выданное исчезает, прежнее снова надето. */
+/** Trial over: issued items vanish, the previous is worn again. */
 export function unlend(s: Sim): void {
   const p = s.w.profile, uids = p.bag.filter((it) => it.temporary).map((it) => it.uid);
   if (uids.length) lose(s, uids);

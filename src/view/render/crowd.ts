@@ -1,4 +1,4 @@
-// Герой и враги: каждая модель рисуется одним вызовом на все копии, кости всех копий лежат в общей текстуре.
+// Hero and foes: each model is drawn in one call for all copies, bones of all copies in a shared texture.
 import * as THREE from 'three';
 import { UNIT } from './model.ts';
 
@@ -14,13 +14,13 @@ export class BoneTexture {
 
   take(): number {
     const row = this.#free.pop();
-    if (row === undefined) throw new Error('живых больше ' + MAX_ACTORS);
+    if (row === undefined) throw new Error('more alive than ' + MAX_ACTORS);
     for (let b = 0; b < MAX_BONES; b++) this.set(row, b, IDENTITY);
     return row;
   }
   constructor() { this.texture.needsUpdate = true; }
 
-  /** Заливает только изменённые строки. Свой вызов, потому что частичная заливка Three каждый раз спрашивает состояние у видеокарты и ждёт её. */
+  /** Uploads only changed rows. Own call because Three's partial upload queries GPU state every time and waits. */
   upload(renderer: THREE.WebGLRenderer): void {
     const gl = renderer.getContext() as WebGL2RenderingContext, known = renderer.properties.get(this.texture) as { __webglTexture?: WebGLTexture }, dirty = this.#dirty;
     if (!known.__webglTexture) { renderer.initTexture(this.texture); dirty.fill(0); return; }
@@ -42,7 +42,7 @@ export class BoneTexture {
   }
   give(row: number): void { this.#free.push(row); }
 
-  /** m: матрица кости из позы покоя в текущую, по столбцам, как в Three. */
+  /** m: bone matrix from rest pose to current, column-major, as in Three. */
   set(row: number, bone: number, m: ArrayLike<number>): void {
     const d = this.data, o = row * ROW + bone * 12;
     this.#dirty[row] = 1;
@@ -53,12 +53,12 @@ export class BoneTexture {
 }
 const IDENTITY = new THREE.Matrix4().elements;
 
-/** Один живой. Поля меняют напрямую, картинка подхватывает их на следующем кадре. */
-export type Actor = { readonly row: number; readonly position: THREE.Vector3; readonly turn: THREE.Quaternion; scale: number; readonly tint: THREE.Color; flash: number; visible: boolean; /** Меньше 1: сквозь копию видно. Только у толп 'prop'. */ opacity: number; /** Высота земли под ним: у летящих и прыгающих. Нет: стоит на position.y. */ floor?: number };
+/** One live one. Fields are changed directly, the picture picks them up next frame. */
+export type Actor = { readonly row: number; readonly position: THREE.Vector3; readonly turn: THREE.Quaternion; scale: number; readonly tint: THREE.Color; flash: number; visible: boolean; /** Below 1: see-through copy. Only for 'prop' crowds. */ opacity: number; /** Ground height under it: for flying and leaping. None: stands at position.y. */ floor?: number };
 
 const byte = (v: number): number => Math.min(255, Math.max(0, v));
 
-/** Копии, которые рисуются одной сеткой: ступень или тени. */
+/** Copies drawn with one mesh: a level or shadows. */
 class Ranks {
   readonly pos: THREE.InstancedBufferAttribute;
   readonly rot: THREE.InstancedBufferAttribute;
@@ -86,7 +86,7 @@ class Ranks {
     const n = this.count++, o = n * 4, P = this.pos.array, R = this.rot.array, C = this.col.array;
     P[o] = a.position.x; P[o + 1] = a.position.y; P[o + 2] = a.position.z; P[o + 3] = a.scale;
     R[o] = a.turn.x; R[o + 1] = a.turn.y; R[o + 2] = a.turn.z; R[o + 3] = a.turn.w;
-    // 2 и 1 это пределы: больше байт переполнится и цвет пойдёт с нуля
+    // 2 and 1 are limits: larger overflows the byte and color wraps to zero
     C[o] = byte(a.tint.r * 127.5); C[o + 1] = byte(a.tint.g * 127.5); C[o + 2] = byte(a.tint.b * 127.5); C[o + 3] = byte(a.flash * 255);
     this.row.array[n] = row;
   }
@@ -97,7 +97,7 @@ class Ranks {
   }
 }
 
-/** Ширина пятна под ногами по модели: четыре пятых вершин внутри, торчащее оружие не считается. */
+/** Width of the spot underfoot by model: four fifths of vertices inside, sticking-out weapons don't count. */
 export function footOf(position: ArrayLike<number>, unit: number): number {
   const all: number[] = [];
   for (let i = 0; i < position.length; i += 4) all.push(Math.hypot(position[i], position[i + 2]));
@@ -105,14 +105,14 @@ export function footOf(position: ArrayLike<number>, unit: number): number {
   return all.length ? Math.max(0.3, all[Math.floor(all.length * 0.8)] * unit * 1.7) : 0.3;
 }
 
-/** Треугольники для контура: без листов вроде плаща. У листа нет изнанки, и со спины он залился бы краской целиком. */
+/** Triangles for the outline: without sheets like a cloak. A sheet has no back side and from behind would fill entirely with paint. */
 export function solidIndex(position: ArrayLike<number>, index: ArrayLike<number>): Uint32Array {
-  // одинаковые точки швов считаем одной
+  // identical seam points count as one
   const same = new Map<number, number>(), at: number[] = [], up: number[] = [];
   for (let i = 0; i < position.length / 4; i++) { const k = ((position[i * 4] + 32768) * 65536 + position[i * 4 + 1] + 32768) * 65536 + position[i * 4 + 2] + 32768; if (!same.has(k)) same.set(k, i); at.push(same.get(k)!); up.push(i); }
   const root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
   for (let i = 0; i < index.length; i += 3) { const a = root(at[index[i]]); up[root(at[index[i + 1]])] = a; up[root(at[index[i + 2]])] = a; }
-  // у закрытого тела площади граней гасят друг друга, у листа складываются
+  // on a closed body face areas cancel, on a sheet they add
   const parts = new Map<number, [x: number, y: number, z: number, all: number]>();
   for (let i = 0; i < index.length; i += 3) {
     const [a, b, c] = [index[i] * 4, index[i + 1] * 4, index[i + 2] * 4], side = (p: number, k: number): number => position[p + k] - position[a + k];
@@ -125,13 +125,13 @@ export function solidIndex(position: ArrayLike<number>, index: ArrayLike<number>
   return Uint32Array.from(out);
 }
 
-/** Клетка, в которой точки теневой сетки предмета сливаются в одну, м. */
+/** Cell in which points of a prop's shadow mesh merge into one, m. */
 const SHADE_CELL = 0.12;
-/** Сетка предмета для теней: точки одной кости из одной клетки сливаются, схлопнувшиеся грани пропадают. Точки, что смотрят в разные стороны, остаются врозь: иначе тонкие ноги и клинки остались бы без тени. */
+/** Prop mesh for shadows: points of one bone from one cell merge, collapsed faces vanish. Points facing different ways stay apart: otherwise thin legs and blades would lose shadows. */
 export function coarse(position: ArrayLike<number>, normal: ArrayLike<number>, skin: ArrayLike<number> | undefined, index: ArrayLike<number>, cell: number): Uint32Array {
   const first = new Map<number, number>(), at = new Uint32Array(position.length / 4), step = (v: number): number => (Math.floor(v / cell) + 256) & 511;
   for (let i = 0, o = 0; i < at.length; i++, o += 4) {
-    // вершина держится двух костей, третье число: доля первой
+    // vertex held by two bones, third number: share of the first
     const bone = skin ? (skin[o + 2] < 128 ? skin[o + 1] : skin[o]) : 0, side = (normal[o] < 0 ? 1 : 0) + (normal[o + 1] < 0 ? 2 : 0) + (normal[o + 2] < 0 ? 4 : 0);
     const key = (((bone * 8 + side) * 512 + step(position[o])) * 512 + step(position[o + 1])) * 512 + step(position[o + 2]), known = first.get(key);
     if (known === undefined) first.set(key, i);
@@ -147,14 +147,14 @@ export function coarse(position: ArrayLike<number>, normal: ArrayLike<number>, s
   }
   return Uint32Array.from(out);
 }
-/** Та же сетка на тех же точках, упрощённая для теней. index: уже готовая, у живых она лежит в файле модели. */
+/** Same mesh on the same points, simplified for shadows. index: ready one, for live ones it's in the model file. */
 export function shadeOf(g: THREE.BufferGeometry, index?: Uint16Array | Uint32Array): THREE.BufferGeometry {
   const { position, normal, aSkin } = g.attributes, out = new THREE.BufferGeometry();
   for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a);
   return out.setIndex(new THREE.BufferAttribute(index ?? coarse(position.array, normal.array, aSkin?.array, g.index!.array, SHADE_CELL / UNIT), 1));
 }
 
-/** Пятна под ногами всех живых одним вызовом. Тень фонаря и солнца ложится вбок, а это показывает, где тело стоит. */
+/** Spots underfoot of all living in one call. Lantern and sun shadows fall sideways, and this shows where the body stands. */
 export class Spots {
   readonly geometry = new THREE.InstancedBufferGeometry();
   readonly #at = new THREE.InstancedBufferAttribute(new Float32Array(MAX_ACTORS * 4), 4);
@@ -168,11 +168,11 @@ export class Spots {
   clear(): void { this.#count = 0; }
   put(a: Actor, r: number): void {
     const d = this.#at.array, o = this.#count * 4;
-    // голова и тело героя это две толпы на одном месте: пятно одно
+    // hero head and body are two crowds at one spot: one blob
     if (this.#count && d[o - 4] === Math.fround(a.position.x) && d[o - 2] === Math.fround(a.position.z)) return;
     const floor = a.floor ?? a.position.y;
     d[o] = a.position.x; d[o + 1] = floor; d[o + 2] = a.position.z;
-    // чем выше взлетел, тем пятно меньше
+    // the higher it flies, the smaller the spot
     d[o + 3] = (r * a.scale) / (1 + 0.35 * Math.max(0, a.position.y - floor));
     this.#count++;
   }
@@ -180,23 +180,23 @@ export class Spots {
   flush(): void { this.geometry.instanceCount = this.#count; this.#at.clearUpdateRanges(); this.#at.addUpdateRange(0, this.#count * 4); if (this.#count) this.#at.needsUpdate = true; }
 }
 
-/** Все копии одной модели. */
+/** All copies of one model. */
 export class Crowd {
   readonly actors: Actor[] = [];
-  /** ступени от ближней к дальней, последней идёт теневая */
+  /** levels near to far, shadow one last */
   readonly ranks: Ranks[];
   readonly geometries: THREE.InstancedBufferGeometry[];
-  /** Копии, которые сейчас закрывают героя: рисуются отдельно, полупрозрачными. */
+  /** Copies currently covering the hero: drawn separately, translucent. */
   readonly ghosts: Ranks | null;
   readonly bones: BoneTexture;
   readonly radius: number;
   readonly capacity: number;
-  /** Радиус пятна под ногами, 0: без пятна (вещь в руках). */
+  /** Radius of spot underfoot, 0: no spot (item in hand). */
   readonly foot: number;
-  /** Со своей строкой костей. */
+  /** With its own bone row. */
   readonly boned: boolean;
 
-  /** lods: сетки каждой ступени; shade: что рисовать в тень. */
+  /** lods: meshes of each level; shade: what to draw into shadow. */
   constructor(lods: THREE.BufferGeometry[][], bones: BoneTexture, radius: number, capacity: number, o: { shade?: THREE.BufferGeometry[]; ghosts?: THREE.BufferGeometry[]; boned?: boolean; foot?: number } = {}) {
     this.foot = o.foot ?? 0;
     this.capacity = capacity;
@@ -209,7 +209,7 @@ export class Crowd {
   }
 
   add(): Actor {
-    if (this.actors.length >= this.capacity) throw new Error('толпа полна');
+    if (this.actors.length >= this.capacity) throw new Error('the crowd is full');
     const a: Actor = { row: this.boned ? this.bones.take() : 0, position: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: 1, tint: new THREE.Color(1, 1, 1), flash: 0, visible: true, opacity: 1 };
     this.actors.push(a);
     return a;
@@ -221,13 +221,13 @@ export class Crowd {
     if (this.boned) this.bones.give(a.row);
   }
 
-  /** Есть ли кто-то ближе far к точке: дальше тень рисовать незачем. */
+  /** Whether anyone is closer than far to the point: beyond it no need to draw shadow. */
   within(at: THREE.Vector3, far: number): boolean {
     for (const a of this.actors) if (a.visible && a.position.distanceTo(at) < far + this.radius * a.scale) return true;
     return false;
   }
 
-  /** step: какой ступенью рисовать всех. По расстоянию не выбираем: смена на глазах видна. */
+  /** step: which level to draw all at. Not chosen by distance: switching in view shows. */
   update(seen: (center: THREE.Vector3, radius: number) => boolean, step = 0, spots?: Spots): void {
     const last = this.ranks.length - 1, k = Math.min(step, last - 1);
     for (const r of this.ranks) r.count = 0;

@@ -5,7 +5,7 @@ import type { Actor } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { stateOf } from './state.ts';
 
-/** Глотков не больше SIPS, но не чаще раза в 0,1 с. */
+/** No more than SIPS sips, but no more often than once per 0.1 s. */
 const SIPS = 16, EVERY = 0.1;
 
 export function drink(s: Sim): boolean {
@@ -31,7 +31,7 @@ export function sip(s: Sim): void {
   if (--d.left <= 0) st.drink = null;
 }
 
-/** Долгий чай прерывает удар. Огонь, яд и лужи не в счёт. */
+/** A hit interrupts Long Tea. Fire, poison and puddles don't count. */
 export function spill(s: Sim, e: EventMap['hit']): void {
   const st = stateOf(s);
   if (e.target !== s.w.hero.id || !st.drink || !data.potions[st.drink.id].numbers.breaks || e.kind === 'status' || e.kind === 'zone' || e.amount + e.absorbed <= 0) return;
@@ -40,7 +40,7 @@ export function spill(s: Sim, e: EventMap['hit']): void {
   s.emit('cue', { id: 'potion.broken', actor: me.id, x: me.x, z: me.z, value: 0 });
 }
 
-/** Черта на время. Выпил снова: срок заново, а не вдвое. */
+/** Timed trait. Drink again: duration resets, not doubles. */
 function buff(s: Sim, me: Actor, id: string, time: number): void {
   s.dropPerk(me, id);
   s.addPerk(me, id);

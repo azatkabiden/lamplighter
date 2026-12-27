@@ -1,32 +1,32 @@
-/** Нормы сборки, которых нет в rules.ts. Метры. */
+/** Build norms not in rules.ts. Meters. */
 export const BUILD = {
-  /** Дверей-ловушек на уровень вместе с ареной; записок на уровень. */
+  /** Trapdoors per level including the arena; notes per level. */
   traps: 2, notes: 2,
-  /** Шаг фонарей вдоль дороги. */
+  /** Lantern spacing along the road. */
   lampStep: 9, lampLight: 5, restLight: 8,
-  /** Места первого боя куска не ближе к любому входу; кучка расходится от места не ближе второго. */
+  /** First fight spots of a piece no closer to any entrance; a cluster spreads from a spot no closer than the second. */
   foeFromDoor: 8, foeDoorLeast: 6,
-  /** Ни один враг не стоит ближе от старта героя. */
+  /** No foe stands closer to the hero's start. */
   foeFromStart: 9,
-  /** Спокойная дорога длиннее опасной хотя бы на столько: от входа развилки до выхода уникального места. */
+  /** The calm road is longer than the dangerous one by at least this: from the fork entrance to the unique spot's exit. */
   detour: 8,
-  /** Вещей на этаж Бездны вместе с элитными, сундуков. */
+  /** Items per Abyss floor including elites, chests. */
   floorItems: 2.5, floorChests: [2, 3] as [number, number],
 };
-/** Ход боя в куске. */
+/** Course of a fight in a piece. */
 export const ROOM = {
-  /** Первый бой встаёт на места, когда герой ближе wake к краю куска; начинается, когда он внутри на enter. */
+  /** The first fight takes its spots when the hero is closer than wake to the piece edge; starts when the hero is enter inside. */
   wake: 9, enter: 1.5,
-  /** Ворота закрываются, когда герой прошёл глубже. */
+  /** Gates close when the hero has gone deeper. */
   gate: 3.5,
   pause: 1.2,
-  /** Не появляться ближе к герою. */
+  /** Do not appear closer to the hero. */
   away: 6,
 };
-/** Секреты: удержание E, ударов по трещине, слышимость, как близко видна тропа за кустами. */
+/** Secrets: E hold, hits on a crack, audibility, how close the trail behind bushes is visible. */
 export const SECRET = { lamp: 1, dig: 1, crack: 3, hear: 12, every: 4, bush: 1.6 };
-/** Тайник без ниши («гудит» или «следы») генератор может закрыть иначе: вес говорит, насколько способ к месту в мире.
- *  На перевале тайник лежит в сугробе («гудит»), в топях в кочке, в лесу в кустах, в штольнях и городе чаще за рычагом. */
+/** A stash without a niche ("hum" or "tracks") can be closed by the generator differently: weight says how native the way is in the world.
+ *  On the pass a stash lies in a drift ("hum"), in the marshes in a tussock, in the forest in bushes, in mines and city more often behind a lever. */
 export const SECRET_MIX: Record<string, Readonly<Record<string, number>>> = {
   forest: { bush: 7, sound: 8, tracks: 7, lamp: 6, lever: 7 },
   swamp: { sound: 8, tracks: 8, lamp: 6, lever: 6 },

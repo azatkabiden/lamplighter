@@ -7,33 +7,33 @@ import { TRIALS } from '../../data/rules.ts';
 import type { AchievementDef } from '../../data/types.ts';
 
 interface State {
-  /** Ударов подряд без полученного урона. */
+  /** Hits in a row without taking damage. */
   streak: number;
-  /** Кого задела последняя вспышка и когда она была. */
+  /** Whom the last flash touched and when it was. */
   flashAt: number; lit: Id[];
-  /** Идёт бой со стражем или боссом. */
+  /** A guardian or boss fight is on. */
   fight: { id: Id; hurt: boolean; drank: boolean } | null;
-  /** Когда каждого элитного ранили впервые. */
+  /** When each elite was first wounded. */
   elites: Record<Id, number>;
-  /** На уровне стреляли из дальнего оружия. */
+  /** Ranged weapon was fired on the level. */
   shot: boolean;
 }
-interface Part { /** Бесплатных украшений за достижения со звездой. */ free: number; /** Кого гладили. */ cats: string[]; /** Получены, а награды ещё нет. */ due: string[] }
+interface Part { /** Free decorations for starred achievements. */ free: number; /** Who was petted. */ cats: string[]; /** Earned, reward not yet given. */ due: string[] }
 declare module '../../core/types.ts' {
   interface ModuleState { meta: State }
   interface ProfileParts { meta?: Part }
 }
 declare module '../../core/api.ts' {
   interface MetaApi {
-    /** Счётчик-рекорд: растёт до v, вниз не идёт. */
+    /** Record counter: grows to v, never goes down. */
     best(id: string, v: number): void;
   }
 }
 
-/** Вспышка с задержкой (волна, лучи) это всё ещё одна вспышка. */
+/** A delayed flash (wave, beams) is still one flash. */
 const ONE_FLASH = 1.5;
 const QUICK = 5;
-/** Чары смотрим не каждый шаг: своих событий у команд нет. */
+/** Charms aren't checked every tick: commands have no events of their own. */
 const LOOK = 30;
 
 const blank = (): State => ({ streak: 0, flashAt: -ONE_FLASH, lit: [], fight: null, elites: {}, shot: false });
@@ -43,19 +43,19 @@ const part = (s: Sim): Part => (s.w.profile.parts.meta ??= { free: 0, cats: [], 
 const goals = new Map<string, AchievementDef[]>();
 for (const a of Object.values(data.achievements)) goals.set(a.counter, [...(goals.get(a.counter) ?? []), a]);
 
-// ───────────── Достижения
+// ───────────── Achievements
 
 const missing = (s: Sim): number => Object.keys(data.decor).filter((id) => !s.w.profile.decor.includes(id)).length;
 
-/** Награда приходит шагом мира, а не посреди команды: цена команды остаётся её ценой. */
+/** The reward comes on a world tick, not mid-command: a command's price stays its price. */
 function pay(s: Sim, a: AchievementDef): void {
   const gifts = part(s);
   s.emit('achievement', { id: a.id });
   let sum = achievementReward(s.hero.power());
-  // Украшений на все подарки не хватит: вместо лишнего угольки.
+  // Not enough decorations for all gifts: embers instead of the surplus.
   if (a.star) { if (missing(s) > gifts.free) gifts.free++; else sum += TRIALS.decorInstead; }
   s.loot.embers(sum, 'achievement');
-  // Награда за достижение не добыча вылазки: в Бездне она на кону не стоит.
+  // An achievement reward isn't run loot: not at stake in the Abyss.
   s.w.run.embers -= sum;
 }
 function set(s: Sim, id: string, v: number): void {
@@ -67,7 +67,7 @@ function set(s: Sim, id: string, v: number): void {
 const count = (s: Sim, id: string, add: number): void => set(s, id, (s.w.profile.counters[id] ?? 0) + add);
 const best = (s: Sim, id: string, v: number): void => { if (v > (s.w.profile.counters[id] ?? 0)) set(s, id, v); };
 
-// ───────────── Коллекция: счёт по самому прогрессу
+// ───────────── Collection: counted from progress itself
 
 function beacons(s: Sim): void {
   const { dusk, night, dark } = s.w.profile.beacons;
@@ -76,7 +76,7 @@ function beacons(s: Sim): void {
   best(s, 'beacons.dark', dark);
   for (const w of Object.keys(data.worlds)) best(s, `beacons.${w}`, Object.values(data.levels).filter((l) => l.world === w && l.number < dusk).length);
 }
-/** Книга помнит легендарную по имени, остальное по семейству. Стартовое в неё не попадало, но оно у героя. */
+/** The book remembers legendaries by name, others by family. Starter items didn't get in, but the hero has them. */
 function things(s: Sim): void {
   const p = s.w.profile, legends = p.seenItems.map((id) => data.legends[id]).filter((l) => !!l), of = (slot: string): number => new Set(legends.filter((l) => l.slot === slot).map((l) => l.family)).size;
   best(s, 'legends', legends.length);
@@ -92,9 +92,9 @@ function meet(s: Sim, def: string): void {
 }
 const opened = (s: Sim): boolean => [s.w.profile.bag, s.w.profile.chest].some((list) => list.some((it) => !it.temporary && it.charms.length > 0 && it.charms.every((c) => c.level === 3)));
 
-// ───────────── Бой
+// ───────────── Fight
 
-/** Газ, вагонетка, пропасть, споры, чужой замах и отбитый снаряд: удар не героя, даже если счёт его. */
+/** Gas, cart, chasm, spores, foe windup and deflected projectile: not a hero hit, even if credited. */
 const others = (e: EventMap['kill']): boolean => e.kind === 'hazard' || (e.tag in data.attacks && e.source !== e.target);
 
 function hit(s: Sim, e: EventMap['hit']): void {
@@ -113,10 +113,10 @@ function hit(s: Sim, e: EventMap['hit']): void {
 function kill(s: Sim, e: EventMap['kill']): void {
   const m = mine(s), p = s.w.profile, own = e.source === s.w.hero.id, since = m.elites[e.target] ?? s.w.time;
   delete m.elites[e.target];
-  // Итоги вылазки считают всех, кого рассыпал герой, награды только стоящих награды.
+  // Run results count all the hero scattered, rewards only those worth a reward.
   if (own) s.w.run.kills++;
   if (own || e.reward > 0) { meet(s, e.def); if (e.def in p.seenFoes) p.seenFoes[e.def]++; }
-  // Призванный и первая половина двойника награды не дают и достижения тоже.
+  // Summons and the first half of a twin give no reward or achievement.
   if (e.reward <= 0) return;
   if (own) count(s, 'kills', 1);
   if (others(e)) count(s, 'kills.hazard', 1);
@@ -129,8 +129,8 @@ function kill(s: Sim, e: EventMap['kill']): void {
 }
 
 /**
- * Счётчики, достижения, книга и украшения. Достижения смотрят только на события и на прогресс, поэтому новый мир, враг
- * или вещь засчитываются сами. Погладить кота: cue 'camp.cat.<имя>'.
+ * Counters, achievements, book and decorations. Achievements look only at events and progress, so a new world, foe
+ * or item counts by itself. Petting a cat: cue 'camp.cat.<name>'.
  */
 export const meta: Module<'meta'> = {
   name: 'meta',
@@ -139,7 +139,7 @@ export const meta: Module<'meta'> = {
   steps: {
     settle(s) {
       const due = s.w.profile.parts.meta?.due;
-      // Мир только что открылся: плашку за затемнением не увидят. В повторе испытания добычи нет, награда подождёт.
+      // World just opened: a toast behind the fade won't be seen. A trial repeat has no loot, the reward waits.
       if (due?.length && s.w.time >= 1 && !s.w.mod.loot.barren) for (const id of due.splice(0)) pay(s, data.achievements[id]);
       if (s.w.tick % LOOK === 0 && !s.w.profile.counters['charms.full'] && opened(s)) set(s, 'charms.full', 1);
     },
@@ -157,7 +157,7 @@ export const meta: Module<'meta'> = {
     bossStart(s, e) {
       const m = mine(s);
       meet(s, e.def);
-      // Вышел раненым и вошёл снова: бой тот же.
+      // Left wounded and came back: same fight.
       if (!e.again || !m.fight) m.fight = { id: e.actor, hurt: e.again, drank: e.again }; else m.fight.id = e.actor;
     },
     beacon(s) { beacons(s); if (!mine(s).shot) count(s, 'runs.melee', 1); },
@@ -169,7 +169,7 @@ export const meta: Module<'meta'> = {
       if (e.kind === 'note') best(s, 'notes', p.notes.length);
       if (e.kind === 'lens') best(s, 'lenses', p.lenses.length);
     },
-    // Покупка находкой не считается, но комплект брони собран.
+    // A purchase doesn't count as a find, but the armor set is complete.
     embers(s, e) { if (e.why === 'shop') things(s); },
     unlock(s, e) { if (e.id.startsWith('lens:')) best(s, 'lenses', s.w.profile.lenses.length); },
     cue(s, e) {

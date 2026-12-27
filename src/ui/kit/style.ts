@@ -1,4 +1,4 @@
-/** Вид деталей. Размеры в rem: 1rem = 10 точек при 1280 × 720, растёт с окном и настройкой масштаба. */
+/** Parts look. Sizes in rem: 1rem = 10 px at 1280 × 720, grows with window and scale setting. */
 export const kitCss = `
 .ui{position:fixed;inset:0;overflow:hidden;pointer-events:none;font:500 var(--t-m)/1.3 var(--font);color:var(--cream);font-variant-numeric:lining-nums;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;cursor:default}
 .ui *{box-sizing:border-box}
@@ -16,10 +16,10 @@ export const kitCss = `
 .picture.p96{width:9.6rem;height:9.6rem}
 .picture img{width:100%;height:100%;object-fit:contain}
 
-/* Клавиша */
+/* Key */
 .key{display:inline-flex;align-items:center;justify-content:center;min-width:2.2rem;padding:0 .5rem .1rem;font:700 var(--t-s)/1.35 var(--font);white-space:nowrap;color:var(--ink);background:linear-gradient(var(--paper),var(--paper-dark));border:.15rem solid var(--night);border-bottom-width:.35rem;border-radius:.6rem .5rem .7rem .5rem}
 
-/* Кнопка */
+/* Button */
 .button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:4.6rem;font-weight:700;text-shadow:0 .15rem 0 var(--night)}
 .ui .button{border:solid transparent;border-width:1rem 1.2rem 1.2rem;border-image:var(--m-button) 30 36 36 fill/1rem 1.2rem 1.2rem;padding:.1rem 1.2rem .2rem;text-align:center}
 .ui .button.main{border-image-source:var(--m-button-main)}
@@ -37,7 +37,7 @@ export const kitCss = `
 .button .fill{position:absolute;left:-.6rem;right:-.6rem;bottom:-.5rem;height:.6rem;border-radius:.3rem;background:var(--brass-light);transform:scaleX(0);transform-origin:left}
 .button.holding .fill{transform:none;transition:transform var(--hold) linear}
 
-/* Полоса */
+/* Bar */
 .bar{position:relative;display:grid;place-items:center;height:2.6rem}
 .bar::before{content:'';position:absolute;inset:0;border:solid transparent;border-width:.55rem 1rem;border-image:var(--m-trough) 17 30 fill/.55rem 1rem}
 .bar .pipe{position:absolute;inset:.55rem 1rem;overflow:hidden}
@@ -54,7 +54,7 @@ export const kitCss = `
 .counter{display:inline-flex;align-items:center;gap:.6rem;font-size:var(--t-l);line-height:1;white-space:nowrap}
 .counter .glyph{width:2.8rem;height:2.8rem}
 
-/* Щит */
+/* Panel */
 .panel{position:relative;display:flex;flex-direction:column;max-height:calc(100vh - 4rem);max-width:calc(100vw - 4rem);border:solid transparent;border-width:2.6rem;border-image:var(--m-frame) 78/2.6rem;filter:drop-shadow(0 1.2rem 2rem #0009)}
 .panel::before{content:'';position:absolute;inset:-1.4rem;z-index:-1;background:radial-gradient(120% 90% at 50% -10%,#ffb04a38,#ffb04a00 60%),var(--m-boards) 0 0/32rem auto}
 .panel .head{flex:none;padding:.4rem 1rem var(--s3);text-align:center}
@@ -69,11 +69,11 @@ export const kitCss = `
 .panel.small{width:52rem}
 .panel.small .body{text-align:center;text-wrap:pretty}
 
-/* Лист */
+/* Sheet */
 .paper{color:var(--ink);border:solid transparent;border-width:1.4rem;border-image:var(--m-paper) 42 fill/1.4rem}
 .paper small,.paper .kind,.paper .joke{color:var(--ink-soft)}
 
-/* Гнездо вещи */
+/* Item slot */
 .nest{position:relative;display:grid;place-items:center;flex:none;width:6rem;height:6rem;background:var(--m-nest-common) center/100% 100%}
 .nest.rare{background-image:var(--m-nest-rare)}
 .nest.legendary{background-image:var(--m-nest-legendary)}
@@ -92,7 +92,7 @@ export const kitCss = `
 .tile .locked,.tile .on{position:absolute;left:.2rem;bottom:.2rem;width:2rem;height:2rem}
 .tile .trend{position:absolute;right:.3rem;bottom:.3rem;width:1.9rem;height:1.9rem}
 
-/* Карточка вещи */
+/* Item card */
 .versus{display:inline-flex;align-items:center;gap:.5rem;font-weight:700;white-space:nowrap}
 .versus svg{width:1.8rem;height:1.8rem;flex:none}
 .versus>span{width:1.8rem;height:1.8rem}
@@ -116,16 +116,16 @@ export const kitCss = `
 .pips i{width:1.2rem;height:1.2rem;border:.2rem solid var(--ink);transform:rotate(45deg) scale(.8)}
 .pips .full{background:var(--flame)}
 
-/* Прокрутка внутри экрана */
+/* Scroll inside screen */
 [data-roll]{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--brass) transparent;--up:0rem;--low:0rem;--mark:0rem;mask:conic-gradient(from -45deg at 50% 100%,#000 90deg,#0000 0) 50% 100%/var(--mark) 1.1rem no-repeat padding-box,linear-gradient(#0000,#000 var(--up),#000 calc(100% - var(--low)),#0000)}
 [data-roll].more-above{--up:3rem}
 [data-roll].more-below{--low:3rem;--mark:2.2rem}
-/* Стрелка под краем: ниже есть ещё. Вырез в маске той же формы, чтобы её не съело затухание. */
+/* Arrow under the edge: more below. The mask cutout has the same shape so the fade doesn't eat it. */
 [data-roll].more-below::after{content:'';position:sticky;bottom:calc(-1*var(--pad,0px));z-index:2;grid-column:1/-1;display:block;flex:none;width:2.2rem;height:1.1rem;margin:-1.1rem auto 0;background:var(--brass-light);clip-path:polygon(0 0,100% 0,50% 100%);pointer-events:none}
 .paper [data-roll].more-below::after,.paper[data-roll].more-below::after{background:var(--ink)}
 .places[data-roll].more-below::after{background:var(--flame)}
 
-/* Вкладки, списки, строки настроек */
+/* Tabs, lists, settings rows */
 .tabs{display:flex;flex-wrap:wrap;gap:.4rem;padding:0 var(--s2);border-bottom:.4rem solid var(--plank)}
 .tab{position:relative;padding:.6rem 1.6rem .8rem!important;font-weight:700;color:var(--straw)!important;background:linear-gradient(#4a2b1bcc,#24150fcc)!important;border-radius:1rem .8rem 0 0;white-space:nowrap}
 .tab[aria-selected=true]{color:var(--ink)!important;background:linear-gradient(var(--brass-light),var(--brass))!important}
@@ -154,13 +154,13 @@ export const kitCss = `
 .arrow{width:0;height:0;border:.8rem solid transparent;border-right-color:var(--brass);border-left:0}
 .arrow.next{border-right:0;border-left:.8rem solid var(--brass)}
 
-/* Подсказка и сообщения */
+/* Tooltip and messages */
 .tip{position:absolute;z-index:30;max-width:36rem;color:var(--ink);border:solid transparent;border-width:1.4rem;border-image:var(--m-paper) 42 fill/1.4rem;animation:ui-in .08s ease-out}
-/* В бою левее героя, над полкой: --floor ставит экран боя. */
+/* In combat left of hero, above shelf: --floor is set by the combat screen. */
 .notices{position:absolute;z-index:40;left:8rem;bottom:calc(var(--floor,12rem) + 1rem);display:grid;gap:var(--s2);justify-items:start;width:min(38rem,50vw - 15rem)}
-/* Без экрана боя (заставка) ни полки, ни находок: места больше. */
+/* Without the combat screen (splash) no shelf or finds: more room. */
 .ui:not(:has(.hud)):not(:has(.screen)) .notices{left:var(--s3);bottom:var(--s3);width:min(60rem,100vw - 3.2rem)}
-/* Над открытым экраном место выбирает makeNotices: туда, где не закрыты заголовки и кнопки. */
+/* Over an open screen makeNotices picks the spot: where titles and buttons aren't covered. */
 .ui:has(.screen) .notices{width:min(44rem,100vw - 3.2rem);left:50%;top:var(--s3);bottom:auto;transform:translateX(-50%);justify-items:center}
 .ui:has(.screen) .notices[data-at*='-']{width:min(34rem,50vw - 2rem);left:auto;right:var(--s3);transform:none;justify-items:end}
 .ui:has(.screen) .notices[data-at*=left]{left:var(--s3);right:auto;justify-items:start}
@@ -172,7 +172,7 @@ export const kitCss = `
 .notice .button{flex:none}
 .notice .left{position:absolute;left:0;right:0;bottom:-.4rem;height:.4rem;background:var(--lamp);transform-origin:left;animation:ui-left linear forwards}
 
-/* Экран */
+/* Screen */
 .screens{position:absolute;inset:0;z-index:20;pointer-events:none}
 .screen{isolation:isolate;position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;background:radial-gradient(90% 90% at 50% 45%,#130c1180,#130c11e0);animation:ui-fade .08s ease-out}
 .screen>.panel{animation:ui-in .1s ease-out}

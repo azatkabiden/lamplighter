@@ -1,4 +1,4 @@
-// Площадка картинок: вид, погода, земля, предметы и куклы. Всё из готовых моделей игры.
+// Picture set: view, weather, ground, props and puppets. All from the game's ready models.
 import * as THREE from 'three';
 import { loadModel } from '../anim/load.ts';
 import { play, type Clip } from '../anim/clips.ts';
@@ -13,15 +13,15 @@ import type { Level } from '../render/quality.ts';
 import { attachWorld, PLACES, type Place, type WorldLamp, type WorldState } from '../world/index.ts';
 
 export type P3 = readonly [number, number, number];
-/** Предмет: модель, место, поворот, размер, подъём над землёй. */
+/** Prop: model, place, rotation, size, height above ground. */
 export type Put = readonly [model: string, x: number, z: number, turn?: number, scale?: number, up?: number];
 export interface SetOptions { quality: Level; calm?: boolean; lessFlashes?: boolean; root?: string }
 
 const FAR = 1e6, UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion();
-/** Повторяемая случайность: картинка одинакова при каждом показе. */
+/** Repeatable randomness: the picture is the same on every showing. */
 export const dice = (seed: number): (() => number) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
-/** Кусок земли size × size, высота и тропа по своим функциям. path: метров до середины тропы. */
+/** A size × size patch of ground, height and path from their own functions. path: meters to the middle of the path. */
 function soil(size: number, n: number, height: (x: number, z: number) => number, path: (x: number, z: number) => number): Group {
   const row = n + 1, all = row * row * 4, g: Group = { position: new Int16Array(all), normal: new Int8Array(all), color: new Uint8Array(all).fill(255), bake: new Uint8Array(all), paint: new Int16Array(all), index: new Uint16Array(n * n * 6) }, e = size / n;
   let v = 0, i = 0;
@@ -33,10 +33,10 @@ function soil(size: number, n: number, height: (x: number, z: number) => number,
   for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const o = b * row + a, u = o + row; g.index.set([o, u, o + 1, o + 1, u, u + 1], i); i += 6; }
   return g;
 }
-/** Сетка модели держит координаты до 8 м: большая земля хранится уменьшенной. */
+/** A model's mesh holds coordinates up to 8 m: large ground is stored scaled down. */
 const SCALE = 12;
 
-/** Кукла: модели на одном скелете и свои движения, поза в долях круга. */
+/** Puppet: models on one skeleton with their own motions, pose in cycle fractions. */
 export class Doll {
   readonly s: Skeleton; readonly pose: Pose; readonly world: World;
   readonly #clips: Record<string, Clip>; readonly #parts: { crowd: Crowd; actor: Actor }[]; readonly #out = vec(); readonly #size: number;
@@ -45,16 +45,16 @@ export class Doll {
     this.s = skeleton(models[0].bones!); this.pose = pose(this.s); this.world = world(this.s); this.#size = size;
     this.#clips = Object.fromEntries(Object.entries(acts).map(([k, a]) => [k, 'keys' in a ? bake(this.s, a) : a]));
     this.#parts = models.map((m) => { const crowd = view.addCrowd(m, 'hero', 1); return { crowd, actor: crowd.add() }; });
-    for (const p of this.#parts) { p.actor.scale = size; p.actor.visible = false; } // до первой позы куклы нет
+    for (const p of this.#parts) { p.actor.scale = size; p.actor.visible = false; } // no puppet until the first pose
   }
-  /** Встать и принять позу. drop: кость, вещь на которой прячется под землю. */
+  /** Stand up and take a pose. drop: bone whose attached item hides underground. */
   set(act: string, u: number, x: number, y: number, z: number, turn: number, drop = ''): void {
     this.x = x; this.y = y; this.z = z; this.turn = turn;
     play(this.pose, this.#clips[act], u); this.#down = 0;
     this.show(drop);
   }
   #down = 0;
-  /** Записать позу, если её поправили после set. */
+  /** Write the pose if it was adjusted after set. */
   show(drop = ''): void {
     const b = drop ? this.s.index[drop] : -1;
     solve(this.s, this.pose, this.world);
@@ -62,12 +62,12 @@ export class Doll {
     for (const { crowd, actor } of this.#parts) { write(this.s, this.world, crowd.bones, actor.row); actor.position.set(this.x, this.y, this.z); actor.turn.setFromAxisAngle(UP, this.turn); actor.visible = true; }
     if (b >= 0) this.world[b * 12 + 7] += this.#down;
   }
-  /** Точка кости в мире картинки; at от места кости в покое. */
+  /** Bone point in picture space; at is from the bone's rest position. */
   at(bone: string, at: ArrayLike<number> = ZERO): P3 {
     const o = point(this.#out, this.world, this.s.index[bone], at), c = Math.cos(this.turn), n = Math.sin(this.turn), k = this.#size;
     return [this.x + (o[0] * c + o[2] * n) * k, this.y + o[1] * k, this.z + (o[2] * c - o[0] * n) * k];
   }
-  /** Повернуть кость сверх движения: голова вслед за кем-то. */
+  /** Turn a bone on top of the motion: head following someone. */
   bend(bone: string, x: number, y: number, z: number): void {
     const o = this.s.index[bone] * STEP, p = this.pose;
     E.set(x, y, z, 'YXZ'); Q.fromArray(p, o); Q.multiply(R.setFromEuler(E)); Q.toArray(p, o);
@@ -76,7 +76,7 @@ export class Doll {
 }
 const ZERO = [0, 0, 0] as const, E = new THREE.Euler(), R = new THREE.Quaternion();
 
-/** Искры, огоньки и звёзды: число задано сразу, каждый кадр их ставит картинка. */
+/** Sparks, fireflies and stars: count is fixed up front, the picture places them every frame. */
 export interface Dots { put(i: number, x: number, y: number, z: number, size: number, color: P3): void; flush(): void }
 
 export type CinemaSet = Awaited<ReturnType<typeof openSet>>;
@@ -84,12 +84,12 @@ export async function openSet(canvas: HTMLCanvasElement, place: Place, moods: { 
   const models = new Map<string, Model>();
   await Promise.all([...new Set(names)].map(async (n) => void models.set(n, await loadModel(n, o.root))));
   const view = createView(canvas, { quality: o.quality, ...moods }), air = attachWorld(view, { map: { world: 'camp', grounds: [], spots: [] }, place, quality: o.quality, calm: o.calm, lessFlashes: o.lessFlashes });
-  const model = (n: string): Model => { const m = models.get(n); if (!m) throw new Error(`картинке нужна модель ${n}, а в списке её нет`); return m; };
+  const model = (n: string): Model => { const m = models.get(n); if (!m) throw new Error(`the picture needs model ${n}, but the list doesn't have it`); return m; };
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.15, 170), focus = new THREE.Vector3(), lantern = new THREE.Vector3(), lamps: Lamp[] = [];
   const env = { water: 0, sight: FAR, dark: false, warm: 0, weather: '' }, state = { time: 20, env, zones: [], props: [], actors: [], hero: { id: 1 } };
   let own: readonly Lamp[] = [], fire: { at: P3; power: number; range: number } | null = null;
 
-  /** Предметы одним слиянием: твёрдое в куски, листва в поля. ground: высота земли под ними. */
+  /** Props in one merge: solid into chunks, foliage into fields. ground: ground height under them. */
   function put(list: readonly Put[], ground: (x: number, z: number) => number, dx = 0): Placed {
     const solid: Placement[] = [], leaves = new Map<string, number[]>(), placed: Placed[] = [];
     for (const [name, x, z, turn = 0, scale = 1, up = 0] of list) {
@@ -106,20 +106,20 @@ export async function openSet(canvas: HTMLCanvasElement, place: Place, moods: { 
   return {
     view, air, camera, model, env, put,
     ground(size: number, n: number, height: (x: number, z: number) => number, path: (x: number, z: number) => number, dx = 0): Placed { return view.addGround(soil(size, n, height, path), { at: [dx, 0, 0], scale: SCALE }); },
-    /** Подвижная вещь без своих движений: фонарь. */
+    /** A movable item without motions of its own: the lantern. */
     thing(name: string): Actor { const a = view.addCrowd(model(name), 'hero', 1).add(); a.visible = false; return a; },
     prop(name: string): Actor { return view.addCrowd(model(name), 'prop', 1).add(); },
     dots(count: number): Dots {
       const at = new Float32Array(count * 4), color = new Float32Array(count * 3), s = view.addSparks(at, color);
       return { put(i, x, y, z, size, c) { at.set([x, y, z, size], i * 4); color.set(c, i * 3); }, flush() { s.refresh(); } };
     },
-    /** Лампы, которые гаснут и горят вместе с миром. */
+    /** Lamps that go out and light up together with the world. */
     lamps(list: readonly WorldLamp[]): void { air.setLamps(list); },
-    /** Свои лампы кадра. */
+    /** The frame's own lamps. */
     glow(list: readonly Lamp[]): void { own = list; },
-    /** Фонарь: свет с тенью. */
+    /** Lantern: light with shadow. */
     lantern(at: P3, power: number, range: number): void { fire = power > 0.01 ? { at, power, range } : null; },
-    /** Камера: откуда, куда, угол по высоте, запас резкости в метрах. На узком экране угол растёт, чтобы края не потерялись. */
+    /** Camera: from, to, vertical angle, depth of focus in meters. On a narrow screen the angle grows so the edges aren't lost. */
     shoot(from: P3, to: P3, fov: number, sharp = 6): void {
       const wide = 1.6 / camera.aspect;
       camera.fov = wide > 1 ? (Math.atan(Math.tan((fov * Math.PI) / 360) * wide) * 360) / Math.PI : fov;

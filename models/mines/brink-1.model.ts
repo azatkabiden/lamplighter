@@ -1,3 +1,3 @@
-// Порода штолен: форма в rocks.ts.
+// Mine rock: shape in rocks.ts.
 import { brink } from './rocks.ts';
 export default brink(1);

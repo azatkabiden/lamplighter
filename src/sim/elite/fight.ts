@@ -10,17 +10,17 @@ import { foeOf, isBig } from './common.ts';
 const N = Object.fromEntries(Object.values(data.elites).map((e) => [e.id, e.numbers]));
 const { fast, thrower, vampire, teleport, magnet, mirror } = N, trail = N['fire-trail'], light = N['light-shield'];
 
-/** Этого в таблице нет: первый раз не сразу, тик огня. */
+/** Not in the table: first time not at once, fire tick. */
 const FIRST = 2, TICK = 0.5, EPS = 1e-6;
 
 const ball = blow({ tag: 'elite.throw', kind: 'ranged', base: thrower.damage, area: true });
 const fire = blow({ tag: 'elite.fire-trail', kind: 'zone', element: 'fire', base: trail.damage * TICK });
 
-/** Стрелков одновременно не больше двух, метатель считается вместе с ними. */
+/** No more than two shooters at once, the thrower counts with them. */
 const crowded = (s: Sim): boolean =>
   s.w.actors.filter((a) => a.team === 'foe' && !a.dead && a.action && (a.action.id === ball.tag || s.reg.attacks[a.action.id]?.seat === 'ranged')).length >= FOES.seats.ranged;
 
-/** Новое место у цели: видно её, до неё можно дойти по прямой и не там же, где стоял. */
+/** New spot near the target: visible, reachable in a straight line and not where it stood. */
 function landing(s: Sim, me: Actor, t: Actor): { x: number; z: number } | null {
   for (let i = 0; i < 10; i++) {
     const a = s.rnd('ai') * TAU, d = range(s.w.rng.ai, me.r + t.r + 1.5, teleport.distance), x = t.x + cos(a) * d, z = t.z + sin(a) * d;
@@ -32,7 +32,7 @@ function landing(s: Sim, me: Actor, t: Actor): { x: number; z: number } | null {
 export const fight: Content = {
   perks: {
     'elite.fast': { mods: (_s, _me, _p, m) => { m.move += fast.rate; m.attackSpeed += fast.rate; } },
-    // Прибавку соседям раздаёт шаг модуля: их mods собираются после крючков вожака.
+    // The module's step hands the bonus to neighbors: their mods are gathered after the leader's hooks.
     'elite.leader': {},
     'elite.fire-trail': {
       step(s, me, p) {
@@ -40,13 +40,13 @@ export const fight: Content = {
         if (!foeOf(s, me)) { d.on = 0; return; }
         const gone = d.on ? hypot(me.x - d.x, me.z - d.z) : 9;
         if (gone < 1) return;
-        // Дальше телепорт или возврат: полосы нет.
+        // Farther means teleport or return: no strip.
         if (gone < 2.5) s.addZone({ def: 'elite.fire', owner: me.id, team: me.team, x: d.x, z: d.z, face: atan2(me.z - d.z, me.x - d.x), shape: { kind: 'line', len: gone, w: trail.width }, until: s.w.time + trail.time, data: { at: s.w.time + 0.3 } });
         d.on = 1; d.x = me.x; d.z = me.z;
       },
     },
     'elite.light-shield': {
-      // Целый щит не обновляется, а время до нового идёт от поломки: поэтому его пробивает и слабое оружие.
+      // An intact shield doesn't refresh, the time to a new one runs from breaking: so weak weapons break it too.
       step(s, me, p) {
         if (p.data.on && me.shield <= 0) { p.data.on = 0; p.data.at = s.w.time + (isBig(me) ? light.bossEvery : light.every); }
         if (p.data.on || (p.data.at ?? 0) > s.w.time || !foeOf(s, me)) return;
@@ -76,7 +76,7 @@ export const fight: Content = {
         const t = foeOf(s, me), now = s.w.time;
         if (!t) return;
         p.data.at ??= now + FIRST;
-        // С плота и в плот не прыгает.
+        // Doesn't jump from or onto a raft.
         if (now < p.data.at || me.action || me.drive || me.platform || t.platform) return;
         const at = landing(s, me, t);
         p.data.at = now + (at ? teleport.every : 1);
@@ -89,7 +89,7 @@ export const fight: Content = {
     'elite.magnet': {
       step(s, me, p) {
         const t = foeOf(s, me), now = s.w.time, z = p.data.zone ? s.zone(p.data.zone) : null;
-        // До начала тяги combat зону не двигает, а круг должен быть там, откуда потянет.
+        // Before the pull starts combat doesn't move the zone, and the circle must be where it'll pull from.
         if (z && now < z.from) { if (t) { z.x = me.x; z.z = me.z; } else z.dead = true; }
         if (!t) return;
         p.data.at ??= now + FIRST;
@@ -107,7 +107,7 @@ export const fight: Content = {
       shotMeet(s, me, p, shot) {
         if ((p.data.until ?? 0) <= s.w.time || me.tempo === 0) return;
         s.ranged.reflect(shot, me);
-        // Натянутая стрела иначе сняла бы герою две трети здоровья.
+        // Otherwise a drawn arrow would take two thirds of the hero's health.
         if (shot.blow.base * shot.mul > mirror.damage) shot.mul = mirror.damage / shot.blow.base;
       },
     },
@@ -116,7 +116,7 @@ export const fight: Content = {
     [ball.tag]: { windup: thrower.windup, tail: 0.4, seat: 'free', warn: { kind: 'circle', r: thrower.radius }, atTarget: true, blow: ball },
   },
   zones: {
-    /** Полосы внахлёст жгут как одна: каждого не чаще раза в тик. */
+    /** Overlapping strips burn as one: each at most once per tick. */
     'elite.fire': {
       step(s, z) {
         const now = s.w.time + EPS;
@@ -136,12 +136,12 @@ export const fight: Content = {
         s.emit('cue', { id: 'elite.blink', actor: me.id, x: me.x, z: me.z, value: 1 });
       },
     },
-    // Оглушили, ушёл в землю или сменил фазу: тянуть перестал.
+    // Stunned, burrowed or changed phase: stopped pulling.
     'elite.magnet': { step(s, z) { const me = s.actor(z.owner); if (!me || !foeOf(s, me)) z.dead = true; } },
   },
 };
 
-/** Соседи вожака бьют сильнее. Два вожака не складываются. */
+/** A leader's neighbors hit harder. Two leaders don't stack. */
 export function lead(s: Sim): void {
   const { damage, radius } = N.leader;
   let done: Id[] | null = null;

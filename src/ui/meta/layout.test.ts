@@ -1,4 +1,4 @@
-// Вёрстка каждого состояния во всех окнах и ход по кнопкам. Снимки: SHOTS=1 node --test src/ui/meta/layout.test.ts кладёт их в shots/T36.
+// Layout of each state in all windows and button walk. Shots: SHOTS=1 node --test src/ui/meta/layout.test.ts puts them into shots/T36.
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { broken, go, page, problems, ROOT, spare, stand } from './stand.test.ts'
 const SHOTS = process.env.SHOTS;
 stand();
 
-/** Все состояния на двух страницах сразу. */
+/** All states on two pages at once. */
 const each = async (work: (s: State, page: Page) => Promise<void>): Promise<void> => {
   const queue = [...states];
   await Promise.all([page, spare].map(async (p) => { for (let s = queue.shift(); s; s = queue.shift()) await work(s, p); }));
@@ -23,7 +23,7 @@ const shape = async (on: Page, [width, height, scale, big]: Shape): Promise<void
 type Shape = readonly [width: number, height: number, scale: number, big: boolean];
 const SHAPES: Record<string, Shape> = { 1280: [1280, 720, 1, false], 1728: [1728, 1117, 1, false], 2560: [2560, 1440, 1, false], 1024: [1024, 600, 1, false], '1280-120': [1280, 720, 1.2, false], '1280-large': [1280, 720, 1.4, true] };
 
-test('все состояния: ничего не вылезло, не обрезано и не мельче 14', { timeout: 600_000 }, async () => {
+test('all states: nothing sticks out, clipped or smaller than 14', { timeout: 600_000 }, async () => {
   const wrong: string[] = [];
   if (SHOTS) mkdirSync(join(ROOT, 'shots/T36'), { recursive: true });
   await each(async (s, page) => {
@@ -40,7 +40,7 @@ test('все состояния: ничего не вылезло, не обре
   assert.deepEqual(problems, []);
 });
 
-test('испытания крупно и тесно: Сила, оружие и условия видны без прокрутки', async () => {
+test('trials large and tight: Power, weapon and conditions visible without scrolling', async () => {
   for (const id of ['trials-new', 'trials-worst', 'trials-part']) {
     await go(id); await shape(page, SHAPES['1280-large']);
     const cut = await page.evaluate(() => [...document.querySelectorAll('.trial')].flatMap((card, i) => { const low = card.querySelector('.text')!.getBoundingClientRect().bottom; return ['.facts', '.lent', '.names'].filter((q) => { const n = card.querySelector(q); return !!n && n.getBoundingClientRect().bottom > low + 1; }).map((q) => `${i}${q}`); }));
@@ -49,7 +49,7 @@ test('испытания крупно и тесно: Сила, оружие и �
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
-test('масштаб только увеличивает: ни одна надпись не мельче прежней', async () => {
+test('scale only enlarges: no label smaller than before', async () => {
   for (const id of ['book-foes', 'trials-new', 'trials-chest', 'abyss-some', 'rest-worst', 'decor-some']) {
     await go(id);
     let was: number[] = [];
@@ -63,10 +63,10 @@ test('масштаб только увеличивает: ни одна надп
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
-test('каждое состояние: до каждой кнопки доходит Tab, выбор виден, Esc закрывает', { timeout: 300_000 }, async () => {
+test('every state: Tab reaches every button, focus visible, Esc closes', { timeout: 300_000 }, async () => {
   await each(async (s, page) => {
     await go(s.id, page);
-    // Привал выскакивает сам и первые 400 мс не слышит клавиш.
+    // Campfire pops up itself and doesn't hear keys for the first 400 ms.
     if (s.id.startsWith('rest')) await page.waitForTimeout(450);
     const all = await page.evaluate(() => [...[...document.querySelectorAll('.screen')].at(-1)!.querySelectorAll('button:not(:disabled,[tabindex="-1"])')].length);
     const seen = await page.evaluate((n) => {

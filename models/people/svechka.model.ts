@@ -1,5 +1,0 @@
-// Свечка: тонкая рыжая кошка в полоску, кончик хвоста светится как фитиль, носочки белые.
-import { at, ell, ss, V } from '../kit/index.ts';
-import { cat, collar } from './cat.ts';
-const O = [0.78, 0.29, 0.055], S = [0.46, 0.12, 0.02], W = [0.92, 0.84, 0.7];
-export default cat({ iris: '#c9d84a', fat: 0.88, fluff: 0.55, tail: 1, ear: 1.2, size: 0.95, extra: () => [...collar('#6d4fa8', '#f2c84f'), { name: 'фитиль', n: at(ell(0.021, 0.036, 0.021), [0, 0.6, -0.352]), glow: 'lantern', col: '#ffe2a0', h: 0.0085, tris: 90, noAO: true, cull: false, bone: 'tail3', loose: true }], coat: { base: O, nose: '#d98078', inner: '#f0b0a0', paint: (x, y, z, p) => { if (p === 'leg') return V.mix(W, O, ss(0.05, 0.075, y)); if (p === 'tail') return V.mix(Math.sin(y * 85) > 0.25 ? S : O, W, ss(0.53, 0.57, y)); if (p === 'ear') return O; if (p === 'head') return z > 0.335 && y < 0.355 ? W : y > 0.4 && Math.sin(x * 190) > 0.35 ? S : O; return y < 0.17 || (z > 0.16 && y < 0.27) ? W : Math.sin(z * 62 + Math.abs(x) * 12) > 0.35 && y > 0.19 ? S : O; } } });

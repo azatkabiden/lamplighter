@@ -8,17 +8,17 @@ import { extra, flown, modeOf, ricochet } from './rebound.ts';
 
 const num = (id: string, stat: string, p: Perk): number => data.charms[id].levels[stat][p.level - 1];
 
-/** Чара-прибавка: [характеристика, столбец таблицы]. */
+/** Bonus charm: [stat, table column]. */
 const stats = (id: string, ...rows: [Stat, string][]): PerkBehaviour => ({
   mods(_s, _me, p, m: Mods) { for (const [stat, from] of rows) m[stat] += num(id, from, p); },
 });
 type Kind = 'melee' | 'ranged';
-/** Прибавка «по условию»: такие складываются между собой и множатся на прочие. */
+/** Conditional bonus: these add up among themselves and multiply the rest. */
 const when = (id: string, kind: Kind, test: (s: Sim, me: Actor, target: Actor, hit: Hit) => boolean): PerkBehaviour => ({
   dealing(s, me, p, hit, target) { if (hit.blow.kind === kind && test(s, me, target, hit)) hit.cond += num(id, 'damage', p); },
 });
 
-/** Дальность выстрела: путь самого снаряда, герой за это время мог отойти. Без снаряда и для соседей луча считается от героя. */
+/** Shot distance: the projectile's own path, the hero may have moved since. Without a projectile and for beam neighbors, counted from the hero. */
 function range(s: Sim, me: Actor, a: Actor, hit: Hit): number {
   const shot = hit.via ? s.w.shots.find((it) => it.id === hit.via) : undefined;
   return (shot && !(hit.secondary && modeOf(shot) === 'beam') ? flown(shot) : null) ?? hypot(a.x - me.x, a.z - me.z);
@@ -26,15 +26,15 @@ function range(s: Sim, me: Actor, a: Actor, hit: Hit): number {
 const life = (s: Sim, a: Actor): number => { const b = (a.body && s.actor(a.body)) || a; return b.hp / b.maxHp; };
 
 /**
- * Урон удара для огня и яда: без Света и брони цели (они сработают на каждом тике сами), со щитом и с будущим тлением кадила.
- * lit: был ли на цели Свет до удара, его могла повесить соседняя чара того же удара.
+ * Hit damage for fire and poison: without the target's Light and armor (they apply on every tick), with shield and the censer's future smolder.
+ * lit: whether the target had Light before the hit, a neighbor charm of the same hit may have applied it.
  */
 function strength(hit: Hit, target: Actor, lit: boolean): number {
   let whole = 1;
   for (const st of hit.blow.statuses) if (st.id === 'smolder') whole += st.power || data.statuses.smolder.power;
   return ((hit.amount + hit.absorbed) * whole) / (lit ? 1 + data.statuses.light.power : 1) / Math.max(0.1, 1 - target.mods.taken);
 }
-/** Удар с шансом вешает состояние. */
+/** A hit applies a status by chance. */
 const inflict = (id: string, kind: Kind, what: StatusId, power = 0): PerkBehaviour => ({
   dealing(s, _me, p, hit, target) { if (!hit.secondary && hit.blow.kind === kind) p.data.lit = s.combat.has(target, 'light') ? 1 : 0; },
   dealt(s, me, p, hit, target) {
@@ -48,7 +48,7 @@ const thorns = blow({ tag: 'charm.thorns', kind: 'thorns', scale: 'raw', base: 1
 const melee: Record<string, PerkBehaviour> = {
   sharp: stats('sharp', ['meleeDamage', 'damage']),
   tempo: stats('tempo', ['attackSpeed', 'speed']),
-  // Крит и площадь не через mods: те достались бы и выстрелам.
+  // Crit and area not via mods: shots would get those too.
   precise: { dealing(_s, _me, p, hit) { if (hit.blow.kind === 'melee') hit.critChance += num('precise', 'crit', p); } },
   finale: when('finale', 'melee', (_s, _me, _a, hit) => hit.blow.last),
   coal: inflict('coal', 'melee', 'fire', data.charms.coal.levels.fire[0]),
@@ -67,7 +67,7 @@ const melee: Record<string, PerkBehaviour> = {
 
 const ranged: Record<string, PerkBehaviour> = {
   aim: stats('aim', ['rangedDamage', 'damage']),
-  // Диски ловят, а не копят: им хватает лишнего диска, сверх запаса лететь нечему.
+  // Discs are caught, not stocked: an extra disc is enough for them, nothing flies beyond the stock.
   stock: { ...stats('stock', ['ammo', 'ammo']), ammoGain(_s, _me, p, ctx) { ctx.amount *= 1 + num('stock', 'back', p); } },
   ricochet: ricochet((p) => num('ricochet', 'chance', p), data.charms.ricochet.levels.share[0]),
   pierce: extra((p) => num('pierce', 'share', p), data.charms.pierce.levels.targets[0]),

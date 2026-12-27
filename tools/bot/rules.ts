@@ -12,17 +12,17 @@ import type { Fault } from './ledger.ts';
 import { makeMotion } from './motion.ts';
 import { BEAM } from '../../src/sim/worlds/pass/mirrors.ts';
 
-/** Правила боя по данным. Всё сверяется после каждого шага и мир не трогает. Здесь ресурсы, сроки и счёт живого, удары, лечение и движение рядом. */
+/** Combat rules by data. All checked after each tick without touching the world. Here resources, durations and count of the living; hits, healing and movement nearby. */
 const CAP = COMBAT.caps, ROLL = HERO.dodge, EPS = 1e-6, STEP = 1 / 60;
-/** Столько секунд павший враг ещё в счёте своих облаков и луж. */
+/** A fallen foe still counts toward its clouds and puddles this many seconds. */
 const REMAINS = 10;
-/** Зон, снарядов и таймеров на каждое живое тело и сверх того: по замерам чистых прогонов с запасом вдвое. */
-const CROWD = { each: 2, more: 16, /** Залп босса: дюжина перьев Совы, и каждое ещё и след на земле. Гаснут сами за пару секунд. */ boss: 14 };
-/** Огненный след одного элитного: огонь живёт 4 с, на бегу их копится чуть больше двадцати. След переживает хозяина, поэтому общий предел на двоих. */
+/** Zones, projectiles and timers per living body and on top: from clean run measurements with 2× margin. */
+const CROWD = { each: 2, more: 16, /** Boss volley: a dozen Owl feathers, each also a ground trail. They die by themselves in a couple of seconds. */ boss: 14 };
+/** Fire trail of one elite: fire lives 4 s, a bit over twenty pile up while running. The trail outlives its owner, so the shared limit is for two. */
 const TRAIL = 50;
-/** Зона дольше стольких секунд бывает только та, что стоит на карте. */
+/** Only a zone placed on the map lasts longer than this many seconds. */
 const LONG = 30;
-/** Черты на время: сколько держатся. */
+/** Timed traits: how long they hold. */
 const A = data.artifacts, BUFFS: Record<string, number> = {
   'artifact.owl-feather': A['owl-feather'].numbers.time, 'artifact.mirror': A.mirror.numbers.time, 'artifact.drum': A.drum.numbers.time,
   'potion.mint-ice': data.potions['mint-ice'].numbers.immune, 'potion.boiler': data.potions.boiler.numbers.speedTime,
@@ -32,12 +32,12 @@ export function makeRules() {
   const blows = makeBlows(), heals = makeHeals(), motion = makeMotion();
   let world: Sim | null = null, tries = 0, tick = 0, down = 0, flash = 0, sand = 0;
   let dodge = { charges: 0, refillAt: 0, wait: 0, dash: false }, ammo = { left: 0, max: 0, flying: 0, refillAt: 0, owed: 0, wait: 0 };
-  /** До какого времени заняты зелье, вспышка и артефакты. */
+  /** Until when potion, flash and artifacts are busy. */
   const ready = new Map<string, number>();
-  /** Когда погибли недавние враги: их облака и лужи ещё лежат. */
+  /** When recent foes died: their clouds and puddles still lie. */
   let fallen: number[] = [];
 
-  /** Летящие диски вернутся: они тоже запас. */
+  /** Flying discs will return: they're stock too. */
   const flying = (s: Sim): number => s.w.shots.reduce((v, o) => v + (!o.dead && o.owner === s.w.hero.id && o.data.part ? o.data.part * s.w.hero.ammoMax : 0), 0);
 
   function enter(s: Sim, same = false): void {
@@ -51,37 +51,37 @@ export function makeRules() {
     blows.enter(s, same); heals.enter(s, same); motion.enter(s);
   }
 
-  /** Команда между шагами: вещи сменились, а запас, заряд и доля здоровья прибавиться не могли. */
+  /** Command between ticks: items changed, but stock, charge and health share couldn't increase. */
   function command(s: Sim): Fault {
     if (s !== world) return null;
     const h = s.w.hero, was = ammo, more = h.ammo > was.left + EPS && was.max > 0 && h.ammo / Math.max(1, h.ammoMax) > was.left / was.max + EPS, what = heals.command(s);
     ammo = { ...was, left: h.ammo, max: h.ammoMax, flying: flying(s), refillAt: h.ammoRefillAt, owed: 0 };
     motion.command();
-    if (more) return { kind: 'ammo', what: `команда прибавила запас: было ${was.left.toFixed(1)} из ${was.max}, стало ${h.ammo.toFixed(1)} из ${h.ammoMax}` };
-    if (h.flash > flash + EPS) return { kind: 'cooldown', what: `команда зарядила вспышку: ${flash.toFixed(1)} и ${h.flash.toFixed(1)}` };
+    if (more) return { kind: 'ammo', what: `the command added reserve: was ${was.left.toFixed(1)} of ${was.max}, became ${h.ammo.toFixed(1)} of ${h.ammoMax}` };
+    if (h.flash > flash + EPS) return { kind: 'cooldown', what: `the command charged the flash: ${flash.toFixed(1)} and ${h.flash.toFixed(1)}` };
     flash = h.flash;
     for (const id of s.w.profile.artifactSlots) { const c = s.w.cooldowns[`artifact:${id}`]; if (c) ready.set(`artifact:${id}`, Math.max(c.ready, ready.get(`artifact:${id}`) ?? 0)); }
     return what ? { kind: 'heal', what } : null;
   }
 
-  /** Перезарядки: ровно по данным и прибавкам, раньше срока не сработало и само не ускорилось. */
+  /** Cooldowns: exactly by data and bonuses, didn't fire early and didn't speed up by itself. */
   function cooldowns(s: Sim, events: readonly GameEvent[]): string {
     const { w } = s, now = w.time, m = s.hero.actor().mods, rest = events.some((e) => e.type === 'rest');
     const span = (key: string, base: number, used: boolean, hook: 'artifact' | 'potion' | null): string => {
       const c = w.cooldowns[key], prev = ready.get(key) ?? 0, len = c ? c.ready - c.from : 0;
       if (c) ready.set(key, c.ready);
-      if (used && prev > now + EPS) return `${key} сработало за ${(prev - now).toFixed(1)} с до готовности`;
-      // Черта может ускорить ещё, но не дальше общего потолка.
+      if (used && prev > now + EPS) return `${key} triggered ${(prev - now).toFixed(1)} s before ready`;
+      // A trait may speed up more, but not past the shared cap.
       const bent = hook && s.hero.actor().perks.some((p) => s.reg.perks[p.id]?.[hook]), low = bent ? Math.min(base, (data.artifacts[key.slice(9)]?.cooldown ?? base) * (1 - CAP.cooldown)) : base;
-      // «Голод»: второго зелья до привала нет. «Созвездие лиса»: третий артефакт готов сразу.
+      // "Hunger": no second potion till the campfire. "Fox Stars": the third artifact is ready at once.
       if (used && ((hook === 'potion' && w.run.conditions.includes('hunger') && c?.ready === FOREVER) || (hook === 'artifact' && len === 0 && events.some((e) => e.type === 'cue' && e.id === 'legend.fox-stars')))) return '';
-      if (used && (len < low - 1e-4 || len > base + 1e-4)) return `${key} перезаряжается ${len.toFixed(2)} с, по данным ${base.toFixed(2)}`;
-      if (!used && c && prev > now + EPS && c.ready < prev - EPS) return `${key} ускорилось само на ${(prev - c.ready).toFixed(1)} с`;
+      if (used && (len < low - 1e-4 || len > base + 1e-4)) return `${key} recharges ${len.toFixed(2)} s, by the data ${base.toFixed(2)}`;
+      if (!used && c && prev > now + EPS && c.ready < prev - EPS) return `${key} sped up on its own by ${(prev - c.ready).toFixed(1)} s`;
       return '';
     };
     const drank = events.find((e) => e.type === 'potion'), lit = events.some((e) => e.type === 'flash');
     let bad = '';
-    // Привал возвращает зелье сразу: шаг, где пили и отдыхали вместе, не судим.
+    // Campfire returns the potion at once: a tick with drinking and rest together isn't judged.
     if (rest) ready.delete('potion'); else bad = span('potion', data.potions[drank?.type === 'potion' ? drank.id : w.profile.potion].numbers.cooldown - m.potionFlat, !!drank, 'potion');
     bad ||= span('flash', FLASH.every, lit, null);
     const used = new Set(events.flatMap((e) => (e.type === 'artifact' ? [e.id] : [])));
@@ -89,15 +89,15 @@ export function makeRules() {
     return bad || charge(s, events, lit);
   }
 
-  /** Заряд вспышки: за убитых и за раненых стражей и боссов, вспышка его тратит. */
+  /** Flash charge: for kills and for wounding guardians and bosses, a flash spends it. */
   function charge(s: Sim, events: readonly GameEvent[], lit: boolean): string {
     const h = s.w.hero, m = s.hero.actor().mods, top = FLASH.cost * (1 + m.flashFlat), was = flash;
     let gain = 0, big = false;
     for (const e of events) {
       if (e.type === 'kill' && (e.rank === 'plain' || e.rank === 'elite')) gain += (e.rank === 'elite' ? CHARGE.elite : CHARGE[e.weight]) * e.charge;
-      // урок 1-1 дарит полный заряд
+      // the 1-1 lesson gifts a full charge
       if (e.type === 'cue' && e.id === 'lesson.flash') gain += top;
-      // Снесённого одним ударом стража в мире уже нет, и сколько он дал, не сосчитать: сверху держит только предел шкалы.
+      // A guardian downed in one hit is no longer in the world, and how much it gave can't be counted: only the scale cap holds from above.
       if (e.type === 'kill' && (e.rank === 'guard' || e.rank === 'boss')) { big = true; gain = Infinity; }
       if (e.type !== 'hit' || e.target === h.id) continue;
       const a = s.actor(e.target), body = (a?.body && s.actor(a.body)) || a;
@@ -105,110 +105,110 @@ export function makeRules() {
     }
     gain *= 1 + m.flashGain;
     flash = h.flash;
-    if (!(flash >= 0) || flash > top + EPS) return `заряд вспышки ${flash}, предел ${top}`;
-    if (lit && was < FLASH.cost - EPS) return `вспышка сработала с зарядом ${was.toFixed(1)}`;
+    if (!(flash >= 0) || flash > top + EPS) return `flash charge ${flash}, limit ${top}`;
+    if (lit && was < FLASH.cost - EPS) return `the flash fired with charge ${was.toFixed(1)}`;
     const want = Math.min(top, was + gain) - (lit ? FLASH.cost : 0);
-    if (flash > Math.max(0, was - (lit ? FLASH.cost : 0)) + gain + 1e-4) return `заряд вспышки ${flash.toFixed(1)}, а положено ${want.toFixed(1)}`;
-    // Уход с арены отнимает набранное в бою с боссом.
-    if (!big && !s.boss.active() && flash < want - 1e-4) return `заряд вспышки ${flash.toFixed(1)}, а положено ${want.toFixed(1)}`;
+    if (flash > Math.max(0, was - (lit ? FLASH.cost : 0)) + gain + 1e-4) return `flash charge ${flash.toFixed(1)}, but ${want.toFixed(1)} due`;
+    // Leaving the arena takes what was gained in the boss fight.
+    if (!big && !s.boss.active() && flash < want - 1e-4) return `flash charge ${flash.toFixed(1)}, but ${want.toFixed(1)} due`;
     return '';
   }
 
-  /** Перекаты: тратятся по одному и возвращаются по одному ровно в срок. */
+  /** Rolls: spent one at a time and return one at a time exactly on time. */
   function rolls(s: Sim, events: readonly GameEvent[]): string {
     const { charges, refillAt } = s.w.hero.dodge, me = s.hero.actor(), now = s.w.time, most = ROLL.charges + me.mods.dodgeFlat, was = dodge, time = ROLL.refill / (1 + me.mods.dodgeRate);
     const rolled = events.some((e) => e.type === 'dodge' && e.actor === me.id), back = was.refillAt > 0 && now >= was.refillAt - EPS ? 1 : 0, free = me.perks.some((p) => p.id === 'artifact.owl-feather') || events.some((e) => e.type === 'artifact' && e.id === 'owl-feather');
-    // Упёрся в стену, не сдвинувшись, или вода вернула к началу: перекат не в счёт. «Нора» в том же шаге уносит дальше, и где он кончился, не видно.
+    // Hit a wall without moving, or water returned to start: the roll doesn't count. "Molehill" carries farther the same tick, and where it ended can't be seen.
     const d = me.drive, dash = d?.mode === 'dash', burrow = was.dash && events.some((e) => e.type === 'cue' && e.id === 'artifact.burrow.out'), missed = burrow || (dash && d.t >= d.time && hypot(me.x - d.x0, me.z - d.z0) < 0.3) ? 1 : 0;
     dodge = { charges, refillAt, wait: charges < most && !refillAt ? was.wait + 1 : 0, dash };
-    if (charges < 0 || charges > most + EPS) return `перекатов ${charges}, предел ${most}`;
-    if (!free && charges > was.charges - (rolled ? 1 : 0) + back + missed) return `перекатов было ${was.charges}, стало ${charges}, вернулось ${back}, потрачено ${rolled ? 1 : 0}`;
-    if (refillAt > 0 && refillAt < now - 0.05) return `перекат не вернулся в срок: ждали в ${refillAt.toFixed(1)}, сейчас ${now.toFixed(1)}`;
-    if (refillAt > 0 && refillAt !== was.refillAt && Math.abs(refillAt - now - time) > 1e-4) return `перекат вернётся через ${(refillAt - now).toFixed(2)} с, по данным ${time.toFixed(2)}`;
-    if (dodge.wait > 3) return `перекатов ${charges} из ${most}, а возврат не идёт`;
+    if (charges < 0 || charges > most + EPS) return `rolls ${charges}, limit ${most}`;
+    if (!free && charges > was.charges - (rolled ? 1 : 0) + back + missed) return `rolls were ${was.charges}, became ${charges}, returned ${back}, spent ${rolled ? 1 : 0}`;
+    if (refillAt > 0 && refillAt < now - 0.05) return `the roll did not return on time: expected at ${refillAt.toFixed(1)}, now ${now.toFixed(1)}`;
+    if (refillAt > 0 && refillAt !== was.refillAt && Math.abs(refillAt - now - time) > 1e-4) return `the roll returns in ${(refillAt - now).toFixed(2)} s, by the data ${time.toFixed(2)}`;
+    if (dodge.wait > 3) return `rolls ${charges} of ${most}, but no return is running`;
     return '';
   }
 
-  /** Запас: каждый выстрел его тратит, удары вблизи, пойманный диск и время возвращают ровно по таблице. */
+  /** Stock: each shot spends it, melee hits, caught disc and time return exactly by table. */
   function supply(s: Sim, events: readonly GameEvent[]): string {
     const h = s.w.hero, me = s.hero.actor(), family = s.hero.weapon('ranged')?.family ?? '', now = s.w.time, gun = data.ranged[family], was = ammo, air = flying(s);
     ammo = { ...was, left: h.ammo, max: h.ammoMax, flying: air, refillAt: h.ammoRefillAt };
-    if (!(h.ammo >= 0) || h.ammo > h.ammoMax + EPS) return `в запасе ${h.ammo} из ${h.ammoMax}`;
+    if (!(h.ammo >= 0) || h.ammo > h.ammoMax + EPS) return `in reserve ${h.ammo} of ${h.ammoMax}`;
     if (!gun || events.some((e) => e.type === 'equipped') || me.perks.some((p) => s.reg.perks[p.id]?.ammoGain || s.reg.perks[p.id]?.ammoSpend)) { ammo.owed = 0; return ''; }
     const due = was.refillAt > 0 && now >= was.refillAt - 2 * EPS ? 1 : 0, swings = events.filter((e) => e.type === 'touch' && e.actor === h.id && e.targets > 0).length, back = Math.max(0, was.flying - air), hunt = events.filter((e) => e.type === 'cue' && e.id === 'legend.good-hunt').length * data.legends['good-hunt'].numbers.ammo, gain = due + hunt + swings * gun.ammoPerSwing + (gun.mode === 'disc' ? 0 : back);
-    const tale = `в запасе было ${was.left.toFixed(2)}, стало ${h.ammo.toFixed(2)}, положено за время и удары ${gain.toFixed(2)}`;
-    // Диск не тратится, а улетает: запас вместе с летящими не растёт.
+    const tale = `reserve was ${was.left.toFixed(2)}, became ${h.ammo.toFixed(2)}, due for time and hits ${gain.toFixed(2)}`;
+    // A disc isn't spent but flies off: stock with flying ones doesn't grow.
     if (h.ammo + (gun.mode === 'disc' ? air - was.flying : 0) > was.left + gain + 1e-4 && h.ammo > was.left + EPS) return tale;
-    if (gun.mode === 'disc' && h.ammo + air > was.left + was.flying + gain + 1e-4) return `диск улетел даром: ${tale}`;
+    if (gun.mode === 'disc' && h.ammo + air > was.left + was.flying + gain + 1e-4) return `a disc flew for free: ${tale}`;
     if (gun.mode !== 'disc') {
       const shot = events.some((e) => { const o = e.type === 'shot' && e.owner === h.id && e.def === family ? s.w.shots.find((it) => it.id === e.shot) : null; return o === undefined || (!!o && !o.blow.secondary && !o.chain && o.data.second !== 1); });
       const cost = shot ? (gun.mode === 'beam' ? gun.time : 1 / gun.burst) : 0;
-      // Очередь платит вся сразу за первый болт.
-      // Возврат сверх полного запаса пропал или покрыл выстрел этого же шага: порядок не виден, поэтому верим цене, но не больше излишка.
+      // A burst pays all at once for the first bolt.
+      // A return over full stock was lost or covered this same tick's shot: order unseen, so trust the price but no more than the excess.
       const least = Math.min(h.ammoMax, was.left + gain) - h.ammo, most = was.left + gain - h.ammo, owes = Math.max(-1, was.owed + cost - Math.max(least, Math.min(most, cost)));
       const free = owes > (gun.mode === 'beam' ? 3 * gun.time : 1.2);
-      // Об одном долге говорим один раз.
+      // Report one debt once.
       ammo.owed = free ? 0 : owes;
-      if (free) return `выстрелы даром: не заплачено ${owes.toFixed(1)}, ${tale}`;
+      if (free) return `shots for free: not paid ${owes.toFixed(1)}, ${tale}`;
       ammo.wait = h.ammo < h.ammoMax - EPS && !h.ammoRefillAt ? was.wait + 1 : 0;
     } else ammo.wait = 0;
-    if (h.ammoRefillAt > 0 && h.ammoRefillAt < now - 0.05) return `заряд не вернулся в срок: ждали в ${h.ammoRefillAt.toFixed(1)}, сейчас ${now.toFixed(1)}`;
-    if (h.ammoRefillAt > 0 && h.ammoRefillAt !== was.refillAt && Math.abs(h.ammoRefillAt - now - AMMO.refill) > 2 * STEP) return `заряд вернётся через ${(h.ammoRefillAt - now).toFixed(1)} с, по данным ${AMMO.refill}`;
-    if (ammo.wait > 3) return `в запасе ${h.ammo.toFixed(1)} из ${h.ammoMax}, а возврат не идёт`;
+    if (h.ammoRefillAt > 0 && h.ammoRefillAt < now - 0.05) return `the charge did not return on time: expected at ${h.ammoRefillAt.toFixed(1)}, now ${now.toFixed(1)}`;
+    if (h.ammoRefillAt > 0 && h.ammoRefillAt !== was.refillAt && Math.abs(h.ammoRefillAt - now - AMMO.refill) > 2 * STEP) return `the charge returns in ${(h.ammoRefillAt - now).toFixed(1)} s, by the data ${AMMO.refill}`;
+    if (ammo.wait > 3) return `in reserve ${h.ammo.toFixed(1)} of ${h.ammoMax}, but no return is running`;
     return '';
   }
 
-  /** Здоровье врагов растёт с Силой ровно по формуле. */
+  /** Foe health grows with Power exactly by formula. */
   function born(s: Sim, events: readonly GameEvent[]): string {
     for (const e of events) {
       const a = e.type === 'spawn' ? s.actor(e.actor) : null, row = a && data.foes[a.def];
       if (!a || !row || a.master || a.team !== 'foe' || (a.rank !== 'plain' && a.rank !== 'elite')) continue;
       const want = (a.rank === 'plain' ? row.hp : FOES.elite.health[a.weight]) * foeHealth(a.power);
-      // Двойник рождается с долей здоровья, условия Бездны делают мелких слабее.
-      if (a.maxHp > want * (1 + EPS) || (a.maxHp < want * 0.99 && a.rank === 'plain' && !s.w.run.conditions.length)) return `у ${a.def} силы ${a.power} здоровья ${a.maxHp.toFixed(1)}, по формуле ${want.toFixed(1)}`;
+      // A twin is born with a share of health, Abyss conditions make small ones weaker.
+      if (a.maxHp > want * (1 + EPS) || (a.maxHp < want * 0.99 && a.rank === 'plain' && !s.w.run.conditions.length)) return `${a.def} with power ${a.power} has health ${a.maxHp.toFixed(1)}, by the formula ${want.toFixed(1)}`;
     }
     return '';
   }
 
-  /** Попытки тратятся по одной, и герой возвращается. */
+  /** Attempts are spent one at a time, and the hero returns. */
   function lives(s: Sim, events: readonly GameEvent[]): string {
     const { run } = s.w, was = tries, fell = events.find((e) => e.type === 'heroDown');
     tries = run.tries;
-    if (fell?.type === 'heroDown' && (fell.triesLeft !== was - 1 || run.tries !== was - 1)) return `попыток было ${was}, после гибели ${run.tries}`;
-    if (!fell && run.tries > was) return `попыток стало больше: ${was} и ${run.tries}`;
+    if (fell?.type === 'heroDown' && (fell.triesLeft !== was - 1 || run.tries !== was - 1)) return `attempts were ${was}, after death ${run.tries}`;
+    if (!fell && run.tries > was) return `attempts increased: ${was} and ${run.tries}`;
     down = s.hero.actor().hp > 0 || run.over ? 0 : down + 1;
-    return down > (HERO.reviveDelay + 1) * 60 ? `герой лежит ${HERO.reviveDelay + 1} с и не встаёт` : '';
+    return down > (HERO.reviveDelay + 1) * 60 ? `the hero lies ${HERO.reviveDelay + 1} s and doesn't get up` : '';
   }
 
-  /** Погасшее уходит в конце шага, отжившее не остаётся, и всего не больше обычного. */
+  /** The extinguished leaves at tick end, the expired doesn't remain, and no more than usual in total. */
   function leaks(s: Sim, events: readonly GameEvent[]): string {
     const { w } = s, now = w.time;
-    for (const [name, list] of [['врагов', w.actors], ['снарядов', w.shots], ['зон', w.zones], ['предметов', w.props], ['стен', w.walls], ['находок', w.drops], ['таймеров', w.timers]] as const) {
+    for (const [name, list] of [['enemies', w.actors], ['projectiles', w.shots], ['zones', w.zones], ['objects', w.props], ['wallCount', w.walls], ['finds', w.drops], ['timers', w.timers]] as const) {
       const dead = (list as readonly { dead: boolean }[]).filter((o) => o.dead).length;
-      if (dead) return `погасших ${name} осталось ${dead}`;
+      if (dead) return `dead lamps ${name} left ${dead}`;
     }
     const old = w.timers.find((t) => t.at < now - 1) ?? w.zones.find((z) => z.until < now - 1);
-    if (old) return `${old.def} отжил и не убран`;
-    // Поле, что ходит за врагом (Вьюга, Фонарник), гаснет вместе с ним, от удара в этом шаге на шаг позже: это не утечка.
+    if (old) return `${old.def} expired and not removed`;
+    // A field following a foe (Blizzard, Lampthief) dies with it, from a hit this tick one tick later: not a leak.
     const held = (id: Id): boolean => id !== w.hero.id && (s.actor(id)?.dead === false || events.some((e) => e.type === 'kill' && e.target === id));
-    // «Каменное слово» держится до первого шага, «Волчья тень» до выстрела: срока у них нет по правилу.
+    // "Word of Stone" holds till the first step, "Wolf Shadow" till a shot: by rule they have no duration.
     const long = w.zones.filter((z) => z.until > now + LONG && !held(z.follow) && !['legend.stone-word', 'legend.wolf-shadow'].includes(z.def)), own = s.map.spots.filter((p) => p.kind === 'zone').length;
-    // Луч 4-3 лежит, пока стоит дверь куска: по отрезку от телескопа и от каждого зеркала. Лишний отрезок уже утечка.
+    // The 4-3 beam lies while the chunk door stands: a segment from the telescope and each mirror. An extra segment is a leak.
     const beams = w.zones.filter((z) => z.def === BEAM).length, optics = w.props.filter((p) => !p.dead && (p.def === 'pass.mirror' || p.def === 'pass.telescope')).length;
-    if (beams > optics) return `лучей ${beams}, а зеркал и телескопов ${optics}`;
-    if (long.length > own) return `зон без срока ${long.length}, на карте их ${own}: ${long.at(-1)!.def}`;
+    if (beams > optics) return `beams ${beams}, but mirrors and telescopes ${optics}`;
+    if (long.length > own) return `zones without a duration ${long.length}, on the map ${own}: ${long.at(-1)!.def}`;
     fallen = [...fallen.filter((at) => at > now - REMAINS), ...events.filter((e) => e.type === 'kill').map(() => now)];
     const fire = w.zones.filter((z) => z.def === 'elite.fire').length, n = w.zones.length - long.length - fire - beams + w.shots.length + w.timers.length, most = CROWD.more + CROWD.each * (w.actors.length + fallen.length) + (w.actors.some((a) => a.rank === 'boss') ? CROWD.boss : 0);
-    if (fire > TRAIL) return `огненный след из ${fire} огней: обычно не больше ${TRAIL}`;
-    if (n > most) return `зон ${w.zones.length}, снарядов ${w.shots.length}, таймеров ${w.timers.length} на ${w.actors.length} живых и ${fallen.length} павших: обычно не больше ${most}`;
-    for (const p of s.hero.actor().perks) if (BUFFS[p.id] && p.data.until > now + BUFFS[p.id] + STEP) return `${p.id} ещё ${(p.data.until - now).toFixed(1)} с, по данным ${BUFFS[p.id]}`;
-    // Перевернули снова, пока шли («Созвездие лиса»): срок с начала.
+    if (fire > TRAIL) return `fire trail of ${fire} flames: usually no more than ${TRAIL}`;
+    if (n > most) return `zones ${w.zones.length}, projectiles ${w.shots.length}, timers ${w.timers.length} for ${w.actors.length} alive and ${fallen.length} fallen: usually no more than ${most}`;
+    for (const p of s.hero.actor().perks) if (BUFFS[p.id] && p.data.until > now + BUFFS[p.id] + STEP) return `${p.id} for another ${(p.data.until - now).toFixed(1)} s, by the data ${BUFFS[p.id]}`;
+    // Flipped again while running ("Fox Stars"): duration from start.
     sand = w.env.foeTempo < 1 ? (events.some((e) => e.type === 'artifact' && e.id === 'hourglass') ? 1 : sand + 1) : 0;
-    return sand > (A.hourglass.numbers.time + 0.1) * 60 ? `песочные часы идут ${(sand / 60).toFixed(1)} с, по данным ${A.hourglass.numbers.time}` : '';
+    return sand > (A.hourglass.numbers.time + 0.1) * 60 ? `the hourglass runs ${(sand / 60).toFixed(1)} s, by the data ${A.hourglass.numbers.time}` : '';
   }
 
   return {
-    /** Мир сменился или вернулся из файла: прежние числа не в счёт. */
+    /** World changed or returned from file: old numbers don't count. */
     enter,
     command,
     after(s: Sim, events: readonly GameEvent[]): Fault {

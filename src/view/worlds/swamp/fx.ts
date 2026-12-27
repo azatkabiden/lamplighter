@@ -1,4 +1,4 @@
-// Эффекты и звуки мест топей: взрыв газа, плот и враги у борта, лодка Мяты, колокола, светлячки.
+// Effects and sounds of marsh places: gas explosion, raft and foes at its side, Mint's boat, bells, fireflies.
 import type { Book, Puff } from '../../fx/look.ts';
 
 const spray = (n: number, o: Partial<Puff> = {}): Puff => ({ shape: 'drop', ink: 'ice', n, size: [0.22, 0.08], life: [0.4, 0.8], speed: [1.6, 3.6], lift: 0.9, fall: 7, from: 0.25, y: [0.05, 0.3], ...o });
@@ -24,16 +24,16 @@ export const book: Book = {
     'swamp.raft.go': { puffs: [spray(16, { from: 2 })], marks: [ripple(3.6, 0.9)] },
     'swamp.raft.land': { puffs: [spray(20, { from: 2 }), { shape: 'splinter', ink: 'wood', n: 6, size: [0.2, 0.1], life: [0.4, 0.7], speed: [1, 3], lift: 0.6, fall: 5, from: 1.8, spin: 1 }], marks: [ripple(3.4)] },
     'swamp.boat': { puffs: [spray(24, { from: 1 }), { shape: 'splinter', ink: 'wood', n: 8, size: [0.24, 0.1], life: [0.4, 0.8], speed: [1.5, 3.5], lift: 0.7, fall: 5, from: 0.6, spin: 1.2 }], marks: [ripple(3), ripple(3.8, 0.9, 0.2)] },
-    // Кольца внутрь: вода уходит. Наружу: поднимается.
+    // Rings inward: water leaves. Outward: rises.
     'swamp.bell.low': { puffs: [motes(10, { from: 0.8 })], marks: [{ shape: 'ring', ink: 'light', size: [0.8, 6], life: 0.8, band: 0.18 }, { shape: 'ring', ink: 'ice', size: [6, 1], life: 1.3, band: 0.16, delay: 0.3 }], lamp: { ink: 'light', power: 12, range: 7, life: 0.7, y: 2 } },
     'swamp.bell.high': { puffs: [motes(10, { from: 0.8 })], marks: [{ shape: 'ring', ink: 'light', size: [0.8, 6], life: 0.8, band: 0.18 }, { shape: 'ring', ink: 'ice', size: [1, 7], life: 1.3, band: 0.24, delay: 0.3 }], lamp: { ink: 'light', power: 12, range: 7, life: 0.7, y: 2 } },
     'swamp.fireflies': { puffs: [motes(24, { from: 0.6, speed: [1, 3] })], lamp: { ink: 'gold', power: 10, range: 6, life: 0.6, y: 1.2 } },
   },
   props: { 'swamp.fireflies.lead': { every: [{ rate: 12, puff: motes(1, { from: 0.5, speed: [0.1, 0.5], life: [0.8, 1.6] }) }] } },
 };
-/** Имена звуков из src/audio: свои записи не нужны. */
+/** Sound names from src/audio: no own recordings needed. */
 export const sounds: Readonly<Record<string, string>> = {
-  'prop.swamp.gas.hot': 'gnilushka.windup', 'cue.swamp.boom': 'gnilushka.fire', 'cue.swamp.splash': 'utopets.windup', 'cue.swamp.climb': 'golovastik.leap',
-  'cue.swamp.raft.board': 'step.wood', 'cue.swamp.raft.go': 'water', 'cue.swamp.raft.land': 'wood', 'cue.swamp.boat': 'gnilushka.splash',
-  'cue.swamp.bell.low': 'zvonar.toll', 'cue.swamp.bell.high': 'zvonar.toll', 'cue.swamp.fireflies': 'lantern',
+  'prop.swamp.gas.hot': 'rotling.windup', 'cue.swamp.boom': 'rotling.fire', 'cue.swamp.splash': 'drowner.windup', 'cue.swamp.climb': 'tadpole.leap',
+  'cue.swamp.raft.board': 'step.wood', 'cue.swamp.raft.go': 'water', 'cue.swamp.raft.land': 'wood', 'cue.swamp.boat': 'rotling.splash',
+  'cue.swamp.bell.low': 'bellringer.toll', 'cue.swamp.bell.high': 'bellringer.toll', 'cue.swamp.fireflies': 'lantern',
 };

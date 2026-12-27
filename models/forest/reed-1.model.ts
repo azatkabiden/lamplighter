@@ -1,3 +1,3 @@
-// Растение леса: форма в plants.ts.
+// Forest plant: shape in plants.ts.
 import { reed } from './plants.ts';
 export default reed(1);

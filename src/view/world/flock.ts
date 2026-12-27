@@ -1,10 +1,10 @@
-// Где держатся стайки светлячков: у берегов и у фонарей. Считается один раз при открытии уровня, без Three.
+// Where firefly flocks stay: by shores and lanterns. Computed once on level open, no Three.
 import type { GameMap } from '../../core/types.ts';
 import type { Shores } from './shores.ts';
 
-/** Ближе стольких метров две стайки не встают. */
+/** Two flocks don't stand closer than this many meters. */
 export const APART = 4.6;
-export type Flock = { x: number; z: number; /** размах, м */ r: number };
+export type Flock = { x: number; z: number; /** spread, m */ r: number };
 const LIT = new Set(['lantern', 'deadlamp', 'rest']);
 
 export function flockSpots(map: Pick<GameMap, 'grounds' | 'spots'>, shores: Pick<Shores, 'depth'>): Flock[] {
@@ -14,12 +14,12 @@ export function flockSpots(map: Pick<GameMap, 'grounds' | 'spots'>, shores: Pick
     if (g.kind !== 'deep' && g.kind !== 'shallow') continue;
     const c = Math.cos(g.face), s = Math.sin(g.face), around = 4 * (g.hw + g.hd), n = Math.max(3, Math.round(around / 6.5));
     for (let i = 0; i < n; i++) {
-      // точка обхода прямоугольника; размах у соседей разный
+      // rectangle perimeter walk point; neighbors have different spread
       let d = ((i + 0.3 * Math.sin(i * 2.4 + g.x)) / n) * around, a = -g.hw, b = -g.hd;
       d = (d + around) % around;
       if (d < 2 * g.hw) a += d; else if (d < 2 * (g.hw + g.hd)) { a = g.hw; b += d - 2 * g.hw; } else if (d < 4 * g.hw + 2 * g.hd) { a = g.hw - (d - 2 * (g.hw + g.hd)); b = g.hd; } else b = g.hd - (d - 4 * g.hw - 2 * g.hd);
       const x = g.x + a * 0.96 * c - b * 0.96 * s, z = g.z + a * 0.96 * s + b * 0.96 * c;
-      // настил и суша поверх воды: берега здесь нет
+      // deck and land over water: no shore here
       if ([[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].some(([p, q]) => shores.depth(x + p, z + q, 0) > 0.02)) put(x, z, 1.5 + 0.9 * (0.5 + 0.5 * Math.sin(i * 5.1 + g.z)));
     }
   }

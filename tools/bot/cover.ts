@@ -7,13 +7,13 @@ import { knows } from './blows.ts';
 import { options } from './scene.ts';
 import type { Turn } from './words.ts';
 
-/** Что из игры встретилось боту: по разделам, id без повторов. Не встретившееся боты не проверили. */
+/** What of the game the bot met: by section, unique ids. What wasn't met the bots didn't test. */
 export type Met = Record<string, string[]>;
 
 const COMMANDS = ['equip', 'take', 'scrap', 'scrapUndo', 'scrapCommit', 'upgrade', 'transfer', 'buy', 'refreshShop', 'lock', 'seen', 'charmPick', 'charmLevel', 'charmsReset', 'recut', 'recutPick', 'potion', 'lens', 'artifactSlot', 'travel', 'goHome', 'abyssStart', 'abyssChoice', 'trialStart', 'trialPick', 'decor', 'clock'];
 
-/** Метки ударов, силы которых сторож не знает: их надо внести в blows.ts. */
-const BLIND = 'без таблицы';
+/** Hit tags whose strength the watchdog doesn't know: they need adding to blows.ts. */
+const BLIND = 'no table';
 
 export function makeCover() {
   const met: Record<string, Set<string>> = {};
@@ -24,19 +24,19 @@ export function makeCover() {
     get met(): Met { return Object.fromEntries(Object.entries(met).map(([k, v]) => [k, [...v]])); },
     add(s: Sim, events: readonly GameEvent[], turn: Turn): void {
       const p = s.w.profile, denied = new Set(events.flatMap((e) => (e.type === 'denied' ? [e.what] : [])));
-      for (const o of turn.ops) if (o.op !== 'command') add('app', o.op); else if (!denied.has(o.c.type)) add('команды', o.c.type);
-      if (!turn.input.assist) add('app', 'без доводки');
+      for (const o of turn.ops) if (o.op !== 'command') add('app', o.op); else if (!denied.has(o.c.type)) add('commands', o.c.type);
+      if (!turn.input.assist) add('app', 'no fine-tuning');
       for (const e of events) {
         if (e.type === 'hit' && !knows(e.tag)) add(BLIND, e.tag);
-        if (e.type === 'artifact') add('артефакты', e.id);
-        if (e.type === 'flash') add('линзы', e.lens);
-        if (e.type === 'potion') add('зелья', e.id);
-        if (e.type === 'kill') { add('враги', e.def); for (const id of e.elite) add('свойства', id.slice('elite.'.length)); }
-        if (e.type === 'windup') add('удары врагов', e.id);
-        if (e.type === 'status' && e.on) add('состояния', e.status);
-        if (e.type === 'embers' && e.amount < 0) add('угольки на', e.why);
-        if (e.type === 'secret') add('тайники', s.map.spots.find((it) => it.id === e.spot)?.tags.find((t) => !t.includes('=')) ?? '?');
-        if (e.type === 'prop' && ['crack', 'lever', 'deadlamp', 'thicket'].includes(e.def) && e.state !== 'idle') add('двери тайников', e.def);
+        if (e.type === 'artifact') add('artifacts', e.id);
+        if (e.type === 'flash') add('lensTypes', e.lens);
+        if (e.type === 'potion') add('potions', e.id);
+        if (e.type === 'kill') { add('foes', e.def); for (const id of e.elite) add('traits', id.slice('elite.'.length)); }
+        if (e.type === 'windup') add('foe hits', e.id);
+        if (e.type === 'status' && e.on) add('statuses', e.status);
+        if (e.type === 'embers' && e.amount < 0) add('embers on', e.why);
+        if (e.type === 'secret') add('stashes', s.map.spots.find((it) => it.id === e.spot)?.tags.find((t) => !t.includes('=')) ?? '?');
+        if (e.type === 'prop' && ['crack', 'lever', 'deadlamp', 'thicket'].includes(e.def) && e.state !== 'idle') add('stash doors', e.def);
       }
       const worn = Object.values(p.worn).join();
       if (worn === bag && s.w.tick % 600) return;
@@ -44,41 +44,41 @@ export function makeCover() {
       for (const slot of ['melee', 'ranged', 'armor'] as const) {
         const it = s.hero.weapon(slot);
         if (!it) continue;
-        add('вещи', it.family);
-        add('легенды', it.legend);
-        for (const c of it.charms) if (c.pick >= 0 && c.level > 0) add('чары', c.options[c.pick as 0 | 1]);
+        add('items', it.family);
+        add('legendaries', it.legend);
+        for (const c of it.charms) if (c.pick >= 0 && c.level > 0) add('charms', c.options[c.pick as 0 | 1]);
       }
     },
   };
 }
 
-/** Поведение, которое уже написано: по нему видно, чего из data в игре ещё нет. */
+/** Behavior already written: shows what from data isn't in the game yet. */
 export const written = () => [...content, ...(options().extra ?? []), ...modules.map((m) => m.content)];
 
-/** Всё, что в игре описано, и чего в ней пока нет: в data есть, а поведения ещё не написали. */
+/** Everything described in the game, and what isn't there yet: in data but behavior not written. */
 function world(code: ReturnType<typeof written>): { all: Record<string, string[]>; draft: Record<string, (id: string) => boolean> } {
   const lacks = (kind: 'mobs' | 'attacks' | 'bosses' | 'perks', head = ''): ((id: string) => boolean) => { const has = new Set(code.flatMap((c) => Object.keys(c?.[kind] ?? {}))); return (id) => !has.has(head + id); };
   const mobs = lacks('mobs'), bosses = lacks('bosses'), orders = new Set(modules.flatMap((m) => Object.keys(m.commands ?? {})));
   return {
     all: {
-      'враги': [...Object.keys(data.foes), ...Object.keys(data.guards), ...Object.keys(data.bosses)], 'удары врагов': Object.keys(data.attacks), 'свойства': Object.keys(data.elites), 'состояния': Object.keys(data.statuses),
-      'вещи': [data.melee, data.ranged, data.armor].flatMap((o) => Object.keys(o)), 'легенды': Object.keys(data.legends), 'чары': Object.keys(data.charms), 'артефакты': Object.keys(data.artifacts),
-      'линзы': Object.keys(data.lenses), 'зелья': Object.keys(data.potions), 'угольки на': ['upgrade', 'transfer', 'shop', 'refresh', 'recut'],
-      'тайники': ['tracks', 'sound', 'bush', 'crack', 'lever', 'lamp'], 'двери тайников': ['crack', 'lever', 'deadlamp', 'thicket'],
-      'команды': COMMANDS, 'app': ['reload', 'pause', 'hide', 'без доводки'],
+      'foes': [...Object.keys(data.foes), ...Object.keys(data.guards), ...Object.keys(data.bosses)], 'foe hits': Object.keys(data.attacks), 'traits': Object.keys(data.elites), 'statuses': Object.keys(data.statuses),
+      'items': [data.melee, data.ranged, data.armor].flatMap((o) => Object.keys(o)), 'legendaries': Object.keys(data.legends), 'charms': Object.keys(data.charms), 'artifacts': Object.keys(data.artifacts),
+      'lensTypes': Object.keys(data.lenses), 'potions': Object.keys(data.potions), 'embers on': ['upgrade', 'transfer', 'shop', 'refresh', 'recut'],
+      'stashes': ['tracks', 'sound', 'bush', 'crack', 'lever', 'lamp'], 'stash doors': ['crack', 'lever', 'deadlamp', 'thicket'],
+      'commands': COMMANDS, 'app': ['reload', 'pause', 'hide', 'no fine-tuning'],
     },
-    draft: { 'враги': (id) => (data.foes[id] ? mobs(id) : bosses(id)), 'удары врагов': lacks('attacks'), 'легенды': lacks('perks', 'legend.'), 'чары': lacks('perks', 'charm.'), 'команды': (id) => !orders.has(id) },
+    draft: { 'foes': (id) => (data.foes[id] ? mobs(id) : bosses(id)), 'foe hits': lacks('attacks'), 'legendaries': lacks('perks', 'legend.'), 'charms': lacks('perks', 'charm.'), 'commands': (id) => !orders.has(id) },
   };
 }
 
-/** Итог набора: сколько встретилось, чего не было и чего в игре ещё нет. */
+/** Set result: how much was met, what wasn't and what isn't in the game yet. */
 export function covered(results: readonly { met: Met }[], code = written()): string {
   const { all, draft } = world(code), rows: string[] = [], seen = (group: string): Set<string> => new Set(results.flatMap((r) => r.met[group] ?? []));
   for (const [group, ids] of Object.entries(all)) {
     const met = seen(group), wait = ids.filter((id) => draft[group]?.(id)), real = ids.filter((id) => !wait.includes(id)), none = real.filter((id) => !met.has(id));
-    rows.push(`  ${group}: ${real.length - none.length} из ${real.length}${none.length ? `, не было: ${none.join(', ')}` : ''}${wait.length ? `; в игре ещё нет: ${wait.join(', ')}` : ''}`);
+    rows.push(`  ${group}: ${real.length - none.length} of ${real.length}${none.length ? `, never happened: ${none.join(', ')}` : ''}${wait.length ? `; not in the game yet: ${wait.join(', ')}` : ''}`);
   }
   const blind = [...seen(BLIND)];
-  if (blind.length) rows.push(`  сторож не знает силы ударов: ${blind.join(', ')}`);
-  return `встретилось:\n${rows.join('\n')}`;
+  if (blind.length) rows.push(`  the watchdog doesn't know the strength of hits: ${blind.join(', ')}`);
+  return `encountered:\n${rows.join('\n')}`;
 }

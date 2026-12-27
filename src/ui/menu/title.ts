@@ -1,3 +1,4 @@
+import { t } from '../../core/text.ts';
 import { button, el, icons, keycap, svg } from '../kit/index.ts';
 import { lantern } from './art.ts';
 import type { MenuKit, SlotInfo } from './host.ts';
@@ -6,30 +7,30 @@ import { openSettings } from './settings.ts';
 import { cardPlace, spent } from './words.ts';
 
 type Good = Extract<SlotInfo, { state: 'ok' }>;
-/** Последняя игра: её предлагает «Продолжить». */
+/** Last game: "Continue" offers it. */
 export const latest = (list: readonly SlotInfo[]): Good | null => list.filter((it): it is Good => it.state === 'ok').sort((a, b) => b.savedAt - a.savedAt)[0] ?? null;
 
-/** Что не так с местами, одной строкой. '' : всё в порядке. */
+/** What's wrong with slots, one line. '': all fine. */
 export function trouble(list: readonly SlotInfo[]): string {
   const bad = list.filter((it) => it.state === 'broken' || it.state === 'error' || it.state === 'future');
-  if (bad.length > 1) return `Не открываются места ${bad.slice(0, -1).map((it) => it.slot).join(', ')} и ${bad.at(-1)!.slot}. Подробности в\u00a0«Сохранениях».`;
+  if (bad.length > 1) return t`Slots ${bad.slice(0, -1).map((it) => it.slot).join(', ')} and ${bad.at(-1)!.slot} won't open. Details in\u00a0“Saves”.`;
   const it = bad[0];
   if (!it) return '';
-  if (it.state === 'broken') return `Место ${it.slot} испорчено. Подробности в\u00a0«Сохранениях».`;
-  if (it.state === 'future') return `Место ${it.slot} записано более новой игрой. Обнови игру, чтобы его открыть.`;
-  return `Место ${it.slot} не читается${it.state === 'error' && it.copy ? ', но есть целая копия' : ''}. Подробности в\u00a0«Сохранениях».`;
+  if (it.state === 'broken') return t`Slot ${it.slot} is damaged. Details in\u00a0“Saves”.`;
+  if (it.state === 'future') return t`Slot ${it.slot} was saved by a newer game. Update the game to open it.`;
+  return t`Slot ${it.slot} can't be read${it.state === 'error' && it.copy ? t(", but there's a good copy") : ''}. Details in\u00a0“Saves”.`;
 }
 
-/** Главное меню. Обещание исполняется, когда оно на экране. */
+/** Main menu. The promise resolves when it's on screen. */
 export async function openTitle(kit: MenuKit): Promise<void> {
   const { host, screens, notices } = kit, stack = el('nav', 'stack'), lamp = el('span', 'lantern'), warn = el('p', 'trouble');
   let list = await places(host), unhang: (() => void) | undefined, hung: number | null | undefined, busy = false;
   warn.setAttribute('role', 'status');
 
   lamp.setAttribute('aria-hidden', 'true');
-  const root = el('main', 'menu-title', el('header', '', lamp, el('h2', '', 'Фонарщик'), el('p', '', 'Мир погас. Зажги его снова.')), stack, warn,
-    el('p', 'hints', el('span', '', keycap('↑').root, keycap('↓').root, ' выбрать'), el('span', '', keycap('Ввод').root, ' открыть')));
-  /** Живой вид: лагерь последней игры. Горит хоть один маяк: горит и фонарь вывески. */
+  const root = el('main', 'menu-title', el('header', '', lamp, el('h2', '', t('Lamplighter')), el('p', '', t('The world went dark. Light it again.'))), stack, warn,
+    el('p', 'hints', el('span', '', keycap('↑').root, keycap('↓').root, t(' select')), el('span', '', keycap(t('Enter')).root, t(' open'))));
+  /** Live view: camp of the last game. If any beacon burns, the sign lantern burns too. */
   function hang(): void {
     const last = latest(list), light = last?.card.beacons.dusk ?? 0, stage = light ? Math.floor(light / 3) : null;
     if (hung === stage) return;
@@ -47,20 +48,20 @@ export async function openTitle(kit: MenuKit): Promise<void> {
     if (!(await enter(kit, free.slot, 'new', null))) update(await places(host));
   }
   async function quit(): Promise<void> {
-    try { await kit.options.flush(); await host.quit(); } catch { screens.sound('ui.error'); notices.show({ id: 'quit', kind: 'error', title: 'Выйти не удалось', text: 'Последняя запись не прошла или игра не закрылась. Подожди немного и попробуй ещё раз: прежнее сохранение цело.', time: 10 }); return; }
-    // Окно закрывает сама оболочка. В браузере страница остаётся: прощаемся.
-    root.replaceChildren(el('div', 'farewell', svg(icons['lamp-off']), el('h2', '', 'До встречи'), el('p', '', 'Прогресс сохранён. Окно можно закрыть.')));
+    try { await kit.options.flush(); await host.quit(); } catch { screens.sound('ui.error'); notices.show({ id: 'quit', kind: 'error', title: t("Couldn't quit"), text: t("The last save failed or the game didn't close. Wait a moment and try again: your previous save is safe."), time: 10 }); return; }
+    // The shell itself closes the window. In the browser the page stays: say goodbye.
+    root.replaceChildren(el('div', 'farewell', svg(icons['lamp-off']), el('h2', '', t('See you soon')), el('p', '', t('Progress saved. You can close the window.'))));
     root.classList.add('gone');
   }
   function paint(): void {
     const last = latest(list), held = (document.activeElement as HTMLElement | null)?.dataset.go, bad = trouble(list);
     const item = (go: string, node: HTMLButtonElement): HTMLButtonElement => { node.dataset.go = go; return node; };
     stack.replaceChildren(...[
-      last && item('continue', button({ label: 'Продолжить', note: `${cardPlace(last.card)} · ${spent(last.card.seconds)}`, kind: 'main', icon: 'lamp', onPress: once(async () => { if (!(await enter(kit, last.slot, 'continue', last.card))) update(await places(host)); }) })),
-      item('new', button({ label: 'Новая игра', kind: last ? 'plain' : 'main', icon: last ? undefined : 'lamp', onPress: once(fresh) })),
-      list.some((it) => it.state !== 'empty') && item('saves', button({ label: 'Сохранения', onPress: once(() => openSaves(kit, { onChange: update })) })),
-      item('settings', button({ label: 'Настройки', onPress: once(async () => openSettings(kit)) })),
-      item('quit', button({ label: 'Выход', onPress: once(quit) })),
+      last && item('continue', button({ label: t('Continue'), note: `${cardPlace(last.card)} · ${spent(last.card.seconds)}`, kind: 'main', icon: 'lamp', onPress: once(async () => { if (!(await enter(kit, last.slot, 'continue', last.card))) update(await places(host)); }) })),
+      item('new', button({ label: t('New game'), kind: last ? 'plain' : 'main', icon: last ? undefined : 'lamp', onPress: once(fresh) })),
+      list.some((it) => it.state !== 'empty') && item('saves', button({ label: t('Saves'), onPress: once(() => openSaves(kit, { onChange: update })) })),
+      item('settings', button({ label: t('Settings'), onPress: once(async () => openSettings(kit)) })),
+      item('quit', button({ label: t('Quit'), onPress: once(quit) })),
     ].filter((n) => !!n));
     warn.replaceChildren(...(bad ? [svg(icons.warn, 'glyph'), el('span', '', bad)] : []));
     warn.hidden = !bad;

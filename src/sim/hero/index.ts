@@ -11,19 +11,19 @@ import { dodge, dodgeMax, dropUse, halt, refill, rolled, use, walk } from './mov
 
 declare module '../../core/types.ts' {
   interface ModuleState {
-    /** wait, at: последнее нажатие, которому пока нельзя: какая кнопка и когда нажата. aim: до какой секунды лицо держится прицела. */
+    /** wait, at: the last press that can't happen yet: which button and when pressed. aim: until what second the face holds the aim. */
     hero: { wait: Button | null; at: number; aim?: number };
   }
 }
 
 const ARTIFACTS = ['art1', 'art2', 'art3'] as const;
 
-/** Удар, выстрел, вспышка и перекат, нажатые посреди переката или удара, ждут его конца, сколько бы он ни длился: одно последнее нажатие. Перекату и вспышке удар не помеха. */
+/** Attack, shot, flash and roll pressed mid-roll or mid-attack wait for its end, however long: one last press. An attack doesn't block roll and flash. */
 const WAITS: readonly Button[] = ['melee', 'ranged', 'flash', 'dodge'];
 function hold(s: Sim, me: Actor, pressed: readonly Button[]): void {
   const h = s.w.hero, st = (s.w.mod.hero ??= { wait: null, at: 0 }), now = s.w.time;
   for (const b of pressed) if (WAITS.includes(b)) {
-    // Прежнее доживает свой обычный срок от самого нажатия.
+    // The old one lives out its usual time from the press itself.
     if (st.wait && st.wait !== b && h.buffered[st.wait] >= 0) h.buffered[st.wait] = st.at;
     st.wait = b;
     st.at = now;
@@ -42,7 +42,7 @@ function act(s: Sim, dt: number, i: Input): void {
   for (const b of i.pressed) h.buffered[b] = now;
   refill(s, me);
   if (dead(s, me)) return;
-  // Сбит с ног или заморожен: нажатия ждут в памяти.
+  // Knocked down or frozen: presses wait in memory.
   if (h.downUntil > now || me.tempo === 0) { halt(me); dropUse(s); return; }
   hold(s, me, i.pressed);
   dodge(s, me, i);
@@ -57,7 +57,7 @@ const api = (s: Sim): HeroApi => ({
   actor: () => s.actor(s.w.hero.id)!,
   weapon(slot) { const uid = s.w.profile.worn[slot]; return uid ? s.loot.find(uid) : null; },
   power: () => SLOTS.reduce((sum, slot) => sum + (s.hero.weapon(slot)?.power ?? 1), 0) / SLOTS.length,
-  // В лагере манекен боем не считается. На итогах мир стоит, и бой сам не истёк бы: вещи нельзя было бы ни надеть, ни разобрать.
+  // In camp a mannequin isn't combat. On results the world stands still and combat wouldn't expire: items couldn't be equipped or salvaged.
   inCombat: () => s.w.run.kind !== 'camp' && !s.w.run.over && s.w.hero.combatUntil > s.w.time,
   addFlash(amount) {
     const h = s.w.hero, m = s.hero.actor().mods;

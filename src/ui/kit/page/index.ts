@@ -13,14 +13,14 @@ import type { Stage, Tools } from './states.ts';
 
 declare global { interface Window { __ready?: boolean; __ui?: unknown } }
 
-/** Самые длинные назначения. */
+/** Longest bindings. */
 const LONG: Record<string, string> = { melee: 'ShiftRight', ranged: 'NumpadEnter', flash: 'Backspace', potion: 'Space', use: 'Space', art1: 'Numpad1', art2: 'Mouse3', art3: 'ControlRight' };
-/** Камера кадра F2-0 без тряски: та же, что в view/camera. */
+/** F2-0 frame camera without shake: same as in view/camera. */
 const PITCH = Math.atan2(12.75, Math.hypot(2.6, 18.3)), FAR = Math.hypot(2.2, 13.3, 16.4), TAN = Math.tan((36.5 * Math.PI) / 360);
 
 /**
- * Страница просмотра: ?state=boss&bg=dark|light|…&scale=1.4&big&scheme=red-green&calm&less&panels=0.3&long&ru. Ввод настоящий: Esc, раскладка и подписи как в игре.
- * fast: готова сразу, не дожидаясь конца появления. live: настоящий бой, __ui.cost() отдаёт цену кадра и число правок страницы.
+ * Preview page: ?state=boss&bg=dark|light|…&scale=1.4&big&scheme=red-green&calm&less&panels=0.3&long&ru. Input is real: Esc, layout and labels as in game.
+ * fast: ready at once, without waiting for appearance to end. live: real fight, __ui.cost() gives frame cost and number of page edits.
  */
 export function start(t: Tools): void {
   const q = new URLSearchParams(location.search), id = q.get('state') ?? 'fight-full';
@@ -51,7 +51,7 @@ export function start(t: Tools): void {
 
   const bar = document.createElement('div'), pick = document.createElement('select');
   bar.id = 'pick';
-  for (const [v, n] of [['kit', 'Набор деталей'], ['kit-paper', 'Набор: вещи'], ['live', 'Живой бой'], ...states.map((s) => [s.id, s.name])]) pick.add(new Option(n, v, false, v === id));
+  for (const [v, n] of [['kit', 'Component kit'], ['kit-paper', 'Kit: items'], ['live', 'Live combat'], ...states.map((s) => [s.id, s.name])]) pick.add(new Option(n, v, false, v === id));
   pick.onchange = () => { q.set('state', pick.value); location.search = q.toString(); };
   bar.append(pick);
   if (!q.has('bare')) document.body.append(bar);
@@ -59,7 +59,7 @@ export function start(t: Tools): void {
   if (id.startsWith('kit')) { showKit(ui, screens, notices, t, id); window.__ui = { log, screens, notices, ui, kit, parts, input }; finish(); return; }
 
   hud = makeHud(ui.root, kit);
-  // Нажатие клавиши выдаёт русскую раскладку, как у игрока.
+  // A key press yields the Russian layout, like the player's.
   if (q.has('ru')) dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ', key: 'о' }));
   const h = hud, state = states.find((s) => s.id === id), spec: RunSpec = { kind: 'campaign', level: '1-1', difficulty: 'dusk', power: 1, seed: 5, conditions: [], ...state?.spec };
   const profile = t.starter(t.newProfile());
@@ -77,7 +77,7 @@ export function start(t: Tools): void {
     last = now;
     if (live) { const me = s.hero.actor(); if (me.hp < me.maxHp * 0.3) me.hp = me.maxHp; s.step(t.fightInput(s, idle)); }
     const from = performance.now();
-    // В неподвижном состоянии находки и строка событий не должны уйти до снимка.
+    // In a static state finds and event line mustn't leave before the shot.
     h.update(live ? dt : 0);
     const cost = performance.now() - from;
     sum += cost; frames++; worst = Math.max(worst, cost);
@@ -86,9 +86,9 @@ export function start(t: Tools): void {
   requestAnimationFrame(frame);
   window.__ui = {
     log, screens, notices, hud, sim, stage, input, ui, parts, sent,
-    /** Самый тесный случай без перезагрузки: крупные надписи, 140% и длинные клавиши. */
+    /** Tightest case without reload: big labels, 140% and long keys. */
     large() { ui.look({ scale: 1.4, bigText: true }); stretch(); h.update(0); },
-    /** Живой мир без шагов: спокойный кадр. */
+    /** Living world without ticks: calm frame. */
     still(on: boolean) { live = !on; }, reset() { sum = frames = worst = 0; }, cost: () => ({ mean: sum / frames, worst, frames }),
   };
   if (!live) h.update(0.001);

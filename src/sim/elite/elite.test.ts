@@ -9,40 +9,40 @@ import { emptyInput, quiet } from '../examples/fight.ts';
 import { loadSim } from '../sim.ts';
 import { field, hurt, immortal, pairs, put, run } from './probe.test.ts';
 
-const near = (a: number, b: number, e = 1e-6): void => assert.ok(Math.abs(a - b) <= e, `${a} вместо ${b}`);
-/** Гибель между шагами слышат только слушатели. */
+const near = (a: number, b: number, e = 1e-6): void => assert.ok(Math.abs(a - b) <= e, `${a} instead of ${b}`);
+/** Only listeners hear a death between ticks. */
 function witness(): { listeners: ((e: GameEvent) => void)[]; dead: EventMap['kill'][] } {
   const dead: EventMap['kill'][] = [];
   return { dead, listeners: [(e) => { if (e.type === 'kill') dead.push(e); }] };
 }
 
-test('элитный: здоровье по весу, рост ×1,25, урон ×1,3; у мелкого свита из трёх простых', () => {
+test('elite: health by weight, size ×1.25, damage ×1.3; a small one has a retinue of three plain', () => {
   const s = field(), k = data.foes;
-  for (const [def, hp] of [['shoroh', 300], ['plevun', 450], ['rogach', 560]] as const) {
+  for (const [def, hp] of [['rustle', 300], ['spitter', 450], ['antlerback', 560]] as const) {
     const before = s.w.actors.length, a = s.ai.spawn(def, 10, 5, { elite: [], power: 1 });
     near(a.maxHp, hp * foeHealth(1));
     near(a.r, k[def].r * 1.25);
     assert.equal(a.rank, 'elite');
     const crowd = s.w.actors.slice(before + 1);
-    assert.equal(crowd.length, def === 'shoroh' ? 3 : 0);
+    assert.equal(crowd.length, def === 'rustle' ? 3 : 0);
     assert.ok(crowd.every((b) => b.def === def && b.rank === 'plain' && b.reward === 1));
   }
   run(s, 1 / 60);
-  near(s.w.actors.find((a) => a.def === 'rogach')!.mods.damage, 0.3);
+  near(s.w.actors.find((a) => a.def === 'antlerback')!.mods.damage, 0.3);
 });
 
-test('свита идёт в бой за элитным; у призванного её нет', () => {
-  const s = field(), a = s.ai.spawn('shoroh', 18, 13, { elite: [] });
+test('retinue fights along with the elite; a summoned one has none', () => {
+  const s = field(), a = s.ai.spawn('rustle', 18, 13, { elite: [] });
   for (const o of s.w.actors) if (o.team === 'foe') o.ai.state = 'sleep';
   a.ai.state = 'chase';
   run(s, 1 / 60);
-  assert.equal(s.w.actors.filter((o) => o.def === 'shoroh' && o.ai.state === 'chase').length, 4);
+  assert.equal(s.w.actors.filter((o) => o.def === 'rustle' && o.ai.state === 'chase').length, 4);
   const n = s.w.actors.length;
-  s.ai.spawn('shoroh', 10, 0, { elite: [], master: a.id });
+  s.ai.spawn('rustle', 10, 0, { elite: [], master: a.id });
   assert.equal(s.w.actors.length, n + 1);
 });
 
-test('выбор свойств: по сложности, без повторов и несовместимых, у стража и босса без запрещённых', () => {
+test('trait choice: by difficulty, no repeats or incompatibles, guard and boss without forbidden', () => {
   const want: Record<Difficulty, number> = { dusk: 6, night: 9, dark: 12 };
   for (const d of ['dusk', 'night', 'dark'] as const) {
     const s = field(d), seen = new Set<string>(), big = new Set<string>(), counts = new Set<number>();
@@ -61,8 +61,8 @@ test('выбор свойств: по сложности, без повторо�
   }
 });
 
-test('Быстрый: ходьба и темп +25%, замах прежний', () => {
-  const s = field(), a = put(s, ['fast'], 6, 0, 'plevun');
+test('Swift: walk and tempo +25%, same windup', () => {
+  const s = field(), a = put(s, ['fast'], 6, 0, 'spitter');
   run(s, 1 / 60);
   near(a.mods.move, 0.25);
   near(a.mods.attackSpeed, 0.25);
@@ -70,7 +70,7 @@ test('Быстрый: ходьба и темп +25%, замах прежний',
   assert.ok(seen.length > 0 && seen.every((e) => e.time === data.attacks[e.id].windup));
 });
 
-test('Огненный след: полоса 4 с, внахлёст жжёт 4 в секунду, а не вдвое', () => {
+test('Fire Trail: 4 s strip, overlap burns 4 per second, not double', () => {
   const s = field(), a = put(s, ['fire-trail']), me = s.hero.actor();
   s.place(me, -15, 0);
   for (let i = 0; i <= 6; i++) { s.place(a, 6 + i * 1.2, 0); run(s, 1 / 60); }
@@ -87,7 +87,7 @@ test('Огненный след: полоса 4 с, внахлёст жжёт 4 
   assert.ok(!s.w.zones.some((z) => z.def === 'elite.fire'));
 });
 
-test('Щит светом: 25%, у стража 2% и новый через 25 с, вспышка ломает, новый через 15 с после поломки', () => {
+test('Light Shield: 25%, guard 2% and new after 25 s, flash breaks, new 15 s after breaking', () => {
   const s = field(), a = put(s, ['light-shield']), g = s.ai.spawn('dummy', -6, 0, { rank: 'guard' });
   g.hp = g.maxHp = 900;
   g.ai.state = 'chase';
@@ -95,7 +95,7 @@ test('Щит светом: 25%, у стража 2% и новый через 25 �
   run(s, 1 / 60);
   near(a.shield, a.maxHp * 0.25);
   near(g.shield, 18);
-  // Начатый щит не чинится, сколько ни жди.
+  // A started shield doesn't repair, however long you wait.
   hurt(s, a, a.maxHp * 0.1);
   run(s, 20);
   near(a.shield, a.maxHp * 0.15);
@@ -113,14 +113,14 @@ test('Щит светом: 25%, у стража 2% и новый через 25 �
   near(g.shield, g.maxHp * 0.02);
 });
 
-test('Щит светом: слабое оружие, 1% здоровья в секунду, всё равно добивает', () => {
+test('Light Shield: a weak weapon, 1% health per second, still finishes', () => {
   const s = field(), a = put(s, ['light-shield']);
   let time = 0;
   for (; time < 400 && !a.dead; time++) { hurt(s, a, a.maxHp * 0.01); run(s, 1); }
-  assert.ok(time >= 120 && time < 300, `${time} с`);
+  assert.ok(time >= 120 && time < 300, `${time} s`);
 });
 
-test('Двойник: ровно на половине делится на двух по 25%, награда одна, с последней половины', () => {
+test('Twin: splits at exactly half into two of 25%, one reward, from the last half', () => {
   const w = witness(), s = field('dusk', w), a = put(s, ['twin', 'leader']), full = a.maxHp;
   hurt(s, a, full * 0.9);
   near(a.hp, full / 2);
@@ -135,7 +135,7 @@ test('Двойник: ровно на половине делится на дв�
   assert.deepEqual(w.dead.map((e) => [e.target, e.reward, e.charge]), [[two[1].id, 0, 0], [two[0].id, 1, 1]]);
 });
 
-test('Двойник со щитом: щит делится вместе со здоровьем', () => {
+test('Twin with a shield: the shield splits with the health', () => {
   const s = field(), a = put(s, ['twin']), full = a.maxHp;
   s.combat.shield(a, full * 0.2, 60);
   a.hp = full / 2;
@@ -144,17 +144,17 @@ test('Двойник со щитом: щит делится вместе со з
   near(a.shield, full * 0.05);
 });
 
-test('Двойник: обе половины одним ударом дают одну награду, мелкий при делении свиты не зовёт', () => {
-  const w = witness(), s = field('dusk', w), a = put(s, ['twin'], 6, 0, 'shoroh');
+test('Twin: both halves in one hit give one reward, a small one calls no retinue when splitting', () => {
+  const w = witness(), s = field('dusk', w), a = put(s, ['twin'], 6, 0, 'rustle');
   hurt(s, a, 1e4);
   run(s, 1 / 60);
-  assert.equal(s.w.actors.filter((o) => o.def === 'shoroh').length, 5);
+  assert.equal(s.w.actors.filter((o) => o.def === 'rustle').length, 5);
   for (const o of s.w.actors) if (o.rank === 'elite') hurt(s, o, 1e4);
   run(s, 1 / 60);
   assert.deepEqual(w.dead.map((e) => e.reward).sort(), [0, 1]);
 });
 
-test('Метатель: раз в 6 с круг 3 м, виден 0,8 с, урон 12', () => {
+test('Thrower: a 3 m circle every 6 s, shown 0.8 s, damage 12', () => {
   const s = field(), a = put(s, ['thrower']), me = s.hero.actor(), at: number[] = [];
   let shown = 0, dealt = 0;
   run(s, 15, {}, () => {
@@ -170,7 +170,7 @@ test('Метатель: раз в 6 с круг 3 м, виден 0,8 с, уро�
   near(dealt, 12 * 1.3 * 2 ** (1 / 20), 1);
 });
 
-test('Вожак: соседи +20%, сам нет, два вожака не складываются, погиб: прибавки нет', () => {
+test('Leader: neighbors +20%, not itself, two leaders do not stack, died: no bonus', () => {
   const s = field(), a = put(s, ['leader']), b = put(s, ['leader'], 7, 1), c = s.ai.spawn('dummy', 8, 0), far = s.ai.spawn('dummy', -10, 0);
   run(s, 1 / 60);
   near(c.mods.damage, 0.2);
@@ -182,7 +182,7 @@ test('Вожак: соседи +20%, сам нет, два вожака не с�
   near(c.mods.damage, 0);
 });
 
-test('Вампир: 4% за попадание, у стража 0,5%, от огня на земле не лечится', () => {
+test('Vampire: 4% per hit, 0.5% for a guard, no healing from ground fire', () => {
   const s = field(), me = s.hero.actor();
   for (const rank of ['elite', 'guard'] as const) {
     const a = rank === 'elite' ? put(s, ['vampire']) : s.ai.spawn('dummy', 6, 3, { rank });
@@ -198,7 +198,7 @@ test('Вампир: 4% за попадание, у стража 0,5%, от ог�
   }
 });
 
-test('Ледяной: после гибели круг виден 0,8 с и холодит на 3 заряда', () => {
+test('Icy: after death a circle shown 0.8 s chills by 3 charges', () => {
   const s = field(), a = put(s, ['icy'], 1.5, 0), me = s.hero.actor();
   hurt(s, a, 1e5);
   run(s, 0.7);
@@ -209,7 +209,7 @@ test('Ледяной: после гибели круг виден 0,8 с и хо
   assert.equal(me.statuses.find((st) => st.id === 'cold')?.stacks, 3);
 });
 
-test('Телепорт: раз в 8 с, точка видна 0,6 с, встаёт рядом с героем; оглушённый не прыгает', () => {
+test('Teleporter: every 8 s, point shown 0.6 s, appears by the hero; a stunned one does not jump', () => {
   const s = field(), a = put(s, ['teleport'], 12, 0), me = s.hero.actor(), at: number[] = [];
   let shown = 0;
   run(s, 19, {}, () => {
@@ -224,12 +224,12 @@ test('Телепорт: раз в 8 с, точка видна 0,6 с, встаё
   assert.ok(!run(s, 10).some((e) => e.type === 'cue' && e.id === 'elite.blink'));
 });
 
-test('Магнит: раз в 10 с тянет 1,5 с, оглушение обрывает', () => {
+test('Magnet: pulls 1.5 s every 10 s, stun cuts it off', () => {
   const s = field(), a = put(s, ['magnet'], 7, 0), me = s.hero.actor();
   run(s, 2.5);
-  assert.ok(Math.abs(me.x) < 0.01, 'сначала видно');
+  assert.ok(Math.abs(me.x) < 0.01, 'visible first');
   run(s, 2.5);
-  assert.ok(me.x > 3.8 && me.x < 5, `притянул на ${me.x}`);
+  assert.ok(me.x > 3.8 && me.x < 5, `pulled to ${me.x}`);
   s.place(me, 0, 0);
   run(s, 6.5);
   assert.ok(Math.abs(me.x) < 0.01);
@@ -241,7 +241,7 @@ test('Магнит: раз в 10 с тянет 1,5 с, оглушение обр
   near(me.x, x, 0.01);
 });
 
-test('Зеркало: 2 с после замаха снаряд летит назад, раньше и позже попадает', () => {
+test('Mirror: for 2 s after a windup a projectile flies back, earlier and later it hits', () => {
   const s = field(), a = put(s, ['mirror'], 6, 0), me = s.hero.actor(), b = s.reg.attacks['elite.throw'].blow!;
   me.wardUntil = 1e9;
   const shoot = (): boolean => {
@@ -260,7 +260,7 @@ test('Зеркало: 2 с после замаха снаряд летит на�
   assert.equal(shoot(), false);
 });
 
-test('Зеркало: отражённый бьёт не сильнее лёгкого удара, слабый остаётся своим', () => {
+test('Mirror: a reflected one hits no harder than a light hit, a weak one stays as is', () => {
   const s = field(), a = put(s, ['mirror'], 6, 0), me = s.hero.actor(), b = s.reg.attacks['elite.throw'].blow!;
   me.wardUntil = 1e9;
   assert.ok(s.ai.attack(a, 'elite.throw'));
@@ -275,7 +275,7 @@ test('Зеркало: отражённый бьёт не сильнее лёгк
   }
 });
 
-test('Последний вздох: после гибели бьётся 3 с, не лечится, вспышка гасит сразу', () => {
+test('Last Breath: fights 3 s after death, does not heal, flash puts it out at once', () => {
   const w = witness(), s = field('dusk', w), a = put(s, ['last-breath', 'vampire']), start = s.w.time;
   hurt(s, a, 1e5);
   s.combat.heal(a, 1e5, 'other');
@@ -292,10 +292,10 @@ test('Последний вздох: после гибели бьётся 3 с, 
   assert.ok(b.dead);
   const c = put(s, ['last-breath']);
   hurt(s, c, 1e5, 'flash');
-  assert.ok(c.dead, 'убитый вспышкой не встаёт');
+  assert.ok(c.dead, 'killed by flash does not rise');
 });
 
-test('стражу и боссу: ни здоровья, ни урона, ни роста элитного, запрещённые свойства не вешаются', () => {
+test('guard and boss: no elite health, damage or size, forbidden traits are not put on', () => {
   const s = field(), g = s.ai.spawn('dummy', 5, 0, { rank: 'guard' }), before = { hp: g.hp, r: g.r };
   s.elite.make(g, ['elite.twin', 'elite.teleport', 'elite.last-breath', 'elite.icy', 'elite.fast']);
   assert.deepEqual({ hp: g.hp, r: g.r }, before);
@@ -303,10 +303,10 @@ test('стражу и боссу: ни здоровья, ни урона, ни �
   assert.equal(pairs().length, 63);
 });
 
-test('сохранение посреди боя с двойником, магнитом и последним вздохом: дальше всё так же', () => {
-  // Камни остаются: загрузка строит карту заново и сверяет её.
+test('save mid fight with twin, magnet and last breath: all the same after', () => {
+  // Rocks stay: loading rebuilds the map and checks it.
   const s = quiet({}, { difficulty: 'dark' }), i = emptyInput(), of = (id: string) => s.w.actors.find((a) => a.perks.some((p) => p.id === `elite.${id}`))!;
-  for (const [n, p] of [['twin', 'magnet'], ['last-breath', 'thrower'], ['fire-trail', 'teleport']].entries()) put(s, p, 5, n * 3 - 3, 'plevun');
+  for (const [n, p] of [['twin', 'magnet'], ['last-breath', 'thrower'], ['fire-trail', 'teleport']].entries()) put(s, p, 5, n * 3 - 3, 'spitter');
   hurt(s, of('last-breath'), 1e5);
   run(s, 2, {}, immortal(s));
   hurt(s, of('twin'), 1e5);
@@ -316,7 +316,7 @@ test('сохранение посреди боя с двойником, магн
   assert.equal(again.save(), s.save());
 });
 
-test('Магнит: круг предупреждения едет за хозяином, оглушили до начала: тяги не будет', () => {
+test('Magnet: the warning circle rides with the owner, stunned before start: no pull', () => {
   const s = field(), a = put(s, ['magnet'], 5, 0), me = s.hero.actor();
   const circle = () => s.w.zones.find((z) => z.def === 'elite.magnet' && !z.dead);
   for (let n = 0; n < 300 && !circle(); n++) run(s, 1 / 60);
@@ -330,18 +330,18 @@ test('Магнит: круг предупреждения едет за хозя
   near(me.x, x, 0.01);
 });
 
-test('Телепорт: не ближе 3 м от старого места, героя оттуда видно, с плота и на плот не прыгает', () => {
+test('Teleporter: not closer than 3 m to the old spot, hero visible from there, no jumping off or onto a raft', () => {
   for (let seed = 1; seed <= 60; seed++) {
     const s = field(), a = put(s, ['teleport'], 3, 0), me = s.hero.actor();
     for (let n = 0; n < seed; n++) s.rnd('ai');
-    // Стена рядом с героем: за ней он не виден.
+    // A wall beside the hero: hidden behind it.
     s.level.wall({ def: 'try', x: -1.5, z: -6, x2: -1.5, z2: 6, r: 0.2 });
     const at = { x: a.x, z: a.z };
     let spot: { x: number; z: number } | undefined;
     run(s, 2.5, {}, () => { immortal(s)(); spot ??= s.w.zones.filter((z) => z.def === 'elite.blink').map((z) => ({ x: z.x, z: z.z }))[0]; });
     if (!spot) continue;
-    assert.ok(hypot(spot.x - at.x, spot.z - at.z) > 3, `${seed}: прыгнул на месте`);
-    assert.ok(s.nav.ray(spot.x, spot.z, me.x, me.z, true) === 1, `${seed}: за стеной`);
+    assert.ok(hypot(spot.x - at.x, spot.z - at.z) > 3, `${seed}: jumped in place`);
+    assert.ok(s.nav.ray(spot.x, spot.z, me.x, me.z, true) === 1, `${seed}: behind a wall`);
   }
   for (const who of ['foe', 'hero']) {
     const s = field(), a = put(s, ['teleport'], 8, 0), me = s.hero.actor(), it = who === 'foe' ? a : me;
@@ -352,7 +352,7 @@ test('Телепорт: не ближе 3 м от старого места, г�
   }
 });
 
-test('Вожак не помогает чужой стороне', () => {
+test('Leader does not help the other side', () => {
   const s = field(), a = put(s, ['leader']), b = s.ai.spawn('dummy', a.x + 1, 0, { team: 'hero' });
   s.place(s.hero.actor(), a.x - 1, 0);
   run(s, 1 / 60);
@@ -360,7 +360,7 @@ test('Вожак не помогает чужой стороне', () => {
   near(s.hero.actor().mods.damage, 0);
 });
 
-test('Метатель ждёт, пока бьют два стрелка', () => {
+test('Thrower waits while two shooters attack', () => {
   const s = field(), a = put(s, ['thrower']), shooters = [put(s, ['thrower'], 6, 4), put(s, ['thrower'], 6, -4)];
   const busy = (): void => { immortal(s)(); for (const b of shooters) { b.perks = b.perks.filter((p) => p.id !== 'elite.thrower'); if (!b.action) s.ai.attack(b, 'elite.throw'); } };
   busy();
@@ -373,7 +373,7 @@ test('Метатель ждёт, пока бьют два стрелка', () =>
   assert.ok(thrown(run(s, 1, {}, immortal(s))));
 });
 
-test('Двойник делится, только приземлившись', () => {
+test('Twin splits only once landed', () => {
   const s = field(), a = put(s, ['twin']), count = () => s.w.actors.filter((b) => b.def === 'dummy').length;
   hurt(s, a, a.maxHp);
   s.nav.leap(a, 9, 0, 1);
@@ -384,7 +384,7 @@ test('Двойник делится, только приземлившись', (
   assert.equal(count(), 2);
 });
 
-test('Магнит: оглушение посреди тяги гасит сам круг, а не только на время оглушения', () => {
+test('Magnet: a stun mid-pull puts out the circle itself, not only for the stun', () => {
   const s = field(), a = put(s, ['magnet'], 7, 0), me = s.hero.actor();
   for (let n = 0; n < 400 && me.x < 0.3; n++) run(s, 1 / 60);
   const z = s.w.zones.find((it) => it.def === 'elite.magnet')!;
@@ -397,7 +397,7 @@ test('Магнит: оглушение посреди тяги гасит сам
   near(me.x, x, 0.01);
 });
 
-test('бой кончен миром: свойства молчат', () => {
+test('fight ended by the world: traits are silent', () => {
   const s = field(), all = ['thrower', 'teleport', 'fire-trail', 'light-shield', 'magnet'].map((id, n) => put(s, [id], 4, n * 2 - 4));
   for (const a of all) a.data.peace = 1;
   const seen = run(s, 5, {}, () => { for (const a of all) if (s.w.tick % 60 === 0) s.place(a, a.x + 0.5, a.z); });
@@ -407,7 +407,7 @@ test('бой кончен миром: свойства молчат', () => {
   assert.ok(run(s, 3, {}, immortal(s)).some((e) => e.type === 'windup') && all[3].shield > 0);
 });
 
-test('Бездна: у босса одно свойство на любой сложности, у Тени два', () => {
+test('Abyss: the boss has one trait at any difficulty, the Shadow two', () => {
   for (const d of ['dusk', 'dark'] as const) {
     const s = field(d);
     s.w.run.kind = 'abyss';
@@ -418,7 +418,7 @@ test('Бездна: у босса одно свойство на любой сл
   }
 });
 
-test('Зеркало: отскочившая бомба летит назад не быстрее обычной и всё время показывает, куда упадёт', () => {
+test('Mirror: a bounced bomb flies back no faster than a normal one and always shows where it falls', () => {
   const s = field(), a = put(s, ['mirror'], 6, 0), me = s.hero.actor(), b = s.reg.attacks['elite.throw'].blow!;
   me.wardUntil = 1e9;
   assert.ok(s.ai.attack(a, 'elite.throw'));

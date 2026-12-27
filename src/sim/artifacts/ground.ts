@@ -8,15 +8,15 @@ import { away, raftAt, toss } from './place.ts';
 import { boost, cue } from './state.ts';
 import type { Use } from './state.ts';
 
-/** Поставленное на землю: Волчок, Бочонок смолы, Тёплый камень, Банка светлячков, Семечко, Кротовая нора. */
+/** Placed on the ground: Decoy Top, Tar Keg, Warm Stone, Glow Jar, Little Seed, Molehill. */
 
-/** Зона артефакта. Брошенное начинает действовать, когда долетит; data.x0, z0 откуда летит. */
+/** Artifact zone. A thrown one activates on landing; data.x0, z0 is where it flies from. */
 function lay(s: Sim, me: Actor, at: Vec, flight: number, time: number, o: Partial<ZoneSpec> & { def: string; shape: ZoneSpec['shape'] }): Zone {
   const from = s.w.time + flight;
   return s.addZone({ owner: me.id, team: me.team, x: at.x, z: at.z, from, until: from + time, ...o, data: { x0: me.x, z0: me.z, raft: raftAt(s, at.x, at.z), ...o.data } });
 }
 
-// ───────────── Волчок
+// ───────────── Decoy Top
 
 const top: Use = (s, me, aim) => {
   const n = N.top, at = toss(s, me, aim, n.reach, n.r), a = s.ai.spawn('artifact.top', at.x, at.z, { team: me.team, master: me.id });
@@ -27,7 +27,7 @@ const top: Use = (s, me, aim) => {
   s.ai.lure(a, n.radius, n.every * 2);
   s.after(n.every, 'artifact.top', { owner: a.id });
 };
-/** Зовёт снова и снова: подошедший позже тоже отвлечётся. */
+/** Calls again and again: latecomers get distracted too. */
 function spin(s: Sim, a: Actor): void {
   const left = a.data.until - s.w.time;
   if (left > 1e-6) {
@@ -35,12 +35,12 @@ function spin(s: Sim, a: Actor): void {
     s.after(Math.min(left, N.top.every), 'artifact.top', { owner: a.id });
     return;
   }
-  // Не гибель: ни награды, ни счёта убитых.
+  // Not a death: no reward, no kill count.
   a.dead = true;
   cue(s, 'top.end', a.id, a);
 }
 
-// ───────────── Смола: зона замедляет, предмет ловит огонь
+// ───────────── Tar: the zone slows, the object catches fire
 
 const sticky = status({ id: 'slow', power: N.tar.slow, time: N.tar.every + 0.1 });
 const burn = blow({ tag: 'artifact.tar', kind: 'zone', element: 'fire', scale: 'hero', base: N.tar.damage * N.tar.every, area: true });
@@ -57,7 +57,7 @@ function ignite(s: Sim, z: Zone): void {
   z.def = 'artifact.tar.fire';
   z.blow = burn;
   z.mul = me ? boost(me) : 1;
-  // Сила берётся в миг поджога: смена вещей горящую лужу не меняет.
+  // Power is taken at ignition: swapping gear doesn't change a burning puddle.
   const baked = me && s.combat.bake?.(burn, me);
   z.grown = baked ? baked.grown : 0;
   z.add = baked ? baked.add : 0;
@@ -73,7 +73,7 @@ function stick(s: Sim, z: Zone, a: Actor): void {
 }
 function dry(s: Sim, z: Zone): void { const p = s.prop(z.data.prop); if (p) p.dead = true; }
 
-// ───────────── Камень и банка светлячков
+// ───────────── Stone and Glow Jar
 
 const stone: Use = (s, me) => {
   const n = N.stone;
@@ -83,17 +83,17 @@ const glow: Use = (s, me, aim) => {
   const n = N.glow;
   lay(s, me, toss(s, me, aim, n.reach), N.flight, n.time, { def: 'artifact.glow-jar', shape: { r: n.radius }, every: n.every });
 };
-/** Вошедший позже светится до конца круга. */
+/** Latecomers glow until the circle ends. */
 function shine(s: Sim, z: Zone, a: Actor): void {
   const left = z.until - s.w.time;
   if (a.team === z.team || a.team === 'none' || left <= 0 || a.statuses.some((st) => st.id === 'light' && st.until >= z.until - 1e-6)) return;
   s.combat.status(a, status({ id: 'light', time: left }), z.owner, 0);
 }
 
-// ───────────── Семечко
+// ───────────── Seed
 
 const THICK = N.seed.thickness / 2;
-/** Встанет ли тело рядом с кустом там, куда его вытолкнет. (nx, nz) поперёк стены. */
+/** Whether a body fits beside the bush where it gets pushed. (nx, nz) is across the wall. */
 function spare(s: Sim, a: Actor, x: number, z: number, nx: number, nz: number): boolean {
   const off = (a.x - x) * nx + (a.z - z) * nz, far = a.r + THICK + 0.05;
   const ok = (side: number): boolean => s.nav.free(a.x + nx * (side * far - off), a.z + nz * (side * far - off), a.r);
@@ -103,7 +103,7 @@ const rides = (s: Sim, x1: number, z1: number, x2: number, z2: number): boolean 
   s.w.platforms.some((p) => p.moving && !p.dead && away(p.x, p.z, x1, z1, x2, z2) < hypot(p.hw, p.hd) + THICK);
 
 type Line = Vec & { x2: number; z2: number };
-/** Растёт от середины в обе стороны, пока есть место: стену, край и зажатое тело не трогает. */
+/** Grows from the middle both ways while there's room: leaves walls, edges and pinned bodies alone. */
 function sprout(s: Sim, me: Actor): Line | null {
   const n = N.seed, to = { x: cos(me.face), z: sin(me.face) }, at = toss(s, me, { x: me.x + to.x * n.distance, z: me.z + to.z * n.distance }, n.distance, THICK);
   const grows = (d: number): boolean => {
@@ -117,7 +117,7 @@ function sprout(s: Sim, me: Actor): Line | null {
 }
 const seed: Use = (s, me) => {
   const st = s.w.mod.artifacts, old = s.w.walls.find((w) => w.id === st.seed && !w.dead);
-  // Прежний куст уступает место новому, поэтому мешать ему не должен.
+  // The old bush gives way to the new, so it mustn't block it.
   if (old) old.dead = true;
   const line = sprout(s, me);
   if (old) old.dead = false;
@@ -125,7 +125,7 @@ const seed: Use = (s, me) => {
   if (old) s.level.dropWall(old.id);
   st.seed = s.level.wall({ def: 'artifact.seed', ...line, r: THICK, owner: me.id, until: s.w.time + N.seed.time }).id;
 };
-/** Плот, проезжая, куст ломает: иначе прижал бы к нему людей. */
+/** A passing raft breaks the bush: otherwise it would crush people against it. */
 export function stepSeed(s: Sim): void {
   const st = s.w.mod.artifacts;
   if (!st.seed) return;
@@ -134,7 +134,7 @@ export function stepSeed(s: Sim): void {
   else if (rides(s, w.x, w.z, w.x2, w.z2)) s.level.dropWall(w.id);
 }
 
-// ───────────── Кротовая нора
+// ───────────── Molehill
 
 const HOLE = 'artifact.burrow';
 const burrow: Use = (s, me, aim) => {
@@ -146,23 +146,23 @@ const burrow: Use = (s, me, aim) => {
   const a = dig(near, 0), b = dig(far, 1);
   a.data.other = b.id;
   b.data.other = a.id;
-  // Выросла под ногами: сначала с неё сойти.
+  // Grew underfoot: step off it first.
   a.data.inside = hypot(near.x - me.x, near.z - me.z) < n.r ? 1 : 0;
   b.data.inside = 0;
   for (const p of [a, b]) s.level.setProp(p, 'open', n.time);
 };
-/** Запертые ворота нора не обходит: снаружи закрытого боя нечего делать, а внутрь уже не попасть. */
+/** The burrow doesn't bypass locked gates: nothing to do outside a closed fight, and you can't get back in. */
 const barred = (s: Sim, a: Prop, b: Prop): boolean => s.w.walls.some((w) => {
   if (w.dead || w.until < FOREVER) return false;
   for (let i = 0; i <= 50; i++) if (away(a.x + ((b.x - a.x) * i) / 50, a.z + ((b.z - a.z) * i) / 50, w.x, w.z, w.x2, w.z2) < w.r + 0.1) return true;
   return false;
 });
-/** С закрытого плота на ходу не сойти, и нора не помогает. Нора могла остаться и на берегу, над которым он плывёт. */
+/** Can't get off a closed moving raft, and the burrow doesn't help. A burrow may be left on the shore it floats over. */
 const aboard = (s: Sim, me: Actor, a: Prop, b: Prop): boolean => {
   const on = [me.platform, a.data.raft, b.data.raft];
   return on.some((id) => id !== on[0]) && on.some((id) => { const p = id ? s.platform(id) : null; return !!p && p.closed && p.moving; });
 };
-/** Свободное место у выхода, если он засыпан: ближе к первой норе, чтобы не вывести за стену. Нет такого: null, герой остаётся где был. */
+/** A free spot at the exit if it's blocked: closer to the first burrow, so it doesn't lead past a wall. None: null, the hero stays put. */
 function exit(s: Sim, me: Actor, from: Prop, p: Prop): Vec | null {
   const len = hypot(from.x - p.x, from.z - p.z), last = Math.min(N.burrow.aside, len - from.r - 0.2);
   for (let d = 0; d === 0 || d <= last; d += 0.1) {
@@ -171,7 +171,7 @@ function exit(s: Sim, me: Actor, from: Prop, p: Prop): Vec | null {
   }
   return null;
 }
-/** После движения: кто наступил, тот вышел из другой. Обратно только сойдя с норы. */
+/** After movement: step on one, exit the other. Back only after stepping off. */
 export function stepBurrows(s: Sim): void {
   const me = s.hero.actor(), over = (p: Prop): boolean => hypot(p.x - me.x, p.z - me.z) < p.r + 0.1;
   for (const p of s.w.props) {

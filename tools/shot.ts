@@ -1,5 +1,5 @@
-// node tools/shot.ts [адрес] [--size 1280x720] [--scale 1] [--out T01/имя.png] [--wait мс] [--keys KeyD,KeyS] [--mouse x,y] [--hold мс] [--eval код] [--timeout мс]
-// Адрес: https://…, file://… или путь внутри проекта: /?seed=3, /tools/demo.html. Без адреса: сама игра.
+// node tools/shot.ts [url] [--size 1280x720] [--scale 1] [--out T01/name.png] [--wait ms] [--keys KeyD,KeyS] [--mouse x,y] [--hold ms] [--eval code] [--timeout ms]
+// URL: https://…, file://… or a path inside the project: /?seed=3, /tools/demo.html. Without URL: the game itself.
 import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -11,9 +11,9 @@ const { values: o, positionals } = parseArgs({
 }) as { values: Record<string, string | undefined>; positionals: string[] };
 
 const [width, height] = (o.size ?? '1280x720').split('x').map(Number);
-if (!(width > 0 && height > 0)) throw new Error(`Размер ${o.size}: нужно вроде 1280x720`);
+if (!(width > 0 && height > 0)) throw new Error(`Size ${o.size}: expected something like 1280x720`);
 const out = resolve(ROOT, 'shots', o.out ?? 'shot.png');
-if (!out.startsWith(join(ROOT, 'shots') + sep)) throw new Error('Снимки только в shots/');
+if (!out.startsWith(join(ROOT, 'shots') + sep)) throw new Error('Screenshots only into shots/');
 const address = positionals[0] ?? '/?new';
 
 const local = /^\w+:\/\//.test(address) ? null : await serve();
@@ -21,7 +21,7 @@ const { browser, page, problems } = await open(width, height, Number(o.scale ?? 
 try {
   const timeout = Number(o.timeout ?? 60000);
   await page.goto(local ? new URL(address, local.url).href : address, { timeout });
-  await page.waitForFunction(() => (window as { __ready?: boolean }).__ready === true, undefined, { timeout }).catch((e: Error) => { throw new Error(`Страница не поставила window.__ready: ${problems.join('\n') || e.message}`); });
+  await page.waitForFunction(() => (window as { __ready?: boolean }).__ready === true, undefined, { timeout }).catch((e: Error) => { throw new Error(`The page did not set window.__ready: ${problems.join('\n') || e.message}`); });
   if (o.mouse) { const [x, y] = o.mouse.split(',').map(Number); await page.mouse.move(x, y); }
   const keys = o.keys?.split(',') ?? [];
   for (const k of keys) await page.keyboard.down(k);

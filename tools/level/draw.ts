@@ -3,12 +3,12 @@ import type { PieceDef } from '../../src/data/types.ts';
 import { edges, groundOnMap, wallOnMap } from '../../src/data/worlds/place.ts';
 import { blockOf } from '../../src/data/worlds/survey.ts';
 
-/** Карта и кусок в SVG: только для просмотра глазами. */
+/** Map and chunk to SVG: for eyeballing only. */
 const GROUND: Record<string, string> = { deep: '#1d4f86', shallow: '#5b93b8', pit: '#120f1c', lava: '#d8481c', ice: '#a9d6e6', rail: '#7a5a3a', floor: '#3b4a3c' };
 const ROLE: Record<string, string> = { entry: '#4c6b4c', fight: '#4d4a5e', rest: '#6b5a35', fork: '#38606b', danger: '#6b3535', calm: '#3f6b58', special: '#5d4a78', elite: '#7a4a26', arena: '#7a2f3a', camp: '#46583f', test: '#46505e' };
 const MARK: Record<string, [string, string]> = {
-  start: ['#ffffff', 'S'], rest: ['#ffd34d', 'П'], chest: ['#ffb300', '▣'], secret: ['#e25bff', '?'], note: ['#f4ecd0', 'н'], rescue: ['#7dff9a', 'Ж'], boss: ['#ff3b3b', '☠'], beacon: ['#fff29a', 'М'],
-  descent: ['#9ad0ff', '↓'], door: ['#e25bff', '▮'], lever: ['#e25bff', 'р'], deadlamp: ['#e25bff', 'ф'], track: ['#e25bff', '·'], prop: ['#c0c8d8', '■'], platform: ['#d0a060', '▦'], path: ['#d0a060', '·'], npc: ['#7dff9a', '☺'], decor: ['#7f8b7f', '·'],
+  start: ['#ffffff', 'S'], rest: ['#ffd34d', 'G'], chest: ['#ffb300', '▣'], secret: ['#e25bff', '?'], note: ['#f4ecd0', 'n'], rescue: ['#7dff9a', 'V'], boss: ['#ff3b3b', '☠'], beacon: ['#fff29a', 'B'],
+  descent: ['#9ad0ff', '↓'], door: ['#e25bff', '▮'], lever: ['#e25bff', 'l'], deadlamp: ['#e25bff', 'f'], track: ['#e25bff', '·'], prop: ['#c0c8d8', '■'], platform: ['#d0a060', '▦'], path: ['#d0a060', '·'], npc: ['#7dff9a', '☺'], decor: ['#7f8b7f', '·'],
 };
 const WAVE = ['#ff8080', '#ffb060', '#ff60c0'];
 const S = 6;
@@ -43,7 +43,7 @@ export function drawMap(map: GameMap, title = ''): string {
   return page(x0 - 3, z0 - 8, x1 - x0 + 6, z1 - z0 + 11, floor + map.grounds.map(ground).join('') + map.walls.map(wall).join('') + map.spots.map(spot).join('') + names + text((x0 + x1) / 2, z0 - 5, title, '#fff', 14));
 }
 
-/** Кусок с сеткой координат: числа по краю те же, что пишут в местах. */
+/** Chunk with coordinate grid: numbers on the edge are those written in places. */
 export function drawPiece(p: PieceDef, layout: number, errors: string[] = []): string {
   const at = { x: p.w / 2, z: p.d / 2, quarter: 0, mirror: false, w: p.w, d: p.d } as const;
   let grid = '';

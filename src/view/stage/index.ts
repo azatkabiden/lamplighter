@@ -1,8 +1,8 @@
-// Сцена: карта и мир sim на входе, кадр на выходе.
-//   const stage = await openStage(canvas, sim, { quality: 'high' }, (part) => полоса загрузки);
-//   listeners мира: (e) => stage.on(e)
-//   stage.frame({ alpha, dt, still: пауза, mouse });                   каждый кадр
-//   stage.dispose();                                                    перед следующим уровнем
+// Stage: map and sim world in, frame out.
+// const stage = await openStage(canvas, sim, { quality: 'high' }, (part) => loading bar);
+// world listeners: (e) => stage.on(e)
+// stage.frame({ alpha, dt, still: pause, mouse });                   every frame
+// stage.dispose();                                                    before the next level
 import * as THREE from 'three';
 import type { Sim } from '../../core/api.ts';
 import type { GameEvent } from '../../core/events.ts';
@@ -30,21 +30,21 @@ export type { Place, ViewContent } from './types.ts';
 export { sounds };
 export interface StageSettings {
   quality: Level;
-  /** «Меньше движения», «меньше вспышек», схема цветов опасности, числа урона. */
+  /** "Reduce motion", "fewer flashes", danger color scheme, damage numbers. */
   calm?: boolean; lessFlashes?: boolean; scheme?: Scheme; numbers?: boolean;
-  /** Размытие вдали. Контур врагов и опасных зон. */
+  /** Distance blur. Outline of foes and danger zones. */
   blur?: boolean; outline?: boolean;
 }
-export interface FrameInput { /** доля между шагами */ alpha: number; /** секунды кадра */ dt: number; /** мир стоит: пауза или экран */ still: boolean; mouse: { x: number; y: number } | null; /** смотреть не на героя, а сюда: меню */ look?: { x: number; z: number } | null }
+export interface FrameInput { /** fraction between ticks */ alpha: number; /** frame seconds */ dt: number; /** world is stopped: pause or a screen */ still: boolean; mouse: { x: number; y: number } | null; /** look not at the hero but here: menu */ look?: { x: number; z: number } | null }
 export const placeOfRun = (s: Sim): Place => (s.w.run.kind === 'abyss' ? 'abyss' : s.map.world);
-/** Ключ облика внутри места: уровень, а в Бездне мир, из которого взят этаж. */
+/** Look key within a place: level, and in the Abyss the world the floor came from. */
 export const keyOfRun = (s: Sim): string => (s.w.run.kind === 'abyss' ? s.map.world : s.w.run.level);
 
-/** Доски плота над водой, м. Клетка списка преград, м. */
+/** Raft planks above water, m. Obstacle list cell, m. */
 const DECK = 0.16, CELL = 8;
-/** Свет фонаря героя: сила и дальность. */
+/** Hero lantern light: strength and range. */
 const LANTERN = { color: '#ffa65c', power: 30, range: 16 };
-/** Контур врагов: ярче ночи, темнее снега, под схему цветов опасности. */
+/** Foe outline: brighter than night, darker than snow, per danger color scheme. */
 const OUTLINE: Record<Scheme, readonly [number, number, number]> = { plain: [1, 0.1, 0.05], 'red-green': [1, 0.42, 0.01], 'blue-yellow': [1, 0.04, 0.28] };
 const FAR = 16, SPARKS = 0.35;
 
@@ -57,17 +57,17 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
   try {
     const names = [...placeModels(look), ...gearModels(s, place), ...levelModels(s, place)];
     progress(0.05);
-    // прежнее забываем до загрузки: иначе модели двух мест лежат рядом
+    // forget the old before loading: otherwise two places' models sit side by side
     keepModels(names);
     await bank.load(names);
     progress(0.4); await breathe();
     const { plan, land, blockers: fixed, lamps: glows } = fillMap(view, bank, map, look, shores, w.run.seed);
     progress(0.75); await breathe();
 
-    /** На что ступают: земля, лёд, настил плота. */
+    /** What is stepped on: ground, ice, raft deck. */
     const float = (x: number, z: number): number => (plan.at(plan.water, x, z) < 0 ? Math.max(land.height(x, z), levelY(w.env.water)) : land.height(x, z)) + 0.04;
     const walk = (x: number, z: number, platform = 0): number => (platform ? float(x, z) + DECK : land.walk(x, z));
-    // эффекты лежат на воде, если она выше земли
+    // effects lie on water if it's above ground
     const height = (x: number, z: number): number => (plan.at(plan.water, x, z) < 0 && shores.depth(x, z, w.env.water) > 0 ? shores.surface(x, z, w.env.water) : land.walk(x, z));
     const fx = createFx(view, { quality: o.quality, height, lessFlashes: o.lessFlashes, lessMotion: o.calm, scheme: o.scheme, numbers: o.numbers, walls: map.walls });
     for (const b of books) fx.add(b);
@@ -75,17 +75,17 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     if (map.world !== 'camp') fx.world(map.world);
     const kit: Kit = { view, fx, place, model: (n) => bank.get(n), copy: (n, k) => bank.copy(n, k), height: land.height }, kinds = new Map<string, MobKind>();
     const things = makeThings(kit, bank, { spots: map.spots, float, kinds, rescue: def?.rescue ?? '', arena: def?.boss || def?.guard || '' }), mobs = makeMobs(kit, bank, { kinds, walk, comfort: () => ({ calm: !!o.calm, lessFlashes: !!o.lessFlashes }) }), muzzle = makeMuzzle(land.height), shots = makeShots(kit, bank, muzzle.leads), wearer = makeWearer(kit, bank, () => !!o.lessFlashes);
-    /** Вспышка выстрела героя ждёт, пока рука встанет: она у конца вещи, а не у груди. */
+    /** Hero's shot flash waits for the arm to settle: it's at the item's end, not the chest. */
     const fired: GameEvent[] = [];
     fx.lead(muzzle.leads);
-    /** Картинка смотрит на мир через feel.world: при ударе он ненадолго отстаёт от sim. */
+    /** The picture looks at the world through feel.world: on a hit it briefly lags sim. */
     const feel = makeFeel(w, { shake: rig.shake, moves: () => rig.shaking && !o.calm, play: (e) => { if (e.type === 'beacon' && e.wait && !o.calm) rig.watch(e.x, e.z, e.wait); if (e.type === 'lit' && !o.calm) { const b = map.spots.find((p) => p.kind === 'beacon'); if (b) rig.show(b.x, b.z); } if (muzzle.hear(e, heroNow(), s.hero.weapon('ranged')?.family)) fired.push(e); else fx.on(e); mobs.on(e); things.on(e); wearer.hear(e, past); } }), shown = feel.world;
     const heroNow = (): Actor => { for (const a of shown.actors) if (a.id === shown.hero.id) return a as Actor; return s.hero.actor(); };
     const past: Sim = Object.create(s, { w: { value: shown }, hero: { value: Object.create(s.hero, { actor: { value: heroNow } }) } });
     let owned = w.profile.decor.length;
     things.settle(w.mod.campaign.stage, w.profile);
 
-    // ───── преграды рядом с героем
+    // ───── obstacles near the hero
     const grid = new Map<number, Blocker[]>(), close: Blocker[] = [], fader = makeFader(), targets: Target[] = [];
     let cell = NaN;
     const key = (i: number, j: number): number => i * 4096 + j;
@@ -97,12 +97,12 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
       const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = key(i, j);
       if (k === cell && !things.blockersChanged) return;
       cell = k; close.length = 0;
-      // камера смотрит с юга: закрывает то, что южнее; враги рядом до 8 м
+      // camera looks from the south: what's further south covers; nearby foes up to 8 m
       for (let a = -2; a <= 2; a++) for (let c = -1; c <= 2; c++) { const l = grid.get(key(i + a, j + c)); if (l) for (const b of l) close.push(b); }
       for (const b of things.blockers) if (Math.abs(b.x - x) < 20 && Math.abs(b.z - z) < 24) close.push(b);
     }
 
-    // ───── лампы: мир отбирает свои, к ним огни эффектов и вещи в руке
+    // ───── lamps: the world picks its own, plus effect lights and the item in hand
     const lamps: Lamp[] = [], all = [] as (typeof things.lamps)[number][];
     function relamp(): void {
       if (!things.lampsChanged && !mobs.lampsChanged) return;
@@ -118,9 +118,9 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
 
     const stage = {
       world, view, fx, feel, camera, bank, plan, land, mobs, things, place, wearer,
-      /** Каждое событие мира, внутри шага. */
+      /** Every world event, inside a tick. */
       on: feel.on,
-      /** Шаг мира закончен. Звать после каждого sim.step: без этого кадр при ударе не остановится. */
+      /** World tick finished. Call after every sim.step: without it the frame won't freeze on a hit. */
       step: feel.step,
       frame(i: FrameInput): void {
         const { k, dt } = feel.frame(i.still ? 0 : i.dt, i.alpha), me = heroNow(), jump = Math.abs(me.x - me.px) + Math.abs(me.z - me.pz) > 2.5, x = jump ? me.x : me.px + (me.x - me.px) * k, z = jump ? me.z : me.pz + (me.z - me.pz) * k;
@@ -132,11 +132,11 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
         things.frame(shown, f, k, near); mobs.frame(shown, f, k, near); wearer.frame(past, x, z, y, f, eye, mobs);
         muzzle.frame(shown, k, mut.time, wearer.muzzle); shots.frame(shown, f, k);
         for (const e of fired) fx.on(e); fired.length = 0;
-        // купили украшение: ставим сразу
+        // decoration bought: place at once
         if (w.profile.decor.length !== owned) { owned = w.profile.decor.length; things.settle(w.mod.campaign.stage, w.profile); }
         relamp(); closeBy(x, z); things.seen(); mobs.seen();
         world.update(shown, rig.focus, dt);
-        // искры в остановке ползут: звезда попадания раскрывается сразу, а не после неё
+        // sparks crawl during freeze: the hit star opens at once, not after it
         fx.tip(wearer.tip);
         fx.frame(shown, k, i.still ? 0 : Math.max(dt, i.dt * SPARKS), eye);
         lamps.length = 0;
@@ -144,10 +144,10 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
         for (const l of fx.lamps) lamps.push(l);
         if (wearer.lamp.power > 0) lamps.push(wearer.lamp);
         view.setLamps(lamps);
-        // в тёплом мире фонарь почти не нужен
+        // in a warm world the lantern is barely needed
         view.setLantern(fire.fromArray(wearer.fire), LANTERN.color, (LANTERN.power - 22 * shown.env.warm) * lantern, LANTERN.range);
         view.setPush(push.set(x, y, z), 0.75);
-        // на маяк смотрят целиком, даже если он закрыл героя
+        // the beacon is viewed whole, even if it covered the hero
         const pale = fader.update(rig.away ? [] : close, dangerTargets(shown.zones as Zone[], f.hero, sightTargets(shown.actors as Actor[], shown.hero.id, k, targets)), eye, i.dt);
         view.setFade(pale); things.fade(pale);
         view.look.focus[0] = eye.distanceTo(at);
@@ -170,8 +170,8 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
     stage.set({});
     if (o.blur === false) stage.setQuality(o.quality);
     rig.cut();
-    // первый показ собирает материалы и сетки: под экраном загрузки
-    // холст прежнего места уже нужной величины: новые цели рисования не понадобятся
+    // first show compiles materials and meshes: under the loading screen
+    // the previous place's canvas is already the right size: new render targets aren't needed
     stage.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720, view.sized && canvas.clientWidth ? canvas.width / canvas.clientWidth : 1);
     rig.update({ x: s.hero.actor().x, z: s.hero.actor().z, mouse: null, arena: false }, 0); rig.apply(camera);
     wearer.warm(s);
@@ -184,6 +184,6 @@ export async function openStage(canvas: HTMLCanvasElement, s: Sim, rig: Rig, set
   } catch (e) { world.dispose(); throw e; }
 }
 export type Stage = Awaited<ReturnType<typeof openStage>>;
-/** Герой протянул фонарь Гасильщику: финал смотрим вблизи. */
+/** The hero held out the lantern to the Snuffer: watch the finale up close. */
 const closeOn = (w: WorldView): boolean => w.actors.some((a) => a.def === 'snuffer' && a.data.freeAt > 0);
 const arenaOn = (w: WorldView): boolean => { for (const a of w.actors) if ((a.rank === 'boss' || a.rank === 'guard') && !a.dead && a.ai.state !== 'sleep' && a.ai.state !== 'idle') return true; return false; };

@@ -2,11 +2,11 @@ import type { PropBehaviour, Sim } from '../../../core/api.ts';
 import { hypot } from '../../../core/math.ts';
 import type { Prop } from '../../../core/types.ts';
 
-/** Житель у того, что его держит, не дальше этого, м. Держать E столько секунд. */
+/** Resident by what holds them, no farther than this, m. Hold E this many seconds. */
 const NEAR = 8, HOLD = 1.6;
 const captive = (s: Sim, p: Prop, state: string): Prop | undefined => s.w.props.find((q) => q.def === 'rescue' && q.state === state && hypot(q.x - p.x, q.z - p.z) < NEAR);
 
-/** Лодка Мяты в коряге, клеть Искры в шахте. Держать E: вещь сдвигается, житель свободен. data.k: доля сдвига для вида. */
+/** Mint's boat in a snag, Spark's cage in a mine. Hold E: the thing shifts, the resident is free. data.k: shift share for the view. */
 export const jam = (cue: string): PropBehaviour => ({
   usable: (_s, p) => p.state === 'idle', hold: HOLD,
   use(s, p) {
@@ -22,7 +22,7 @@ export const jam = (cue: string): PropBehaviour => ({
     p.data.k = Math.max(k, (p.data.k ?? 0) - dt * 2);
   },
 });
-/** Пока вещь def не сдвинута, жителю не помочь. Спасён раньше: она уже открыта, вместо жителя сундук. */
+/** Until thing def is moved, the resident can't be helped. Rescued earlier: it's already open, a chest instead of the resident. */
 export function strand(s: Sim, def: string): void {
   for (const p of s.w.props) {
     if (p.def !== def) continue;

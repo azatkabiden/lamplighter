@@ -1,4 +1,4 @@
-// Царь-Жаба: облик, эффекты и имена звуков.
+// Toad King: look, effects and sound names.
 import type { Puff } from '../../fx/look.ts';
 import type { ViewContent } from '../../stage/types.ts';
 import { asleep, toad } from './body.ts';
@@ -18,7 +18,7 @@ export const look: ViewContent = {
   shots: { 'toad.glob': { model: 'boss/toad/glob', y: 1.3, spin: { how: 'tumble', speed: 1.2 } } },
   props: {
     'toad.asleep': asleep,
-    // тот же пузырь, что во всём болоте
+    // same bubble as all over the swamp
     'toad.gas': {
       model: 'swamp/gas', lamp: { hot: { at: [0, 0.6, 0], color: '#ffb84a', power: 12, range: 5, flicker: 0.3 } },
       move(out, t, f) { const s = f.time - t.since, hot = t.state === 'hot'; out.visible = t.state !== 'open'; out.scale = (t.state === 'idle' ? 1 - Math.exp(-3 * s) * Math.cos(s * 9) : 1.15) * (1.15 + 0.06 * Math.sin(f.clock * (hot ? 26 : 2.3) + t.id)); if (hot) out.flash = 0.3 + 0.3 * Math.sin(f.clock * 26); },
@@ -27,15 +27,15 @@ export const look: ViewContent = {
   fx: [{
     effects: {
       'toad.rise': { puffs: [drops(30, { from: 1.8, over: 0.4 }), mud(18, { from: 1.7, over: 0.4 }), spray(16, 0.8, { from: 1.6 }), reeds(8)], marks: [{ shape: 'puddle', ink: 'tar', size: [2.6, 3.2], life: 4, alpha: 0.7 }] },
-      // «Ква»: кольца от пасти, брызги и листья по кругу
+      // "Ribbit": rings from the maw, splashes and leaves around
       'toad.croak': { puffs: [reeds(26, { speed: [4, 9] }), drops(26, { from: 1.8, speed: [4, 9] }), beams(18, { dir: 'along', cone: 0.7, speed: [3, 7], y: [1.2, 1.8] })], marks: [{ shape: 'ring', ink: 'teal', size: [1.4, 9], life: 0.6, band: 0.26 }, { shape: 'ring', ink: 'warm', size: [1.2, 7], life: 0.7, delay: 0.16, band: 0.18 }], lamp: { ink: 'warm', power: 22, range: 12, life: 0.9, y: 1.6 } },
       'toad.leap': { puffs: [drops(22, { from: 1.4, speed: [3, 8] }), mud(16, { from: 1.4 }), spray(12, 0.7), reeds(6)], marks: [{ shape: 'ring', ink: 'mist', size: [1, 3.6], life: 0.4, band: 0.25 }] },
       'toad.land': { puffs: [drops(36, { from: 1.8, speed: [4, 10] }), mud(24, { from: 1.8, speed: [3, 8] }), spray(18, 1), reeds(10)], marks: [{ shape: 'splash', ink: 'mist', size: [2, 4], life: 0.6 }] },
       'toad.step': { puffs: [drops(4, { from: 1.6, speed: [1, 2.5] }), mud(3, { from: 1.6, speed: [1, 2] })] },
       'toad.spark': { puffs: [beams(2, { shape: 'mote', ink: 'ember', from: 0.9, y: [0, 0.4], speed: [0.6, 1.8] })] },
-      // воздух тянется в пасть: мазки летят к ней издалека
+      // air is drawn into the maw: streaks fly to it from afar
       'toad.suck': { puffs: [{ shape: 'streak', ink: 'mist', n: 7, size: [0.55, 0.2], life: [0.5, 0.7], dir: 'in', speed: [6, 9], from: 5, y: [0.4, 1.6], stretch: 0.5 }, reeds(1, { dir: 'in', from: 5, speed: [5, 7], lift: 0, fall: 0 })] },
-      // общий «phase» играет в начале, пока её пучит; свет прорывается позже
+      // the common "phase" plays at the start while it bloats; light breaks out later
       'phase.toad': { puffs: [bubbles(26, { over: 1.6, from: 1.8 }), drops(12, { over: 1.4, from: 1.6 })], lamp: { ink: 'warm', power: 12, range: 9, life: 1.8, y: 1.2 } },
       'toad.burst': { puffs: [beams(44, { speed: [3, 8], from: 1.2 }), slime(30, { from: 1.4, speed: [4, 9], y: [1, 2.2] }), drops(30, { from: 1.8, speed: [4, 9] }), reeds(18, { speed: [4, 9] })], marks: [{ shape: 'ring', ink: 'warm', size: [1.4, 9], life: 0.6, band: 0.28 }, { shape: 'splash', ink: 'poison', size: [2.4, 4.6], life: 1.4 }], rays: [{ style: 'pillar', ink: 'warm', width: 2.2, up: 8, life: 0.8 }], lamp: { ink: 'warm', power: 32, range: 14, life: 1, y: 1.8 } },
       'toad.sigh': { puffs: [beams(40, { dir: 'along', cone: 0.6, speed: [2, 7], y: [1.2, 1.8], over: 0.7, life: [1.2, 2.4] }), spray(10, 0.7, { dir: 'along', cone: 0.6 })], lamp: { ink: 'warm', power: 26, range: 13, life: 1.6, y: 1.6 } },
@@ -61,7 +61,7 @@ export const look: ViewContent = {
       'prop.toad.gas.open': { puffs: [{ shape: 'flame', ink: 'fire', n: 34, size: [1, 0.3], life: [0.3, 0.7], speed: [3, 9], lift: 0.5, from: 0.4, y: [0.3, 1] }, { shape: 'puff', ink: 'smoke', n: 16, size: [0.7, 1.8], life: [0.8, 1.6], speed: [1, 4], lift: 0.7, from: 0.6, y: [0.4, 1.2] }, slime(16, { speed: [4, 9] })], marks: [{ shape: 'scorch', ink: 'soot', size: [2.2, 2.4], life: 6 }, { shape: 'ring', ink: 'fire', size: [0.6, 3.4], life: 0.35, band: 0.35 }], lamp: { ink: 'fire', power: 30, range: 11, life: 0.6, y: 1 } },
       'end.toad.glob': { puffs: [slime(8)] },
       'toad.flood': { puffs: [spray(40, 1.2, { from: 12, dir: 'in', speed: [2, 5] }), drops(40, { from: 12 })], marks: [{ shape: 'ring', ink: 'teal', size: [15, 10], life: 2.2, band: 0.7 }] },
-      // проглоченный свет возвращается: столб из фонарной комнаты, светлячки
+      // swallowed light returns: a pillar from the lantern room, fireflies
       'kill.toad': {
         puffs: [beams(50, { over: 2.6, life: [1.6, 3.2], from: 1.4, speed: [0.6, 2.6], key: true }), { shape: 'puff', ink: 'shade', n: 10, size: [0.5, 1.1], life: [0.6, 1.1], speed: [2, 5], from: 1, y: [0.6, 2] }, drops(20, { from: 1.8 }), reeds(16, { over: 1.6 })],
         marks: [{ shape: 'ring', ink: 'gold', size: [1, 12], life: 1.2, band: 0.3 }, { shape: 'pool', ink: 'warm', size: [2, 6], life: 3.6, alpha: 0.5 }],

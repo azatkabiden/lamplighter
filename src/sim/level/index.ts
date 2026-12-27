@@ -13,12 +13,12 @@ export { GENERATOR } from './build.ts';
 
 declare module '../../core/types.ts' {
   interface ModuleState {
-    /** seen — номера открытых кусков map.pieces для карты; rooms — бои по тем же номерам; sight — последняя видимость. */
+    /** seen: ids of opened map.pieces for the map; rooms: fights by the same ids; sight: last visibility. */
     level: { wave: number; seen: number[]; rooms: RoomState[]; sight: number };
   }
 }
 
-/** Свой список: общий у s.near сменился бы, если предмет сам кого-то ищет. */
+/** Own list: the shared s.near one would change if the object searches for someone itself. */
 const touching: Actor[] = [];
 function step(s: Sim, dt: number): void {
   const { env, time } = s.w;
@@ -51,7 +51,7 @@ function step(s: Sim, dt: number): void {
   }
   for (const w of s.w.walls) if (!w.dead && w.until <= time) s.level.dropWall(w.id);
   for (const b of mechanics(s)) b.step?.(s, dt);
-  // Стрелок не бьёт из места, которого не видно. Если дальность задана короче видимости, она остаётся.
+  // A shooter doesn't fire from an unseen spot. If range is set shorter than visibility, it stays.
   const old = s.w.mod.level.sight;
   if (env.sight !== old) {
     if (env.shootRange === old || env.shootRange > env.sight) env.shootRange = env.sight;
@@ -102,7 +102,7 @@ const api = (s: Sim): LevelApi => ({
     s.w.zones.some((k) => !k.dead && k.light && hypot(k.x - x, k.z - z) <= k.shape.r),
 });
 
-/** Механика мира и уникальное место уровня. */
+/** World mechanic and unique level place. */
 const mechanics = (s: Sim) => [...new Set([s.map.world as string, s.w.run.level])].map((id) => s.reg.levels[id]).filter((b) => !!b);
 
 export const level: Module<'level'> = {
@@ -114,7 +114,7 @@ export const level: Module<'level'> = {
   resume: resetBoss,
   steps: {
     world(s, dt) {
-      // На первом шаге, а не в start: герой и остальные модули уже готовы.
+      // On the first tick, not in start: hero and other modules are ready.
       if (s.w.tick === 1) for (const b of mechanics(s)) b.start?.(s);
       step(s, dt);
     },

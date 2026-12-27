@@ -1,4 +1,4 @@
-// Страница для browser.test.ts: настоящие запись и загрузка в Chromium через serve.py.
+// Page for browser.test.ts: real writing and loading in Chromium via serve.py.
 import type { Sim } from '../../core/api.ts';
 import { emptyInput } from '../../sim/examples/fight.ts';
 import { findHost } from '../host.ts';
@@ -9,10 +9,10 @@ import { makeSaves } from './index.ts';
 import type { Saves } from './index.ts';
 
 const query = new URLSearchParams(location.search);
-/** Записано на диск точно: проверка берёт это до обрыва. */
+/** Written to disk for sure: the check takes this before the interruption. */
 declare function acked(count: number): void;
 
-/** Один шаг прогресса: метка сундука, вещь и счётчик обязаны сохраниться вместе. */
+/** One progress step: chest mark, item and counter must be saved together. */
 function progress(s: Sim): void {
   const c = s.w.profile.counters;
   c.try = (c.try ?? 0) + 1;
@@ -20,7 +20,7 @@ function progress(s: Sim): void {
   s.w.profile.embers = c.try * 10;
 }
 
-/** Передача места: окно ждёт, пока его позовут, а уходя прибавляет 1 в самый последний миг. */
+/** Handover: a window waits to be called, and on leaving adds 1 at the very last moment. */
 function relay(host: Host, saves: Saves): void {
   const grab = async (): Promise<number> => {
     const got = await saves.open(1);
@@ -53,7 +53,7 @@ async function main(): Promise<void> {
 
   host.listen((e) => {
     if (e.type !== 'before-quit') return;
-    // Урон, полученный после последней общей записи.
+    // Damage taken after the last common write.
     sim.hero.actor().hp = 12.5;
     sim.w.hero.flash = 3;
     localStorage.setItem('left', JSON.stringify({ tick: sim.w.tick, count: sim.w.profile.counters.try ?? 0 }));
@@ -61,12 +61,12 @@ async function main(): Promise<void> {
   });
   if (query.has('hold')) { writer.use(sim); await writer.flush(); return; }
 
-  /** Запись идёт четырьмя кадрами подряд, между записями кадр ничего не стоит. costs[шаг] — цены этого шага. */
+  /** A write takes four frames in a row, between writes a frame costs nothing. costs[step] are the costs of that step. */
   const costs: number[][] = [[], [], [], []];
   let step = 0;
   Object.assign(window, { costs });
   writer.use(sim);
-  // Кадры чаще экрана: обрыв должен попадать в запись, а не между ними.
+  // Frames more often than the screen: an interruption should hit a write, not the gap between.
   let now = 0;
   const loop = new MessageChannel();
   loop.port1.onmessage = () => {
@@ -79,7 +79,7 @@ async function main(): Promise<void> {
     setTimeout(() => loop.port2.postMessage(0), 1);
   };
   loop.port2.postMessage(0);
-  // Что уже точно на диске, спрашиваем у самого диска.
+  // What is surely on disk we ask the disk itself.
   if (!query.has('calm')) {
     for (;;) {
       const f = unseal((await host.load('slot1')) ?? '');

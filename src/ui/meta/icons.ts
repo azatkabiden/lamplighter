@@ -1,6 +1,6 @@
 import { ball, draw, icons } from '../kit/index.ts';
 
-/** Замены картинок украшений до T41, тем же почерком, что рисунки набора. */
+/** Decoration picture stand-ins until T41, same hand as the kit drawings. */
 export const decorIcons: Record<string, string> = {
   flags: draw(['-w', 'M3 9c12 9 30 9 42 0'], ['r', 'M6 11l9 4-6 12z'], ['f', 'M18 16h11l-5 13z'], ['b', 'M33 15l9-4-3 16z']),
   bench: draw(['w', 'M5 14h38v7H5z'], ['w', 'M3 26h42v7H3z'], ['w', 'M9 33h5v11H9zM34 33h5v11h-5z'], ['-', 'M11 21v5M37 21v5']),
@@ -15,7 +15,7 @@ export const decorIcons: Record<string, string> = {
   fountain: draw(['m', 'M5 33h38l-5 11H10z'], ['m', 'M20 20h8v13h-8z'], ['l', 'M11 17h26l-5 6H16z'], ['-b', 'M24 15c-1-11-11-10-13-2M24 15c1-11 11-10 13-2M24 14V4']),
   statue: draw(['m', 'M9 38h30v7H9z'], ['l', 'M15 38c0-12 1-18 9-18s9 6 9 18z'], ['l', 'M24 3c8 0 10 7 8 15-4 5-12 5-16 0-2-8 0-15 8-15z'], ['k', 'M19 14c2-4 8-4 10 0-1 4-9 4-10 0z'], ['f', 'M34 24h8v10h-8z']),
 };
-/** Знаки условий: рисунки набора, подходящие по смыслу, и два своих: луна и колокол, которому не звонить. */
+/** Condition glyphs: kit drawings fitting in meaning, and two own: moon and a bell that mustn't ring. */
 export const conditionIcons: Record<string, string> = {
   draught: icons['lamp-off'], crowd: icons.skull, iron: icons.shell, fog: icons.secret, 'black-ice': icons.frozen, hotheads: icons.fire, hunger: icons.resin, echo: icons.bell, nomads: icons.level, swap: icons.mirror,
   'long-night': draw(['c', 'M30 4C15 5 5 14 5 26c0 11 9 18 19 18 9 0 16-5 19-13-14 5-26-10-13-27z'], ['f', 'M38 8l2 5 5 2-5 2-2 5-2-5-5-2 5-2z']),

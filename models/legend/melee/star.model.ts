@@ -1,4 +1,4 @@
-// Звезда Созвездия без цепи: кружит у героя после серии.
+// The Constellation star without a chain: circles the hero after a combo.
 import { define } from '../../kit/index.ts';
 import { stars } from './stars.ts';
 

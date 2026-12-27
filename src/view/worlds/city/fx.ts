@@ -1,4 +1,4 @@
-// Эффекты и звуки мест города: живая тень героя, окна, трамвай, стрелка часов, рамы прежних миров.
+// Effects and sounds of city places: the hero's living shadow, windows, tram, clock hand, former world frames.
 import type { Book, Puff } from '../../fx/look.ts';
 
 const gloom = (n: number, o: Partial<Puff> = {}): Puff => ({ shape: 'puff', ink: 'shade', n, size: [0.4, 0.9], life: [0.4, 0.9], speed: [0.5, 1.6], lift: 0.6, drag: 2, from: 0.2, y: [0.2, 1.3], ...o });
@@ -35,9 +35,9 @@ export const book: Book = {
     'city.portal.mines.lit': { every: [{ rate: 9, puff: motes(1, { ink: 'gem' }) }] }, 'city.portal.pass.lit': { every: [{ rate: 9, puff: motes(1, { ink: 'ice' }) }] },
   },
 };
-/** Имена звуков из src/audio: свои записи не нужны. */
+/** Sound names from src/audio: no own recordings needed. */
 export const sounds: Readonly<Record<string, string>> = {
-  'cue.city.echo': 'ten.roll', 'cue.city.ignat.gone': 'fonarnik.out', 'cue.city.echo.gone': 'ten.fade', 'cue.city.window': 'lantern', 'cue.city.window.out': 'fonarnik.out',
-  'cue.city.tram.light': 'lantern', 'cue.city.tram.board': 'konduktor.bell', 'cue.city.tram.go': 'konduktor.run', 'cue.city.tram.land': 'konduktor.stop', 'cue.city.creak': 'ten.windup', 'cue.city.climb': 'ten.strike',
-  'cue.city.hand': 'maneken.windup', 'cue.city.hand.go': 'dvornik.sweep', 'cue.city.tick': 'hit.hammer.metal.heavy', 'cue.city.portal': 'fonarnik.breath', 'cue.city.crew': 'maneken.wake', 'cue.city.portal.done': 'ui.accept', 'cue.city.tower': 'upgrade',
+  'cue.city.echo': 'shade.roll', 'cue.city.ignat.gone': 'lampthief.out', 'cue.city.echo.gone': 'shade.fade', 'cue.city.window': 'lantern', 'cue.city.window.out': 'lampthief.out',
+  'cue.city.tram.light': 'lantern', 'cue.city.tram.board': 'conductor.bell', 'cue.city.tram.go': 'conductor.run', 'cue.city.tram.land': 'conductor.stop', 'cue.city.creak': 'shade.windup', 'cue.city.climb': 'shade.strike',
+  'cue.city.hand': 'mannequin.windup', 'cue.city.hand.go': 'sweeper.sweep', 'cue.city.tick': 'hit.hammer.metal.heavy', 'cue.city.portal': 'lampthief.breath', 'cue.city.crew': 'mannequin.wake', 'cue.city.portal.done': 'ui.accept', 'cue.city.tower': 'upgrade',
 };

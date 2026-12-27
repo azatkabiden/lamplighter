@@ -1,11 +1,11 @@
-// Сохранения для Windows и Linux. Договор: docs/CONTRACTS.md, раздел «Host». Порядок записи тот же, что в serve.py и Store.swift.
+// Saves for Windows and Linux. Contract: docs/CONTRACTS.md, section "Host". Write order is the same as in serve.py and Store.swift.
 import fs from 'node:fs';
 import path from 'node:path';
 
 export const LIMIT = 8 * 1024 * 1024, COPIES = 3;
 const FULL = new Set(['ENOSPC', 'EDQUOT']);
 const disk = (e) => new Error(FULL.has(e.code) ? 'nospace' : 'io', { cause: e });
-/** Антивирус или индексатор Windows держит файл долю секунды: замена удаётся со второго раза. */
+/** Windows antivirus or indexer holds the file for a split second: replacing works on the second try. */
 const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']), WAIT = new Int32Array(new SharedArrayBuffer(4));
 
 export class Store {
@@ -27,17 +27,17 @@ export class Store {
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       this.#write(tmp, data);
-      if (!fs.readFileSync(tmp).equals(data)) throw new Error('прочитано не то, что записано');
+      if (!fs.readFileSync(tmp).equals(data)) throw new Error('what was read is not what was written');
       this.#shift(key);
       this.#move(tmp, cur);
       this.#syncDir();
     } catch (e) {
-      try { fs.rmSync(tmp, { force: true }); } catch { /* сама ошибка важнее */ }
+      try { fs.rmSync(tmp, { force: true }); } catch { /* the error itself matters more */ }
       throw disk(e);
     }
   }
 
-  /** Копии раньше текущего: обрыв не оставит удалённую игру «восстановимой из копии». */
+  /** Copies before the current one: an interruption will not leave a deleted game "restorable from a copy". */
   remove(key) {
     for (let n = COPIES; n >= 0; n--) try { fs.unlinkSync(this.file(key, n)); } catch (e) { if (e.message === 'badkey') throw e; if (e.code !== 'ENOENT') throw disk(e); }
   }
@@ -48,13 +48,13 @@ export class Store {
     return out;
   }
 
-  /** Текущий файл становится копией 1, но сам остаётся на месте до замены. */
+  /** The current file becomes copy 1 but stays in place itself until replaced. */
   #shift(key) {
     const cur = this.file(key), first = this.file(key, 1);
     if (!fs.existsSync(cur)) return;
-    // Прошлая запись оборвалась между сдвигом и заменой: копия уже снята.
+    // The last write was interrupted between shift and replace: the copy is already taken.
     if (fs.existsSync(first) && fs.readFileSync(cur).equals(fs.readFileSync(first))) return;
-    // Сдвигаем только до первого пропуска, чтобы после обрыва не терять старые копии.
+    // Shift only up to the first gap, so old copies are not lost after an interruption.
     let free = 1;
     while (free < COPIES && fs.existsSync(this.file(key, free))) free++;
     for (let n = free; n > 1; n--) this.#move(this.file(key, n - 1), this.file(key, n));
@@ -78,6 +78,6 @@ export class Store {
   #syncDir() {
     if (process.platform === 'win32') return;
     const fd = fs.openSync(this.dir, 'r');
-    try { fs.fsyncSync(fd); } catch { /* не каждая файловая система умеет, а сам файл уже на диске */ } finally { fs.closeSync(fd); }
+    try { fs.fsyncSync(fd); } catch { /* not every file system can, and the file itself is already on disk */ } finally { fs.closeSync(fd); }
   }
 }

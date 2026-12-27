@@ -9,16 +9,16 @@ import { quiet } from '../examples/fight.ts';
 import { bite, cast, field, kindle, ready, rise, spit, step, target, wear } from './probe.test.ts';
 
 const cd = (s: Sim, id: string): number => { const c = s.w.cooldowns[`artifact:${id}`]; return c.ready - c.from; };
-const same = (a: number, b: number, text = ''): void => assert.ok(Math.abs(a - b) < 1e-6, `${text} ${a}, а не ${b}`);
+const same = (a: number, b: number, text = ''): void => assert.ok(Math.abs(a - b) < 1e-6, `${text} ${a}, not ${b}`);
 const slots = (s: Sim): string => s.w.profile.artifactSlots.join();
 const ground = (s: Sim, kind: GroundKind, x: number, hw: number): void => { s.map.grounds.push({ kind, x, z: 0, hw, hd: 14, face: 0, level: 0 }); };
 const holes = (s: Sim): Prop[] => s.w.props.filter((p) => p.def === 'artifact.burrow' && !p.dead);
 
-// ───────────── Места и перезарядка
+// ───────────── Slots and cooldown
 
-test('места: найден ли, открыто ли место, не в бою; поставленный ждёт полного времени', () => {
+test('slots: found, slot unlocked, not in combat; a placed one waits the full time', () => {
   const s = field(), p = s.w.profile, put = (slot: 0 | 1 | 2, id: string) => step(s, 1 / 60, { commands: [{ type: 'artifactSlot', slot, id }] }).some((e) => e.type === 'denied');
-  s.artifacts.own('bell'); s.artifacts.own('bell'); s.artifacts.own('hook'); s.artifacts.own('нет такого');
+  s.artifacts.own('bell'); s.artifacts.own('bell'); s.artifacts.own('hook'); s.artifacts.own('no such effect');
   assert.deepEqual(p.artifacts, ['bell', 'hook']);
   assert.ok(put(0, 'drum') && put(1, 'bell'));
   assert.ok(!put(0, 'bell'));
@@ -30,16 +30,16 @@ test('места: найден ли, открыто ли место, не в б�
   p.level = 5;
   assert.ok(!put(1, 'hook') && put(2, 'hook'));
   assert.ok(!put(0, 'hook'));
-  assert.equal(slots(s), 'hook,bell,', 'поменялись местами');
-  assert.ok(ready(s, 'bell') && !ready(s, 'hook'), 'перестановка перезарядку не трогает');
+  assert.equal(slots(s), 'hook,bell,', 'swapped places');
+  assert.ok(ready(s, 'bell') && !ready(s, 'hook'), 'swapping does not touch cooldown');
   assert.ok(!put(0, '') && slots(s) === ',bell,');
   assert.ok(!put(0, 'bell') && slots(s) === 'bell,,');
-  assert.ok(!put(0, '') && !put(0, 'bell') && !ready(s, 'bell'), 'снял и поставил: снова полное время');
+  assert.ok(!put(0, '') && !put(0, 'bell') && !ready(s, 'bell'), 'removed and put back: full time again');
   s.w.hero.combatUntil = s.w.time + 5;
   assert.ok(put(1, 'hook'));
 });
 
-test('перезарядка идёт в сумке, пустое место и мёртвый герой: отказ', () => {
+test('cooldown runs in the bag, empty slot and dead hero: refusal', () => {
   const s = field();
   assert.ok(cast(s, 'bell', 4));
   s.w.profile.artifactSlots[0] = '';
@@ -51,7 +51,7 @@ test('перезарядка идёт в сумке, пустое место и 
   assert.ok(!cast(s, 'bell', 4));
 });
 
-test('потолок ускорения 40%, у мантии 15%', () => {
+test('haste cap 40%, with the mantle 15%', () => {
   const s = field();
   wear(s, 'mantle');
   step(s, 1 / 60);
@@ -65,7 +65,7 @@ test('потолок ускорения 40%, у мантии 15%', () => {
   same(cd(q, 'bell'), 22 * 0.6);
 });
 
-test('нажатый за 0,15 с до готовности сработает сам, раньше нет; сбитый с ног нажатие теряет', () => {
+test('pressed 0.15 s before ready fires by itself, earlier not; knocked down loses the press', () => {
   const run = (early: number, down = false): number => {
     const s = field();
     cast(s, 'bell', 4);
@@ -78,22 +78,22 @@ test('нажатый за 0,15 с до готовности сработает �
   assert.deepEqual([run(0.1), run(0.3), run(0.1, true)], [1, 0, 0]);
 });
 
-test('урон растёт с Силой героя', () => {
+test("damage grows with the hero's Power", () => {
   const hurt = (power: number): number => {
     const s = field(), a = target(s, 'normal');
     for (const it of s.w.profile.bag) it.power = power;
     a.hp = a.maxHp = 1e7;
-    // Без крита: берём меньший из нескольких.
+    // No crit: take the smaller of several.
     return Math.min(...Array.from({ length: 6 }, () => { const was = a.hp; s.cooldown('artifact:thunder-jar', 0); cast(s, 'thunder-jar', 4); return was - a.hp; }));
   };
-  same(hurt(41) / hurt(21), 2 * (1 + 0.45 * ((24 * 40) / 44 / 54)) / (1 + 0.45 * ((24 * 20) / 44 / 54)), 'рост и чары');
+  same(hurt(41) / hurt(21), 2 * (1 + 0.45 * ((24 * 40) / 44 / 54)) / (1 + 0.45 * ((24 * 20) / 44 / 54)), 'growth and charms');
 });
 
-// ───────────── Мантия искр
+// ───────────── Mantle of Sparks
 
 const circuit = data.legends['short-circuit'].numbers;
 
-test('Короткое замыкание: искра по 4 врагам от каждого применения, от отказа нет', () => {
+test('Short Circuit: a spark on 4 foes from each use, none on refusal', () => {
   const s = quiet();
   wear(s, 'mantle', 'short-circuit');
   const foes = [0, 1, 2, 3, 4].map((i) => s.ai.spawn('dummy', -3, i - 2));
@@ -108,24 +108,24 @@ test('Короткое замыкание: искра по 4 врагам от �
   assert.deepEqual(foes.map((a) => a.hp), before);
 });
 
-test('Созвездие лиса: третий разный артефакт готов сразу, раз в 20 с, отказ в счёт не идёт', () => {
+test('Fox Stars: the third different artifact is ready at once, once per 20 s, a refusal does not count', () => {
   const s = quiet();
   wear(s, 'mantle', 'fox-stars');
   step(s, 1 / 60);
   for (const id of ['drum', 'mirror']) { assert.ok(cast(s, id, 4)); step(s, 1); }
-  assert.ok(!cast(s, 'hook', 4), 'тянуть некого');
-  assert.ok(cast(s, 'seed', 4) && ready(s, 'seed'), 'третий');
+  assert.ok(!cast(s, 'hook', 4), 'nothing to pull');
+  assert.ok(cast(s, 'seed', 4) && ready(s, 'seed'), 'third');
   const old = s.w.walls.at(-1)!.id;
   s.hero.actor().x += 0.8;
-  assert.ok(cast(s, 'seed', 4) && !ready(s, 'seed'), 'счёт заново, прежний куст не помешал');
-  assert.deepEqual(s.w.walls.filter((w) => !w.dead).map((w) => w.id === old), [false], 'куст один');
+  assert.ok(cast(s, 'seed', 4) && !ready(s, 'seed'), 'count restarts, the old bush did not interfere');
+  assert.deepEqual(s.w.walls.filter((w) => !w.dead).map((w) => w.id === old), [false], 'one bush');
   for (const id of ['bell', 'top', 'warm-stone']) cast(s, id, 4);
-  assert.ok(!ready(s, 'warm-stone'), 'раз в 20 с');
+  assert.ok(!ready(s, 'warm-stone'), 'once per 20 s');
 });
 
-// ───────────── Крюк
+// ───────────── Hook
 
-test('крюк тянет над пропастью и водой, никто не падает', () => {
+test('hook pulls over chasm and water, nobody falls', () => {
   for (const kind of ['pit', 'deep', 'lava'] as const) for (const at of ['small', 'heavy'] as const) {
     const s = field();
     ground(s, kind, 3.3, 1.5);
@@ -133,7 +133,7 @@ test('крюк тянет над пропастью и водой, никто н
     const a = target(s, at), me = s.hero.actor();
     a.x = 6;
     step(s, 1 / 60);
-    // У героя должно хватить берега для тела врага: отступить.
+    // The hero needs enough shore for the foe's body: step back.
     s.place(me, -1.2, 0);
     assert.ok(cast(s, 'hook', 6), `${kind} ${at}`);
     const seen = step(s, 0.5);
@@ -142,18 +142,18 @@ test('крюк тянет над пропастью и водой, никто н
   }
 });
 
-test('крюк не берёт за стеной, ворота тоже стена; камень на пути героя: до камня', () => {
+test("hook does not take through a wall, gates are walls too; a stone in the hero's path: up to the stone", () => {
   for (const low of [false, true]) {
     const s = field(), a = target(s, 'heavy'), me = s.hero.actor();
     s.level.wall({ def: 'gate', x: 2, z: -5, x2: 2, z2: 5, r: 0.3, low });
     const got = cast(s, 'hook', 4);
     assert.equal(got, low);
     step(s, 0.5);
-    assert.ok(me.x < 1.4 && a.x > 3.9, 'стену не прошёл никто');
+    assert.ok(me.x < 1.4 && a.x > 3.9, 'nobody passed the wall');
   }
 });
 
-test('крюк: дальше 9 м, вплотную, сзади и в прыжке отказ; первый на пути; прицел на себе', () => {
+test('hook: refused beyond 9 m, point-blank, from behind and mid-jump; first on the path; aim on self', () => {
   const s = field(), a = target(s, 'normal'), put = (x: number, z = 0): void => { s.place(a, x, z); };
   put(9.9); assert.ok(!cast(s, 'hook', 4));
   put(1); assert.ok(!cast(s, 'hook', 4));
@@ -171,9 +171,9 @@ test('крюк: дальше 9 м, вплотную, сзади и в прыжк
   assert.ok(b.x < 1.3 && a.x > 5.9);
 });
 
-test('крюк срывает замах лёгкого, замороженного и под часами тянет сразу', () => {
+test("hook breaks a light one's windup, pulls a frozen or hourglassed one at once", () => {
   const s = field();
-  const a = s.ai.spawn('shoroh', 1.6, 0);
+  const a = s.ai.spawn('rustle', 1.6, 0);
   a.ai.state = 'chase';
   a.hp = a.maxHp = 1e4;
   for (let n = 0; n < 300 && a.action?.phase !== 'windup'; n++) step(s, 1 / 60, { aimX: 4 });
@@ -188,38 +188,38 @@ test('крюк срывает замах лёгкого, замороженно�
     assert.ok(cast(q, 'hook', 4));
     step(q, 0.35);
     assert.ok(b.x < 1.3, how);
-    if (how === 'frozen') { step(q, 0.1); assert.equal(b.tempo, 0, 'и остался замороженным'); }
+    if (how === 'frozen') { step(q, 0.1); assert.equal(b.tempo, 0, 'and stayed frozen'); }
   }
 });
 
-// ───────────── Зеркальце, часы, перо, барабан
+// ───────────── Mirror, hourglass, feather, drum
 
-test('Зеркальце возвращает снаряд хозяину, вторичного круга нет', () => {
+test('Pocket Mirror returns a projectile to its owner, no second round', () => {
   const s = field(), a = target(s, 'normal'), me = s.hero.actor();
   s.addPerk(a, 'artifact.mirror');
   a.perks.at(-1)!.data.until = 1e9;
   const shoot = () => s.ranged.fire({ def: 'spit', owner: a.id, team: 'foe', x: 3, z: 0, face: Math.PI, speed: 12, blow: spit });
   cast(s, 'mirror', 4);
   s.combat.hit(me, bite, { source: a.id, team: 'foe', x: 4, z: 0 });
-  same(1e4 - a.hp, 5, 'ответ один');
+  same(1e4 - a.hp, 5, 'one reply');
   a.perks = a.perks.filter((p) => p.id !== 'artifact.mirror');
   me.safeUntil = 0;
   const before = me.hp;
   shoot();
   step(s, 0.8);
   same(me.hp, before);
-  same(1e4 - a.hp, 15, 'снаряд вернулся');
+  same(1e4 - a.hp, 15, 'projectile returned');
   step(s, 1);
   me.safeUntil = 0;
   shoot();
   step(s, 0.8);
-  same(before - me.hp, 10, 'кончилось');
-  // Удар без хозяина: возвращать некому.
+  same(before - me.hp, 10, 'ran out');
+  // A hit without an owner: nobody to return it to.
   cast(s, 'mirror', 4);
   s.combat.hit(me, bite, { source: 0, team: 'foe', x: 4, z: 0 });
 });
 
-test('Песочные часы замедляют и снаряды врагов, свои нет; второе применение продлевает', () => {
+test('Hourglass slows foe projectiles too, not own; a second use extends', () => {
   const s = field();
   cast(s, 'hourglass', 4);
   const foe = s.ranged.fire({ def: 'spit', owner: 0, team: 'foe', x: 0, z: 5, face: 0, speed: 6, blow: spit }), own = s.ranged.fire({ def: 'spit', owner: 0, team: 'hero', x: 0, z: -5, face: 0, speed: 6, blow: spit });
@@ -234,16 +234,16 @@ test('Песочные часы замедляют и снаряды враго�
   assert.deepEqual([s.w.env.foeTempo, s.w.env.bossTempo], [1, 1]);
 });
 
-test('Перо: бег до потолка, перекаты бесплатны и из нуля; Барабан +25%, оба сами кончаются', () => {
+test('Feather: run to the cap, rolls free even from zero; Drum +25%, both end by themselves', () => {
   const s = field(), me = s.hero.actor(), d = s.w.hero.dodge;
   d.charges = 0;
   d.refillAt = s.w.time + 9;
   cast(s, 'owl-feather', 4);
   cast(s, 'drum', 4);
   step(s, 0.1);
-  same(me.mods.move, 0.3, 'потолок бега');
+  same(me.mods.move, 0.3, 'run cap');
   same(me.mods.attackSpeed, 0.25);
-  for (let n = 0; n < 6; n++) assert.ok(step(s, 0.5, { pressed: ['dodge'], moveX: n % 2 ? 1 : -1 }).some((e) => e.type === 'dodge'), `перекат ${n}`);
+  for (let n = 0; n < 6; n++) assert.ok(step(s, 0.5, { pressed: ['dodge'], moveX: n % 2 ? 1 : -1 }).some((e) => e.type === 'dodge'), `roll ${n}`);
   assert.ok(d.charges >= 1);
   step(s, 1);
   assert.ok(!me.perks.some((p) => p.id === 'artifact.owl-feather') && me.perks.some((p) => p.id === 'artifact.drum'));
@@ -255,9 +255,9 @@ test('Перо: бег до потолка, перекаты бесплатны 
   assert.ok(!me.perks.some((p) => p.id.startsWith('artifact.')));
 });
 
-// ───────────── Гром и помощники
+// ───────────── Thunder and helpers
 
-test('Банка грома: 4 цели, каждая следующая −20%, за стену не прыгает, одну не бьёт дважды', () => {
+test('Jar of Thunder: 4 targets, each next −20%, no jump through walls, never hits one twice', () => {
   const s = field();
   const foes = [4, 6, 8, 10, 12].map((x) => s.ai.spawn('dummy', x, 0));
   for (const a of foes) { a.hp = a.maxHp = 1e4; s.addPerk(a, 'artifact.owl-feather'); }
@@ -270,7 +270,7 @@ test('Банка грома: 4 цели, каждая следующая −20%,
   assert.equal(far.hp, 1e4);
 });
 
-test('Светлячки делят цели, за стеной не видят, с гибелью героя гаснут', () => {
+test('Fireflies split targets, cannot see through walls, go out when the hero dies', () => {
   const s = field(), foes = [-1, 1, 3].map((z) => s.ai.spawn('dummy', 4, z)), hid = s.ai.spawn('dummy', -4, 0);
   s.level.wall({ def: 'x', x: -2, z: -9, x2: -2, z2: 9 });
   for (const a of [...foes, hid]) a.hp = a.maxHp = 1e4;
@@ -282,9 +282,9 @@ test('Светлячки делят цели, за стеной не видят,
   assert.ok(!s.w.zones.length);
 });
 
-// ───────────── На земле
+// ───────────── On the ground
 
-test('Волчок: бросок до 6 м, не за стену, подошедший позже тоже отвлечётся, цел под ударами', () => {
+test('Top: thrown up to 6 m, not past a wall, late arrivals are distracted too, survives hits', () => {
   const s = field(), top = () => s.w.actors.find((a) => a.def === 'artifact.top')!;
   s.map.walls.push({ x: 9, z: -5, x2: 9, z2: 5, r: 0.4, low: false });
   cast(s, 'top', 15);
@@ -300,7 +300,7 @@ test('Волчок: бросок до 6 м, не за стену, подошед
   assert.ok(top().x < 8.3 && s.nav.free(top().x, top().z, 0.3));
 });
 
-test('Смола горит от стрелы, огненной лужи и горящего врага; простой удар не поджигает; гаснет через 5 с', () => {
+test('Tar burns from an arrow, fire pool or burning foe; a plain hit does not ignite; goes out after 5 s', () => {
   const lit = (how: (s: Sim, id: Id) => void): string => {
     const s = field(), a = target(s, 'normal');
     cast(s, 'tar', 4);
@@ -314,7 +314,7 @@ test('Смола горит от стрелы, огненной лужи и го
   assert.equal(lit((s) => { s.addZone({ def: 'fire', team: 'foe', x: 7, z: 1, shape: { r: 1 }, every: 0.2, blow: { ...bite, element: 'fire' }, until: s.w.time + 1 }); }), fire);
   assert.equal(lit((s, id) => s.combat.status(s.actor(id)!, status({ id: 'fire' }), 1, 10)), fire);
   assert.equal(lit((s, id) => { s.combat.hit(s.actor(id)!, bite, { source: 1, team: 'hero', x: 0, z: 0 }); }), 'artifact.tar');
-  // 5 с по два тика, чем бы ни подожгли.
+  // 5 s at two ticks per second, whatever lit it.
   for (const how of [(q: Sim, a: Id) => q.combat.status(q.actor(a)!, status({ id: 'fire' }), 1, 10), (q: Sim) => kindle(q, 3, 1.5)]) {
     const q = field(), a = target(q, 'normal');
     cast(q, 'tar', 4);
@@ -329,10 +329,10 @@ test('Смола горит от стрелы, огненной лужи и го
   step(s, 4.9);
   assert.ok(s.w.zones.length === 1);
   step(s, 0.2);
-  assert.deepEqual([s.w.zones.length, me.hp], [0, me.maxHp], 'своя смола героя не жжёт');
+  assert.deepEqual([s.w.zones.length, me.hp], [0, me.maxHp], 'own tar does not burn the hero');
 });
 
-test('поставленное едет с плотом: лужа, камень, нора; куст от хода плота ломается', () => {
+test("placed things ride the raft: pool, stone, burrow; the bush breaks from the raft's motion", () => {
   const s = field();
   ground(s, 'deep', 0, 20);
   const p = s.level.platform({ def: 'raft', path: [{ x: 0, z: 0 }, { x: 8, z: 0 }], hw: 5, hd: 3, speed: 2 });
@@ -347,7 +347,7 @@ test('поставленное едет с плотом: лужа, камень,
   assert.equal(s.hero.actor().platform, p.id);
 });
 
-test('Семечко укорачивается у стен и не зажимает тела, без места отказ', () => {
+test('Little Seed shortens at walls and does not pin bodies, refused without room', () => {
   const s = field();
   for (const z of [-2, 2]) s.map.walls.push({ x: -8, z, x2: 8, z2: z, r: 0.4, low: false });
   assert.ok(cast(s, 'seed', 4));
@@ -359,13 +359,13 @@ test('Семечко укорачивается у стен и не зажима
   step(q, 1 / 60, { aimX: 4 });
   cast(q, 'seed', 4);
   step(q, 0.2);
-  assert.ok(q.nav.free(big.x, big.z, big.r - 0.05), 'тело не зажато');
+  assert.ok(q.nav.free(big.x, big.z, big.r - 0.05), 'body not pinned');
   const n = field();
   n.map.walls.push({ x: 1, z: -9, x2: 1, z2: 9, r: 0.3, low: false });
   assert.ok(!cast(n, 'seed', 4) && ready(n, 'seed'));
 });
 
-test('Нора: туда и обратно, только сойдя с неё; враги и снаряды проходят мимо', () => {
+test('Molehill: there and back, only after stepping off; foes and projectiles pass by', () => {
   const s = field(), me = s.hero.actor();
   assert.ok(cast(s, 'burrow', 8));
   const [a, b] = holes(s), foe = s.ai.spawn('dummy', a.x, a.z), shot = s.ranged.fire({ def: 'x', owner: 0, team: 'foe', x: 1, z: 3, face: -Math.PI / 2, speed: 6, blow: spit });
@@ -375,13 +375,13 @@ test('Нора: туда и обратно, только сойдя с неё; �
   const jumps = (seconds: number, x = 0) => step(s, seconds, { moveX: x }).filter((e) => e.type === 'cue' && e.id === 'artifact.burrow.out').length;
   for (let n = 0; n < 60 && me.x < 6; n++) step(s, 1 / 60, { moveX: 1 });
   assert.ok(Math.abs(me.x - b.x) < 0.1, `${me.x}`);
-  assert.equal(jumps(1), 0, 'стоя на норе обратно не уносит');
+  assert.equal(jumps(1), 0, 'standing on the hole does not take you back');
   assert.equal(jumps(0.4, 1), 0);
   assert.equal(jumps(0.6, -1), 1);
   assert.ok(me.x < 3);
 });
 
-test('Нора: выход засыпан, затоплен или за воротами', () => {
+test('Molehill: exit buried, flooded or past gates', () => {
   const go = (change: (s: Sim, b: Prop) => void): { s: Sim; x: number; no: boolean } => {
     const s = field();
     cast(s, 'burrow', 8);
@@ -389,22 +389,22 @@ test('Нора: выход засыпан, затоплен или за воро
     s.w.navVersion++;
     const no = step(s, 0.3, { moveX: 1 }).some((e) => e.type === 'denied');
     const me = s.hero.actor();
-    assert.ok(s.nav.free(me.x, me.z, me.r - 0.02), 'место свободно');
+    assert.ok(s.nav.free(me.x, me.z, me.r - 0.02), 'spot free');
     return { s, x: me.x, no };
   };
   const chest = go((s, b) => { s.level.prop('stone', b.x, b.z, { solid: true, r: 1 }); });
-  assert.ok(chest.x > 6 && !chest.no, 'вышел рядом');
+  assert.ok(chest.x > 6 && !chest.no, 'came out nearby');
   const wall = go((s, b) => { s.level.wall({ def: 'ice', x: b.x, z: -2, x2: b.x, z2: 2, until: s.w.time + 5 }); });
   assert.ok(wall.x > 6 && !wall.no);
   const flood = go((s) => { s.map.grounds.push({ kind: 'floor', x: 11, z: 0, hw: 7, hd: 14, face: 0, level: 0 }); s.w.env.water = s.w.env.waterTarget = 2; });
-  assert.ok(flood.x < 3 && flood.no, 'в воду не выходит');
+  assert.ok(flood.x < 3 && flood.no, 'does not exit into water');
   const gate = go((s) => { s.level.wall({ def: 'gate', x: 5, z: -14, x2: 5, z2: 14 }); });
-  assert.ok(gate.x < 3 && gate.no, 'ворота не обойти');
+  assert.ok(gate.x < 3 && gate.no, 'gates cannot be bypassed');
   const bush = go((s) => { s.level.wall({ def: 'bush', x: 5, z: -14, x2: 5, z2: 14, until: s.w.time + 5 }); });
-  assert.ok(bush.x > 6 && !bush.no, 'под кустом можно');
+  assert.ok(bush.x > 6 && !bush.no, 'fine under a bush');
 });
 
-test('Нора: новая пара сменяет старую, тесно: отказ, врагу на выходе не мешает', () => {
+test('Molehill: a new pair replaces the old, cramped: refusal, does not disturb a foe at the exit', () => {
   const s = field(), me = s.hero.actor();
   cast(s, 'burrow', 8);
   s.cooldown('artifact:burrow', 0);

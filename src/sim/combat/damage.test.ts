@@ -10,7 +10,7 @@ import { loadSim } from '../sim.ts';
 import { arena, dummy, mine, near, plain, run, theirs } from './probe.test.ts';
 
 const with_ = (set: (m: Mods) => void): PerkBehaviour => ({ mods: (_s, _me, _p, m) => set(m) });
-/** Герой с прибавками: черта, один шаг, чтобы они собрались. */
+/** Hero with bonuses: a trait, one tick so they gather. */
 function hero(set: (m: Mods) => void, more: PerkBehaviour = {}): Sim {
   const s = arena({ extra: [{ perks: { buff: { ...with_(set), ...more } } }] });
   s.addPerk(s.hero.actor(), 'buff');
@@ -19,7 +19,7 @@ function hero(set: (m: Mods) => void, more: PerkBehaviour = {}): Sim {
 }
 function power(s: Sim, n: number): void { for (const it of s.w.profile.bag) it.power = n; }
 
-test('рост: +20 Силы вдвое, +1 это 3,5%, редкость, опыт до уровня', () => {
+test('growth: +20 Power doubles, +1 is 3.5%, rarity, xp to level', () => {
   assert.ok(near(growth(40) / growth(20), 2) && near(growth(1), 1.035, 1e-3));
   assert.ok(near(xpToNext(1), 100) && near(xpToNext(3), 134.56));
   const s = arena(), a = dummy(s), sword = s.hero.weapon('melee')!, bow = s.hero.weapon('ranged')!;
@@ -33,10 +33,10 @@ test('рост: +20 Силы вдвое, +1 это 3,5%, редкость, оп�
   sword.rarity = 'legendary';
   assert.ok(near(s.combat.hit(a, b, mine(s)), 22));
   bow.power = 40;
-  assert.ok(near(s.combat.hit(a, plain({ scale: 'ranged', base: 10 }), mine(s)), 40), 'лук растёт от своей Силы');
+  assert.ok(near(s.combat.hit(a, plain({ scale: 'ranged', base: 10 }), mine(s)), 40), 'bow grows from its own Power');
 });
 
-test('рост: вспышка и артефакты по Силе героя с чарами, враг по своей, опасность уровня по уровню', () => {
+test('growth: flash and artifacts by hero Power with charms, foe by its own, level danger by level', () => {
   const s = arena(), a = dummy(s), me = s.hero.actor();
   power(s, 45);
   assert.ok(near(s.combat.hit(a, plain({ scale: 'hero', base: 10 }), mine(s)), 10 * growth(45) * charmFactor(45)));
@@ -46,25 +46,25 @@ test('рост: вспышка и артефакты по Силе героя с
   me.safeUntil = 0;
   assert.ok(near(s.combat.hit(me, plain({ scale: 'foe', base: 10 }), theirs()), 10 * foeDamage(1)));
   me.safeUntil = 0;
-  // Ловушка героя и его удар по себе растут как урон врагов, а не как оружие.
+  // The hero's trap and self-hit scale like foe damage, not like a weapon.
   assert.ok(near(s.combat.hit(a, plain({ scale: 'foe', base: 10 }), mine(s)), 10 * foeDamage(1)));
   assert.ok(near(s.combat.hit(me, plain({ scale: 'melee', base: 10 }), { source: me.id, team: 'none', x: 1, z: 0 }), 10 * foeDamage(1)));
   assert.ok(near(foeHealth(45), growth(45) * (1 + 0.45 * 24 / 54)));
 });
 
-test('роды складываются внутри и перемножаются между собой, сумма урона до +100%', () => {
+test('kinds add within and multiply among themselves, damage sum up to +100%', () => {
   const s = hero((m) => { m.damage += 0.2; m.meleeDamage += 0.1; m.areaDamage += 0.3; }, { dealing: (_s, _me, _p, h) => { h.add += 0.1; h.cond += 0.2; h.cond += 0.3; h.mul *= 2; } });
   const a = dummy(s);
   assert.ok(near(s.combat.hit(a, plain({ scale: 'foe', base: 10 }), mine(s)), 10 * foeDamage(1) * 1.4 * 1.5 * 2));
   assert.ok(near(s.combat.hit(a, plain({ scale: 'foe', base: 10, area: true, kind: 'ranged' }), mine(s)), 10 * foeDamage(1) * 1.6 * 1.5 * 2));
-  assert.equal(s.combat.hit(a, plain({ base: 10 }), mine(s)), 10, 'готовое число прибавок не получает');
+  assert.equal(s.combat.hit(a, plain({ base: 10 }), mine(s)), 10, 'a ready number gets no bonuses');
   const many = hero(() => {}, { dealing: (_s, _me, _p, h) => { h.cond += 0.7; h.cond += 0.7; } });
-  assert.ok(near(many.combat.hit(dummy(many), plain({ scale: 'foe', base: 10 }), mine(many)), 20 * foeDamage(1)), '«по условию» тоже до +100%');
+  assert.ok(near(many.combat.hit(dummy(many), plain({ scale: 'foe', base: 10 }), mine(many)), 20 * foeDamage(1)), '“conditional” also up to +100%');
   const big = hero((m) => { m.damage += 0.8; m.meleeDamage += 0.8; });
   assert.ok(near(big.combat.hit(dummy(big), plain({ scale: 'foe', base: 10 }), mine(big)), 20 * foeDamage(1)));
 });
 
-test('крит: шанс 5% и ×1,5, потолки 40% и ×2', () => {
+test('crit: 5% chance and ×1.5, caps 40% and ×2', () => {
   const share = (s: Sim): { rate: number; mul: number } => {
     const a = dummy(s, 3, 0, { hp: 1e9, maxHp: 1e9 });
     let crits = 0, mul = 0;
@@ -77,13 +77,13 @@ test('крит: шанс 5% и ×1,5, потолки 40% и ×2', () => {
   assert.ok(Math.abs(top.rate - 0.4) < 0.015 && near(top.mul, 2, 1e-6));
 });
 
-test('потолки характеристик: удары, выстрелы, бег, перезарядка, перекат, зелье', () => {
+test('stat caps: strikes, shots, run, cooldown, roll, potion', () => {
   const s = hero((m) => { for (const k of ['attackSpeed', 'shotSpeed', 'move', 'artifactRate', 'dodgeRate', 'taken'] as const) m[k] = 5; m.potionFlat = 99; }), m = s.hero.actor().mods;
   assert.deepEqual([m.attackSpeed, m.shotSpeed, m.move, m.artifactRate, m.taken, m.potionFlat], [0.5, 0.5, 0.3, 0.4, 0.6, 10]);
   assert.ok(near(1 / (1 + m.dodgeRate), 0.6));
 });
 
-test('снижение урона не больше 60% и вместе с множителями черт; щит врага этого не касается', () => {
+test('damage reduction at most 60% including perk multipliers; foe shield is not affected', () => {
   const s = hero((m) => { m.taken += 0.5; }, { taking: (_s, _me, _p, h) => { h.mul *= 0.5; } }), me = s.hero.actor();
   assert.ok(near(s.combat.hit(me, plain({ base: 10 }), theirs()), 4));
   const a = dummy(s);
@@ -94,14 +94,14 @@ test('снижение урона не больше 60% и вместе с мн�
   assert.ok(near(s.combat.hit(a, plain({ base: 10 }), mine(s)), 2));
 });
 
-test('площадь: первые пять целиком, дальше −15% каждая, минимум 40%; без метки площади спада нет', () => {
+test('area: first five full, then −15% each, minimum 40%; no falloff without the area mark', () => {
   const s = arena(), list = Array.from({ length: 12 }, (_, i) => dummy(s, 2 + i, 0));
   const hurt = (area: boolean): number[] => { s.combat.strike(shape({ r: 30 }), 0, 0, 0, plain({ area }), mine(s)); return list.map((a) => { const d = Math.floor(1000 - a.hp + 0.5); a.hp = 1000; return d; }); };
   assert.deepEqual(hurt(true), [100, 100, 100, 100, 100, 85, 70, 55, 40, 40, 40, 40]);
   assert.deepEqual(hurt(false), list.map(() => 100));
 });
 
-test('один выстрел: осколки и отскоки вместе до 120% на цель, другой выстрел и чужая цель считаются отдельно', () => {
+test('one shot: shards and bounces together up to 120% per target, another shot and another target count apart', () => {
   const s = arena(), a = dummy(s), b = dummy(s, 4, 0), arrow = plain({ kind: 'ranged', scale: 'foe', base: 100 }), unit = 100 * foeDamage(1);
   const shoot = (target = a, swing = 900, mul = 1, o = arrow): number => s.combat.hit(target, o, mine(s, { swing, mul })) / unit;
   assert.ok(near(shoot(), 1));
@@ -109,22 +109,22 @@ test('один выстрел: осколки и отскоки вместе д�
   assert.ok(near(shoot(a, 900, 0.6), 0));
   assert.ok(near(shoot(b, 900, 0.6), 0.6));
   assert.ok(near(shoot(a, 901), 1));
-  // Веер: пять стрел по 45% дают 120%, а не 225% и не 54%.
+  // Fan: five arrows at 45% give 120%, not 225% and not 54%.
   let fan = 0;
   for (let i = 0; i < 5; i++) fan += shoot(a, 902, 0.45);
   assert.ok(near(fan, 1.2));
-  // Натянутый выстрел сам больше: предел от него.
+  // A drawn shot is bigger itself: the cap is from it.
   assert.ok(near(shoot(a, 903, 2.2) + shoot(a, 903, 1.32), 2.64));
-  // Диск бьёт туда и обратно целиком, если назвал полный урон.
+  // A disc hits out and back in full if it declared the full damage.
   const disc = s.ranged.fire({ def: 'disc', owner: s.w.hero.id, team: 'hero', x: 0, z: 5, face: 0, speed: 1, blow: arrow, data: { full: 2 } });
   const pass = (): number => s.combat.hit(a, arrow, mine(s, { swing: 904, via: disc.id })) / unit;
   assert.ok(near(pass(), 1) && near(pass(), 1) && near(pass(), 0.4));
-  // Ближний взмах правилу не подчиняется.
+  // A melee swing isn't subject to the rule.
   const fresh = dummy(s);
   assert.equal(s.combat.hit(fresh, plain(), mine(s, { swing: 905 })) + s.combat.hit(fresh, plain(), mine(s, { swing: 905 })), 200);
 });
 
-test('доля здоровья: 40% обычным, 10% элитным, 6% стражу и боссу раз в 12 с, прибавки не действуют', () => {
+test('health share: 40% for normal, 10% elite, 6% guard and boss once per 12 s, bonuses do not apply', () => {
   const s = hero((m) => { m.damage += 1; }), b = plain({ scale: 'percent', base: 0.9, kind: 'hazard' });
   const got = (rank: 'plain' | 'elite' | 'guard' | 'boss'): number => s.combat.hit(dummy(s, 3, 0, { rank }), b, mine(s));
   assert.deepEqual([got('plain'), got('elite'), got('guard'), got('boss')], [400, 100, 60, 60]);
@@ -137,10 +137,10 @@ test('доля здоровья: 40% обычным, 10% элитным, 6% ст
   assert.equal(s.combat.hit(guard, b, mine(s)), 60);
   const small = dummy(s);
   s.combat.kill(small, 0, 'fall');
-  assert.ok(small.dead, 'пропасть убивает мелкого целиком');
+  assert.ok(small.dead, 'the chasm kills a small one outright');
 });
 
-test('вспышка не чаще раза в 8 с', () => {
+test('flash at most once per 8 s', () => {
   const s = arena(), h = s.w.hero;
   h.flash = 100;
   assert.ok(s.enchants.flash());
@@ -151,11 +151,11 @@ test('вспышка не чаще раза в 8 с', () => {
   assert.ok(s.enchants.flash());
 });
 
-test('лечение: удары 2% в секунду, всё вместе 5%, зелье и привал свободны, враги без потолка', () => {
+test('healing: hits 2% per second, all together 5%, potion and campfire free, foes uncapped', () => {
   const s = arena(), me = s.hero.actor();
   me.maxHp = 1000;
   me.hp = 100;
-  // Здоровье по броне героя пересчитает hero, поэтому меряем внутри одного шага и в долях.
+  // hero recalculates health from the hero's armor, so measure within one tick and in fractions.
   assert.ok(near(s.combat.heal(me, 15, 'hit') + s.combat.heal(me, 15, 'hit'), 20));
   assert.ok(near(s.combat.heal(me, 100, 'zone'), 30));
   assert.equal(s.combat.heal(me, 100, 'regen') + s.combat.heal(me, 100, 'other'), 0);
@@ -165,10 +165,10 @@ test('лечение: удары 2% в секунду, всё вместе 5%, �
   const foe = dummy(s, 3, 0, { hp: 100 });
   assert.equal(s.combat.heal(foe, 500, 'hit'), 500);
   me.hp = 0;
-  assert.equal(s.combat.heal(me, 50, 'potion'), 0, 'мёртвого не лечит');
+  assert.equal(s.combat.heal(me, 50, 'potion'), 0, 'does not heal the dead');
 });
 
-test('лечение: ни в одно окно в 1 с потолок не превышен, искра отдаёт свои 6% целиком', () => {
+test('healing: no 1 s window exceeds the cap, a spark gives its whole 6%', () => {
   const s = arena(), me = s.hero.actor(), healed: number[] = [];
   me.hp = me.maxHp * 0.1;
   for (let i = 0; i < 300; i++) { run(s, 1 / 60); const hp = me.hp; if (i % 7 === 0) s.combat.heal(me, me.maxHp * 0.011, 'hit'); healed.push((me.hp - hp) / me.maxHp); }
@@ -181,7 +181,7 @@ test('лечение: ни в одно окно в 1 с потолок не пр
   assert.ok(near(me.hp - hp, me.maxHp * 0.06));
 });
 
-test('щит: впитывает, кончается по времени, слабый не сбивает сильный, вспышка гасит щит врага', () => {
+test("shield: absorbs, expires, a weak one does not replace a strong one, flash puts out a foe's shield", () => {
   const s = arena(), a = dummy(s);
   s.combat.shield(a, 150, 1);
   s.combat.shield(a, 20, 9);
@@ -195,7 +195,7 @@ test('щит: впитывает, кончается по времени, сла
   assert.equal(a.shield, 0);
 });
 
-test('толчок в метрах, притяжение не проскакивает, стража и босса не двигает', () => {
+test('push in meters, pull does not overshoot, does not move guard or boss', () => {
   const s = arena(), a = dummy(s, 3), b = dummy(s, 0, 4), boss = dummy(s, -4, 0, { rank: 'boss' });
   s.combat.hit(a, plain({ push: 2 }), mine(s));
   s.combat.hit(b, plain({ push: -9 }), mine(s, { z: 1 }));
@@ -206,7 +206,7 @@ test('толчок в метрах, притяжение не проскакив
   assert.equal(boss.x, -4);
 });
 
-test('после удара 0,35 с передышки: прямой урон нет, лужи и состояния да; ward закрывает всё', () => {
+test('after a hit 0.35 s rest: no direct damage, pools and statuses yes; ward blocks all', () => {
   const s = arena(), me = s.hero.actor(), hit = plain({ base: 5 }), pool = plain({ base: 5, kind: 'zone' });
   assert.equal(s.combat.hit(me, hit, theirs()), 5);
   assert.equal(s.combat.hit(me, hit, theirs()), 0);
@@ -218,7 +218,7 @@ test('после удара 0,35 с передышки: прямой урон н
   assert.equal(s.combat.hit(me, hit, theirs()) + s.combat.hit(me, pool, theirs()) + s.combat.hit(me, plain({ kind: 'status' }), theirs()), 0);
 });
 
-test('перекат: увёрнут только в первые 0,25 с, отменённые удары не в счёт задетых', () => {
+test('roll: dodges only in the first 0.25 s, cancelled hits do not count as hit', () => {
   const s = arena({ extra: [{ perks: { spy: { dodgeThrough: (_s, _me, p) => { p.data.n = (p.data.n ?? 0) + 1; } } } }] }), me = s.hero.actor(), circle = shape({ r: 5 });
   s.addPerk(me, 'spy');
   const perk = me.perks.find((p) => p.id === 'spy')!;
@@ -234,7 +234,7 @@ test('перекат: увёрнут только в первые 0,25 с, от�
   assert.equal(s.combat.strike(circle, 0, 0, 0, plain(), mine(s)), 1);
 });
 
-test('слои, стороны, мёртвые', () => {
+test('layers, sides, dead', () => {
   const s = arena(), a = dummy(s), can = (o = {}): boolean => s.combat.canHit('hero', a, plain(o));
   assert.ok(can());
   a.layer = 'air';
@@ -247,7 +247,7 @@ test('слои, стороны, мёртвые', () => {
   assert.ok(!can());
 });
 
-test('общее здоровье: урон, порог и неуязвимость у общего тела, награда одна', () => {
+test('shared health: damage, threshold and invulnerability on the shared body, one reward', () => {
   const s = arena(), body = dummy(s, 3, 0, { rank: 'guard', hpFloor: 400 }), twin = dummy(s, 4, 0, { rank: 'guard', body: body.id });
   assert.equal(s.combat.hit(twin, plain(), mine(s)), 100);
   assert.equal(body.hp, 900);
@@ -255,21 +255,21 @@ test('общее здоровье: урон, порог и неуязвимос�
   assert.equal(s.combat.hit(twin, plain(), mine(s)), 0);
   body.wardUntil = 0;
   assert.equal(s.combat.hit(twin, plain({ base: 1e6 }), mine(s)), 500);
-  assert.equal(body.hp, 400, 'ровно порог');
+  assert.equal(body.hp, 400, 'exactly the threshold');
   assert.equal(s.combat.heal(twin, 50, 'other'), 50);
   body.hpCap = 460;
-  assert.equal(s.combat.heal(body, 50, 'other'), 10, 'не выше порога прошлой фазы');
+  assert.equal(s.combat.heal(body, 50, 'other'), 10, 'not above the last phase threshold');
   body.hpFloor = 0;
   const kills = (s.combat.hit(twin, plain({ base: 1e6 }), mine(s)), s.events.filter((e) => e.type === 'kill'));
   assert.ok(body.dead && twin.dead);
   assert.deepEqual(kills.map((e) => [e.reward, e.charge]), [[1, 1], [0, 0]]);
 });
 
-test('крючки идут по порядку, смертельный удар можно отменить, гибель одна', () => {
+test('hooks run in order, a lethal hit can be cancelled, one death', () => {
   const log: string[] = [];
   const names = ['dealing', 'taking', 'dealt', 'taken', 'lethal', 'died', 'kill'] as const;
   const spy = (who: string): PerkBehaviour => Object.fromEntries(names.map((n) => [n, () => { log.push(`${who}.${n}`); }]));
-  const s = arena({ extra: [{ perks: { me: spy('я'), foe: spy('он'), save: { lethal: (_s, a) => { a.hp = 1; } } } }] }), a = dummy(s);
+  const s = arena({ extra: [{ perks: { me: spy('me'), foe: spy('foe'), save: { lethal: (_s, a) => { a.hp = 1; } } } }] }), a = dummy(s);
   s.addPerk(s.hero.actor(), 'me');
   s.addPerk(a, 'foe');
   s.addPerk(a, 'save');
@@ -279,16 +279,16 @@ test('крючки идут по порядку, смертельный удар
   s.dropPerk(a, 'save');
   log.length = 0;
   hit();
-  assert.deepEqual(log, ['я.dealing', 'он.taking', 'я.dealt', 'он.taken', 'он.lethal', 'он.died', 'я.kill']);
+  assert.deepEqual(log, ['me.dealing', 'foe.taking', 'me.dealt', 'foe.taken', 'foe.lethal', 'foe.died', 'me.kill']);
   hit();
   const kills = s.events.filter((e) => e.type === 'kill');
   assert.equal(kills.length, 1);
   assert.equal(kills[0].source, s.w.hero.id);
 });
 
-test('гибель: замах не сработает, сработавшая лужа остаётся и бьёт с прежней силой, загрузка этого не меняет', () => {
+test('death: a windup does not fire, a fired pool stays and hits with old power, a load does not change it', () => {
   const extra = { extra: [{ perks: { rage: with_((m) => { m.damage += 0.5; }) } }] };
-  // Карта не тронута: иначе загрузка её не признает.
+  // Map untouched: otherwise loading won't accept it.
   const s = quiet(extra), a = dummy(s, 3, 0, { power: 40 }), me = s.hero.actor();
   s.addPerk(a, 'rage');
   run(s, 1 / 60);
@@ -304,7 +304,7 @@ test('гибель: замах не сработает, сработавшая �
   assert.ok(amounts.length === 4 && amounts.every((n) => near(n, want)), amounts.join());
 });
 
-test('предмет: доля удара доходит, неуязвимых и далёких не считает', () => {
+test('item: hit share reaches, invulnerable and distant do not count', () => {
   const got: number[] = [];
   const s = arena({ extra: [{ props: { bell: { hit: (_s, _p, h) => { got.push(h.mul, h.amount); } } } }] });
   s.level.prop('bell', 1, 0);
@@ -313,7 +313,7 @@ test('предмет: доля удара доходит, неуязвимых �
   assert.deepEqual(got, [0.3, 30]);
 });
 
-test('Свет не попадает в огонь дважды', () => {
+test('Light does not land in fire twice', () => {
   const s = arena(), a = dummy(s);
   s.combat.status(a, status({ id: 'light', time: 60 }), 0, 0);
   assert.ok(near(s.combat.hit(a, plain({ statuses: [status({ id: 'fire' })] }), mine(s)), 110));
@@ -322,7 +322,7 @@ test('Свет не попадает в огонь дважды', () => {
   assert.ok(near(1000 - a.hp, 33));
 });
 
-test('снаряд запекает рост и прибавки: смена вещи и гибель хозяина в полёте урон не меняют', () => {
+test('a projectile bakes growth and bonuses: item swap and owner death in flight do not change damage', () => {
   const extra = { extra: [{ perks: { rage: with_((m) => { m.rangedDamage += 0.5; }), cond: { dealing: (_s, _me, _p, h) => { h.cond += 1; } } } satisfies Record<string, PerkBehaviour> }] };
   const fly = (change: (s: Sim, foe: Actor) => void, mineShot: boolean): number => {
     const s = arena(extra), me = s.hero.actor(), foe = dummy(s, mineShot ? 6 : -6, 0, { power: 20 }), owner = mineShot ? me : foe;
@@ -334,18 +334,18 @@ test('снаряд запекает рост и прибавки: смена в�
     return hit?.type === 'hit' ? hit.amount : 0;
   };
   assert.ok(near(fly((s) => { s.hero.weapon('ranged')!.power = 100; s.dropPerk(s.hero.actor(), 'rage'); }, true), growth(1) * 1.5));
-  assert.ok(near(fly((s, foe) => { s.addPerk(foe, 'cond'); s.combat.kill(foe, 0, 'x'); }, false), foeDamage(20) * 1.5), 'крючок погибшего молчит');
-  assert.ok(near(fly((s, foe) => { s.addPerk(foe, 'cond'); }, false), foeDamage(20) * 3), 'крючок живого действует');
+  assert.ok(near(fly((s, foe) => { s.addPerk(foe, 'cond'); s.combat.kill(foe, 0, 'x'); }, false), foeDamage(20) * 1.5), "dead one's hook is silent");
+  assert.ok(near(fly((s, foe) => { s.addPerk(foe, 'cond'); }, false), foeDamage(20) * 3), "living one's hook acts");
 });
 
-test('запечённое число сильнее силы источника, предел суммы прибавок тот же', () => {
+test('a baked number beats the source power, same sum cap for bonuses', () => {
   const s = arena(), a = dummy(s), b = plain({ kind: 'ranged', scale: 'ranged', base: 10 });
   assert.ok(near(s.combat.hit(a, b, mine(s, { grown: 3, add: 0.4 })), 42));
   assert.ok(near(s.combat.hit(a, b, mine(s, { grown: 3, add: 7 })), 60));
   assert.ok(near(s.combat.hit(a, plain({ base: 10 }), mine(s, { grown: 1, add: 0.4 })), 10));
 });
 
-test('падение: перекат и передышка после удара не спасают, полная защита спасает', () => {
+test('fall: roll and post-hit rest do not save, full protection does', () => {
   const s = arena({ extra: [{ perks: { spy: { dodgeThrough: (_s, _me, p) => { p.data.n = 1; } } } }] }), me = s.hero.actor();
   const fall = plain({ tag: 'fall', kind: 'hazard', scale: 'percent', base: 0.1, secondary: true, hitsAir: true }), from = theirs({ team: 'none' });
   s.addPerk(me, 'spy');
@@ -361,17 +361,17 @@ test('падение: перекат и передышка после удара
   assert.equal(perk.data.n, 0);
 });
 
-test('перекат в настоящую пропасть стоит 10% здоровья', () => {
+test('rolling into a real chasm costs 10% health', () => {
   const s = arena(), me = s.hero.actor();
   s.map.grounds.push({ kind: 'pit', x: 4, z: 0, hw: 2.5, hd: 6, face: 0, level: 0 });
   s.nav.dash(me, 4, 0, 0.38, true);
   me.safeUntil = s.w.time + 5;
   const seen = run(s, 1.5);
   assert.ok(seen.some((e) => e.type === 'fall'));
-  assert.ok(near(me.hp, me.maxHp * 0.9), `${me.hp} из ${me.maxHp}`);
+  assert.ok(near(me.hp, me.maxHp * 0.9), `${me.hp} of ${me.maxHp}`);
 });
 
-test('лужа и таймер погибшего бьют с его силой, даже если лужа выйдет из снаряда после гибели', () => {
+test("a dead one's pool and timer hit with its power, even if the pool comes from a projectile after death", () => {
   const pool = plain({ scale: 'foe', base: 1, kind: 'zone' }), s = arena({ extra: [{
     shots: { jar: { end: (it, o) => { it.addZone({ def: 'try', owner: o.owner, team: o.team, x: 0, z: 0, shape: { r: 3 }, hitAt: it.w.time + 0.3, until: it.w.time + 0.4, blow: pool }); } } },
     timers: { boom: (it, t) => { it.combat.hit(it.hero.actor(), pool, { source: t.owner, team: 'none', x: 1, z: 0 }); } },
@@ -383,36 +383,36 @@ test('лужа и таймер погибшего бьют с его силой,
     s.combat.kill(a, 0, 'x');
     const hit = run(s, 1).find((e) => e.type === 'hit');
     assert.ok(hit?.type === 'hit' && near(hit.amount, foeDamage(45)), `${hit?.type === 'hit' && hit.amount}`);
-    assert.equal(s.w.mod.combat.ghosts.length, 0, 'память о погибшем снята');
+    assert.equal(s.w.mod.combat.ghosts.length, 0, 'memory of the dead one cleared');
   }
 });
 
-test('прибавки своего вида: артефакты и вспышка; отрицательная сумма не ниже −90%', () => {
+test('own-kind bonuses: artifacts and flash; negative sum not below −90%', () => {
   const s = hero((m) => { m.artifactDamage += 0.3; m.flashDamage += 0.6; m.meleeDamage -= 0.4; m.rangedDamage -= 5; }), a = dummy(s);
   const got = (kind: 'artifact' | 'flash' | 'melee' | 'ranged' | 'echo'): number => s.combat.hit(a, plain({ scale: 'foe', base: 10, kind }), mine(s)) / (10 * foeDamage(1));
   for (const [kind, want] of [['artifact', 1.3], ['flash', 1.6], ['melee', 0.6], ['ranged', 0.1], ['echo', 1]] as const) assert.ok(near(got(kind), want), kind);
 });
 
-test('доля здоровья: броня один раз, со множителем черт не больше 60%, уязвимость не выше потолка, лечить не может', () => {
+test('health share: armor once, with perk multiplier at most 60%, vulnerability not above cap, cannot heal', () => {
   let mul = 1;
   const s = hero(() => {}, { taking: (_s, _me, _p, h) => { h.mul *= mul; } }), me = s.hero.actor();
   const got = (base: number, taken: number, m: number): number => { me.hp = me.maxHp; me.safeUntil = 0; me.mods.taken = taken; mul = m; return s.combat.hit(me, plain({ scale: 'percent', kind: 'hazard', base }), theirs()) / me.maxHp; };
   assert.ok(near(got(0.2, 0.5, 1), 0.1));
-  assert.ok(near(got(0.2, 0.5, 0.5), 0.08), 'вместе 75%, пускаем 60%');
-  assert.ok(near(got(0.2, 0, 0.1), 0.08), 'черта одна: тот же потолок');
-  assert.ok(near(got(0.8, 0.5, 1), 0.4), 'сначала броня, потом потолок');
+  assert.ok(near(got(0.2, 0.5, 0.5), 0.08), '75% together, we let 60% through');
+  assert.ok(near(got(0.2, 0, 0.1), 0.08), 'one perk: same cap');
+  assert.ok(near(got(0.8, 0.5, 1), 0.4), 'armor first, then cap');
   assert.ok(near(got(0.2, -0.5, 1), 0.3) && near(got(0.35, -0.5, 1), 0.4));
   assert.equal(got(0.2, 0, -1), 0);
   const a = dummy(s);
   a.mods.taken = 0.5;
   s.combat.hit(a, plain({ scale: 'percent', kind: 'hazard', base: 0.2, statuses: [status({ id: 'fire' })] }), mine(s));
-  assert.ok(near(a.statuses[0].power * 3, 200 * 0.3), 'огонь считается до брони');
+  assert.ok(near(a.statuses[0].power * 3, 200 * 0.3), 'fire is counted before armor');
   const b = dummy(s);
   s.combat.hit(b, plain({ scale: 'percent', kind: 'hazard', base: 0.2, statuses: [status({ id: 'poison' })] }), mine(s, { mul: -1 }));
-  assert.equal(b.statuses[0].power, 0, 'и отрицательным не бывает');
+  assert.equal(b.statuses[0].power, 0, 'and never negative');
 });
 
-test('передышку даёт только прямой удар: лужа и состояние её не дают', () => {
+test('only a direct hit gives rest: pool and status do not', () => {
   const s = arena(), me = s.hero.actor();
   for (const kind of ['zone', 'status'] as const) s.combat.hit(me, plain({ base: 5, kind }), theirs());
   assert.ok(me.safeUntil <= s.w.time);
@@ -420,7 +420,7 @@ test('передышку даёт только прямой удар: лужа �
   assert.ok(near(me.safeUntil - s.w.time, 0.35));
 });
 
-test('событие shield: сколько снято и сломан ли; в ударе absorbed', () => {
+test('shield event: how much taken and whether broken; absorbed in the hit', () => {
   const s = arena(), a = dummy(s);
   s.combat.shield(a, 150, 9);
   for (let i = 0; i < 3; i++) s.combat.hit(a, plain(), mine(s));
@@ -428,7 +428,7 @@ test('событие shield: сколько снято и сломан ли; в 
   assert.deepEqual(s.events.filter((e) => e.type === 'hit').map((e) => e.type === 'hit' && [e.absorbed, e.amount]), [[100, 0], [50, 50], [0, 100]]);
 });
 
-test('толчок не дальше 5 м, сколько бы ударов ни сложилось', () => {
+test('push no farther than 5 m however many hits add up', () => {
   const s = arena(), a = dummy(s, 2);
   for (let i = 0; i < 4; i++) s.combat.hit(a, plain({ push: 3 }), mine(s));
   assert.ok(near(a.kx, 40));
@@ -436,7 +436,7 @@ test('толчок не дальше 5 м, сколько бы ударов ни
   assert.ok(near(a.x, 7, 0.02), `${a.x}`);
 });
 
-test('лечение от ударов считается отдельно: другое лечение их 2% не тратит', () => {
+test('healing from hits is counted apart: other healing does not spend their 2%', () => {
   const s = arena(), me = s.hero.actor();
   me.maxHp = 1000;
   me.hp = 100;
@@ -446,7 +446,7 @@ test('лечение от ударов считается отдельно: др
   assert.ok(near(s.combat.heal(me, 90, 'regen'), 5));
 });
 
-test('предмет внутри удара предмета получает свой удар, а не общий', () => {
+test('an item inside an item hit gets its own hit, not the shared one', () => {
   const seen: number[] = [];
   const s = arena({ extra: [{ props: { bell: { hit: (it, p, h) => {
     if (p.x < 2) it.combat.strike(shape({ r: 0.5 }), 5, 0, 0, plain({ base: 7 }), mine(it));

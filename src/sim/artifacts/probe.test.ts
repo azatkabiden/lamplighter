@@ -8,11 +8,11 @@ import { charmFactor, growth } from '../../data/formulas.ts';
 import { emptyInput, quiet } from '../examples/fight.ts';
 import { makeItem } from '../loot/index.ts';
 
-/** Общее для тестов артефактов. */
+/** Shared by artifact tests. */
 export const IDS = Object.keys(data.artifacts);
 export const extra: Content[] = [{ bosses: { dummy: { phases: [], think() {} } } }];
 
-/** Пустое поле без камней. Карту после этого не загрузить: для сохранений есть quiet. */
+/** Empty field without rocks. The map can't be loaded afterwards: use quiet for saves. */
 export function field(): Sim {
   const s = quiet({ extra });
   s.map.walls.length = 0;
@@ -34,7 +34,7 @@ export function cast(s: Sim, id: string, x: number, z = 0): boolean {
   return s.artifacts.use(0);
 }
 export const ready = (s: Sim, id: string): boolean => s.ready(`artifact:${id}`);
-/** Рост урона артефактов у этого героя. */
+/** Artifact damage bonus of this hero. */
 export const rise = (s: Sim): number => growth(s.hero.power()) * charmFactor(s.hero.power());
 export function wear(s: Sim, family: string, legend = '', power = 1): void {
   const item = makeItem(s.w.profile, 'armor', family, power, legend ? 'legendary' : 'common', legend);
@@ -44,7 +44,7 @@ export function wear(s: Sim, family: string, legend = '', power = 1): void {
 
 export const PLACES = ['small', 'normal', 'heavy', 'elite', 'guard', 'boss', 'air', 'under', 'raft', 'wall'] as const;
 export type Place = (typeof PLACES)[number];
-/** Мишень в (4, 0) от героя в нуле. */
+/** Target at (4, 0) from a hero at the origin. */
 export function target(s: Sim, at: Place): Actor {
   if (at === 'raft') {
     s.map.grounds.push({ kind: 'deep', x: 9, z: 0, hw: 7.8, hd: 10, face: 0, level: 0 });
@@ -55,7 +55,7 @@ export function target(s: Sim, at: Place): Actor {
   if (at === 'elite') s.elite.make(a, []);
   Object.assign(a, { weight: at === 'small' ? 'small' : at === 'heavy' || at === 'boss' || at === 'guard' ? 'heavy' : 'normal', speed: 3, hp: 1e4, maxHp: 1e4, layer: at === 'air' ? 'air' : at === 'under' ? 'under' : 'ground' });
   a.r = { small: 0.35, heavy: 0.75, guard: 1.1, boss: 1.5 }[at as string] ?? 0.45;
-  // Вступление босса: пока он неуязвим, бить его нечем.
+  // Boss intro: while it's invulnerable there's nothing to hit it with.
   do step(s, 1 / 60, { aimX: 4 }); while (a.wardUntil > s.w.time);
   return a;
 }

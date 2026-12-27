@@ -1,4 +1,4 @@
-// Сколько памяти выделяет кадр: node --expose-gc tools/bake/garbage.ts [hero|mob]. Отдельный процесс, чтобы чужая работа не попала в счёт.
+// How much memory a frame allocates: node --expose-gc tools/bake/garbage.ts [hero|mob]. Separate process so others' work doesn't count.
 import { getHeapStatistics } from 'node:v8';
 import { createHero } from '../../src/view/hero/index.ts';
 import { Mob } from '../../src/view/anim/clips.ts';
@@ -8,7 +8,7 @@ import { readBaked, targetOf } from './store.ts';
 import { fakeView } from './fake.ts';
 
 const get = (n: string) => readBaked(targetOf(`models/${n}.model.ts`))!;
-/** Байт на кадр: прирост кучи за N кадров без сборки мусора внутри; меньшее из повторов, потому что фоновая компиляция только добавляет. */
+/** Bytes per frame: heap growth over N frames without GC inside; the lesser of repeats since background compilation only adds. */
 function perFrame(frame: (i: number) => void, warm: number, N: number): number {
   for (let i = 0; i < warm; i++) frame(i);
   let best = Infinity;
@@ -26,10 +26,10 @@ function hero(): number {
   }, 4000, 400);
 }
 function mob(): number {
-  const m = get('mobs/common/shoroh'), show = MOBS['mobs/common/shoroh'], mob = new Mob(show.kind(m.bones!)), row = fakeView().addCrowd(m, 'mob', 4), act = { id: 'shoroh.bite', t: 0, ...show.times['shoroh.bite'] };
+  const m = get('mobs/common/rustle'), show = MOBS['mobs/common/rustle'], mob = new Mob(show.kind(m.bones!)), row = fakeView().addCrowd(m, 'mob', 4), act = { id: 'rustle.bite', t: 0, ...show.times['rustle.bite'] };
   let z = 0, t = 0;
   return perFrame(() => { t += 1 / 60; z += 0.05; if (t > 2) { t = 0; mob.flinch(1, 0, 0); } act.t = t; mob.update(0, z, 0.3, t < act.total ? act : null, 1 / 60); mob.write(row.bones, 0); }, 8000, 2000);
 }
 const what = process.argv[2];
-if (what !== 'mob') console.log('герой', hero().toFixed(0), 'байт за кадр');
-if (what !== 'hero') console.log('враг', mob().toFixed(0), 'байт за кадр');
+if (what !== 'mob') console.log('hero', hero().toFixed(0), 'bytes per frame');
+if (what !== 'hero') console.log('enemy', mob().toFixed(0), 'bytes per frame');

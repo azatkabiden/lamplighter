@@ -1,21 +1,21 @@
-// Закрыт ли герой врагами от камеры. Считается по росту и месту каждого: вид врага не важен.
+// Whether foes hide the hero from the camera. Computed from each one's height and place: foe kind doesn't matter.
 
-/** Враг, как он нарисован в этом кадре: середина, низ, радиус тела, верх. */
+/** Foe as drawn this frame: middle, bottom, body radius, top. */
 export interface Bulk { x: number; y: number; z: number; r: number; top: number }
 type P3 = { readonly x: number; readonly y: number; readonly z: number };
 
-/** Точки героя: высоты и полуширина плеч, м. */
+/** Hero points: heights and shoulder half-width, m. */
 const RISE = [0.35, 0.85, 1.35] as const, HALF = 0.24;
-/** Плечи и голова уже бочки, поэтому верх берётся с запасом. Руки, шапка и оружие шире тела, м. */
+/** Shoulders and head are narrower than the barrel, so the top gets margin. Arms, hat and weapon wider than the body, m. */
 const CROWN = 0.93, WIDE = 0.15;
-/** Сколько точек из девяти закрыто: включить силуэт и отпустить его. Разница и выдержка (с) не дают ему мигать, когда мимо проходит толпа. */
+/** How many of nine points hidden: to turn the silhouette on and release it. The difference and hold (s) keep it from blinking when a crowd passes. */
 const ON = 4, OFF = 2, WAIT = 0.3;
-/** Появиться и погаснуть, с. */
+/** Appear and fade, s. */
 const IN = 0.14, OUT = 0.3;
-/** Стоит ли тело между местом и камерой: она всегда смотрит с юга, и чем выше тело, тем дальше оно достаёт. */
+/** Whether a body stands between the spot and the camera: it always looks from the south, and the taller the body the farther it reaches. */
 export const inFront = (f: Bulk, x: number, y: number, z: number): boolean => Math.abs(f.x - x) < f.r + 1 && f.z > z - f.r && f.z - z < f.r + 1 + (f.top - y) * 1.3;
 
-/** Сколько из девяти точек героя не видно из eye за врагами. */
+/** How many of nine hero points are unseen from eye behind foes. */
 export function covered(me: P3, eye: P3, foes: readonly Bulk[], count = foes.length): number {
   const ex = eye.x - me.x, ez = eye.z - me.z, far = Math.hypot(ex, ez) || 1, ux = ex / far, uz = ez / far;
   let n = 0;
@@ -26,14 +26,14 @@ export function covered(me: P3, eye: P3, foes: readonly Bulk[], count = foes.len
       if (w <= 0) continue;
       const half = Math.sqrt(w), to = along + half;
       if (to <= 0) continue;
-      // луч входит в тело ниже макушки и выходит выше ног
+      // ray enters the body below the top and exits above the feet
       if (y + rise * Math.max(0, along - half) < f.y + (f.top - f.y) * CROWN && y + rise * to > f.y) { n++; break; }
     }
   }
   return n;
 }
 
-/** Сила силуэта 0…1 от кадра к кадру. */
+/** Silhouette strength 0…1 frame to frame. */
 export class Cover {
   level = 0;
   #hold = 0;

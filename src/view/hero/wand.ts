@@ -1,4 +1,4 @@
-// Жезл искр: пока идёт луч, кулак поднят к плечу и камень смотрит на цель. Кончился: рука опускается.
+// Spark wand: while the beam goes, the fist is raised to the shoulder and the stone looks at the target. Ended: the arm lowers.
 import { HOLDS } from './holds.ts';
 import { addMoves } from './moves.ts';
 

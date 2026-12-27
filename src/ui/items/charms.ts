@@ -1,3 +1,4 @@
+import { t } from '../../core/text.ts';
 import type { Item } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 import { charmCost } from '../../data/formulas.ts';
@@ -7,12 +8,12 @@ import { wornOf } from './common.ts';
 import { waits, whyLevel, whyPick, worn } from './why.ts';
 
 type Level = 0 | 1 | 2 | 3;
-export const charmName = (id: string): string => data.charms[id]?.name ?? 'Неизвестная чара';
+export const charmName = (id: string): string => data.charms[id]?.name ?? t('Unknown charm');
 
-/** Только то, что растёт: полная фраза стоит на самой чаре. */
+/** Only what grows: the full phrase is on the charm itself. */
 const gain = (id: string, level: number): string => [...(data.charms[id]?.about ?? '').matchAll(/\{(\w+)\}/g)].map(([, k]) => percent(data.charms[id].levels[k]?.[level - 1] ?? 0)).join(' · ');
 
-/** Чары одной вещи: места столбцами, в каждом выбор из двух и три ступени. Ступень и берут, и возвращают одним нажатием. */
+/** Charms of one item: slots in columns, each a choice of two and three ranks. A rank is taken and returned with one press. */
 export function charmBoard(ctx: Ctx, item: () => Item | null) {
   const { s } = ctx, p = s.w.profile, root = el('div', 'charm-board');
 
@@ -27,17 +28,17 @@ export function charmBoard(ctx: Ctx, item: () => Item | null) {
       if (!on && stuck) b.classList.add('off');
       return b;
     });
-    const steps = !id ? [el('p', 'clue', 'Выбери одну из двух. Передумать можно, пока нет очков.')] : [1, 2, 3].map((n) => {
+    const steps = !id ? [el('p', 'clue', t('Pick one of two. You can change your mind until you spend points.'))] : [1, 2, 3].map((n) => {
       const full = c.level >= n, to = (full ? n - 1 : n) as Level, why = whyLevel(s, it, at, to), price = charmCost(n) - charmCost(full ? n - 1 : c.level);
-      const b = el('button', `step${full ? ' full' : ''}${why ? ' off' : ''}`, el('i', 'gem'), el('b', '', gain(id, n)), el('small', '', full ? `вернуть ${count(charmCost(c.level) - charmCost(n - 1), WORDS.point)}` : why || count(price, WORDS.point)));
+      const b = el('button', `step${full ? ' full' : ''}${why ? ' off' : ''}`, el('i', 'gem'), el('b', '', gain(id, n)), el('small', '', full ? t`refund ${count(charmCost(c.level) - charmCost(n - 1), WORDS.point)}` : why || count(price, WORDS.point)));
       b.type = 'button';
       b.dataset.spot = `${at}-s${n}`;
       b.setAttribute('aria-pressed', String(full));
-      b.setAttribute('aria-label', `Ступень ${n}: ${charmText(id, n)} ${full ? `Вложена, вернётся ${count(charmCost(c.level) - charmCost(n - 1), WORDS.point)}.` : why || `Стоит ${count(price, WORDS.point)}.`}`);
+      b.setAttribute('aria-label', t`Rank ${n}: ${charmText(id, n)} ${full ? t`Invested, refunds ${count(charmCost(c.level) - charmCost(n - 1), WORDS.point)}.` : why || t`Costs ${count(price, WORDS.point)}.`}`);
       b.addEventListener('click', () => ctx.send({ type: 'charmLevel', uid: it.uid, place: at, level: to }, why, () => it.charms[at].level === to));
       return b;
     });
-    return el('section', 'place paper', el('h3', '', it.charms.length > 1 ? `Чара ${num(at + 1)}` : 'Чара'), el('div', 'pair', ...options), el('div', 'steps', ...steps));
+    return el('section', 'place paper', el('h3', '', it.charms.length > 1 ? t`Charm ${num(at + 1)}` : t('Charm')), el('div', 'pair', ...options), el('div', 'steps', ...steps));
   }
 
   return {
@@ -45,12 +46,12 @@ export function charmBoard(ctx: Ctx, item: () => Item | null) {
     first: (): HTMLElement | null => root.querySelector<HTMLElement>('.option:not(.on):not(.off)') ?? root.querySelector<HTMLElement>('button'),
     update(): void {
       const it = item(), held = root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.spot : undefined;
-      if (!it) { root.replaceChildren(el('p', 'empty', 'Выбери вещь слева или в сумке.')); return; }
+      if (!it) { root.replaceChildren(el('p', 'empty', t('Pick an item on the left or in the bag.'))); return; }
       const other = wornOf(s, it), idle = !worn(p, it), weaker = idle && other && other.power > it.power;
-      const line = waits(p, it.uid) ? 'Вещь ждёт разбора: чары не тронуть.' : s.hero.inCombat() ? 'Идёт бой. Чару выбрать можно, очки вложишь после.' : weaker ? `Слабее надетой на ${num(Math.round(other.power) - Math.round(it.power))}. Чары действуют только на надетой.` : idle ? 'Чары действуют только на надетой.' : 'Вещь на тебе, чары действуют.';
+      const line = waits(p, it.uid) ? t('The item awaits salvage: its charms are off limits.') : s.hero.inCombat() ? t("You're in combat. Pick a charm now, spend the points after.") : weaker ? t`${num(Math.round(other.power) - Math.round(it.power))} weaker than the one equipped. Charms only work on equipped items.` : idle ? t('Charms only work on equipped items.') : t('The item is equipped, its charms are active.');
       root.replaceChildren(
-        el('header', 'charm-head', el('span', `nest ${it.rarity}`, itemPicture(it, 48)), el('div', '', el('h3', '', itemName(it)), el('p', '', `${RARITY_WORD[it.rarity]} · Сила ${num(it.power)}`)), el('p', `state${idle || waits(p, it.uid) || s.hero.inCombat() ? '' : ' works'}`, line)),
-        it.charms.length ? roll(el('div', 'places', ...it.charms.map((_, i) => place(it, i)))) : el('p', 'empty', 'Чар на этой вещи нет.'));
+        el('header', 'charm-head', el('span', `nest ${it.rarity}`, itemPicture(it, 48)), el('div', '', el('h3', '', itemName(it)), el('p', '', t`${RARITY_WORD[it.rarity]} · Power ${num(it.power)}`)), el('p', `state${idle || waits(p, it.uid) || s.hero.inCombat() ? '' : ' works'}`, line)),
+        it.charms.length ? roll(el('div', 'places', ...it.charms.map((_, i) => place(it, i)))) : el('p', 'empty', t('This item has no charms.')));
       if (held) root.querySelector<HTMLElement>(`[data-spot="${held}"]`)?.focus();
     },
   };

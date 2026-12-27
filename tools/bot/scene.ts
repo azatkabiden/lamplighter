@@ -12,70 +12,70 @@ import { makeItem, starter } from '../../src/sim/loot/index.ts';
 import { createSim, newProfile } from '../../src/sim/sim.ts';
 import type { SimOptions } from '../../src/sim/sim.ts';
 
-/** Прогон целиком: по этой строке он повторяется шаг в шаг. */
+/** The whole run: it repeats tick for tick by this line. */
 export interface Plan {
-  /** '1-1' … '5-3', 'campaign', 'abyss' (спуск до гибели), 'trial' (три испытания одного дня, день по зерну), 'camp' (кампания с середины, из лагеря с угольками), 'test' (волны на пробной арене), 'boss.toad', 'boss.snuffer', 'raft', 'lift'. */
+  /** '1-1' … '5-3', 'campaign', 'abyss' (descent till death), 'trial' (three trials of one day, day by seed), 'camp' (campaign from the middle, from camp with embers), 'test' (waves on test arena), 'boss.toad', 'boss.snuffer', 'raft', 'lift'. */
   scene: string;
   diff: Difficulty;
   bot: string;
   seed: number;
-  /** Насколько Сила вещей выше рекомендованной. */
+  /** How much item Power is above recommended. */
   gear: number;
-  /** Предел, минут игрового времени. */
+  /** Limit, game minutes. */
   min: number;
-  /** campaign: сколько маяков зажечь на сложности diff. */
+  /** campaign: how many beacons to light on difficulty diff. */
   until: number;
-  /** Нарочная ошибка 'вид:шаг', проверка сторожа. */
+  /** Deliberate fault 'kind:tick', watchdog check. */
   fault: string;
-  /** Раз во сколько секунд сверять мир с его загруженной копией, 0 — никогда. */
+  /** Every how many seconds to compare the world with its loaded copy, 0 — never. */
   twin: number;
-  /** Имя прогресса из saves: 'campaign', 'abyss' и 'trial' начинаются с него, из лагеря. '' — новая игра. */
+  /** Progress name from saves: 'campaign', 'abyss' and 'trial' start with it, from camp. '' — new game. */
   save: string;
 }
-/** Прогресс по имени, текстом. Кладёт тот, кто умеет читать файлы: этот файл живёт и в браузере. */
+/** Progress by name, as text. Put by whoever can read files: this file lives in the browser too. */
 export const saves = new Map<string, string>();
 const BASE: Plan = { scene: '1-1', diff: 'dusk', bot: 'medium', seed: 1, gear: 0, min: 0, until: 15, fault: '', twin: 30, save: '' };
 
-/** Не одно место, а путь через лагерь. */
+/** Not one place but a path through camp. */
 export const tour = (p: Plan): boolean => p.scene === 'campaign' || p.scene === 'camp' || p.scene === 'abyss' || p.scene === 'trial';
-/** Предел, если не сказан: хулиган просто играет пять минут. */
+/** Limit if unspecified: hooligan just plays five minutes. */
 const minutes = (p: Plan): number => (p.bot === 'hooligan' ? 5 : tour(p) ? 15 * 45 : 40);
 
-/** Слова вида 'scene=1-1 seed=7'. */
+/** Words like 'scene=1-1 seed=7'. */
 export function readPlan(words: readonly string[]): Plan {
   const plan: Record<string, string | number> = { ...BASE };
   for (const word of words) {
     const at = word.indexOf('='), key = word.slice(0, at), v = word.slice(at + 1);
-    if (at < 1 || !(key in BASE)) throw new Error(`Не понимаю «${word}», есть: ${Object.keys(BASE).join(', ')}`);
+    if (at < 1 || !(key in BASE)) throw new Error(`Can't parse “${word}”, there are: ${Object.keys(BASE).join(', ')}`);
     plan[key] = typeof BASE[key as keyof Plan] === 'number' ? Number(v) : v;
-    if (Number.isNaN(plan[key])) throw new Error(`«${word}»: нужно число`);
+    if (Number.isNaN(plan[key])) throw new Error(`“${word}”: a number is required`);
   }
-  if (!DIFFICULTIES.includes(plan.diff as Difficulty)) throw new Error(`Нет сложности ${plan.diff}`);
+  if (!DIFFICULTIES.includes(plan.diff as Difficulty)) throw new Error(`No difficulty ${plan.diff}`);
   const out = plan as unknown as Plan;
-  if (!SCENES.includes(out.scene) && !data.levels[out.scene]) throw new Error(`Нет места ${out.scene}, есть уровни 1-1…5-3 и ${SCENES.join(', ')}`);
+  if (!SCENES.includes(out.scene) && !data.levels[out.scene]) throw new Error(`No spot ${out.scene}, there are levels 1-1…5-3 and ${SCENES.join(', ')}`);
   out.min ||= minutes(out);
   return out;
 }
 export const writePlan = (p: Plan): string => Object.entries(p).filter(([k, v]) => v !== (k === 'min' ? minutes(p) : BASE[k as keyof Plan]) || k === 'scene' || k === 'bot' || k === 'seed').map(([k, v]) => `${k}=${v}`).join(' ');
 
 const SCENES = ['campaign', 'camp', 'abyss', 'trial', 'test', 'boss.toad', 'boss.snuffer', 'raft', 'lift'];
-/** Волн на пробной арене до победы. */
+/** Waves on the test arena to victory. */
 export const WAVES = 5;
 
-/** Пока у мира нет своих кусков, вместо них пробные. Готовые миры не трогает. */
+/** While a world has no pieces of its own, test ones stand in. Finished worlds are left alone. */
 export function fillWorlds(): void {
   for (const world of Object.keys(data.worlds) as World5[]) {
     if (!Object.values(data.pieces).some((p) => p.world === world)) for (const p of sampleOf(world)) data.pieces[p.id] = p;
   }
 }
-/** Набросок перевозок, пока нет настоящих. */
+/** Sketch of transports until real ones exist. */
 function drafts(): Content[] {
   const has = (kind: keyof Content, id: string): boolean => content.some((c) => c[kind] && id in c[kind]);
   return has('platforms', 'raft') || has('platforms', 'lift') ? [] : [transport];
 }
 export const options = (): SimOptions => ({ extra: drafts() });
 
-/** Герой, каким он приходит на уровень: прошлые маяки, ожидаемый уровень, вещи силы power. Очки чар раскладывает сам бот. */
+/** Hero as they arrive at the level: past beacons, expected level, items of power power. The bot spends charm points itself. */
 export function equipped(power: number, number: number, diff: Difficulty, seed: number): Profile {
   const p = starter(newProfile()), rng = makeRng(seed, 'gear');
   const at = DIFFICULTIES.indexOf(diff);
@@ -97,7 +97,7 @@ export function begin(plan: Plan, o: SimOptions): Sim {
   const { scene, diff, seed } = plan, level = data.levels[scene];
   if (plan.save || scene === 'abyss' || scene === 'trial') {
     const text = saves.get(plan.save);
-    if (!text) throw new Error(`Нет прогресса «${plan.save}» для ${scene}: нужен save=файл`);
+    if (!text) throw new Error(`No progress “${plan.save}” for ${scene}: save=file is required`);
     const p = JSON.parse(text) as Profile;
     return createSim(homeRun(p, { difficulty: diff, power: 1 }, seed), p, o);
   }
@@ -106,15 +106,15 @@ export function begin(plan: Plan, o: SimOptions): Sim {
   if (scene === 'camp') {
     const p = equipped(power, 7, diff, seed);
     p.embers = 20000;
-    // Середина кампании: очки чар уже есть.
+    // Mid-campaign: charm points already exist.
     p.level = Math.max(p.level, 8);
-    // Легендарная и вещь посильнее того же рода: без них не проверить переплавку.
+    // A legendary and a stronger item of the same kind: without them transfer can't be tested.
     const legend = pick(makeRng(seed, 'legend'), Object.values(data.legends)), add = (list: Item[], up: number, rarity: Item['rarity'], id: string): void => { list.push(makeItem(p, legend.slot, legend.family, Math.max(1, Math.floor(power)) + up, rarity, id)); };
     add(p.bag, 0, 'legendary', legend.id);
     add(p.chest, 6, 'common', '');
     add(p.bag, 5, 'common', '');
     const s = createSim(homeRun(p, { difficulty: diff, power }, seed), p, o);
-    // Будто только что с победы: у Галки полный прилавок.
+    // As if just after victory: Galka's counter is full.
     s.loot.complete({ ...s.w.run, kind: 'campaign' });
     return s;
   }

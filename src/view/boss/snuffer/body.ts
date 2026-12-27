@@ -1,4 +1,4 @@
-// Гасильщик в бою: тело, тёмное пламя и трещины по фазам, облики прошлых боссов. Конец боя рисует он же, а вещи и время для него в finale.ts.
+// The Snuffer in combat: body, dark flame and cracks by phase, looks of past bosses. It also draws the end of the fight; things and time for it are in finale.ts.
 import * as THREE from 'three';
 import { Mob, type MobAct, type MobKind } from '../../anim/clips.ts';
 import { ease } from '../../anim/vec.ts';
@@ -11,7 +11,7 @@ import { toadKind } from '../toad/moves.ts';
 import { BIG, FLASH, kind, litter, SAT, USES } from './finale.ts';
 
 const B = 'boss/snuffer/', IGNAT = 'people/ignat', DEATH = 2.4, CHANGE = 3.2, PEAK = 1.7, LOWER = 1.4;
-/** Чью атаку помнит, каким движением её бьёт и во сколько раз тень меньше хозяина. */
+/** Whose attack it remembers, which motion strikes it and how many times smaller the shadow is than its owner. */
 const MEMORY: Readonly<Record<string, { model: string; clip: string; size: number; kind: (kit: Kit, model: string) => MobKind }>> = {
   'snuffer.roots': { model: 'boss/stump/stump', clip: 'stump.roots', size: 0.78, kind: kindOf(stumpKind) },
   'snuffer.jump': { model: 'boss/toad/toad', clip: 'toad.jump', size: 0.72, kind: kindOf(toadKind) },
@@ -21,7 +21,7 @@ const MEMORY: Readonly<Record<string, { model: string; clip: string; size: numbe
 const COMBO = ['snuffer.combo', 'combo.1', 'combo.2'];
 const q1 = new THREE.Quaternion(), RIGHT = new THREE.Vector3(1, 0, 0), v1 = new THREE.Vector3();
 
-/** Тень прошлого босса: та же туша, только из темноты. */
+/** Past boss shadow: the same body, only of darkness. */
 function ghost(kit: Kit, id: string) {
   const m = MEMORY[id], c = kit.copy(m.model, 'mob'), mob = new Mob(m.kind(kit, m.model)), act: MobAct = { id: m.clip, t: 0, touch: 1, total: 1 };
   c.actor.visible = false;
@@ -65,7 +65,7 @@ function make(kit: Kit, first: Foe): Own<Foe> {
       const d = a.data, q = a.action, act = choose(a, f), id = act?.id ?? '', { gone } = scene, phase = scene.phase(a, f), A = body.actor, O = old.actor, free = d.freeAt ? f.time - d.freeAt : -1, human = free >= FLASH;
       mob.update(at.x, at.z, at.turn, act, f.dt);
 
-      // ── облик: сам, тень прошлого босса или уже Игнат
+      // ── look: self, past boss shadow or already Ignat
       const form = q && MEMORY[q.id] && !d.peace ? q.id : '';
       if (form !== mask) {
         kit.fx.play('snuffer.shape', at.x, at.z);
@@ -77,7 +77,7 @@ function make(kit: Kit, first: Foe): Own<Foe> {
       A.visible = !a.hidden && !form && !human && !(gone && d.freeAt) && a.layer !== 'under';
       A.flash = at.flash ?? 0; A.scale = BIG * (gone ? Math.max(0.05, 1 - Math.max(0, gone - 1.4)) : 1); A.position.set(at.x, at.y, at.z); A.turn.setFromAxisAngle(UP, at.turn);
       A.tint.setScalar(gone ? Math.max(0.1, 1 - gone * 0.6) : 1);
-      // кувырок: поджался и катится вокруг своей середины
+      // somersault: tucked and rolls around its middle
       if (q?.id === 'snuffer.roll' && q.t >= q.windup) {
         const u = Math.min(1, (q.t - q.windup) / Math.max(0.01, (q.total - q.windup) * 0.88)), y = 0.62 * BIG;
         A.turn.multiply(q1.setFromAxisAngle(RIGHT, u * Math.PI * 2));
@@ -85,14 +85,14 @@ function make(kit: Kit, first: Foe): Own<Foe> {
       }
       mob.write(body.bones, A.row);
 
-      // ── темнота на плечах со второй фазы, с третьей сквозь маску идёт свет, и чем ближе фонарь, тем сильнее
+      // ── darkness on shoulders from phase two, from three light comes through the mask, stronger the closer the lantern
       dark += ((phase >= 1 && !d.peace && !gone ? 1 : 0) - dark) * ease(d.peace ? 1.6 : 5, f.dt);
       crack += ((phase >= 2 || d.peace ? 0.62 + 0.38 * Math.max(d.offer ?? 0, free >= 0 ? 1 : 0) : 0) - crack) * ease(9, f.dt);
       wear(gloom, body, mob, 'chest', Math.max(0.01, dark * (0.94 + 0.08 * Math.sin(f.clock * 11))), [0, 1.35, 0]); wear(cracks, body, mob, 'head', 1);
       gloom.actor.visible = A.visible && dark > 0.03; cracks.actor.visible = A.visible && crack > 0.05;
       gloom.actor.tint.setScalar(0.5 + 0.5 * dark + 0.15 * Math.sin(f.clock * 23)); cracks.actor.tint.setScalar(crack * crack * (1.1 + 0.25 * Math.sin(f.clock * 6) + 1.6 * (d.offer ?? 0)));
 
-      // ── под маской Игнат: та же поза, рост возвращается к человеческому
+      // ── under the mask Ignat: same pose, height returns to human
       O.visible = human && !gone;
       if (human) {
         if (!broke) { broke = true; bits = litter(kit); kit.fx.play('snuffer.free', at.x, at.z, { face: a.face }); }
@@ -102,7 +102,7 @@ function make(kit: Kit, first: Foe): Own<Foe> {
         if (gone) { bits?.free(); bits = null; } else bits?.set(at.x, at.y, at.z, at.turn, s);
       }
 
-      // ── дымка из-под полы: в темноте гуще
+      // ── haze from under the hem: thicker in dark
       if (A.visible && !d.peace && !gone && f.time - puff > (q?.id === 'snuffer.roll' ? 0.05 : phase >= 1 ? 0.2 : 0.35)) { puff = f.time; kit.fx.play(q?.id === 'snuffer.roll' ? 'snuffer.trail' : 'snuffer.wisp', at.x, at.z, { face: a.face }); }
       if (free >= 0 && !human && f.time - puff > 0.07) { puff = f.time; kit.fx.play('snuffer.peel', at.x, at.z); }
       if (d.tiredUntil > f.time && !q && f.time - puff > 0.55) { puff = f.time; kit.fx.play('snuffer.breath', at.x + Math.sin(at.turn) * 0.7, at.z + Math.cos(at.turn) * 0.7); }
@@ -118,7 +118,7 @@ export const snuffer: MobLook = {
   lamp: { at: [0, 2.2, 1.2], color: '#8f9cff', power: 9, range: 7 }, make,
 };
 
-/** Тьма: тень Игната стоит на месте взмаха и повторяет его, когда герой уже расслабился. */
+/** Darkness: Ignat's shadow stands at the swing spot and repeats it once the hero has relaxed. */
 export const echo: ThingLook = { uses: [B + 'snuffer'], make(kit: Kit, t: Thing): Own<Thing> {
   const body = kit.copy(B + 'snuffer', 'mob'), mob = new Mob(kind(kit, B + 'snuffer'), t.id), act: MobAct = { id: COMBO[t.data.n ?? 0], t: 0, touch: 1, total: 1 };
   return {

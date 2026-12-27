@@ -1,3 +1,4 @@
+import { t } from '../../core/text.ts';
 import type { Sim } from '../../core/api.ts';
 import type { Button, Item, StatusId } from '../../core/types.ts';
 import { FOREVER } from '../../core/types.ts';
@@ -9,7 +10,7 @@ import { sweep } from './sweep.ts';
 import { makeWake } from './wake.ts';
 import type { Wake } from './wake.ts';
 
-/** Перезарядка: шторка идёт по времени мира, страница трогается при запуске и раз в секунду ради числа. Отдаёт, идёт ли она. */
+/** Cooldown: the shade runs on world time, the page is touched at start and once a second for the number. Returns whether it's running. */
 function cooldown(box: HTMLElement): (from: number, ready: number, now: number) => boolean {
   const veil = el('i', 'veil'), left = el('b', 'left'), write = textCell(left), wait = classCell(box, 'wait'), move = sweep(veil, 'scaleY(1)', 'scaleY(0)');
   box.append(veil, left);
@@ -17,22 +18,22 @@ function cooldown(box: HTMLElement): (from: number, ready: number, now: number) 
     const on = ready > now;
     wait(on);
     move(on ? (now - from) / Math.max(1e-3, ready - from) : null);
-    // FOREVER: само не вернётся, секунды ни к чему
+    // FOREVER: won't return by itself, seconds pointless
     write(on && ready < FOREVER ? num(Math.ceil(ready - now)) : '');
     return on;
   };
 }
 
-/** Трата и готовность: то и другое будит. */
+/** Spending and readiness: both wake it. */
 function news(wake: Wake): (spent: number, ready: boolean) => void {
   const a = cell((_: number) => wake.poke()), b = cell((_: boolean) => wake.poke());
   return (spent, ready) => { a(spent); b(ready); };
 }
-/** Выстрелов мало, когда осталась такая доля запаса. */
+/** Shots are low when this share of stock is left. */
 const FEW = 0.25;
 
 const SHOWN: readonly StatusId[] = ['fire', 'cold', 'frozen', 'poison', 'slow', 'chill-immune'];
-/** Состояние на герое. Двух замедлений не бывает: сборка мира держит и сильное, и долгое, а видно одно, сильнейшее. */
+/** Status on the hero. There are never two slows: world assembly keeps a strong and a long one, but one shows, the strongest. */
 function statusToken(id: StatusId) {
   const pile = el('b', 'pile'), veil = el('i', 'drain'), root = el('span', `status ${id}`, veil, svg(icons[id]), pile), write = textCell(pile);
   root.setAttribute('role', 'img');
@@ -54,7 +55,7 @@ function statusToken(id: StatusId) {
   };
 }
 
-/** Полка внизу: оружие, здоровье и зелье, артефакты, фонарь. */
+/** Bottom shelf: weapon, health and potion, artifacts, lantern. */
 export function makeBar(host: HudHost) {
   const key = (action: Button): HTMLElement => keycap(() => host.label(action)).root;
   const slot = (action: Button, cls: string) => {
@@ -63,35 +64,35 @@ export function makeBar(host: HudHost) {
     return { root, pic, wake: makeWake(root) };
   };
 
-  // ─── Оружие
+  // ─── Weapon
   const weapon = (kind: 'melee' | 'ranged') => {
     const it = slot(kind, 'weapon');
     let shown: Item | null | undefined, family = '', legend = '';
     return {
       ...it,
-      /** Предмет тот же, пока совпадают семейство и легенда: в сохранении объекты новые. */
+      /** Same item while family and legend match: objects are new in saves. */
       set(item: Item | null): void {
         if (item === shown || (item && shown && item.family === family && item.legend === legend && item.rarity === shown.rarity)) { shown = item; return; }
         shown = item; family = item?.family ?? ''; legend = item?.legend ?? '';
         for (const r of ['common', 'rare', 'legendary', 'empty']) it.root.classList.toggle(r, r === (item?.rarity ?? 'empty'));
         it.wake.poke();
         it.pic.replaceChildren(...(item ? [itemPicture(item, 48)] : []));
-        it.root.setAttribute('aria-label', item ? itemName(item) : 'Пусто');
+        it.root.setAttribute('aria-label', item ? itemName(item) : t('Empty'));
       },
     };
   };
   const melee = weapon('melee'), ranged = weapon('ranged'), ammo = el('b', 'ammo'), ammoText = textCell(ammo), dry = classCell(ammo, 'dry'), few = classCell(ammo, 'few'), ammoLow = cell((_: number) => ranged.wake.poke());
   ranged.root.append(ammo);
 
-  // ─── Здоровье и зелье
-  const life = bar('health', 'Здоровье'), ward = el('i', 'ward fill-shield'), low = classCell(life.root, 'low');
+  // ─── Health and potion
+  const life = bar('health', t('Health')), ward = el('i', 'ward fill-shield'), low = classCell(life.root, 'low');
   life.root.querySelector('.pipe')!.append(ward);
   const guard = cell((v: number) => { ward.style.transform = `translateX(${(v - 1000) / 10}%)`; });
   const lifeWake = makeWake(life.root), hpNews = cell((_: number) => lifeWake.poke()), shieldNews = cell((_: number) => lifeWake.poke());
   const potion = slot('potion', 'potion'), potionWait = cooldown(potion.root);
-  const potionNews = news(potion.wake), potionPic = cell((id: string) => { potion.wake.poke(); potion.pic.replaceChildren(picture('potion', id, 48)); potion.root.setAttribute('aria-label', `Зелье: ${data.potions[id]?.name ?? 'нет'}`); });
+  const potionNews = news(potion.wake), potionPic = cell((id: string) => { potion.wake.poke(); potion.pic.replaceChildren(picture('potion', id, 48)); potion.root.setAttribute('aria-label', t`Potion: ${data.potions[id]?.name ?? t('none')}`); });
 
-  // ─── Артефакты
+  // ─── Artifacts
   const arts = ([0, 1, 2] as const).map((i) => {
     const it = slot((['art1', 'art2', 'art3'] as const)[i], 'art'), wait = cooldown(it.root), changed = news(it.wake);
     const put = cell((id: string) => {
@@ -100,16 +101,16 @@ export function makeBar(host: HudHost) {
       it.root.classList.toggle('empty', !def);
       it.root.classList.toggle('closed', closed);
       it.pic.replaceChildren(...(def ? [picture('artifact', id, 48)] : closed ? [svg(icons.lock, 'picture p48')] : []));
-      it.root.setAttribute('aria-label', def?.name ?? (closed ? `Откроется на ${HERO.artifactSlotLevels[i]}-м уровне` : 'Артефакта нет'));
+      it.root.setAttribute('aria-label', def?.name ?? (closed ? t`Unlocks at level ${HERO.artifactSlotLevels[i]}` : t('No artifact')));
     });
     return { ...it, wait, put, changed };
   });
 
-  // ─── Фонарь вспышки
+  // ─── Flash lantern
   const glow = el('i', 'glow'), glass = el('span', 'glass', glow);
   const lamp = el('div', 'flash', glass, svg('<svg viewBox="0 0 90 100"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M31 17C31-1 59-1 59 17" stroke="var(--night)" stroke-width="8"/><path d="M31 17C31-1 59-1 59 17" stroke="var(--brass)" stroke-width="4"/><circle cx="45" cy="57" r="35" stroke="var(--night)" stroke-width="10"/><circle cx="45" cy="57" r="35" stroke="var(--brass-dark)" stroke-width="6.5"/><path d="M12 47a35 35 0 0 1 66 0" stroke="var(--brass-light)" stroke-width="4"/><circle cx="45" cy="57" r="35" stroke="var(--brass)" stroke-width="3.4"/><path d="M45 24v66M14 57h62" stroke="var(--night)" stroke-width="5"/><path d="M45 24v66M14 57h62" stroke="var(--brass)" stroke-width="2"/></g><path d="M29 15h32l5 10H24z" fill="var(--brass)" stroke="var(--night)" stroke-width="3" stroke-linejoin="round"/></svg>', 'cage'), key('flash'));
   lamp.setAttribute('role', 'img');
-  const lampWait = cooldown(glass), charge = cell((v: number) => { glow.style.transform = `translateY(${100 - v}%)`; lamp.setAttribute('aria-label', `Вспышка: ${v}%`); }), full = classCell(lamp, 'full'), lampWake = makeWake(lamp), lampNews = news(lampWake);
+  const lampWait = cooldown(glass), charge = cell((v: number) => { glow.style.transform = `translateY(${100 - v}%)`; lamp.setAttribute('aria-label', t`Flash: ${v}%`); }), full = classCell(lamp, 'full'), lampWake = makeWake(lamp), lampNews = news(lampWake);
 
   const tokens = SHOWN.map((id) => ({ id, ...statusToken(id) }));
   const statuses = el('div', 'statuses', ...tokens.map((t) => t.root));
@@ -121,21 +122,21 @@ export function makeBar(host: HudHost) {
   const where: Record<string, [HTMLElement, Wake]> = { potion: [potion.root, potion.wake], flash: [lamp, lampWake], ammo: [ranged.root, ranged.wake] };
   return {
     root,
-    /** Крупный масштаб в маленьком окне: полка ужимается, но не уходит за край. */
+    /** Big scale in a small window: the shelf shrinks but doesn't go off the edge. */
     resize(): void {
       root.style.setProperty('--fit', '1');
       const [left, mid, right] = [...root.children].map((c) => (c as HTMLElement).offsetWidth), need = mid + 2 * Math.max(left, right) + 2 * parseFloat(getComputedStyle(root).columnGap || '0') + 16;
       root.style.setProperty('--fit', Math.min(1, innerWidth / need).toFixed(3));
     },
-    /** Отказ: гнездо качнётся. */
+    /** Refusal: the slot wobbles. */
     deny(what: string): void {
       const s = where[what] ?? null;
       if (s) { replay(s[0], 'deny'); s[1].poke(); }
     },
     denySlot(i: number): void { replay(arts[i].root, 'deny'); arts[i].wake.poke(); },
-    /** Новое место: полка показывается целиком и тает. */
+    /** New place: shelf shows whole and fades. */
     wake(): void { for (const w of [melee.wake, ranged.wake, lifeWake, potion.wake, lampWake, ...arts.map((a) => a.wake)]) w.poke(); },
-    /** dt: настоящие секунды, 0 на паузе. */
+    /** dt: real seconds, 0 on pause. */
     update(s: Sim, dt: number): void {
       const { hero: h, profile: p, cooldowns: cd, time: now } = s.w, me = s.actor(h.id);
       if (!me) return;
@@ -183,7 +184,7 @@ export function makeBar(host: HudHost) {
     },
   };
 }
-/** Строка собирается, только когда число сменилось. */
+/** The string is built only when the number changed. */
 let memo = { hp: -1, max: -1, shield: -1, text: '' };
 function shieldText(hp: number, max: number, shield: number): string {
   if (memo.hp !== hp || memo.max !== max || memo.shield !== shield) memo = { hp, max, shield, text: `${num(hp)} / ${num(max)}${shield ? ` +${num(shield)}` : ''}` };

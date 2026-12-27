@@ -1,4 +1,4 @@
-// Пень-Дед: облик, эффекты и имена звуков.
+// Old Man Stump: look, effects and sound names.
 import type { Effect, Puff } from '../../fx/look.ts';
 import type { ViewContent } from '../../stage/types.ts';
 import { asleep, stump, twin } from './body.ts';
@@ -23,7 +23,7 @@ export const look: ViewContent = {
   fx: [{
     effects: {
       'stump.rise': { puffs: [dust(26, 0.9, { from: 1.3, over: 0.4 }), clods(26, { from: 1.4, over: 0.35, speed: [3, 7] }), leaves(10, { y: [0.2, 0.6] })], marks: [{ shape: 'crack', ink: 'soot', size: [3, 3.4], life: 4 }] },
-      // рёв: кольца от рта, листья с деревьев
+      // roar: rings from mouth, leaves from trees
       'stump.roar': { puffs: [leaves(34, { from: 2, speed: [4, 9], y: [1.5, 3.4] }), dust(24, 0.9, { from: 1.4, speed: [4, 8] })], marks: [{ shape: 'ring', ink: 'teal', size: [1.4, 8], life: 0.6, band: 0.25 }, { shape: 'ring', ink: 'teal', size: [1.2, 6], life: 0.65, delay: 0.16, band: 0.16 }], lamp: { ink: 'teal', power: 18, range: 11, life: 0.8, y: 2.2 } },
       'stump.land': { puffs: [dust(16, 0.8, { from: 1 }), leaves(8)] },
       'stump.sit': { puffs: [dust(18, 0.8, { from: 1.2, speed: [1, 3] }), leaves(14, { y: [1.5, 3.2], speed: [0.6, 2] })] },
@@ -32,7 +32,7 @@ export const look: ViewContent = {
       'stump.burn': { puffs: [flames(2), embers(2)], lamp: { ink: 'fire', power: 7, range: 7, life: 0.3, y: 0.6 } },
       'stump.burst': { puffs: [chips(34, { y: [0.8, 2.8], from: 1 }), embers(34, { y: [0.8, 2.6], speed: [3, 7], from: 1 }), dust(24, 0.9, { from: 1.3, speed: [4, 8] }), leaves(24, { speed: [4, 8] })], marks: [{ shape: 'ring', ink: 'ember', size: [1.2, 7.5], life: 0.55, band: 0.24 }, { shape: 'crack', ink: 'soot', size: [3.8, 4.2], life: 5 }], lamp: { ink: 'fire', power: 30, range: 12, life: 0.8, y: 2 } },
       'stump.snore': { puffs: [leaves(2, { from: 0.2, y: [1.2, 1.5], speed: [0.3, 0.8], fall: 0.6 }), { shape: 'mote', ink: 'warm', n: 3, size: [0.12, 0.04], life: [1.2, 2], speed: [0.2, 0.5], lift: 1, fall: -0.3, from: 0.3, y: [1.2, 1.6] }] },
-      // общий «phase» играет в начале, пока деда корёжит: своё пламя позже
+      // the common "phase" plays at the start while the old man writhes: own flame later
       'phase.stump': { puffs: [dust(14, 0.7, { from: 1.2 }), chips(8, { over: 1.4, y: [0.8, 2.6], speed: [1.5, 4] }), embers(26, { over: 1.5, y: [0.6, 2.6] })], lamp: { ink: 'ember', power: 10, range: 8, life: 1.6, y: 1.8 } },
       'stump.root.out': { puffs: [clods(1.6, { on: 'line', per: true, from: 0.5, speed: [2, 6] }), dust(1, 0.7, { on: 'line', per: true, from: 0.4, speed: [0.6, 2] })] },
       'windup.stump.roots': { puffs: [clods(10, { from: 1.6, over: 0.6, speed: [0.6, 1.6] })] },
@@ -50,7 +50,7 @@ export const look: ViewContent = {
       'end.stump.cone': { puffs: [{ shape: 'splinter', ink: 'wood', n: 7, size: [0.2, 0.12], life: [0.3, 0.6], speed: [2, 5], lift: 0.5, fall: 10, spin: 1.5 }] },
       'prop.stump.log.burnt': { puffs: [flames(26, { from: 1.4, y: [0.2, 0.8], size: [0.9, 0.2] }), embers(20, { from: 1.2 })], lamp: { ink: 'fire', power: 24, range: 10, life: 0.8, y: 1 } },
       'kill.stump.twin': { puffs: [{ shape: 'puff', ink: 'shade', n: 26, size: [0.9, 1.8], life: [0.5, 1], speed: [1, 4], from: 0.8, y: [0.3, 2.8] }, { shape: 'mote', ink: 'teal', n: 14, size: [0.16, 0.05], life: [0.5, 1], speed: [1, 3], lift: 0.8, from: 0.6, y: [0.8, 2.4] }] },
-      // злость выходит светом: золотой столб, пыльца и листья медленно оседают
+      // anger leaves as light: a golden pillar, pollen and leaves settle slowly
       'kill.stump': {
         puffs: [{ shape: 'mote', ink: 'light', n: 46, size: [0.2, 0.05], life: [1.4, 3], speed: [0.8, 3], lift: 0.9, fall: -0.5, from: 1.2, y: [0.4, 3], over: 2.4, key: true }, { shape: 'puff', ink: 'shade', n: 9, size: [0.4, 0.9], life: [0.6, 1.1], speed: [2, 5], from: 0.8, y: [0.8, 2.6] }, leaves(40, { over: 2.6, y: [2.5, 4.5], speed: [0.6, 2.6], fall: 1.2, life: [1.4, 2.6] }), dust(20, 0.9, { from: 1.2 })],
         marks: [{ shape: 'ring', ink: 'gold', size: [1, 10], life: 1.1, band: 0.3 }, { shape: 'pool', ink: 'warm', size: [2, 5], life: 3.4, alpha: 0.5 }],

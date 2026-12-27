@@ -8,13 +8,13 @@ import { data } from '../../data/index.ts';
 const { twin, icy } = Object.fromEntries(Object.values(data.elites).map((e) => [e.id, e.numbers])), breath = data.elites['last-breath'].numbers;
 const chill = blow({ tag: 'elite.icy', kind: 'zone', element: 'cold', area: true, statuses: [status({ id: 'cold', stacks: icy.stacks })] });
 
-/** Половина та же, что была: свойства, хозяин, бой. Здоровья у каждой четверть прежнего. */
+/** Same half as before: traits, owner, fight. Each has a quarter of the old health. */
 function split(s: Sim, me: Actor, p: Perk): void {
   const hp = me.maxHp * twin.share, now = s.w.time;
   s.ai.interrupt(me);
   me.hpFloor = 0;
   me.hp = me.maxHp = hp;
-  // щит считан от прежнего здоровья и делится вместе с ним
+  // shield is counted from the old health and split with it
   me.shield *= twin.share;
   const at = s.nav.nearest(me.x - sin(me.face) * me.r * 2.5, me.z + cos(me.face) * me.r * 2.5, me.r);
   const b = s.ai.spawn(me.def, at.x, at.z, { rank: 'elite', power: me.power, team: me.team, face: me.face, group: me.ai.group, elite: me.perks.filter((it) => it.id.startsWith('elite.')).map((it) => it.id) });
@@ -29,7 +29,7 @@ function split(s: Sim, me: Actor, p: Perk): void {
 export const death: Content = {
   perks: {
     'elite.twin': {
-      // Половину здоровья одним ударом не проскочить: раздвоится всегда.
+      // Half health can't be skipped with one hit: it always splits.
       equip(_s, me) { me.hpFloor = me.maxHp * twin.at; },
       step(s, me, p) {
         if (p.data.split) return;
@@ -38,7 +38,7 @@ export const death: Content = {
       },
       died(s, me, p) {
         const other = p.data.pair ? s.actor(p.data.pair) : null;
-        // Награда одна, с последней половины.
+        // One reward, from the last half.
         if (other && !other.dead) me.reward = me.charge = 0;
       },
     },

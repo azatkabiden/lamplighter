@@ -1,4 +1,4 @@
-// Эталон F2 под Linux. node tools/perf/ref.ts dump | node tools/perf/ref.ts shot=0 w=1280 h=720 n=2 out=ref-0
+// F2 reference on Linux. node tools/perf/ref.ts dump | node tools/perf/ref.ts shot=0 w=1280 h=720 n=2 out=ref-0
 import { launch, onNext, serve } from './browser.ts';
 
 const args = process.argv.slice(2);

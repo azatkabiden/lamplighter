@@ -1,4 +1,4 @@
-// Настоящий serve.py и настоящий Chromium. Полный прогон обрывов: CRASHES=200 node --test src/app/save/browser.test.ts
+// Real serve.py and real Chromium. Full interruption run: CRASHES=200 node --test src/app/save/browser.test.ts
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
@@ -23,17 +23,17 @@ before(async () => {
   writeFileSync(join(work, 'index.html'), `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><script type="module" src="${join(import.meta.dirname, 'browser.page.ts')}"></script>`);
   await build({ root: work, configFile: false, logLevel: 'warn', base: './', build: { target: 'es2022', outDir: join(work, 'dist') } });
 });
-/** Кого упавшая проверка не успела закрыть: живой ребёнок не даёт процессу кончиться. */
+/** Whom a failed check did not manage to close: a live child keeps the process from ending. */
 const children = new Set<ChildProcess>();
 after(() => { for (const p of children) p.kill('SIGKILL'); rmSync(work, { recursive: true, force: true }); });
 
 interface Server { url: string; dir: string; kill(signal?: NodeJS.Signals): Promise<void> }
-/** Медленный диск: каждая запись ждёт до 0,6 с, как настоящий fsync под нагрузкой. */
+/** Slow disk: each write waits up to 0.6 s, like a real fsync under load. */
 const SLOW = `import sys, time, random; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv.pop(1)); import serve
 real = serve.Saves.save
 def save(*a): time.sleep(random.random() * .6); real(*a)
 serve.Saves.save = save; serve.main()`;
-/** Полный диск: пока в папке лежит файл full, первый сброс на диск отвечает ENOSPC. /dev/full есть не везде. */
+/** Full disk: while the folder holds a file full, the first flush to disk answers ENOSPC. /dev/full is not everywhere. */
 const FULL = `import sys, os, errno; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv.pop(1)); import serve
 real = serve.sync
 def sync(fd):
@@ -46,20 +46,20 @@ async function server(dir: string, wrap = ''): Promise<Server> {
   const p: ChildProcess = spawn('python3', [...(wrap ? ['-c', wrap, join(ROOT, 'shell')] : [join(ROOT, 'shell/serve.py')]), '--dist', join(work, 'dist')], { env: { ...process.env, FONAR_SAVES: dir }, stdio: ['ignore', 'pipe', 'ignore'] });
   children.add(p);
   const gone = new Promise<void>((ok) => p.once('exit', () => { children.delete(p); ok(); }));
-  const url = await new Promise<string>((ok, no) => { p.stdout!.once('data', (d: Buffer) => ok(d.toString().trim().replace(/\/$/, ''))); void gone.then(() => no(new Error('serve.py не запустился'))); });
+  const url = await new Promise<string>((ok, no) => { p.stdout!.once('data', (d: Buffer) => ok(d.toString().trim().replace(/\/$/, ''))); void gone.then(() => no(new Error('serve.py did not start'))); });
   return { url, dir, async kill(signal = 'SIGKILL') { p.kill(signal); await gone; } };
 }
 type Result = { state: string; count: number; tick: number; hp: number; flash: number; removed?: string; created?: string };
 
-/** Остались следы незаконченной записи: обрыв пришёлся на неё. */
+/** Traces of an unfinished write remain: the interruption hit it. */
 function torn(dir: string): boolean {
   if (existsSync(join(dir, 'slot1.tmp'))) return true;
   const [a, b] = ['slot1.json', 'slot1.1.json'].map((n) => statSync(join(dir, n), { throwIfNoEntry: false }));
   return !!a && !!b && a.ino === b.ino;
 }
 
-test(`обрывы в случайный миг: ${CRASHES}`, { timeout: 1_800_000 }, async (t) => {
-  const kinds = { сервер: 0, браузер: 0, оба: 0 };
+test(`cuts at a random moment: ${CRASHES}`, { timeout: 1_800_000 }, async (t) => {
+  const kinds = { server: 0, browser: 0, both: 0 };
   let done = 0, inWrite = 0, fresh = 0;
   const worker = async (id: number): Promise<void> => {
     const dir = join(work, `saves-${id}`);
@@ -75,15 +75,15 @@ test(`обрывы в случайный миг: ${CRASHES}`, { timeout: 1_800_0
       await page.goto(s.url);
       await page.waitForFunction(() => 'result' in window);
       assert.deepEqual(errors, []);
-      // Возврат в игру видит всё, что было на диске до прошлого обрыва.
+      // Returning to the game sees everything that was on disk before the last interruption.
       const back = await page.evaluate(() => (window as unknown as { result: Result }).result);
-      assert.ok(back.count >= floor, `обрыв ${n}: вернулось ${back.count}, было ${floor}`);
-      // Изредка обрываем и самую первую запись.
+      assert.ok(back.count >= floor, `cut ${n}: got back ${back.count}, had ${floor}`);
+      // Occasionally interrupt the very first write too.
       await new Promise((r) => setTimeout(r, Math.random() * 500));
-      const kind = (['сервер', 'браузер', 'оба'] as const)[n % 3];
+      const kind = (['server', 'browser', 'both'] as const)[n % 3];
       kinds[kind]++;
-      if (kind !== 'браузер') await s.kill();
-      if (kind !== 'сервер') { b.process().kill('SIGKILL'); await new Promise((r) => setTimeout(r, 30)); }
+      if (kind !== 'browser') await s.kill();
+      if (kind !== 'server') { b.process().kill('SIGKILL'); await new Promise((r) => setTimeout(r, 30)); }
       await s.kill();
       b.process().kill('SIGKILL');
       if (torn(dir)) inWrite++;
@@ -91,20 +91,20 @@ test(`обрывы в случайный миг: ${CRASHES}`, { timeout: 1_800_0
       const again = await server(dir);
       const f = await find(serveHost(again.url), 'slot1');
       await again.kill();
-      if (f.state === 'empty') { assert.equal(sure, 0, `обрыв ${n}: место пропало`); fresh++; continue; }
-      assert.ok(f.state === 'ok', `обрыв ${n}: ${f.state}`);
+      if (f.state === 'empty') { assert.equal(sure, 0, `cut ${n}: slot lost`); fresh++; continue; }
+      assert.ok(f.state === 'ok', `cut ${n}: ${f.state}`);
       const { w } = JSON.parse(f.body) as Body, count = w.profile.counters.try ?? 0;
-      assert.ok(count >= sure, `обрыв ${n}: сохранено ${count}, на диске уже было ${sure}`);
-      assert.deepEqual([w.run.opened.length, w.profile.embers], [count, count * 10], 'сундук, вещь и счётчик разошлись');
-      if (n % 10 === 0) assert.ok(resume(JSON.parse(f.body) as Body).sim, 'мир не запустился');
+      assert.ok(count >= sure, `cut ${n}: saved ${count}, disk already had ${sure}`);
+      assert.deepEqual([w.run.opened.length, w.profile.embers], [count, count * 10], 'chest, item and counter diverged');
+      if (n % 10 === 0) assert.ok(resume(JSON.parse(f.body) as Body).sim, 'world did not start');
       floor = count;
     }
   };
   await Promise.all(Array.from({ length: WORKERS }, (_, id) => worker(id)));
-  t.diagnostic(`обрывов ${done >= CRASHES ? CRASHES : done}: ${JSON.stringify(kinds)}; посреди записи ${inWrite}, до первой записи ${fresh}`);
+  t.diagnostic(`cuts ${done >= CRASHES ? CRASHES : done}: ${JSON.stringify(kinds)}; mid-write ${inWrite}, before first write ${fresh}`);
 });
 
-/** Одно окно с одной папкой сохранений. */
+/** One window with one save folder. */
 async function game(t: { after(f: () => Promise<void>): void }, name: string, wrap = ''): Promise<{ s: Server; c: BrowserContext }> {
   const s = await server(join(work, name), wrap);
   t.after(() => s.kill());
@@ -121,7 +121,7 @@ const result = async (c: BrowserContext, url: string, page?: Awaited<ReturnType<
   return { p, r: await p.evaluate(() => (window as unknown as { result: Result }).result) };
 };
 
-test('закрытие, перезагрузка и уход со страницы сохраняют последний миг полного мира', async (t) => {
+test('close, reload and leaving the page save the last moment of the full world', async (t) => {
   const { s, c } = await game(t, 'leave');
   for (const how of ['close', 'reload', 'away', 'close'] as const) {
     const { p } = await result(c, `${s.url}/?calm&steps`);
@@ -143,7 +143,7 @@ test('закрытие, перезагрузка и уход со страниц
 });
 
 const HANDOVERS = Number(process.env.HANDOVERS ?? 16);
-test(`передача места другому окну: ${HANDOVERS}, последний миг цел`, { timeout: 900_000 }, async (t) => {
+test(`slot handover to another window: ${HANDOVERS}, last moment intact`, { timeout: 900_000 }, async (t) => {
   let done = 0, lost = 0;
   await Promise.all(Array.from({ length: 4 }, async (_, id) => {
     const dir = join(work, `relay-${id}`), s = await server(dir, id % 2 === 1 ? SLOW : ''), b = await launch(), c = await b.newContext();
@@ -157,7 +157,7 @@ test(`передача места другому окну: ${HANDOVERS}, пос�
       while (done++ < HANDOVERS) {
         const next = await idle(), n = done;
         let got: Promise<number>;
-        // Второе окно то уже ждёт, то приходит сразу после ухода первого.
+        // The second window either already waits or arrives right after the first leaves.
         if (n % 2) { got = grab(next); await new Promise((r) => setTimeout(r, Math.random() * 60)); await now.close({ runBeforeUnload: true }); } else { await now.close({ runBeforeUnload: true }); await new Promise((r) => setTimeout(r, Math.random() * 60)); got = grab(next); }
         const came = await got;
         if (came !== count + 1) lost++;
@@ -166,11 +166,11 @@ test(`передача места другому окну: ${HANDOVERS}, пос�
       }
     } finally { await b.close(); await s.kill(); }
   }));
-  t.diagnostic(`передач ${HANDOVERS}, потерян последний миг: ${lost}`);
+  t.diagnostic(`handovers ${HANDOVERS}, last moment lost: ${lost}`);
   assert.equal(lost, 0);
 });
 
-test('две вкладки: вторая не открывает, не удаляет и не создаёт, после закрытия первой открывает', async (t) => {
+test('two tabs: the second does not open, delete or create, opens after the first closes', async (t) => {
   const { s, c } = await game(t, 'tabs');
   const one = await result(c, `${s.url}/?hold`);
   assert.equal(one.r.state, 'ok');
@@ -181,7 +181,7 @@ test('две вкладки: вторая не открывает, не удал
   assert.equal((await result(c, s.url, two.p)).r.state, 'ok');
 });
 
-test('нет места на диске: прежнее цело, игра идёт, место появилось — запись догоняет', async (t) => {
+test('no disk space: old data intact, game goes on, space appears and writing catches up', async (t) => {
   const { s, c } = await game(t, 'full', FULL);
   const { p } = await result(c, `${s.url}/?hold`);
   const flush = (): Promise<unknown> => p.evaluate(async () => { const { writer } = window as unknown as { writer: import('./index.ts').Writer }; return [await writer.flush(), writer.state.failed]; });
@@ -194,7 +194,7 @@ test('нет места на диске: прежнее цело, игра ид�
   assert.deepEqual(await flush(), [true, null]);
 });
 
-test('битый файл и битые копии на диске', async (t) => {
+test('broken file and broken copies on disk', async (t) => {
   const { s, c } = await game(t, 'broken');
   const { p } = await result(c, `${s.url}/?hold`);
   for (let i = 0; i < 4; i++) await p.evaluate(() => (window as unknown as { writer: import('./index.ts').Writer }).writer.flush());
@@ -211,17 +211,17 @@ test('битый файл и битые копии на диске', async (t) =
   assert.equal((await at()).state, 'broken');
 });
 
-test('запись полного мира занимает в кадре не больше 2 мс', async (t) => {
+test('writing a full world takes no more than 2 ms per frame', async (t) => {
   const { s, c } = await game(t, 'cost');
   const { p } = await result(c, s.url);
   await p.waitForFunction(() => (window as unknown as { costs: number[][] }).costs.every((a) => a.length > 150), undefined, { timeout: 60_000 });
   const costs = await p.evaluate(() => (window as unknown as { costs: number[][] }).costs);
-  t.diagnostic(`мир ${(statSync(join(s.dir, 'slot1.json')).size / 1024).toFixed(0)} КБ`);
-  // Машина общая: берём лучшую из серий по 25 записей, в ней 95% кадров обязаны уложиться. Хвост по всем записям в отчёте.
-  ['снять', 'проверить', 'сумма', 'отдать'].forEach((name, k) => {
+  t.diagnostic(`world ${(statSync(join(s.dir, 'slot1.json')).size / 1024).toFixed(0)} KB`);
+  // Shared machine: take the best of series of 25 writes, in it 95% of frames must fit. The tail over all writes is in the report.
+  ['capture', 'verify', 'checksum', 'hand off'].forEach((name, k) => {
     const at = (a: number[], q: number): number => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * q)];
     const all = costs[k], runs = Array.from({ length: Math.floor(all.length / 25) }, (_, n) => at(all.slice(n * 25, n * 25 + 25), 0.95)), best = Math.min(...runs);
-    t.diagnostic(`${name}: лучшая серия 95% ${best.toFixed(2)}; все: середина ${at(all, 0.5).toFixed(2)}, 95% ${at(all, 0.95).toFixed(2)}, худший ${at(all, 1).toFixed(2)} мс из ${all.length}`);
-    assert.ok(best <= 2, `${name}: ${best.toFixed(2)} мс`);
+    t.diagnostic(`${name}: best series 95% ${best.toFixed(2)}; all: median ${at(all, 0.5).toFixed(2)}, 95% ${at(all, 0.95).toFixed(2)}, worst ${at(all, 1).toFixed(2)} ms of ${all.length}`);
+    assert.ok(best <= 2, `${name}: ${best.toFixed(2)} ms`);
   });
 });

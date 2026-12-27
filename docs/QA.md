@@ -1,59 +1,60 @@
-# Проверка
+# Checks
 
-## Что значит «готово»
+## What “done” means
 
-1. `node tools/check.ts` зелёный: типы, тесты, границы слоёв, запреты в `sim`, пределы размеров.
-2. Критерий проверен числом или снимком.
-3. Результат просмотрен глазами: картинка в `shots/`, для звука спектр и громкость.
-4. Находки исправлены, проверка повторена.
+1. `node tools/check.ts` is green: types, tests, layer borders, bans in `sim`, size limits.
+2. The criterion is verified with a number or a screenshot.
+3. The result has been looked at by eye: a picture in `shots/`, for sound the spectrum and loudness.
+4. Findings are fixed, the check is repeated.
 
-## Как проверяется то, что не измерить
+## How to check what cannot be measured
 
-- **«Не хуже эталона», «читается», «видно без подписи»:** снимки смотрят вперемешку, без названий и подсказок: где герой, кто угрожает, куда ударят, что делает вещь. Порог 9 из 10.
-- **Достижения и награды** получаются только командами игрока, прямой вызов выдачи в тесте запрещён.
-- **Обрывы сохранений:** не меньше 50 из 200 через `kill -9` настоящего `.app`.
-- **«Сам по себе» и «вместе»:** система проверяется отдельно на заглушках и ещё раз в собранной игре. Не проверенное вместе не считается готовым.
-- **Нажатия:** длинные прогоны идут режимом `--bot`. Короткий прогон (первый запуск, меню, 1-1, полный экран, выход) делается системными нажатиями, для него нужен разблокированный и свободный Mac.
+- **“Not worse than the reference”, “readable”, “clear without a caption”:** screenshots are viewed shuffled, without names or hints: where is the hero, who is the threat, where will the hit land, what does the item do. The threshold is 9 of 10.
+- **Achievements and rewards** are earned only with player commands; a direct call that grants them is forbidden in a test.
+- **Interrupted saves:** at least 50 of 200 through `kill -9` of the real `.app`.
+- **“On its own” and “together”:** a system is checked separately on stubs and once more in the assembled game. What was not checked together is not done.
+- **Key presses:** long runs use the `--bot` mode. A short run (first launch, menu, 1-1, full screen, quit) is made with system key presses; it needs an unlocked and free Mac.
 
-## Ошибки
+## Bugs
 
-| Важность | Пример | Правило |
+| Severity | Example | Rule |
 |---|---|---|
-| Критичная | вылет, потеря прогресса, тупик | чинится сразу, остальное ждёт |
-| Крупная | вещь не работает, несправедливая атака, рывок | до следующей правки |
-| Мелкая | кривой стык, опечатка | до выпуска |
+| Critical | crash, lost progress, dead end | fixed at once, the rest waits |
+| Major | an item does not work, an unfair attack, a jerk | before the next change |
+| Minor | a crooked joint, a typo | before release |
 
-На каждую исправленную ошибку логики сначала пишется тест, который её ловит. Причину ищем в источнике, проверку не ослабляем.
+For every fixed logic bug a test that catches it is written first. We look for the cause at the source and do not weaken the check.
 
-## Автоматика
+## Automation
 
-| Инструмент | Что ловит |
+| Tool | What it catches |
 |---|---|
-| Тесты `sim` | каждое правило, чара, свойство, предел |
-| Генератор | 10 000 карт на уровень: проходимость, ширина, тупики, награды |
-| Бот (слабый, средний, сильный) | проходит всё через те же команды, что и человек; застревания, тупики, вечные бои |
-| Бот-хулиган | случайные нажатия, пауза в любой момент, смена вещей в бою, выход и возврат, сворачивание окна |
-| Симулятор баланса | одиночные вещи, пары свойств, 200 лучших сборок, границы BALANCE |
-| Поиск дыр | бот ищет способ получить угольки, вещи, опыт или жизни из ничего: выход, повтор, смена вещей, призванные |
-| `checkGrip` | каждый кадр каждой анимации с каждой вещью и бронёй |
-| `checkModels` | пересечения, дыры, вывернутые грани, висящие куски, бюджеты |
-| Сохранения | 200 обрывов, битый файл, старая версия, полный диск |
-| Снимки | каждый экран × состояние × размер; каждый уровень холодный и тёплый; каждая атака босса |
-| Замеры | кадр, память за 30 минут, загрузка, первое появление эффектов |
-| `tools/perf/memory.ts` | настоящая оболочка, все пути смены места: в памяти живы не больше двух сцен |
+| `sim` tests | every rule, charm, property, limit |
+| Generator | 10,000 maps per level: passability, width, dead ends, rewards |
+| Bot (weak, medium, strong) | goes through everything with the same commands as a person; getting stuck, dead ends, endless fights |
+| Hooligan bot | random key presses, pause at any moment, item swaps in combat, quit and return, minimizing the window |
+| Balance simulator | single items, pairs of properties, the 200 best builds, BALANCE bounds |
+| Exploit search | the bot looks for a way to get embers, items, XP or lives out of nothing: quitting, repeating, swapping items, the summoned |
+| `checkGrip` | every frame of every animation with every item and armor |
+| `checkModels` | intersections, holes, inverted faces, floating pieces, budgets |
+| Saves | 200 interruptions, a broken file, an old version, a full disk |
+| Screenshots | every screen × state × size; every level cold and warm; every boss attack |
+| Measurements | frame, memory over 30 minutes, loading, first appearance of effects |
+| `tools/perf/memory.ts` | the real shell, all ways of changing places: at most two scenes alive in memory |
+| `src/lang/lang.test.ts` | texts without a translation, extra entries, lost values |
 
-Замеры видеокарты идут по одному. Ошибка в консоли или предупреждение шейдера: проверка красная.
+Graphics card measurements run one at a time. A console error or a shader warning makes the check red.
 
-**Все тесты:** четыре вызова подряд `node --test --test-concurrency=4 <части>`: `"src/{sim,data}/**/*.test.ts" "src/app/{save,game}/**/*.test.ts"` 2,5–3 мин, `"src/ui/**/*.test.ts"` 3 мин, `"tools/**/*.test.ts" "models/**/*.test.ts"` 3,5 мин, `"src/{core,view,audio}/**/*.test.ts" "src/app/*.test.ts" "src/app/{input,story}/**/*.test.ts"` 1 мин; всего около 10 мин на 10 ядрах, по частям ни один вызов не упирается в предел времени.
+**All tests:** four calls in a row of `node --test --test-concurrency=4 <parts>`: `"src/{sim,data}/**/*.test.ts" "src/app/{save,game}/**/*.test.ts"` 2.5–3 min, `"src/ui/**/*.test.ts"` 3 min, `"tools/**/*.test.ts" "models/**/*.test.ts"` 3.5 min, `"src/{core,lang,view,audio}/**/*.test.ts" "src/app/*.test.ts" "src/app/{input,story}/**/*.test.ts"` 1 min; about 10 min in total on 10 cores. Split this way, no call hits the time limit.
 
-## Перед выпуском
+## Before a release
 
-**Выпуск только когда:**
-- нет открытых ошибок;
-- 300 прохождений кампании ботами без вылетов и тупиков, 50 из них с бот-хулиганом;
-- кампания пройдена от первого запуска до титров в готовом `.app` режимом `--bot`, начало игры ещё и системными нажатиями;
-- повтор боя по зерну одинаков в Node и в `.app`;
-- все границы BALANCE и бюджеты ARCHITECTURE выдержаны;
-- каждый документ сверен с игрой, расхождения устранены.
+**Release only when:**
+- there are no open bugs;
+- 300 campaign playthroughs by bots without crashes and dead ends, 50 of them with the hooligan bot;
+- the campaign is played from the first launch to the credits in the ready `.app` in `--bot` mode, the beginning also with system key presses;
+- a combat replay by seed is the same in Node and in the `.app`;
+- all BALANCE bounds and ARCHITECTURE budgets hold;
+- every document is compared with the game, differences are removed.
 
-Удовольствие от боя, музыка на слух, юмор и настоящий сон Mac машиной не проверяются. Их оценивает человек.
+The joy of combat, music by ear, humor and real Mac sleep are not checked by a machine. A person judges them.

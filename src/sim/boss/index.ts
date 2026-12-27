@@ -6,28 +6,28 @@ import { active, blankFight, calm, engaged, heroNow, peace, repay, restart, sett
 import { guards } from './core/guard.ts';
 
 /**
- * Каркас стража и босса. Бой начинает s.boss.start(def, x, z), дальше каркас сам ведёт вступление (один раз за игру),
- * фазы, 1,5 с неуязвимости на смене, исчезновение снарядов, паузы, свойства элитных на Ночи и Тьме, возвращение героя
- * и начало заново после выхода из игры. Герой погиб или вышел с арены: страж неуязвим и ждёт на месте. Двери ведёт level.
+ * Guardian and boss framework. A fight starts with s.boss.start(def, x, z), then the framework runs the intro (once per game),
+ * phases, 1.5 s of invulnerability on phase change, projectile removal, pauses, elite traits on Night and Darkness, the hero's return
+ * and restart after quitting. Hero died or left the arena: the guardian is invulnerable and waits in place. level handles doors.
  *
- * СТРАЖ готов без кода: атаки из data.guards, урон 12 и 22, удар вблизи, чередование. Нужна только своя атака.
- * Косолап целиком (папка мира, sim/mobs/forest):
+ * A GUARDIAN is ready without code: attacks from data.guards, damage 12 and 22, melee hit, alternation. Only its own attack is needed.
+ * Old Bruin in full (world folder, sim/mobs/forest):
  *
- *   const row = data.attacks['kosolap.roar'];
- *   attacks: { 'kosolap.roar': { windup: row.windup, tail: row.tail, seat: 'free', touch(s, me) { s.boss.summon(me, 'shoroh', row.numbers.summon); } } }
+ *   const row = data.attacks['bruin.roar'];
+ *   attacks: { 'bruin.roar': { windup: row.windup, tail: row.tail, seat: 'free', touch(s, me) { s.boss.summon(me, 'rustle', row.numbers.summon); } } }
  *
- * bosses.<страж> занят каркасом. Добавки идут в mobs.<страж>:
- *   spawn        своё здоровье (учесть foeHealth), размер, скорость, me.data.turn: каркас их не перепишет;
- *   start(s, me, again), resume(s, me)   расставить предметы арены и вернуть их в начало, раз на бой, me — главное тело;
- *   think        зовётся каждый шаг до каркаса, и во время атаки тоже: проверить me.action и me.restUntil. Начал там атаку,
- *                каркас промолчит. me.data.own = 1: каркас не водит совсем, всё решает think;
- *   together     атаки, в которых все тела бьют разом.
+ * bosses.<guardian> is taken by the framework. Additions go into mobs.<guardian>:
+ *   spawn        own health (mind foeHealth), size, speed, me.data.turn: the framework won't overwrite them;
+ *   start(s, me, again), resume(s, me)   place arena objects and reset them, once per fight, me is the main body;
+ *   think        called every tick before the framework, during attacks too: check me.action and me.restUntil. Started an attack there,
+ *                the framework stays silent. me.data.own = 1: the framework doesn't drive at all, think decides everything;
+ *   together     attacks in which all bodies hit at once.
  *
- * Два тела с общим здоровьем (numbers.bodies ставит их само, у второго body — id главного). think зовётся для каждого,
- * бьют по очереди, клещи вместе. Близнецы: на кого герой смотрит, тот стоит, второй идёт:
+ * Two bodies with shared health (numbers.bodies places them, the second's body is the main one's id). think is called for each,
+ * they strike in turns, pincer together. The Twins: the one the hero looks at stands, the other walks:
  *
- *   mobs: { bliznetsy: {
- *     together: ['bliznetsy.pincer'],
+ *   mobs: { twins: {
+ *     together: ['twins.pincer'],
  *     think(s, me) {
  *       const h = s.hero.actor(), off = (a: Actor) => Math.abs(turn(h.face, atan2(a.z - h.z, a.x - h.x)));
  *       const twin = s.w.actors.find((a) => a !== me && !a.dead && (a.body || a.id) === (me.body || me.id));
@@ -35,38 +35,38 @@ import { guards } from './core/guard.ts';
  *       if (me.data.own) me.move.mode = 'stay';
  *     },
  *   } },
- *   attacks: { 'bliznetsy.pincer': { windup: row.windup, tail: row.tail, seat: 'free', warn: row.warn!, atTarget: true, blow: hurt } }
+ *   attacks: { 'twins.pincer': { windup: row.windup, tail: row.tail, seat: 'free', warn: row.warn!, atTarget: true, blow: hurt } }
  *
- * Свой think: Дворник раз в 8 с идёт к горящему фонарю и гасит его, в остальное время дерётся как все:
+ * Own think: the Street Sweeper every 8 s walks to a lit lantern and puts it out, otherwise fights like everyone:
  *
  *   think(s, me) {
  *     const lamp = s.w.props.find((p) => p.def === 'lamp' && p.light > 0);
  *     me.data.own = lamp && (me.data.snuffAt ??= s.w.time + 8) <= s.w.time ? 1 : 0;
  *     if (!me.data.own || me.action || me.restUntil > s.w.time) return;
  *     if (hypot(lamp!.x - me.x, lamp!.z - me.z) > 2) Object.assign(me.move, { mode: 'to', x: lamp!.x, z: lamp!.z, stop: 1.5, speed: 1 });
- *     // За краем экрана стражу атаку не начать: ждать отказа вечно нельзя.
- *     else me.data.snuffAt = s.w.time + (s.ai.attack(me, 'fonarnik.snuff', lamp!) ? 8 : 3);
+ *     // Off screen a guardian can't start an attack: can't wait for refusal forever.
+ *     else me.data.snuffAt = s.w.time + (s.ai.attack(me, 'lampthief.snuff', lamp!) ? 8 : 3);
  *   }
  *
- * БОСС: bosses.<id> с phases, start, phase, resume и think. think зовётся, когда босс может действовать, но и во время
- * атаки и передышки: проверить me.action и me.restUntil. Помощники лежат в core/arena.ts:
+ * A BOSS: bosses.<id> with phases, start, phase, resume and think. think is called when the boss can act, but also during
+ * an attack and breather: check me.action and me.restUntil. Helpers are in core/arena.ts:
  *
  *   start(s, me) { ring(s, me, 'trunk', 4, 9, { solid: true, r: 1 }); },
  *   think(s, me, phase) {
  *     Object.assign(me.move, { mode: 'stay' });
- *     combo(s, me, phase === 0 ? ['stump.roots', 'stump.fist'] : ['stump.roll']);   // передышка 1,5–2,5 с после связки
+ *     combo(s, me, phase === 0 ? ['stump.roots', 'stump.fist'] : ['stump.roll']);   // 1.5–2.5 s breather after a combo
  *   },
- *   // в tailStep рывка: врезался в ствол, ствол пропал, босс сидит 4 с
+ *   // in the charge tailStep: hit a trunk, trunk gone, boss sits 4 s
  *   const trunk = crash(s, me, 'trunk', 4); if (trunk) trunk.dead = true;
  *
- * cancel атаки зовётся, когда её сорвали: оглушение, смена фазы, герой погиб или вышел с арены. В нём снять всё, что
- * повесили start и windupStep: свои зоны, флаги me.data, safeUntil, hidden, предметы. После touch cancel не зовётся: что
- * живёт в хвосте и дальше, должно кончаться само (until). Слой under и air, прыжок, связку и s.ai.repeat снимает каркас.
- * Герой вернулся: бой идёт дальше через 1 с с той же фазы, start, phase и resume не зовутся, me.data прежняя.
+ * An attack's cancel is called when it's interrupted: stun, phase change, hero died or left the arena. There remove everything
+ * start and windupStep set up: own zones, me.data flags, safeUntil, hidden, objects. cancel isn't called after touch: whatever
+ * lives in the tail and beyond must end on its own (until). The framework removes the under and air layer, jump, combo and s.ai.repeat.
+ * Hero returned: the fight continues after 1 s from the same phase, start, phase and resume aren't called, me.data as before.
  *
- * me.data принадлежит боссу, кроме phase, link, acted, order, used, since, helpAt, called, comboAt, outAt и настроек ai (turn, notice, near, far).
- * На resume в ней только эти настройки. me.data.peace = 1: бой кончен миром,
- * свойства элитных молчат.
+ * me.data belongs to the boss, except phase, link, acted, order, used, since, helpAt, called, comboAt, outAt and ai settings (turn, notice, near, far).
+ * On resume it holds only those settings. me.data.peace = 1: the fight ended in peace,
+ * elite traits stay silent.
  */
 function summon(s: Sim, a: Actor, def: string, count: number): number {
   const master = a.body || a.id, room = FOES.summoned - s.w.actors.filter((o) => o.master === master && !o.dead).length;
@@ -78,11 +78,11 @@ function summon(s: Sim, a: Actor, def: string, count: number): number {
   return n;
 }
 
-/** Выйти и вернуться ничего не даёт: бой со стражем и боссом начинается заново, а герой не богаче, чем на входе. */
+/** Leaving and returning gains nothing: the guardian or boss fight restarts, and the hero is no richer than on entry. */
 function resume(s: Sim): void {
   const loose = s.w.actors.filter(engaged);
   if (loose.length || s.w.mod.boss.id) repay(s);
-  // Страж, которого поставили без боя: снова цел и стоит на месте.
+  // A guardian placed without a fight: whole again and in place.
   for (const a of loose) {
     if (a.dead || a.ai.state === 'boss') continue;
     calm(s, a);
@@ -105,7 +105,7 @@ export const boss: Module<'boss'> = {
   steps: { think: step },
   resume,
   on: {
-    // Возврат оплачен попыткой: полное здоровье выходом не отнять. Страж за него уже получил своё.
+    // A return is paid with an attempt: quitting can't take away full health. The guardian already got its due for it.
     revive(s) { Object.assign(s.w.mod.boss.enter, { hp: 1, shield: 0 }); },
     kill(s, e) {
       const f = s.w.mod.boss;

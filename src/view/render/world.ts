@@ -1,9 +1,9 @@
-// Окружение: неподвижные предметы склеены по кускам карты, трава и деревья расставлены копиями.
+// Environment: static props merged by map chunks, grass and trees placed as copies.
 import * as THREE from 'three';
 import { MAT, UNIT, type Group, type Model } from './model.ts';
 
 export const CHUNK = 8;
-/** Склеенный кусок хранит точки вдвое грубее (0,5 мм), зато вмещает ±16 м. */
+/** A merged chunk stores points half as precisely (0.5 mm) but holds ±16 m. */
 export const CHUNK_SCALE = 2;
 
 export function geometryOf(g: Group): THREE.BufferGeometry {
@@ -18,12 +18,12 @@ export function geometryOf(g: Group): THREE.BufferGeometry {
   return b;
 }
 
-/** Трава: в свободных числах росписи лежит, куда и насколько вершина отстоит от середины травинки. По ним шейдер не даёт ей стать уже точки экрана. */
+/** Grass: spare paint numbers hold where and how far a vertex is from the blade middle. The shader uses them to keep it from getting thinner than a screen point. */
 export function slim(g: Group): Group {
   const n = g.position.length / 4, up = Int32Array.from({ length: n }, (_, i) => i), paint = g.paint.slice(), P = g.position;
   const root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
   for (let i = 0; i < g.index.length; i += 3) for (const k of [1, 2]) up[root(g.index[i + k])] = root(g.index[i]);
-  // поперёк травинки роспись стоит на одной высоте
+  // across a blade the paint stays at one height
   const rows = new Map<string, number[]>();
   for (let i = 0; i < n; i++) { const key = root(i) + ',' + g.paint[i * 4 + 1], l = rows.get(key); if (l) l.push(i); else rows.set(key, [i]); }
   for (const l of rows.values()) for (const [to, from] of [[2, 0], [3, 2]]) {
@@ -33,7 +33,7 @@ export function slim(g: Group): Group {
   return { ...g, paint };
 }
 
-/** Границы в целых координатах вершин: масштаб UNIT применяет шейдер, поэтому сферу считаем сами. */
+/** Bounds in integer vertex coordinates: the shader applies UNIT scale, so we compute the sphere ourselves. */
 export function bound(g: THREE.BufferGeometry): void {
   g.boundingBox = null;
   const p = g.getAttribute('position'), box = new THREE.Box3().setFromArray([Infinity, Infinity, Infinity]);
@@ -46,8 +46,8 @@ export function bound(g: THREE.BufferGeometry): void {
   g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
 }
 
-export type Placement = { model: Model; at: THREE.Matrix4; /** номер преграды: по нему setFade делает предмет прозрачным */ id?: number };
-/** Преграда внутри куска: номер и точка основания, по которой её узнаёт шейдер. */
+export type Placement = { model: Model; at: THREE.Matrix4; /** obstacle number: setFade uses it to make a prop transparent */ id?: number };
+/** Obstacle inside a chunk: number and base point the shader recognizes it by. */
 export type Mark = { id: number; x: number; z: number };
 export type StaticChunk = { geometry: THREE.BufferGeometry; origin: THREE.Vector3; kind: 'solid' | 'glass'; marks: Mark[] };
 
@@ -73,7 +73,7 @@ export function mergeStatic(list: Placement[]): StaticChunk[] {
     const marks: Mark[] = [];
     for (const { g, at, id } of c.parts) {
       const n = g.position.length / 4, step = UNIT * CHUNK_SCALE;
-      const anchor = [Math.round((at.elements[12] - origin.x) / step), Math.round((at.elements[14] - origin.z) / step)]; // для тени фонаря и прозрачности
+      const anchor = [Math.round((at.elements[12] - origin.x) / step), Math.round((at.elements[14] - origin.z) / step)]; // for lantern shadow and transparency
       if (id !== undefined) marks.push({ id, x: origin.x + anchor[0] * step, z: origin.z + anchor[1] * step });
       nm.getNormalMatrix(at);
       for (let i = 0; i < n; i++) {
@@ -97,33 +97,33 @@ export function mergeStatic(list: Placement[]): StaticChunk[] {
   });
 }
 
-/** Одна строка расстановки: x, y, z, размер, поворот (кватернион), цвет. */
+/** One placement row: x, y, z, size, rotation (quaternion), color. */
 export const ITEM = 11;
 export type Scatter = {
-  /** ступени модели от подробной к грубой */
+  /** model levels detailed to coarse */
   lods: Group[];
-  /** Какой ступенью рисовать. Одна на всё поле: пока копия в кадре, она не должна меняться. На Низком берётся следующая. */
+  /** Which level to draw. One for the whole field: while a copy is in frame it mustn't change. On Low the next one. */
   step?: number;
   items: Float32Array;
-  /** номера преград по строкам, −1: не преграда */
+  /** obstacle numbers by row, −1: not an obstacle */
   ids?: ArrayLike<number>;
   shadow: boolean;
-  /** низкую листву (меньше 2 м) шейдер расширяет до точки экрана сам */
+  /** low foliage (under 2 m) the shader widens to a screen point itself */
   height: number;
-  /** трава: на Низком рисуется не вся */
+  /** grass: on Low not all is drawn */
   grass?: boolean;
 };
-/** Что взять из поля: копии внутри плоскостей, копии ближе near.radius, долю share. */
+/** What to take from the field: copies inside planes, copies closer than near.radius, share share. */
 export type Pick = { planes?: readonly THREE.Plane[]; near?: THREE.Sphere; share?: number };
 
 const CELL = 4;
-/** Копии одной модели. Видимые строки собираются заново, только когда камера заметно сдвинулась. */
+/** Copies of one model. Visible rows are rebuilt only when the camera moved noticeably. */
 export class ScatterField {
   readonly #cells: { box: THREE.Box3; from: number; to: number }[] = [];
   readonly #pos: Float32Array;
   readonly #rot: Int16Array;
   readonly #col: Uint8Array;
-  /** Столбик вокруг копии размером 1: середина, половина высоты, радиус. */
+  /** Column around a copy of size 1: middle, half height, radius. */
   readonly #post: { mid: number; half: number; wide: number };
   readonly count: number;
   readonly source: Scatter;
@@ -149,7 +149,7 @@ export class ScatterField {
     });
   }
 
-  /** Собирает в пачку видимые копии: сперва по клеткам, потом каждую отдельно. */
+  /** Collects visible copies into a batch: first by cells, then each one. */
   fill(b: Batch, seen: (b: THREE.Box3) => boolean, { planes = NONE, near, share = 1 }: Pick = {}): void {
     b.count = 0;
     const P = this.#pos, R = this.#rot, C = this.#col, { mid, half, wide } = this.#post;
@@ -160,7 +160,7 @@ export class ScatterField {
         const j = i * 4, x = P[j], y = P[j + 1], z = P[j + 2], size = P[j + 3];
         if (near && (x - near.center.x) ** 2 + (y - near.center.y) ** 2 + (z - near.center.z) ** 2 >= near.radius ** 2) continue;
         if (planes.length) {
-          // ось столбика наклонена вместе с копией
+          // column axis tilts with the copy
           const qx = R[j] / 32767, qy = R[j + 1] / 32767, qz = R[j + 2] / 32767, qw = R[j + 3] / 32767, ax = 2 * (qx * qy - qw * qz), ay = 1 - 2 * (qx * qx + qz * qz), az = 2 * (qy * qz + qw * qx), h = mid * size;
           for (const { normal: n, constant } of planes) {
             const along = n.x * ax + n.y * ay + n.z * az;
@@ -174,9 +174,9 @@ export class ScatterField {
     b.flush();
   }
 }
-/** Поле копий на экране. steps: обычная ступень и та, что грубее, для Низкого. */
+/** Copy field on screen. steps: normal level and the coarser one for Low. */
 export type Shown = { field: ScatterField; steps: Batch[] };
-/** Что видно из поля. Ступень и доля травы зависят только от качества: ни шаг героя, ни толпа облик копии не меняют. */
+/** What's visible of the field. Level and grass share depend only on quality: neither hero step nor crowd changes a copy's look. */
 export function show({ field, steps }: Shown, quality: { step: number; grass: number }, seen: (b: THREE.Box3) => boolean, planes: readonly THREE.Plane[]): void {
   const now = steps[Math.min(quality.step, steps.length - 1)];
   for (const b of steps) if (b !== now && b.count) { b.count = 0; b.flush(); }
@@ -190,7 +190,7 @@ function postOf(g: Group): { mid: number; half: number; wide: number } {
   return { mid: ((low + high) / 2) * UNIT, half: ((high - low) / 2) * UNIT, wide: wide * UNIT };
 }
 
-/** Геометрия с копиями: атрибуты расстановки поверх общей модели. */
+/** Geometry with copies: placement attributes over a shared model. */
 export class Batch {
   readonly geometry = new THREE.InstancedBufferGeometry();
   pos!: THREE.InstancedBufferAttribute;
@@ -199,7 +199,7 @@ export class Batch {
   count = 0;
   #room = 0;
 
-  /** Видна малая часть карты, поэтому место под копии растёт по надобности: на всю траву оно весило бы 100 МБ. */
+  /** A small part of the map is visible, so copy space grows as needed: for all grass it would weigh 100 MB. */
   constructor(base: THREE.BufferGeometry, capacity: number) {
     for (const [k, a] of Object.entries(base.attributes)) this.geometry.setAttribute(k, a);
     this.geometry.setIndex(base.index);
@@ -213,15 +213,15 @@ export class Batch {
     this.rot = new THREE.InstancedBufferAttribute(new Int16Array(room * 4), 4, true);
     this.col = new THREE.InstancedBufferAttribute(new Uint8Array(room * 4), 4, true);
     [this.pos, this.rot, this.col].forEach((a, i) => { a.setUsage(THREE.DynamicDrawUsage); if (old[i]) a.array.set(old[i]); });
-    // прежние буферы видеокарты Three освобождает только вместе с геометрией, предел числа копий он тоже запомнил
+    // Three frees old GPU buffers only with the geometry, and it also remembered the copy limit
     if (old.length) this.geometry.dispose();
     this.geometry.setAttribute('iPos', this.pos).setAttribute('iRot', this.rot).setAttribute('iCol', this.col);
     delete (this.geometry as { _maxInstanceCount?: number })._maxInstanceCount;
   }
-  /** Место под ещё одну строку, ответ её номер. */
+  /** Space for one more row, returns its number. */
   take(): number { if (this.count === this.#room) this.#grow(this.#room * 2); return this.count++; }
 
-  /** Одна строка прямо из расстановки, для прозрачных преград. */
+  /** One row straight from placement, for transparent obstacles. */
   put(items: Float32Array, row: number): void {
     const a = row * ITEM, o = this.take() * 4;
     for (let k = 0; k < 4; k++) { this.pos.array[o + k] = items[a + k]; this.rot.array[o + k] = Math.round(items[a + 4 + k] * 32767); }

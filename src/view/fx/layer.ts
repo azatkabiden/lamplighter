@@ -1,12 +1,12 @@
-// Хранилища копий: сразу в виде буфера видеокарты, без объектов на каждую искру.
+// Instance storage: directly as a GPU buffer, with no object per spark.
 
-/** Немногие большие вещи (зоны, кольца, лучи): живущие по времени впереди, нарисованные только в этом кадре за ними. */
+/** Few large things (zones, rings, beams): timed ones in front, those drawn only this frame after them. */
 export class Layer {
   readonly data: Float32Array;
   readonly ends: Float64Array;
   readonly stride: number;
   readonly capacity: number;
-  /** Живущих по времени и всего к рисованию. */
+  /** Timed ones and total to draw. */
   timed = 0;
   count = 0;
 
@@ -16,7 +16,7 @@ export class Layer {
     this.data = new Float32Array(capacity * stride);
     this.ends = new Float64Array(capacity);
   }
-  /** Начало кадра: догоревшие уходят, порядок остальных прежний. */
+  /** Frame start: burnt-out ones leave, the rest keep their order. */
   begin(now: number): void {
     const { data, ends, stride } = this;
     let n = 0;
@@ -27,12 +27,12 @@ export class Layer {
     }
     this.timed = this.count = n;
   }
-  /** Место под новое до времени end. Полно: занимает место того, кто и так догорит первым. */
+  /** Slot for a new one until time end. Full: takes the slot of the one that would burn out first anyway. */
   add(end: number): number {
     const { stride } = this;
     let i = this.timed;
     if (i >= this.capacity - (this.capacity >> 2)) { i = 0; for (let k = 1; k < this.timed; k++) if (this.ends[k] < this.ends[i]) i = k; } else {
-      // На этом месте уже лежит нарисованное на один кадр: переносим его в конец.
+      // A one-frame item already sits in this slot: move it to the end.
       if (this.count > i && this.count < this.capacity) { this.data.copyWithin(this.count * stride, i * stride, (i + 1) * stride); this.count++; } else if (this.count === i) this.count++;
       this.timed++;
     }
@@ -40,13 +40,13 @@ export class Layer {
     return i * this.stride;
   }
   clear(): void { this.timed = this.count = 0; }
-  /** Место на один кадр; −1, если полно. */
+  /** One-frame slot; −1 if full. */
   put(): number { return this.count < this.capacity ? this.count++ * this.stride : -1; }
 }
 
 /**
- * Частицы: кольцо. Каждая пишется один раз при рождении, дальше её двигает шейдер. Первые fixed мест на один кадр (головы снарядов, лут).
- * Полно: новая встаёт на место самой старой, живые важные (keep) пропускает.
+ * Particles: a ring. Each is written once at birth, then the shader moves it. The first fixed slots are for one frame (projectile heads, loot).
+ * Full: a new one takes the oldest's slot, skipping live important ones (keep).
  */
 export class Ring {
   readonly data: Float32Array;
@@ -57,13 +57,13 @@ export class Ring {
   #head = 0;
   #put = 0;
   #was = 0;
-  /** Сколько мест рисовать. */
+  /** How many slots to draw. */
   count: number;
-  /** Что записано с прошлой отправки: от и сколько, до двух кусков. */
+  /** What was written since the last upload: from and how many, up to two chunks. */
   readonly dirty: { start: number; count: number }[] = [{ start: 0, count: 0 }, { start: 0, count: 0 }, { start: 0, count: 0 }];
   #wrote = 0;
   #from = 0;
-  /** Сейчас и когда догорит последняя. Массивом: дробное в поле класса это мусор при каждой записи. */
+  /** Now and when the last one burns out. As an array: a fraction in a class field is garbage on every write. */
   readonly #clock = new Float64Array(2);
   readonly #kept: Uint8Array;
 
@@ -80,12 +80,12 @@ export class Ring {
     this.#clock[0] = now;
     this.#was = Math.max(this.#was, this.#put);
     this.#put = 0;
-    // Всё догорело: снова с начала, чтобы не гонять пустые места.
+    // All burnt out: start over, so empty slots aren't processed.
     if (now >= this.#clock[1] && this.#head && !this.#wrote) { this.#head = this.#from = 0; this.count = this.fixed; }
   }
   add(end: number, keep = false): number {
     let i = this.#head;
-    // Пропущенные места уходят на видеокарту вместе с соседями: отрезок остаётся сплошным.
+    // Skipped slots go to the GPU with their neighbors: the range stays contiguous.
     for (let n = 0; n < this.capacity && this.#kept[i] && this.ends[i] > this.#clock[0]; n++) { i = (i + 1) % this.capacity; this.#wrote++; }
     this.#head = (i + 1) % this.capacity;
     this.ends[i] = end;
@@ -96,7 +96,7 @@ export class Ring {
     return (this.fixed + i) * this.stride;
   }
   put(): number { return this.#put < this.fixed ? this.#put++ * this.stride : -1; }
-  /** Собрать отрезки для отправки. lifeAt: поле, где ноль значит «пусто». Пока отправки не было, отрезки только растут. */
+  /** Collect ranges to upload. lifeAt: field where zero means "empty". Until an upload, ranges only grow. */
   finish(lifeAt: number): number {
     const { stride, dirty } = this;
     for (let i = this.#put; i < this.#was; i++) this.data[i * stride + lifeAt] = 0;
@@ -108,10 +108,10 @@ export class Ring {
     if (wrote < this.capacity && wrote > first) { dirty[n].start = this.fixed * stride; dirty[n++].count = (wrote - first) * stride; }
     return n;
   }
-  /** Видеокарта получила отрезки. */
+  /** The GPU got the ranges. */
   sent(): void { this.#from = this.#head; this.#wrote = 0; this.#was = this.#put; }
   idle(now: number): boolean { return now >= this.#clock[1] && !this.#put; }
-  /** Пусто: видеокарта забудет всё разом. */
+  /** Empty: the GPU forgets everything at once. */
   clear(): void { this.data.fill(0); this.ends.fill(0); this.#kept.fill(0); this.#head = this.#from = this.#clock[1] = this.#put = 0; this.#was = this.fixed; this.#wrote = this.capacity; this.count = this.fixed; }
   alive(now: number): number { let n = this.#put; for (let i = 0; i < this.capacity; i++) if (this.ends[i] > now) n++; return n; }
 }

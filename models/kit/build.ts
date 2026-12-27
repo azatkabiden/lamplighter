@@ -1,4 +1,4 @@
-// Сборка модели из деталей: сетка, затенение, рёбра, щели, цвет, кости. Заодно проверяет, что ничего не висит и нет дыр.
+// Model build from parts: mesh, occlusion, edges, gaps, color, bones. Also checks that nothing floats and there are no holes.
 import { GLOW, MAT, PAINT_PERIOD, UNIT, type Bone, type Group, type GroupName, type Lod, type Model } from '../../src/view/render/model.ts';
 import { clamp, hex, M, V, type Frame, type V3 } from './math.ts';
 import { decimate, surface } from './mesh.ts';
@@ -6,64 +6,64 @@ import { flip, node, U, type Sdf } from './sdf.ts';
 import type { Mesh } from './sheet.ts';
 
 export type MatName = keyof typeof MAT;
-/** '#rrggbb', линейный цвет или функция места: (x, y, z, наклон вверх, номер вершины). */
+/** '#rrggbb', a linear color or a function of position: (x, y, z, upward tilt, vertex index). */
 export type Color = string | V3 | ((x: number, y: number, z: number, up: number, i: number) => V3);
-/** Две кости и вес первой. */
+/** Two bones and the weight of the first. */
 export type Skin = readonly [string, string, number];
 
-/** Деталь модели: форма n или готовая сетка mesh, материал и цвет. Остальное по желанию. */
+/** Model part: shape n or ready mesh, material and color. The rest is optional. */
 export type Part = {
-  /** Имя для отчётов и проверок. */
+  /** Name for reports and checks. */
   name?: string;
   n?: Sdf; mesh?: Mesh;
   mat?: MatName; col?: Color;
-  /** Шаг решётки, м: 0,01 мелочь, 0,02 обычное, 0,04 крупное. */
+  /** Grid step, m: 0.01 small, 0.02 normal, 0.04 large. */
   h?: number;
-  /** Сколько треугольников оставить. */
+  /** How many triangles to keep. */
   tris?: number;
-  /** Рубленая форма: столько плоских граней, каждая с фаской bev; 0 без фаски, в 7 раз дешевле. */
+  /** Hewn shape: this many flat faces, each with bevel bev; 0 without a bevel, 7 times cheaper. */
   facets?: number; bev?: number;
-  /** Ширина потёртого ребра, м. */
+  /** Worn edge width, m. */
   wear?: number;
-  /** Оси детали: по ним ложится роспись. Обычно тот же Frame, что ставит форму. */
+  /** Part axes: the painting follows them. Usually the same Frame that places the shape. */
   X?: Frame;
-  /** Своя роспись в метрах. local: координаты в осях X без сдвига (нужно рукоделию героя). */
+  /** Own painting in meters. local: coordinates in X axes without offset (needed by the hero's handiwork). */
   paint?: (x: number, y: number, z: number) => V3; local?: boolean;
-  /** Сдвиг росписи: у соседних камней и досок разный. */
+  /** Painting offset: differs between neighboring stones and boards. */
   seed?: number;
   group?: GroupName;
-  /** Светится сама, свет не принимает. */
+  /** Self-lit, receives no light. */
   glow?: keyof typeof GLOW;
-  /** Самосвечение поверх обычного света, 0…1 (1 это ×4). */
+  /** Emission on top of normal light, 0…1 (1 is ×4). */
   shine?: number;
-  /** Сколько мха разрешено, 0…1. По умолчанию у камня 1. */
+  /** How much moss is allowed, 0…1. Default 1 for stone. */
   moss?: number;
-  /** Размах на ветру в точке, м. */
+  /** Wind sway at the point, m. */
   sway?: (x: number, y: number, z: number) => number;
   bone?: string; skin?: (x: number, y: number, z: number) => Skin;
-  /** Добавить отражение в x = 0; кости с «.L» станут «.R». Самый дешёвый путь к симметрии. */
+  /** Add a reflection across x = 0; bones with ".L" become ".R". The cheapest way to symmetry. */
   mirror?: boolean;
-  /** Убирать невидимое глубже этого, м; false не убирать. */
+  /** Remove the unseen deeper than this, m; false keeps it. */
   cull?: number | false;
   noAO?: boolean;
-  /** Невидимая: только затеняет соседей. tag: своих с той же меткой не затеняет. */
+  /** Invisible: only occludes neighbors. tag: does not occlude parts with the same tag. */
   ghost?: boolean; tag?: string;
-  /** Нормали сгладить по радиусу, м, и на сколько: для лица и ткани. */
+  /** Smooth normals over a radius, m, and by how much: for face and cloth. */
   soft?: readonly [number, number];
-  /** Улыбка для материала skin, 0…1. */
+  /** Smile for the skin material, 0…1. */
   smile?: number;
-  /** Не проверять: loose может висеть (огонёк), asym не обязана быть симметричной, tuck ткань заправлена внутрь. */
+  /** Do not check: loose may float (a light), asym need not be symmetric, tuck is cloth tucked inside. */
   loose?: boolean; asym?: boolean; tuck?: boolean;
 };
 export type BuildOptions = {
-  /** Множитель дальности затенения: 1 мелкая вещь, 1,2 дом, 1,7 великан. */
+  /** Occlusion range multiplier: 1 small thing, 1.2 house, 1.7 giant. */
   ao?: number;
-  /** Высота земли: от неё темнеет низ. */
+  /** Ground height: the bottom darkens from it. */
   ground?: number;
   bones?: readonly Bone[];
-  /** Модель симметрична по x: проверить. */
+  /** Model is symmetric in x: check it. */
   symmetric?: boolean;
-  /** Множитель числа треугольников. */
+  /** Triangle count multiplier. */
   detail?: number;
 };
 export type Built = { lod: Lod; parts: { name: string; tris: number }[]; issues: string[] };
@@ -90,7 +90,7 @@ export function build(list: (Part | Part[])[], o: BuildOptions = {}): Built {
   type Solid = { p: Part; n: Sdf };
   const solid: Solid[] = parts.flatMap((p) => (!p.n || p.noAO ? [] : p.mirror ? [{ p, n: p.n }, { p: { ...p }, n: flip(p.n) }] : [{ p, n: p.n }]));
   const near = (n: Sdf, reach: number, skip: (s: Solid) => boolean): Sdf[] => solid.filter((s) => !skip(s) && V.len(V.sub(s.n.c, n.c)) < s.n.r + n.r + reach).map((s) => s.n);
-  const points: number[][] = []; // вершины каждой детали: для проверки стыков
+  const points: number[][] = []; // vertices of each part: for checking joints
 
   parts.forEach((p, index) => {
     points.push([]);
@@ -98,7 +98,7 @@ export function build(list: (Part | Part[])[], o: BuildOptions = {}): Built {
     const n = nodeOf[index], h = p.h ?? 0.02, F = n.f, own = near(n, 0.35 * aoK, (s) => s.p === p || !!(s.p.ghost && s.p.tag === p.tag)), others = union(own), hard = union(near(n, 0, (s) => s.p === p || !!s.p.ghost));
     const g = (groups[p.group ?? 'solid'] ??= raw()), first = g.pos.length / 3, tri0 = g.idx.length, mat = p.glow ? MAT.glow : MAT[p.mat ?? 'plain'];
     const col = p.col ?? '#ffffff', cf = typeof col === 'function' ? col : null, cc = cf ? null : typeof col === 'string' ? hex(col) : (col as V3), sd = p.seed ?? index * 1.37, shift = p.paint || p.local || p.mesh ? [0, 0] : [(sd * 3.1) % PAINT_PERIOD, (sd * 1.7) % PAINT_PERIOD];
-    const bone = (b: string): number => { const i = boneId.get(b); if (i === undefined) throw new Error(`${nameOf(p)}: нет кости «${b}»`); return i; };
+    const bone = (b: string): number => { const i = boneId.get(b); if (i === undefined) throw new Error(`${nameOf(p)}: no bone “${b}”`); return i; };
     const emit = (x: number, y: number, z: number, nx: number, ny: number, nz: number, ao: number, edge: number, gap: number, uv?: V3): number => {
       const c = cf ? cf(x, y, z, ny, g.pos.length / 3 - first) : cc!, u = uv ?? (p.paint ? p.paint(x, y, z) : p.X ? M.inv(p.X, x, y, z) : [x, y, z]);
       g.pos.push(x, y, z); g.nor.push(nx, ny, nz); g.col.push(c[0], c[1], c[2]);
@@ -115,7 +115,7 @@ export function build(list: (Part | Part[])[], o: BuildOptions = {}): Built {
     if (p.mirror) twin(g, first, tri0);
     stat.push({ name: nameOf(p), tris: (g.idx.length - tri0) / 3 });
 
-    /** Готовая сетка: затенение от соседей плюс своё. */
+    /** Ready mesh: occlusion from neighbors plus its own. */
     function fromMesh(m: Mesh): void {
       const HS = [0.03, 0.07, 0.14, 0.26];
       let deep = 0, deepest = 0;
@@ -127,8 +127,8 @@ export function build(list: (Part | Part[])[], o: BuildOptions = {}): Built {
         const d = hard(x, y, z);
         if (d < -0.004) { deep++; deepest = Math.min(deepest, d); }
       }
-      if (p.mat === 'cloth' && !p.tuck && deep) issues.push(`${nameOf(p)}: ткань внутри тела, точек ${deep}, глубже всего ${(-deepest * 1000).toFixed(0)} мм`);
-      for (let t = 0; t < m.idx.length; t += 3) { // обход согласуем с нормалями, иначе грань не видна
+      if (p.mat === 'cloth' && !p.tuck && deep) issues.push(`${nameOf(p)}: fabric inside the body, points ${deep}, deepest ${(-deepest * 1000).toFixed(0)} mm`);
+      for (let t = 0; t < m.idx.length; t += 3) { // match winding with normals, otherwise the face is invisible
         let [i, j, k] = [m.idx[t], m.idx[t + 1], m.idx[t + 2]];
         const a = at3(m.pos, i), c = V.cross(V.sub(at3(m.pos, j), a), V.sub(at3(m.pos, k), a)), q = V.add(V.add(at3(m.nor, i), at3(m.nor, j)), at3(m.nor, k));
         if (V.dot(c, q) < 0) [j, k] = [k, j];
@@ -139,7 +139,7 @@ export function build(list: (Part | Part[])[], o: BuildOptions = {}): Built {
     function fromShape(): void {
       let { P, T } = surface(n, h);
       const nv = P.length / 3, w = p.wear ?? 0.035, e = h * 0.4;
-      if (!T.length) { issues.push(`${nameOf(p)}: пустая деталь, шаг ${h} слишком крупный или форма вне своей сферы`); return; }
+      if (!T.length) { issues.push(`${nameOf(p)}: empty part, step ${h} is too coarse or the shape is outside its sphere`); return; }
       if (p.cull !== false && hard !== FAR) { const inside = new Uint8Array(nv), lim = -(p.cull ?? h * 0.8); for (let i = 0; i < nv; i++) inside[i] = hard(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]) < lim ? 1 : 0; const Q: number[] = []; for (let t = 0; t < T.length; t += 3) if (!(inside[T[t]] && inside[T[t + 1]] && inside[T[t + 2]])) Q.push(T[t], T[t + 1], T[t + 2]); T = Int32Array.from(Q); if (!T.length) return; }
       const D = (x: number, y: number, z: number): number => Math.min(F(x, y, z), others(x, y, z), y - ground), HS = [0.02, 0.05, 0.11, 0.2, 0.34], WS = [0.16, 0.22, 0.24, 0.22, 0.16];
       const occ = (x: number, y: number, z: number, a: V3): number => { if (p.noAO) return 1; let oc = 0; for (let q = 0; q < 5; q++) { const l = HS[q] * aoK + h * 0.3; oc += WS[q] * clamp(1 - D(x + a[0] * l, y + a[1] * l, z + a[2] * l) / l, 0, 1.25); } return clamp(1 - oc * 1.15); };
@@ -168,7 +168,7 @@ export function build(list: (Part | Part[])[], o: BuildOptions = {}): Built {
       holes(d.keep.map((v) => at3(P, v)), d.T);
     }
 
-    /** Рубленая деталь: у каждой грани плоская середина и фаска к соседям. */
+    /** Hewn part: each face has a flat middle and a bevel toward neighbors. */
     function chop(Vt: number[][], vn: number[][], T: number[], occ: (x: number, y: number, z: number, a: V3) => number): void {
       const m = T.length / 3, nv = Vt.length, fn: number[][] = [], ct: number[][] = [], ar: number[] = [], em = new Map<number, number[]>(), ao = new Map<number, number>(), bev = p.bev ?? 0.012;
       for (let t = 0; t < m; t++) {
@@ -181,7 +181,7 @@ export function build(list: (Part | Part[])[], o: BuildOptions = {}): Built {
         const id = [T[t * 3], T[t * 3 + 1], T[t * 3 + 2]], C = id.map((i) => Vt[i]), n0 = fn[t], L = [0, 1, 2].map((i) => V.len(V.sub(C[(i + 1) % 3], C[(i + 2) % 3]))), w1 = Math.min(bev, ((2 * ar[t]) / (L[0] + L[1] + L[2])) * 0.6), bc = L.map((l) => (w1 * l) / (2 * ar[t]));
         const iv = [0, 1, 2].map((i) => { const j = (i + 1) % 3, k = (i + 2) % 3, q = V.add(V.add(V.mul(C[i], 1 - bc[j] - bc[k]), V.mul(C[j], bc[j])), V.mul(C[k], bc[k])); return emit(q[0], q[1], q[2], n0[0], n0[1], n0[2], occ(q[0], q[1], q[2], n0), 0, 0); });
         g.idx.push(...iv);
-        if (bev === 0) continue; // плоские грани без фаски: дёшево для шерсти и дальних деталей
+        if (bev === 0) continue; // flat faces without bevel: cheap for fur and far parts
         for (let k = 0; k < 3; k++) {
           const i = (k + 1) % 3, j = (k + 2) % 3, u = id[i], v = id[j], q = u < v ? u * nv + v : v * nv + u, other = em.get(q)!.find((z) => z !== t);
           let ne = n0, edge = 0.6, gap = 0;
@@ -193,13 +193,13 @@ export function build(list: (Part | Part[])[], o: BuildOptions = {}): Built {
       }
     }
 
-    /** Открытый край допустим только там, где его закрывает сосед. */
+    /** An open edge is allowed only where a neighbor covers it. */
     function holes(P: number[][], T: number[]): void {
       const nv = P.length, open = new Set<number>();
       for (let t = 0; t < T.length; t += 3) for (let c = 0; c < 3; c++) { const u = T[t + c], v = T[t + ((c + 1) % 3)], k = u < v ? u * nv + v : v * nv + u; if (!open.delete(k)) open.add(k); }
       let bad = 0, where: number[] = [];
       for (const k of open) { const q = V.mix(P[Math.floor(k / nv)], P[k % nv], 0.5); if (hard(q[0], q[1], q[2]) > h * 1.3) { bad++; where = q; } }
-      if (bad) issues.push(`${nameOf(p)}: дыра, открытых рёбер ${bad}, около ${where.map((v) => v.toFixed(2)).join(', ')}`);
+      if (bad) issues.push(`${nameOf(p)}: a hole, open edges ${bad}, around ${where.map((v) => v.toFixed(2)).join(', ')}`);
     }
     function check(q: Raw, v0: number, t0: number): void {
       let wrong = 0, count = 0, where: number[] = [];
@@ -208,8 +208,8 @@ export function build(list: (Part | Part[])[], o: BuildOptions = {}): Built {
         count++;
         if (V.dot(V.norm(c), V.norm(nn)) < -0.25 && V.len(c) > 2e-6) { wrong++; where = a; }
       }
-      if (wrong > Math.max(4, count * 0.01)) issues.push(`${nameOf(p)}: вывернутых граней ${wrong} из ${count}, около ${where.map((v) => v.toFixed(2)).join(', ')}`);
-      for (let i = v0 * 3; i < q.pos.length; i++) if (!Number.isFinite(q.pos[i]) || !Number.isFinite(q.nor[i])) { issues.push(`${nameOf(p)}: не число в вершинах`); break; }
+      if (wrong > Math.max(4, count * 0.01)) issues.push(`${nameOf(p)}: inverted faces ${wrong} of ${count}, around ${where.map((v) => v.toFixed(2)).join(', ')}`);
+      for (let i = v0 * 3; i < q.pos.length; i++) if (!Number.isFinite(q.pos[i]) || !Number.isFinite(q.nor[i])) { issues.push(`${nameOf(p)}: not a number in the vertices`); break; }
     }
     function twin(q: Raw, v0: number, t0: number): void {
       const v1 = q.pos.length / 3, t1 = q.idx.length, d = v1 - v0;
@@ -230,7 +230,7 @@ export function build(list: (Part | Part[])[], o: BuildOptions = {}): Built {
   return { lod, parts: stat, issues: [...new Set(issues)] };
 }
 
-/** Роспись повторяется через 4 м: сдвигаем деталь целиком, чтобы влезла в ±8. */
+/** Painting repeats every 4 m: shift the whole part to fit within ±8. */
 function wrapPaint(g: Raw, first: number): void {
   for (let k = 0; k < 3; k++) {
     let lo = Infinity, hi = -Infinity;
@@ -240,7 +240,7 @@ function wrapPaint(g: Raw, first: number): void {
   }
 }
 
-/** Ничего не висит: каждая деталь касается остальных или земли. */
+/** Nothing floats: every part touches others or the ground. */
 function joints(parts: Part[], nodes: Sdf[], points: number[][], ground: number, issues: string[]): void {
   const live = parts.map((_, i) => i).filter((i) => points[i].length && !parts[i].loose), up = new Map(live.map((i) => [i, i])), TOUCH = 0.004;
   const root = (i: number): number => { while (up.get(i) !== i) i = up.get(i)!; return i; };
@@ -256,14 +256,14 @@ function joints(parts: Part[], nodes: Sdf[], points: number[][], ground: number,
     if (a >= b || root(a) === root(b) || V.len(V.sub(nodes[a].c, nodes[b].c)) > nodes[a].r + nodes[b].r + 0.03) continue;
     if (touches(a, b) || touches(b, a)) up.set(root(a), root(b));
   }
-  // зеркальная половина держится сама за себя: достаточно, что держится левая
+  // the mirrored half holds itself: it is enough that the left one holds
   const sets = new Map<number, number[]>();
   for (const i of live) { const r = root(i), l = sets.get(r); if (l) l.push(i); else sets.set(r, [i]); }
   const main = [...sets.values()].sort((a, b) => b.reduce((s, i) => s + points[i].length, 0) - a.reduce((s, i) => s + points[i].length, 0))[0];
-  for (const l of sets.values()) if (l !== main && !l.some((i) => { for (let k = 1; k < points[i].length; k += 3) if (points[i][k] < ground + 0.006) return true; return false; })) issues.push(`висит: ${l.map((i) => parts[i].name ?? parts[i].mat).slice(0, 4).join(', ')}`);
+  for (const l of sets.values()) if (l !== main && !l.some((i) => { for (let k = 1; k < points[i].length; k += 3) if (points[i][k] < ground + 0.006) return true; return false; })) issues.push(`floating: ${l.map((i) => parts[i].name ?? parts[i].mat).slice(0, 4).join(', ')}`);
 }
 
-/** Отражённая вершина обязана лежать на поверхности модели. */
+/** A mirrored vertex must lie on the model surface. */
 function symmetry(parts: Part[], points: number[][], solids: Sdf[], issues: string[]): void {
   const all = union(solids);
   parts.forEach((p, i) => {
@@ -271,24 +271,24 @@ function symmetry(parts: Part[], points: number[][], solids: Sdf[], issues: stri
     const P = points[i];
     let bad = 0;
     for (let k = 0; k < P.length; k += 3) { const a = all(P[k], P[k + 1], P[k + 2]), b = all(-P[k], P[k + 1], P[k + 2]); if (a > -0.004 && Math.abs(a - b) > 0.006) bad++; }
-    if (bad > P.length / 300) issues.push(`${p.name ?? p.mat}: несимметрично, точек ${bad} из ${P.length / 3}`);
+    if (bad > P.length / 300) issues.push(`${p.name ?? p.mat}: asymmetric, points ${bad} of ${P.length / 3}`);
   });
 }
 
 const u8 = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));
-const i16 = (v: number, what: string): number => { const q = Math.round(v / UNIT); if (q < -32768 || q > 32767) throw new Error(`${what} ${v.toFixed(2)} м за пределом ±8 м`); return q; };
+const i16 = (v: number, what: string): number => { const q = Math.round(v / UNIT); if (q < -32768 || q > 32767) throw new Error(`${what} ${v.toFixed(2)} m beyond the ±8 m limit`); return q; };
 function quantize(g: Raw, bones: boolean): Group {
   const n = g.pos.length / 3, out: Group = { position: new Int16Array(n * 4), normal: new Int8Array(n * 4), color: new Uint8Array(n * 4), bake: new Uint8Array(n * 4), paint: new Int16Array(n * 4), index: n > 65535 ? Uint32Array.from(g.idx) : Uint16Array.from(g.idx) };
   if (bones) out.skin = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) {
     for (let k = 0; k < 3; k++) {
-      out.position[i * 4 + k] = i16(g.pos[i * 3 + k], 'вершина');
+      out.position[i * 4 + k] = i16(g.pos[i * 3 + k], 'apex');
       out.normal[i * 4 + k] = Math.round(clamp(g.nor[i * 3 + k], -1, 1) * 127);
       out.color[i * 4 + k] = u8(Math.sqrt(Math.max(0, g.col[i * 3 + k])));
-      out.paint[i * 4 + k] = i16(g.paint[i * 3 + k], 'роспись');
+      out.paint[i * 4 + k] = i16(g.paint[i * 3 + k], 'painting');
       out.bake[i * 4 + k] = u8(g.bake[i * 4 + k]);
     }
-    out.position[i * 4 + 3] = i16(g.sway[i], 'ветер');
+    out.position[i * 4 + 3] = i16(g.sway[i], 'wind');
     out.normal[i * 4 + 3] = Math.round(clamp(g.moss[i]) * 127);
     out.color[i * 4 + 3] = u8(g.shine[i]);
     out.bake[i * 4 + 3] = g.bake[i * 4 + 3];
@@ -297,7 +297,7 @@ function quantize(g: Raw, bones: boolean): Group {
   return out;
 }
 
-/** Готовая модель: ступени от подробной к простой, кости и именованные места. */
+/** Finished model: ranks from detailed to simple, bones and named spots. */
 export function model(builds: Built[], o: { bones?: readonly Bone[]; points?: Record<string, V3>; reach?: number } = {}): { model: Model; issues: string[]; parts: Built['parts'] } {
   let r = 0;
   for (const g of Object.values(builds[0].lod)) for (let i = 0; i < g.position.length; i += 4) r = Math.max(r, Math.hypot(g.position[i], g.position[i + 1], g.position[i + 2]) * UNIT);

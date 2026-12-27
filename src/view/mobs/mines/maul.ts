@@ -1,17 +1,17 @@
-// Удары двуручным молотом: общие для Каменщика и Приказчика. Молот это кость maul, кулаки сидят на древке и едут за ним сами.
+// Two-handed maul hits: shared by Stonemason and Overseer. The maul is bone maul, fists sit on the shaft and follow it themselves.
 import type { Bend } from '../../anim/clips.ts';
 import { both, calm, type Clips } from '../common/moves.ts';
 
-/** up: поворот z, который ставит древко бойком вверх (зависит от того, как молот лежит в покое). rise: на сколько кулаки уходят над головой, м. */
+/** up: z rotation that stands the shaft head up (depends on how the maul lies at rest). rise: how far fists go above the head, m. */
 export type Haft = { up: number; rise: number; rest: Record<string, Bend> };
-/** Молот стоит вертикально и наклонён вперёд на tilt: −0,7 за спиной, 2 у земли впереди. */
+/** Maul stands vertical, tilted forward by tilt: −0.7 behind, 2 near the ground in front. */
 export const over = (h: Haft, tilt: number, y: number, z: number): Record<string, Bend> => ({ maul: [tilt, 0, h.up, 0, y, z] });
-/** Молот лежит в воздухе, боёк повёрнут от правого бока (0) через перёд (1,57) влево. */
+/** Maul lies in the air, head turned from the right side (0) through front (1.57) to the left. */
 export const flat = (h: Haft, turn: number, y: number, z: number): Record<string, Bend> => ({ maul: [0.1, turn, h.up + 1.57, 0, y, z] });
 
 export const strikes = (h: Haft): Clips => ({
-  // весь вес на задней ноге, молот над головой висит долго, падает мгновенно
-  'kamenschik.slam': { fade: 0.1, keys: [
+  // all weight on back leg, maul hangs long overhead, falls instantly
+  'stonemason.slam': { fade: 0.1, keys: [
     { at: -1, ...h.rest },
     { at: -0.72, body: [0.04, -0.12, 0, 0, -0.08, 0], chest: [0.1, -0.2, 0], head: [-0.05, 0.2, 0], jaw: [0.2, 0, 0], maul: [0, -0.3, -0.5, -0.1, 0.2, 0.05], ...both('arm', [-0.2, 0, 0.05]) },
     { at: -0.46, body: [-0.1, 0, 0, 0, 0, -0.1], chest: [-0.12, 0, 0], head: [0.05, 0, 0], jaw: [0.35, 0, 0], ...over(h, 0.1, h.rise * 0.7, -0.1), ...both('arm', [-1.4, 0, 0.1]), 'leg.L': [-0.3, 0, 0.05], 'leg.R': [0.25, 0, 0] },
@@ -32,9 +32,9 @@ export const strikes = (h: Haft): Clips => ({
     { at: 1, ...h.rest },
   ] },
 });
-/** Общие кости двуногих с молотом. */
+/** Shared bones of bipeds with a maul. */
 export const MAUL_REST = calm('body', 'chest', 'head', 'jaw', 'maul', 'gripL', 'gripR', 'arm*', 'fore*', 'leg*', 'foot*');
-/** Шаг тяжёлого: корпус переваливается, молот волочится у ноги. extra: что болтается ещё. */
+/** Heavy step: torso rolls, maul drags by the leg. extra: what else dangles. */
 export const trudge = (extra: (k: number, up: boolean) => Record<string, Bend>): Clips['run'] => ({ loop: true, keys: ([[0, 1], [0.5, -1]] as const).flatMap(([at, k]) => {
   const [A, B] = k > 0 ? ['L', 'R'] : ['R', 'L'];
   return [
@@ -42,13 +42,13 @@ export const trudge = (extra: (k: number, up: boolean) => Record<string, Bend>):
     { at: at + 0.25, body: [0.08, 0, 0.1 * k, 0.03 * k, 0.03, 0, 1.02] as Bend, chest: [0.04, 0, 0] as Bend, head: [-0.06, 0, -0.05 * k] as Bend, jaw: [0.18, 0, 0] as Bend, maul: [-0.03, 0, -0.18, 0, 0.16, 0] as Bend, ...both('arm', [-0.1, 0, 0.05]), [`leg.${A}`]: [0, 0, 0] as Bend, [`foot.${A}`]: [0, 0, 0] as Bend, [`leg.${B}`]: [-0.1, 0, 0, 0, 0.09, 0] as Bend, [`foot.${B}`]: [0.3, 0, 0] as Bend, ...extra(k, true) },
   ];
 }) });
-/** Сон стоя на коленях, оглушение, появление и гибель: молот всегда при нём. low: насколько оседает, м. */
+/** Sleep kneeling, stun, spawn and death: the maul is always with it. low: how far it sinks, m. */
 export const heavy = (rest: Record<string, Bend>, low: number, extra: Record<string, Bend> = {}): Clips => ({
   stun: { loop: true, keys: [0, 0.25, 0.5, 0.75].map((at) => { const s = Math.sin(at * 6.2832), c = Math.cos(at * 6.2832); return { at, body: [0.08 * c, 0.05 * s, 0.1 * s, 0.05 * s, -0.1, 0], chest: [0.14, 0, 0.08 * s], head: [0.2 + 0.1 * s, 0.2 * c, 0.24 * c], jaw: [0.5, 0, 0], maul: [0.05, 0, 0.12 + 0.05 * s, 0, -0.08, 0], ...both('arm', [0.05, 0, 0.05]), ...both('leg', [0, 0, 0.12]) }; }) },
-  // спит сидя, опершись на древко
+  // sleeps sitting, leaning on the shaft
   sleep: { loop: true, keys: [0, 0.45].map((at, i) => ({ at, body: [0.05, 0, 0, 0, -low, 0, i ? 1.02 : 0.97], chest: [0.22, 0, 0], head: [0.36, 0.05, 0.12, 0, -0.06, 0], jaw: [i ? 0.22 : 0.03, 0, 0], maul: [-0.2, 0, 0.3, 0, 0.1, 0.05], ...both('arm', [-0.1, 0, 0]), ...both('leg', [-0.9, 0, 0.3]) })) },
   spawn: { fade: 0.01, keys: [{ at: -1, body: [0.3, 0, 0, 0, -2, 0, 0.8] }, { at: -0.1, body: [-0.12, 0, 0, 0, 0.12, 0, 1.06], chest: [-0.15, 0, 0], head: [-0.1, 0, 0], jaw: [0.7, 0, 0], maul: [0, 0, -0.6, 0, 0.4, 0], ...both('arm', [-0.5, 0, 0.1]) }, { at: 1, ...rest }] },
-  // молот выпадает, сам садится и валится на спину
+  // maul falls, itself sits and topples onto its back
   death: { fade: 0.08, keys: [
     { at: -1, body: [-0.12, 0, 0, 0, 0.03, -0.08], chest: [-0.15, 0, 0], head: [-0.35, 0, 0], jaw: [0.8, 0, 0], maul: [0, 0, -0.4, 0, 0.3, 0.05] },
     { at: -0.3, body: [-0.25, 0.15, 0.1, 0, 0.02, -0.25, 1.03], chest: [-0.2, 0, 0], head: [-0.4, 0.2, 0.2], jaw: [0.95, 0, 0], maul: [0.4, 0.3, -0.7, 0, 0.35, 0.1], ...both('arm', [-0.7, 0, 0.3]), ...both('leg', [-0.3, 0, 0.1]), ...extra },

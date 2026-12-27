@@ -1,3 +1,3 @@
-// Ледяная Сова: ледяная корона второй фазы
+// Ice Owl: second phase ice crown
 import { crown } from './glow.ts';
 export default crown;

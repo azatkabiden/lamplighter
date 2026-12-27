@@ -1,10 +1,10 @@
-// Что летит и держится само: нить между двумя, болты в теле, светлячок на земле, месяц у прицела.
+// What flies and holds by itself: thread between two, bolts in a body, firefly on the ground, crescent at the aim.
 import { Euler, Quaternion, Vector3 } from 'three';
 import type { ShotLook, ThingLook } from '../../stage/types.ts';
 
 const UP = new Vector3(0, 1, 0), tilt = new Euler(0, 0, 0, 'YXZ'), TAU = Math.PI * 2;
 
-/** Нить: короткие отрезки один за другим, поэтому она тянется за обоими и дрожит. */
+/** Thread: short segments one after another, so it stretches after both and trembles. */
 export const tether = (line: string, every: number): ThingLook => ({
   make(kit) {
     let next = 0;
@@ -23,7 +23,7 @@ export const tether = (line: string, every: number): ThingLook => ({
 });
 
 const GOLDEN = 2.4;
-/** Болты торчат веером, остриём внутрь. Сколько застряло, столько и видно. */
+/** Bolts stick out fanwise, points inward. As many as are stuck are visible. */
 export const stuck = (model: string, most: number): ThingLook => ({
   uses: [model],
   make(kit) {
@@ -44,7 +44,7 @@ export const stuck = (model: string, most: number): ThingLook => ({
   },
 });
 
-/** Летит дугой, а потом лежит, дышит и крутит головой. Дугу считает сцена, пока снаряд не лёг. */
+/** Flies in an arc, then lies, breathes and turns its head. The scene computes the arc until the projectile lands. */
 export const lamp = (model: string, size: number): ShotLook => ({
   model, uses: [model],
   make(kit) {
@@ -66,7 +66,7 @@ export const lamp = (model: string, size: number): ShotLook => ({
 });
 
 const spun = new Quaternion(), ROUND = 0.75;
-/** Диск плашмя; пока ждёт у прицела, ходит по кругу, и за ним тянется светлая лента. */
+/** Disc flat; while waiting at the aim it circles with a light ribbon trailing. */
 export const moon = (model: string, size: number, speed: number): ShotLook => ({
   model, uses: [model],
   make(kit) {

@@ -1,9 +1,10 @@
+import { t } from '../../core/text.ts';
 import type { ScreenId } from './common.ts';
 
-/** Строка жителя под именем. Полный список реплик пишет T86, сборка может дать свою. */
+/** Resident line under the name. T86 writes the full list of lines, assembly can give its own. */
 export const TALK: Partial<Record<ScreenId, string>> = {
-  forge: 'Захар: «Молот почини, а руки сами вспомнят».',
-  shop: 'Галка: «Этот меч видел трёх героев. Ну, как видел».',
-  herbs: 'Мята: «Выпей. Горькое? Значит, то самое».',
-  gems: 'Искра: «Семь граней. Восьмая была бы лишней».',
+  forge: t('Zahar: “Fix the hammer, and the hands will remember.”'),
+  shop: t('Galka: “This sword has seen three heroes. Well, ‘seen’.”'),
+  herbs: t("Mint: “Drink. Bitter? Then it's the right one.”"),
+  gems: t('Spark: “Seven facets. An eighth would be excessive.”'),
 };

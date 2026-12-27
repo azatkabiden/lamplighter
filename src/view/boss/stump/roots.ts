@@ -1,13 +1,13 @@
-// Корни в зонах: полосы из-под земли и бегущее кольцо. Копии берутся один раз на зону, дальше только двигаются.
+// Roots in zones: strips from the ground and a running ring. Copies taken once per zone, then only moved.
 import type { Kit, Own, Thing, ThingLook } from '../../stage/types.ts';
 import { stick } from '../common/index.ts';
 
 const ROOT = 'boss/stump/root', TAU = Math.PI * 2;
-/** Сколько торчат после удара: столько же зона живёт в sim. */
+/** How long they stick up after a hit: as long as the zone lives in sim. */
 const STAY = 0.8;
 const noise = (i: number): number => { const v = Math.sin(i * 127.1) * 43758.5; return v - Math.floor(v); };
 
-/** Полоса: в замахе земля шевелится кончиками, потом корни встают разом, волной от пня. */
+/** Strip: during windup the ground stirs with tips, then roots rise at once, a wave from the stump. */
 export const line: ThingLook = { uses: [ROOT], make(kit: Kit, t: Thing): Own<Thing> {
   const n = Math.round((t.w - 1.6) / 1.15), list = Array.from({ length: n }, () => kit.copy(ROOT, 'prop'));
   let out = false;
@@ -25,7 +25,7 @@ export const line: ThingLook = { uses: [ROOT], make(kit: Kit, t: Thing): Own<Thi
   };
 } };
 
-/** Кольцо: каждый корень встаёт и ныряет на своём месте, а гребень бежит наружу. */
+/** Ring: each root rises and dives in place, and the crest runs outward. */
 const AROUND = 34, CELL = 1.5;
 export const wave: ThingLook = { uses: [ROOT], make(kit: Kit): Own<Thing> {
   const list = Array.from({ length: AROUND * 2 }, () => kit.copy(ROOT, 'prop'));

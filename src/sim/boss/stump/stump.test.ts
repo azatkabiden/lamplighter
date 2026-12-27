@@ -12,7 +12,7 @@ import { quiet } from '../../examples/fight.ts';
 import { loadSim } from '../../sim.ts';
 
 const { stump } = data.bosses;
-/** Бой идёт, вступление кончилось, дед в покое и сам ничего не начнёт. */
+/** Fight on, intro over, the old man idle and won't start anything. */
 function duel(phase = 0, d: Difficulty = 'dusk'): { s: Sim; me: Actor; hero: Actor } {
   const s = field(d), me = s.boss.start('stump', 0, 0), hero = s.hero.actor();
   me.perks = me.perks.filter((p) => !p.id.startsWith('elite.'));
@@ -31,16 +31,16 @@ function duel(phase = 0, d: Difficulty = 'dusk'): { s: Sim; me: Actor; hero: Act
 const lost = (s: Sim): number => (s.hero.actor().maxHp - s.hero.actor().hp);
 const hits = (seen: GameEvent[], tag: string): number => seen.filter((e) => e.type === 'hit' && e.tag === tag).length;
 const damage = (s: Sim, base: number): number => base * foeDamage(s.w.run.power);
-const near = (a: number, b: number, e = 0.01): void => assert.ok(Math.abs(a - b) <= e, `${a} вместо ${b}`);
-/** Замах идёт столько, сколько в таблице, и до удара никого не ранит. */
+const near = (a: number, b: number, e = 0.01): void => assert.ok(Math.abs(a - b) <= e, `${a} instead of ${b}`);
+/** The windup lasts as in the table and hurts nobody before the hit. */
 function windup(s: Sim, me: Actor, id: string): GameEvent[] {
   assert.ok(s.ai.attack(me, id));
   const seen = run(s, data.attacks[id].windup - 0.05);
-  assert.equal(lost(s), 0, `${id} ранит до конца замаха`);
+  assert.equal(lost(s), 0, `${id} hurts before the windup ends`);
   return seen;
 }
 
-test('корни: три полосы, видны 0,8 с, бьют на лёгкие 14, между полосами цело', () => {
+test('roots: three strips, shown 0.8 s, hit light 14, safe between strips', () => {
   const { s, me } = duel();
   windup(s, me, 'stump.roots');
   assert.equal(s.w.zones.filter((z) => z.def === 'stump.root' && !z.dead).length, 3);
@@ -52,10 +52,10 @@ test('корни: три полосы, видны 0,8 с, бьют на лёгк
   assert.equal(hits(run(next.s, 0.2), 'stump.roots'), 0);
   next.s.place(next.hero, 6, 0);
   assert.ok(next.s.w.zones.some((z) => z.def === 'stump.root' && !z.dead));
-  assert.equal(hits(run(next.s, 0.6), 'stump.roots'), 0, 'корни торчат, но уже не ранят');
+  assert.equal(hits(run(next.s, 0.6), 'stump.roots'), 0, 'roots stick out but no longer hurt');
 });
 
-test('кулак: круг 4 м на месте героя, тяжёлый; кто вышел, тот цел', () => {
+test("fist: 4 m circle at the hero's spot, heavy; whoever left is safe", () => {
   const { s, me, hero } = duel();
   windup(s, me, 'stump.fist');
   const z = s.zone(me.action!.zone)!;
@@ -69,7 +69,7 @@ test('кулак: круг 4 м на месте героя, тяжёлый; кт
   assert.ok(hero.id);
 });
 
-test('шишки: пять лучей заранее, пять снарядов ровно по ним', () => {
+test('cones: five rays ahead, five projectiles exactly along them', () => {
   const { s, me } = duel();
   windup(s, me, 'stump.cones');
   const rays = s.w.zones.filter((z) => !z.dead && z.def === 'warn').map((z) => z.face).sort((a, b) => a - b);
@@ -83,7 +83,7 @@ test('шишки: пять лучей заранее, пять снарядов 
   near(lost(s), damage(s, 14));
 });
 
-test('катание: линия стоит, ширина удара как нарисована, врезался в ствол: ствол сломан, 4 с оглушён', () => {
+test('rolling: line stays, hit width as drawn, hit a trunk: trunk broken, stunned 4 s', () => {
   const { s, me, hero } = duel(1), trunk = s.w.props.find((p) => p.def === 'trunk' && !p.dead)!, far = hypot(trunk.x, trunk.z), x = trunk.x / far, z = trunk.z / far;
   s.place(hero, x * 5, z * 5);
   windup(s, me, 'stump.roll');
@@ -95,10 +95,10 @@ test('катание: линия стоит, ширина удара как на
   assert.ok(s.combat.has(me, 'stun'));
   const left = me.statuses.find((o) => o.id === 'stun')!.until - s.w.time;
   assert.ok(left > 3 && left < 4, `${left}`);
-  assert.ok(!s.w.zones.some((o) => o.def === 'fire'), 'огонь только на Тьме');
+  assert.ok(!s.w.zones.some((o) => o.def === 'fire'), 'fire only on Darkness');
   run(s, 4);
   assert.ok(!s.combat.has(me, 'stun'));
-  // Второй раз в то же место: ствола больше нет.
+  // A second time at the same spot: the trunk is gone.
   s.ai.interrupt(me); s.place(me, 0, 0); me.restUntil = 1e9;
   s.ai.attack(me, 'stump.roll', { x: trunk.x, z: trunk.z });
   run(s, 2.5, {}, immortal(s));
@@ -106,24 +106,24 @@ test('катание: линия стоит, ширина удара как на
   assert.ok(hypot(me.x, me.z) > far);
 });
 
-test('катание: сбитого отбрасывает, а не везёт перед собой', () => {
+test('rolling: a knocked one is thrown aside, not carried along', () => {
   const { s, me, hero } = duel(1);
   s.place(me, -8, 0); s.place(hero, 0, 0);
   s.ai.attack(me, 'stump.roll', { x: 0, z: 0 });
   assert.equal(hits(run(s, 2.2, {}, immortal(s)), 'stump.roll'), 1);
-  assert.ok(me.x > 6, `дед укатился только до ${me.x}`);
-  assert.ok(hypot(hero.x, hero.z) < 3.5, `героя увезло на ${hypot(hero.x, hero.z)} м`);
+  assert.ok(me.x > 6, `the old man only rolled to ${me.x}`);
+  assert.ok(hypot(hero.x, hero.z) < 3.5, `hero carried ${hypot(hero.x, hero.z)} m`);
 });
 
-test('катание: шаг за край линии спасает', () => {
+test('rolling: a step past the line edge saves', () => {
   const { s, me, hero } = duel(1);
   windup(s, me, 'stump.roll');
   s.place(hero, 6, data.attacks['stump.roll'].warn!.w! / 2 + hero.r + 0.1);
   assert.equal(hits(run(s, 1.2, {}, () => { hero.x = 6; }), 'stump.roll'), 0);
 });
 
-test('фазы: на 65% зовёт четырёх Шорохов, на 30% нет; пока слуги живы, новых не зовёт', () => {
-  const s = field(), me = s.boss.start('stump', 0, 0), servants = (): number => s.w.actors.filter((a) => a.def === 'shoroh' && a.master === me.id && !a.dead).length;
+test('phases: at 65% calls four Rustles, not at 30%; no new ones while servants live', () => {
+  const s = field(), me = s.boss.start('stump', 0, 0), servants = (): number => s.w.actors.filter((a) => a.def === 'rustle' && a.master === me.id && !a.dead).length;
   run(s, 3.1, {}, immortal(s));
   hurt(s, me, 1e7);
   near(me.hp / me.maxHp, 0.65);
@@ -139,9 +139,9 @@ test('фазы: на 65% зовёт четырёх Шорохов, на 30% не
   assert.equal(servants(), 4);
 });
 
-test('порядок: в первой фазе ни катания, ни кольца, во второй нет кольца, третья начинается с него', () => {
+test('order: phase one has no rolling or ring, phase two no ring, phase three starts with it', () => {
   const s = field(), me = s.boss.start('stump', 0, 0), ids = (seen: GameEvent[]): Set<string> => new Set(seen.flatMap((e) => (e.type === 'windup' && e.actor === me.id ? [e.id] : [])));
-  const each = (): void => { immortal(s)(); for (const a of s.w.actors) if (a.def === 'shoroh') a.dead = true; };
+  const each = (): void => { immortal(s)(); for (const a of s.w.actors) if (a.def === 'rustle') a.dead = true; };
   assert.deepEqual([...ids(run(s, 40, {}, each))].sort(), ['stump.cones', 'stump.fist', 'stump.roots']);
   hurt(s, me, 1e7);
   assert.deepEqual([...ids(run(s, 60, {}, each))].sort(), ['stump.cones', 'stump.fist', 'stump.roll', 'stump.roots']);
@@ -149,7 +149,7 @@ test('порядок: в первой фазе ни катания, ни кол�
   assert.equal([...ids(run(s, 9, {}, each))][0], 'stump.ring');
 });
 
-test('кольцо: три подряд, проходы целы, ближний не дальше четверти круга, стоящего на пути задевает раз за кольцо', () => {
+test('ring: three in a row, gaps safe, nearest within a quarter circle, one standing in the way is hit once per ring', () => {
   const { s, me, hero } = duel(2);
   let rings = 0, calm = 0;
   s.ai.attack(me, 'stump.ring');
@@ -161,8 +161,8 @@ test('кольцо: три подряд, проходы целы, ближний
     assert.equal(z.shape.gaps.length, 4);
     near(z.shape.gaps[1], data.attacks['stump.ring'].numbers.gap);
     const own = turn(z.face, atan2(hero.z - z.z, hero.x - z.x)), best = Math.min(...[0, 2].map((i) => Math.abs(turn(z.shape.gaps[i], own))));
-    assert.ok(best < 1.6, `до прохода ${best}`);
-    // Первое кольцо ждём в проходе, остальные на пути.
+    assert.ok(best < 1.6, `to the gap ${best}`);
+    // Wait out the first ring in a gap, the rest on the path.
     if (rings > 1) { s.place(hero, z.x + cos(z.face) * 6, z.z + sin(z.face) * 6); return; }
     const a = z.face + z.shape.gaps[0];
     s.place(hero, cos(a) * 6, sin(a) * 6);
@@ -174,7 +174,7 @@ test('кольцо: три подряд, проходы целы, ближний
   assert.equal(hits(seen, 'stump.ring'), 2);
 });
 
-test('побег: вырос после третьего кольца, удар по нему ранит деда вдвое, сам не ломается и вянет', () => {
+test('shoot: grown after the third ring, a hit on it hurts the old man double, does not break and withers', () => {
   const { s, me } = duel(2);
   s.ai.attack(me, 'stump.ring');
   run(s, 5.4, {}, immortal(s));
@@ -185,13 +185,13 @@ test('побег: вырос после третьего кольца, удар 
   near(was - me.hp, 40 * stump.numbers.sprout);
   assert.ok(green.hp === green.maxHp && !green.dead);
   const at = { x: me.x, z: me.z };
-  assert.equal(run(s, 3, {}, immortal(s)).filter((e) => e.type === 'windup' && e.actor === me.id).length, 0, 'пока побег стоит, дед прикован');
+  assert.equal(run(s, 3, {}, immortal(s)).filter((e) => e.type === 'windup' && e.actor === me.id).length, 0, 'while the shoot stands the old man is chained');
   near(hypot(me.x - at.x, me.z - at.z), 0, 0.3);
   run(s, 1.5, {}, immortal(s));
   assert.ok(!s.w.actors.some((a) => a.def === 'stump.sprout' && !a.dead));
 });
 
-test('побег добивает деда: бой кончен, побега и слуг нет', () => {
+test('the shoot finishes the old man: fight over, no shoot or servants', () => {
   const { s, me } = duel(2);
   s.ai.attack(me, 'stump.ring');
   run(s, 5.4, {}, immortal(s));
@@ -202,7 +202,7 @@ test('побег добивает деда: бой кончен, побега и
   assert.ok(!s.w.actors.some((a) => a.master === me.id && !a.dead));
 });
 
-test('сорванный замах: зоны гаснут, счёт колец заново', () => {
+test('broken windup: zones go out, ring count restarts', () => {
   const { s, me } = duel(2);
   for (const id of ['stump.roots', 'stump.cones', 'stump.ring']) {
     s.ai.attack(me, id);
@@ -215,7 +215,7 @@ test('сорванный замах: зоны гаснут, счёт колец 
   assert.equal(me.data.rings, 0);
 });
 
-test('Ночь: три двойника, рассыпаются с одного удара и не дают наград; в сумерках их нет', () => {
+test('Night: three doubles, scatter at one hit and give no rewards; none in Dusk', () => {
   const twins = (s: Sim): Actor[] => s.w.actors.filter((a) => a.def === 'stump.twin' && !a.dead);
   const s = field('night'), me = s.boss.start('stump', 0, 0);
   run(s, 3.1, {}, immortal(s));
@@ -236,7 +236,7 @@ test('Ночь: три двойника, рассыпаются с одного 
   assert.equal(twins(dusk).length, 0);
 });
 
-test('Тьма: ствол загорается и оставляет огонь, 4 в секунду', () => {
+test('Darkness: trunk catches fire and leaves fire, 4 per second', () => {
   const { s, me, hero } = duel(1, 'dark'), trunk = s.w.props.find((p) => p.def === 'trunk')!;
   s.place(hero, -9, 9);
   s.ai.attack(me, 'stump.roll', { x: trunk.x, z: trunk.z });
@@ -250,8 +250,8 @@ test('Тьма: ствол загорается и оставляет огонь
   assert.ok(fire.until < 1e6);
 });
 
-test('вышли из игры посреди боя: стволы снова целы, побега нет', () => {
-  // Со стенами пробной арены: сохранение помнит карту.
+test('quit mid-fight: trunks whole again, no shoot', () => {
+  // With the trial arena walls: a save remembers the map.
   const s = quiet();
   s.boss.start('stump', 0, 0);
   run(s, 3.1, {}, immortal(s));
@@ -264,16 +264,16 @@ test('вышли из игры посреди боя: стволы снова ц
   assert.ok(!next.w.props.some((p) => p.def === 'stump.log' && !p.dead));
 });
 
-test('катание: герой зажат у ствола, дед всё равно врезался и оглушён', () => {
+test('rolling: hero pinned at a trunk, the old man still hit it and is stunned', () => {
   const { s, me, hero } = duel(), trunk = s.w.props.find((p) => p.def === 'trunk' && !p.dead)!, k = 1 - (trunk.r + hero.r + 0.05) / hypot(trunk.x, trunk.z);
   s.place(hero, trunk.x * k, trunk.z * k);
   s.ai.attack(me, 'stump.roll', { x: trunk.x, z: trunk.z });
   run(s, 2.2, {}, () => { hero.hp = hero.maxHp; });
-  assert.ok(trunk.dead, 'ствол цел');
+  assert.ok(trunk.dead, 'trunk intact');
   assert.ok(s.combat.has(me, 'stun'));
 });
 
-test('победа: на месте деда остаётся спящий пень, новый бой его убирает', () => {
+test("win: a sleeping stump remains in the old man's place, a new fight removes it", () => {
   const { s, me } = duel(2);
   me.hpFloor = 0;
   hurt(s, me, 1e7);
@@ -285,7 +285,7 @@ test('победа: на месте деда остаётся спящий пе�
   assert.ok(bed[0].dead);
 });
 
-test('виду волны проходы переданы те же, что у удара', () => {
+test('the wave look gets the same gaps as the hit', () => {
   const { s, me } = duel(2);
   s.ai.attack(me, 'stump.ring');
   run(s, 1.3, {}, immortal(s));

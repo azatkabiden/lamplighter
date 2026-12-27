@@ -1,4 +1,4 @@
-// Бомба пращи в полёте: чугун, латунный поясок, горящий фитиль.
+// Sling bomb in flight: cast iron, brass band, burning fuse.
 import { define } from '../kit/index.ts';
 import { bomb } from './parts.ts';
 

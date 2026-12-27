@@ -1,24 +1,24 @@
-// Сколько весит удар: остановка картинки, толчок и тряска камеры. Правила из «Ощущение боя» в docs/GAME.md.
+// What a hit weighs: picture freeze, camera kick and shake. Rules from "Combat feel" in docs/GAME.md.
 import type { GameEvent } from '../../core/events.ts';
 import type { Id } from '../../core/types.ts';
 
 export interface Punch {
-  /** Картинка стоит, с; потом идёт в замедлении, с. */
+  /** Picture freezes, s; then runs in slow motion, s. */
   stop: number; slow: number;
-  /** Толчок камеры вдоль удара, м. Тряска 0…1 (1 это 0,12 м), только от тяжёлого. */
+  /** Camera kick along the hit, m. Shake 0…1 (1 is 0.12 m), only from heavy ones. */
   kick: number; shake: number;
   x: number; z: number;
 }
-/** Лёгкий удар по весу оружия, с. Остальное, что бьёт прямо: как меч. */
+/** Light hit by weapon weight, s. Anything else that hits directly: like a sword. */
 export const LIGHT: Readonly<Record<string, number>> = {
   daggers: 0.03, gloves: 0.03, sword: 0.035, spear: 0.035, censer: 0.04, scythe: 0.045, axe: 0.05, hammer: 0.055,
   bow: 0.03, disc: 0.03, sling: 0.045,
-  // очередь и луч бьют чаще, чем картинка успевает догнать
+  // bursts and beams hit faster than the picture can catch up
   crossbow: 0, wand: 0,
 };
 export const HEAVY = 0.07, ELITE = 0.12, BOSS = { stop: 0.12, slow: 0.18 } as const;
 
-/** Земля вздрагивает от самого босса, даже мимо героя: атака в миг касания или сигнал sim. */
+/** The ground shudders from the boss itself, even when missing the hero: the attack at contact or a sim signal. */
 const QUAKE: Readonly<Record<string, number>> = {
   'stump.roots': 0.4, 'stump.fist': 0.6, 'stump.roll': 0.35, 'stump.ring': 0.6, 'stump.crash': 0.9, 'stump.bump': 0.5,
   'toad.jump': 0.75, 'toad.stun': 0.9, 'toad.choke': 0.7,
@@ -27,7 +27,7 @@ const QUAKE: Readonly<Record<string, number>> = {
 
 const punch = (stop: number, kick: number, shake: number, x = 0, z = 0, slow = 0): Punch => ({ stop, slow, kick, shake, x, z });
 
-/** null: событие картинку не трогает. */
+/** null: the event leaves the picture alone. */
 export function punchOf(e: GameEvent, hero: Id): Punch | null {
   if (e.type === 'hit') {
     if (e.kind === 'status' || e.kind === 'zone' || e.secondary || e.amount + e.absorbed <= 0) return null;

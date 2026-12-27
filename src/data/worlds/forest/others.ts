@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Развилки: старый дуб и овраг. */
+/** Forks: old oak and gully. */
 export const forks = [
-  // Распутье под дубом: четыре дороги, указатель и ручей по колено.
+  // Crossroads under the oak: four roads, a signpost and a knee-deep stream.
   piece('forest', {
     id: 'forest.crossroad', role: 'fork', size: [32, 32], exits: 'w2 n3 e3 s2',
     map: [
@@ -34,7 +34,7 @@ export const forks = [
       ['foe 10,15 24,27', 'foe 4,10 far', 'chest 5,28', 'chest 24,4', 'note 26,19', 'note 3,2'],
     ],
   }),
-  // Овраг: провал делит поляну на тесный верх и широкий низ, посередине переброшено бревно.
+  // Gully: a chasm splits the glade into a tight top and wide bottom, a log thrown across the middle.
   piece('forest', {
     id: 'forest.ravine', role: 'fork', size: [40, 24], exits: 'w3 e1 e3 n2',
     map: [
@@ -64,12 +64,12 @@ export const forks = [
   }),
 ];
 
-/** Уникальные места: по одному на уровень, по порядку. */
+/** Unique spots: one per level, in order. */
 export const specials = [
-  // 1-1: телега Захара опрокинута в каменной чаше, вокруг бочки и колеи.
+  // 1-1: Zahar's cart tipped over in a stone bowl, barrels and ruts around.
   piece('forest', {
     id: 'forest.cart', role: 'special', size: [32, 32], exits: 'w3 e2 s2 n3',
-    // Углы это скалы: мимо телеги стороной не пройти, любая дорога ведёт через середину чаши.
+    // Corners are rocks: no passing the cart by the side, every road leads through the middle of the bowl.
     map: [
       '########.................#######',
       '########.................#######',
@@ -95,7 +95,7 @@ export const specials = [
       ['foe 13,11 24,16', 'foe 22,4 far', 'chest 7,13', 'note 3,23'],
     ],
   }),
-  // 1-2: грибная низина. Шляпки в рост человека пружинят, споры лечат; повозка Галки в паутине.
+  // 1-2: Mushroom Hollow. Man-sized caps spring, spores heal; Galka's wagon in a web.
   piece('forest', {
     id: 'forest.mushrooms', role: 'special', size: [40, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -129,7 +129,7 @@ export const specials = [
       ['foe 18,13 36,19', 'foe 12,28 far', 'chest 34,3', 'note 9,7'],
     ],
   }),
-  // 1-3: шесть сторожевых огней кольцом, сломанные стволы и ветролом.
+  // 1-3: six watch fires in a ring, broken trunks and windfall.
   piece('forest', {
     id: 'forest.watchfires', role: 'special', size: [40, 32], exits: 'w2 e3 n4 s2',
     map: [
@@ -164,9 +164,9 @@ export const specials = [
   }),
 ];
 
-/** Арены: сначала стража, потом Пня-Деда. */
+/** Arenas: first the guardian's, then Old Man Stump's. */
 export const arenas = [
-  // Косолапово логово: ровная чаша, по краям пни и кости.
+  // Old Bruin's den: an even bowl, stumps and bones on the edges.
   piece('forest', {
     id: 'forest.lair', role: 'arena', size: [32, 24], exits: 'w2 s3',
     map: [
@@ -186,7 +186,7 @@ export const arenas = [
     spots: ['boss 19,11', 'beacon 27,12', 'decor 7,6 25,19 forest.stump', 'decor 24,4 forest.bones', 'decor 6,17 forest.shrooms'],
     layouts: [[], ['prop 14,6 trunk solid r=0.8'], ['prop 11,17 trunk solid r=0.8']],
   }),
-  // Поляна Пня-Деда: 26 м и четыре поваленных ствола, в которые он врезается.
+  // Old Man Stump's glade: 26 m and four fallen trunks it crashes into.
   piece('forest', {
     id: 'forest.elder', role: 'arena', size: [40, 32], exits: 'w2 s3',
     map: [

@@ -1,4 +1,4 @@
-// Возвратные диски: хлёст кистью вперёд с разворотом корпуса, пустая ладонь ловит или берёт с пояса следующий.
+// Returning discs: wrist flick forward with a torso turn, the empty palm catches or takes the next from the belt.
 import { HOLDS } from './holds.ts';
 import { addMoves, like } from './moves.ts';
 

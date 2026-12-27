@@ -1,4 +1,4 @@
-// Сводит сцены игры и темы офлайн и меряет их. node tools/audio/listen.ts <папка> [имя…]: без имён все сцены.
+// Mixes game scenes and themes offline and measures them. node tools/audio/listen.ts <folder> [name…]: without names all scenes.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { open, serve } from '../browser.ts';
@@ -8,7 +8,7 @@ const RATE = 44100, [dir, ...only] = process.argv.slice(2);
 const forest = [[0, 'calm'], [16, 'alert'], [24, 'combat'], [40, 'boss'], [48, 'calm']];
 const tune = (theme: string, options = {}, bars = 66): [string, unknown[]] => ['tune', [theme, bars, options]];
 const boss = ['scene=boss.toad', 'diff=dusk', 'bot=medium', 'seed=3'];
-const blows = ['bark', 'stone', 'ice', 'cloth', 'metal'].map((m) => `hit.sword.${m}.light`).concat(['daggers', 'gloves', 'spear', 'axe', 'censer', 'scythe', 'hammer'].map((w) => `hit.${w}.bark.heavy`), 'hit.hammer.stone.crit', '', ['grass', 'wood', 'stone', 'snow', 'mud', 'water'].flatMap((g) => [`step.${g}`, `step.${g}`]), '', 'heavy.windup', 'ledorub.second', 'owl.cross.windup', 'prikazchik.whistle');
+const blows = ['bark', 'stone', 'ice', 'cloth', 'metal'].map((m) => `hit.sword.${m}.light`).concat(['daggers', 'gloves', 'spear', 'axe', 'censer', 'scythe', 'hammer'].map((w) => `hit.${w}.bark.heavy`), 'hit.hammer.stone.crit', '', ['grass', 'wood', 'stone', 'snow', 'mud', 'water'].flatMap((g) => [`step.${g}`, `step.${g}`]), '', 'heavy.windup', 'icepick.second', 'owl.cross.windup', 'overseer.whistle');
 export const jobs: Record<string, [string, unknown[]]> = {
   camp: ['scene', [['scene=camp', 'bot=medium', 'seed=5'], 28]],
   talk: ['scene', [['scene=camp', 'bot=medium', 'seed=5'], 20, { talk: 8, mute: ['combat', 'ui', 'voices', 'ambient'] }]],
@@ -28,7 +28,7 @@ try {
   await Promise.all([0, 1, 2].map(async () => {
     for (let name = queue.shift(); name; name = queue.shift()) {
       const page = await browser.newPage(), from = performance.now();
-      page.on('pageerror', (e) => console.log(name, 'ошибка', e.message));
+      page.on('pageerror', (e) => console.log(name, 'error', e.message));
       await page.route('**/blank.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><script type="module" src="/tools/audio/stage.ts"></script>' }));
       await page.goto(`${server.url}/blank.html`);
       await page.waitForFunction('window.stage');
@@ -45,7 +45,7 @@ try {
       head.write('RIFF', 0); head.writeUInt32LE(36 + raw.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(2, 22); head.writeUInt32LE(RATE, 24); head.writeUInt32LE(RATE * 4, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(raw.length, 40);
       writeFileSync(join(dir, `${name}.wav`), Buffer.concat([head, raw]));
       const { short: s, ...line } = row;
-      console.log(name.padEnd(12), JSON.stringify(line), `${((performance.now() - from) / 1000).toFixed(0)} с`);
+      console.log(name.padEnd(12), JSON.stringify(line), `${((performance.now() - from) / 1000).toFixed(0)} s`);
     }
   }));
 } finally { await browser.close(); await server.close(); }

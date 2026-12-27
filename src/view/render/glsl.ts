@@ -1,12 +1,12 @@
-// Шейдеры мира. Полный: свет в пикселе (предметы, герои, враги). Листва: свет в вершине, одна выборка росписи.
-// Включатели: FADE (1: вырезать прозрачные преграды, 2: оставить только их, 3: ослабить стекло, 4: копия целиком прозрачна, доля в iBone), INST (расстановка из атрибутов), SKIN (кости из текстуры), HERO (рукоделие героя), GLASS.
+// World shaders. Full: per-pixel light (props, heroes, foes). Foliage: per-vertex light, one paint fetch.
+// Switches: FADE (1: cut out transparent obstacles, 2: keep only them, 3: weaken glass, 4: whole copy transparent, share in iBone), INST (placement from attributes), SKIN (bones from texture), HERO (hero handiwork), GLASS.
 
 import { SPARE } from './lamps.ts';
 import { materialTable } from './paint.ts';
 
-/** Сколько преград прозрачны одновременно. */
+/** How many obstacles are transparent at once. */
 export const MAX_FADES = 40;
-/** Сколько ламп светит в кадре: предел высокого качества и догорающие. */
+/** How many lamps light a frame: high-quality limit plus dying ones. */
 export const MAX_LAMPS = 8 + SPARE;
 
 const HEAD = `
@@ -38,18 +38,18 @@ float sunShade(vec3 p,vec3 n,bool soft){
   float a=sheet(tSun,s,soft);
   if(uSunMix.x<1.){s=(uOldMat*w).xyz;a=mix(outside(s.xy)?1.:sheet(tSunOld,s,soft),a,uSunMix.x);}
   return min(k,a);}
-// Свет фонаря: вдали как у лампы, а ближе метра упирается в предел, иначе лицо и рука у самого огня выгорают в белое.
+// Lantern light: far like a lamp, but within a meter it hits a cap, or face and hand near the flame burn white.
 #ifdef CHAR
-const float NEAR=2.8; // кожа и ткань светлее земли, им предел ниже
+const float NEAR=2.8; // skin and cloth are lighter than ground, lower cap for them
 #else
 const float NEAR=1.;
 #endif
 float lanFall(float d,float range){float f=falloff(d,range);return f*inversesqrt(1.+NEAR*f*f);}
-// тень фонаря: одна развёртка вокруг него, по ширине угол, по высоте наклон
+// lantern shadow: one unwrap around it, angle across width, tilt across height
 float lanMap(vec3 s,bool soft,float l){
   if(!soft)return texture(tLan,s);
   #ifdef CHAR
-  // огонь у самого лица не точка: край тени широкий
+  // flame near the face isn't a point: wide shadow edge
   vec2 r=uTexel.y*vec2(3.6,7.2),q=r*.45;return .125*(texture(tLan,s+vec3(r.x,0.,0.))+texture(tLan,s-vec3(r.x,0.,0.))+texture(tLan,s+vec3(0.,r.y,0.))+texture(tLan,s-vec3(0.,r.y,0.))+texture(tLan,s+vec3(q,0.))+texture(tLan,s-vec3(q,0.))+texture(tLan,s+vec3(q.x,-q.y,0.))+texture(tLan,s+vec3(-q.x,q.y,0.)));
   #endif
   vec2 t=uTexel.y*(.7+.8*min(l,3.))*vec2(1.,2.);return .25*(texture(tLan,s+vec3(-t.x,-t.y,0.))+texture(tLan,s+vec3(t.x,-t.y,0.))+texture(tLan,s+vec3(t.x,t.y,0.))+texture(tLan,s+vec3(-t.x,t.y,0.)));}
@@ -61,7 +61,7 @@ vec3 lamps(vec3 p,vec3 n){vec3 c=vec3(0.);for(int i=0;i<uLamps;i++){vec3 d=uLamp
 float fogOf(vec3 p){float z=dot(p-uEye,uGaze)*uFog;return 1.-exp(-z*z);}
 `;
 
-// Положение вершины. Возвращает точку и нормаль в мире.
+// Vertex position. Returns world point and normal.
 const PLACE = `
 in vec4 position,normal,aBake;
 uniform mat4 projectionMatrix,viewMatrix,modelMatrix;
@@ -80,14 +80,14 @@ uniform vec4 uPush;uniform vec3 uSwing;
 #ifndef SWAY
 uniform vec4 uPush;
 #endif
-// Размытие берёт глубину кадра. Прозрачное перед самой камерой ложится у ближнего края резкости, иначе за ним мутнеют герой и враги.
+// The blur uses the frame depth. Transparent things right before the camera go to the near edge of focus, or the hero and foes behind them would blur.
 void sharpen(){float d=gl_Position.w,n=-(viewMatrix*vec4(uPush.xyz,1.)).z-6.5;if(uPush.w>0.&&d>.1&&d<n){float k=n+(d-n)*.01;gl_Position.z=(projectionMatrix[3].z/k-projectionMatrix[2].z)*d;}}
 #endif
 #if FADE==4
 in float iBone;out float vFade;void fade(vec2 at){vFade=iBone;}
 #elif FADE>0
 uniform vec4 uFade[${MAX_FADES}];uniform int uFades;out float vFade;
-// преграда узнаётся по точке основания; лишнее уходит за край экрана ещё в вершинах
+// obstacle is recognized by base point; the excess goes off screen already in vertices
 void fade(vec2 at){vFade=1.;for(int i=0;i<uFades;i++){vec2 d=abs(uFade[i].xy-at);if(max(d.x,d.y)<.003)vFade=min(vFade,uFade[i].z);}
   #if FADE<3
   if((vFade<1.)==(FADE==1))gl_Position=vec4(2.,2.,2.,1.);
@@ -121,7 +121,7 @@ void main(){
   #ifdef INST
   vTint=iCol*vec4(2.,2.,2.,1.);
   #endif
-  // окна города: горят редкие, остальные вспыхивают, когда до дома дошла волна. Номер окна лежит в синем цвета стекла, белое волны ждёт всегда
+  // city windows: a few are lit, the rest flash when the wave reaches the house. Window number is in the glass color's blue, white always waits for the wave
   if(uPane.w>0.&&vMat==24.&&floor(aBake.z*255.+.5)==2.){
     #ifdef INST
     vec2 home=iPos.xz;
@@ -150,18 +150,18 @@ void main(){
 `;
 
 const PAINT = `
-uniform highp sampler2DArray tPaint,tBump;uniform sampler2D tNoise;${materialTable()}uniform vec3 uTone[8]; // вода: глубина, мель, струи, пена; мох тёмный, светлый; гриб снизу, сверху
+uniform highp sampler2DArray tPaint,tBump;uniform sampler2D tNoise;${materialTable()}uniform vec3 uTone[8]; // water: depth, shallows, streaks, foam; moss dark, light; mushroom below, above
 vec3 aoTint(vec3 t,float ao){return mix(t,vec3(1.),smoothstep(.12,.85,ao));}
 `;
 
-// Рукоделие героя: вышивка, вязка, строчка, гравировка, лицо, глаза. Занимает доли процента кадра.
+// Hero handiwork: embroidery, knit, stitching, engraving, face, eyes. Takes fractions of a percent of the frame.
 const CRAFT = `
-float gB=0.; // высота нитей и строчек, метры: по ней наклоняется нормаль
+float gB=0.; // height of threads and stitches, meters: the normal tilts by it
 float ln(float d,float w,float a){return 1.-smoothstep(w-a,w+a,abs(d));}
 float petal(vec2 p,float r,float d){p=abs(p);float b=sqrt(r*r-d*d);return((p.y-b)*d>p.x*b)?length(p-vec2(0.,b)):length(p-vec2(-d,0.))-r;}
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 void stitch(inout vec3 c,float d,float al,float a){float gv=ln(d-.0105,.0042,a);c*=1.-.45*gv;gB+=.0014*ln(d-.0105,.0021,a)-.0012*gv;float f=abs(fract(al/.0135)-.5);c=mix(c,vec3(.7,.48,.24),ln(d-.0105,.0021,a)*(1.-smoothstep(.33,.33+a/.0135,f)));}
-vec4 band(vec2 q,float a,float kind){ // вышитая кайма: q.x вдоль края, q.y от края, метры
+vec4 band(vec2 q,float a,float kind){ // embroidered border: q.x along the edge, q.y from the edge, meters
   vec3 gold=vec3(.80,.43,.085),cream=vec3(.86,.68,.40),teal=vec3(.10,.40,.40);float nf=1.-smoothstep(.0008,.002,a);
   float on=smoothstep(.0205-a,.0205+a,q.y)*(1.-smoothstep(.0815-a,.0815+a,q.y));vec4 o=vec4(0.);
   float th=mix(1.,.55+.7*(sin((q.x+q.y*.55)*700.)*.5+.5),nf);
@@ -219,7 +219,7 @@ in vec3 vWp,vNor,vUvw,vCol,vLamp;in vec4 vBake;in vec4 vTint;in float vMat;
 out vec4 o;
 #if FADE==2||FADE==4
 in float vFade;
-// сквозь бледную преграду ни рельефа, ни мягкого края тени уже не видно
+// through a faded obstacle neither relief nor soft shadow edge shows
 #define KEEN smoothstep(.4,.8,vFade)
 #define CLEAR (SOFT&&vFade>.4)
 #else
@@ -232,12 +232,12 @@ void main(){
   int vId=int(vMat+.5);
   if(vId==24){int k=int(vBake.z*255.+.5);vec3 g=vCol*uGlow[k];if(vTint.w<-.5)g=vCol*mix(uPaneOff,uPaneOn,min(vTint.x,1.))*max(vTint.x,1.);
     #if defined(CHAR)&&!defined(HERO)
-    if(k==0)g*=1.+.25*uRim.a; // глаза врага: по ним его находят в темноте
+    if(k==0)g*=1.+.25*uRim.a; // foe eyes: how it is found in the dark
     #endif
-    if(k==3){vec3 n=normalize(vNor);float h=max(dot(n,normalize(V+uSunDir)),0.);g*=mix(.25+1.9*max(dot(n,uSunDir),0.)+.5*max(n.y,0.)+9.*pow(h,60.)+1.2*pow(1.-max(dot(n,V),0.),3.),1.,uWarm);} // погасшая линза: стекло, а не плоское пятно
-    // у прозрачной преграды гаснет и само свечение: доли в альфе мало, окна ярче белого и висели бы в воздухе
+    if(k==3){vec3 n=normalize(vNor);float h=max(dot(n,normalize(V+uSunDir)),0.);g*=mix(.25+1.9*max(dot(n,uSunDir),0.)+.5*max(n.y,0.)+9.*pow(h,60.)+1.2*pow(1.-max(dot(n,V),0.),3.),1.,uWarm);} // dead lens: glass, not a flat blot
+    // on a transparent obstacle the glow itself fades too: alpha has little share, windows are brighter than white and would hang in air
     o=vec4(mix(g*vFade,uFogCol,fog*.6),vFade);return;}
-  float thin=smoothstep(.12,.55,fwidth(vBake.y));ed*=1.-thin;ao=mix(ao,max(ao,.7),max(thin,smoothstep(.15,.6,fwidth(vBake.x)))); // ребро и щель тоньше пикселя мерцают пунктиром
+  float thin=smoothstep(.12,.55,fwidth(vBake.y));ed*=1.-thin;ao=mix(ao,max(ao,.7),max(thin,smoothstep(.15,.6,fwidth(vBake.x)))); // edge and crack thinner than a pixel flicker as dots
   float gl=floor(vBake.w*.5),moss=vBake.w-gl*2.;
   vec3 N=normalize(vNor),c=vCol*vTint.rgb,em=vec3(0.);
   #ifdef HERO
@@ -262,7 +262,7 @@ void main(){
       if(m>0.)c=mix(c,mix(uTone[4],uTone[5]*.9,texture(tNoise,vWp.xz*1.1).b)*(.5+.5*ao),m);}
     else if(moss>0.){float n=texture(tNoise,vWp.xz*.23+vWp.y*.1).r;float m=smoothstep(.62,.74,N.y*.5+(n-.5)*1.5+(P.a-.5)*.3+(1.-ao)*.42+vBake.z*.2+.06)*smoothstep(-.35,.3,N.y)*moss;
       if(m>0.){vec3 g=texture(tPaint,vec3(vWp.xz*.75,9.)).rgb;c=mix(c,mix(uTone[4],uTone[5],smoothstep(.2,.8,g.g))*(.45+.6*ao),m);rough=mix(rough,.97,m);}}
-    if(dist<uDetail&&A.w>0.&&KEEN>0.){ // рельеф мазка: касательные из производных
+    if(dist<uDetail&&A.w>0.&&KEEN>0.){ // stroke relief: tangents from derivatives
       vec2 dq=vec2(dot(dx,top?vec3(1,0,0):gn.x>gn.z?vec3(0,0,1):vec3(1,0,0)),dot(dx,top?vec3(0,0,1):vec3(0,1,0))),eq=vec2(dot(dy,top?vec3(1,0,0):gn.x>gn.z?vec3(0,0,1):vec3(1,0,0)),dot(dy,top?vec3(0,0,1):vec3(0,1,0)));
       vec3 px=dFdx(vWp),py=dFdy(vWp),r1=cross(py,N),r2=cross(N,px);vec2 b=(texture(tBump,vec3(q*s,layer)).rg*2.-1.)*A.w*KEEN*(1.-smoothstep(uDetail*.7,uDetail,dist));
       float h1=dot(b,dq),h2=dot(b,eq),dt=dot(px,r1);N=normalize(abs(dt)*N-sign(dt)*clamp(h1*r1+h2*r2,-abs(dt),abs(dt)));}
@@ -273,7 +273,7 @@ void main(){
   em+=vCol*gl*(4./255.);
   float nl=max(dot(N,uSunDir),0.);if(nl>0.)nl*=sunShade(vWp,normalize(vNor),CLEAR);
   vec3 ld=uLan.xyz-vWp;float ll=length(ld);ld/=ll;vec3 lan=vec3(0.);float ln1=dot(N,ld);
-  if(ll<uLan.w&&ln1>0.)lan=uLanCol*lanFall(ll,uLan.w)*ln1*lanShade(-ld*ll,ll,normalize(vNor),CLEAR&&ll<10.); // дальше фонарь слаб, и мягкость края не видна
+  if(ll<uLan.w&&ln1>0.)lan=uLanCol*lanFall(ll,uLan.w)*ln1*lanShade(-ld*ll,ll,normalize(vNor),CLEAR&&ll<10.); // farther the lantern is weak and edge softness doesn't show
   vec3 dir=uSunCol*nl+lan,col=c*(1.-metal)*(ambient(N)+dir+vLamp*(1.-.6*thin))+.045*ambient(N)*ao+c*vec3(1.,.5,.35)*D.w*.12*dir;
   if((dist<uDetail+6.&&rough<.93)||metal>.3){vec3 F=mix(vec3(.04),c,metal);float a=rough*rough,a2=a*a;vec3 sp=vec3(0.);
     if(nl>0.){float nh=max(dot(N,normalize(V+uSunDir)),0.),d=nh*nh*(a2-1.)+1.;sp=uSunCol*(nl*a2/(d*d));}
@@ -282,13 +282,13 @@ void main(){
     float graze=1.-max(dot(N,V),0.),g2=graze*graze;graze*=g2*g2;if(rough<.75)col+=textureLod(tEnv,reflect(-V,N),rough*5.).rgb*uEnv*(F+max(vec3(1.-rough)-F,0.)*graze)*ao;}
   #ifdef CHAR
   float fr=1.-clamp(dot(V,N),0.,1.);fr*=fr*fr;col+=uRim.rgb*uRim.a*fr*smoothstep(-.2,.7,N.y+.25)*(.25+c)*ao;
-  // луна за спиной: тонкая кромка по верхнему краю силуэта. Нормаль без рельефа, иначе кромка рвётся на мазки
+  // moon behind: thin rim on the silhouette's upper edge. Normal without relief, or the rim breaks into strokes
   {vec3 G=normalize(vNor);col+=uRim.rgb*uRim.a*smoothstep(.34,.86,1.-abs(dot(V,G)))*smoothstep(-.1,.55,dot(G,uMoon))*(vec3(.3,.27,.42)+.8*c)*mix(.4,1.,ao);
   #ifndef HERO
-  col+=(c+vec3(.045,.028,.1))*(.4+uRim.rgb)*uRim.a*smoothstep(-.1,1.,G.y)*(vId==8?.65:.46)*ao/(1.+5.*dot(col,vec3(.3,.6,.1))); // верх светлее, рога ярче всего
+  col+=(c+vec3(.045,.028,.1))*(.4+uRim.rgb)*uRim.a*smoothstep(-.1,1.,G.y)*(vId==8?.65:.46)*ao/(1.+5.*dot(col,vec3(.3,.6,.1))); // top lighter, horns brightest
   #endif
   }
-  // удар: свет ложится на роспись, черты читаются. Героя греет, врага высветляет его же цветом
+  // hit: light lies on the paint, features readable. Warms the hero, brightens the foe with its own color
   #ifdef HERO
   col+=vTint.a*(c*vec3(1.15,.5,.2)+vec3(.95,.4,.13)*fr)*ao;
   #else
@@ -305,13 +305,13 @@ uniform float uDot;
 in vec4 aCol,aUvw;
 out vec3 vCol,vLight;out vec4 vUv;out float vMat;
 void main(){
-  vec3 p,n;place(p,n);vCol=aCol.rgb*aCol.rgb*iCol.rgb*2.;vMat=floor(aBake.w*255.+.5);if(vMat<1.5)vCol*=.42; // ствол под лапами в тени
+  vec3 p,n;place(p,n);vCol=aCol.rgb*aCol.rgb*iCol.rgb*2.;vMat=floor(aBake.w*255.+.5);if(vMat<1.5)vCol*=.42; // the trunk under the branches is in shade
   vUv=vec4(aUvw.xy*${UNIT_GLSL()},aBake.xy);
   vec3 dir=uSunCol*max(dot(n,uSunDir),0.)*sunShade(p,n,SOFT);
   vec3 ld=uLan.xyz-p;float ll=length(ld);if(ll<uLan.w){float k=dot(n,ld/ll);if(k>0.)dir+=uLanCol*lanFall(ll,uLan.w)*k*lanShade(-ld,ll,n,false);}
   vLight=ambient(n)+dir*vec3(1.03,1.015,1.01)+lamps(p,n);float f=fogOf(p);vLight=vLight*(1.-f);
   #ifdef THIN
-  // травинка ребром к глазу или вдали тоньше точки экрана рассыпалась бы в пунктир
+  // a blade of grass edge-on or far, thinner than a screen point, would break into dots
   vec3 d=turn(iRot,vec3(aUvw.z,0.,aUvw.w)*(${UNIT_GLSL()}*iPos.w)),e=p-uEye,s=normalize(vec3(-e.z,0.,e.x));float v=dot(d,s),m=uDot*dot(e,uGaze);
   if(abs(v)<m&&dot(d,d)>0.)p+=s*(v<0.?abs(v)-m:m-v);
   #endif
@@ -365,16 +365,16 @@ void main(){
   o=vec4(mix((c+.02)*(ambient(N)+dir+vLamp),uFogCol,fogOf(vWp)),1.);}
 `;
 
-/** Начало любого слоя (addLayer): uTime, uWarm, uEye, ambient(n), falloff, lamps(p, n), sunShade, lanShade, fogOf, tNoise, tPaint. */
+/** Start of any layer (addLayer): uTime, uWarm, uEye, ambient(n), falloff, lamps(p, n), sunShade, lanShade, fogOf, tNoise, tPaint. */
 export const LAYER_GLSL = HEAD + LIGHT + PAINT;
-/** Только для слоёв с depth: true. sceneZ() это расстояние вдоль взгляда до того, что уже нарисовано в этом пикселе, layerZ(p) до точки слоя. */
+/** Only for layers with depth: true. sceneZ() is the view distance to what's already drawn in this pixel, layerZ(p) to the layer point. */
 export const DEPTH_GLSL = `uniform highp sampler2D tDepth;uniform vec2 uNear,uPixel;
 float sceneZ(){float d=texture(tDepth,gl_FragCoord.xy*uPixel).x;return uNear.x*uNear.y/(uNear.y-d*(uNear.y-uNear.x));}
 float layerZ(vec3 p){return dot(p-uEye,uGaze);}
 `;
 
-/** Лучи и туманные плоскости: у того, что они задевают, и у самой камеры гаснут, а не режут по прямой. */
-/** Пятно под ногами живого: темнит землю, чтобы тело стояло на ней и отделялось от неё. */
+/** Beams and fog planes: fade where they touch things and near the camera, instead of cutting straight. */
+/** Spot under a living one: darkens the ground so the body stands on it and separates from it. */
 export const SPOT_VS = 'in vec3 position;in vec4 iPos;out vec2 q;uniform mat4 projectionMatrix,viewMatrix;void main(){q=position.xy;gl_Position=projectionMatrix*viewMatrix*vec4(iPos.x+q.x*iPos.w,iPos.y+.03,iPos.z+q.y*iPos.w,1.);gl_Position.z-=.0009*gl_Position.w;}';
 export const SPOT_FS = 'precision highp float;in vec2 q;out vec4 o;void main(){float d=max(1.-dot(q,q),0.);o=vec4(0.,0.,0.,.82*d*d*(3.-2.*d));}';
 export const FX_VS = 'in vec3 position;in vec4 rgba;out vec3 c,p;uniform mat4 projectionMatrix,viewMatrix;void main(){c=rgba.rgb*rgba.a;p=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}';
@@ -392,7 +392,7 @@ void main(){
   vec3 dir=uSunCol*max(dot(N,uSunDir),0.)*sh1,ld=uLan.xyz-vWp;float ll=length(ld);if(ll<uLan.w)dir+=uLanCol*lanFall(ll,uLan.w)*max(dot(N,ld/ll),0.)*lanShade(-ld,ll,vec3(0.,1.,0.),false);
   float r=mix(mix(.6,.3,uWarm),.8,fo),a2=r*r*r*r,nh=max(dot(N,normalize(V+uSunDir)),0.),d=nh*nh*(a2-1.)+1.;
   vec3 col=c*(ambient(N)+dir+vLamp)+.04*uSunCol*sh1*a2/(d*d)*.35+textureLod(tEnv,reflect(-V,N),r*5.).rgb*uEnv*mix(.35,1.,uWarm)*(.04+.5*pow(1.-max(dot(N,V),0.),5.));
-  // огни на воде: дорожка тянется к глазу, поэтому по высоте блик шире
+  // lights on water: the streak stretches toward the eye, so the glint is wider vertically
   vec3 R=reflect(-V,normalize(vec3((b.r-.5)*.35,1.,(a.r-.5)*.35)));
   for(int i=0;i<uLamps;i++){ld=uLampPos[i].xyz-vWp;ll=length(ld);float w=uLampPos[i].w*1.6;if(ll<w){vec3 h=(ld/ll-R)*vec3(1.,.55,.55);col+=uLampCol[i].rgb*falloff(ll,w)*exp(-dot(h,h)*9.)*.35;}}
   ld=uLan.xyz-vWp;ll=length(ld);if(ll<uLan.w){vec3 h=(ld/ll-R)*vec3(1.,.55,.55);col+=uLanCol*lanFall(ll,uLan.w)*exp(-dot(h,h)*9.)*.2;}
@@ -409,16 +409,16 @@ const float vFade=1.;
 void main(){int k=int(vBake.z*255.+.5);float f=1.-abs(dot(normalize(vNor),normalize(uEye-vWp)));o=vec4(uGlow[k]*.06*(.6+f)+vec3(.01,.015,.03),vFade);}
 `;
 
-// Контур: та же сетка, раздутая по нормали на одну и ту же ширину в точках экрана, видна изнанка. Глубина своя, поэтому и в толпе обведён каждый.
+// Outline: the same mesh inflated along normals by the same width in screen points, backfaces shown. Own depth, so in a crowd each one is outlined.
 export const LINE_VS = HEAD + PLACE + `uniform vec2 uLine;
 void main(){vec3 p,n;place(p,n);mat4 m=projectionMatrix*viewMatrix;gl_Position=m*vec4(p,1.);
   vec4 q=m*vec4(p+n*.05,1.);vec2 d=(q.xy/q.w-gl_Position.xy/gl_Position.w)/uLine;gl_Position.xy+=d/max(length(d),.0001)*uLine*gl_Position.w;
-  // чуть дальше от глаза: складки внутри силуэта закрыты телом, остаётся край
+  // slightly farther from the eye: folds inside the silhouette are hidden by the body, the rim remains
   q=m*vec4(p+normalize(p-uEye)*.16,1.);gl_Position.z=q.z/q.w*gl_Position.w;}`;
 export const LINE_FS = 'precision highp float;uniform vec3 uLineCol;out vec4 o;void main(){o=vec4(uLineCol,1.);}';
 
-// Тени. Солнце: обычная карта. Фонарь: развёртка по углу с полем в полрадиана за швом. Предмет разворачивается целиком
-// от своей опорной точки, а треугольник, который фонарь всё же разорвал (он внутри предмета), отбрасывается в пикселе.
+// Shadows. Sun: ordinary map. Lantern: angle unwrap with half a radian margin past the seam. A prop unwraps whole
+// from its pivot, and a triangle the lantern still tore (lantern inside the prop) is discarded per pixel.
 export const SUN_SHADOW_VS = HEAD + PLACE + `void main(){vec3 p,n;place(p,n);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);if(int(aBake.w*255.+.5)==24)gl_Position=vec4(2.,2.,2.,1.);}`;
 export const LAN_SHADOW_VS = HEAD + PLACE + `uniform vec4 uLan;in vec4 aUvw;out vec3 vD;
 void main(){vec3 p,n;place(p,n);vD=p-uLan.xyz;float l=length(vD);

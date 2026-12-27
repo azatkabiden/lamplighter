@@ -1,5 +1,5 @@
-// Лист снимков. node tools/bake/shot.ts out=shots/T03/имя.jpg who=hero act=hammer.0 t=0,0.1,0.2 cam=front,left warm=0,1 size=480x420 cols=4
-// Списки через запятую перемножаются. t=all:8 это восемь кадров на всё движение. ref=файл,файл кладёт рядом готовые картинки.
+// Screenshot sheet. node tools/bake/shot.ts out=shots/T03/name.jpg who=hero act=hammer.0 t=0,0.1,0.2 cam=front,left warm=0,1 size=480x420 cols=4
+// Comma lists multiply. t=all:8 is eight frames over the whole motion. ref=file,file puts ready pictures alongside.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { open, ROOT, serve } from '../browser.ts';
@@ -12,8 +12,8 @@ const refs = p.has('ref') ? list('ref', '').map((f) => `data:image/${f.endsWith(
 const server = await serve(), { browser, page, problems } = await open(w, h);
 try {
   await page.goto(`${server.url}/dev/models.html?still&w=${w}&h=${h}${p.has('bare') ? '&bare' : ''}&q=${p.get('q') ?? 'high'}`);
-  // ошибка на странице видна сразу, а не после долгого ожидания
-  for (let i = 0; !(await page.evaluate(() => !!(window as unknown as { __viewer?: Viewer }).__viewer)); i++) { if (problems.length || i > 200) throw new Error('страница не открылась: ' + problems.join('; ')); await page.waitForTimeout(200); }
+  // a page error shows at once, not after a long wait
+  for (let i = 0; !(await page.evaluate(() => !!(window as unknown as { __viewer?: Viewer }).__viewer)); i++) { if (problems.length || i > 200) throw new Error('the page did not open: ' + problems.join('; ')); await page.waitForTimeout(200); }
   const png = await page.evaluate(async ({ cells, refs, w, h, cols, type }) => {
     const v = (window as unknown as { __viewer: Viewer }).__viewer, src = document.querySelector('canvas')!, out = document.createElement('canvas'), g = out.getContext('2d')!;
     const all: typeof cells = [];

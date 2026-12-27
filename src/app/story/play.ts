@@ -14,14 +14,14 @@ import { makeStory } from './index.ts';
 import type { Story } from './index.ts';
 import { quietView } from './view.ts';
 
-// Обучение проверяется на пробных кусках: настоящие меняются вместе с уровнями.
+// The tutorial is checked on test pieces: real ones change with the levels.
 for (const id in data.pieces) delete data.pieces[id];
 Object.assign(data.pieces, byId((['forest', 'swamp', 'mines', 'pass', 'city'] as const).flatMap((w) => sampleOf(w))));
 
-export interface Card { id: string; from: number; to: number; done: boolean; /** Оборвали конец вылазки, гибель или новое место. */ cut?: boolean }
+export interface Card { id: string; from: number; to: number; done: boolean; /** Run end, death or a new place cut it off. */ cut?: boolean }
 export interface Played { s: Sim; story: Story; cards: Card[]; lines: string[]; worlds: number; bad: string[] }
 
-/** Игра без картинки с обучением, для проверок. change правит ход бота. until: когда хватит. */
+/** Game with tutorial and no picture, for checks. change edits the bot's tick. until: when enough. */
 export function play(bot: string, seed: number, minutes: number, change: (t: Turn, now: Played) => Turn, until: (p: Played) => boolean = () => false): Played {
   const events: GameEvent[] = [], cards: Card[] = [], lines: string[] = [], bad: string[] = [];
   const view = quietView(), story = makeStory(view, { label: (k) => `<${k}>`, random: () => 0.3 }), o = { listeners: [(e: GameEvent) => { events.push(e); story.event(e); }] };
@@ -34,7 +34,7 @@ export function play(bot: string, seed: number, minutes: number, change: (t: Tur
     const turn = change(brain.turn(s, heard), out);
     events.length = 0;
     for (const it of turn.ops) {
-      if (it.op === 'reload') { const back = resume(JSON.parse(capture(s)) as Body, o); if (!back.sim) throw new Error('вылазка не продолжилась'); enter(back.sim); } else if (it.op === 'command') s.command(it.c);
+      if (it.op === 'reload') { const back = resume(JSON.parse(capture(s)) as Body, o); if (!back.sim) throw new Error('the run did not resume'); enter(back.sim); } else if (it.op === 'command') s.command(it.c);
     }
     s.step(turn.input);
     heard = [...events];
@@ -48,10 +48,10 @@ export function play(bot: string, seed: number, minutes: number, change: (t: Tur
     if (talk) {
       const key = `${talk.talk.id}:${talk.at}`;
       if (lines.at(-1) !== key) lines.push(key);
-      if (s.hero.inCombat() && !talk.talk.loud) bad.push(`в бою говорит ${key}`);
-      if (hint) bad.push(`подсказка поверх реплики: ${hint.id}`);
+      if (s.hero.inCombat() && !talk.talk.loud) bad.push(`${key} talks during combat`);
+      if (hint) bad.push(`hint over a line: ${hint.id}`);
     }
-    if (hint && s.w.run.over) bad.push(`подсказка на итогах: ${hint.id}`);
+    if (hint && s.w.run.over) bad.push(`hint on the results: ${hint.id}`);
     const go = events.find((e) => e.type === 'travel');
     if (go?.type === 'travel') enter(createSim(go.spec, leave(s), o));
   }

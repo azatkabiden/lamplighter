@@ -1,4 +1,4 @@
-// Бой бота с боссом на его арене. Тестам: duel(). Руками: node tools/bot/duel.ts 2-3 night seeds=10 bots=weak,strong
+// Bot fight with a boss on its arena. For tests: duel(). By hand: node tools/bot/duel.ts 2-3 night seeds=10 bots=weak,strong
 import { pathToFileURL } from 'node:url';
 import type { GameEvent } from '../../src/core/events.ts';
 import type { Difficulty } from '../../src/core/types.ts';
@@ -9,10 +9,10 @@ import { makeBot } from './bot.ts';
 import { equipped, fillWorlds, options } from './scene.ts';
 
 export const LIMIT = 400;
-/** time: секунд до победы, 0 герой пал, LIMIT бой не кончился. left: здоровье босса в конце. lost: урон герою по меткам. */
+/** time: seconds to victory, 0 hero fell, LIMIT fight didn't end. left: boss health at end. lost: hero damage by tags. */
 export interface Duel { time: number; left: number; lost: Record<string, number>; phases: number[] }
 
-/** Бой уровня level с входа на арену до конца. Мир без своих кусков берёт пробные. */
+/** The level fight from arena entry to end. A world without own chunks takes test ones. */
 export function duel(level: string, diff: Difficulty, kind: string, seed: number, watch?: (s: ReturnType<typeof createSim>, from: number) => void): Duel {
   fillWorlds();
   const row = data.levels[level], power = row.power[diff];
@@ -20,7 +20,7 @@ export function duel(level: string, diff: Difficulty, kind: string, seed: number
   const spot = s.map.spots.find((p) => p.kind === 'boss')!, at = s.nav.nearest(spot.x - 6, spot.z + 3, 0.5), bot = makeBot(kind, seed, { diff, until: 15 });
   s.place(s.hero.actor(), at.x, at.z);
   for (let i = 0; i < 90 && !s.boss.active(); i++) s.step(emptyInput());
-  if (!s.boss.active()) throw new Error(`${level}: бой не начался`);
+  if (!s.boss.active()) throw new Error(`${level}: the fight did not start`);
   const from = s.w.time, hero = s.w.hero.id, lost: Record<string, number> = {}, phases: number[] = [];
   const end = (time: number): Duel => { const b = s.boss.active(); return { time, left: b ? b.hp / b.maxHp : 0, lost, phases }; };
   let events: GameEvent[] = [];
@@ -47,7 +47,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const all = Array.from({ length: seeds }, (_, i) => duel(level, diff as Difficulty, kind, first + i)), won = all.filter((d) => d.time > 0 && d.time < LIMIT).map((d) => d.time).sort((a, b) => a - b), lost: Record<string, number> = {};
     for (const d of all) for (const [tag, v] of Object.entries(d.lost)) lost[tag] = (lost[tag] ?? 0) + v;
     const sum = Object.values(lost).reduce((a, b) => a + b, 0) || 1;
-    console.log(`${level} ${diff} ${kind}: побед ${won.length} из ${seeds}${all.some((d) => d.time === LIMIT) ? ', ЕСТЬ ВЕЧНЫЙ БОЙ' : ''}, время ${won.map((t) => t.toFixed(0)).join(' ')}; у павших осталось ${all.filter((d) => !d.time).map((d) => `${(d.left * 100).toFixed(0)}%`).join(' ') || '-'}`);
-    console.log(`  урон: ${Object.entries(lost).sort((a, b) => b[1] - a[1]).map(([t, v]) => `${t} ${((v / sum) * 100).toFixed(0)}%`).join(', ')}`);
+    console.log(`${level} ${diff} ${kind}: wins ${won.length} of ${seeds}${all.some((d) => d.time === LIMIT) ? ', THERE IS AN ENDLESS FIGHT' : ''}, time ${won.map((t) => t.toFixed(0)).join(' ')}; the fallen had left ${all.filter((d) => !d.time).map((d) => `${(d.left * 100).toFixed(0)}%`).join(' ') || '-'}`);
+    console.log(`  damage: ${Object.entries(lost).sort((a, b) => b[1] - a[1]).map(([t, v]) => `${t} ${((v / sum) * 100).toFixed(0)}%`).join(', ')}`);
   }
 }

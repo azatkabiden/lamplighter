@@ -1,4 +1,4 @@
-// Слои воды и погоды: сетки, пулы и величины для шейдеров. Каждый слой это один вызов.
+// Water and weather layers: meshes, pools and shader values. Each layer is one call.
 import * as THREE from 'three';
 import * as SRC from './glsl.ts';
 import type { Level } from '../render/quality.ts';
@@ -7,9 +7,9 @@ import type { Sheet } from './shores.ts';
 const SPAN = SRC.SPAN, MIST_CELLS = 22;
 export const RINGS = 48, CLOUDS = 24;
 export type Uniforms = Record<string, THREE.IUniform>;
-/** Место каждого слоя. Все они обычные, без depth: такие рендер рисует строго по номеру и не меняет цель.
- *  Темнота и туман ниже опасных зон и следов (5,1–5,15 у эффектов) и прозрачных преград (5,2–5,4): зона видна и во мгле, и в темноте.
- *  Осадки выше искр, но ниже чисел урона (9). */
+/** Each layer's place. All ordinary, without depth: the renderer draws those strictly by number without changing target.
+ *  Darkness and fog below danger zones and trails (effects' 5.1–5.15) and transparent obstacles (5.2–5.4): zone visible in haze and darkness.
+ *  Precipitation above sparks but below damage numbers (9). */
 export const ORDER = { water: 5, wet: 5.02, rings: 5.04, tint: 5.06, mist: 5.08, gas: 5.09, splash: 5.7, leaves: 8.4, motes: 8.5, fall: 8.6 } as const;
 
 export type Detail = { rain: number; snow: number; splash: number; leaves: number; motes: number; mist: 1 | 2; mistTaps: 1 | 2; clouds: boolean };
@@ -34,7 +34,7 @@ export const makeValues = () => ({
 export type Values = ReturnType<typeof makeValues>;
 
 const attr = (a: Float32Array, n: number): THREE.BufferAttribute => new THREE.BufferAttribute(a, n);
-/** Четырёхугольники: углы ±1 в плоскости xy или xz, третье число отдаёт z или y. */
+/** Quads: corners ±1 in the xy or xz plane, third number gives z or y. */
 function quads(list: readonly (readonly ['xy' | 'xz', number])[]): THREE.InstancedBufferGeometry {
   const p: number[] = [], index: number[] = [];
   list.forEach(([plane, mark], i) => {
@@ -57,7 +57,7 @@ function plane(cells: number, heights: readonly number[]): THREE.BufferGeometry 
   g.setIndex(index);
   return g;
 }
-/** Весь экран сеткой: клетка около 30 точек. */
+/** Whole screen as a grid: cell about 30 points. */
 function screen(cols = 96, rows = 54): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(), p: number[] = [], index: number[] = [], n = cols + 1;
   for (let j = 0; j <= rows; j++) for (let i = 0; i < n; i++) p.push((i / cols) * 2 - 1, (j / rows) * 2 - 1);
@@ -65,24 +65,24 @@ function screen(cols = 96, rows = 54): THREE.BufferGeometry {
   g.setAttribute('position', attr(Float32Array.from(p), 2)).setIndex(index);
   return g;
 }
-/** Одинаковая россыпь при каждом запуске: снимки сравнимы, а кадр не зависит от Math.random. */
+/** Same scatter every launch: screenshots comparable, and the frame doesn't depend on Math.random. */
 export function scatter(n: number, seed: number): THREE.InstancedBufferAttribute {
   const a = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) { const k = i + 1 + seed * 97; a[i * 4] = (k * 0.7548777) % 1; a[i * 4 + 1] = (k * 0.5698403) % 1; a[i * 4 + 2] = (k * 0.8191725) % 1; a[i * 4 + 3] = (i + 0.5) / n; }
-  // порядок для доли частиц не должен совпадать с порядком мест
+  // the order for particle share mustn't match the order of places
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(((i * 0.6180339 + seed * 0.37) % 1) * (i + 1)), t = a[i * 4 + 3]; a[i * 4 + 3] = a[j * 4 + 3]; a[j * 4 + 3] = t; }
-  // по возрастанию доли: какая часть нужна, столько первых и рисуем
+  // by ascending share: whatever part is needed, draw that many first ones
   const out = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) out.set(a.subarray(i * 4, i * 4 + 4), Math.round(a[i * 4 + 3] * n - 0.5) * 4);
   return new THREE.InstancedBufferAttribute(out, 4);
 }
-/** Рисует первые share от пула. */
+/** Draws the first share of the pool. */
 export const share = (m: THREE.Mesh, k: number): void => { const g = m.geometry as THREE.InstancedBufferGeometry; g.instanceCount = Math.min(g.getAttribute('iRnd').count, Math.ceil(g.getAttribute('iRnd').count * k) + 1); };
 
-/** Сторона куска воды и запас вокруг взгляда: камера смотрит на север, вдаль видно дальше. */
+/** Side of a water chunk and margin around the view: camera looks north, farther shows. */
 const TILE = 8, WIDE = 30, NORTH = 42, SOUTH = 14;
-/** Рисует только воду рядом с кадром: на весь уровень её бывает десятки тысяч треугольников. */
-export function makeTiles(sheet: Sheet): { index: Uint32Array; /** вернёт, сколько номеров рисовать, или −1, если ничего не изменилось */ pick: (x: number, z: number) => number } {
+/** Draws only water near the frame: a whole level may have tens of thousands of triangles of it. */
+export function makeTiles(sheet: Sheet): { index: Uint32Array; /** returns how many indices to draw, or −1 if nothing changed */ pick: (x: number, z: number) => number } {
   const { place, index } = sheet, groups = new Map<string, { x: number; z: number; list: number[] }>();
   for (let i = 0; i < index.length; i += 3) {
     const v = index[i] * 4, x = Math.floor(place[v] / TILE), z = Math.floor(place[v + 1] / TILE), key = `${x},${z}`;
@@ -145,7 +145,7 @@ export function makeLayers(shared: Uniforms, values: Values, detail: Detail, o: 
   };
   const one = [['xy', 0]] as const;
   const splash = many([['xz', 0], ['xy', 1]], detail.splash, 1, SRC.SPLASH_VS, SRC.SPLASH_FS, ORDER.splash);
-  // угол брызг лежит в x и z, поэтому стоячий четырёхугольник приводим к той же раскладке
+  // splash corner lies in x and z, so bring the standing quad to the same layout
   { const p = splash.geometry.getAttribute('position'); for (let i = 4; i < 8; i++) p.setXYZ(i, p.getX(i), 1, p.getY(i)); }
   const fall = many(one, Math.max(detail.rain, detail.snow), 2, SRC.FALL_VS, SRC.FALL_FS, ORDER.fall);
   const leaves = many(one, detail.leaves, 3, SRC.LEAF_VS, SRC.LEAF_FS, ORDER.leaves);

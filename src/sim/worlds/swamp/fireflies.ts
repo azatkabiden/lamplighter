@@ -3,15 +3,15 @@ import { cos, hypot, sin } from '../../../core/math.ts';
 import type { GameMap, Prop, Vec } from '../../../core/types.ts';
 import { tag } from '../../../data/worlds/format.ts';
 
-/** Рой замечает фонарь за SEE м, летит SPEED м/с, ждёт отставшего дальше WAIT м, через BORED с одиночества садится. */
+/** Swarm notices the lantern within SEE m, flies SPEED m/s, waits for a straggler beyond WAIT m, settles after BORED s of loneliness. */
 const SEE = 4.5, SPEED = 3.6, WAIT = 4.5, BORED = 6, REST = 5;
 const GLOW = { idle: 4, lead: 6.5 };
 
 const far = (a: Vec, b: Vec): number => hypot(a.x - b.x, a.z - b.z);
 
-/** Считается из карты и не меняется: в мир не кладём. */
+/** Computed from the map and unchanging: not put into the world. */
 const fords = new WeakMap<GameMap, Record<string, Vec[]>>();
-/** Брод: место роя и все ступени swamp.ford его куска, каждая следующая ближайшая к прошлой. */
+/** Ford: swarm spot and all swamp.ford steps of its piece, each next the nearest to the last. */
 export function fordOf(s: Sim, p: Prop): Vec[] {
   let list = fords.get(s.map);
   if (!list) fords.set(s.map, list = {});
@@ -39,13 +39,13 @@ function settle(s: Sim, p: Prop): void {
 }
 
 /**
- * 2-3: рой летит перед фонарём по броду от берега к берегу и ждёт отставшего. data.at — точка, к которой летит, data.dir — куда идёт счёт.
- * Без брода на карте рой держится впереди героя над ближайшим твёрдым местом.
+ * 2-3: the swarm flies ahead of the lantern along the ford from shore to shore and waits for the straggler. data.at: point it flies to, data.dir: which way the count goes.
+ * Without a ford on the map the swarm stays ahead of the hero over the nearest solid spot.
  */
 export const fireflies: PropBehaviour = {
   step(s, p, dt) {
     const me = s.hero.actor(), d = p.data, ford = fordOf(s, p), alive = me.hp > 0;
-    // На плот рой не садится.
+    // The swarm doesn't settle on a raft.
     d.raft = 1;
     if (p.state === 'idle') {
       p.light = GLOW.idle;
@@ -63,7 +63,7 @@ export const fireflies: PropBehaviour = {
     const gap = far(me, p);
     if (alive && gap < WAIT + 3) d.seen = s.w.time;
     if (s.w.time - d.seen > BORED) {
-      // Отстал насовсем: рой возвращается к ближнему от героя берегу и ждёт там.
+      // Fell behind for good: the swarm returns to the shore nearest the hero and waits there.
       const home = ford.length > 1 ? (far(me, ford[0]) <= far(me, ford[ford.length - 1]) ? ford[0] : ford[ford.length - 1]) : p;
       if (fly(p, home, SPEED * 1.5, dt)) { settle(s, p); d.rest = 0; }
       return;
@@ -73,6 +73,6 @@ export const fireflies: PropBehaviour = {
     if (!fly(p, ford[d.at], SPEED, dt)) return;
     if (ford[d.at + d.dir]) d.at += d.dir; else if (gap < 2.5) settle(s, p);
   },
-  // Вспышка будит рой издалека.
+  // A flash wakes the swarm from afar.
   hit(_s, p, hit) { if (hit.blow.kind === 'flash') p.data.rest = 0; },
 };

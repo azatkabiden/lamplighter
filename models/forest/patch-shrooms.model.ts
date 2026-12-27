@@ -1,4 +1,4 @@
-// Семья грибов.
+// Mushroom family.
 import { patch } from './patches.ts';
 import { fern, shroom } from './plants.ts';
 import { mush } from './houses.ts';

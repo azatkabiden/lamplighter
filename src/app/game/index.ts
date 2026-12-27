@@ -1,4 +1,5 @@
-// Сборка игры: загрузка → меню → вылазка → итоги → лагерь → карта → следующий уровень.
+// Game assembly: loading → menu → run → results → camp → map → next level.
+import { t } from '../../core/text.ts';
 import * as THREE from 'three';
 import type { Sim } from '../../core/api.ts';
 import type { Command, Input } from '../../core/commands.ts';
@@ -24,68 +25,71 @@ import { openCinema, type FilmEnd, type FilmName } from '../../view/cinema/index
 import { createStand, warmStand } from '../../view/hero/stand.ts';
 import type { Level } from '../../view/render/quality.ts';
 import { openStage, type Stage, type StageSettings } from '../../view/stage/index.ts';
-import { findHost } from '../host.ts';
+import { findHost, type Host } from '../host.ts';
+import { language } from '../../core/text.ts';
+import { remember } from '../../lang/index.ts';
 import { doubles, makeInput, makePace, readControls } from '../input/index.ts';
 import { makeLoop } from '../loop.ts';
-import { leave, loadSettings, makeSaves, type Writer } from '../save/index.ts';
+import { leave, loadSettings, makeSaves, type Settings, type Writer } from '../save/index.ts';
 import { makeStory, VOICE, type Who } from '../story/index.ts';
 import { makeMeter } from './meter.ts';
 import { quickSim, readQuick } from './quick.ts';
 import { makeSound } from './sound.ts';
 import { drafts, fillWorlds } from './worlds.ts';
 
-/** Идёт игра: мир, его картинка и куда он пишется (у быстрого входа никуда). */
+/** A game is running: the world, its picture and where it is written (nowhere for quick entry). */
 interface Live { sim: Sim; stage: Stage; writer: Writer | null }
 
-/** Больше точек видеокарта не потянет за 6,5 мс: на экране Retina плотность чуть ниже родной, на очень широком меньше единицы. */
+/** The GPU cannot push more pixels in 6.5 ms: on a Retina screen density is slightly below native, on a very wide one below one. */
 const PIXELS = 3.7e6;
-/** Столько кадров после открытия места картинка уже спокойна: снимок можно делать. */
+/** This many frames after opening a place the picture is calm: a shot can be taken. */
 const SETTLED = 30;
-/** На паузе мир стоит: камера и настройки успокаиваются за секунду, дальше картинка обновляется дважды в секунду, мс. */
+/** On pause the world stands: camera and settings settle within a second, then the picture updates twice a second, ms. */
 const CALM = 1000, REST = 500;
-/** Кадров в секунду в меню и на спокойной паузе или в забытом окне: процессор отдыхает. */
+/** Frames per second in the menu and on a calm pause or in a forgotten window: the processor rests. */
 const MENU_FPS = 30, REST_FPS = 5;
-/** Там, где нет боя и спешить некуда: в лагере и когда герой столько мс стоит без дела. Вдвое меньше кадров — вдвое меньше тепла. */
+/** Where there is no combat and no hurry: in camp and when the hero stands idle this many ms. Half the frames means half the heat. */
 const QUIET_FPS = 60, QUIET = 4000;
-/** Камера меню левее костра: слева на экране стоят кнопки. */
+/** Menu camera left of the fire: buttons stand on the left of the screen. */
 const HALL = { x: -4.5, z: 0.5 };
-const SHOPS: Partial<Record<Who, ScreenId>> = { zahar: 'forge', galka: 'shop', myata: 'herbs', iskra: 'gems' };
-const WORDS = { 'camp.chest': 'Открыть сундук', 'camp.board': 'Посмотреть карту', 'camp.trials': 'Испытания дня', 'camp.abyss': 'К спуску', 'camp.book': 'Читать книгу', 'camp.decor': 'Украсить лагерь', 'forest.lift': 'Поднять телегу', 'forest.firepit': 'Разжечь костёр', watchfire: 'Зажечь огонь' };
+const SHOPS: Partial<Record<Who, ScreenId>> = { zahar: 'forge', galka: 'shop', mint: 'herbs', spark: 'gems' };
+const WORDS = { 'camp.chest': t('Open the chest'), 'camp.board': t('Look at the map'), 'camp.trials': t('Daily trials'), 'camp.abyss': t('To the descent'), 'camp.book': t('Read the book'), 'camp.decor': t('Decorate the camp'), 'forest.lift': t('Lift the cart'), 'forest.firepit': t('Light the campfire'), watchfire: t('Light the fire') };
 
 const newSeed = (): number => Math.floor(Math.random() * 4294967296);
 const idle = (s: Sim): Input => ({ moveX: 0, moveZ: 0, aimX: s.w.hero.aimX, aimZ: s.w.hero.aimZ, held: buttons(false), pressed: [], commands: [], assist: false });
 
-export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
+/** found is null when the saves didn't answer: the game asks the player and tries again. */
+export async function startGame(canvas: HTMLCanvasElement, found: Host | null, ready: Settings | null): Promise<void> {
   const query = new URLSearchParams(location.search), dev = !!import.meta.env.DEV || query.has('dev');
   fillWorlds();
   for (const [def, text] of Object.entries(WORDS)) data.text[`use.${def}`] ??= text;
-  for (const who of Object.keys(VOICE)) data.text[`use.camp.talk.${who}`] ??= 'Поговорить';
-  for (const cat of CATS) data.text[`use.camp.cat.${cat}`] ??= 'Погладить';
+  for (const who of Object.keys(VOICE)) data.text[`use.camp.talk.${who}`] ??= t('Talk');
+  for (const cat of CATS) data.text[`use.camp.cat.${cat}`] ??= t('Pet');
   const extra = drafts(), rig = makeRig(), at = new THREE.Vector3();
 
   let live: Live | null = null, hall: { sim: Sim; stage: Stage } | null = null;
-  /** Идёт смена места: кадры не рисуются и мир стоит. */
+  /** A place change is under way: no frames are drawn and the world stands. */
   let moving = false, pending: RunSpec | null = null, broken = false, shown = 0;
-  /** До этого времени пауза рисуется каждый кадр; когда рисовали; окно без фокуса; когда по пределу кадров пора рисовать следующий; будильник до него. */
+  /** Until this time the pause draws every frame; when last drawn; window without focus; when the frame cap allows the next; the alarm for it. */
   let calmAt = 0, painted = 0, away = false, due = -Infinity, nap = 0, busyAt = 0;
   const stir = (): void => {
     calmAt = performance.now() + CALM;
     if (nap) { clearTimeout(nap); nap = 0; due = -Infinity; requestAnimationFrame(frame); }
   };
   const picture: StageSettings = { quality: 'high', blur: true }, loop = makeLoop(step, draw);
-  /** hands: в оболочке Mac бот жмёт настоящие клавиши, и мир слышит только ввод страницы. */
+  /** hands: in the Mac shell the bot presses real keys, and the world hears only page input. */
   let bot: ReturnType<typeof readBot> | null = null, hands: ReturnType<typeof makeHands> | null = null, hung: number | null = null;
 
-  // ───────────── Экраны, ввод, звук
+  // ───────────── Screens, input, sound
 
   const sound = makeSound(newSeed()), ui = mount([hudCss, itemsCss, metaCss, menuCss, talkCss]);
-  // В меню мира нет, и панелям боя показывать нечего.
+  // There is no world in the menu, and combat panels have nothing to show.
   const fight = (on: boolean): void => { for (const n of [hud.root, talkRoot]) if (n) n.style.display = on ? '' : 'none'; };
   const screens = makeScreens(ui.root, { sound: (n) => sound.ui(n), onChange: () => settle() }), notices = makeNotices(ui.root);
   const input = makeInput((x, y) => rig.ground(x, y), { onMenu, onLabels: () => hud.relabel() });
   const settle = (): void => {
     const on = !screens.open && !!live && !moving && (!bot || !!hands);
-    // ввод забывает зажатое, когда выключается: пусть и бот отпустит
+    // input forgets what is held when it turns off: let the bot release too
     if (!on && input.enabled && live) press(idle(live.sim));
     input.enabled = on; loop.paused = !bot && screens.open; stir();
   };
@@ -113,7 +117,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
 
   function deed(who: Who): void {
     const shop = SHOPS[who];
-    if (shop) items.open(shop, { talk: story.remark(who) }); else if (who === 'tihon') meta.trials(); else meta.abyss();
+    if (shop) items.open(shop, { talk: story.remark(who) }); else if (who === 'tikhon') meta.trials(); else meta.abyss();
   }
   function onMenu(a: 'bag' | 'map' | 'pause'): boolean {
     if (screens.menu(a)) return true;
@@ -122,13 +126,14 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     return true;
   }
 
-  // ───────────── Сохранения и настройки
+  // ───────────── Saves and settings
 
-  const saved = await findHost().catch(() => { document.querySelector('body > p[role=alert]')?.remove(); return openNoSaves(screens, findHost); });
-  const info = await saved.info(), saves = makeSaves(saved), settings = await loadSettings(saved), botText = info.bot ?? query.get('bot');
+  if (!found) document.querySelector('body > p[role=alert]')?.remove();
+  const saved = found ?? await openNoSaves(screens, findHost);
+  const info = await saved.info(), saves = makeSaves(saved), settings = ready ?? await loadSettings(saved), botText = info.bot ?? query.get('bot');
   if (botText) bot = readBot(botText);
   let botRest = 0;
-  /** Своё приложение, а не вкладка: звук без нажатия, выход закрывает окно. */
+  /** Own app, not a tab: sound without a click, exit closes the window. */
   const native = info.kind === 'mac' || info.kind === 'desktop';
 
   let fps = 0, pace = 1, auto = false, measured = settings.get('auto') as Level | undefined;
@@ -144,12 +149,13 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     lessFlashes: (on) => repaint({ lessFlashes: on }), numbers: (on) => repaint({ numbers: on }), outline: (on) => repaint({ outline: on }),
     hints: story.hints,
     pace(v) { pace = v; },
+    lang(id) { if (id === language()) return; remember(settings, id); void finish().then(() => location.reload(), crash); },
   };
   const options = makeOptions(settings, gear, { read: readControls, doubles, label: input.label, capture: input.capture, cancelCapture: input.cancelCapture });
 
-  // ───────────── Места
+  // ───────────── Places
 
-  /** Сцены открываются по одной: холст у них общий. */
+  /** Scenes open one at a time: they share the canvas. */
   let line: Promise<unknown> = Promise.resolve();
   const turn = <T>(job: () => Promise<T>): Promise<T> => { const p = line.then(job, job); line = p.catch(() => {}); return p; };
 
@@ -163,21 +169,21 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   }
   function closeAll(): void { hall?.stage.dispose(); live?.stage.dispose(); hall = null; if (live) live = null; }
 
-  /** Слушатель мира. Пока мир не на экране, о нём знает только запись. */
-  // Писарь приходит сам, а не функцией: мир хранит слушателя, и WebKit через чужое замыкание держал бы всю цепочку прежних мест.
+  /** World listener. While the world is off screen only the save knows about it. */
+  // The scribe comes as itself, not as a function: the world keeps the listener, and through a foreign closure WebKit would hold the whole chain of former places.
   function ears(writer: Writer | null): { hear: (e: GameEvent) => void; of(s: Sim): Sim } {
     let mine: Sim | null = null;
     return { hear(e) { if (mine) owe(mine, e); writer?.hear(e); if (mine && live?.sim === mine) event(e, mine); }, of(s) { return (mine = s); } };
   }
   const world = (make: (o: SimOptions) => Sim, writer: Writer | null): Sim => { const e = ears(writer); return e.of(make({ extra, listeners: [e.hear] })); };
 
-  /** Показать мир и отдать его всем экранам. */
+  /** Show the world and hand it to all screens. */
   const enter = (sim: Sim, writer: Writer | null, progress?: Progress): Promise<void> => turn(async () => {
     moving = true; settle();
     try {
       closeAll();
       live = { sim, writer, stage: await show(sim, progress) };
-      await warmStand(picture.quality).catch((e: unknown) => console.error('герой инвентаря:', e));
+      await warmStand(picture.quality).catch((e: unknown) => console.error('inventory hero:', e));
       shown = 0; pending = null;
       fight(true);
       hud.world(sim); items.world(sim); meta.world(sim); story.world(sim); sound.world(sim);
@@ -187,7 +193,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     } finally { moving = false; settle(); }
   });
 
-  /** Заставка и титры поверх стоящей игры. Боту и снимкам они не нужны. */
+  /** Intro and credits over a stopped game. The bot and shots do not need them. */
   async function film(name: FilmName): Promise<FilmEnd> {
     if (bot || quick) return 'skip';
     const was = moving;
@@ -195,12 +201,12 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     try { return await openCinema(document.body, name, { quality: picture.quality, calm: picture.calm, lessFlashes: picture.lessFlashes }).done; } finally { moving = was; settle(); sound.song(null); }
   }
 
-  /** Титры после последнего маяка. Прервали игру посреди них: пойдут снова. */
+  /** Credits after the last beacon. Interrupted midway: they play again. */
   async function credits(): Promise<void> {
     const at = live;
     if (!at || !owed(at.sim)) return;
     const how = await film('credits');
-    // не досмотрели: Игнат скажет своё у костра
+    // not watched to the end: Ignat will have their say by the fire
     if (how !== 'end') story.event({ type: 'say', who: 'ignat', id: 'rescue' });
     paid(at.sim); at.writer?.touch();
     for (const id of LATE) event({ type: 'unlock', id }, at.sim);
@@ -214,7 +220,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     try {
       await cover(kit, { place: placeOf(spec), title: cardPlace(spec), warm: spec.kind === 'camp' }, async (progress) => {
         const profile = leave(live!.sim);
-        // прежнее место знает только live: закрыто до постройки нового мира
+        // only live knows the former place: closed until the new world is built
         await turn(async () => closeAll());
         await enter(world((o) => createSim(spec, profile, o), writer), writer, progress);
       });
@@ -244,7 +250,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
         if (ended) conclude(sim, ended);
         await enter(sim, writer, progress);
         await credits();
-        // итоги прежней вылазки показывает само окно «закончилась без тебя»
+        // the former run's results are shown by the "ended without you" window
         if (ended) setTimeout(() => void openEnded(screens, ended), 0);
       }
       if (got.copy) copyTaken(notices, got.copy);
@@ -254,13 +260,13 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       await (writer as Writer | null)?.close();
       closeAll();
       fight(false);
-      // меню осталось без живого вида
+      // the menu is left without a live view
       if (screens.open) backdrop(hung);
       return 'error';
     }
   }
 
-  /** Живой лагерь за меню. stage null: маяков нет, костёр мёртв. */
+  /** Live camp behind the menu. stage null: no beacons, the fire is dead. */
   function backdrop(stage: number | null): () => void {
     let gone = false;
     hung = stage;
@@ -278,7 +284,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     }).then(() => { if (auto && !measured && hall && !gone) return measure(); }).catch(crash);
     return () => { gone = true; };
   }
-  /** «Авто»: замер на живой картинке меню, ответ помнят настройки. */
+  /** "Auto": measure on the live menu picture, settings remember the answer. */
   const measure = (): Promise<void> => turn(async () => {
     if (!hall || measured) return;
     const { stage } = hall, was = moving;
@@ -294,13 +300,13 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   });
   const hallLook = (): { x: number; z: number } => { const me = hall!.sim.hero.actor(); return { x: me.x + HALL.x, z: me.z + HALL.z }; };
 
-  /** Всё записано: гасим звук и просим оболочку закрыться. */
+  /** All written: fade sound and ask the shell to close. */
   async function depart(): Promise<void> {
     await sound.close();
     try { await saved.quit(); } catch (e) { sound.reopen(); throw e; }
   }
-  async function finish(): Promise<void> { await settings.flush(); if (live?.writer && !(await live.writer.flush())) throw new Error('Последняя запись не удалась'); }
-  /** «Сохранить и выйти» из паузы: приложение закрывается, в браузере возвращаемся в меню. */
+  async function finish(): Promise<void> { await settings.flush(); if (live?.writer && !(await live.writer.flush())) throw new Error('The last save failed'); }
+  /** "Save and quit" from pause: the app closes, in the browser we return to the menu. */
   async function saveAndQuit(): Promise<void> {
     await finish();
     if (native) { await depart(); return; }
@@ -317,7 +323,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   const menuHost: MenuHost = { saves, enter: enterSlot, send, quit: async () => { await finish(); await depart(); }, backdrop, line: story.line };
   const kit: MenuKit = { host: menuHost, screens, notices, options };
 
-  // ───────────── События мира
+  // ───────────── World events
 
   function event(e: GameEvent, sim: Sim): void {
     const { stage } = live!;
@@ -341,14 +347,14 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   }
   setInterval(clock, 60_000);
 
-  // ───────────── Кадр
+  // ───────────── Frame
 
   const meter = makeMeter(), tempo = makePace(), quick = readQuick(query);
   function step(): void {
     if (!live) { hall?.sim.step(idle(hall.sim)); return; }
     if (pending) return;
     const { sim } = live;
-    // камера смотрит на маяк: герой ждёт, нажатое за это время пропадает
+    // camera looks at the beacon: the hero waits, presses during this time are dropped
     if (rig.away) { input.read(); sim.step(idle(sim)); live?.stage.step(); return; }
     if (!bot) { sim.step(input.read()); live?.stage.step(); return; }
     if (performance.now() < botRest) return;
@@ -375,7 +381,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     shown++;
     if (pending) void travel(pending);
   }
-  /** Лагерь или долгая остановка без боя. */
+  /** Camp or a long stop without combat. */
   function quiet(now: number): boolean {
     const { w } = live!.sim, me = live!.sim.hero.actor();
     if (Math.hypot(me.x - me.px, me.z - me.pz) > 1e-3 || w.hero.combatUntil > w.time || rig.away || w.mod.campaign.lightAt) busyAt = now;
@@ -383,10 +389,10 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   }
   function frame(now: number): void {
     if (broken) return;
-    // Кадры приходят с дрожью в пару миллисекунд: без запаса предел 60 на экране в 60 Гц терял бы кадры.
+    // Frames arrive with a couple ms of jitter: without slack a 60 cap on a 60 Hz screen would lose frames.
     const idling = !live || loop.paused, limit = idling && (away || (live && now > calmAt)) ? REST_FPS : live ? (quiet(now) ? Math.min(fps || QUIET_FPS, QUIET_FPS) : fps) : Math.min(fps || MENU_FPS, MENU_FPS), early = limit > 0 && now < due - 4;
     if (!early) due = limit ? Math.max(due, now - 1000 / limit) + 1000 / limit : now;
-    // до далёкого кадра страница спит: одни проверки 120 раз в секунду стоят дороже самой паузы
+    // until a distant frame the page sleeps: checks 120 times a second alone cost more than the pause
     if (idling && due - now > 16) nap = window.setTimeout(() => { nap = 0; requestAnimationFrame(frame); }, due - now - 10);
     else requestAnimationFrame(frame);
     if (early) return;
@@ -397,7 +403,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     if (shown >= SETTLED) window.__ready = true;
   }
 
-  /** Ошибка внутри игры. Мир мог остаться недосчитанным, поэтому его не пишем: на диске последняя целая запись. */
+  /** Error inside the game. The world may be half computed, so we do not write it: the disk keeps the last whole save. */
   function crash(e: unknown): void {
     if (broken) return;
     broken = true;
@@ -405,13 +411,13 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     canvas.style.opacity = '1';
     screens.closeAll();
     input.enabled = false;
-    void confirm(screens, { title: 'Игра споткнулась', text: `Прогресс цел до последней записи. Перезапусти игру, и она продолжится оттуда. Что случилось: ${e instanceof Error ? e.message : String(e)}`, yes: 'Перезапустить', no: 'Закрыть' }).then((yes) => (yes ? location.reload() : undefined));
+    void confirm(screens, { title: t('The game tripped'), text: t`Your progress is safe up to the last save. Restart the game and it picks up from there. What happened: ${e instanceof Error ? e.message : String(e)}`, yes: t('Restart'), no: t('Close') }).then((yes) => (yes ? location.reload() : undefined));
   }
 
-  // ───────────── Окно
+  // ───────────── Window
 
   addEventListener('resize', () => { const s = live?.stage ?? hall?.stage; if (s && !moving) fit(s); });
-  // Рендер поднимает картинку сам. Не поднял за три секунды: пишем мир и открываем страницу заново.
+  // The renderer restores the picture by itself. Not restored in three seconds: write the world and reopen the page.
   canvas.addEventListener('webglcontextlost', () => setTimeout(() => { const s = live?.stage ?? hall?.stage; if (s?.view.lost) void finish().catch(() => {}).then(() => location.reload()); }, 3000));
   saved.listen((e) => {
     if (e.type === 'blur' || e.type === 'focus') { away = e.type === 'blur'; due = -Infinity; stir(); }
@@ -430,7 +436,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     const spot: Point = { x: 0, y: 0, seen: false };
     hands = makeHands(input.controls.keys, (x, z) => { host.project(x, 0, z, spot); return { x: Math.min(innerWidth - 2, Math.max(1, spot.x)), y: Math.min(innerHeight - 2, Math.max(1, spot.y)) }; });
   }
-  // качество из адреса на один раз, в настройки не пишется
+  // quality from the URL for one time, not written to settings
   const wanted = query.get('quality');
   if (quick && (wanted === 'low' || wanted === 'medium' || wanted === 'high')) repaint({ quality: wanted });
   if (info.recovered) pictureBack(notices);
@@ -441,7 +447,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     if (!quick.hud) ui.root.style.display = 'none';
   } else if (bot) {
     const places = await saves.list(), first = places[0], how = first.state === 'ok' ? 'continue' : 'new';
-    const got = await cover(kit, { place: 'forest', title: 'Старая тропа' }, (p) => enterSlot(1, how, p));
-    if (got !== 'ok') crash(new Error(`Бот не открыл место 1: ${got}`));
+    const got = await cover(kit, { place: 'forest', title: t('Old Trail') }, (p) => enterSlot(1, how, p));
+    if (got !== 'ok') crash(new Error(`The bot did not open slot 1: ${got}`));
   } else await openTitle(kit);
 }

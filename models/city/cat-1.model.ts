@@ -1,3 +1,3 @@
-// Здания и предметы города: форма в built.ts.
+// City buildings and props: shape in built.ts.
 import { cat } from './built.ts';
 export default cat(1);

@@ -1,73 +1,74 @@
 <p align="center">
-  <img src="docs/img/header.jpg" alt="Фонарщик: главное меню, герой у костра в погасшем мире" width="100%">
+  <img src="docs/img/header.jpg" alt="Lamplighter: the main menu, the hero by a campfire in a world gone dark" width="100%">
 </p>
 
-<h1 align="center">Фонарщик</h1>
+<h1 align="center">Lamplighter</h1>
 
 <p align="center">
-  <b>Мир погас. Зажги его снова.</b><br>
-  Уютная экшен-RPG с видом сверху для Windows, Linux и Mac
+  <b>The world went dark. Light it again.</b><br>
+  A cozy top-down action RPG for Windows, Linux and Mac
 </p>
 
 <p align="center">
-  <a href="https://github.com/azatkabiden/lamplighter/releases/latest"><b>Скачать</b></a> ·
-  <a href="#управление">Управление</a> ·
-  <a href="#сборка-из-исходников">Собрать самому</a>
+  <a href="https://github.com/azatkabiden/lamplighter/releases/latest"><b>Download</b></a> ·
+  <a href="#how-to-play">How to play</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="#building-from-source">Build it yourself</a>
 </p>
 
 ---
 
-Ты поднимаешь у мёртвого костра чужой фонарь и идёшь зажигать маяки. Каждый зажжённый маяк возвращает местности тепло, а в лагерь приводит новых жителей. Впереди пять миров, у каждого свои враги, загадки и босс, которого можно не убить, а успокоить.
+By a dead campfire you pick up someone else's lantern and set off to light the beacons. Every beacon brings warmth back to the land and new people to your camp. Five worlds lie ahead, each with its own enemies, puzzles and a boss you don't have to kill, only calm down.
 
-- **Живой бой.** Удар, выстрел, перекат и вспышка фонаря. Каждую атаку врага видно заранее.
-- **5 миров, 15 уровней.** Карты каждый раз собираются заново: развилки, тайники, сундуки, спасённые жители.
-- **5 боссов в три фазы** и страж в конце каждого обычного уровня.
-- **Сборки под себя.** Мечи, молоты, кинжалы, луки, жезлы, броня, артефакты, чары и легендарные вещи со своими свойствами.
-- **Лагерь.** Кузнец, лавка, травница, коты и вечерние огни: с каждым маяком становится теснее и уютнее.
-- **После сюжета.** Сложности «Ночь» и «Тьма», бесконечная Бездна и три испытания каждый день.
+- **Lively combat.** Strike, shoot, roll and flash your lantern. Every enemy attack is telegraphed.
+- **5 worlds, 15 levels.** Maps are put together anew each time: forks, stashes, chests, people to rescue.
+- **5 bosses with three phases each** and a guardian at the end of every regular level.
+- **Builds of your own.** Swords, hammers, daggers, bows, wands, armor, artifacts, charms and legendary items with their own effects.
+- **A camp.** A blacksmith, a shop, a herbalist, cats and evening lights: every beacon makes it more crowded and cozier.
+- **After the story.** Night and Darkness difficulties, the endless Abyss and three trials every day.
 
-Один игрок, мышь и клавиатура. Интернет не нужен. Язык игры русский.
+Single player, mouse and keyboard, no internet needed. In English and Russian.
 
-## Миры
+## Worlds
 
 | | |
 |:---:|:---:|
-| ![Лес](docs/img/forest.jpg)<br>**Лес** | ![Туманные топи](docs/img/swamp.jpg)<br>**Топи**, бой с Царь-Жабой |
-| ![Штольни](docs/img/mines.jpg)<br>**Штольни** с поющими кристаллами | ![Перевал](docs/img/pass.jpg)<br>**Перевал**, Ледяная Сова |
-| ![Город](docs/img/city.jpg)<br>**Город**, где погасли все окна | ![Маяк](docs/img/beacon.jpg)<br>**Маяк зажжён**, лес оттаивает |
-| ![Лагерь](docs/img/camp.jpg)<br>**Лагерь** вечером | ![Инвентарь](docs/img/inventory.jpg)<br>**Инвентарь** |
+| ![Forest](docs/img/forest.jpg)<br>**Dusk Forest** | ![Marshes](docs/img/swamp.jpg)<br>**Misty Marshes**, the Toad King fight |
+| ![Mines](docs/img/mines.jpg)<br>**Crystal Mines** with singing crystals | ![Pass](docs/img/pass.jpg)<br>**Snowy Pass**, the Ice Owl |
+| ![City](docs/img/city.jpg)<br>**City of Dark Windows** | ![Beacon](docs/img/beacon.jpg)<br>**A beacon is lit**, the forest thaws |
+| ![Camp](docs/img/camp.jpg)<br>**The camp** in the evening | ![Inventory](docs/img/inventory.jpg)<br>**Inventory** |
 
-## Как запустить
+## How to play
 
-Скачай файл для своей системы:
+Download the file for your system:
 
-| Система | Файл | Что нужно |
+| System | File | Requirements |
 |---|---|---|
-| **Windows** | [Fonarshchik-Windows-Setup.exe](https://github.com/azatkabiden/lamplighter/releases/latest/download/Fonarshchik-Windows-Setup.exe) или [без установки, zip](https://github.com/azatkabiden/lamplighter/releases/latest/download/Fonarshchik-Windows.zip) | Windows 10 или 11, 64 бита |
-| **Mac** | [Fonarshchik-Mac.zip](https://github.com/azatkabiden/lamplighter/releases/latest/download/Fonarshchik-Mac.zip) | macOS 14 или новее, Apple Silicon или Intel |
-| **Linux** | [Fonarshchik-Linux.AppImage](https://github.com/azatkabiden/lamplighter/releases/latest/download/Fonarshchik-Linux.AppImage) или [архив tar.gz](https://github.com/azatkabiden/lamplighter/releases/latest/download/Fonarshchik-Linux.tar.gz) | 64 бита, x86 |
+| **Windows** | [Lamplighter-Windows-Setup.exe](https://github.com/azatkabiden/lamplighter/releases/latest/download/Lamplighter-Windows-Setup.exe) or [portable zip](https://github.com/azatkabiden/lamplighter/releases/latest/download/Lamplighter-Windows.zip) | Windows 10 or 11, 64-bit |
+| **Mac** | [Lamplighter-Mac.zip](https://github.com/azatkabiden/lamplighter/releases/latest/download/Lamplighter-Mac.zip) | macOS 14 or later, Apple silicon or Intel |
+| **Linux** | [Lamplighter-Linux.AppImage](https://github.com/azatkabiden/lamplighter/releases/latest/download/Lamplighter-Linux.AppImage) or [tar.gz](https://github.com/azatkabiden/lamplighter/releases/latest/download/Lamplighter-Linux.tar.gz) | 64-bit x86 |
 
-Игра не подписана платным сертификатом, поэтому при первом запуске система может о ней спросить. Это нужно сделать один раз.
+The game isn't signed with a paid certificate, so your system may ask about it the first time. You only need to do this once.
 
 <details open>
 <summary><b>Windows</b></summary>
 
-1. Запусти `Fonarshchik-Windows-Setup.exe`. Или распакуй zip и открой в нём `Fonarshchik.exe`.
-2. Если появилось окно «Система Windows защитила ваш компьютер», нажми «Подробнее» → «Выполнить в любом случае».
+1. Run `Lamplighter-Windows-Setup.exe`. Or unpack the zip and open `Lamplighter.exe` inside.
+2. If you see "Windows protected your PC", click **More info** → **Run anyway**.
 
 </details>
 
 <details open>
 <summary><b>Mac</b></summary>
 
-1. Распакуй архив и перетащи `Фонарщик.app` в «Программы».
-2. Открой игру двойным щелчком. macOS скажет, что не может её проверить: закрой сообщение кнопкой «Готово».
-3. Открой «Системные настройки» → «Конфиденциальность и безопасность», прокрути вниз и нажми «Всё равно открыть».
+1. Unpack the archive and drag `Lamplighter.app` to Applications.
+2. Double-click the game. macOS will say it can't check it: click **Done**.
+3. Open **System Settings** → **Privacy & Security**, scroll down and click **Open Anyway**.
 
-Если macOS пишет, что приложение повреждено, выполни в «Терминале»:
+If macOS says the app is damaged, run this in Terminal:
 
 ```sh
-xattr -cr "/Applications/Фонарщик.app"
+xattr -cr /Applications/Lamplighter.app
 ```
 
 </details>
@@ -76,61 +77,61 @@ xattr -cr "/Applications/Фонарщик.app"
 <summary><b>Linux</b></summary>
 
 ```sh
-chmod +x Fonarshchik-Linux.AppImage
-./Fonarshchik-Linux.AppImage
+chmod +x Lamplighter-Linux.AppImage
+./Lamplighter-Linux.AppImage
 ```
 
-Если AppImage не запускается, возьми архив:
+If the AppImage doesn't start, use the archive:
 
 ```sh
-mkdir fonarshchik && tar -xzf Fonarshchik-Linux.tar.gz -C fonarshchik --strip-components=1
-./fonarshchik/fonarshchik
+mkdir lamplighter && tar -xzf Lamplighter-Linux.tar.gz -C lamplighter --strip-components=1
+./lamplighter/lamplighter
 ```
 
 </details>
 
-## Управление
+## Controls
 
-| Действие | Клавиша |
+| Action | Key |
 |---|---|
-| Ходьба | W A S D |
-| Прицел | мышь |
-| Ближний бой | левая кнопка мыши |
-| Дальний бой | правая кнопка мыши |
-| Перекат | Пробел |
-| Вспышка фонаря | Q |
-| Артефакты | 1, 2, 3 |
-| Зелье | R |
-| Действие по подсказке | E |
-| Инвентарь | Tab |
-| Карта уровня | M |
-| Пауза, закрыть экран | Esc |
-| Полный экран | «Настройки» → «Картинка»; Windows и Linux ещё F11, Mac Control + Command + F |
+| Move | W A S D |
+| Aim | mouse |
+| Melee attack | left mouse button |
+| Ranged attack | right mouse button |
+| Roll | Space |
+| Lantern flash | Q |
+| Artifacts | 1, 2, 3 |
+| Potion | R |
+| Interact | E |
+| Inventory | Tab |
+| Level map | M |
+| Pause, close a screen | Esc |
+| Fullscreen | Settings → Picture; also F11 on Windows and Linux, Control + Command + F on Mac |
 
-Игровые клавиши можно переназначить: «Настройки» → «Клавиши». Там же рядом скорость боя, крупный текст, цветовые схемы и другие удобства.
+Game keys can be changed in Settings → Keys. The language, combat speed, larger text, color schemes and other comforts are in Settings too.
 
-## Сохранения
+## Saves
 
-Игра сохраняется сама, мест три.
+The game saves by itself, into one of three slots.
 
-| Система | Папка |
+| System | Folder |
 |---|---|
-| Windows | `%APPDATA%\Fonarshchik` |
-| Mac | `~/Library/Application Support/Фонарщик` |
-| Linux | `~/.local/share/fonarshchik` (или `$XDG_DATA_HOME/fonarshchik`) |
+| Windows | `%APPDATA%\Lamplighter` |
+| Mac | `~/Library/Application Support/Lamplighter` |
+| Linux | `~/.local/share/lamplighter` (or `$XDG_DATA_HOME/lamplighter`) |
 
-Чтобы перенести игру на другой компьютер, закрой её на обоих и скопируй файлы `slot*.json` и `settings*.json` из одной папки в другую. Между Windows, Mac и Linux они одинаковые.
+To move your game to another computer, close it on both and copy `slot*.json` and `settings*.json` from one folder to the other. The files are the same on Windows, Mac and Linux.
 
-## Если что-то пошло не так
+## If something goes wrong
 
-- **Тормозит или греется ноутбук.** «Настройки» → «Картинка»: предел кадров 60, качество «Среднее» или «Низкое».
-- **Картинка не появляется.** Обнови драйвер видеокарты и систему.
-- **«Фонарщик уже открыт».** Закрой другое окно игры, а если его не видно, заверши процесс или перезагрузи компьютер.
-- **Файл сохранения испорчен.** Игра хранит три прежние копии и сама возьмёт самую свежую целую. Не удаляй из папки ничего вручную.
+- **Slow, or the laptop runs hot.** Settings → Picture: set the frame limit to 60 and the quality to Medium or Low.
+- **No picture.** Update your graphics driver and your system.
+- **"Lamplighter is already open".** Close the other game window. If you can't see it, end the process or restart the computer.
+- **A save is damaged.** The game keeps three earlier copies and picks the newest good one. Don't delete anything from the folder by hand.
 
-## Сборка из исходников
+## Building from source
 
-Нужен [Node.js](https://nodejs.org) 22.18 или новее.
+You need [Node.js](https://nodejs.org) 22.18 or later.
 
 ```sh
 git clone --depth 1 https://github.com/azatkabiden/lamplighter.git
@@ -139,32 +140,33 @@ npm ci
 npm run build
 ```
 
-Дальше для своей системы:
+Then, for your system:
 
 ```sh
-# Mac: нужны инструменты Apple (xcode-select --install), итог в build/Фонарщик.app
+# Mac: needs Apple's command line tools (xcode-select --install), the result is build/Lamplighter.app
 bash shell/mac/build.sh
 
-# Windows и Linux: итог в build/desktop
+# Windows and Linux: the result is in build/desktop
 cd shell/desktop
 npm ci
-npm run win      # или npm run linux
-npm start        # просто запустить без сборки
+npm run win      # or npm run linux
+npm start        # just run it, no packaging
 ```
 
-Для разработки есть `npm run dev`, проверка всего проекта: `npm run check`.
+For development there is `npm run dev`; `npm run check` checks the whole project.
 
-## Как это сделано
+## How it's made
 
-TypeScript и [three.js](https://threejs.org), свой рендер, свой симулятор боя. Модели, музыка и звуки строятся кодом: готовых моделей и записей в проекте нет. Одно зерно всегда даёт одну и ту же карту и один и тот же бой, на этом держатся проверочные боты, которые проходят игру до титров.
+TypeScript and [three.js](https://threejs.org) with a renderer and a combat simulation of its own. Models, music and sounds are built by code: there are no ready-made models or recordings in the project. The same seed always gives the same map and the same fight, and the test bots that play the game through to the credits rely on that.
 
-| Папка | Что внутри |
+| Folder | What's inside |
 |---|---|
-| `src/sim` | правила игры: бой, враги, уровни, вещи |
-| `src/view`, `src/audio`, `src/ui` | картинка, звук, экраны |
-| `models`, `tools/bake` | модели на коде и их запекание |
-| `shell` | приложения для Mac, Windows и Linux |
-| `tools` | проверки, боты, баланс, замеры |
-| `docs` | [документация](docs/README.md): правила, миры, враги, вещи, рендер |
+| `src/sim` | the rules: combat, enemies, levels, items |
+| `src/view`, `src/audio`, `src/ui` | picture, sound, screens |
+| `src/lang` | translations |
+| `models`, `tools/bake` | models as code, and baking them |
+| `shell` | the apps for Mac, Windows and Linux |
+| `tools` | checks, bots, balance, measurements |
+| `docs` | [documentation](docs/README.md): rules, worlds, enemies, items, rendering |
 
-Чужое в игре: [three.js](https://github.com/mrdoob/three.js) (MIT) и шрифт [Podkova](public/fonts/OFL.txt) (OFL 1.1).
+Third-party parts: [three.js](https://github.com/mrdoob/three.js) (MIT) and the [Podkova](public/fonts/OFL.txt) font (OFL 1.1).

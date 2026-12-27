@@ -1,3 +1,3 @@
-// Приметы улиц города: форма в yards.ts.
+// City street landmarks: shape in yards.ts.
 import { lost } from './yards.ts';
 export default lost(1);

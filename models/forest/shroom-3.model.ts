@@ -1,3 +1,3 @@
-// Растение леса: форма в plants.ts.
+// Forest plant: shape in plants.ts.
 import { shroom } from './plants.ts';
 export default shroom(3);

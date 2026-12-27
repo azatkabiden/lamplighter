@@ -1,4 +1,4 @@
-/** Общее для проб чар, самих проб здесь нет. Имя .test.ts: только тестам можно брать из соседних модулей. */
+/** Shared by charm trials, no trials here. Name is .test.ts: only tests may import from neighbor modules. */
 import type { HitFrom, Sim } from '../../core/api.ts';
 import type { Input } from '../../core/commands.ts';
 import type { GameEvent } from '../../core/events.ts';
@@ -9,10 +9,10 @@ import type { SimOptions } from '../sim.ts';
 
 export const options: SimOptions = { extra: [{
   bosses: { dummy: { phases: [], think() {} } },
-  // Без случайного крита.
+  // No random crit.
   perks: { 'try.steady': { mods(_s, _me, _p, m) { m.critChance -= 1; } } },
 }] };
-/** Пустая арена: стен нет, случайного уровня нет. */
+/** Empty arena: no walls, no random level. */
 export function arena(spec: Partial<RunSpec> = {}, o: SimOptions = {}): Sim {
   const s = quiet({ ...o, extra: [...options.extra!, ...(o.extra ?? [])] }, spec);
   s.map.walls.length = 0;
@@ -25,12 +25,12 @@ export function item(s: Sim, slot: Slot, family: string, charms: Charms = {}, ra
   const p = s.w.profile;
   const it: Item = {
     uid: `t${p.nextUid++}`, slot, family, legend: '', rarity, power, upgrades: 0, invested: 0, locked: false, fresh: false, temporary: false,
-    charms: Object.entries(charms).map(([id, level]) => ({ options: [id, 'другая'], pick: 0, level: level as 0 | 1 | 2 | 3 })),
+    charms: Object.entries(charms).map(([id, level]) => ({ options: [id, 'other'], pick: 0, level: level as 0 | 1 | 2 | 3 })),
   };
   p.bag.push(it);
   return it;
 }
-/** Надеть и дать прибавкам собраться. */
+/** Equip and let bonuses gather. */
 export function wear(s: Sim, slot: Slot, family: string, charms: Charms = {}, rarity: Rarity = 'common'): Item {
   const it = item(s, slot, family, charms, rarity);
   s.command({ type: 'equip', uid: it.uid });
@@ -41,7 +41,7 @@ export function foe(s: Sim, x: number, z = 0, o: Partial<Actor> = {}): Actor {
   return Object.assign(s.ai.spawn('dummy', x, z), { hp: 1e6, maxHp: 1e6 }, o);
 }
 export const mine = (s: Sim, o: Partial<HitFrom> = {}): HitFrom => ({ source: s.w.hero.id, team: 'hero', x: s.hero.actor().x, z: s.hero.actor().z, ...o });
-/** Удар героя без случайного крита, растёт от оружия Силы 1. */
+/** Hero hit without random crit, scales from a Power 1 weapon. */
 export const swing = (o: Partial<Blow> = {}): Blow => blow({ tag: 'try', kind: 'melee', scale: 'melee', base: 100, critBonus: -1, ...o });
 export const arrow = (o: Partial<Blow> = {}): Blow => swing({ kind: 'ranged', scale: 'ranged', ...o });
 

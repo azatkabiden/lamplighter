@@ -1,13 +1,13 @@
-// Заготовки: простые модели из коробок, точёных тел и камней, собираются на ходу. Стоят, пока у вещи нет своей модели. Имя начинается с '@'.
+// Placeholders: simple models of boxes, lathed bodies and stones, built on the fly. Stay until the item has its own model. Name starts with '@'.
 import { GLOW, MAT, UNIT, type Group, type Lod, type Model } from '../render/model.ts';
 import { hash } from './plan.ts';
 
 type Mat = keyof typeof MAT;
-type Skin = { mat: Mat; col: string; /** вид свечения для glow */ glow?: keyof typeof GLOW; group?: 'solid' | 'leaf' | 'glass' };
+type Skin = { mat: Mat; col: string; /** glow kind for glow */ glow?: keyof typeof GLOW; group?: 'solid' | 'leaf' | 'glass' };
 type Form =
   | { box: [number, number, number]; at?: [number, number, number]; turn?: [number, number, number] }
-  | { /** Точёное тело: пары высота, радиус. */ lathe: number[]; sides?: number; at?: [number, number, number]; turn?: [number, number, number] }
-  | { /** Камень: полуоси. */ rock: [number, number, number]; seed?: number; at?: [number, number, number]; turn?: [number, number, number] };
+  | { /** Lathed body: height, radius pairs. */ lathe: number[]; sides?: number; at?: [number, number, number]; turn?: [number, number, number] }
+  | { /** Stone: semi-axes. */ rock: [number, number, number]; seed?: number; at?: [number, number, number]; turn?: [number, number, number] };
 export type Piece = Skin & Form;
 
 const linear = (h: string): number[] => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -19,7 +19,7 @@ const spin = ([x, y, z]: P, [a, b, c]: P): P => {
   return [x, y, z];
 };
 
-/** Грани многоугольников: у каждой свои точки, поэтому рёбра рубленые. */
+/** Polygon faces: each has its own points, so edges are chopped. */
 function faces(p: Piece): P[][] {
   if ('box' in p) {
     const [a, b, c] = p.box.map((v) => v / 2), k = Math.min(a, b, c) * 0.22, A = a - k, B = b - k, C = c - k, out: P[][] = [];
@@ -42,13 +42,13 @@ function faces(p: Piece): P[][] {
     cap(0, false); cap(l.length - 2, true);
     return out;
   }
-  // восьмигранник, дважды разбитый и смятый
+  // octahedron, subdivided twice and crumpled
   const [a, b, c] = p.rock, seed = p.seed ?? 1;
   let tri: P[][] = [];
   for (const s of [1, -1]) for (const t of [1, -1]) for (const u of [1, -1]) { const f: P[] = [[s, 0, 0], [0, t, 0], [0, 0, u]]; tri.push(s * t * u > 0 ? f : f.reverse()); }
   const mid = (x: P, y: P): P => { const v: P = [x[0] + y[0], x[1] + y[1], x[2] + y[2]], l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
   for (let k = 0; k < 2; k++) tri = tri.flatMap(([x, y, z]) => { const q = mid(x, y), r = mid(y, z), s = mid(z, x); return [[x, q, s], [q, y, r], [s, r, z], [q, r, s]]; });
-  // срезы плоскостями делают крупные грани
+  // plane cuts make large faces
   const cuts = Array.from({ length: 11 }, (_, i): [P, number] => { const h = hash(i, seed, 1) * 6.283, y = hash(i, seed, 2) * 1.7 - 0.7, r = Math.sqrt(Math.max(0, 1 - y * y)); return [[Math.cos(h) * r, y, Math.sin(h) * r], 0.7 + 0.2 * hash(i, seed, 3)]; });
   return tri.map((f) => f.map((v): P => { let k = 1; for (const [n, d] of cuts) { const q = v[0] * n[0] + v[1] * n[1] + v[2] * n[2]; if (q > d) k = Math.min(k, d / q); } return [v[0] * k * a, v[1] * k * b, v[2] * k * c]; }));
 }
@@ -72,7 +72,7 @@ export function sculpt(pieces: readonly Piece[]): Model {
           nor.push(clampI(N[0] * 127, 127), clampI(N[1] * 127, 127), clampI(N[2] * 127, 127), p.mat === 'stone' ? 127 : 0);
           for (const k of c) col.push(Math.min(255, Math.round(Math.sqrt(k * tint) * 255)));
           col.push(0);
-          // низ темнее: вещь стоит, а не парит
+          // bottom darker: the item stands, not floats
           bake.push(Math.round(150 + 105 * Math.min(1, (v[1] - low) / Math.max(0.2, (top - low) * 0.6))), 90, p.mat === 'glow' ? GLOW[p.glow ?? 'lamp'] : 0, MAT[p.mat]);
           paint.push(clampI((v[0] + ((m * 0.37) % 1)) / UNIT, 32767), clampI(v[1] / UNIT, 32767), clampI(v[2] / UNIT, 32767), 0);
         }
@@ -90,7 +90,7 @@ const house = (w: number, d: number, h: number, wall: string, roof: string): Pie
 const flames = (y: number, k = 1): Piece => light({ lathe: [y, 0.02, y + 0.12 * k, 0.17 * k, y + 0.3 * k, 0.12 * k, y + 0.55 * k, 0], sides: 6 }, 'fire');
 
 const SHAPES: Record<string, () => Piece[]> = {
-  // неизвестное: лиловое тело, жёлтая шапка
+  // unknown: purple body, yellow cap
   '@foe': () => [{ mat: 'fur', col: '#5b3a86', lathe: [0, 0.3, 0.35, 0.46, 0.8, 0.4, 1.1, 0.2, 1.2, 0] }, { mat: 'plain', col: '#ffd23a', lathe: [1.05, 0.26, 1.42, 0], sides: 6 }, light({ box: [0.1, 0.12, 0.06], at: [0.14, 0.82, 0.38] }, 'eye'), light({ box: [0.1, 0.12, 0.06], at: [-0.14, 0.82, 0.38] }, 'eye')],
   '@thing': () => [{ mat: 'plain', col: '#7d4fc2', box: [0.7, 0.7, 0.7], at: [0, 0.35, 0] }, { mat: 'plain', col: '#ffd23a', lathe: [0.7, 0.3, 1.05, 0], sides: 6 }],
   '@wall': () => [{ mat: 'plain', col: '#7d4fc2', box: [1, 1.5, 1], at: [0, 0.75, 0] }, { mat: 'plain', col: '#ffd23a', box: [1.02, 0.16, 1.02], at: [0, 1.5, 0] }],

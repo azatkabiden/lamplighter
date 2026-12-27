@@ -1,7 +1,7 @@
-// Вагонетка Приказчика и рельсы под ней: выскакивают из земли по звену и держатся, пока она не проедет.
+// Overseer's cart and the rails under it: pop out of the ground link by link and hold till it passes.
 import type { Copy, Kit, Own, Thing } from '../../stage/types.ts';
 
-/** Длина звена, м. Волна звеньев бежит с такой скоростью, м/с; одно встаёт за rise секунд. */
+/** Link length, m. Link wave runs at this speed, m/s; one rises in rise seconds. */
 const LINK = 2, WAVE = 45, RISE = 0.18;
 export function rails(kit: Kit, t: Thing): Own<Thing> {
   const links: Copy[] = Array.from({ length: Math.max(1, Math.round(t.w / LINK)) }, () => kit.copy('mobs/mines/rails', 'prop'));
@@ -13,7 +13,7 @@ export function rails(kit: Kit, t: Thing): Own<Thing> {
       links.forEach(({ actor }, i) => {
         const far = (i + 0.5) * LINK, k = Math.min(1, Math.max(0, (f.time - born - far / WAVE) / RISE)), x = at.x + sin * far, z = at.z + cos * far;
         actor.visible = k > 0;
-        // подскакивает выше места и садится
+        // hops above its place and settles
         actor.position.set(x, kit.height(x, z) - 0.25 * (1 - k) + 0.25 * Math.sin(k * Math.PI), z);
         actor.turn.set(0, Math.sin(at.turn / 2), 0, Math.cos(at.turn / 2));
       });
@@ -25,7 +25,7 @@ export function cart(kit: Kit): Own<Thing> {
   const copy = kit.copy('mobs/mines/cart', 'prop');
   return {
     update(_t, at, f) {
-      // колёса стучат на стыках
+      // wheels clack on joints
       const beat = Math.abs(Math.sin(f.time * 22));
       copy.actor.visible = true;
       copy.actor.position.set(at.x, at.y + 0.06 + 0.05 * beat, at.z);

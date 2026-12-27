@@ -1,88 +1,88 @@
-# Угасшие
+# The Faded
 
-Числа для Силы 0, растут по BALANCE. Здоровье: мелкий 30, обычный 90, тяжёлый 210. Скорость героя 5,2 м/с.
-«Замах» считается от первого видимого движения до урона.
+Numbers are for Power 0 and grow by BALANCE. Health: small 30, normal 90, heavy 210. Hero speed 5.2 m/s.
+The windup counts from the first visible movement to the damage.
 
-## Общие для всех миров
+## Common to all worlds
 
-Повадки одни, внешний вид свой в каждом мире (кора, тина, камень, лёд, тряпьё).
+The habits are the same, the look is different in each world (bark, slime, stone, ice, rags).
 
-| Враг | Вес | Зд. | Урон | Скорость | Атака и замах | Как бить |
+| Foe | Weight | HP | Damage | Speed | Attack and windup | How to beat |
 |---|---|---|---|---|---|---|
-| **Шорох** | мелкий | 30 | 9 | 4,2 | прыжок-укус 1,5 м, 0,40 с; издали прыгает сверху в круг 1,2 м, 0,60 с, урон 9 | толпой, площадью |
-| **Плевун** | обычный | 70 | 10 | 3,0 | снаряд 9 м/с, 0,60 с; держит 7–10 м; веер из 3 медленных плевков через 22°, 6 м/с, 0,85 с, урон 7; вплотную толкает, 0,50 с, урон 5, и отскакивает на 2,5 м | догнать, снаряд отбивается ударом |
-| **Щитник** | обычный | 110 | 9 | 2,8 | толчок щитом, сектор 90°, 0,70 с; издали рывок щитом на 4 м, 0,80 с, урон 9, отталкивает | спереди держит 80% урона; зайти сзади; тяжёлый удар сбивает щит, а удары в лоб на 25% его здоровья заставляют опустить; опущен 3 с |
-| **Свечкодув** | обычный | 60 | 2 | 3,2 | каждые 6 с щит или лечение 20% соседям (элитным 50% от этого), нить видна, 0,8 с; подошедшего вплотную сдувает ветром, сектор 100°, 0,60 с, почти без урона | бить первым; вспышка рвёт нити |
+| **Rustle** | small | 30 | 9 | 4.2 | leaping bite 1.5 m, 0.40 s; from afar leaps from above into a circle of 1.2 m, 0.60 s, damage 9 | as a crowd, with area hits |
+| **Spitter** | normal | 70 | 10 | 3.0 | projectile 9 m/s, 0.60 s; keeps 7–10 m away; a fan of 3 slow spits 22° apart, 6 m/s, 0.85 s, damage 7; up close shoves, 0.50 s, damage 5, and hops back 2.5 m | catch up, a hit bats the shot back |
+| **Shieldbearer** | normal | 110 | 9 | 2.8 | shield push, arc 90°, 0.70 s; from afar a shield charge of 4 m, 0.80 s, damage 9, pushes back | stops 80% of damage from the front; get behind; a heavy hit knocks the shield down, and head-on hits worth 25% of its health make it drop; it stays down for 3 s |
+| **Candlesnuff** | normal | 60 | 2 | 3.2 | every 6 s shields or heals neighbors for 20% (elites for 50% of that), the thread shows, 0.8 s; blows away anyone who gets close, arc 100°, 0.60 s, almost no damage | hit it first; a flash cuts the threads |
 
-## По мирам
+## By world
 
-| Враг | Мир | Вес | Зд. | Урон | Скорость | Повадка, замах |
+| Foe | World | Weight | HP | Damage | Speed | Habit, windup |
 |---|---|---|---|---|---|---|
-| **Кустарь** | лес | обычный | 80 | 14 | 4,5 | сидит в кусте, выпад 4 м, 0,50 с; глаза и дрожь листьев заранее; вплотную раскручивается колючками, круг 2 м, 0,60 с, урон 14 |
-| **Рогач** | лес | тяжёлый | 210 | 17 | 2,6 | издали рывок по линии 9 м, 1,00 с; в стену: оглушён 2,5 с; вблизи взмах рогами, сектор 150°, 0,75 с, урон 16, отбрасывает; чуть дальше встаёт на дыбы и бьёт копытами в круг 2,4 м, 1,05 с, урон 15, из круга веером расходятся 3 полосы камней. Громила из F2 |
-| **Споровик** | лес | мелкий | 26 | 12 | 3,4 | раздувается у героя и при гибели: облако 2,5 м через 0,9 с, ранит всех |
-| **Утопец** | топи | обычный | 100 | 12 | 2,4 | хватает рукой из воды на 5 м, 0,60 с, держит 1 с, вырваться перекатом; вблизи гонит волну, сектор 120°, 0,70 с, урон 9 |
-| **Головастик** | топи | мелкий | 16 | 6 | 5,0 | рой по 6, прыжок 0,35 с, на суше медленнее вдвое |
-| **Гнилушка** | топи | обычный | 90 | 8 | 2,6 | кидает лужу яда 2 м на 6 с, 0,70 с; яд горит; вблизи шлёпает гнилью вокруг себя, круг 2,4 м, 0,65 с, урон 6, яд |
-| **Осколок** | штольни | обычный | 80 | 11 | 3,6 | выпад 0,50 с; при гибели два малых по 20 зд.; издали 3 осколка веером через 20°, 10 м/с, 0,60 с, урон 13, отбиваются; у малых и призванных боссом веера нет |
-| **Каменщик** | штольни | тяжёлый | 240 | 18 | 2,2 | кувалда в пол, круг 3,3 м, 1,05 с, трещина по линии; издали глыба в круг 1,8 м, 1,50 с, урон 18; вблизи взмах кувалдой по дуге 200°, 0,80 с, урон 20, отбрасывает |
-| **Летучка** | штольни | мелкий | 22 | 9 | 5,5 | пике из темноты, 0,50 с, слышен писк с нужной стороны; на свету мечется |
-| **Снежник** | перевал | обычный | 85 | 10 | 2,8 | лепит снежную стенку, кидает ком 0,60 с, холод |
-| **Ледоруб** | перевал | обычный | 75 | 11 | 4,8 | двойной выпад 5 м, 0,55 с и 0,50 с; прыжок сверху в круг 1,8 м, 0,80 с, урон 26, потом выдёргивает ледорубы изо льда: окно для ответа |
-| **Вьюга** | перевал | обычный | 70 | 4 | 3,0 | поле холода 4 м вокруг, 1 заряд в секунду (поля нескольких Вьюг не складываются), медленно плывёт к герою; держит поле 3,5 с, потом 2,5 с стоит без него, это окно для удара; 0,70 с на раскрытие; издали 3 сосульки одна за другой туда, куда идёт герой, круги 1,1 м, 0,75 с, урон 4 |
-| **Тень** | город | обычный | 115 | 20 | 4,6 | повторяет перекат героя через 0,3 с и бьёт 0,45 с; в свете окна замирает; исчезает и бьёт линией 4,2 м из-за спины или сбоку, 0,85 с, урон 26, место появления видно сразу и всегда в тени |
-| **Манекен** | город | тяжёлый | 270 | 30 | 5,2 | стоит, пока герой повёрнут к нему (сектор 100°); бьёт 0,70 с; вплотную раскрутка, круг 2,6 м, 0,85 с, урон 26, под взглядом её не начинает |
-| **Фонарник** | город | обычный | 115 | 16 | 3,2 | гасит окна и фонари за 1,5 с; в его темноте другие +15% урона; издали кидает тёмный фонарь в круг 1,9 м, 1,00 с, урон 18 |
+| **Bushling** | forest | normal | 80 | 14 | 4.5 | sits in a bush, lunge 4 m, 0.50 s; eyes and trembling leaves in advance; up close spins its thorns, circle 2 m, 0.60 s, damage 14 |
+| **Antlerback** | forest | heavy | 210 | 17 | 2.6 | from afar charges in a line of 9 m, 1.00 s; into a wall: stunned for 2.5 s; up close sweeps its antlers, arc 150°, 0.75 s, damage 16, knocks back; a little farther rears up and stomps in a circle of 2.4 m, 1.05 s, damage 15, from the circle 3 strips of rocks fan out. The brute from F2 |
+| **Sporeling** | forest | small | 26 | 12 | 3.4 | swells up near the hero and on death: cloud 2.5 m after 0.9 s, hurts everyone |
+| **Drowner** | marshes | normal | 100 | 12 | 2.4 | grabs with a hand from the water at 5 m, 0.60 s, holds for 1 s, roll to break free; up close sends a wave, arc 120°, 0.70 s, damage 9 |
+| **Tadpole** | marshes | small | 16 | 6 | 5.0 | swarm of 6, leap 0.35 s, half as fast on land |
+| **Rotling** | marshes | normal | 90 | 8 | 2.6 | throws a poison puddle of 2 m for 6 s, 0.70 s; poison burns; up close slaps rot all around, circle 2.4 m, 0.65 s, damage 6, poison |
+| **Shard** | mines | normal | 80 | 11 | 3.6 | lunge 0.50 s; on death two small ones of 20 HP; from afar 3 shards in a fan 20° apart, 10 m/s, 0.60 s, damage 13, can be batted back; small ones and those summoned by a boss have no fan |
+| **Stonemason** | mines | heavy | 240 | 18 | 2.2 | sledge into the floor, circle 3.3 m, 1.05 s, a crack along the line; from afar a boulder into a circle of 1.8 m, 1.50 s, damage 18; up close swings the sledge in an arc of 200°, 0.80 s, damage 20, knocks back |
+| **Flitter** | mines | small | 22 | 9 | 5.5 | dives out of the dark, 0.50 s, the squeak comes from the right side; panics in the light |
+| **Snowling** | pass | normal | 85 | 10 | 2.8 | builds a snow wall, throws a lump 0.60 s, cold |
+| **Icepick** | pass | normal | 75 | 11 | 4.8 | double lunge 5 m, 0.55 s and 0.50 s; leap from above into a circle of 1.8 m, 0.80 s, damage 26, then tugs its picks out of the ice: a window to answer |
+| **Blizzard** | pass | normal | 70 | 4 | 3.0 | field of cold 4 m around, 1 stack per second (fields of several Blizzards do not add up), drifts slowly toward the hero; holds the field for 3.5 s, then stands 2.5 s without it, that is the window to strike; 0.70 s to open; from afar 3 icicles one after another where the hero is headed, circles 1.1 m, 0.75 s, damage 4 |
+| **Shade** | city | normal | 115 | 20 | 4.6 | copies the hero's roll after 0.3 s and strikes 0.45 s; freezes in window light; vanishes and strikes in a line of 4.2 m from behind or from the side, 0.85 s, damage 26, the place where it appears shows at once and is always in shadow |
+| **Mannequin** | city | heavy | 270 | 30 | 5.2 | stands while the hero is turned to it (arc 100°); strikes 0.70 s; up close spins, circle 2.6 m, 0.85 s, damage 26, does not start it while watched |
+| **Lampthief** | city | normal | 115 | 16 | 3.2 | puts out windows and lamps in 1.5 s; in its darkness others get +15% damage; from afar tosses a dark lantern into a circle of 1.9 m, 1.00 s, damage 18 |
 
-Итого 19 видов. В одном бою не больше 4 видов.
+19 kinds in total. At most 4 kinds in one fight.
 
-У Вьюги урон поля 4, а не 5: на Тьме поле снимало 6–9% здоровья в секунду, и от него было 13 гибелей из 25 на 4-1.
+Blizzard's field damage is 4, not 5: on Darkness the field took 6–9% of health per second and caused 13 of 25 deaths on 4-1.
 
-## Поведение
+## Behavior
 
-- Каждый враг: спит или бродит → заметил (восклицание, звук) → сближается → ждёт очереди → замах → удар → передышка 0,8–1,6 с.
-- Ударов у многих несколько. Враг берёт тот, что подходит по дистанции, отдохнул и дольше других не был в деле; один и тот же не больше двух раз подряд, если есть чем заменить.
-- Очередь на атаку: 3 ближних и 2 дальних места. Кто ждёт, кружит в 3–5 м, а не стоит.
-- Толпа не слипается: личное место по радиусу, обход друг друга, без дрожи на месте.
-- Не достал за 6 с: ищет другой путь; за 12 с: рассыпается и появляется за ближайшим поворотом. Навечно застрявших не бывает.
-- Далеко от героя (больше 25 м) возвращается на место и лечится.
+- Every foe: sleeps or wanders → notices (exclamation mark, sound) → closes in → waits for its turn → windup → hit → pause 0.8–1.6 s.
+- Many have several attacks. A foe takes the one that suits the distance, has rested and has been out of use the longest; the same one at most twice in a row if there is a replacement.
+- Attack queue: 3 melee and 2 ranged seats. Those who wait circle at 3–5 m instead of standing.
+- The crowd does not clump: personal space by radius, walking around each other, no jitter on the spot.
+- Did not reach in 6 s: looks for another way; in 12 s: scatters and appears around the nearest corner. No one is stuck forever.
+- Far from the hero (more than 25 m) it returns to its place and heals.
 
-## Элитные
+## Elites
 
-Рост ×1,25, светящийся узор, имя над головой. Элитными бывают все: здоровье 450 у обычного, 560 у тяжёлого, урон ×1,3, оглушение вдвое короче. Мелкий элитный приходит с тремя простыми, здоровье 300.
+Size ×1.25, a glowing pattern, a name overhead. Anyone can be elite: health 450 for a normal one, 560 for a heavy one, damage ×1.3, stun half as long. A small elite comes with three plain ones, health 300.
 
-| Свойство | С какой сложности | Что делает |
+| Trait | From difficulty | What it does |
 |---|---|---|
-| Быстрый | Сумерки | скорость и темп +25%, замах не меняется |
-| Огненный след | Сумерки | горящая полоса 4 с |
-| Щит светом | Сумерки | щит 25% здоровья, вспышка ломает; новый через 15 с после поломки, целый не обновляется |
-| Двойник | Сумерки | на половине здоровья делится на двух по 25% |
-| Метатель | Сумерки | раз в 6 с ком на 3 м, урон 12, круг виден 0,8 с |
-| Вожак | Сумерки | соседи +20% урона, пока жив |
-| Вампир | Ночь | лечится 4% за попадание |
-| Ледяной | Ночь | круг холода 3 м при гибели, виден 0,8 с |
-| Телепорт | Ночь | меняет место раз в 8 с, точка видна 0,6 с |
-| Магнит | Тьма | раз в 10 с тянет к себе 1,5 с, предупреждает за 0,6 с |
-| Зеркало | Тьма | первые 2 с после замаха отражает снаряды, урон отражённого не больше 12, как у лёгкого удара |
-| Последний вздох | Тьма | после гибели 3 с бьётся ещё, вспышка гасит сразу |
+| Swift | Dusk | speed and tempo +25%, the windup does not change |
+| Fire Trail | Dusk | a burning strip for 4 s |
+| Light Shield | Dusk | shield worth 25% health, a flash breaks it; a new one 15 s after it breaks, a whole one is not renewed |
+| Twin | Dusk | at half health splits in two of 25% each |
+| Thrower | Dusk | every 6 s a clump into 3 m, damage 12, the circle shows for 0.8 s |
+| Leader | Dusk | neighbors +20% damage while it lives |
+| Vampire | Night | heals 4% per hit |
+| Icy | Night | circle of cold 3 m on death, visible for 0.8 s |
+| Teleporter | Night | changes place every 8 s, the spot shows for 0.6 s |
+| Magnet | Darkness | every 10 s pulls you in for 1.5 s, warns 0.6 s ahead |
+| Mirror | Darkness | for the first 2 s after a windup reflects projectiles, reflected damage at most 12, like a light hit |
+| Last Breath | Darkness | fights on for 3 s after death, a flash ends it at once |
 
-Несовместимы: Щит + Вампир, Телепорт + Магнит, Двойник + Последний вздох.
+Incompatible: Light Shield + Vampire, Teleporter + Magnet, Twin + Last Breath.
 
-**У стража и босса** множители элитных не действуют, щит светом 2% здоровья и новый через 25 с, вампир лечит 0,5%, свойства Двойник, Ледяной, Телепорт и Последний вздох не выпадают.
+**On a guardian and a boss** elite multipliers do not apply, the light shield is 2% health with a new one after 25 s, the vampire heals 0.5%, the traits Twin, Icy, Teleporter and Last Breath do not come up.
 
-## Стражи
+## Guardians
 
-Здоровье 1400, арена 20 м, три атаки: атака основы, простой удар вблизи (сектор 100°, 0,6 с, урон 12) и одна своя. Если у основы две атаки, простой удар не нужен. Урон: обычные атаки 12, своя и все тяжёлые 22, колокол Звонаря 10 за волну, волны через 1,7 с. На Ночи и Тьме ещё 1 и 2 элитных свойства.
+Health 1400, arena 20 m, three attacks: the base's attack, a plain close hit (arc 100°, 0.6 s, damage 12) and one of its own. If the base has two attacks, the plain hit is not needed. Damage: ordinary attacks 12, its own and all heavy ones 22, Bellringer's bell 10 per wave, waves 1.7 s apart. On Night and Darkness 1 and 2 elite traits more.
 
-| Страж | Основа | Своя атака |
+| Guardian | Base | Own attack |
 |---|---|---|
-| Косолап | Рогач | рёв зовёт 3 Шорохов, 1,0 с |
-| Матка спор | один Споровик втрое крупнее; облако выпускает, не погибая | кольцо из 6 спор, проходы видны, 1,0 с |
-| Омутник | Утопец | четыре руки по кругу, 0,9 с |
-| Звонарь | Щитник | колокол: три волны кольцом, 1,5 с; весь замах виден круг, докуда они дойдут |
-| Приказчик | Каменщик | свистит вагонетку на рельсы, 1,2 с |
-| Хор | три Осколка | бьют по очереди в такт, 0,9 с; здоровье общее |
-| Кондуктор | Ледоруб | пробегает арену трижды, линии видны, 0,8 с |
-| Старый лавинщик | Снежник | катит ком через арену, 1,1 с |
-| Дворник | Фонарник | метёт дугой тьму, 160°, 0,9 с |
-| Близнецы | два Манекена | один стоит, пока смотришь, второй идёт; клещи с двух сторон, 0,9 с; здоровье общее |
+| Old Bruin | Antlerback | his roar calls 3 Rustles, 1.0 s |
+| Spore Mother | one Sporeling three times larger; releases the cloud without dying | a ring of 6 spores, the gaps show, 1.0 s |
+| Pool Lurker | Drowner | four hands in a circle, 0.9 s |
+| Bellringer | Shieldbearer | the bell: three waves in rings, 1.5 s; the circle they will reach shows for the whole windup |
+| Overseer | Stonemason | whistles a minecart onto the rails, 1.2 s |
+| The Choir | three Shards | strike in turn, on the beat, 0.9 s; shared health |
+| Conductor | Icepick | runs across the arena three times, the lines show, 0.8 s |
+| Old Avalancher | Snowling | rolls a snowball across the arena, 1.1 s |
+| Street Sweeper | Lampthief | sweeps darkness in an arc, 160°, 0.9 s |
+| The Twins | two Mannequins | one stands while you look, the other walks; pincers from both sides, 0.9 s; shared health |

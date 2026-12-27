@@ -11,7 +11,7 @@ import { FOES } from '../../../data/rules.ts';
 import { field, hurt, immortal, run } from '../../elite/probe.test.ts';
 
 const { drill } = data.bosses, BELL = 'mines.bell';
-/** Бой идёт, вступление кончилось, Бур в покое в середине, герой в x метрах; сам ничего не начнёт. */
+/** Fight on, intro over, Drill idle in the middle, hero x meters away; it won't start anything itself. */
 function duel(phase = 0, d: Difficulty = 'dusk', x = 3.4): { s: Sim; me: Actor; hero: Actor } {
   const s = field(d), me = s.boss.start('drill', 0, 0), hero = s.hero.actor();
   me.perks = me.perks.filter((p) => !p.id.startsWith('elite.'));
@@ -32,16 +32,16 @@ const hits = (seen: GameEvent[], tag: string): number => seen.filter((e) => e.ty
 const cues = (seen: GameEvent[], id: string): number => seen.filter((e) => e.type === 'cue' && e.id === id).length;
 const ids = (seen: GameEvent[], me: Actor): string[] => seen.flatMap((e) => (e.type === 'windup' && e.actor === me.id ? [e.id] : []));
 const damage = (s: Sim, base: number): number => base * foeDamage(s.w.run.power);
-const near = (a: number, b: number, e = 0.01): void => assert.ok(Math.abs(a - b) <= e, `${a} вместо ${b}`);
+const near = (a: number, b: number, e = 0.01): void => assert.ok(Math.abs(a - b) <= e, `${a} instead of ${b}`);
 const stunned = (s: Sim, me: Actor): boolean => s.combat.has(me, 'stun');
 const bells = (s: Sim): Prop[] => s.w.props.filter((p) => p.def === BELL && !p.dead);
-const windup = (s: Sim, me: Actor, id: string): void => { assert.ok(s.ai.attack(me, id)); run(s, data.attacks[id].windup - 0.05); assert.equal(lost(s), 0, `${id} ранит до конца замаха`); };
-/** Герой бьёт по колоколу. */
+const windup = (s: Sim, me: Actor, id: string): void => { assert.ok(s.ai.attack(me, id)); run(s, data.attacks[id].windup - 0.05); assert.equal(lost(s), 0, `${id} hurts before the windup ends`); };
+/** Hero hits the bell. */
 const toll = (s: Sim, p: Prop): void => void s.combat.strike(shape({ r: 1 }), p.x, p.z, 0, blow({ tag: 'test', base: 1 }), { source: s.w.hero.id, team: 'hero', x: p.x, z: p.z });
-/** Оставить один колокол в точке. */
+/** Keep one bell at the point. */
 const lone = (s: Sim, x: number, z: number): Prop => { const [p, ...rest] = bells(s); for (const o of rest) o.dead = true; p.x = x; p.z = z; return p; };
 
-test('когти: сектор 4 м вперёд, лёгкий удар; за спиной и дальше цело', () => {
+test('claws: 4 m sector ahead, light hit; safe behind and farther', () => {
   const { s, me } = duel();
   windup(s, me, 'drill.claws');
   assert.equal(hits(run(s, 0.3), 'drill.claws'), 1);
@@ -49,7 +49,7 @@ test('когти: сектор 4 м вперёд, лёгкий удар; за с
   for (const [x, z] of [[-3.4, 0], [4 + 0.6, 0]]) { const it = duel(); windup(it.s, it.me, 'drill.claws'); it.s.place(it.hero, x, z); assert.equal(hits(run(it.s, 0.3), 'drill.claws'), 0, `${x}`); }
 });
 
-test('нырок и вылет: под полом недосягаем и не бьёт, бугор догоняет, круг 4 м виден 0,9 с, удар тяжёлый; из круга можно выйти', () => {
+test('dive and burst: unreachable and harmless under the floor, mound catches up, 4 m circle shown 0.9 s, heavy hit; you can leave the circle', () => {
   for (const away of [false, true]) {
     const { s, me, hero } = duel(0, 'dusk', 8);
     me.data.mode = 1;
@@ -72,7 +72,7 @@ test('нырок и вылет: под полом недосягаем и не �
   }
 });
 
-test('под полом не быстрее предела сторожа и не дольше двух секунд с нырка до замаха', () => {
+test('under the floor no faster than the watchdog limit and no longer than two seconds from dive to windup', () => {
   const { s, me, hero } = duel(0, 'dusk', 13);
   me.data.mode = 1;
   s.ai.attack(me, 'drill.dig');
@@ -83,7 +83,7 @@ test('под полом не быстрее предела сторожа и н�
   assert.ok(top > 4 && top <= 5.85, `${top}`);
 });
 
-test('камни: первый под героя, пять кругов заранее и порознь, падают разом через секунду, между ними цело', () => {
+test('stones: first under the hero, five circles ahead and apart, fall at once after a second, safe between', () => {
   const { s, me, hero } = duel(0, 'dusk', 6);
   windup(s, me, 'drill.rocks');
   const marks = s.w.zones.filter((z) => z.def === 'drill.rock' && !z.dead);
@@ -95,10 +95,10 @@ test('камни: первый под героя, пять кругов зара
   assert.equal(cues(seen, 'drill.rock'), marks.length);
   near(lost(s), damage(s, 14));
   hero.hp = hero.maxHp;
-  assert.equal(hits(run(s, 1.5), 'drill.rocks'), 0, 'лежачий камень не бьёт');
+  assert.equal(hits(run(s, 1.5), 'drill.rocks'), 0, 'a fallen stone does not hit');
 });
 
-test('рывок: полоса 30 × 2,5 м видна секунду, бьёт раз и только телом, сбоку цело', () => {
+test('dash: 30 × 2.5 m strip shown a second, hits once and only with the body, safe beside it', () => {
   const { s, me } = duel(0, 'dusk', 6);
   me.data.lines = 1;
   windup(s, me, 'drill.rush');
@@ -113,7 +113,7 @@ test('рывок: полоса 30 × 2,5 м видна секунду, бьёт 
   assert.equal(hits(run(side.s, 1.2), 'drill.rush'), 0);
 });
 
-test('колокол: в первой фазе не слышит; потом бежит на звон, бьётся головой и глохнет на 4 с; третий раз тот же не берёт', () => {
+test('bell: deaf in phase one; later runs to the ringing, headbutts and goes deaf 4 s; same one not a third time', () => {
   const first = duel(0, 'dusk', 6);
   toll(first.s, lone(first.s, 0, 9));
   assert.ok(!first.me.data.bell && !ids(run(first.s, 1), first.me).length);
@@ -122,19 +122,19 @@ test('колокол: в первой фазе не слышит; потом б�
     me.statuses.length = 0; s.place(me, 0, 0);
     toll(s, p);
     const seen = run(s, 0.8, {}, immortal(s));
-    assert.deepEqual([me.action?.id, stunned(s, me)], ['drill.bell', false], 'замах виден');
+    assert.deepEqual([me.action?.id, stunned(s, me)], ['drill.bell', false], 'windup visible');
     seen.push(...run(s, 1.2, {}, immortal(s)));
     assert.equal(cues(seen, 'drill.crash'), 1);
     near(me.statuses.find((o) => o.id === 'stun')!.until - s.w.time, 4, 1.3);
     assert.deepEqual([p.uses, p.state], [n, state]);
     run(s, 4.2, {}, immortal(s));
   }
-  assert.ok(p.light > 0, 'отзвонивший горит');
+  assert.ok(p.light > 0, 'the rung one glows');
   toll(s, p);
   assert.ok(!ids(run(s, 1, {}, immortal(s)), me).includes('drill.bell'));
 });
 
-test('звон слышит и под полом, и посреди связки', () => {
+test('hears the ringing even under the floor and mid-combo', () => {
   const { s, me } = duel(1, 'dusk', 8), p = lone(s, -7, 0);
   me.data.mode = 1; me.data.comboAt = 1;
   s.ai.attack(me, 'drill.dig');
@@ -146,7 +146,7 @@ test('звон слышит и под полом, и посреди связки
   assert.equal(me.layer, 'ground');
 });
 
-test('рывок сам влетел в колокол: тоже глохнет, и линии кончились; в стену просто упёрся', () => {
+test('dash flew into the bell itself: deaf too, lines ended; just bumped into the wall', () => {
   const { s, me, hero } = duel(2, 'dusk', 6), p = lone(s, 9, 0);
   s.place(hero, 5, 0);
   assert.ok(s.ai.attack(me, 'drill.rush', { x: 9, z: 0 }));
@@ -154,7 +154,7 @@ test('рывок сам влетел в колокол: тоже глохнет,
   const seen = run(s, 2.4, {}, () => { immortal(s)(); s.place(hero, 0, 8); });
   assert.equal(cues(seen, 'drill.crash'), 1);
   assert.ok(stunned(s, me) && p.uses === 1);
-  assert.deepEqual(ids(seen, me), [], 'второй линии нет');
+  assert.deepEqual(ids(seen, me), [], 'no second line');
   const wall = duel(2, 'dusk', 6);
   for (const b of bells(wall.s)) b.dead = true;
   wall.s.level.wall({ def: 'test', x: 8, z: -4, x2: 8, z2: 4 });
@@ -164,7 +164,7 @@ test('рывок сам влетел в колокол: тоже глохнет,
   assert.ok(!stunned(wall.s, wall.me));
 });
 
-test('третья фаза: круг под полом и две линии насквозь подряд', () => {
+test('third phase: circle under the floor and two lines straight through in a row', () => {
   const { s, me } = duel(2, 'dusk', 5);
   for (const b of bells(s)) b.dead = true;
   me.data.mode = 2;
@@ -175,8 +175,8 @@ test('третья фаза: круг под полом и две линии н�
   assert.ok(!hits(seen, 'drill.surface'));
 });
 
-test('Осколки: трое со второй фазы, своих под лапами давит', () => {
-  const s = field(), me = s.boss.start('drill', 0, 0), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 40, 0); me.restUntil = Math.max(me.restUntil, s.w.time + 0.5); }, kids = (): Actor[] => s.w.actors.filter((a) => a.master === me.id && a.def === 'oskolok' && !a.dead);
+test('Shards: three from phase two, crushes its own underfoot', () => {
+  const s = field(), me = s.boss.start('drill', 0, 0), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 40, 0); me.restUntil = Math.max(me.restUntil, s.w.time + 0.5); }, kids = (): Actor[] => s.w.actors.filter((a) => a.master === me.id && a.def === 'shard' && !a.dead);
   run(s, 3.05, {}, each);
   assert.equal(kids().length, 0);
   hurt(s, me, 1e7);
@@ -189,15 +189,15 @@ test('Осколки: трое со второй фазы, своих под л�
   assert.ok(prey.dead);
 });
 
-test('порядок: в первой фазе ни линий, ни Осколков; третья начинается линиями', () => {
-  const s = field(), me = s.boss.start('drill', 0, 0), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 2.6, 0); for (const a of s.w.actors) if (a.def === 'oskolok') a.dead = true; };
+test('order: phase one has no lines or Shards; phase three starts with lines', () => {
+  const s = field(), me = s.boss.start('drill', 0, 0), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 2.6, 0); for (const a of s.w.actors) if (a.def === 'shard') a.dead = true; };
   assert.deepEqual([...new Set(ids(run(s, 30, {}, each), me))].sort(), ['drill.claws', 'drill.dig', 'drill.rocks', 'drill.surface']);
   hurt(s, me, 1e7); run(s, 0.1, {}, each); run(s, 3.3, {}, each); hurt(s, me, 1e7); run(s, 0.1, {}, each);
   assert.equal(s.boss.phase(me), 2);
   assert.deepEqual(ids(run(s, 11, {}, each), me).slice(0, 3), ['drill.dig', 'drill.rush', 'drill.rush']);
 });
 
-test('Ночь: два ложных бугра расходятся и пропадают, в сумерках их нет', () => {
+test('Night: two false mounds part and vanish, none in Dusk', () => {
   for (const [d, n] of [['night', 2], ['dusk', 0]] as const) {
     const { s, me } = duel(0, d, 8);
     me.data.mode = 1;
@@ -211,7 +211,7 @@ test('Ночь: два ложных бугра расходятся и проп�
   }
 });
 
-test('Тьма: рядом с ним кристаллы гаснут, далёкие горят; на Ночи горят все', () => {
+test('Darkness: crystals near it go out, distant ones burn; on Night all burn', () => {
   for (const d of ['dark', 'night'] as const) {
     const { s, me } = duel(0, d, 6), near2 = s.level.prop('mines.crystal', 5, 3), far = s.level.prop('mines.crystal', 12, 3);
     for (const p of [near2, far]) { s.level.setProp(p, 'lit'); p.light = 5; }
@@ -222,7 +222,7 @@ test('Тьма: рядом с ним кристаллы гаснут, далёк
   }
 });
 
-test('добили порог под полом: облик меняет наверху; сорванный замах никого не ранит', () => {
+test('threshold hit under the floor: look changes on top; broken windup hurts nobody', () => {
   const { s, me } = duel(0, 'dusk', 8);
   me.data.mode = 1;
   s.ai.attack(me, 'drill.dig');
@@ -234,7 +234,7 @@ test('добили порог под полом: облик меняет нав�
   for (const id of ['drill.claws', 'drill.rush', 'drill.dig']) { it.me.data.mode = 1; it.s.ai.attack(it.me, id); run(it.s, 0.3); it.s.ai.interrupt(it.me); it.me.restUntil = 1e9; run(it.s, 1.4); assert.equal(lost(it.s), 0, id); assert.equal(it.me.layer, 'ground', id); }
 });
 
-test('победа: спит на месте, наверху; новый бой его убирает, колокола снова целы', () => {
+test('win: sleeps in place, on top; a new fight removes it, bells whole again', () => {
   const { s, me } = duel(2, 'dusk', 8), p = bells(s)[0];
   p.uses = 2; p.light = 7; s.level.setProp(p, 'lit');
   me.data.mode = 1;
@@ -251,13 +251,13 @@ test('победа: спит на месте, наверху; новый бой 
   assert.deepEqual(bells(s).map((o) => [o.uses, o.light, o.state]), Array.from({ length: drill.numbers.bells }, () => [0, 0, 'idle']));
 });
 
-test('малые Осколки тоже призванные: вместе не больше шести, а гибель Бура убирает и их', () => {
-  const s = field(), me = s.boss.start('drill', 0, 0), kids = (): Actor[] => s.w.actors.filter((a) => a.def === 'oskolok' && !a.dead), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 12, 0); };
+test("small Shards are summons too: no more than six together, and the Drill's death removes them", () => {
+  const s = field(), me = s.boss.start('drill', 0, 0), kids = (): Actor[] => s.w.actors.filter((a) => a.def === 'shard' && !a.dead), each = (): void => { immortal(s)(); s.place(s.hero.actor(), 12, 0); };
   let most = 0;
   run(s, 3.05, {}, each);
   hurt(s, me, 1e7);
   run(s, 3.4, {}, each);
-  // Крупных добивают сразу, малых никто не трогает.
+  // Big ones are finished off right away, small ones are left alone.
   run(s, 70, {}, () => { each(); for (const a of kids()) if (!a.data.shard && s.w.time - a.bornAt > 1) s.combat.kill(a, 0, 'test'); most = Math.max(most, kids().length); });
   assert.equal(most, FOES.summoned);
   assert.ok(kids().every((a) => a.master === me.id));

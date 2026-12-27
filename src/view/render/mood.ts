@@ -1,33 +1,33 @@
-// Свет мира: холодное и тёплое состояние. Между ними рендер смешивает сам.
+// World light: cold and warm state. The renderer blends between them itself.
 import * as THREE from 'three';
 
 type Hex = THREE.ColorRepresentation;
 type C3 = [number, number, number];
 export type Mood = {
-  /** 0 холодное окружение для бликов, 1 тёплое */
+  /** 0 cold environment for highlights, 1 warm */
   warm: 0 | 1;
-  /** shade: насколько тень видна на земле и воде, 0..1; на предметах она полная */
+  /** shade: how visible shadow is on ground and water, 0..1; on props it's full */
   sun: { color: Hex; power: number; from: [number, number, number]; shade: number };
   sky: Hex; ground: Hex; hemi: number;
   haze: Hex; fog: number; exposure: number; env: number;
   grade: [number, number, number];
-  /** цвета свечения по видам GLOW, яркость больше 1 даёт ореол */
+  /** glow colors by GLOW kinds, brightness above 1 gives a halo */
   glow: [Hex, number][];
-  /** трава тёмная, светлая, сизая, жёлтая; земля тёмная, светлая; берег тёмный, светлый: линейные */
+  /** grass dark, light, blue-gray, yellow; ground dark, light; shore dark, light: linear */
   soil: [number, number, number][];
   rim: Record<'hero' | 'mob', [Hex, number]>;
-  /** Необязательное, без него как в лесу. Цвета линейные. Вода: глубина, мель, струи, пена. */
+  /** Optional, without it as in the forest. Linear colors. Water: depth, shallows, streaks, foam. */
   water?: [C3, C3, C3, C3];
-  /** Мох на камне и дереве: тёмный, светлый. */
+  /** Moss on stone and wood: dark, light. */
   moss?: [C3, C3];
-  /** Шляпки грибов: низ, верх. В холодном мире верх ещё и светится. */
+  /** Mushroom caps: bottom, top. In the cold world the top also glows. */
   mush?: [C3, C3];
 };
 
 const vec = (c: Hex, k = 1): THREE.Vector3 => { const q = new THREE.Color(c); return new THREE.Vector3(q.r, q.g, q.b).multiplyScalar(k); };
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** Небо для бликов, та же формула, что ENV_GLSL. */
+/** Sky for highlights, same formula as ENV_GLSL. */
 function sky(n: THREE.Vector3, w: number, fill = false): number[] {
   const z = [mix(0.1, 0.62, w), mix(0.16, 0.6, w), mix(0.42, 0.82, w)], h = [mix(0.16, 1.5, w), mix(0.26, 0.8, w), mix(0.55, 0.45, w)], g = [mix(0.03, 0.16, w), mix(0.04, 0.13, w), 0.08];
   const lobe = (x: number, y: number, zz: number, k: number): number => Math.exp(k * ((n.x * x + n.y * y + n.z * zz) / Math.hypot(x, y, zz) - 1));
@@ -37,13 +37,13 @@ function sky(n: THREE.Vector3, w: number, fill = false): number[] {
 }
 
 export type SkyLight = {
-  /** тёплое пятно неба спереди: главный узнаваемый отсвет, поэтому считается отдельным светом */
+  /** warm sky patch in front: the most recognizable reflection, so computed as a separate light */
   fill: THREE.Vector3; shade: number;
   ambient: THREE.Vector3[]; sun: THREE.Vector3; dir: THREE.Vector3; haze: THREE.Vector3; fog: number; exposure: number; env: number;
   grade: THREE.Vector3; glow: THREE.Vector3[]; soil: THREE.Vector3[]; tone: THREE.Vector3[]; rim: Record<'hero' | 'mob', THREE.Vector4>;
 };
 
-/** Рассеянный свет сводится к четырём векторам: общий и по осям нормали. */
+/** Ambient light reduces to four vectors: common and along normal axes. */
 export function skyLight(m: Mood): SkyLight {
   const ambient = Array.from({ length: 4 }, () => new THREE.Vector3()), N = 600, n = new THREE.Vector3();
   for (let i = 0; i < N; i++) {
@@ -59,7 +59,7 @@ export function skyLight(m: Mood): SkyLight {
   ambient[0].add(up).add(low);
   ambient[2].add(up).sub(low);
   const rim = ([c, k]: [Hex, number]): THREE.Vector4 => { const v = vec(c); return new THREE.Vector4(v.x, v.y, v.z, k); };
-  // пятно exp(k(cos − 1)) даёт освещённость 2π/k
+  // a spot exp(k(cos − 1)) gives irradiance 2π/k
   const fill = new THREE.Vector3(5, 2.3, 0.8).multiplyScalar((2 / mix(16, 20, m.warm)) * m.env);
   return {
     ambient, fill, shade: m.sun.shade, sun: vec(m.sun.color, m.sun.power / Math.PI), dir: new THREE.Vector3(...m.sun.from).normalize(), haze: vec(m.haze), fog: m.fog, exposure: m.exposure, env: m.env,
@@ -76,7 +76,7 @@ const MUSH: [C3, C3][] = [[[0.02, 0.16, 0.38], [0.05, 0.62, 0.72]], [[0.26, 0.02
 const GRASS: [number, number, number][] = [[0.055, 0.17, 0.065], [0.16, 0.31, 0.075], [0.05, 0.19, 0.12], [0.3, 0.36, 0.08]];
 const EARTH: [number, number, number][] = [[0.27, 0.165, 0.095], [0.44, 0.3, 0.175], [0.17, 0.115, 0.08], [0.3, 0.22, 0.15]];
 
-/** Лес из эталона F2. */
+/** Forest from the F2 reference. */
 export const FOREST: { cold: Mood; warm: Mood } = {
   cold: {
     warm: 0, sun: { color: '#8fb0ff', power: 1.75, from: [-9, 15, -6], shade: 0.5 }, sky: '#5f7ce0', ground: '#25264e', hemi: 0.62, haze: '#17265a', fog: 0.0125, exposure: 1.12, env: 0.34, grade: [0.96, 0.99, 1.06],

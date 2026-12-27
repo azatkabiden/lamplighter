@@ -7,13 +7,13 @@ import { placeModels } from '../../src/view/stage/fill.ts';
 import type { Place } from '../../src/view/stage/types.ts';
 import { look } from '../../src/view/worlds/abyss/index.ts';
 
-test('модели Бездны испечены, лишних нет', () => {
+test('Abyss models are baked, none extra', () => {
   const all = new Set(placeModels(look.places!.abyss!)), text = JSON.stringify(look);
   assert.deepEqual([...all].filter((m) => !existsSync(`public/models/${m}.bin`)), []);
   assert.deepEqual(readdirSync('public/models/abyss').map((f) => `abyss/${f.replace('.bin', '')}`).filter((m) => !all.has(m) && !text.includes(`"${m}"`)), []);
 });
 
-test('каждая вещь кусков нарисована и в своём мире, и в Бездне: ни одной заготовки', () => {
+test('every item of the pieces is drawn both in its world and in the Abyss: no placeholders', () => {
   const SECTION = { decor: 'decor', block: 'walls', prop: 'props' } as const, bad = new Set<string>();
   for (const p of Object.values(data.pieces)) for (const s of p.layouts.flatMap((l) => l.spots)) {
     const section = SECTION[s.kind as keyof typeof SECTION], name = s.tags?.find((t) => !t.includes('=') && t !== 'solid');

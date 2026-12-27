@@ -1,7 +1,7 @@
-// Косвенный замер на Linux (SwiftShader): node tools/perf/run.ts [ref|new] w=1280 h=720 [names=часть имени] [series=3]
-// cost вместо new: процессорное время кадра, как и у ref. q=low|medium|high, frames=6, crowd=40, set={"msaa":2}.
-// prices=0|1|2: то же для трети выключателей, цена каждого против Высокого.
-// Числа годятся только для сравнения между собой: видеокарта здесь ненастоящая.
+// Indirect measurement on Linux (SwiftShader): node tools/perf/run.ts [ref|new] w=1280 h=720 [names=name part] [series=3]
+// cost instead of new: frame CPU time, as for ref. q=low|medium|high, frames=6, crowd=40, set={"msaa":2}.
+// prices=0|1|2: same for a third of switches, each one's price against High.
+// Numbers are only good for comparing with each other: the GPU here is fake.
 import { cpuTime, launch, marks, needProbe, onNext, serve } from './browser.ts';
 import type { BenchRow, OFF } from './bench.ts';
 import type { QUALITY, SIMPLIFY } from '../../src/view/render/quality.ts';
@@ -17,12 +17,12 @@ try {
     const done = new Promise<void>((ok) => onNext(ok));
     await page.goto(`${url}/ref?shot=${p.get('shot') ?? 0}&w=${w}&h=${h}&n=${p.get('series') ?? 3}&out=ref-time`);
     await done;
-    console.log(`эталон: ${((marks[1] - marks[0]) / +(p.get('series') ?? 3)).toFixed(0)} мс процессорного времени на кадр`);
+    console.log(`reference: ${((marks[1] - marks[0]) / +(p.get('series') ?? 3)).toFixed(0)} ms of CPU time per frame`);
   } else if (p.has('cost') || p.has('prices')) {
     await page.goto(`${url}/dev/render.html?still=1&w=${w}&h=${h}&shot=${p.get('shot') ?? 0}&q=${p.get('q') ?? 'high'}`);
     await page.waitForFunction(() => (window as unknown as { __probe?: object }).__probe, null, { timeout: 60000 });
     const n = +(p.get('frames') ?? 6), cdp = await page.context().newCDPSession(page);
-    await cdp.send('Performance.enable', { timeDomain: 'threadTicks' }); // такты потока: соседи по машине в них не попадают
+    await cdp.send('Performance.enable', { timeDomain: 'threadTicks' }); // thread ticks: machine neighbors don't get into them
     const script = async (): Promise<number> => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration')!.value * 1000;
     const crowd = +(p.get('crowd') ?? 0);
     if (crowd) await page.evaluate((c) => (window as unknown as { __probe: Switches }).__probe.probe.setCrowd(c), crowd);
@@ -43,23 +43,23 @@ try {
         return (cpuTime() - from) / 4;
       };
       for (const name of names.filter((_, i) => i % 3 === +p.get('prices')!)) {
-        // полный кадр рядом с каждым выключателем: загрузка машины плавает
+        // a full frame beside each switch: machine load drifts
         const full = await measure(''), cut = await measure(name), again = await measure('');
-        console.log(`${(((full + again) / 2 - cut) / ((full + again) / 2) * 100).toFixed(0).padStart(4)}%  ${name}   (${full.toFixed(0)}, ${cut.toFixed(0)}, ${again.toFixed(0)} мс)`);
+        console.log(`${(((full + again) / 2 - cut) / ((full + again) / 2) * 100).toFixed(0).padStart(4)}%  ${name}   (${full.toFixed(0)}, ${cut.toFixed(0)}, ${again.toFixed(0)} ms)`);
       }
     } else {
     if (p.has('set')) await page.evaluate((s) => { const v = (window as unknown as { __probe: Switches }).__probe.probe.view; v.setQuality({ ...v.quality, ...(JSON.parse(s) as object) }); }, p.get('set')!);
-    await draw(6); // шейдеры и первая тень
+    await draw(6); // shaders and first shadow
     const from = cpuTime(), was = await script();
     await draw(n);
     const spent = cpuTime() - from, own = (await script()) - was;
-    console.log(`новый, ${p.get('q') ?? 'high'}: ${(spent / n).toFixed(0)} мс процессорного времени на кадр ${p.get('set') ?? ''}, скрипт ${(own / n).toFixed(2)} мс`);
+    console.log(`new, ${p.get('q') ?? 'high'}: ${(spent / n).toFixed(0)} ms of CPU time per frame ${p.get('set') ?? ''}, script ${(own / n).toFixed(2)} ms`);
     }
   } else {
     await page.goto(`${url}/dev/render.html?still=1&w=${w}&h=${h}&shot=${p.get('shot') ?? 0}`);
     await page.waitForFunction(() => (window as unknown as { __probe?: object }).__probe, null, { timeout: 60000 });
     const rows = await page.evaluate(([series, names]) => (window as unknown as { __probe: { benchmark: (s: number, n: string) => Promise<BenchRow[]> } }).__probe.benchmark(+series, names), [p.get('series') ?? '3', p.get('names') ?? ''] as const);
-    for (const r of rows) console.log(`${r.ms.toFixed(0).padStart(6)} мс  ±${Math.round(r.spread * 50)}%  скрипт ${r.cpu.toFixed(1)}  вызовов ${r.calls}  треугольников ${(r.triangles / 1000).toFixed(0)}к  ${r.name}`);
+    for (const r of rows) console.log(`${r.ms.toFixed(0).padStart(6)} ms  ±${Math.round(r.spread * 50)}%  script ${r.cpu.toFixed(1)}  calls ${r.calls}  triangles ${(r.triangles / 1000).toFixed(0)}K  ${r.name}`);
   }
 } finally {
   const real = problems.filter((t) => !t.includes('GPU stall due to ReadPixels'));

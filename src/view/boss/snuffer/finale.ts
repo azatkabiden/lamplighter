@@ -1,4 +1,4 @@
-// Конец истории. Тепло фонаря доходит до маски, она лопается, тьма сходит, и в той же позе стоит усталый старик. Он смотрит, как загораются лампы, и садится.
+// End of the story. Lantern warmth reaches the mask, it bursts, darkness leaves, and in the same pose stands a tired old man. He watches the lamps light and sits down.
 import * as THREE from 'three';
 import { Mob, type MobAct } from '../../anim/clips.ts';
 import type { Copy, Kit, Own, Thing, ThingLook } from '../../stage/types.ts';
@@ -7,21 +7,21 @@ import { snufferKind } from './moves.ts';
 
 const B = 'boss/snuffer/', IGNAT = 'people/ignat';
 export const kind = kindOf(snufferKind);
-/** Вспышка: на этой секунде после поднесённого фонаря маска лопается. Весь путь до «сел» столько же, сколько сцена в sim. */
+/** Flash: at this second after the raised lantern the mask bursts. The whole path to "sat" lasts as long as the sim scene. */
 export const FLASH = 0.9, SAT = 6.4;
-/** Рост Гасильщика против Игната. */
+/** Snuffer's height against Ignat's. */
 export const BIG = 1.35;
 const q1 = new THREE.Quaternion(), e1 = new THREE.Euler();
 
-type Bit = { model: string; /** Откуда: вбок, вверх, вперёд от ног. */ at: readonly [number, number, number]; /** Где лёг и как. */ to: readonly [number, number]; rest: number; lie: readonly [number, number, number]; time: number; hop: number };
-/** Что слетело: колпак катится набок, половины маски падают к ногам, гасило валится плашмя. */
+type Bit = { model: string; /** From where: sideways, up, forward from feet. */ at: readonly [number, number, number]; /** Where and how it lay. */ to: readonly [number, number]; rest: number; lie: readonly [number, number, number]; time: number; hop: number };
+/** What flew off: cap rolls aside, mask halves drop to feet, snuffing pole falls flat. */
 const BITS: readonly Bit[] = [
   { model: B + 'hat', at: [0, 2.7, -0.05], to: [-1.35, -0.75], rest: 0.33, lie: [1.75, 0.6, 0.2], time: 0.95, hop: 0.8 },
   { model: B + 'mask-l', at: [0.12, 2.28, 0.25], to: [0.62, 0.95], rest: 0.05, lie: [-1.5, 0.5, 0.1], time: 0.7, hop: 0.45 },
   { model: B + 'mask-r', at: [-0.12, 2.28, 0.25], to: [-0.4, 1.15], rest: 0.05, lie: [-1.6, -0.7, -0.1], time: 0.78, hop: 0.3 },
   { model: B + 'staff', at: [-0.75, 1.4, 0.3], to: [-1.15, 0.5], rest: 0.12, lie: [1.5, -0.5, 0], time: 0.6, hop: 0.05 },
 ];
-/** Обломки в секунде s после вспышки. */
+/** Debris at second s after the flash. */
 export function litter(kit: Kit): { set(x: number, y: number, z: number, turn: number, s: number): void; free(): void } {
   const list: Copy[] = BITS.map((b) => kit.copy(b.model, 'prop'));
   return {
@@ -41,7 +41,7 @@ export function litter(kit: Kit): { set(x: number, y: number, z: number, turn: n
   };
 }
 
-/** Игнат сидит посреди зала среди обломков. Он дома. */
+/** Ignat sits mid-hall among debris. He's home. */
 export const asleep: ThingLook = {
   uses: [IGNAT, ...BITS.map((b) => b.model)], lamp: { at: [0.3, 1.5, 0.9], color: '#ffc98a', power: 15, range: 8, flicker: 0.05 },
   make(kit, t: Thing): Own<Thing> {

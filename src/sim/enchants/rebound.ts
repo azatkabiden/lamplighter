@@ -4,24 +4,24 @@ import { atan2, hypot } from '../../core/math.ts';
 import type { Actor, Id, Perk, Shot } from '../../core/types.ts';
 import { data } from '../../data/index.ts';
 
-/** Рикошет и Пробой для всех пяти семейств: стрела и диск летят, бомба падает, луч бьёт сразу. */
+/** Ricochet and Pierce for all five families: arrow and disc fly, bomb drops, beam hits at once. */
 
-/** Как далеко отскок и осколок ищут соседа, м. */
+/** How far a bounce and shard look for a neighbor, m. */
 const NEAR = data.charms.ricochet.levels.radius[0];
 const { flight } = data.ranged.sling.numbers, wand = data.ranged.wand.numbers;
 
-/** Свой первичный выстрел. Отражённый чужой снаряд и осколки сюда не входят. */
+/** Own primary shot. A reflected foe projectile and shards aren't included. */
 const own = (shot: Shot): boolean => !shot.blow.secondary && shot.data.second !== 1 && shot.blow.kind === 'ranged' && shot.blow.scale === 'ranged';
 const lobbed = (shot: Shot): boolean => shot.total > 0;
 export const modeOf = (shot: Shot): string => data.ranged[shot.def]?.mode ?? '';
 
-/** Сколько снаряд пролетел, м, вместе с путём до отскока. Бомба свой dist не ведёт. Диск на обратном пути уже не дальний: для него null. */
+/** How far the projectile flew, m, including the path before the bounce. A bomb doesn't track dist. A returning disc is no longer long-range: null for it. */
 export function flown(shot: Shot): number | null {
   if (shot.returning) return null;
   return (shot.data.before ?? 0) + (lobbed(shot) ? hypot(shot.vx, shot.vz) * Math.min(shot.t, shot.total) : shot.dist);
 }
 
-/** Ближайший к точке враг, которого этот выстрел ещё не задел. inner: радиус взрыва, внутри него уже досталось всем. */
+/** Nearest foe to the point not yet hit by this shot. inner: blast radius, everyone inside already got it. */
 function neighbour(s: Sim, shot: Shot, x: number, z: number, skip: Id, inner = 0): Actor | null {
   let best: Actor | null = null, dist = 1e9;
   for (const a of s.near(x, z, inner + NEAR)) {
@@ -33,10 +33,10 @@ function neighbour(s: Sim, shot: Shot, x: number, z: number, skip: Id, inner = 0
   return best;
 }
 
-/** Множитель выстрела для этой цели. Пробой уже ослабил его для следующих, но отскок от неё считается от полного: порядок чар не важен. */
+/** Shot multiplier for this target. Pierce already weakened it for the next ones, but a bounce from it counts from full: charm order doesn't matter. */
 const mulAt = (shot: Shot, target: Actor): number => (shot.data.cut === target.id ? shot.data.was : shot.mul);
 
-/** Осколок бьёт сразу, с тем ростом и прибавками, что запечены в самом выстреле. */
+/** A shard hits at once, with the growth and bonuses baked into the shot. */
 function shard(s: Sim, shot: Shot, to: Actor | null, x: number, z: number, mul: number): void {
   if (!to) return;
   const from: HitFrom = { source: shot.owner, team: shot.team, x, z, via: shot.id, swing: shot.swing, mul, secondary: true };
@@ -44,7 +44,7 @@ function shard(s: Sim, shot: Shot, to: Actor | null, x: number, z: number, mul: 
   s.combat.hit(to, shot.blow, from);
 }
 
-/** Отскок это новый вторичный снаряд. Вид у него свой, data исходного не копируется: с part и paid диска он вернул бы лишний заряд. */
+/** A bounce is a new secondary projectile. It has its own look, the original's data isn't copied: with the disc's part and paid it would refund an extra charge. */
 function leap(s: Sim, shot: Shot, x: number, z: number, to: Actor, mul: number, bomb: boolean): void {
   const before = flown(shot) ?? 0;
   const it = s.ranged.fire({
@@ -57,7 +57,7 @@ function leap(s: Sim, shot: Shot, x: number, z: number, to: Actor, mul: number, 
 
 export const ricochet = (chance: (p: Perk) => number, share: number): PerkBehaviour => ({
   shotHit(s, _me, p, shot, target) {
-    // Один отскок на выстрел, даже если он пробивает многих.
+    // One bounce per shot, even if it pierces many.
     if (lobbed(shot) || shot.data.leapt || !own(shot) || s.rnd('combat') >= chance(p)) return;
     const to = neighbour(s, shot, target.x, target.z, target.id);
     if (!to) return;
@@ -66,7 +66,7 @@ export const ricochet = (chance: (p: Perk) => number, share: number): PerkBehavi
     if (modeOf(shot) === 'beam') shard(s, shot, to, target.x, target.z, mul);
     else leap(s, shot, target.x, target.z, to, mul, false);
   },
-  // Бомба подпрыгивает к тому, кого не достал взрыв.
+  // The bomb hops to whoever the blast missed.
   shotEnd(s, _me, p, shot) {
     if (!lobbed(shot) || !own(shot) || s.rnd('combat') >= chance(p)) return;
     const to = neighbour(s, shot, shot.x, shot.z, 0, shot.data.area);
@@ -74,12 +74,12 @@ export const ricochet = (chance: (p: Perk) => number, share: number): PerkBehavi
   },
 });
 
-/** Ещё одна цель. Стрела, болт и луч идут дальше, от бомбы и диска осколок достаёт соседа. */
+/** One more target. Arrow, bolt and beam go on, from bomb and disc a shard reaches a neighbor. */
 export const extra = (share: (p: Perk) => number, targets: number): PerkBehaviour => ({
   shotFire(_s, _me, _p, shot) {
     if (lobbed(shot) || !own(shot)) return;
     if (modeOf(shot) === 'disc') { shot.data.shard = 1; return; }
-    /** Сколько целей ещё получат полный урон. */
+    /** How many more targets get full damage. */
     shot.data.whole = shot.pierce + 1;
     shot.pierce += targets;
   },
@@ -93,14 +93,14 @@ export const extra = (share: (p: Perk) => number, targets: number): PerkBehaviou
       shot.mul *= share(p);
     }
   },
-  // Пробитый рядом с главной целью был бы соседом луча: ему большая из двух долей.
+  // One pierced next to the main target would be a beam neighbor: it gets the larger of the two shares.
   dealing(s, _me, p, hit, target) {
     if (hit.secondary || !hit.via) return;
     const shot = s.w.shots.find((it) => it.id === hit.via), first = shot?.data.cut ? s.actor(shot.data.cut) : null;
     if (shot && first && modeOf(shot) === 'beam' && hypot(target.x - first.x, target.z - first.z) <= wand.radius) hit.mul *= Math.max(1, wand.share / share(p));
   },
   shotEnd(s, _me, p, shot) {
-    // Соседи главной цели луча получают свою долю от полного урона.
+    // Neighbors of the beam's main target get their share of full damage.
     if (modeOf(shot) === 'beam' && shot.data.was) shot.mul = shot.data.was;
     if (lobbed(shot) && own(shot)) shard(s, shot, neighbour(s, shot, shot.x, shot.z, 0, shot.data.area), shot.x, shot.z, shot.mul * share(p));
   },

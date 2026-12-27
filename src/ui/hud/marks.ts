@@ -1,3 +1,4 @@
+import { t } from '../../core/text.ts';
 import type { Sim } from '../../core/api.ts';
 import type { EventMap } from '../../core/events.ts';
 import type { Prop } from '../../core/types.ts';
@@ -10,7 +11,7 @@ import type { Task } from './task.ts';
 import { verb } from './words.ts';
 import type { Zones } from './zones.ts';
 
-/** Двигает узел, только когда он сдвинулся на целую точку. */
+/** Moves a node only when it shifted a whole pixel. */
 function mover(node: HTMLElement): (x: number, y: number, turn?: number) => void {
   let px = NaN, py = NaN, pt = NaN;
   return (x, y, turn = 0) => {
@@ -23,13 +24,13 @@ function mover(node: HTMLElement): (x: number, y: number, turn?: number) => void
 }
 const hidden = (node: HTMLElement): ((on: boolean) => void) => { node.hidden = true; return cell((on: boolean) => { node.hidden = !on; }); };
 
-/** Куда идти сейчас: дело уровня, потом маяк. Нет цели: x и z не числа. */
+/** Where to go now: level task, then beacon. No goal: x and z are NaN. */
 export interface Goal { on: boolean; x: number; z: number; icon: string }
 
-/** Больше сразу не бьют: 3 вблизи и 2 издали. */
+/** No more attack at once: 3 melee and 2 ranged. */
 const ATTACKERS = 5;
 
-/** Всё, что привязано к месту мира: метки за краем экрана, клавиша у предмета, перекаты под героем. */
+/** All tied to a world spot: offscreen marks, key at object, rolls under the hero. */
 export function makeMarks(host: HudHost) {
   const root = el('div', 'marks'), at: Point = { x: 0, y: 0, seen: true };
   const edge = (cls: string, icon: string, label: string) => {
@@ -39,8 +40,8 @@ export function makeMarks(host: HudHost) {
     root.append(node);
     return { node, show: hidden(node), move: mover(node), name, pic };
   };
-  const foes = Array.from({ length: ATTACKERS }, () => ({ ...edge('foe', 'skull', 'Враг замахнулся'), actor: 0, until: 0 }));
-  const goal = edge('goal', 'beacon', 'Маяк'), camp = edge('camp', 'rest', 'Привал');
+  const foes = Array.from({ length: ATTACKERS }, () => ({ ...edge('foe', 'skull', t('Enemy winding up')), actor: 0, until: 0 }));
+  const goal = edge('goal', 'beacon', t('Beacon')), camp = edge('camp', 'rest', t('Campfire'));
 
   const cap = keycap(() => host.label('use')), word = el('span'), hold = el('i', 'hold'), prompt = el('div', 'prompt', el('span', 'cap', cap.root, hold), word);
   root.append(prompt);
@@ -51,10 +52,10 @@ export function makeMarks(host: HudHost) {
   const dodge = { move: mover(pips), show: hidden(pips), max: cell((n: number) => { row.length = 0; pips.replaceChildren(...Array.from({ length: n }, () => { const b = el('b'), node = el('i', '', b); row.push({ full: classCell(node, 'full'), fill: sweep(b, 'scale(0)', 'scale(1)') }); return node; })); }) };
   const quiet = classCell(pips, 'quiet');
   let refill = -1, since = 0, tall = 720, wide = 1280, rem = 10, zones: Readonly<Zones> = { roof: 0, roofHalf: 0, floor: 600 };
-  /** Метки этого кадра: вторая на том же месте встаёт рядом. */
+  /** This frame's marks: a second at the same spot goes beside. */
   const taken: Point[] = [];
 
-  /** Ставит метку на край, если место за экраном. Углы карты и полки обходит. */
+  /** Puts a mark at the edge if the spot is offscreen. Avoids map and shelf corners. */
   function rim(m: { show(on: boolean): void; move(x: number, y: number, turn?: number): void }, x: number, z: number): void {
     host.project(x, 1, z, at);
     const pad = 3.6 * rem, top = 3.6 * rem, low = zones.floor - 6 * rem, cx = wide / 2, cy = (top + low) / 2;
@@ -62,7 +63,7 @@ export function makeMarks(host: HudHost) {
     const dx = (at.x - cx) * (at.seen ? 1 : -1), dy = (at.y - cy) * (at.seen ? 1 : -1);
     const k = Math.min((cx - pad) / Math.max(1e-3, Math.abs(dx)), (low - top) / 2 / Math.max(1e-3, Math.abs(dy)));
     let ex = cx + dx * k, ey = cy + dy * k;
-    // Мини-карта справа сверху, полоса босса по центру сверху.
+    // Minimap top right, boss bar top center.
     if (ex > wide - 16 * rem && ey < 19 * rem) { if (ey <= top + 1) ex = wide - 16 * rem; else ey = 19 * rem; }
     if (zones.roof && ey < zones.roof + 2.4 * rem && Math.abs(ex - cx) < zones.roofHalf + 2.4 * rem) ey = zones.roof + 2.4 * rem;
     for (let i = 0; i < taken.length; i++) if (Math.hypot(taken[i].x - ex, taken[i].y - ey) < 3.6 * rem) { if (ey < low - 3.6 * rem) ey = taken[i].y + 3.8 * rem; else ex = taken[i].x + (ex < cx ? 3.8 : -3.8) * rem; i = -1; if (taken.length > 9) break; }
@@ -84,14 +85,14 @@ export function makeMarks(host: HudHost) {
   return {
     root, goal: aim as Readonly<Goal>,
     resize(w: number, h: number, unit: number, z: Readonly<Zones>): void { wide = w; tall = h; rem = unit; zones = z; },
-    /** Другой мир: номера врагов и маяка в нём чужие. */
+    /** Another world: its foe and beacon ids are different. */
     reset(): void { goalId = 0; refill = -1; since = 0; for (const f of foes) f.actor = f.until = 0; },
     windup(s: Sim, e: EventMap['windup']): void {
       const f = foes.find((o) => o.actor === e.actor) ?? foes.reduce((a, b) => (b.until < a.until ? b : a));
       f.actor = e.actor;
       f.until = s.w.time + e.time;
     },
-    /** task: дело уровня. Пока не сделано, метка цели ведёт к нему, а не к маяку. */
+    /** task: level task. Until done, the goal mark leads to it, not the beacon. */
     update(s: Sim, task: Task | null): void {
       const { hero: h, time: now, run } = s.w, me = s.actor(h.id);
       if (!me) return;
@@ -104,7 +105,7 @@ export function makeMarks(host: HudHost) {
       const beacon = calm && !run.done ? (s.prop(goalId) ?? find(s, 'beacon', () => true)) : null;
       goalId = beacon?.id ?? 0;
       const to = task?.at ?? beacon, sign = task?.at ? tasks[task.id] : null;
-      goal.name(sign?.mark ?? 'Маяк'); goal.pic(sign?.icon ?? 'beacon');
+      goal.name(sign?.mark ?? t('Beacon')); goal.pic(sign?.icon ?? 'beacon');
       aim.on = !!beacon && !!to; aim.x = beacon && to ? to.x : NaN; aim.z = beacon && to ? to.z : NaN; aim.icon = sign?.icon ?? 'beacon';
       if (aim.on) rim(goal, aim.x, aim.z); else goal.show(false);
       const rest = calm && !run.done && s.w.props.length ? find(s, 'rest', (p) => open(s, p)) : null;
@@ -114,13 +115,13 @@ export function makeMarks(host: HudHost) {
       ask.show(!!p);
       if (p) {
         ask.word(verb(p.def));
-        // Предмет рядом с героем, подсказка всегда справа от него: слева находки и сообщения.
+        // Object near the hero, hint always right of it: finds and messages on the left.
         host.project(me.x, 0.9, me.z, at);
         const right = at.x + 6 * rem;
         host.project(p.x, 1.6, p.z, at);
         ask.move(Math.max(at.x, right), at.y);
         ask.long(h.useTime > 0);
-        // −1: удержание потрачено, ждём отпускания.
+        // −1: hold spent, wait for release.
         ask.hold(h.useTime > 0 && h.useLeft >= 0 ? Math.round((1 - h.useLeft / h.useTime) * 100) : 0);
       }
 

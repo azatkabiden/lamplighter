@@ -9,7 +9,7 @@ export type Stage = 0|1|2|3|4|5
 export type State = {theme:Theme,intensity:Intensity,warm:boolean,stage:Stage,floor?:number,bossPhase?:1|2|3}
 export type Note = {voice:Instrument,pitch:number,time:number,length:number,gain:number,pan:number,melody?:boolean}
 
-// Восьмые, ступени от тоники вверх. Дефис тянет звук, точка даёт вдох.
+// Eighths, degrees from the tonic upward. A hyphen holds the sound, a dot gives a breath.
 const camp = [
   ['03510430','4--577-9 8--5-4.. 2-4-7--8 6---..12 4--577-9 b--9-8-7 5-4-2--1 0----...'],
   ['50313400','9--b-a-9 7--42-.. 5-7-8--a 8---754- 5--457-8 6-4-1-2- 4---21-2 0----..4'],
@@ -30,7 +30,7 @@ const forest = [
   ['05635060','4-.2-17- 9---.75- 6-8-a--8 5-3--... 2-.5-79- 7---4-2- 1--3-6-1 0----...'],
   ['23560340','6--49--7 8--a-8-5 7---52-- 3-6--..1 2-4--7-9 8-5--3-1 4---.61- 0-------']
 ]
-// v — нижняя доминанта, ответ из дупла.
+// v is the lower dominant, an answer from a hollow.
 const stump = [
   ['00530640','44.2-17- 0--v-... 5--7-95- 3---.... 4-.2--10 3--1-.6- 4-v--.1- 0----...'],
   ['50362040','9--7-5-2 0--.44.. a--8-5-3 6---3... 2-46--9- 7--4-2.. 1--4--v- 0---.04-'],
@@ -44,11 +44,11 @@ const stump = [
 const songs={camp,forest,stump}
 export const barLength=(theme:Theme)=>(theme==='city'?180:240)/bpm[theme]
 
-/** Второй голос своего цвета у каждой темы. Бездна пустеет с глубиной, ему там не место. */
+/** Each theme has a second voice of its own color. The Abyss empties with depth, it has no place there. */
 const second:Partial<Record<Theme,Instrument>>={camp:'strings',forest:'cello',marsh:'flute',mine:'flute',pass:'bell',city:'cello'}
 /**
- * Форма из восьми частей: вступление, рассказ, подпевка, тишина, подпевка, рассказ, тишина, все вместе.
- * В тихих частях остаются мелодия, аккорды и один бас, поэтому круг не звучит ровной лентой. В бою форма не трогает ритм.
+ * Eight-part form: intro, tale, backing, silence, backing, tale, silence, all together.
+ * Quiet parts keep melody, chords and one bass, so the loop is not a flat ribbon. In combat the form leaves rhythm alone.
  */
 function form(notes:Note[],bar:number,state:State,previous:State):Note[] {
   const {theme}=state,part=Math.floor(bar/8)%8,voice=second[theme]
@@ -61,7 +61,7 @@ function form(notes:Note[],bar:number,state:State,previous:State):Note[] {
     for(const n of notes.filter(n=>n.melody&&n.length>=long)) {
       const base=TONIC[theme]??60, scale=warm?MAJOR:MINOR, step=scale.indexOf(((n.pitch-base)%12+12)%12)
       if(step<0) continue
-      // Терция вниз по ладу: голоса сходятся, а не спорят.
+      // A third down the mode: voices converge rather than argue.
       const under=step>=2?scale[step-2]-scale[step]:scale[step+5]-12-scale[step]
       notes.push({voice,pitch:n.pitch+under-(voice==='cello'?12:0),time:n.time+.018,length:n.length*.92,gain:n.gain*(voice==='bell' ? .34:.46),pan:-n.pan-.22})
     }
@@ -74,10 +74,10 @@ const TONIC:Partial<Record<Theme,number>>={camp:55,forest:62,...tonic}
 export function score(seed:number,bar:number,state:State,previous=state):Note[] {
   const notes=form(compose(seed,bar,state,previous),bar,state,previous)
   const home=state.theme==='camp'||state.theme==='finale'||state.theme==='credits'
-  // Пианино стоит только в Городе. Везде ещё его партию щиплют на арфе.
+  // Piano is only in the City. Elsewhere its part is plucked on harp.
   if(state.theme!=='city'&&state.theme!=='snuffer') for(const n of notes) if(n.voice==='keys') {
     n.voice='harp'
-    // В лагере арфа ведёт почти одна: ей нужен запас, чтобы место не звучало тише уровней.
+    // In camp the harp leads almost alone: it needs headroom so the place is not quieter than levels.
     if(home) n.gain*=1.4
   }
   return notes

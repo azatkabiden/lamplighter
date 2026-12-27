@@ -6,9 +6,9 @@ import { quiet } from '../examples/fight.ts';
 import { createSim } from '../sim.ts';
 import { arena, item, probe, run, strike, wear } from './probe.test.ts';
 
-const near = (a: number, b: number, eps = 1e-6): void => assert.ok(Math.abs(a - b) <= eps, `${a} вместо ${b}`);
+const near = (a: number, b: number, eps = 1e-6): void => assert.ok(Math.abs(a - b) <= eps, `${a} instead of ${b}`);
 
-test('здоровье 100 × комплект × рост Силы × редкость, сразу после смены', () => {
+test('health 100 × set × Power growth × rarity, right after a swap', () => {
   const s = arena(), me = s.hero.actor();
   wear(s, 'armor', 'shell', 20);
   near(me.maxHp, 260);
@@ -19,7 +19,7 @@ test('здоровье 100 × комплект × рост Силы × редк�
   near(me.maxHp, 440);
 });
 
-test('смена брони сохраняет долю здоровья, туда и обратно без прибыли; полное остаётся полным', () => {
+test('armor swap keeps the health share, back and forth without gain; full stays full', () => {
   const s = arena(), me = s.hero.actor(), cloak = s.w.profile.worn.armor;
   const shell = item(s, 'armor', 'shell', 33).uid;
   for (const uid of [shell, cloak]) { s.command({ type: 'equip', uid }); assert.equal(me.hp, me.maxHp); }
@@ -33,7 +33,7 @@ test('смена брони сохраняет долю здоровья, туд
   near(me.hp, 1, 1e-9);
 });
 
-test('смена при 1 здоровье на слабую броню не убивает', () => {
+test('swapping to weak armor at 1 health does not kill', () => {
   const s = arena(), me = s.hero.actor();
   me.hp = 1;
   wear(s, 'armor', 'mantle');
@@ -42,7 +42,7 @@ test('смена при 1 здоровье на слабую броню не у�
   assert.equal(s.w.run.tries, 3);
 });
 
-test('запас сохраняет долю', () => {
+test('ammo keeps its share', () => {
   const s = arena(), h = s.w.hero;
   assert.deepEqual([h.ammo, h.ammoMax], [12, 12]);
   h.ammo = 6;
@@ -52,7 +52,7 @@ test('запас сохраняет долю', () => {
   assert.deepEqual([h.ammo, h.ammoMax], [2.5, 5]);
 });
 
-test('запас в бою: меньшее из доли и прежнего числа, перекладыванием зарядов не добыть; вне боя доля', () => {
+test('ammo in combat: the smaller of share and previous count, swapping gains no charges; out of combat the share', () => {
   const s = arena(), h = s.w.hero, bow = s.w.profile.worn.ranged, sling = item(s, 'ranged', 'sling').uid;
   const swap = (uid: string): void => s.command({ type: 'equip', uid });
   h.ammo = 2;
@@ -69,7 +69,7 @@ test('запас в бою: меньшее из доли и прежнего ч�
   assert.equal(h.ammo, 6);
 });
 
-test('в бою можно менять оружие, броню нельзя', () => {
+test('weapons can be swapped in combat, armor cannot', () => {
   const s = arena(), armor = s.w.profile.worn.armor;
   const shell = item(s, 'armor', 'shell').uid, axe = item(s, 'melee', 'axe').uid, bow2 = item(s, 'ranged', 'crossbow').uid;
   strike(s, 1);
@@ -82,15 +82,15 @@ test('в бою можно менять оружие, броню нельзя', 
   assert.equal(s.w.profile.worn.armor, shell);
 });
 
-test('надеть можно только из сумки', () => {
+test('can wear only from the bag', () => {
   const s = arena(), before = { ...s.w.profile.worn }, axe = item(s, 'melee', 'axe');
   s.w.profile.chest.push(s.w.profile.bag.pop()!);
   s.command({ type: 'equip', uid: axe.uid });
-  s.command({ type: 'equip', uid: 'нет' });
+  s.command({ type: 'equip', uid: 'none' });
   assert.deepEqual(s.w.profile.worn, before);
 });
 
-test('смена ближнего оружия обрывает удар, дальнего нет', () => {
+test('swapping the melee weapon cuts the strike, the ranged one does not', () => {
   const s = arena(), me = s.hero.actor();
   run(s, 3, { pressed: ['melee'] });
   wear(s, 'ranged', 'crossbow');
@@ -99,7 +99,7 @@ test('смена ближнего оружия обрывает удар, дал
   assert.equal(me.action, null);
 });
 
-test('черты: оставшаяся вещь не переодевается и помнит счётчики, снятая молчит, перезарядка идёт в сумке', () => {
+test('perks: a remaining item is not redressed and keeps counters, a removed one is silent, cooldown runs in the bag', () => {
   const calls: string[] = [];
   const watch: PerkBehaviour = { equip(_s, _m, p) { calls.push(`+${p.from}`); }, unequip(_s, _m, p) { calls.push(`-${p.from}`); } };
   const s = quiet({ extra: [probe, { perks: { 'legend.try-axe': watch } }] }), me = s.hero.actor();
@@ -122,16 +122,16 @@ test('черты: оставшаяся вещь не переодевается 
   assert.ok(s.ready(`${axe}:try`));
 });
 
-test('Сила героя: среднее трёх вещей без округления', () => {
+test('hero Power: average of three items without rounding', () => {
   const s = arena();
   wear(s, 'melee', 'axe', 5);
   wear(s, 'armor', 'shell', 8);
   near(s.hero.power(), 14 / 3);
 });
 
-// ───────────── Комплекты
+// ───────────── Sets
 
-test('у всех восьми комплектов есть черта, бег по таблице', () => {
+test('all eight sets have a perk, run per table', () => {
   assert.equal(Object.keys(data.armor).length, 8);
   for (const id of Object.keys(data.armor)) {
     const s = arena(), me = s.hero.actor(), it = wear(s, 'armor', id);
@@ -143,7 +143,7 @@ test('у всех восьми комплектов есть черта, бег 
   }
 });
 
-test('стёганка: третий заряд копится за своё время и пропадает со снятой', () => {
+test('jacket: third charge builds on its own time and vanishes when removed', () => {
   const s = arena(), h = s.w.hero, cloak = s.w.profile.worn.armor, jacket = wear(s, 'armor', 'jacket').uid;
   run(s, 1);
   assert.equal(h.dodge.charges, 2);
@@ -157,13 +157,13 @@ test('стёганка: третий заряд копится за своё в�
   assert.equal(h.dodge.charges, 2);
 });
 
-test('стёганка с начала вылазки: три заряда сразу', () => {
+test('jacket from the start of a run: three charges at once', () => {
   const s = arena();
   wear(s, 'armor', 'jacket');
   assert.equal(createSim(s.w.run, s.w.profile).w.hero.dodge.charges, 3);
 });
 
-test('панцирь: тяжёлый удар не сбивает', () => {
+test('shell: a heavy hit does not knock down', () => {
   const s = arena();
   wear(s, 'armor', 'shell');
   run(s, 1);
@@ -172,7 +172,7 @@ test('панцирь: тяжёлый удар не сбивает', () => {
   assert.equal(s.w.hero.downUntil, 0);
 });
 
-test('кольчуга: от урона отбрасывает врагов в 3 м, раз в 8 с, впустую не тратится, от тиков не звонит', () => {
+test('mail: damage throws back foes within 3 m, once per 8 s, not spent in vain, ticks do not ring it', () => {
   const s = arena();
   wear(s, 'armor', 'chain');
   strike(s, 1);
@@ -193,7 +193,7 @@ test('кольчуга: от урона отбрасывает врагов в 3
   assert.ok(run(s, 1).some((e) => e.type === 'cue'));
 });
 
-test('куртка: запас +25%, доля та же', () => {
+test('coat: ammo +25%, same share', () => {
   const s = arena(), h = s.w.hero;
   h.ammo = 6;
   wear(s, 'armor', 'hunter');
@@ -202,7 +202,7 @@ test('куртка: запас +25%, доля та же', () => {
   assert.deepEqual([h.ammo, h.ammoMax], [3, 6]);
 });
 
-test('роба травника: зелье через 20 с', () => {
+test("herbalist's robe: potion after 20 s", () => {
   const s = arena(), me = s.hero.actor();
   wear(s, 'armor', 'herbalist');
   run(s, 1);
@@ -211,7 +211,7 @@ test('роба травника: зелье через 20 с', () => {
   near(s.w.cooldowns.potion.ready - s.w.cooldowns.potion.from, 20);
 });
 
-test('шахтёрская роба: урон по площади −20%, обычный как был, свет шире', () => {
+test("miner's overalls: area damage −20%, normal as before, wider light", () => {
   const s = arena(), me = s.hero.actor();
   wear(s, 'armor', 'miner');
   run(s, 1);
@@ -226,7 +226,7 @@ test('шахтёрская роба: урон по площади −20%, обы
   near(hp - me.hp, 10);
 });
 
-test('мантия: артефакты на 15% быстрее', () => {
+test('mantle: artifacts 15% faster', () => {
   const s = arena();
   wear(s, 'armor', 'mantle');
   s.w.profile.artifactSlots[0] = 'bell';

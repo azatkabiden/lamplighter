@@ -1,8 +1,8 @@
 import { snow } from './snow.ts';
 
-/** Проходы перевала: чайная, настил над расселиной, смотровая. */
+/** Pass passages: tea tent, deck over a crevice, lookout. */
 export const passages = [
-  // Чайная палатка у тропы: дымит чайник, лыжи в снегу. Внизу обрыв.
+  // Tea tent by the trail: a kettle steams, skis in the snow. A cliff below.
   snow({
     id: 'pass.teahouse', role: 'passage', size: [32, 24], exits: 'w2 e1 s3',
     map: [
@@ -39,7 +39,7 @@ export const passages = [
       ['chest 18,21', 'note 28,15', 'secret 4,3 crack', 'door 4,7@90 w=4 crack'],
     ],
   }),
-  // Расселина поперёк тропы и ледяной настил с флажками. По эту сторону холодно, по ту горит жаровня.
+  // Crevice across the trail and an ice deck with flags. Cold this side, a brazier burns on the other.
   snow({
     id: 'pass.crossing', role: 'passage', size: [24, 32], exits: 'n2 e1 w4',
     map: [
@@ -78,7 +78,7 @@ export const passages = [
       ['note 3,29', 'chest 21,29'],
     ],
   }),
-  // Смотровая: мыс над пропастью, тур с флажками и зеркало на треноге. Отсюда видно весь перевал.
+  // Lookout: a cape over the chasm, a flagged cairn and a mirror on a tripod. The whole pass is seen from here.
   snow({
     id: 'pass.lookout', role: 'passage', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -123,7 +123,7 @@ export const passages = [
       ['note 28,3', 'chest 20,15'],
     ],
   }),
-  // Камень путников: скала в лентах, от неё гирлянды к мачтам, у подножия туры и ледяные лампы.
+  // Wayfarers' stone: a ribboned rock, garlands from it to masts, cairns and ice lamps at the foot.
   snow({
     id: 'pass.waystone', role: 'passage', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -160,7 +160,7 @@ export const passages = [
       ['chest 27,18', 'note 8,5', 'secret 6,23 tracks', 'track 12,20 9,22'],
     ],
   }),
-  // Старая опора: между мачтами над замёрзшей лужей застрял вагончик, в нём ещё горит свет.
+  // Old pylon: a car stuck between masts over a frozen puddle, a light still burns in it.
   snow({
     id: 'pass.hangcar', role: 'passage', size: [32, 32], exits: 'w3 e2 n2 s3',
     map: [

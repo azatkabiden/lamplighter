@@ -3,5 +3,5 @@ import { fights } from './fights.ts';
 import { arenas, forks, specials } from './others.ts';
 import { passages } from './passages.ts';
 
-/** Снежный перевал: 21 кусок. Порядок в списке решает, что на каком уровне (docs/PIECES.md); переставил, подними GENERATOR. */
+/** Snowy Pass: 21 pieces. List order decides what is on which level (docs/PIECES.md); if you reorder, bump GENERATOR. */
 export const pass: PieceDef[] = [...fights, ...passages, ...forks, ...specials, ...arenas];

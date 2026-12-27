@@ -8,16 +8,16 @@ import { arena, arrow, dealt, foe, held, item, mine, near, run, swing, wear } fr
 
 const LEVELS = [1, 2, 3];
 const table = (id: string, stat: string): number[] => data.charms[id].levels[stat];
-/** Одна и та же проверка для трёх ступеней: чара на вещи нужного места, потом число. */
+/** Same check for three ranks: charm on an item of the right slot, then the number. */
 function each(id: string, family: string, check: (s: Sim, level: number) => void): void {
   for (const level of LEVELS) { const s = arena(); wear(s, data.charms[id].slot, family, { [id]: level }); check(s, level); }
 }
-/** Во сколько раз чара меняет один удар. */
+/** How many times the charm changes one hit. */
 function gain(s: Sim, b: Blow, prepare: (s: Sim) => ReturnType<typeof foe>): number {
   const bare = arena();
   return s.combat.hit(prepare(s), b, mine(s)) / bare.combat.hit(prepare(bare), b, mine(bare));
 }
-/** Доля ударов, повесивших состояние, и сила первого. */
+/** Share of hits that applied a status, and the first one's strength. */
 function rate(s: Sim, b: Blow, id: StatusId): { share: number; power: number } {
   let count = 0, power = 0;
   for (let n = 0; n < 4000; n++) {
@@ -31,22 +31,22 @@ function rate(s: Sim, b: Blow, id: StatusId): { share: number; power: number } {
   return { share: count / 4000, power };
 }
 
-test('у каждой из 30 чар есть поведение, лишних нет', () => {
+test('each of the 30 charms has behavior, none extra', () => {
   const s = arena(), ids = Object.keys(s.reg.perks).filter((id) => id.startsWith('charm.')).map((id) => id.slice(6));
   assert.equal(ids.length, 30);
   assert.deepEqual(ids.sort(), Object.keys(data.charms).sort());
 });
 
-// ───────────── Ближний бой
+// ───────────── Melee
 
-test('Острота и Размах: урон ближнего удара, выстрел не меняется', () => {
+test('Sharpness and Sweep: melee damage, shot unchanged', () => {
   for (const id of ['sharp', 'sweep']) each(id, 'sword', (s, n) => {
     assert.ok(near(gain(s, swing(), (it) => foe(it, 3)), 1 + table(id, 'damage')[n - 1]), `${id} ${n}`);
     assert.ok(near(gain(s, arrow(), (it) => foe(it, 3)), 1));
   });
 });
 
-test('Размах: площадь удара больше ровно на долю ступени', () => {
+test('Sweep: hit area larger by exactly the rank share', () => {
   each('sweep', 'sword', (s, n) => {
     const reach = data.melee.sword.hits[0].reach * Math.sqrt(1 + table('sweep', 'area')[n - 1]);
     const inner = foe(s, reach + 0.4 - 0.02), outer = foe(s, 0, 0);
@@ -54,28 +54,28 @@ test('Размах: площадь удара больше ровно на до�
     inner.r = outer.r = 0.4;
     outer.layer = inner.layer = 'ground';
     s.place(inner, reach + 0.4 - 0.02, 0);
-    // Стоят друг в друге, толкотня развела бы их: бьём по одному.
+    // They stand inside each other, jostling would spread them: hit one at a time.
     outer.dead = true;
     const hit = run(s, 30, { pressed: ['melee'], assist: false });
-    assert.ok(dealt(hit, inner.id) > 0, `ступень ${n}: достал`);
+    assert.ok(dealt(hit, inner.id) > 0, `rank ${n}: reached`);
     const s2 = arena();
     wear(s2, 'melee', 'sword', { sweep: n });
     const far = foe(s2, reach + 0.4 + 0.02, 0, { r: 0.4 });
-    assert.equal(dealt(run(s2, 30, { pressed: ['melee'], assist: false }), far.id), 0, `ступень ${n}: не достал`);
+    assert.equal(dealt(run(s2, 30, { pressed: ['melee'], assist: false }), far.id), 0, `rank ${n}: did not reach`);
   });
 });
 
-test('Темп: ударов за то же время больше на долю ступени', () => {
+test('Tempo: more strikes in the same time by the rank share', () => {
   const swings = (n: number): number => {
     const s = arena();
     wear(s, 'melee', 'sword', n ? { tempo: n } : {});
     return run(s, 3600, { held: held('melee') }).filter((e) => e.type === 'swing').length;
   };
   const bare = swings(0);
-  for (const n of LEVELS) assert.ok(Math.abs(swings(n) / bare - 1 - table('tempo', 'speed')[n - 1]) < 0.02, `ступень ${n}: ${swings(n) / bare}`);
+  for (const n of LEVELS) assert.ok(Math.abs(swings(n) / bare - 1 - table('tempo', 'speed')[n - 1]) < 0.02, `rank ${n}: ${swings(n) / bare}`);
 });
 
-test('Точность: шанс крита ближнего удара, у выстрела прежний', () => {
+test('Precision: melee crit chance, shot unchanged', () => {
   const crits = (s: Sim, b: Blow): number => {
     const a = foe(s, 3, 0, { hp: 1e9, maxHp: 1e9 });
     let n = 0;
@@ -88,23 +88,23 @@ test('Точность: шанс крита ближнего удара, у вы
   });
 });
 
-test('Финал: только последний удар серии', () => {
+test('Finale: only the last hit of the combo', () => {
   each('finale', 'sword', (s, n) => {
     assert.ok(near(gain(s, swing({ last: true }), (it) => foe(it, 3)), 1 + table('finale', 'damage')[n - 1]));
     assert.ok(near(gain(s, swing(), (it) => foe(it, 3)), 1));
   });
 });
 
-test('Уголь, Иней, Отрава: доля ударов и сила состояния', () => {
+test('Coal, Frost, Venom: hit share and status power', () => {
   const hit = 100 * 2 ** (1 / 20);
   for (const [id, status, power] of [['coal', 'fire', (0.9 * hit) / 3], ['frost', 'cold', 0], ['venom', 'poison', 0.08 * hit]] as const) each(id, 'sword', (s, n) => {
     const got = rate(s, swing(), status);
     assert.ok(Math.abs(got.share - table(id, 'chance')[n - 1]) < 0.03, `${id} ${n}: ${got.share}`);
-    assert.ok(near(got.power, power, 1e-5), `${id} ${n}: ${got.power} вместо ${power}`);
+    assert.ok(near(got.power, power, 1e-5), `${id} ${n}: ${got.power} instead of ${power}`);
   });
 });
 
-test('Уголь: сила огня не зависит от Света на цели и от щита, а у кадила считается от полного удара', () => {
+test('Coal: fire power does not depend on Light on the target or a shield, and the censer counts from the full hit', () => {
   const s = arena();
   wear(s, 'melee', 'sword', { coal: 3 });
   const power = (prepare: (a: ReturnType<typeof foe>) => void): number => {
@@ -119,7 +119,7 @@ test('Уголь: сила огня не зависит от Света на ц�
   const base = power(() => {});
   assert.ok(near(power((a) => s.combat.status(a, { id: 'light', chance: 1, stacks: 1, time: 0, power: 0, scripted: false }, 0, 0)), base));
   assert.ok(near(power((a) => s.combat.shield(a, 1e5, 9)), base));
-  // Броня сработает на каждом тике сама.
+  // Armor applies on every tick by itself.
   assert.ok(near(power((a) => { a.mods.taken = 0.5; }), base));
   const smolder = { id: 'smolder' as const, chance: 1, stacks: 1, time: 3, power: 0.4 / 0.6, scripted: false };
   for (;;) {
@@ -132,35 +132,35 @@ test('Уголь: сила огня не зависит от Света на ц�
   }
 });
 
-test('Искра жизни: лечит раз за взмах, задевший врага, пустой взмах и толпа ничего не меняют', () => {
+test('Life Spark: heals once per swing that hit a foe, an empty swing and a crowd change nothing', () => {
   each('life-spark', 'hammer', (s, n) => {
     const me = s.hero.actor();
     me.hp = me.maxHp * 0.5;
     const before = me.hp;
     run(s, 50, { pressed: ['melee'] });
-    assert.ok(near(me.hp, before), 'впустую');
+    assert.ok(near(me.hp, before), 'in vain');
     for (const z of [-0.5, 0, 0.5]) foe(s, 1.8, z);
     run(s, 50, { pressed: ['melee'] });
-    assert.ok(near((me.hp - before) / me.maxHp, table('life-spark', 'heal')[n - 1]), `ступень ${n}`);
+    assert.ok(near((me.hp - before) / me.maxHp, table('life-spark', 'heal')[n - 1]), `rank ${n}`);
   });
 });
 
-test('Казнь ниже 30% здоровья, Первый удар выше 80%, у общего здоровья считается общее', () => {
+test('Execution below 30% health, Opening Strike above 80%, shared health counts the total', () => {
   for (const [id, yes, no] of [['execute', 0.29, 0.31], ['opener', 0.81, 0.79]] as const) each(id, 'sword', (s, n) => {
     const at = (share: number) => (it: Sim) => foe(it, 3, 0, { hp: 1e6 * share });
     assert.ok(near(gain(s, swing(), at(yes)), 1 + table(id, 'damage')[n - 1]), `${id} ${n}`);
-    assert.ok(near(gain(s, swing(), at(no)), 1), `${id} ${n} мимо`);
-    assert.ok(near(gain(s, swing(), at(id === 'execute' ? 0.3 : 0.8)), 1), `${id} ${n} ровно на границе`);
+    assert.ok(near(gain(s, swing(), at(no)), 1), `${id} ${n} miss`);
+    assert.ok(near(gain(s, swing(), at(id === 'execute' ? 0.3 : 0.8)), 1), `${id} ${n} exactly at the border`);
     const twin = (it: Sim) => { const body = foe(it, 5, 0, { hp: 1e6 * yes }); return foe(it, 3, 0, { hp: 1e6 * no, body: body.id }); };
-    assert.ok(near(gain(s, swing(), twin), 1 + table(id, 'damage')[n - 1]), `${id} ${n} общее тело`);
+    assert.ok(near(gain(s, swing(), twin), 1 + table(id, 'damage')[n - 1]), `${id} ${n} shared body`);
   });
 });
 
-test('Фонарная сталь: вспышка копится быстрее, 5 с после неё урон больше', () => {
+test('Lantern Steel: flash builds faster, 5 s after it more damage', () => {
   each('lantern-steel', 'sword', (s, n) => {
     s.w.hero.flash = 0;
     s.hero.addFlash(10);
-    assert.ok(near(s.w.hero.flash, 10 * (1 + 0.15 + table('lantern-steel', 'gain')[n - 1])), 'вместе с плащом');
+    assert.ok(near(s.w.hero.flash, 10 * (1 + 0.15 + table('lantern-steel', 'gain')[n - 1])), 'with the cloak');
     assert.ok(near(gain(s, swing(), (it) => foe(it, 9)), 1));
     s.w.hero.flash = 100;
     assert.ok(s.enchants.flash());
@@ -172,9 +172,9 @@ test('Фонарная сталь: вспышка копится быстрее,
   });
 });
 
-// ───────────── Дальний бой
+// ───────────── Ranged
 
-test('Меткость и Дальнозоркость: урон выстрела, ближний удар не меняется', () => {
+test('Marksmanship and Farsight: shot damage, melee unchanged', () => {
   each('aim', 'bow', (s, n) => {
     assert.ok(near(gain(s, arrow(), (it) => foe(it, 3)), 1 + table('aim', 'damage')[n - 1]));
     assert.ok(near(gain(s, swing(), (it) => foe(it, 3)), 1));
@@ -182,26 +182,26 @@ test('Меткость и Дальнозоркость: урон выстрел�
   each('farsight', 'bow', (s, n) => {
     assert.ok(near(gain(s, arrow(), (it) => foe(it, 6.1)), 1 + table('farsight', 'damage')[n - 1]));
     assert.ok(near(gain(s, arrow(), (it) => foe(it, 5.9)), 1));
-    assert.ok(near(gain(s, arrow(), (it) => foe(it, 6)), 1), 'ровно 6 м');
+    assert.ok(near(gain(s, arrow(), (it) => foe(it, 6)), 1), 'exactly 6 m');
   });
 });
 
-test('Дальнозоркость считает путь снаряда, а не место героя', () => {
+test("Farsight counts the projectile path, not the hero's position", () => {
   for (const def of ['bow', 'sling', 'disc']) for (const [x, step, far] of [[8, 5, true], [4, -5, false]] as const) {
     const damage = (level: number): number => {
       const s = arena(), a = foe(s, x);
       wear(s, 'ranged', def, { farsight: level });
       s.addPerk(s.hero.actor(), 'try.steady');
       if (def === 'sling') lob(s, x); else shoot(s, { def });
-      // Герой отошёл, пока снаряд летит: цель стала ближе или дальше.
+      // Hero stepped away while the projectile flies: the target got closer or farther.
       s.place(s.hero.actor(), step, 0);
       return dealt(run(s, 55), a.id);
     };
-    assert.ok(near(damage(3) / damage(0), far ? 1 + table('farsight', 'damage')[2] : 1), `${def}, цель в ${x} м: ${damage(3) / damage(0)}`);
+    assert.ok(near(damage(3) / damage(0), far ? 1 + table('farsight', 'damage')[2] : 1), `${def}, target at ${x} m: ${damage(3) / damage(0)}`);
   }
 });
 
-test('отскок и осколок диска не возвращают заряд', () => {
+test('disc bounce and shard do not return a charge', () => {
   const ammo = (charms: Record<string, number>): { back: number; second: number } => {
     const s = arena();
     wear(s, 'ranged', 'disc', charms);
@@ -223,37 +223,37 @@ test('отскок и осколок диска не возвращают зар
   assert.equal(full.back, bare.back);
 });
 
-test('Запасливость: запас больше и возвращается быстрее', () => {
+test('Stockpile: more ammo and faster return', () => {
   each('stock', 'crossbow', (s, n) => {
     assert.equal(s.w.hero.ammoMax, Math.floor(8 * (1 + table('stock', 'ammo')[n - 1]) + 0.5));
     assert.equal(s.w.hero.ammo, s.w.hero.ammoMax);
     s.w.hero.ammo = 2;
     s.ranged.addAmmo(1);
-    assert.ok(near(s.w.hero.ammo, 3 + table('stock', 'back')[n - 1]), 'возврат быстрее');
+    assert.ok(near(s.w.hero.ammo, 3 + table('stock', 'back')[n - 1]), 'faster return');
   });
 });
 
-test('Быстрые руки: прибавка к темпу и натяжению', () => {
+test('Quick Hands: bonus to tempo and draw', () => {
   each('quick-hands', 'bow', (s, n) => assert.ok(near(s.hero.actor().mods.shotSpeed, table('quick-hands', 'speed')[n - 1])));
 });
 
-test('Горючее, Ледяной наконечник, Метка: доля попаданий', () => {
+test('Fuel, Ice Tip, Mark: share of hits', () => {
   for (const [id, status] of [['fuel', 'fire'], ['ice-tip', 'cold'], ['mark', 'light']] as const) each(id, 'bow', (s, n) => {
     const { share, power } = rate(s, arrow(), status);
-    if (id === 'fuel') assert.ok(near(power, (0.4 * 100 * 2 ** (1 / 20)) / 3, 1e-5), `огонь ${power}`);
+    if (id === 'fuel') assert.ok(near(power, (0.4 * 100 * 2 ** (1 / 20)) / 3, 1e-5), `fire ${power}`);
     assert.ok(Math.abs(share - table(id, 'chance')[n - 1]) < 0.03, `${id} ${n}: ${share}`);
   });
 });
 
-/** Настоящий снаряд героя. */
+/** A real hero projectile. */
 const shoot = (s: Sim, o: Parameters<Sim['ranged']['fire']>[0] | object = {}) => {
   const me = s.hero.actor();
   return s.ranged.fire({ def: 'try', owner: me.id, team: me.team, x: me.x, z: me.z, face: 0, speed: 24, maxDist: 16, blow: arrow(), ...o });
 };
-/** Бомба в точку (x, 0). */
+/** Bomb at point (x, 0). */
 const lob = (s: Sim, x = 6) => shoot(s, { total: 0.5, tx: x, tz: 0, r: 2.5, data: { area: 2.5 }, blow: arrow({ area: true }) });
 
-test('Рикошет: доля выстрелов, отскок бьёт соседа на 50%, без соседа не отскакивает', () => {
+test('Ricochet: share of shots, bounce hits a neighbor for 50%, no bounce without a neighbor', () => {
   each('ricochet', 'bow', (s, n) => {
     const a = foe(s, 4), b = foe(s, 4, 3);
     let one = 0, two = 0;
@@ -266,7 +266,7 @@ test('Рикошет: доля выстрелов, отскок бьёт сос�
       if (second > 0) { two++; assert.ok(near(second / first, 0.5)); }
       one++;
     }
-    assert.ok(Math.abs(two / one - table('ricochet', 'chance')[n - 1]) < 0.06, `ступень ${n}: ${two / one}`);
+    assert.ok(Math.abs(two / one - table('ricochet', 'chance')[n - 1]) < 0.06, `rank ${n}: ${two / one}`);
     b.dead = true;
     run(s, 1);
     for (let i = 0; i < 30; i++) shoot(s);
@@ -275,7 +275,7 @@ test('Рикошет: доля выстрелов, отскок бьёт сос�
   });
 });
 
-test('Рикошет бомбы и луча: достаёт того, кого не задело', () => {
+test('Ricochet of bomb and beam: reaches one that was missed', () => {
   each('ricochet', 'sling', (s, n) => {
     const a = foe(s, 6), b = foe(s, 6, 4.5);
     let hops = 0;
@@ -286,7 +286,7 @@ test('Рикошет бомбы и луча: достаёт того, кого �
       const seen = run(s, 55), first = dealt(seen, a.id), second = dealt(seen, b.id);
       if (second > 0) { hops++; assert.ok(near(second / first, 0.5), `${second / first}`); }
     }
-    assert.ok(Math.abs(hops / 400 - table('ricochet', 'chance')[n - 1]) < 0.08, `бомба ${n}: ${hops / 400}`);
+    assert.ok(Math.abs(hops / 400 - table('ricochet', 'chance')[n - 1]) < 0.08, `bomb ${n}: ${hops / 400}`);
   });
   each('ricochet', 'wand', (s, n) => {
     const a = foe(s, 4), b = foe(s, 4, 4.5);
@@ -299,21 +299,21 @@ test('Рикошет бомбы и луча: достаёт того, кого �
       if (first > 0) ticks++;
       if (second > 0) hops++;
     }
-    // Своих соседей луч берёт в 4 м, поэтому дальнего достаёт только отскок.
-    assert.ok(ticks > 100 && Math.abs(hops / ticks - table('ricochet', 'chance')[n - 1]) < 0.12, `луч ${n}: ${hops / ticks}`);
+    // The beam takes its neighbors within 4 m, so only a bounce reaches the far one.
+    assert.ok(ticks > 100 && Math.abs(hops / ticks - table('ricochet', 'chance')[n - 1]) < 0.12, `beam ${n}: ${hops / ticks}`);
   });
 });
 
-test('Рикошет бомбы: до 5 м от края взрыва, а не от его середины', () => {
+test('bomb Ricochet: up to 5 m from the blast edge, not its center', () => {
   for (const [z, reached] of [[7.2, true], [8.2, false]] as const) {
     const s = arena(), b = foe(s, 6, z);
     wear(s, 'ranged', 'sling', { ricochet: 3 });
     for (let i = 0; i < 40; i++) { s.place(b, 6, z); lob(s); run(s, 55); }
-    assert.equal(b.hp < 1e6, reached, `сосед в ${z} м`);
+    assert.equal(b.hp < 1e6, reached, `neighbor at ${z} m`);
   }
 });
 
-test('Пробой: ещё одна цель за последней своей, третьей не достаётся', () => {
+test('Pierce: one more target past its own last, a third gets none', () => {
   each('pierce', 'bow', (s, n) => {
     const row = [2, 4, 6, 8].map((x) => foe(s, x)), share = table('pierce', 'share')[n - 1];
     shoot(s);
@@ -326,7 +326,7 @@ test('Пробой: ещё одна цель за последней своей,
   });
 });
 
-test('Пробой бомбы и диска: осколок в ближайшего незадетого', () => {
+test('Pierce of bomb and disc: a shard into the nearest untouched', () => {
   for (const family of ['sling', 'disc']) each('pierce', family, (s, n) => {
     const a = foe(s, 6), b = foe(s, 6, 4.5), c = foe(s, 6, -4.8);
     if (family === 'sling') lob(s); else shoot(s, { def: 'disc' });
@@ -336,17 +336,17 @@ test('Пробой бомбы и диска: осколок в ближайше�
   });
 });
 
-test('Пробой луча: второй на линии', () => {
+test('beam Pierce: the second on the line', () => {
   each('pierce', 'wand', (s, n) => {
-    // Дальше 4 м от первого: сосед по цепочке ему не положен.
+    // Farther than 4 m from the first: not entitled to be the next in the chain.
     const a = foe(s, 1.5), b = foe(s, 6.5);
     let first = 0, second = 0;
     for (let i = 0; i < 600; i++) { s.w.hero.ammo = 4; const seen = run(s, 1, { held: held('ranged') }); first += dealt(seen, a.id); second += dealt(seen, b.id); }
-    assert.ok(Math.abs(second / first - table('pierce', 'share')[n - 1]) < 0.06, `ступень ${n}: ${second / first}`);
+    assert.ok(Math.abs(second / first - table('pierce', 'share')[n - 1]) < 0.06, `rank ${n}: ${second / first}`);
   });
 });
 
-/** Сколько получили цели от луча за несколько тиков. Крита нет. */
+/** What targets got from the beam over a few ticks. No crit. */
 function beam(charms: Record<string, number>, spots: [number, number][]): number[] {
   const s = arena();
   wear(s, 'ranged', 'wand', charms);
@@ -356,19 +356,19 @@ function beam(charms: Record<string, number>, spots: [number, number][]): number
   return list.map((a) => 1e6 - a.hp);
 }
 
-test('Пробой не ослабляет жезл: пробитому большая из двух долей, соседи прежние', () => {
+test('Pierce does not weaken the wand: the pierced gets the larger of the two shares, neighbors unchanged', () => {
   const spots: [number, number][] = [[2, 0], [4, 0], [2, 2]], bare = beam({}, spots), { share } = data.ranged.wand.numbers;
   assert.ok(near(bare[1] / bare[0], share) && near(bare[2] / bare[0], share));
   for (const n of LEVELS) {
     const got = beam({ pierce: n }, spots);
-    assert.ok(near(got[0], bare[0]) && near(got[2], bare[2]), `ступень ${n}: ${got} против ${bare}`);
-    assert.ok(near(got[1] / got[0], Math.max(share, table('pierce', 'share')[n - 1])), `ступень ${n}: ${got[1] / got[0]}`);
+    assert.ok(near(got[0], bare[0]) && near(got[2], bare[2]), `rank ${n}: ${got} vs ${bare}`);
+    assert.ok(near(got[1] / got[0], Math.max(share, table('pierce', 'share')[n - 1])), `rank ${n}: ${got[1] / got[0]}`);
     const far = beam({ pierce: n }, [[1.5, 0], [6.5, 0]]);
-    assert.ok(near(far[1] / far[0], table('pierce', 'share')[n - 1]), `дальше 4 м, ступень ${n}`);
+    assert.ok(near(far[1] / far[0], table('pierce', 'share')[n - 1]), `beyond 4 m, rank ${n}`);
   }
 });
 
-test('Рикошет и Пробой: порядок чар на вещи ничего не меняет', () => {
+test('Ricochet and Pierce: charm order on the item changes nothing', () => {
   for (const family of ['bow', 'wand']) {
     const line = (charms: Record<string, number>): number[] => {
       const s = arena(), out: number[] = [];
@@ -386,18 +386,18 @@ test('Рикошет и Пробой: порядок чар на вещи нич
     };
     const one = line({ ricochet: 3, pierce: 1 }), two = line({ pierce: 1, ricochet: 3 }), full = Math.max(...one);
     assert.ok(one.length === two.length && one.every((v, i) => near(v, two[i])), `${family}: ${two.map((v) => v / full)}`);
-    assert.ok(one.some((v) => near(v / full, 0.5)), `${family}: отскоков не было`);
+    assert.ok(one.some((v) => near(v / full, 0.5)), `${family}: no bounces`);
   }
 });
 
-test('Дальнозоркость у жезла: соседу прибавка по расстоянию от героя, а не по концу луча', () => {
+test("Farsight on the wand: the neighbor's bonus is by distance from the hero, not the beam end", () => {
   for (const [x, far] of [[2, false], [5.9, true]] as const) {
     const spots: [number, number][] = [[x, 0], [x, 2.5]], share = 1 + table('farsight', 'damage')[2];
-    assert.ok(near(beam({ pierce: 3, farsight: 3 }, spots)[1] / beam({ pierce: 3 }, spots)[1], far ? share : 1), `сосед в ${x} м`);
+    assert.ok(near(beam({ pierce: 3, farsight: 3 }, spots)[1] / beam({ pierce: 3 }, spots)[1], far ? share : 1), `neighbor at ${x} m`);
   }
 });
 
-test('стена: ни отскок, ни осколок сквозь неё не идут', () => {
+test('wall: neither bounce nor shard passes through it', () => {
   for (const family of ['bow', 'sling', 'wand', 'disc']) for (const wall of [false, true]) {
     const s = arena(), a = foe(s, 5), b = foe(s, 5, 4.5);
     if (wall) s.map.walls.push({ x: 1, z: 2.7, x2: 12, z2: 2.7, r: 0.2, low: false });
@@ -410,11 +410,11 @@ test('стена: ни отскок, ни осколок сквозь неё н�
       run(s, 40);
     }
     assert.ok(a.hp < 1e6);
-    assert.equal(b.hp < 1e6, !wall, `${family}, стена: ${wall}`);
+    assert.equal(b.hp < 1e6, !wall, `${family}, wall: ${wall}`);
   }
 });
 
-test('сменил вещь, пока летит снаряд: осколок и отскок бьют с прежней силой', () => {
+test('swapped items mid-flight: shard and bounce hit with the old power', () => {
   for (const family of ['sling', 'disc', 'bow']) {
     const id = family === 'bow' ? 'ricochet' : 'pierce', share = family === 'bow' ? 0.5 : table('pierce', 'share')[2];
     let seen = 0;
@@ -427,20 +427,20 @@ test('сменил вещь, пока летит снаряд: осколок и
       run(s, 2);
       s.command({ type: 'equip', uid: next.uid });
       s.addPerk(s.hero.actor(), 'try.steady');
-      // Обратный путь диска не в счёт: сравнивается первое попадание.
+      // The disc's return doesn't count: the first hit is compared.
       let first = 0, second = 0;
       for (let n = 0; n < 60 && !second; n++) { const got = run(s, 1); first ||= dealt(got, a.id); second ||= dealt(got, b.id); }
       if (!second) continue;
       seen++;
       assert.ok(near(first, 100 * 2 ** (1 / 20)) && near(second / first, share), `${family}: ${first}, ${second / first}`);
     }
-    assert.ok(seen > 3, `${family}: осколков нет`);
+    assert.ok(seen > 3, `${family}: no shards`);
   }
 });
 
-// ───────────── Броня
+// ───────────── Armor
 
-test('Крепость и Закалка', () => {
+test('Toughness and Temper', () => {
   each('tough', 'cloak', (s, n) => assert.ok(near(s.hero.actor().maxHp, 100 * 2 ** (1 / 20) * (1 + table('tough', 'health')[n - 1]), 1e-5)));
   each('temper', 'cloak', (s, n) => {
     const got = s.combat.hit(s.hero.actor(), blow({ tag: 'try', scale: 'raw', base: 10 }), { source: 0, team: 'foe', x: 3, z: 0 });
@@ -448,22 +448,22 @@ test('Крепость и Закалка', () => {
   });
 });
 
-test('Лёгкий шаг: путь за секунду длиннее', () => {
+test('Light Step: longer path per second', () => {
   const path = (n: number): number => { const s = arena(); wear(s, 'armor', 'cloak', n ? { 'light-step': n } : {}); run(s, 30, { moveX: 1 }); const { x } = s.hero.actor(); run(s, 60, { moveX: 1 }); return s.hero.actor().x - x; };
   const bare = path(0);
   for (const n of LEVELS) assert.ok(near(path(n) / bare, 1 + table('light-step', 'move')[n - 1], 1e-3));
 });
 
-test('Увёртка: заряд переката возвращается быстрее', () => {
+test('Nimbleness: roll charge returns faster', () => {
   each('nimble', 'cloak', (s, n) => {
     run(s, 1, { pressed: ['dodge'] });
     let steps = 0;
     while (s.w.hero.dodge.charges < 2) { run(s, 1); steps++; }
-    assert.ok(Math.abs(steps / 60 - 2.5 / (1 + table('nimble', 'rate')[n - 1])) < 0.05, `ступень ${n}: ${steps / 60}`);
+    assert.ok(Math.abs(steps / 60 - 2.5 / (1 + table('nimble', 'rate')[n - 1])) < 0.05, `rank ${n}: ${steps / 60}`);
   });
 });
 
-test('Второе дыхание: лечит только вне боя, искра лечит больше', () => {
+test('Second Wind: heals only out of combat, a spark heals more', () => {
   each('second-wind', 'cloak', (s, n) => {
     const me = s.hero.actor();
     me.hp = me.maxHp * 0.2;
@@ -473,20 +473,20 @@ test('Второе дыхание: лечит только вне боя, иск
     assert.equal(me.hp, before);
     s.w.hero.combatUntil = 0;
     run(s, 600);
-    assert.ok(near((me.hp - before) / me.maxHp, 10 * table('second-wind', 'regen')[n - 1], 1e-3), `ступень ${n}`);
+    assert.ok(near((me.hp - before) / me.maxHp, 10 * table('second-wind', 'regen')[n - 1], 1e-3), `rank ${n}`);
     assert.ok(near(me.mods.sparkHeal, table('second-wind', 'spark')[n - 1]));
   });
 });
 
-test('Шипы: доля ближнего урона обидчику, стрелы и огонь не в счёт', () => {
+test('Thorns: share of melee damage to the attacker, arrows and fire do not count', () => {
   each('thorns', 'cloak', (s, n) => {
     const a = foe(s, 2), me = s.hero.actor(), by = { source: a.id, team: 'foe' as const, x: 2, z: 0 };
     const got = s.combat.hit(me, blow({ tag: 'bite', scale: 'raw', base: 12 }), by);
-    assert.ok(near(1e6 - a.hp, got * table('thorns', 'share')[n - 1], 1e-5), `ступень ${n}`);
+    assert.ok(near(1e6 - a.hp, got * table('thorns', 'share')[n - 1], 1e-5), `rank ${n}`);
     run(s, 60);
     s.combat.shield(me, 5, 9);
     const before = a.hp, rest = s.combat.hit(me, blow({ tag: 'bite', scale: 'raw', base: 12 }), by);
-    assert.ok(rest < got && near(before - a.hp, got * table('thorns', 'share')[n - 1], 1e-5), `ступень ${n}: щит ${before - a.hp}`);
+    assert.ok(rest < got && near(before - a.hp, got * table('thorns', 'share')[n - 1], 1e-5), `rank ${n}: shield ${before - a.hp}`);
     const left = a.hp;
     run(s, 60);
     for (const kind of ['ranged', 'status', 'zone'] as const) { s.combat.hit(me, blow({ tag: 'x', kind, scale: 'raw', base: 5 }), by); run(s, 30); }
@@ -494,7 +494,7 @@ test('Шипы: доля ближнего урона обидчику, стре�
   });
 });
 
-test('Мастерство: артефакт готов раньше', () => {
+test('Mastery: artifact ready sooner', () => {
   each('mastery', 'cloak', (s, n) => {
     s.w.profile.artifacts = ['bell'];
     s.w.profile.artifactSlots[0] = 'bell';
@@ -504,20 +504,20 @@ test('Мастерство: артефакт готов раньше', () => {
   });
 });
 
-test('Щедрость: прибавка к уголькам в характеристиках героя', () => {
+test('Bounty: ember bonus in hero stats', () => {
   each('bounty', 'cloak', (s, n) => assert.ok(near(s.hero.actor().mods.embers, table('bounty', 'embers')[n - 1])));
 });
 
-test('Спокойствие: состояние на герое короче', () => {
+test('Calm: statuses on the hero are shorter', () => {
   each('calm', 'cloak', (s, n) => {
     s.combat.status(s.hero.actor(), { id: 'slow', chance: 1, stacks: 1, time: 0, power: 0, scripted: false }, 0, 0);
     assert.ok(near(s.hero.actor().statuses[0].until - s.w.time, 3 * (1 - table('calm', 'time')[n - 1])));
   });
 });
 
-// ───────────── Вторичные
+// ───────────── Secondary
 
-test('вторичный удар не будит ни одной чары', () => {
+test('a secondary hit wakes no charm', () => {
   const s = arena();
   wear(s, 'melee', 'sword', { coal: 3, frost: 3, venom: 3 }, 'legendary');
   wear(s, 'ranged', 'wand', { ricochet: 3, pierce: 3, mark: 3 }, 'legendary');
@@ -531,7 +531,7 @@ test('вторичный удар не будит ни одной чары', () 
   assert.equal(a.hp, left);
 });
 
-test('рикошет, пробой и осколок помечены вторичными и дальше не множатся', () => {
+test('ricochet, pierce and shard are marked secondary and do not multiply further', () => {
   for (const family of ['bow', 'disc', 'sling']) {
     const s = arena();
     wear(s, 'ranged', family, { ricochet: 3, pierce: 3, fuel: 3 }, 'legendary');
@@ -540,14 +540,14 @@ test('рикошет, пробой и осколок помечены втори
       if (family === 'sling') lob(s); else shoot(s, { def: family });
       const seen = run(s, 60).filter((e) => e.type === 'hit' && e.kind === 'ranged');
       const second = seen.filter((e) => e.type === 'hit' && e.secondary);
-      // Бомба: осколок и отскок со своим кругом. Стрела: только отскок. Диск: отскок и осколок.
+      // Bomb: shard and bounce with their own circle. Arrow: bounce only. Disc: bounce and shard.
       assert.ok(second.length <= (family === 'sling' ? 8 : 2), `${family}: ${second.length}`);
     }
     assert.equal(s.w.shots.length, 0);
   }
 });
 
-test('одной цели от выстрела с осколками не больше 120%', () => {
+test('one target gets at most 120% from a shot with shards', () => {
   for (const family of ['bow', 'crossbow', 'sling', 'wand', 'disc']) {
     const s = arena(), unit = data.ranged[family].damage * 2 ** (1 / 20) * 1.06 * (family === 'disc' ? 2 : 1);
     wear(s, 'ranged', family, { ricochet: 3, pierce: 3 }, 'rare');
@@ -564,7 +564,7 @@ test('одной цели от выстрела с осколками не бо�
   }
 });
 
-test('чара действует, только пока вещь надета; вариант без очков молчит', () => {
+test('a charm works only while the item is worn; an option without points is silent', () => {
   const s = arena(), old = s.w.profile.worn.melee;
   wear(s, 'melee', 'sword', { sharp: 3, tempo: 0 });
   const has = (id: string): boolean => s.hero.actor().perks.some((p) => p.id === id);

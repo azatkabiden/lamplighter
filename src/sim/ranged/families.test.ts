@@ -7,31 +7,31 @@ import { dry, dummy, held, hurt, of, range, run, sum, tap, UNIT, wear } from './
 const { bow, crossbow, sling, wand, disc } = data.ranged;
 const RMB = { held: held('ranged') };
 
-test('лук: нажатие 20 раз в 0,55 с, полное натяжение 42 за 0,9 с, пробивает двоих', () => {
+test('bow: tap 20 every 0.55 s, full draw 42 in 0.9 s, pierces two', () => {
   const s = range('bow'), a = dummy(s, 4), b = dummy(s, 6), c = dummy(s, 8);
   assert.deepEqual(hurt([...tap(s), ...run(s, 30)], a), [20]);
-  assert.equal(b.hp, b.maxHp, 'быстрая стрела застревает в первом');
-  // Часто нажимать бесполезно: 33 шага на выстрел.
+  assert.equal(b.hp, b.maxHp, 'a quick arrow sticks in the first');
+  // Pressing often is useless: 33 ticks per shot.
   const quick: number[] = [];
   for (let n = 0; n < 200; n++) if (of(tap(s), 'shot').length) quick.push(n);
   assert.deepEqual(new Set(quick.slice(1).map((n, i) => n - quick[i])), new Set([33]));
   run(s, 60);
   s.w.hero.ammo = 12;
   const full = run(s, 55 + 54 * 2, { ...RMB, pressed: ['ranged'] }), at = full.length;
-  assert.equal(of(full, 'shot').length, 3, 'три натяжения подряд, по 54 шага');
+  assert.equal(of(full, 'shot').length, 3, 'three draws in a row, 54 steps each');
   const last = run(s, 40);
   assert.ok(at > 0);
   assert.deepEqual([...hurt(full, a), ...hurt(last, a)].filter((v) => v === 42).length, 3);
   assert.equal([...hurt(full, b), ...hurt(last, b)].filter((v) => v === 42).length, 3);
-  assert.equal(c.hp, c.maxHp, 'третьему не достаётся');
+  assert.equal(c.hp, c.maxHp, 'the third gets nothing');
 });
 
-test('лук: отпустил раньше срока, вылетает быстрая стрела; скорость 24 м/с, дальность 16 м', () => {
+test('bow: released early, a quick arrow flies; speed 24 m/s, range 16 m', () => {
   const s = range('bow');
-  // Наискосок: прямо в 16 м стоит сундук.
+  // Diagonally: a chest stands straight at 16 m.
   run(s, 40, { ...RMB, pressed: ['ranged'], aimZ: 1 });
   assert.equal(s.hero.actor().action?.id, 'bow');
-  assert.equal(s.w.hero.ammo, 12, 'натяжение запас не тратит');
+  assert.equal(s.w.hero.ammo, 12, 'drawing spends no ammo');
   run(s, 1, { aimZ: 1 });
   assert.equal(s.w.hero.ammo, 11);
   const it = s.w.shots[0], { x, z } = it;
@@ -42,7 +42,7 @@ test('лук: отпустил раньше срока, вылетает быс�
   assert.ok(Math.abs(hypot(over[0].x, over[0].z) - bow.range) < 1e-6 && over[0].why === 'range');
 });
 
-test('арбалет: очередь из трёх за один заряд, 0,8 с, разброс 3° стоя и 7° на ходу', () => {
+test('crossbow: burst of three per charge, 0.8 s, spread 3° standing and 7° moving', () => {
   const s = range('crossbow'), a = dummy(s, 2);
   const seen = [...tap(s), ...run(s, 47)];
   assert.deepEqual(hurt(seen, a), [14, 14, 14]);
@@ -65,7 +65,7 @@ test('арбалет: очередь из трёх за один заряд, 0,8
   assert.ok(crossbow.speed === 28 && crossbow.range === 14);
 });
 
-test('арбалет: болт пробивает двоих, третий бьёт осколками по 60% тех, кто рядом с раненым и ещё не задет', () => {
+test('crossbow: bolt pierces two, the third shatters for 60% on those near the hurt one and not yet hit', () => {
   const s = range('crossbow'), a = dummy(s, 3), b = dummy(s, 6), c = dummy(s, 8), side = dummy(s, 3, 2), away = dummy(s, 3, 3.5);
   const seen = [...tap(s), ...run(s, 47)];
   assert.deepEqual([a, b, c, away].map((it) => hurt(seen, it).length), [3, 3, 0, 0]);
@@ -73,17 +73,17 @@ test('арбалет: болт пробивает двоих, третий бь�
   assert.ok(of(seen, 'hit').filter((e) => e.target === side.id).every((e) => e.secondary));
 });
 
-test('диск на пути назад сворачивает к раненому не дальше 3 м от прямой, потом всё равно ловится', () => {
+test('a returning disc swerves to the hurt one no farther than 3 m off the line, still gets caught', () => {
   for (const [z, times] of [[2.5, 2], [6, 1]] as const) {
     const s = range('disc'), a = dummy(s, 5), seen = [...tap(s), ...run(s, 24)];
     s.place(a, 5, z);
     seen.push(...run(s, 120));
-    assert.deepEqual(hurt(seen, a), Array(times).fill(11), `отошёл на ${z} м`);
+    assert.deepEqual(hurt(seen, a), Array(times).fill(11), `stepped back ${z} m`);
     assert.equal(s.w.hero.ammo, 3);
   }
 });
 
-test('праща: дуга 0,65 с над стеной, точка падения известна сразу, круг 2,2 м, у края 40%, не дальше 11 м', () => {
+test('sling: 0.65 s arc over walls, landing spot known at once, 2.2 m circle, 40% at the edge, up to 11 m', () => {
   const s = range('sling');
   s.map.walls.push({ x: 2, z: -3, x2: 2, z2: 3, r: 0.4, low: false });
   const mid = dummy(s, 5, -0.5), near = dummy(s, 5, 2.2), far = dummy(s, 5, 3), way = dummy(s, 3.4, -3);
@@ -103,35 +103,35 @@ test('праща: дуга 0,65 с над стеной, точка падени�
   assert.equal(s.w.hero.ammo, 3);
 });
 
-test('жезл: 9 пять раз в секунду, 7 м, два соседа по 50%, стена закрывает', () => {
+test('wand: 9 five times a second, 7 m, two neighbors at 50%, a wall blocks', () => {
   const s = range('wand'), a = dummy(s, 5), b = dummy(s, 6, 2), c = dummy(s, 6, -2.5), d = dummy(s, 8, 3);
   const seen = run(s, 60, { ...RMB, pressed: ['ranged'] });
   assert.deepEqual(hurt(seen, a), [9, 9, 9, 9, 9]);
   assert.deepEqual([sum(hurt(seen, b)), sum(hurt(seen, c)), sum(hurt(seen, d))], [22.5, 22.5, 0]);
-  assert.ok(Math.abs(s.w.hero.ammo - 3) < 1e-9, 'заряд это секунда луча');
+  assert.ok(Math.abs(s.w.hero.ammo - 3) < 1e-9, 'a charge is a second of beam');
   const act = s.hero.actor().action!;
   assert.deepEqual([act.id, act.phase, act.data.main, act.data.near1, act.data.near2], ['wand', 'hold', a.id, b.id, c.id]);
-  // Луч кончается вместе с запасом: всего 20 тиков, пока не вернулся новый заряд.
+  // The beam ends with the stock: only 20 ticks until a new charge returns.
   const rest = run(s, 200, RMB);
   assert.equal(hurt(rest, a).length, 15);
   assert.equal(s.hero.actor().action, null);
   s.w.hero.ammo = 4;
   s.map.walls.push({ x: 3, z: -2, x2: 3, z2: 2, r: 0.2, low: false });
   run(s, 20, RMB);
-  assert.ok(Math.abs(s.hero.actor().action!.x - 2.8) < 1e-6, 'упёрся в стену');
+  assert.ok(Math.abs(s.hero.actor().action!.x - 2.8) < 1e-6, 'hit a wall');
   assert.equal(hurt(run(s, 30, RMB), a).length, 0);
   s.map.walls.length = 0;
   s.place(a, wand.range + 1, 0);
-  assert.equal(hurt(run(s, 30, RMB), a).length, 0, 'дальше 7 м не достаёт');
+  assert.equal(hurt(run(s, 30, RMB), a).length, 0, 'does not reach past 7 m');
 });
 
-test('жезл: частые нажатия не быстрее удержания', () => {
+test('wand: rapid presses are no faster than holding', () => {
   const s = range('wand'), a = dummy(s, 5), seen = [];
   for (let n = 0; n < 30; n++) seen.push(...run(s, 1, { ...RMB, pressed: ['ranged'] }), ...run(s, 1));
   assert.equal(hurt(seen, a).length, 5);
 });
 
-test('диски: 11 туда и 11 обратно, ловля возвращает заряд сразу, сами не копятся', () => {
+test('discs: 11 out and 11 back, catching returns the charge at once, they do not pile up', () => {
   const s = range('disc'), a = dummy(s, 4);
   const go = tap(s);
   assert.equal(s.w.hero.ammo, 2);
@@ -139,17 +139,17 @@ test('диски: 11 туда и 11 обратно, ловля возвраща�
   assert.deepEqual(hurt([...go, ...back], a), [11, 11]);
   const end = of(back, 'shotEnd');
   assert.deepEqual([end.length, end[0].why, s.w.hero.ammo], [1, 'caught', 3]);
-  // 9 м туда и обратно по 15 м/с.
+  // 9 m out and back at 15 m/s.
   tap(s);
   let far = 0;
   run(s, 60, {}, () => { for (const o of s.w.shots) far = Math.max(far, o.x); });
   assert.ok(Math.abs(far - disc.range) < 1e-6);
 });
 
-test('диски: одному соседу отскок целиком, потом назад сквозь всех и сквозь стену', () => {
+test('discs: one full bounce to a neighbor, then back through everyone and the wall', () => {
   const s = range('disc'), a = dummy(s, 4), b = dummy(s, 5, 3), c = dummy(s, 7, 5.5);
   const seen = [...tap(s), ...run(s, 120)];
-  assert.deepEqual([sum(hurt(seen, a)), sum(hurt(seen, b)), sum(hurt(seen, c))], [11, 22, 0], 'первый стоит в стороне от обратного пути');
+  assert.deepEqual([sum(hurt(seen, a)), sum(hurt(seen, b)), sum(hurt(seen, c))], [11, 22, 0], 'the first stands off the return path');
   assert.ok(of(seen, 'hit').every((e) => !e.secondary));
   for (const it of [a, b, c]) it.dead = true;
   run(s, 1);
@@ -157,11 +157,11 @@ test('диски: одному соседу отскок целиком, пот�
   const thrown = tap(s), id = of(thrown, 'shot')[0].shot;
   let far = 0;
   run(s, 60, {}, () => { for (const o of s.w.shots) if (o.id === id) far = Math.max(far, o.x); });
-  assert.ok(Math.abs(far - 2.7) < 1e-6, `от стены назад: ${far}`);
+  assert.ok(Math.abs(far - 2.7) < 1e-6, `back from the wall: ${far}`);
   assert.equal(s.w.hero.ammo, 3);
 });
 
-test('диски: пропавший возвращается за 6 с, пойманный под луком отдаёт ту же долю', () => {
+test('discs: a lost one returns in 6 s, one caught under the bow gives the same share', () => {
   const s = range('disc'), h = s.w.hero;
   tap(s);
   s.w.shots[0].dead = true;
@@ -178,7 +178,7 @@ test('диски: пропавший возвращается за 6 с, пой�
   assert.ok(Math.abs(h.ammo - 12) < 1e-6, `${h.ammo}`);
 });
 
-test('запас: взмах, задевший врага, возвращает своё один раз, сам заряд за 6 с, не выше предела', () => {
+test('ammo: a swing hitting a foe returns its share once, the charge itself in 6 s, capped', () => {
   for (const f of [bow, crossbow, sling, wand]) {
     const s = range(f.id), h = s.w.hero;
     h.ammo = 1;
@@ -189,14 +189,14 @@ test('запас: взмах, задевший врага, возвращает 
     run(s, 300);
     const before = h.ammo;
     run(s, 52);
-    assert.ok(Math.abs(h.ammo - before - 1) < 1e-9, `${f.id}: сам за 6 с`);
+    assert.ok(Math.abs(h.ammo - before - 1) < 1e-9, `${f.id}: by itself in 6 s`);
     h.ammo = f.ammo - 0.2;
     s.ranged.addAmmo(3);
     assert.equal(h.ammo, f.ammo);
   }
 });
 
-test('темп: +50% к скорости даёт ровно в полтора раза больше выстрелов у каждого', () => {
+test('tempo: +50% speed gives exactly one and a half times more shots for each', () => {
   for (const f of Object.values(data.ranged)) {
     const count = (speed: number): number => {
       const s = range(f.id, { extra: [{ perks: { 'try.fast': { mods(_s, _me, _p, m) { m.shotSpeed += speed; } } } }] });
@@ -208,24 +208,24 @@ test('темп: +50% к скорости даёт ровно в полтора �
   }
 });
 
-test('выстрел ждёт конца удара, а удар конца выстрела', () => {
+test('a shot waits for the hit to end, a hit for the shot to end', () => {
   const s = range('sling'), me = s.hero.actor(), LMB = held('melee');
   run(s, 1, { pressed: ['melee'] });
   const swing = me.action!;
   run(s, 14);
   const early = run(s, 7, { pressed: ['ranged'] });
   assert.ok(me.action === swing && !of(early, 'shot').length);
-  assert.equal(of(run(s, 3), 'shot').length, 1, 'сразу за хвостом');
-  assert.equal(of(run(s, 60, { held: LMB }), 'swing').length, 0, 'рука занята 1,1 с');
+  assert.equal(of(run(s, 3), 'shot').length, 1, 'right after the recovery');
+  assert.equal(of(run(s, 60, { held: LMB }), 'swing').length, 0, 'hand busy 1.1 s');
   assert.equal(of(run(s, 10, { held: LMB }), 'swing').length, 1);
-  // Серию держат, выстрел всё равно находит место между ударами.
+  // Series is held, the shot still finds room between hits.
   run(s, 60, { held: LMB });
   let shots = 0;
   for (let n = 0; n < 30; n++) shots += of(run(s, 1, { held: LMB, pressed: ['ranged'] }), 'shot').length;
   assert.equal(shots, 1);
 });
 
-test('натяжение и луч уступают новому нажатию удара', () => {
+test('draw and beam yield to a new hit press', () => {
   for (const id of ['bow', 'wand']) {
     const s = range(id);
     run(s, 20, RMB);
@@ -236,7 +236,7 @@ test('натяжение и луч уступают новому нажатию 
   }
 });
 
-test('сбит с ног, заморожен, погиб или в перекате: не стреляет, начатое обрывается', () => {
+test('knocked down, frozen, dead or rolling: does not shoot, a started one breaks off', () => {
   for (const f of Object.values(data.ranged)) for (const how of ['down', 'frozen', 'dead', 'roll'] as const) {
     const s = range(f.id), me = s.hero.actor(), what = `${f.id}, ${how}`;
     run(s, 4, { ...RMB, aimX: 5 });
@@ -251,18 +251,18 @@ test('сбит с ног, заморожен, погиб или в перека�
     assert.equal(me.action, null, what);
     assert.equal(s.w.mod.ranged.burst, 0, what);
     assert.ok(after <= before && s.w.hero.ammo >= after, what);
-    if (how !== 'dead') assert.ok(of(run(s, 120, { ...RMB, aimX: 5 }), 'shot').length > 0, `${what}: потом стреляет снова`);
+    if (how !== 'dead') assert.ok(of(run(s, 120, { ...RMB, aimX: 5 }), 'shot').length > 0, `${what}: then shoots again`);
   }
 });
 
-test('пустой запас: нажатие говорит об отказе, удержание молчит', () => {
+test('empty ammo: a press says no, holding is silent', () => {
   const s = range('bow');
   s.w.hero.ammo = 0.5;
   assert.deepEqual(of(tap(s), 'denied').map((e) => e.what), ['ammo']);
   assert.equal(of(run(s, 30, RMB), 'denied').length, 0);
 });
 
-test('рука занята действием только у лука и жезла', () => {
+test('only bow and wand occupy the hand with an action', () => {
   for (const f of Object.values(data.ranged)) {
     const s = range(f.id);
     run(s, 3, { ...RMB, aimX: 5 });
@@ -270,7 +270,7 @@ test('рука занята действием только у лука и же�
   }
 });
 
-test('крючки: пуск, попадание, конец, ловля, трата', () => {
+test('hooks: launch, hit, end, catch, spend', () => {
   const calls: string[] = [];
   const spy = Object.fromEntries((['shotFire', 'shotHit', 'shotEnd', 'shotReturn', 'ammoSpend', 'ammoGain'] as const).map((k) => [k, () => { calls.push(k); }]));
   const want: Record<string, string[]> = {
@@ -290,7 +290,7 @@ test('крючки: пуск, попадание, конец, ловля, тра
   }
 });
 
-test('урон растёт от Силы дальней вещи', () => {
+test("damage grows with the ranged item's Power", () => {
   const s = range('bow'), a = dummy(s, 3);
   wear(s, 'bow', 21);
   const seen = [...tap(s), ...run(s, 20)];

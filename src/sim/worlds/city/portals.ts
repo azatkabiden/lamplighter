@@ -8,20 +8,20 @@ import { openGate, roomOf } from '../common/gate.ts';
 export const GATE = 'city.tower-gate';
 export const PREFIX = 'city.portal.';
 const ORDER = ['forest', 'swamp', 'mines', 'pass'];
-/** Подошёл ближе NEAR м: рама гудит OMEN с и выпускает врагов. Кто убежал дальше AWAY, бой не держит. */
+/** Came closer than NEAR m: the frame hums OMEN s and releases foes. One who ran farther than AWAY doesn't hold the fight. */
 const NEAR = 5, AWAY = 26, GROUP = 220, GLOW = 6;
 export const OMEN = 1.2, REST = 0.8;
-const CREW: Record<string, string[]> = { forest: ['kustar', 'kustar', 'sporovik', 'rogach'], swamp: ['golovastik', 'golovastik', 'golovastik', 'gnilushka', 'utopets'], mines: ['oskolok', 'oskolok', 'letuchka', 'kamenschik'], pass: ['snezhnik', 'vyuga', 'ledorub', 'ledorub'] };
+const CREW: Record<string, string[]> = { forest: ['bushling', 'bushling', 'sporeling', 'antlerback'], swamp: ['tadpole', 'tadpole', 'tadpole', 'rotling', 'drowner'], mines: ['shard', 'shard', 'flitter', 'stonemason'], pass: ['snowling', 'blizzard', 'icepick', 'icepick'] };
 
 const numberOf = (p: Prop): number => ORDER.indexOf(p.def.slice(PREFIX.length));
 const tower = (s: Sim, room: number): Prop[] => s.w.props.filter((p) => p.def.startsWith(PREFIX) && !p.dead && roomOf(p) === room).sort((a, b) => numberOf(a) - numberOf(b));
 const groupOf = (p: Prop): number => GROUP + numberOf(p);
 function wake(s: Sim, p: Prop): void { p.light = GLOW; s.level.setProp(p, 'lit'); }
 
-/** В каждом куске загорается первая рама. */
+/** In each piece the first frame lights. */
 export function raise(s: Sim): void { for (const p of s.w.props.filter((q) => q.def.startsWith(PREFIX))) if (tower(s, roomOf(p))[0] === p) wake(s, p); }
 
-/** 5-3: этажи прежних миров. Горит одна рама, у неё один бой; потом следующая, после последней открываются ворота. data.out: время, когда вышли. */
+/** 5-3: floors of past worlds. One frame is lit, it has one fight; then the next, after the last the gate opens. data.out: time they came out. */
 export const portal: PropBehaviour = {
   step(s, p) {
     if (p.state !== 'lit') return;
@@ -41,7 +41,7 @@ export const portal: PropBehaviour = {
     if (next) wake(s, next); else openGate(s, GATE, roomOf(p));
   },
 };
-/** Выходят перед рамой веером. На повторе уровня вдвое меньше. */
+/** Come out fanned in front of the frame. Half as many on level replay. */
 export function crew(s: Sim, t: { data: Record<string, number> }): void {
   const p = s.prop(t.data.prop);
   if (!p) return;
@@ -49,7 +49,7 @@ export function crew(s: Sim, t: { data: Record<string, number> }): void {
   for (let i = 0; i < n; i++) {
     const a = p.face + (i - (n - 1) / 2) * 0.55, at = s.nav.nearest(p.x + cos(a) * 2.2, p.z + sin(a) * 2.2, data.foes[all[i]].r), it = s.ai.spawn(all[i], at.x, at.z, { group: groupOf(p), face: p.face });
     it.ai.state = 'chase';
-    // Вышли и осматриваются: герой стоит вплотную к раме.
+    // Came out and look around: the hero stands right by the frame.
     it.restUntil = s.w.time + REST;
     s.emit('cue', { id: 'city.crew', actor: it.id, x: it.x, z: it.z, value: it.r });
   }

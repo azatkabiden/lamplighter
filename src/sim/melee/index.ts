@@ -10,15 +10,15 @@ import { families } from './families.ts';
 
 declare module '../../core/types.ts' {
   interface ModuleState {
-    /** drawn: ближнее оружие уже в руке. hits: сколько врагов задела текущая серия. rest: пауза в restUntil, которую поставил ближний бой (дальний ставит туда свою). */
+    /** drawn: melee weapon already in hand. hits: foes hit by the current series. rest: the pause in restUntil that melee set (ranged sets its own there). */
     melee: { drawn: boolean; hits: number; rest: number };
   }
 }
 
-/** Время складывается из дробей: 30 шагов по 1/60 чуть меньше половины секунды. */
+/** Time adds up from fractions: 30 ticks of 1/60 are slightly under half a second. */
 const EPS = 1e-9;
 
-// Из данных собирается один раз: это не состояние мира.
+// Built from data once: not world state.
 const blows = new Map<string, Blow[]>();
 function blowsOf(f: MeleeFamily): Blow[] {
   let list = blows.get(f.id);
@@ -28,7 +28,7 @@ function blowsOf(f: MeleeFamily): Blow[] {
       const last = step === f.hits.length - 1;
       return blow({
         tag: f.id, scale: 'melee', base: h.damage, area: true, step, last, heavy: f.id === 'hammer' && last,
-        // Состояние считает от того, что дошло сразу, а в таблице доля от полного урона.
+        // A status counts from what landed at once, the table gives a share of full damage.
         statuses: smolder ? [status({ id: 'smolder', power: smolder / now, time })] : [],
       });
     });
@@ -37,7 +37,7 @@ function blowsOf(f: MeleeFamily): Blow[] {
   return list;
 }
 
-/** Площадь растёт как квадрат длины. */
+/** Area grows as the square of length. */
 function shapeOf(me: Actor, f: MeleeFamily, step: number, area: number): Shape {
   const h = f.hits[step], r = h.reach * Math.sqrt((1 + me.mods.area) * area) * (1 + me.mods.reach);
   return shape({ kind: h.shape, r, arc: h.arc });
@@ -45,9 +45,9 @@ function shapeOf(me: Actor, f: MeleeFamily, step: number, area: number): Shape {
 
 const familyOf = (act: Action | null): MeleeFamily | null => (act && data.melee[act.id]) || null;
 
-// ───────────── Стены
+// ───────────── Walls
 
-/** Видна ли из героя хоть часть тела: середина или бока. Низкая стена тоже держит удар. */
+/** Whether any part of the body is visible from the hero: middle or sides. A low wall also blocks the hit. */
 function open(s: Sim, me: Actor, x: number, z: number, r: number): boolean {
   const dx = x - me.x, dz = z - me.z, d = hypot(dx, dz);
   if (s.nav.ray(me.x, me.z, x, z, true) === 1) return true;
@@ -55,7 +55,7 @@ function open(s: Sim, me: Actor, x: number, z: number, r: number): boolean {
   return [k, -k].some((n) => s.nav.ray(me.x, me.z, x - dz * n, z + dx * n, true) === 1);
 }
 
-/** Предмет меряется по ближнему краю. Стена, в которой он сам стоит (дверь тайника), со стороны героя не мешает. */
+/** An object is measured by its near edge. The wall it stands in (stash door) doesn't block from the hero's side. */
 function bare(s: Sim, me: Actor, p: Prop): boolean {
   const dx = me.x - p.x, dz = me.z - p.z, d = hypot(dx, dz);
   if (d <= p.r) return true;
@@ -63,7 +63,7 @@ function bare(s: Sim, me: Actor, p: Prop): boolean {
   return s.nav.ray(me.x, me.z, p.x + dx * edge, p.z + dz * edge, true) === 1 || s.nav.ray(p.x + dx * out, p.z + dz * out, me.x, me.z, true) === 1;
 }
 
-/** Кого и что закрывает от удара стена. */
+/** Who and what a wall shields from a hit. */
 function covered(s: Sim, me: Actor, wide: Shape, face: number): Id[] {
   const list: Id[] = [], within = (o: { x: number; z: number; r: number }): boolean => inside(wide, me.x, me.z, face, o.x, o.z, o.r);
   for (const a of s.near(me.x, me.z, wide.r)) if (a.team !== me.team && within(a) && !open(s, me, a.x, a.z, a.r)) list.push(a.id);
@@ -71,15 +71,15 @@ function covered(s: Sim, me: Actor, wide: Shape, face: number): Id[] {
   return list;
 }
 
-// ───────────── Доводка
+// ───────────── Aim assist
 
-/** Можно ли вести удар на врага: виден, на земле, не за стеной, в узком секторе вокруг прицела. */
+/** Whether a hit can be steered onto a foe: visible, on the ground, not behind a wall, in a narrow sector around the aim. */
 function fits(s: Sim, me: Actor, a: Actor, reach: number, aim: number): boolean {
   if (a.dead || a.team !== 'foe' || a.layer !== 'ground' || (a.hidden && a.revealUntil <= s.w.time)) return false;
   return inside(shape({ kind: 'sector', r: reach * HERO.aimReach, arc: HERO.aimArc }), me.x, me.z, aim, a.x, a.z, a.r) && open(s, me, a.x, a.z, a.r);
 }
 
-/** Враг, на чьём теле курсор, а если такого нет, ближайший к герою. */
+/** Foe whose body the cursor is on, else the nearest to the hero. */
 function mark(s: Sim, me: Actor, reach: number, aim: number): Actor | null {
   const { aimX, aimZ } = s.w.hero;
   let best: Actor | null = null, on = false, dist = 0;
@@ -91,7 +91,7 @@ function mark(s: Sim, me: Actor, reach: number, aim: number): Actor | null {
   return best;
 }
 
-/** Весь замах удар идёт за выбранным врагом, но не дальше сектора доводки от прицела. */
+/** All windup the hit follows the chosen foe, but no farther than the assist sector from the aim. */
 function follow(s: Sim, me: Actor, act: Action): void {
   const a = act.data.mark ? s.actor(act.data.mark) : null;
   if (!a || !fits(s, me, a, act.data.reach, act.data.aim)) return;
@@ -100,9 +100,9 @@ function follow(s: Sim, me: Actor, act: Action): void {
   if (hypot(a.x - me.x, a.z - me.z) > 0.01) me.face = act.face = atan2(a.z - me.z, a.x - me.x);
 }
 
-// ───────────── Удар
+// ───────────── Hit
 
-/** over: секунды, на которые прошлый удар кончился раньше этого шага. Без них темп зависел бы от того, как удар ложится на шаги. */
+/** over: seconds by which the last hit ended before this tick. Without them tempo would depend on how the hit falls on ticks. */
 function begin(s: Sim, me: Actor, f: MeleeFamily, over: number, assist: boolean): void {
   const h = s.w.hero, st = s.w.mod.melee;
   if (h.comboUntil < s.w.time) h.combo = 0;
@@ -120,7 +120,7 @@ function begin(s: Sim, me: Actor, f: MeleeFamily, over: number, assist: boolean)
     follow(s, me, act);
   }
   s.fire(me, 'swingStart', act);
-  // Потолок общий: ускорить удар могла и черта.
+  // Shared cap: a trait could also speed up the hit.
   act.speed = clamp(act.speed, 0.1, 1 + COMBAT.caps.attackSpeed);
   if (st.drawn) act.t = over * act.speed;
   else {
@@ -133,7 +133,7 @@ function begin(s: Sim, me: Actor, f: MeleeFamily, over: number, assist: boolean)
 }
 
 function parry(s: Sim, me: Actor, wide: Shape, face: number): void {
-  // Копия: поведение снаряда может породить новые.
+  // Copy: projectile behavior can spawn new ones.
   for (const shot of [...s.w.shots]) {
     if (shot.dead || !shot.parry || shot.team === me.team || !inside(wide, me.x, me.z, face, shot.x, shot.z, shot.r) || !open(s, me, shot.x, shot.z, shot.r)) continue;
     shot.dead = true;
@@ -144,7 +144,7 @@ function parry(s: Sim, me: Actor, wide: Shape, face: number): void {
   }
 }
 
-/** Касание: swingTouch → удар (dealing, taking, dealt, taken, kill на каждую цель) → запас → событие → swingDone. */
+/** Touch: swingTouch → hit (dealing, taking, dealt, taken, kill per target) → stock → event → swingDone. */
 function touch(s: Sim, me: Actor, act: Action, f: MeleeFamily): void {
   act.phase = 'tail';
   s.fire(me, 'swingTouch', act);
@@ -160,7 +160,7 @@ function touch(s: Sim, me: Actor, act: Action, f: MeleeFamily): void {
   s.fire(me, 'swingDone', act);
 }
 
-/** Удар состоялся: сам дошёл до конца или хвост прерван. Серия ждёт продолжения. */
+/** The hit happened: reached the end itself or the tail was cut. The series awaits continuation. */
 function finish(s: Sim, me: Actor, act: Action, f: MeleeFamily): void {
   const h = s.w.hero, steps = act.step + 1;
   me.action = null;
@@ -182,7 +182,7 @@ function step(s: Sim, dt: number, input: Input): void {
       if (h.held.melee) { act.held += dt * me.tempo; s.fire(me, 'swingHold', act); }
       if (act.t >= act.windup - EPS) touch(s, me, act, f);
     }
-    // Крючок мог убить героя или снять удар.
+    // A hook could kill the hero or remove the hit.
     if (me.action !== act || act.phase !== 'tail' || act.t < act.total - EPS || me.hp <= 0) return;
     over = Math.max(0, act.t - act.total) / act.speed;
     finish(s, me, act, f);
@@ -199,18 +199,18 @@ const api = (s: Sim): MeleeApi => ({
   busy: () => familyOf(s.hero.actor().action) !== null,
   cancel(why) {
     const h = s.w.hero, st = s.w.mod.melee, me = s.hero.actor(), act = me.action, f = familyOf(act), tail = act?.phase === 'tail', now = s.w.time;
-    // Перекат обрывает хвост, но сам бывает короче: в стену он кончается сразу. Поэтому пауза не меньше целого переката.
+    // A roll cuts the tail, but can be shorter: into a wall it ends at once. So the pause is at least a whole roll.
     const rolled = now + HERO.dodge.time;
-    // Вспышка мгновенна и начатому замаху не мешает.
+    // Flash is instant and doesn't disturb a started windup.
     if (act && f && (tail || why !== 'flash')) {
-      // Хвост прерывают только перекат и вспышка, поэтому новое оружие дожидается его конца.
+      // Only roll and flash cut the tail, so a new weapon waits for it to end.
       const end = now + (act.total - act.t) / act.speed;
       if (tail && why === 'swap') rest(s, me, end);
       if (tail && why === 'dodge') rest(s, me, Math.min(rolled, end));
       if (tail && me.hp > 0) finish(s, me, act, f);
       else me.action = null;
     } else if (!act && st.rest > now && me.restUntil === st.rest) {
-      // Хвост прежнего оружия прерывается так же, как свой.
+      // The old weapon's tail is cut like one's own.
       if (why === 'flash') me.restUntil = now;
       if (why === 'dodge') me.restUntil = st.rest = Math.min(st.rest, rolled);
     }
@@ -219,7 +219,7 @@ const api = (s: Sim): MeleeApi => ({
   },
 });
 
-/** Ближний бой героя: серии, замах, касание, хвост. */
+/** Hero melee: series, windup, touch, tail. */
 export const melee: Module<'melee'> = {
   name: 'melee', api,
   start(s) { s.w.mod.melee = { drawn: true, hits: 0, rest: 0 }; },

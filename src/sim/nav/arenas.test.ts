@@ -9,11 +9,11 @@ import { emptyInput } from '../examples/fight.ts';
 import { createSim, newProfile } from '../sim.ts';
 import { arena, crowdIn, distance, maze, yard } from './proving.ts';
 
-/** 1000 случайных мест, 40 существ шести размеров. Всё меряется своими формулами, а не признаками nav. */
+/** 1000 random spots, 40 actors of six sizes. Everything is measured by own formulas, not nav flags. */
 const COUNT = 1000, THREADS = 3, SECONDS = 9;
-type Kind = 'погоня на арене' | 'погоня в лабиринте' | 'встречные на арене' | 'встречные в лабиринте';
-const KINDS: Kind[] = ['погоня на арене', 'погоня в лабиринте', 'встречные на арене', 'встречные в лабиринте'];
-interface Trial { seed: number; kind: Kind; /** За стеной, м. */ out: number; /** Перекрытие тел, м. */ over: number; /** Сколько тел стояло друг в друге, протискиваясь, тело × шаг. */ squeezed: number; shakes: number; stuck: number; lost: number; arrived: number; first: string }
+type Kind = 'chase in arena' | 'chase in maze' | 'head-on in arena' | 'head-on in maze';
+const KINDS: Kind[] = ['chase in arena', 'chase in maze', 'head-on in arena', 'head-on in maze'];
+interface Trial { seed: number; kind: Kind; /** Behind a wall, m. */ out: number; /** Body overlap, m. */ over: number; /** How many bodies stood inside each other squeezing through, body × tick. */ squeezed: number; shakes: number; stuck: number; lost: number; arrived: number; first: string }
 
 export function trial(seed: number): Trial {
   const kind = KINDS[seed % 4], rng = makeRng(seed, 'nav'), chase = seed % 4 < 2, map = seed % 2 ? maze(rng) : arena(rng);
@@ -27,15 +27,15 @@ export function trial(seed: number): Trial {
       if (hypot(x - a.x, z - a.z) < near && s.nav.free(x, z, r)) { Object.assign(a.move, { mode: 'to', x, z, stop: 0.5 }); return; }
     }
   };
-  // Во встречном движении героя нет: иначе он пробка посреди прохода.
+  // No hero in head-on traffic: they'd be a plug mid-passage.
   if (!chase) { hero.layer = 'under'; for (const a of all) goal(a, a.r + 0.1); }
   const soft = (a: Actor): boolean => (s.w.mod.nav.agents[a.id]?.trouble?.soft ?? 0) > s.w.time - 0.2;
   const past = all.map((a) => ({ x: a.x, z: a.z, dx: 0, dz: 0, turns: [] as number[], sx: a.x, sz: a.z, far: 0 }));
-  const note = (n: number, a: Actor, what: string): void => { t.first ||= `${what}: ${(n / 60).toFixed(1)} с, #${a.id} r ${a.r} (${a.x.toFixed(2)}, ${a.z.toFixed(2)})`; };
+  const note = (n: number, a: Actor, what: string): void => { t.first ||= `${what}: ${(n / 60).toFixed(1)} s, #${a.id} r ${a.r} (${a.x.toFixed(2)}, ${a.z.toFixed(2)})`; };
   const input = emptyInput(), steps = SECONDS * 60;
   for (let n = 1; n <= steps; n++) {
     if (chase) {
-      // Герой бегает первые две трети, потом стоит.
+      // Hero runs the first two thirds, then stands.
       if (n % 90 === 1 && n < steps * 0.6) goal(hero, 0.6, 9);
       for (const a of all) Object.assign(a.move, { mode: 'to', x: hero.x, z: hero.z, stop: hero.r + a.r + 0.3 });
     }
@@ -45,43 +45,43 @@ export function trial(seed: number): Trial {
       const a = bodies[i];
       let out = Math.max(b.x0 + a.r - a.x, a.x + a.r - b.x1, b.z0 + a.r - a.z, a.z + a.r - b.z1);
       for (const w of s.map.walls) out = Math.max(out, a.r + w.r - distance(w, a.x, a.z));
-      if (out > 0.001) note(n, a, 'в стене');
+      if (out > 0.001) note(n, a, 'in a wall');
       t.out = Math.max(t.out, out);
       for (let j = 0; j < i; j++) {
         const o = bodies[j], over = a.r + o.r - hypot(a.x - o.x, a.z - o.z);
         if (over <= 0.03) continue;
         if (soft(a) && soft(o)) { t.squeezed++; continue; }
-        if (over > 0.08) note(n, a, `в другом на ${over.toFixed(2)}`);
+        if (over > 0.08) note(n, a, `inside another by ${over.toFixed(2)}`);
         t.over = Math.max(t.over, over);
       }
     }
     all.forEach((a, k) => {
       t.stuck = Math.max(t.stuck, a.move.stuck);
-      if (a.move.stuck > 5) note(n, a, 'застрял');
+      if (a.move.stuck > 5) note(n, a, 'stuck');
       if (!chase && hypot(a.move.x - a.x, a.move.z - a.z) < 0.6) { t.arrived++; goal(a, a.r + 0.1); }
       if (n === steps - 180) Object.assign(past[k], { sx: a.x, sz: a.z, far: 0 });
       past[k].far = Math.max(past[k].far, hypot(a.x - past[k].sx, a.z - past[k].sz));
       if (n % 3) return;
-      // Дрожь: четыре разворота за секунду с заметным ходом.
+      // Jitter: four turnarounds per second with noticeable movement.
       const p = past[k], dx = a.x - p.x, dz = a.z - p.z, l = hypot(dx, dz), m = hypot(p.dx, p.dz);
       if (l > 0.012 && m > 0.012 && dx * p.dx + dz * p.dz < -0.3 * l * m) {
         p.turns = [...p.turns.filter((v) => v > n - 60), n];
-        if (p.turns.length === 4) { t.shakes++; note(n, a, 'дрожит'); }
+        if (p.turns.length === 4) { t.shakes++; note(n, a, 'jitters'); }
       }
       Object.assign(p, { x: a.x, z: a.z, dx, dz });
     });
   }
   if (chase) {
-    // К концу каждый либо у героя, либо в толпе, которая до него достаёт, либо за последние три секунды сходил с места.
+    // By the end each is either at the hero, in a crowd that reaches them, or moved within the last three seconds.
     const reach = new Set([hero]);
     for (const a of reach) for (const o of all) if (hypot(a.x - o.x, a.z - o.z) < a.r + o.r + 1.2) reach.add(o);
-    for (const [k, a] of all.entries()) if (!reach.has(a) && past[k].far < 0.2) { t.lost++; note(steps, a, 'отстал и стоит'); }
+    for (const [k, a] of all.entries()) if (!reach.has(a) && past[k].far < 0.2) { t.lost++; note(steps, a, 'lagged and standing'); }
   }
   return t;
 }
 
 if (isMainThread) {
-  test('1000 случайных арен и лабиринтов по 40 существ', { timeout: 600_000 }, async () => {
+  test('1000 random arenas and mazes with 40 creatures', { timeout: 600_000 }, async () => {
     const parts = await Promise.all(Array.from({ length: THREADS }, (_, k) => new Promise<Trial[]>((done, fail) => {
       new Worker(new URL(import.meta.url), { workerData: k }).once('message', done).once('error', fail);
     })));
@@ -89,14 +89,14 @@ if (isMainThread) {
     assert.equal(all.length, COUNT);
     const report = KINDS.map((kind) => {
       const list = all.filter((t) => t.kind === kind), max = (f: (t: Trial) => number): number => Math.max(...list.map(f)), sum = (f: (t: Trial) => number): number => list.reduce((v, t) => v + f(t), 0);
-      return `${kind}: за стеной ${Math.max(0, max((t) => t.out)).toFixed(4)} м, перекрытие ${max((t) => t.over).toFixed(3)} м, протискивались ${sum((t) => t.squeezed)}, дрожь ${sum((t) => t.shakes)}, без хода до ${max((t) => t.stuck).toFixed(1)} с, отстали ${sum((t) => t.lost)}, дошли ${sum((t) => t.arrived)}`;
+      return `${kind}: past wall ${Math.max(0, max((t) => t.out)).toFixed(4)} m, overlap ${max((t) => t.over).toFixed(3)} m, squeezed ${sum((t) => t.squeezed)}, jitter ${sum((t) => t.shakes)}, no move up to ${max((t) => t.stuck).toFixed(1)} s, lagged ${sum((t) => t.lost)}, arrived ${sum((t) => t.arrived)}`;
     });
     console.log(report.join('\n'));
     const names = (list: Trial[]): string[] => list.map((t) => `${t.seed} ${t.kind}: ${t.first} | ${JSON.stringify(t)}`);
-    // Без исключений: стена, застрявшие, отставшие.
+    // No exceptions: wall, stuck, stragglers.
     assert.deepEqual(names(all.filter((t) => t.out > 0.001 || t.stuck > 5 || t.lost)), []);
-    // Редкое на 360 000 «тело × секунда»: давка между стеной и бегущим героем. Числа держим, чтобы не росли.
-    const rough = all.filter((t) => t.over > 0.08 || t.shakes || (t.squeezed && t.kind !== 'встречные в лабиринте'));
+    // Rare in 360,000 "body × second": crush between a wall and a running hero. Keep the numbers so they don't grow.
+    const rough = all.filter((t) => t.over > 0.08 || t.shakes || (t.squeezed && t.kind !== 'head-on in maze'));
     assert.ok(rough.length <= 8 && rough.every((t) => t.over < 0.1), names(rough).join('\n'));
   });
 } else {

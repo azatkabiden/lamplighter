@@ -1,4 +1,4 @@
-// Слепой Бур. Числа атак лежат в data/bosses.ts, здесь порядок боя: где он роет, на что идёт и чем его остановить.
+// Blind Drill. Attack numbers are in data/bosses.ts, this is the fight flow: where it digs, what it goes for and how to stop it.
 import type { Content, Sim } from '../../../core/api.ts';
 import { blow, shape, status } from '../../../core/make.ts';
 import { atan2, cos, hypot, sin, TAU, turn } from '../../../core/math.ts';
@@ -12,24 +12,24 @@ const burst = blow({ tag: surface.id, base: surface.damage, heavy: true, area: t
 const rock = blow({ tag: rocks.id, kind: 'hazard', base: rocks.damage, area: true });
 const LEN = rush.warn!.len!, WIDE = rush.warn!.w!, BELL = 'mines.bell';
 
-/** Чего нет в таблице. Секунды и метры. */
+/** Things not in the table. Seconds and meters. */
 const T = {
   dig: 0.6, change: 3.2, brood: 2, recall: 55,
-  /** Под землёй быстрее героя, но не вечно: догнал или прошло столько, пора наверх. */
+  /** Faster than the hero underground, but not forever: caught up or this long passed, time to surface. */
   under: 1.45, hunt: 1.3, close: 2.8, rise: 0.75,
-  /** Наверху переваливается, издалека спешит подойти: вплотную бьёт когтями, издалека трясёт потолок. */
+  /** Waddles on top, hurries to approach from afar: claws up close, shakes the ceiling from afar. */
   walk: 0.7, hurry: 1.4, sidle: 0.4, stop: 2.9, arm: 4.4,
-  /** По кругу перед рывком: радиус, секунды, скорость. */
+  /** Circling before a charge: radius, seconds, speed. */
   round: 11, circle: 1, spin: 1.45,
-  /** На колокол идёт напролом. */
+  /** Heads straight for a bell. */
   charge: 0.9, run: 15,
   puff: [1.5, 1.5, 1.4],
   spread: [3.6, 9], gap: 3.4,
-  /** Ложные бугры Ночи и темнота Тьмы вокруг него. */
+  /** Decoy mounds on Night and darkness around it on Darkness. */
   lies: 2, lie: 5.5, gloom: 8,
   bellAt: 9.5, asleep: 1.7,
 };
-/** Связки по фазам, идут по кругу. dive: ушёл под пол и вынырнул; lines: круг под полом и линии насквозь. */
+/** Combos by phase, cycled. dive: goes under the floor and pops up; lines: a circle under the floor and lines straight through. */
 const PLANS = [
   [['dive'], ['drill.claws'], ['drill.claws', 'drill.rocks'], ['drill.claws']],
   [['dive'], ['drill.claws'], ['drill.claws', 'drill.rocks'], ['dive'], ['drill.claws'], ['drill.rocks']],
@@ -52,7 +52,7 @@ function begin(s: Sim, me: Actor, again: boolean): void {
   wake(s, me, again);
 }
 
-/** Ударили в колокол. Со второй фазы он бросает всё и идёт на звон; отзвонивший дважды его уже не обманет. */
+/** Bell struck. From phase two it drops everything and heads for the ring; after ringing twice it isn't fooled. */
 function ring(s: Sim, p: Prop): void {
   const me = s.boss.active();
   p.data.rungAt = s.w.time;
@@ -66,19 +66,19 @@ function crashed(s: Sim, me: Actor, p: Prop): void {
   if (p.uses >= N.bellUses) p.light = 7;
   s.level.setProp(p, p.uses >= N.bellUses ? 'lit' : 'half');
   cue(s, me, 'drill.crash', p.x, p.z);
-  // От такого звона глохнут и его Осколки.
+  // Such a ring also deafens its Shards.
   for (const a of s.w.actors) if (a === me || (a.master === me.id && !a.dead)) s.combat.status(a, status({ id: 'stun', time: N.stun, scripted: true }), me.id, 0);
 }
-/** Крупных Осколков не осталось, и новой стае есть место рядом с малыми. */
+/** No big Shards left, and there's room for a new swarm beside the small ones. */
 function mayCall(s: Sim, me: Actor): boolean {
   const kids = s.w.actors.filter((a) => a.master === me.id && !a.dead);
-  return kids.length + N.summon <= FOES.summoned && !kids.some((a) => a.def === 'oskolok' && !a.data.shard);
+  return kids.length + N.summon <= FOES.summoned && !kids.some((a) => a.def === 'shard' && !a.data.shard);
 }
-/** Слепой: своих Осколков под лапами не видит и давит. Замани его на них. */
+/** Blind: doesn't see its own Shards underfoot and crushes them. Lure it onto them. */
 function trample(s: Sim, me: Actor, x: number, z: number, r: number): void {
   for (const a of s.w.actors) if (a.master === me.id && !a.dead && hypot(a.x - x, a.z - z) < r + a.r) s.combat.kill(a, 0, 'drill.trample');
 }
-/** Рывок наверху: бьёт телом и встаёт, если упёрся. Колокол его глушит, откуда бы он в него ни влетел. */
+/** Surface charge: hits with its body and stops if it hits something. A bell deafens it, whatever side it runs into it. */
 function plough(s: Sim, me: Actor, act: Action): void {
   if (me.drive) trample(s, me, me.x, me.z, me.r);
   const how = ram(s, me, act, crush), p = how && rammed(s, me, BELL, how);
@@ -87,12 +87,12 @@ function plough(s: Sim, me: Actor, act: Action): void {
   if (p && s.boss.phase(me) > 0 && p.uses < N.bellUses) crashed(s, me, p); else cue(s, me, 'drill.bump');
 }
 
-/** Ложные бугры расходятся от него и врут, где он. */
+/** Decoy mounds spread from it and lie about where it is. */
 function lies(s: Sim, me: Actor): void {
   if (s.difficulty.rules() === 'dusk') return;
   for (let i = 0; i < T.lies; i++) s.addZone({ def: 'drill.lie', owner: me.id, team: me.team, x: me.x, z: me.z, face: me.face, shape: { r: 1.1 }, until: s.w.time + T.hunt + surface.windup + 0.4, data: { side: i % 2 ? 1 : -1 } });
 }
-/** Тьма: рядом с ним кристаллы гаснут. */
+/** Darkness: crystals go out near it. */
 function gloom(s: Sim, me: Actor): void {
   for (const p of s.w.props) if (p.def === 'mines.crystal' && p.state === 'lit' && !p.dead && hypot(p.x - me.x, p.z - me.z) < T.gloom) { p.light = 0; s.level.setProp(p, 'idle'); cue(s, me, 'drill.gloom', p.x, p.z); }
 }
@@ -102,7 +102,7 @@ function hunt(s: Sim, me: Actor, t: Vec): void {
   Object.assign(me.move, { mode: 'to', x: t.x, z: t.z, stop: 0.5, speed: T.under });
   if (hypot(t.x - me.x, t.z - me.z) < T.close || now - d.dugAt > T.hunt) s.ai.attack(me, 'drill.surface', t);
 }
-/** По кругу под стенами, потом насквозь через героя. */
+/** Circles along the walls, then straight through the hero. */
 function circle(s: Sim, me: Actor, t: Vec): void {
   const d = me.data, { homeX, homeZ } = me.ai, a = atan2(me.z - homeZ, me.x - homeX) + d.way * 0.45, x = homeX + cos(a) * T.round, z = homeZ + sin(a) * T.round;
   Object.assign(me.move, { mode: 'to', x, z, stop: 0.1, speed: T.spin });
@@ -119,10 +119,10 @@ export const content: Content = {
       resume: (s, me) => begin(s, me, true),
       phase(s, me, n) {
         me.data.plan = me.data.bell = me.data.lines = me.data.busy = 0;
-        // Добил яд или огонь под полом: облик меняет на виду.
+        // Finished off by poison or fire under the floor: changes form in view.
         depth(s, me, 'ground');
         change(s, me, T.change);
-        if (n === 1) { s.boss.summon(me, 'oskolok', N.summon); me.restUntil += T.brood; me.data.callAt = s.w.time + T.recall; }
+        if (n === 1) { s.boss.summon(me, 'shard', N.summon); me.restUntil += T.brood; me.data.callAt = s.w.time + T.recall; }
       },
       think(s, me, phase) {
         const t = s.ai.target(me), now = s.w.time, d = me.data;
@@ -130,7 +130,7 @@ export const content: Content = {
         if (d.dim) gloom(s, me);
         if (me.action) { d.busy = 1; return; }
         const bell = d.bell ? s.prop(d.bell) : null;
-        // Звон важнее всего: ни передышки, ни связки.
+        // The ring trumps all: no breather, no combo.
         if (bell && !bell.dead) { d.comboAt = d.link = 0; if (s.ai.attack(me, 'drill.bell', bell)) d.bell = 0; return; }
         if (buried(me)) { if (d.mode === 2) circle(s, me, t); else hunt(s, me, t); return; }
         if (d.busy && !d.comboAt) { d.busy = 0; me.restUntil += T.puff[phase]; }
@@ -138,7 +138,7 @@ export const content: Content = {
         prowl(s, me, t, T.stop, far ? T.hurry : T.walk, T.sidle);
         if (me.restUntil > now) return;
         if (phase === 1 && !d.comboAt && now >= (d.callAt ?? 0) && mayCall(s, me)) {
-          s.boss.summon(me, 'oskolok', N.summon);
+          s.boss.summon(me, 'shard', N.summon);
           cue(s, me, 'drill.call');
           d.callAt = now + T.recall; me.restUntil = now + T.brood;
           return;
@@ -150,14 +150,14 @@ export const content: Content = {
     },
   },
   attacks: {
-    // Нырнул: пол закрылся, дальше виден только бугор.
+    // Dived: the floor closed, only a mound shows from now on.
     'drill.dig': {
       windup: T.dig, tail: 0.05, seat: 'free',
       touch(s, me) {
         depth(s, me, 'under');
         me.data.dugAt = s.w.time;
         const t = s.ai.target(me);
-        // По кругу в ту сторону, где до края ближе.
+        // Circles toward the nearer edge.
         me.data.way = t && turn(atan2(me.z - me.ai.homeZ, me.x - me.ai.homeX), atan2(t.z - me.ai.homeZ, t.x - me.ai.homeX)) > 0 ? -1 : 1;
         if (me.data.mode === 1) lies(s, me);
       },
@@ -181,7 +181,7 @@ export const content: Content = {
     'drill.claws': { windup: claws.windup, tail: claws.tail, seat: 'free', warn: claws.warn!, blow: swipe },
     'drill.rocks': {
       windup: rocks.windup, tail: rocks.tail, seat: 'free',
-      // Первый камень на героя, остальные вразброс: между тенями всегда можно встать.
+      // The first rock aims at the hero, the rest scatter: there's always room between shadows.
       start(s, me, act) {
         const { count, radius } = rocks.numbers, hitAt = s.w.time + act.windup, spots: Vec[] = [{ x: act.x, z: act.z }];
         for (let k = 0; k < 40 && spots.length < count; k++) {
@@ -191,7 +191,7 @@ export const content: Content = {
         for (const p of spots) s.addZone({ def: 'drill.rock', owner: me.id, team: me.team, x: p.x, z: p.z, face: s.rnd('boss') * TAU, shape: { r: radius }, hitAt, until: hitAt + 1.2, blow: rock, swing: act.swing });
       },
     },
-    // Насквозь через зал: трещина с кристаллами показывает путь.
+    // Straight through the hall: a crack with crystals shows the path.
     'drill.rush': {
       windup: rush.windup, tail: rush.numbers.dash + rush.tail, seat: 'free',
       start(s, me, act) {
@@ -224,7 +224,7 @@ export const content: Content = {
   },
   zones: {
     'drill.rock': { hit(s, z) { s.combat.strike(z.shape, z.x, z.z, 0, z.blow!, { source: z.owner, team: z.team, x: z.x, z: z.z, via: z.id, swing: z.swing }); z.blow = null; s.emit('cue', { id: 'drill.rock', actor: 0, x: z.x, z: z.z, value: 0 }); } },
-    // Бьёт не трещина, а он сам, когда пробегает.
+    // It's not the crack that hits but it, running through.
     'drill.fault': { hit(_s, z) { z.blow = null; } },
     'drill.lie': {
       step(s, z, dt) {

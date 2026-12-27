@@ -7,7 +7,7 @@ import { charmFactor, growth } from '../../data/formulas.ts';
 import { arena, dealt, foe, mine, near, run } from './probe.test.ts';
 
 const ALL = Object.keys(data.lenses);
-/** Вспышка без случайного крита. */
+/** Flash without random crit. */
 function flash(s: Sim, lens: string): ReturnType<typeof run> {
   const me = s.hero.actor();
   if (!me.perks.some((p) => p.id === 'try.steady')) s.addPerk(me, 'try.steady');
@@ -18,11 +18,11 @@ function flash(s: Sim, lens: string): ReturnType<typeof run> {
 }
 const unit = growth(1) * charmFactor(1);
 
-test('у каждой линзы есть вспышка и урон по таблице, растёт с Силой героя', () => {
+test('each lens has a flash and table damage, grows with hero Power', () => {
   assert.equal(ALL.length, 6);
   for (const id of ALL) {
     const s = arena(), a = foe(s, 3);
-    // Призма: первый луч летит точно в прицел.
+    // Prism: the first beam flies straight at the aim.
     assert.ok(near(dealt(flash(s, id), a.id), data.lenses[id].damage * unit), `${id}: ${1e6 - a.hp}`);
     for (const slot of ['melee', 'ranged', 'armor'] as const) s.hero.weapon(slot)!.power = 41;
     const before = a.hp;
@@ -32,7 +32,7 @@ test('у каждой линзы есть вспышка и урон по таб
   }
 });
 
-test('обычная отталкивает на 2 м, Прилив на 5 м и замедляет на 4 с, круг 5 м', () => {
+test('plain pushes 2 m, Tide 5 m and slows 4 s, 5 m circle', () => {
   for (const [id, push] of [['plain', 2], ['tide', 5]] as const) {
     const s = arena(), a = foe(s, 3), far = foe(s, 0, 6);
     flash(s, id);
@@ -46,7 +46,7 @@ test('обычная отталкивает на 2 м, Прилив на 5 м и
   }
 });
 
-test('Жар: огонь на 4 с; Иней: сразу 4 заряда холода, пятый замораживает', () => {
+test('Heat: fire for 4 s; Rime: 4 cold charges at once, the fifth freezes', () => {
   const s = arena(), a = foe(s, 3);
   flash(s, 'heat');
   const fire = a.statuses.find((it) => it.id === 'fire')!, { hp } = a;
@@ -60,7 +60,7 @@ test('Жар: огонь на 4 с; Иней: сразу 4 заряда холо
   assert.ok(s2.combat.has(b, 'frozen'));
 });
 
-test('Рассвет: круг света 5 с лечит 3% в секунду, кто вышел, не лечится, врагов не лечит', () => {
+test('Sunrise: a light circle 5 s heals 3% per second, leaving stops healing, does not heal foes', () => {
   const s = arena(), me = s.hero.actor(), a = foe(s, 3);
   me.hp = me.maxHp * 0.3;
   flash(s, 'sunrise');
@@ -77,9 +77,9 @@ test('Рассвет: круг света 5 с лечит 3% в секунду, 
   assert.equal(me.hp, hp);
 });
 
-// ───────────── Призма
+// ───────────── Prism
 
-test('Призма: пять лучей в разные стороны, мимо луча цел', () => {
+test('Prism: five rays in different directions, safe off a ray', () => {
   const s = arena(), at = (deg: number, d: number) => { const a = (deg * Math.PI) / 180; return foe(s, Math.cos(a) * d, Math.sin(a) * d); };
   const on = [0, 72, 144, 216, 288].map((d) => at(d, 8)), off = [36, 108, 180, 252, 324].map((d) => at(d, 8));
   flash(s, 'prism');
@@ -90,20 +90,20 @@ test('Призма: пять лучей в разные стороны, мимо
   assert.equal(s.w.zones.length, 0);
 });
 
-test('Призма: луч отражается от стены один раз и бьёт цель на обратном пути', () => {
+test('Prism: a ray reflects off a wall once and hits on the way back', () => {
   const s = arena();
   s.level.wall({ def: 'try', x: 6, z: -8, x2: 6, z2: 8 });
-  // Стена прямо против прицела возвращает луч по той же линии: два попадания в одну цель.
+  // A wall right opposite the aim returns the beam along the same line: two hits on one target.
   const a = foe(s, 4);
   flash(s, 'prism');
   assert.ok(near(1e6 - a.hp, 90 * unit), `${(1e6 - a.hp) / unit}`);
-  // Под углом: цель стоит там, куда луч попадает только отскочив.
+  // At an angle: the target stands where the beam only reaches by bouncing.
   const s2 = arena(), z = 3;
   s2.level.wall({ def: 'try', x: -8, z, x2: 20, z2: z });
   const wall = z - 0.4, deg = Math.PI / 180, hitX = wall / Math.tan(72 * deg), b = foe(s2, hitX + 2 / Math.tan(72 * deg), wall - 2, { r: 0.2 });
   flash(s2, 'prism');
-  assert.ok(b.hp < 1e6, 'отражённый луч достал');
-  // Коридор: вторая стена уже ничего не отражает.
+  assert.ok(b.hp < 1e6, 'reflected ray reached');
+  // Corridor: the second wall reflects nothing.
   const s3 = arena();
   s3.level.wall({ def: 'try', x: 3, z: -8, x2: 3, z2: 8 });
   s3.level.wall({ def: 'try', x: -3, z: -8, x2: -3, z2: 8 });
@@ -111,7 +111,7 @@ test('Призма: луч отражается от стены один раз 
   assert.equal(s3.w.zones.filter((it) => it.def === 'prism-ray').length, 10);
 });
 
-test('Призма: в одну цель не больше двух лучей, как бы ни стояли стены', () => {
+test('Prism: at most two rays into one target, however the walls stand', () => {
   for (let i = 0; i < 40; i++) {
     const s = arena({ seed: i + 1 });
     for (let n = 0; n < 6; n++) { const a = (n / 6) * Math.PI * 2 + i, x = Math.cos(a) * 3, z = Math.sin(a) * 3; s.level.wall({ def: 'try', x: x - z, z: z + x, x2: x + z, z2: z - x }); }
@@ -122,9 +122,9 @@ test('Призма: в одну цель не больше двух лучей, 
   }
 });
 
-// ───────────── Правила вспышки
+// ───────────── Flash rules
 
-test('нужно 100, не чаще раза в 8 с, мёртвому не положена', () => {
+test('needs 100, at most once per 8 s, not for the dead', () => {
   const s = arena(), h = s.w.hero;
   h.flash = 99.9;
   assert.ok(!s.enchants.flash());
@@ -140,7 +140,7 @@ test('нужно 100, не чаще раза в 8 с, мёртвому не по
   assert.equal(h.flash, 100);
 });
 
-test('крючок flash меняет урон, радиус и цену', () => {
+test('the flash hook changes damage, radius and cost', () => {
   const extra: Content = { perks: { 'try.big': { flash(_s, _me, _p, ctx) { ctx.base *= 2; ctx.r = 9; ctx.cost = 40; } } } };
   const s = arena({}, { extra: [extra] }), a = foe(s, 8);
   s.addPerk(s.hero.actor(), 'try.big');
@@ -149,28 +149,28 @@ test('крючок flash меняет урон, радиус и цену', () =>
   assert.equal(s.w.hero.flash, 60);
 });
 
-test('с любой линзой: показывает спрятанных, гасит теневой щит, рвёт нить Свечкодува, зажигает предметы один раз', () => {
+test('with any lens: reveals the hidden, puts out the shadow shield, tears a Candlesnuff thread, lights objects once', () => {
   const lit: Content = { props: { 'try.lamp': { hit(s, p, hit) { if (hit.blow.kind === 'flash') { p.uses++; s.level.setProp(p, 'lit'); } } } } };
   for (const id of ALL) {
     const s = arena({}, { extra: [lit] }), hidden = foe(s, -2, 3), shady = foe(s, -3, -1.5);
     hidden.hidden = true;
     s.combat.shield(shady, 1e5, 30);
     const close = s.level.prop('try.lamp', 0, 4), far = s.level.prop('try.lamp', 0, -9);
-    const keeper = s.ai.spawn('svechkoduv', -4, 2), ward = foe(s, -4, -2, { hp: 1e5, team: 'foe' });
+    const keeper = s.ai.spawn('candlesnuff', -4, 2), ward = foe(s, -4, -2, { hp: 1e5, team: 'foe' });
     keeper.hp = keeper.maxHp = 1e6;
     s.addZone({ def: 'thread', owner: keeper.id, team: 'foe', x: -4, z: 2, shape: { kind: 'line', len: 4, w: 0.2 }, hitAt: s.w.time + 9, until: s.w.time + 10, swing: 77, data: { to: ward.id, heal: 1 } });
     flash(s, id);
     run(s, 1);
-    assert.ok(hidden.revealUntil > s.w.time + 3, `${id}: показал`);
-    assert.equal(shady.shield, 0, `${id}: щит`);
-    assert.ok(!s.w.zones.some((z) => z.def === 'thread' && z.swing === 77), `${id}: нить`);
-    assert.deepEqual([close.state, close.uses, far.uses], ['lit', 1, 0], `${id}: лампа`);
+    assert.ok(hidden.revealUntil > s.w.time + 3, `${id}: revealed`);
+    assert.equal(shady.shield, 0, `${id}: shield`);
+    assert.ok(!s.w.zones.some((z) => z.def === 'thread' && z.swing === 77), `${id}: thread`);
+    assert.deepEqual([close.state, close.uses, far.uses], ['lit', 1, 0], `${id}: lamp`);
   }
 });
 
-// ───────────── Заряд
+// ───────────── Charge
 
-test('заряд за убитых: 3, 6, 10, элитный 25, призванный вдвое меньше, приманка героя ничего', () => {
+test('charge for kills: 3, 6, 10, elite 25, summoned half, a hero decoy nothing', () => {
   const s = arena(), h = s.w.hero;
   s.command({ type: 'equip', uid: s.w.profile.bag.find((it) => it.slot === 'armor')!.uid });
   const gain = 1 + s.hero.actor().mods.flashGain;
@@ -186,7 +186,7 @@ test('заряд за убитых: 3, 6, 10, элитный 25, призван�
   assert.ok(near(paid({ weight: 'normal' }, 999), 3));
 });
 
-test('страж и босс: 5 за каждые 2% здоровья, урон по щиту так же, у общего здоровья счёт общий, выше 100 не копится', () => {
+test('guard and boss: 5 per 2% health, shield damage the same, shared health counts together, no build above 100', () => {
   for (const rank of ['guard', 'boss'] as const) {
     const s = arena(), h = s.w.hero, a = foe(s, 5, 0, { rank, hp: 1000, maxHp: 1000 }), twin = foe(s, 7, 0, { rank, body: a.id });
     run(s, 1);
@@ -195,7 +195,7 @@ test('страж и босс: 5 за каждые 2% здоровья, урон 
     assert.ok(near(hit(a, 50), 12.5));
     assert.ok(near(hit(twin, 20), 5));
     s.combat.shield(a, 100, 9);
-    assert.ok(near(hit(a, 40), 10), 'в щит');
+    assert.ok(near(hit(a, 40), 10), 'into the shield');
     assert.equal(a.hp, 910);
     hit(a, 700);
     assert.equal(h.flash, 100);
@@ -204,10 +204,10 @@ test('страж и босс: 5 за каждые 2% здоровья, урон 
   s.combat.shield(a, 1e5, 9);
   s.combat.hit(a, blow({ tag: 'try', scale: 'raw', base: 5000 }), mine(s));
   run(s, 1);
-  assert.equal(s.w.hero.flash, 0, 'щит обычного врага заряда не даёт');
+  assert.equal(s.w.hero.flash, 0, "a normal foe's shield gives no charge");
 });
 
-test('линзу меняют из найденных и вне боя', () => {
+test('lens is changed among found ones and out of combat', () => {
   const s = arena(), p = s.w.profile;
   const no = (id: string): boolean => run(s, 1, { commands: [{ type: 'lens', id }] }).some((e) => e.type === 'denied');
   assert.ok(no('heat'));

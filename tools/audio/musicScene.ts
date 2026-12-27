@@ -58,7 +58,7 @@ export async function render(theme:Theme,combat=false) {
     if(i<count) {
       const first=Math.min(...starts)
       const error=first-(.04+i*length)
-      if(Math.abs(error)>1/44100) throw Error('Сдвиг такта '+i+': '+error)
+      if(Math.abs(error)>1/44100) throw Error('Bar shift '+i+': '+error)
       drift=Math.max(drift,Math.abs(error)*1000)
     }
     max=Math.max(cost,max)

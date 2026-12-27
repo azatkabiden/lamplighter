@@ -1,8 +1,8 @@
 import { piece } from '../format.ts';
 
-/** Боевые куски топей. Порядок решает, на каких уровнях кусок встретится: docs/PIECES.md. */
+/** Marsh combat pieces. Order decides at which levels a piece is met: docs/PIECES.md. */
 export const fights = [
-  // Гати над омутом: середина на виду, по краям обход и островок. Пузыри под самыми досками.
+  // Corduroy roads over the pool: middle exposed, a way around and an islet at the edges. Bubbles right under the planks.
   piece('swamp', {
     id: 'swamp.boardwalks', role: 'fight', size: [40, 24], exits: 'w2 e2 n3',
     map: [
@@ -35,7 +35,7 @@ export const fights = [
       ['foe 10,13 28,18', 'foe 3,6 far', 'chest 1.5,22.5', 'note 12,4'],
     ],
   }),
-  // Островки: середина и четыре берега на досках, между берегами броды.
+  // Islets: the middle and four banks on planks, fords between the banks.
   piece('swamp', {
     id: 'swamp.islets', role: 'fight', size: [32, 32], exits: 'n2 s3 w3 e2',
     map: [
@@ -74,7 +74,7 @@ export const fights = [
       ['foe 20,18 13,14', 'foe 23,25 far', 'chest 29,14', 'note 4,23'],
     ],
   }),
-  // Кольцо вокруг омута с крышей посередине: бой ходит по кругу, стрелки бьют через воду.
+  // Ring around a pool with a roof in the middle: the fight goes around, shooters shoot over water.
   piece('swamp', {
     id: 'swamp.ring', role: 'fight', size: [32, 32], exits: 'w2 e3 n3 s2',
     map: [
@@ -110,7 +110,7 @@ export const fights = [
       ['foe 12,27 23,5', 'foe 28,14 far', 'chest 8,24', 'note 25,7'],
     ],
   }),
-  // Протока наискосок: брод и гать. На броду вязнешь, на гати тесно.
+  // Diagonal channel: a ford and a corduroy road. On the ford you bog down, on the road it is tight.
   piece('swamp', {
     id: 'swamp.ford', role: 'fight', size: [40, 24], exits: 'w1 e3 n3 s2',
     map: [
@@ -146,7 +146,7 @@ export const fights = [
       ['foe 13,8 27,16', 'foe 6,3.5 far', 'chest 34,8', 'note 5,21'],
     ],
   }),
-  // Затонувшая деревня: крыши вместо укрытий, главная улица залита по щиколотку.
+  // Sunken village: roofs for cover, the main street flooded ankle-deep.
   piece('swamp', {
     id: 'swamp.village', role: 'fight', size: [40, 32], exits: 'w2 e3 n2 s4',
     map: [
@@ -189,7 +189,7 @@ export const fights = [
       ['foe 24,16 13,29', 'foe 4,19 far', 'chest 3,22', 'note 33,27'],
     ],
   }),
-  // Перекрёсток гатей: середина держится со всех четырёх сторон, в углах островки за бродом.
+  // Road crossing: the middle is held from all four sides, islets past fords in the corners.
   piece('swamp', {
     id: 'swamp.crossway', role: 'fight', size: [32, 32], exits: 'w3 e2 n2 s3',
     map: [
@@ -227,7 +227,7 @@ export const fights = [
       ['foe 14,9 24,20', 'foe 3,15 far', 'chest 3,3', 'chest 28,28'],
     ],
   }),
-  // Ивняк: толстые комли вместо стен, в прогалине ниша за кустами.
+  // Willow grove: thick butts instead of walls, a niche behind bushes in the gap.
   piece('swamp', {
     id: 'swamp.willows', role: 'fight', size: [32, 24], exits: 'w2 e2 s3',
     map: [
@@ -260,7 +260,7 @@ export const fights = [
       ['foe 27,12 16,6', 'foe 3,15 far', 'chest 19,21', 'note 15,1.5'],
     ],
   }),
-  // Двор часовни: обломки стен ломают обстрел, под стеной замурованная ниша.
+  // Chapel yard: wall fragments break fire, a walled niche under the wall.
   piece('swamp', {
     id: 'swamp.chapelyard', role: 'fight', size: [32, 24], exits: 'w2 e1 n2 s3',
     map: [
@@ -297,7 +297,7 @@ export const fights = [
       ['foe 16,13 9,6', 'foe 27,14 far', 'chest 24,3', 'note 4,22'],
     ],
   }),
-  // Кувшиночные омуты россыпью: пузыри цепочкой, один выстрел чистит полполяны.
+  // Scattered lily pools: bubbles in a chain, one shot clears half the glade.
   piece('swamp', {
     id: 'swamp.lilies', role: 'fight', size: [40, 32], exits: 'w3 e2 n4 s2',
     map: [

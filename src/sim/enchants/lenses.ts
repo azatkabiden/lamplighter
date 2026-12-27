@@ -10,9 +10,9 @@ import { FLASH } from '../../data/rules.ts';
 import { stateOf } from './state.ts';
 
 const L = data.lenses;
-/** Сколько секунд виден луч. */
+/** How many seconds the beam shows. */
 const RAY_TIME = 0.3;
-/** Раз в столько секунд лечит круг Рассвета. */
+/** Once every this many seconds the Sunrise circle heals. */
 const PULSE = 0.5;
 
 const light = (id: string, statuses: StatusSpec[] = [], o: Partial<Blow> = {}): Blow =>
@@ -22,7 +22,7 @@ const blows = {
   heat: light('heat', [status({ id: 'fire', time: L.heat.numbers.time })], { element: 'fire' }),
   tide: light('tide', [status({ id: 'slow', time: L.tide.numbers.time, power: L.tide.numbers.slow })], { element: 'none' }),
   prism: light('prism'),
-  /** Вспышка Призмы без лучей: гасит щиты и зажигает лампы в круге, как любая другая. */
+  /** Prism flash without beams: breaks shields and lights lamps in a circle, like any other. */
   glare: light('prism', [], { tag: 'lens.glare', base: 0, push: 0 }),
   rime: light('rime', [status({ id: 'cold', stacks: L.rime.numbers.stacks })], { element: 'cold' }),
   sunrise: light('sunrise'),
@@ -37,15 +37,15 @@ export function flash(s: Sim): boolean {
   h.flash = Math.max(0, h.flash - ctx.cost);
   s.cooldown('flash', FLASH.every);
   stateOf(s).power = ctx.base / L[lens].damage;
-  // Спрятанных показывает и нити рвёт слушатель события, поэтому у всех линз круг один.
+  // An event listener reveals hidden ones and tears threads, so all lenses share one circle.
   s.emit('flash', { x: ctx.x, z: ctx.z, r: ctx.r, lens });
   s.reg.lenses[lens].flash(s, me, ctx.r);
   return true;
 }
 
-// ───────────── Заряд
+// ───────────── Charge
 
-/** Обычные враги дают заряд при гибели, страж и босс за потерянное здоровье и щит. */
+/** Plain foes give charge on death, a guardian and boss for lost health and shield. */
 export function onKill(s: Sim, e: EventMap['kill']): void {
   if (s.actor(e.target)?.team !== 'foe' || (e.rank !== 'plain' && e.rank !== 'elite')) return;
   s.hero.addFlash((e.rank === 'elite' ? CHARGE.elite : CHARGE[e.weight]) * e.charge);
@@ -57,7 +57,7 @@ export function onHit(s: Sim, e: EventMap['hit']): void {
   s.hero.addFlash((FLASH.bigCharge * (e.amount + e.absorbed)) / body.maxHp / FLASH.bigShare);
 }
 
-// ───────────── Линзы
+// ───────────── Lenses
 
 const by = (s: Sim, me: Actor, o: Partial<HitFrom> = {}): HitFrom => ({ source: me.id, team: me.team, x: me.x, z: me.z, swing: s.newId(), mul: stateOf(s).power, ...o });
 const burst = (b: Blow) => ({ flash(s: Sim, me: Actor, r: number): void { s.combat.strike(shape({ r }), me.x, me.z, 0, b, by(s, me)); } });
@@ -66,7 +66,7 @@ function prism(s: Sim, me: Actor, r: number): void {
   const { rays, bounce, perTarget, reach, width } = L.prism.numbers, h = s.w.hero;
   const done: Id[] = [], times = new Map<Id, number>();
   s.combat.strike(shape({ r }), me.x, me.z, 0, blows.glare, by(s, me));
-  // Предметы круга уже получили свою вспышку, лучу остаются дальние.
+  // Circle objects already got their flash, the beam gets the far ones.
   for (const p of s.w.props) if ((p.x - me.x) * (p.x - me.x) + (p.z - me.z) * (p.z - me.z) <= (r + p.r) * (r + p.r)) done.push(p.id);
   const aim = atan2(h.aimZ - me.z, h.aimX - me.x);
   for (let i = 0; i < rays; i++) {
@@ -75,7 +75,7 @@ function prism(s: Sim, me: Actor, r: number): void {
     for (let part = 0; part <= bounce && left > 0.1; part++) {
       const k = s.nav.ray(x, z, x + dx * left, z + dz * left, false), n = { ...s.nav.normal() }, len = left * k;
       const line = shape({ kind: 'line', len, w: width }), at = atan2(dz, dx);
-      // Каждый отрезок может задеть цель заново: луч, вернувшийся от стены, это второе попадание.
+      // Each segment can hit a target anew: a beam back from a wall is a second hit.
       const hits = [...done], known = hits.length;
       index += s.combat.strike(line, x, z, at, blows.prism, by(s, me, { x, z, swing, hits, index }));
       for (const id of hits.slice(known)) {
@@ -86,7 +86,7 @@ function prism(s: Sim, me: Actor, r: number): void {
       s.addZone({ def: 'prism-ray', owner: me.id, team: me.team, x, z, face: at, shape: line, light: true, until: s.w.time + RAY_TIME });
       if (k >= 1) break;
       const turn = 2 * (dx * n.x + dz * n.z);
-      // Чуть отойти от стены, иначе отражённый луч начнётся внутри неё.
+      // Step a bit off the wall, or the reflected beam starts inside it.
       x += dx * len + n.x * 0.05;
       z += dz * len + n.z * 0.05;
       dx -= turn * n.x;

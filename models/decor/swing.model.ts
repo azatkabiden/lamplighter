@@ -1,4 +1,4 @@
-// Качели: рама из жердей с цветами. Сиденье отдельно: swing-seat, ось [0, 2.35, 0].
+// Swing: a frame of poles with flowers. Seat is separate: swing-seat, pivot [0, 2.35, 0].
 import { define, rng, type Part } from '../kit/index.ts';
 import { batten, lashing, WOOD } from '../common/lib.ts';
 import { blooms, garland, Q, X } from '../camp/kit.ts';

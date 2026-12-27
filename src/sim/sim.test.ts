@@ -6,11 +6,11 @@ import { emptyInput, fightInput, longFight, quiet } from './examples/fight.ts';
 import { modules as all } from './modules.ts';
 import { fingerprint, loadSim } from './sim.ts';
 
-test('сохранение посреди боя: дальше отпечаток тот же', () => {
+test('save mid fight: same fingerprint afterward', () => {
   let a = longFight(11);
   const i = emptyInput();
   for (let n = 0; n < 1500; n++) a.step(fightInput(a, i));
-  // Ловим миг, когда в мире есть всё сразу.
+  // Catch the moment when the world has everything at once.
   const busy = (): boolean => a.w.shots.length > 0 && !!a.hero.actor().action && a.w.actors.some((it) => it.action && it.team === 'foe');
   for (let n = 0; !busy(); n++) { assert.ok(n < 20000); a.step(fightInput(a, i)); }
   let b = loadSim(a.save());
@@ -18,16 +18,16 @@ test('сохранение посреди боя: дальше отпечато�
   for (let n = 0; n < 3000; n++) {
     a.step(fightInput(a, i));
     b.step(fightInput(b, i));
-    if (n % 100 === 0) { assert.equal(b.save(), a.save(), `шаг ${n}`); b = loadSim(b.save()); }
+    if (n % 100 === 0) { assert.equal(b.save(), a.save(), `tick ${n}`); b = loadSim(b.save()); }
   }
   assert.ok(a.w.run.kills > 10);
 });
 
-test('сохранение на картах леса: в каждом куске дальше отпечаток тот же', () => {
+test('save on forest maps: same fingerprint afterward in every piece', () => {
   for (const level of ['1-1', '1-2', '1-3']) {
     const a = longFight(11, {}, level), i = emptyInput();
     a.step(i);
-    // По месту из каждого куска: там его враги, предметы и механика, а в сторожке Пень-Дед.
+    // One spot from each piece: its foes, objects and mechanic there, and Old Man Stump in the lodge.
     const rooms = new Map(a.map.spots.filter((p) => p.kind !== 'gate').map((p) => [p.tags.find((t) => t.startsWith('room=')), p]));
     for (const p of rooms.values()) {
       const me = a.hero.actor(), at = a.nav.nearest(p.x, p.z, me.r);
@@ -40,25 +40,25 @@ test('сохранение на картах леса: в каждом куск�
   }
 });
 
-test('загрузка: чужая версия и другая карта — ошибка', () => {
+test('load: another version or another map is an error', () => {
   const text = quiet().save();
-  assert.throws(() => loadSim(text.replace('"v":1', '"v":99')), /version/);
+  assert.throws(() => loadSim(text.replace(/"v":\d+/, '"v":99')), /version/);
   assert.throws(() => loadSim(text.replace(/"map":\d+/, '"map":1')), /map/);
 });
 
-test('NaN не попадает в сохранение молча', () => {
+test('NaN does not get into a save silently', () => {
   const s = quiet();
   s.hero.actor().vx = NaN;
   assert.throws(() => s.save(), /vx/);
 });
 
-test('повтор id и незнакомая черта — ошибка сразу', () => {
-  assert.throws(() => quiet({ extra: [{ mobs: { shoroh: {} } }] }), /Повтор mobs.shoroh/);
+test('repeated id and unknown trait fail at once', () => {
+  assert.throws(() => quiet({ extra: [{ mobs: { rustle: {} } }] }), /Repeat mobs.rustle/);
   const s = quiet();
-  assert.throws(() => s.addPerk(s.hero.actor(), 'нет'), /нет/);
+  assert.throws(() => s.addPerk(s.hero.actor(), 'none'), /No perk/);
 });
 
-test('крючки боя зовутся, снятая черта молчит', () => {
+test('combat hooks are called, a removed trait is silent', () => {
   const calls: string[] = [];
   const names = ['swingStart', 'swingHold', 'swingTouch', 'swingDone', 'swingEnd', 'comboEnd', 'shotFire', 'shotHit', 'shotEnd', 'ammoSpend', 'ammoGain', 'dodgeStart', 'dodgeThrough', 'dodgePass', 'dodgeEnd', 'potion', 'flash', 'artifact', 'rest', 'timer', 'dealing', 'dealt', 'taking', 'taken', 'kill', 'healing', 'lethal'] as const;
   const spy = Object.fromEntries(names.map((n) => [n, () => { calls.push(n); }])) as PerkBehaviour;
@@ -71,7 +71,7 @@ test('крючки боя зовутся, снятая черта молчит',
   i.held.melee = true;
   for (let n = 0; n < 120; n++) s.step(i);
   i.held.melee = false;
-  // Переживёт вспышку и колокол: стрела долетает после них.
+  // Survives the flash and bell: the arrow arrives after them.
   spawn(2000);
   s.after(0.1, 'spy', { owner: me.id });
   i.held.ranged = true;
@@ -93,7 +93,7 @@ test('крючки боя зовутся, снятая черта молчит',
   assert.equal(calls.length, 0);
 });
 
-test('приманка, прыжок, подземелье, временная стена, ветер', () => {
+test('lure, jump, dungeon, temporary wall, wind', () => {
   const s = quiet(), me = s.hero.actor(), i = emptyInput();
   s.map.walls.length = 0;
   const foe = s.ai.spawn('dummy', 5, 0), bait = s.ai.spawn('dummy', 6, 1, { team: 'hero' });
@@ -121,32 +121,32 @@ test('приманка, прыжок, подземелье, временная �
   assert.ok(Math.abs(me.x - x - 2) < 0.1);
 });
 
-test('таймер с нулевой задержкой, заведённый таймером, ждёт следующего шага', () => {
+test('a zero-delay timer started by a timer waits for the next step', () => {
   let runs = 0;
   const s = quiet({ extra: [{ timers: { again(it) { runs++; it.after(0, 'again'); } } }] }), i = emptyInput();
   s.after(0, 'again');
   for (let n = 1; n <= 5; n++) { s.step(i); assert.equal(runs, n); }
 });
 
-test('события вне шага и команды из слушателя не теряются и приходят один раз', () => {
+test('events outside a step and commands from a listener are not lost and arrive once', () => {
   const seen: string[] = [];
   let asked = false;
   const s = quiet({ listeners: [(e) => {
     if (e.type === 'say') seen.push(e.id);
-    if (e.type === 'cue' && !asked) { asked = true; s.command({ type: 'clock', date: '2026-01-02', now: 5 }); s.emit('say', { who: '', id: 'из слушателя' }); }
+    if (e.type === 'cue' && !asked) { asked = true; s.command({ type: 'clock', date: '2026-01-02', now: 5 }); s.emit('say', { who: '', id: 'from a listener' }); }
   }] });
-  s.emit('say', { who: '', id: 'между шагами' });
+  s.emit('say', { who: '', id: 'between steps' });
   s.step(emptyInput());
-  assert.deepEqual(seen, ['между шагами']);
+  assert.deepEqual(seen, ['between steps']);
   s.emit('cue', { id: 'x', actor: 0, x: 0, z: 0, value: 0 });
   s.command({ type: 'clock', date: '2026-01-01', now: 1 });
-  assert.deepEqual(seen, ['между шагами', 'из слушателя']);
+  assert.deepEqual(seen, ['between steps', 'from a listener']);
   assert.deepEqual(s.w.mod.trials, { date: '2026-01-02', now: 5 });
   s.step(emptyInput());
   assert.equal(seen.length, 2);
 });
 
-test('resume зовётся по порядку модулей и только при продолжении', () => {
+test('resume runs in module order and only on continue', () => {
   const order: string[] = [], modules = all.map((m) => ({ ...m, resume: () => { order.push(m.name); } }));
   const text = quiet().save();
   loadSim(text, { modules });
@@ -155,7 +155,7 @@ test('resume зовётся по порядку модулей и только �
   assert.deepEqual(order, all.map((m) => m.name));
 });
 
-test('черту сложности врагу вешает difficulty, герою нет', () => {
+test('difficulty puts its trait on foes, not the hero', () => {
   const s = quiet({ extra: [{ perks: { 'difficulty.dusk': {} } }] });
   s.w.run.difficulty = 'dusk';
   s.ai.spawn('dummy', 4, 0);

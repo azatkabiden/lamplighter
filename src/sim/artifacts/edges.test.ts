@@ -10,26 +10,26 @@ import { loadSim } from '../sim.ts';
 import { away } from './place.ts';
 import { bite, cast, extra, field, kindle, ready, spit, step, target } from './probe.test.ts';
 
-/** Края правил: дальность, спрятанные, плоты, двери, ожидание нажатия. */
+/** Rule edges: range, hidden foes, rafts, doors, buffered press. */
 
-const same = (a: number, b: number, text = ''): void => assert.ok(Math.abs(a - b) < 1e-6, `${text} ${a}, а не ${b}`);
+const same = (a: number, b: number, text = ''): void => assert.ok(Math.abs(a - b) < 1e-6, `${text} ${a}, not ${b}`);
 const hits = (list: GameEvent[], tag: string) => list.flatMap((e) => (e.type === 'hit' && e.tag === tag ? [e] : []));
 const holes = (s: Sim): Prop[] => s.w.props.filter((p) => p.def === 'artifact.burrow' && !p.dead);
 const foe = (s: Sim, x: number, z = 0) => { const a = s.ai.spawn('dummy', x, z); a.hp = a.maxHp = 1e4; return a; };
 
-// ───────────── Гром, крюк, светлячки
+// ───────────── Thunder, hook, fireflies
 
-test('Банка грома: первая цель не дальше 9 м от героя, прыжок может уйти дальше', () => {
+test('Jar of Thunder: first target within 9 m of the hero, a jump may go farther', () => {
   const s = field();
   foe(s, 12);
-  assert.ok(!cast(s, 'thunder-jar', 20) && ready(s, 'thunder-jar'), '12 м не достать');
+  assert.ok(!cast(s, 'thunder-jar', 20) && ready(s, 'thunder-jar'), 'cannot reach 12 m');
   const a = foe(s, 9.3);
   assert.ok(cast(s, 'thunder-jar', 20));
   assert.deepEqual(hits(s.events, 'artifact.thunder-jar').map((e) => e.target)[0], a.id);
   assert.equal(hits(s.events, 'artifact.thunder-jar').length, 2);
 });
 
-test('Банка грома: первый удар сквозь стену не идёт, прыжки вторичные', () => {
+test('Jar of Thunder: first hit does not pass through a wall, jumps are secondary', () => {
   const s = field();
   foe(s, 4);
   const wall = s.level.wall({ def: 'x', x: 3, z: -9, x2: 3, z2: 9 });
@@ -41,7 +41,7 @@ test('Банка грома: первый удар сквозь стену не 
   assert.deepEqual(hits(s.events, 'artifact.thunder-jar').map((e) => e.secondary), [false, true, true]);
 });
 
-test('спрятанного не берут крюк, гром и светлячки, раскрытого берут', () => {
+test('hook, thunder and fireflies skip a hidden one, take a revealed one', () => {
   for (const id of ['hook', 'thunder-jar', 'fireflies']) {
     const go = (reveal: boolean): number => {
       const s = field(), a = foe(s, 4);
@@ -58,14 +58,14 @@ test('спрятанного не берут крюк, гром и светля�
   }
 });
 
-test('Светлячки: 4 по 16 ударов, первый не теряется', () => {
+test('Fireflies: 4 of 16 hits, the first is not lost', () => {
   const s = field();
   foe(s, 4);
   cast(s, 'fireflies', 4);
   assert.equal(hits(step(s, 8.2), 'artifact.fireflies').length, 64);
 });
 
-test('прибавка к урону артефактов доходит до смолы и светлячков', () => {
+test('artifact damage bonus reaches tar and fireflies', () => {
   const least = (id: string, add: number): number => {
     const s = field(), a = foe(s, 4);
     a.speed = 0;
@@ -75,15 +75,15 @@ test('прибавка к урону артефактов доходит до с
     cast(s, id, 4);
     step(s, 0.5);
     if (id === 'tar') kindle(s, 4, 0);
-    // Без крита: наименьший из ударов.
+    // No crit: the smallest of the hits.
     return Math.min(...hits(step(s, 4), `artifact.${id}`).map((e) => e.amount));
   };
   for (const id of ['tar', 'fireflies']) same(least(id, 0.5) / least(id, 0), 1.5, id);
 });
 
-// ───────────── Зеркальце, смола
+// ───────────── Mirror, tar
 
-test('Зеркальце: удар ушёл в щит, половина всё равно возвращается', () => {
+test('Pocket Mirror: hit went into the shield, half still returns', () => {
   const s = field(), a = target(s, 'normal'), me = s.hero.actor(), hp = me.hp;
   s.combat.shield(me, 100, 9);
   cast(s, 'mirror', 4);
@@ -93,31 +93,31 @@ test('Зеркальце: удар ушёл в щит, половина всё �
   same(1e4 - a.hp, 5);
 });
 
-test('Зеркальце отражает дугу', () => {
+test('Pocket Mirror reflects an arc', () => {
   const s = field(), a = foe(s, 4), me = s.hero.actor(), hp = me.hp;
   a.speed = 0;
   cast(s, 'mirror', 4);
   s.ranged.fire({ def: 'x', owner: a.id, team: 'foe', x: 4, z: 0, face: Math.PI, speed: 0, total: 0.5, tx: 0, tz: 0, data: { area: 1 }, blow: spit });
   step(s, 1.3);
-  same(me.hp, hp, 'герой цел');
-  assert.ok(a.hp < 1e4, 'дуга вернулась хозяину');
+  same(me.hp, hp, 'hero unhurt');
+  assert.ok(a.hp < 1e4, 'arc returned to its owner');
 });
 
-test('Смола ловит огонь, только когда долетела', () => {
+test('Tar catches fire only once it lands', () => {
   const s = field(), def = (): string => s.w.zones[0].def;
   cast(s, 'tar', 4);
   step(s, 0.1);
   kindle(s, 4, 0);
   assert.equal(def(), 'artifact.tar');
   step(s, 0.5);
-  assert.equal(def(), 'artifact.tar', 'и потом сама не загорится');
+  assert.equal(def(), 'artifact.tar', 'and does not ignite later by itself');
   kindle(s, 4, 0);
   assert.equal(def(), 'artifact.tar.fire');
 });
 
-// ───────────── Плоты
+// ───────────── Rafts
 
-test('поставленное едет и с плотом, плывущим вдоль z', () => {
+test('a placed one also rides a raft moving along z', () => {
   const s = field(), p = s.level.platform({ def: 'raft', path: [{ x: 0, z: 0 }, { x: 0, z: 8 }], hw: 5, hd: 5, speed: 2 });
   step(s, 0.1);
   for (const id of ['tar', 'warm-stone', 'glow-jar', 'burrow']) assert.ok(cast(s, id, 4), id);
@@ -129,7 +129,7 @@ test('поставленное едет и с плотом, плывущим в�
   all.forEach((o, i) => same(o.z - was[i], p.z - from, o.def));
 });
 
-test('Нора с закрытого плывущего плота не уводит, с открытого и стоящего уводит', () => {
+test('Molehill does not take you off a closed moving raft; off an open or still one it does', () => {
   const go = (closed: boolean, moving: boolean): boolean => {
     const s = field(), p = s.level.platform({ def: 'raft', path: [{ x: 0, z: 0 }, { x: 0, z: 9 }], hw: 3, hd: 3, speed: 1 });
     step(s, 0.1);
@@ -143,22 +143,22 @@ test('Нора с закрытого плывущего плота не увод
   assert.deepEqual([go(true, true), go(true, false), go(false, true)], [false, true, true]);
 });
 
-test('Нора на берегу не снимает с закрытого плота, который над ней плывёт', () => {
+test('Molehill on the bank does not take you off a closed raft floating over it', () => {
   const outs = (closed: boolean): number => {
     const s = field(), p = s.level.platform({ def: 'raft', path: [{ x: 0, z: 0 }, { x: 4, z: 0 }], hw: 1, hd: 1, speed: 2 });
     step(s, 0.1);
     assert.ok(cast(s, 'burrow', 8));
     assert.deepEqual(holes(s).map((o) => o.data.raft), [0, 0]);
     Object.assign(p, { closed, moving: true });
-    // Плот вернул бы героя к себе, поэтому смотрим на сам выход, а не на место.
+    // A raft would pull the hero back to itself, so check the exit itself, not the position.
     return step(s, 0.8).filter((e) => e.type === 'cue' && e.id === 'artifact.burrow.out').length;
   };
   assert.deepEqual([outs(true), outs(false)], [0, 1]);
 });
 
-// ───────────── Нора и куст у стен
+// ───────────── Burrow and bush at walls
 
-test('Нора: засыпанный выход сдвигается к первой норе, за ворота не выводит', () => {
+test('Molehill: a buried exit moves to the first mole hole, does not lead past gates', () => {
   const s = field(), me = s.hero.actor();
   cast(s, 'burrow', 8);
   s.level.wall({ def: 'ice', x: 7.6, z: -5, x2: 7.6, z2: 5, r: 0.8, until: s.w.time + 5 });
@@ -168,7 +168,7 @@ test('Нора: засыпанный выход сдвигается к перв
   assert.ok(s.nav.free(me.x, me.z, me.r - 0.02));
 });
 
-test('Нора через закрытую дверь тайника не проводит', () => {
+test('Molehill does not lead through a closed stash door', () => {
   for (const def of ['secret.crack', 'gate']) {
     const s = field();
     cast(s, 'burrow', 8);
@@ -178,8 +178,8 @@ test('Нора через закрытую дверь тайника не про
   }
 });
 
-test('Семечко не растёт на тело, которому некуда отойти', () => {
-  // Тело между кустом и стеной и тело ровно на линии куста.
+test('Little Seed does not grow on a body with nowhere to step', () => {
+  // A body between bush and wall, and a body exactly on the bush line.
   for (const x of [2.2, 2]) {
     const s = field(), a = foe(s, x, 1.5);
     Object.assign(a, { r: 0.45, speed: 0 });
@@ -187,16 +187,16 @@ test('Семечко не растёт на тело, которому неку�
     step(s, 1 / 60, { aimX: 4 });
     assert.ok(cast(s, 'seed', 4));
     const w = s.w.walls.find((o) => o.def === 'artifact.seed')!;
-    assert.ok(away(a.x, a.z, w.x, w.z, w.x2, w.z2) > a.r + w.r, `${x}: куст на теле`);
+    assert.ok(away(a.x, a.z, w.x, w.z, w.x2, w.z2) > a.r + w.r, `${x}: bush on a body`);
     step(s, 0.2);
-    assert.ok(s.nav.free(a.x, a.z, a.r - 0.05), `${x}: зажат`);
+    assert.ok(s.nav.free(a.x, a.z, a.r - 0.05), `${x}: trapped`);
   }
 });
 
-// ───────────── Ожидание нажатия
+// ───────────── Buffered press
 
 const bells = (list: GameEvent[]): number => list.filter((e) => e.type === 'artifact' && e.id === 'bell').length;
-/** Колокол нажат за 0,1 с до готовности и ждёт. */
+/** Bell pressed 0.1 s before ready and waits. */
 function early(s: Sim): void {
   cast(s, 'bell', 4);
   s.cooldown('artifact:bell', 0.1);
@@ -204,7 +204,7 @@ function early(s: Sim): void {
   assert.equal(s.w.mod.artifacts.wait, 0);
 }
 
-test('раннее нажатие переживает другую кнопку: и сработавшую, и отказ', () => {
+test('an early press survives another button: both one that fired and a refusal', () => {
   for (const busy of [false, true]) {
     const s = field();
     early(s);
@@ -212,20 +212,20 @@ test('раннее нажатие переживает другую кнопку
     if (busy) s.cooldown('artifact:drum', 9);
     const seen = step(s, 0.5, { pressed: ['art2'] });
     assert.equal(seen.some((e) => e.type === 'artifact' && e.id === 'drum'), !busy);
-    assert.equal(bells(seen), 1, `барабан ${busy ? 'занят' : 'готов'}`);
+    assert.equal(bells(seen), 1, `drum ${busy ? 'busy' : 'ready'}`);
   }
 });
 
-test('раннее нажатие пропадает у замёрзшего и при продолжении вылазки', () => {
+test('an early press is lost for a frozen one and on resuming a run', () => {
   const s = field();
   early(s);
   s.combat.status(s.hero.actor(), status({ id: 'frozen', time: 0.3 }), 0, 0);
   s.step(emptyInput());
-  assert.equal(s.hero.actor().tempo, 0, 'замёрз');
+  assert.equal(s.hero.actor().tempo, 0, 'froze');
   assert.equal(bells(step(s, 1)), 0);
   const q = quiet({ extra });
   early(q);
   const text = q.save();
-  assert.equal(bells(step(loadSim(text, { extra }), 0.5)), 1, 'точная копия помнит');
+  assert.equal(bells(step(loadSim(text, { extra }), 0.5)), 1, 'exact copy remembers');
   assert.equal(bells(step(loadSim(text, { extra, resume: true }), 0.5)), 0);
 });

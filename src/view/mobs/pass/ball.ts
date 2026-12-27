@@ -1,7 +1,7 @@
-// Ком лавинщика катится по земле: сколько проехал, на столько и повернулся.
+// Avalancher's ball rolls on the ground: turns as far as it travels.
 import type { Kit, Own, Thing } from '../../stage/types.ts';
 
-/** Радиус самой модели, м. Вырастает из снега за GROW секунд. */
+/** Model radius, m. Grows out of snow in GROW seconds. */
 const R = 1.38, GROW = 0.18;
 export function greatBall(kit: Kit): Own<Thing> {
   const copy = kit.copy('mobs/pass/great-ball', 'prop');

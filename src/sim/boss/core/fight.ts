@@ -9,39 +9,39 @@ import { FOES } from '../../../data/rules.ts';
 import { within } from '../../../data/worlds/place.ts';
 
 export interface Fight {
-  /** Главное тело; 0 — боя нет. */
+  /** Main body; 0: no fight. */
   id: Id;
   introUntil: number;
-  /** Герой погиб или вышел с арены: страж ждёт на своём месте. */
+  /** Hero died or left the arena: the guardian waits in place. */
   away: boolean;
-  /** Герой на входе в бой: здоровье и щит долями, заряд вспышки. */
+  /** Hero entering the fight: health and shield as fractions, flash charge. */
   enter: Enter;
-  /** Свойства элитных выпадают раз на бой: выходом из игры их не перебросить. */
+  /** Elite traits roll once per fight: quitting the game can't reroll them. */
   props: Record<string, string[]>;
 }
 export interface Enter { hp: number; shield: number; flash: number }
 declare module '../../../core/types.ts' {
   interface ModuleState { boss: Fight }
-  /** met — с кем бой уже начинали: вступление показывают один раз. */
+  /** met: who a fight has already begun with: the intro shows once. */
   interface ProfileParts { boss?: { met: string[] } }
 }
 export const blankFight = (): Fight => ({ id: 0, introUntil: 0, away: false, enter: { hp: 1, shield: 0, flash: 0 }, props: {} });
 
-/** Секунд: вступление босса, стража и повторного боя; между атаками одной связки; после возвращения героя. */
+/** Seconds: intro for boss, guardian and rematch; between combo attacks; after the hero returns. */
 export const TIME = { boss: 3, guard: 1.5, again: 0.6, gap: 0.35, back: 1 };
 
 export const heroNow = (s: Sim): Enter => { const h = s.hero.actor(); return { hp: h.hp / h.maxHp, shield: h.shield / h.maxHp, flash: s.w.hero.flash }; };
-/** Страж, поставленный без s.boss.start, в бою: заметил героя или ранен. */
+/** A guardian placed without s.boss.start is in combat: noticed the hero or was wounded. */
 export const engaged = (a: Actor): boolean => a.rank === 'guard' && a.hp > 0 && ((a.ai.state !== 'idle' && a.ai.state !== 'sleep') || a.hp < a.maxHp);
 
-/** Бой начнётся заново, поэтому набранное в нём не остаётся: у героя не больше, чем было на входе. */
+/** The fight will restart, so what was gained in it doesn't stay: the hero has no more than on entry. */
 export function repay(s: Sim): void {
   const h = s.hero.actor(), { hp, shield, flash } = s.w.mod.boss.enter;
   h.hp = Math.min(h.hp, hp * h.maxHp);
   h.shield = Math.min(h.shield, shield * h.maxHp);
   s.w.hero.flash = Math.min(s.w.hero.flash, flash);
 }
-/** Пока боя нет, вход это «сейчас». */
+/** While there's no fight, entry is "now". */
 export function remember(s: Sim): void {
   if (!s.w.actors.some((a) => !a.dead && engaged(a))) s.w.mod.boss.enter = heroNow(s);
 }
@@ -50,18 +50,18 @@ export const active = (s: Sim): Actor | null => {
   const a = s.w.mod.boss.id ? s.actor(s.w.mod.boss.id) : null;
   return a && !a.dead ? a : null;
 };
-/** Все тела боя: у Хора три, у Близнецов два, здоровье у главного. */
+/** All fight bodies: The Choir has three, The Twins two, the main one holds health. */
 export const bodies = (s: Sim, main: Actor): Actor[] => s.w.actors.filter((a) => !a.dead && (a === main || a.body === main.id));
 
 export function bounds(s: Sim, a: Actor): void {
   const at = s.reg.bosses[a.def].phases, n = a.data.phase;
-  // Последнюю фазу босс может ограничить сам в phase().
+  // The boss may limit the last phase itself in phase().
   a.hpFloor = n < at.length ? at[n] * a.maxHp : 0;
   a.hpCap = n > 0 ? at[n - 1] * a.maxHp : FOREVER;
 }
 
 const FRESH = blankActor();
-/** Размер, скорость и здоровье из таблиц. Прибавка Ночи и Тьмы у босса только в уроне: с ней бой длился бы больше трёх минут. Что mobs.<страж>.spawn поставил сам, остаётся. */
+/** Size, speed and health from the tables. Night and Darkness boost a boss only in damage: otherwise the fight would exceed three minutes. What mobs.<guardian>.spawn set itself stays. */
 export function fit(s: Sim, a: Actor): void {
   const guard = data.guards[a.def], row = guard ?? data.bosses[a.def];
   const base = guard ? data.foes[guard.base].speed : 4;
@@ -72,11 +72,11 @@ export function fit(s: Sim, a: Actor): void {
   a.hp = a.maxHp = own || (row?.hp ?? 3800) * foeHealth(a.power - (guard ? 0 : foeLead(s.w.run)));
 }
 
-/** Настройки поворота и чутья из spawn переживают начало заново, остальное в data нажито боем. */
+/** Turn and sense settings from spawn survive a restart, the rest of data was gained in combat. */
 export const settings = (a: Actor): Record<string, number> =>
   Object.fromEntries(Object.entries(a.data).filter(([k]) => k === 'turn' || k === 'notice' || k === 'near' || k === 'far'));
 
-/** Бой выигран: всё вражеское на поле больше не ранит, чьё бы оно ни было, и с героя сходит вред. */
+/** Fight won: nothing hostile on the field hurts anymore, whoever owns it, and harm leaves the hero. */
 export function peace(s: Sim): void {
   const foe = (id: Id): boolean => { const a = s.actor(id); return id !== 0 && (!a || a.team === 'foe'); };
   for (const list of [s.w.shots, s.w.zones]) for (const o of list) if (o.team === 'foe' || (o.team === 'none' && foe(o.owner))) o.dead = true;
@@ -84,7 +84,7 @@ export function peace(s: Sim): void {
   s.combat.cleanse(s.hero.actor());
 }
 
-/** Снять с существа всё, что нажил бой: замах, призванных, снаряды, зоны, состояния. */
+/** Strip everything the actor gained in the fight: windup, summons, projectiles, zones, statuses. */
 export function calm(s: Sim, a: Actor): void {
   const { w } = s, gone = new Set([a.id]);
   s.ai.interrupt(a);
@@ -97,14 +97,14 @@ export function calm(s: Sim, a: Actor): void {
   for (const p of a.perks) if (p.id.startsWith('elite.')) p.data = {};
 }
 
-/** Кусок карты, на котором стоит страж. Без куска-арены (проба) его нет. */
+/** Map piece the guardian stands on. None without an arena piece (trial). */
 const arenaOf = (s: Sim, x: number, z: number): number => s.map.pieces.findIndex((p) => p.role === 'arena' && within(p, x, z));
-/** Группа куска, та же, что у level: по ней он, закрыв ворота, возвращает внутрь оставшихся снаружи. */
+/** Piece group, same as level's: by it level brings back those left outside after closing the gates. */
 const groupAt = (s: Sim, x: number, z: number): number => { const room = arenaOf(s, x, z); return room < 0 ? 0 : 10 + room; };
 
 export function start(s: Sim, def: string, x: number, z: number): Actor {
   const guard = data.guards[def], rank = guard ? 'guard' : 'boss', row = s.reg.bosses[def];
-  if (!row) throw new Error(`Нет босса ${def}`);
+  if (!row) throw new Error(`No boss ${def}`);
   const met = (s.w.profile.parts.boss ??= { met: [] }).met, again = met.includes(def);
   if (!again) met.push(def);
   if (!active(s)) remember(s);
@@ -117,7 +117,7 @@ export function start(s: Sim, def: string, x: number, z: number): Actor {
     const at = s.nav.nearest(x + (i % 2 ? 3 : -3), z, 1), b = s.ai.spawn(def, at.x, at.z, { rank, group });
     fit(s, b);
     b.body = a.id;
-    // Щит, ком и магнит только у главного: втроём их было бы втрое больше.
+    // Shield, ball and magnet only on the main one: all three would have triple.
     s.elite.make(b, props.filter((p) => ['elite.fast', 'elite.fire-trail', 'elite.vampire', 'elite.mirror'].includes(p)));
     crowd.push(b);
   }
@@ -130,11 +130,11 @@ export function start(s: Sim, def: string, x: number, z: number): Actor {
   return a;
 }
 
-/** Бой с начала: вылазку продолжили посреди него. */
+/** Fight from the start: the run was resumed mid-fight. */
 export function restart(s: Sim): void {
   const f = s.w.mod.boss, a = active(s);
   if (!f.id) return;
-  // Арену уже убрал генератор: он позовёт start, когда герой войдёт.
+  // The generator already removed the arena: it will call start when the hero enters.
   if (!a) { f.id = 0; return; }
   for (const b of bodies(s, a)) { calm(s, b); b.data = settings(b); b.ai.state = 'boss'; }
   a.data.phase = 0;
@@ -144,7 +144,7 @@ export function restart(s: Sim): void {
   s.emit('bossStart', { actor: a.id, def: a.def, again: true });
 }
 
-/** Из-под земли и из воздуха на землю. Сорванный прыжок сажает nav, он знает, откуда прыгали. */
+/** From underground and air to the ground. nav lands an interrupted jump, it knows where it took off. */
 function rise(s: Sim, a: Actor): void {
   if (a.data.leap) { if (a.drive?.mode === 'leap') a.drive = null; return; }
   if (a.layer === 'ground') return;
@@ -152,7 +152,7 @@ function rise(s: Sim, a: Actor): void {
   if (!s.nav.free(a.x, a.z, a.r)) { const at = s.nav.nearest(a.x, a.z, a.r); s.place(a, at.x, at.z); }
   s.emit('layer', { actor: a.id, layer: 'ground' });
 }
-/** Замах, связка и отложенные повторы (s.ai.repeat) сорваны. */
+/** Windup, combo and delayed repeats (s.ai.repeat) are cancelled. */
 function hush(s: Sim, a: Actor): void {
   s.ai.interrupt(a);
   const { ai } = s.w.mod;
@@ -186,7 +186,7 @@ function nextPhase(s: Sim, a: Actor): void {
   s.reg.bosses[a.def].phase?.(s, a, a.data.phase);
 }
 
-/** Герой не на арене. Без куска-арены (проба) он всегда на ней. */
+/** Hero not in the arena. Without an arena piece (trial) the hero is always in it. */
 function left(s: Sim, a: Actor): boolean {
   const h = s.hero.actor(), room = s.map.pieces[arenaOf(s, a.ai.homeX, a.ai.homeZ)];
   return !!room && (h.hp <= 0 || !within(room, h.x, h.z));
@@ -196,7 +196,7 @@ function waitHome(s: Sim, f: Fight, all: Actor[]): void {
   for (const b of all) {
     if (!f.away) hush(s, b);
     rise(s, b);
-    // Из дверей его не расстрелять.
+    // Can't be shot from the doorway.
     b.wardUntil = Math.max(b.wardUntil, s.w.time + 0.1);
     if (b.rank === 'boss') b.ai.state = 'idle';
     Object.assign(b.move, { mode: 'to', x: b.ai.homeX, z: b.ai.homeZ, stop: 0.3, speed: 1 });
@@ -204,7 +204,7 @@ function waitHome(s: Sim, f: Fight, all: Actor[]): void {
   f.away = true;
 }
 
-/** Тело вынесло за ворота, а герой внутри: само идёт домой, а если ворота закрылись, там и окажется. */
+/** Body carried past the gates with the hero inside: walks home itself, and if the gates closed, ends up there. */
 function strayed(s: Sim, a: Actor, me: Actor): boolean {
   const room = s.map.pieces[arenaOf(s, a.ai.homeX, a.ai.homeZ)], d = me.data, now = s.w.time;
   if (!room || within(room, me.x, me.z)) { if (d.outAt) d.outAt = 0; return false; }
@@ -217,7 +217,7 @@ function strayed(s: Sim, a: Actor, me: Actor): boolean {
   return true;
 }
 
-/** После атаки: внутри связки (data.link) короткая пауза, после неё передышка. Паузу, которую босс назначил себе сам (длинную или никакой), не трогаем. */
+/** After an attack: short pause inside a combo (data.link), a breather after it. A pause the boss set itself (long or none) is left alone. */
 function rest(s: Sim, me: Actor): void {
   const d = me.data, now = s.w.time;
   if (me.action) { if (!me.action.id.startsWith('elite.')) d.acted = 1; return; }
@@ -244,7 +244,7 @@ export function step(s: Sim, dt: number): void {
   if (left(s, a)) { waitHome(s, f, all); return; }
   if (f.away) {
     f.away = false;
-    // Оплаченное здоровье записал крючок revive. Пришёл обратно раненым: вход считается отсюда.
+    // The revive hook recorded the paid health. Came back wounded: entry counts from here.
     f.enter.hp = Math.min(f.enter.hp, heroNow(s).hp);
     for (const it of all) { it.ai.state = 'boss'; it.restUntil = now + TIME.back; }
     s.emit('bossStart', { actor: a.id, def: a.def, again: true });

@@ -1,4 +1,4 @@
-/** Стили меню. Всё внутри .menu: чужих экранов не касается. В тесноте меньше колонок и прокрутка, надписи не уменьшаются. */
+/** Menu styles. All inside .menu: other screens untouched. When tight, fewer columns and scroll, labels don't shrink. */
 export const menuCss = `
 .screen{container-type:size}
 .menu .bad{color:var(--bad)}
@@ -10,7 +10,7 @@ export const menuCss = `
 .menu .say .glyph{width:2rem;height:2rem}
 .menu [aria-busy=true]{filter:saturate(.5) brightness(.8)}
 
-/* Главное меню: вывеска с фонарём слева, справа живой вид */
+/* Main menu: the sign with the lantern on the left, a living view on the right */
 .screen[data-screen=title]{place-items:stretch;background:linear-gradient(90deg,#130c11f5 0,#130c11e0 24%,#130c1100 62%),linear-gradient(0deg,#130c11b0,#130c1100 34%)}
 .menu-title{position:relative;display:grid;grid-template-columns:minmax(0,46rem);justify-items:center;align-content:center;gap:0;margin-left:clamp(2rem,6vw,14rem);min-height:0;height:100%}
 .menu-title .lantern{position:absolute;left:50%;top:-1.5rem;width:12rem;height:15rem;margin-left:-6rem;pointer-events:none;transform-origin:50% -14rem;animation:menu-swing 7s ease-in-out infinite}
@@ -38,13 +38,13 @@ export const menuCss = `
 @container (max-height:62rem){.menu-title .lantern{display:none}.menu-title header{padding-top:0}}
 @container (max-height:54rem){.menu-title .stack{margin-top:.8rem;gap:.3rem}.ui .menu-title .stack .button{min-height:0;padding:0 1.2rem}.menu-title .trouble{margin-top:.6rem;padding:.4rem 1.2rem;line-height:1.15}.menu-title header p{margin-top:0}}
 
-/* Рисунок или снимок места */
+/* Place drawing or shot */
 .menu .view,.menu-load .view{display:block;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:1rem .8rem 1.1rem .9rem;border:.3rem solid var(--night);box-shadow:0 0 0 .2rem var(--brass-dark)}
 .menu .view img,.menu-load .view img{display:block;width:100%;height:100%;object-fit:cover}
 .menu .view.blank{display:grid;place-items:center;background:radial-gradient(#3a2116,#1a0f0c)}
 .menu .view.blank svg{width:7rem;height:7rem;opacity:.8}
 
-/* Сохранения */
+/* Saves */
 .panel.saves{width:112rem;max-height:calc(100vh - 3rem)}
 .panel.saves>.body{display:flex;flex-direction:column;overflow:hidden;padding-bottom:.8rem}
 .saves .slots{flex:0 1 49.5rem;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:var(--s4)}
@@ -63,7 +63,7 @@ export const menuCss = `
 @container (max-height:70rem){.saves .place .view{display:none}.saves .place .rest{display:flex;flex-direction:column}.saves .place .rest>*{flex:none}.saves .place .rest>.mark{order:-1}}
 @container (max-width:98rem){.saves .slots{gap:.8rem}.saves .place{padding:.6rem .6rem .8rem}.ui .saves .deeds .button{padding:.1rem .2rem .2rem}}
 
-/* Настройки: высота одна на все вкладки, чтобы щит не прыгал */
+/* Settings: one height for all tabs so the panel doesn't jump */
 .panel.settings{width:92rem;height:min(64rem,100vh - 3rem);max-height:none}
 .settings .strip{flex:none;display:flex;justify-content:center;align-items:center;gap:.8rem}
 .settings .strip .tabs{flex:0 1 auto;flex-wrap:nowrap}
@@ -87,7 +87,7 @@ export const menuCss = `
 @container (max-height:74rem){.settings .page{gap:.4rem}.settings .page>.row{min-height:4.7rem}}
 @container (max-width:98rem){.panel.settings{max-width:calc(100vw - 2rem)}.settings .strip>.key{display:none}.ui .settings .tab{padding:.5rem 1.1rem .6rem!important}.settings .choice .value{min-width:0}.settings .page>.row.choice{grid-template-columns:minmax(0,1fr) .8rem minmax(16rem,auto) .8rem}}
 
-/* Карта мира */
+/* World map */
 .panel.world{width:126rem;max-width:calc(100vw - 3rem);max-height:calc(100vh - 3rem)}
 .panel.world>.body{display:grid;grid-template-columns:minmax(0,1fr) 35rem;grid-template-rows:auto auto;gap:var(--s2) var(--s4);padding:0 .4rem .6rem;overflow:hidden}
 .world .strip{display:flex;align-items:center;gap:.8rem;align-self:end}
@@ -137,7 +137,7 @@ export const menuCss = `
 @container (max-width:108rem){.world .deeds .glyph{display:none}.panel.world>.body{grid-template-columns:minmax(0,1fr) 31rem;column-gap:var(--s3)}.world .land{padding:0 1.2rem;line-height:1.2}.world .deeds .key{display:none}.ui .world .pin{width:4rem;height:4rem;margin:-2rem 0 0 -2rem}.ui .world .pin.big{width:4.8rem;height:4.8rem;margin:-2.4rem 0 0 -2.4rem}}
 @container (max-width:98rem){.world .land{display:none}.ui .world .pin{width:3.4rem;height:3.4rem;margin:-1.7rem 0 0 -1.7rem}.ui .world .pin.big{width:4rem;height:4rem;margin:-2rem 0 0 -2rem}.world .pin b{padding:0 .3rem;line-height:1.1}.world .score .glyph{display:none}.ui .world .tab{padding:.5rem .9rem .6rem!important}.world .shut{margin-right:.3rem}.panel.world{height:calc(100vh - 3rem)}.panel.world>.body{grid-template-columns:minmax(0,1fr) 33rem;grid-template-rows:auto minmax(0,1fr)}.world .atlas{align-self:center}}
 
-/* Карта уровня */
+/* Level map */
 .panel.level-map{width:116rem;height:min(68rem,100vh - 3rem);max-height:none}
 .panel.level-map>.body{display:grid;grid-template-rows:minmax(0,1fr);overflow:hidden}
 .level-map .plan{display:grid;grid-template-columns:minmax(0,1fr) 31rem;gap:var(--s4);min-height:0}
@@ -155,7 +155,7 @@ export const menuCss = `
 .level-map .signs li{display:flex;align-items:center;gap:.9rem}
 @container (max-width:98rem){.level-map .plan{grid-template-columns:minmax(0,1fr) 29rem;gap:var(--s3)}}
 
-/* Загрузка */
+/* Loading */
 .screen[data-screen=loading]{background:none;animation:none;cursor:progress}
 .screen[data-screen=loading]:has(.on){background:radial-gradient(#2a1a14,var(--night) 75%);animation:ui-fade .12s ease-out}
 .menu-load{display:none}
@@ -168,7 +168,7 @@ export const menuCss = `
 .menu-load .bar{width:min(48rem,80%)}
 .menu-load .bar .fill{transition:transform .15s linear}
 
-/* Ошибки */
+/* Errors */
 .panel.message{width:58rem}
 .message .sign{width:6rem;height:6rem;margin:0 auto var(--s3)}
 .message .also{margin-top:var(--s2);color:var(--straw)}

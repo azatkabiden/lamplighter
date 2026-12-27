@@ -40,7 +40,7 @@ function spectrum(samples: Float32Array) {
   return {hz:peak*rate/size,ratio:high/total}
 }
 
-test('Каталог, спектр, пики и четыре различимых варианта',()=>{
+test('Catalog, spectrum, peaks and four distinct variants',()=>{
   let highest=0, brightest=0, largest=0, bytes=0
   assert.deepEqual(pitches,[.94,.98,1.02,1.06])
   for(const [id,s] of catalog) {
@@ -70,13 +70,13 @@ test('Каталог, спектр, пики и четыре различимы�
   console.log({sounds:catalog.size,highest,brightest,largest,bytes})
   assert(bytes<=60e6)
 })
-test('Вариант не повторяется даже при явном запросе',()=>{
+test('A variant does not repeat even on explicit request',()=>{
   for(let i=0;i<4;i++) for(let j=0;j<4;j++) {
     assert.notEqual(choose(i,j),i)
     if(i!==j) assert.equal(choose(i,j),j)
   }
 })
-test('Покрытие событий боя',()=>{
+test('Combat event coverage',()=>{
   for(const weapon of ['sword','daggers','hammer','spear','scythe','axe','censer','gloves']) {
     assert(catalog.has(eventSound.swing(weapon)))
     for(const material of ['bark','ice','stone','metal','cloth']) for(const kind of ['light','heavy','crit'])
@@ -89,7 +89,7 @@ test('Покрытие событий боя',()=>{
   for(const id of Object.values(eventSound)) if(typeof id==='string') assert(catalog.has(id))
 })
 
-// Фильтр Баттерворта четвёртого порядка, две секции второго порядка.
+// Fourth-order Butterworth filter, two second-order sections.
 function laptopLoss(data: Float32Array) {
   const energy = (x: Float32Array)=>x.reduce((sum,v)=>sum+v*v,0)
   const filtered = data.slice()
@@ -111,13 +111,13 @@ function laptopLoss(data: Float32Array) {
   return 10*Math.log10(energy(data)/energy(filtered))
 }
 
-test('Слышимость на динамиках с частотой среза 180 Гц',()=>{
+test('Audible on speakers with a 180 Hz cutoff',()=>{
   const losses: Record<string,number> = {}
   for(const [id,s] of catalog) {
     losses[id] = Math.max(...pitches.map((_,i)=>laptopLoss(s.patch.render(i,s.peak))))
   }
   for(const id of ['death','boss.voice','boss.windup','heavy.voice','heavy.windup','purr','hit.hammer.cloth.heavy'])
-    console.log(id,losses[id].toFixed(2),'дБ')
+    console.log(id,losses[id].toFixed(2),'dB')
   const fails = Object.entries(losses).filter(([id,loss])=>loss>(/^(death|(heavy|boss)\.(voice|windup))$/.test(id)?3:4))
   console.log(Object.entries(losses).sort((a,b)=>b[1]-a[1]).slice(0,8))
   assert.deepEqual(fails,[])

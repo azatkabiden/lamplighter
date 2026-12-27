@@ -1,43 +1,43 @@
-// Облик миров: свет, вода и погода. Холодное и тёплое состояние из таблицы docs/STYLE.md.
+// World looks: light, water and weather. Cold and warm state from the docs/STYLE.md table.
 import type { GameMap } from '../../core/types.ts';
 import { FOREST, type Mood } from '../render/mood.ts';
 import type { Plan } from './weather.ts';
 
 export type Place = GameMap['world'] | 'abyss';
 type C3 = [number, number, number];
-/** Пара значений: холодное, тёплое. Цвета линейные. */
+/** Value pair: cold, warm. Linear colors. */
 type Two<T> = readonly [T, T];
 export type WaterLook = {
   deep: Two<C3>; shallow: Two<C3>; foam: Two<C3>;
-  /** Лунные и солнечные блики: цвет, умноженный на яркость. */
+  /** Moon and sun glints: color multiplied by brightness. */
   glint: Two<C3>;
-  /** Тина на поверхности, 0…1. */
+  /** Scum on the surface, 0…1. */
   weed: number;
-  /** Течение, м/с. */
+  /** Current, m/s. */
   flow: number;
-  /** Сила отражения огней. */
+  /** Strength of light reflection. */
   mirror: number;
-  /** Плёнка воды на мостовой, 0…1. */
+  /** Water film on pavement, 0…1. */
   wet: Two<number>;
-  /** У кусков, в чьём имени есть это слово, посередине стоит лужа. */
+  /** Chunks with this word in the name have a puddle in the middle. */
   pool?: string;
 };
 export type AirLook = {
   mist: Two<C3>;
-  /** Светлячки и пыль: два цвета с яркостью. */
+  /** Fireflies and dust: two colors with brightness. */
   motes: Two<readonly [C3, C3]>;
-  /** Падающие листья, хлопья пепла: два цвета. */
+  /** Falling leaves, ash flakes: two colors. */
   leaves: Two<readonly [C3, C3]>;
-  /** Капли и снег. */
+  /** Drops and snow. */
   fall: C3;
-  /** Что остаётся от картинки в темноте. */
+  /** What remains of the picture in darkness. */
   dark: C3;
-  /** Цветные переливы на земле: сияние перевала, радуга штолен. Сила в холодном и тёплом. */
+  /** Color shimmer on the ground: pass aurora, mine rainbow. Strength in cold and warm. */
   aurora: Two<number>; rainbow: Two<number>;
-  /** Тени облаков, 0…1. */
+  /** Cloud shadows, 0…1. */
   clouds: Two<number>;
 };
-export type PlaceLook = { /** Во сколько раз слабее светит фонарь героя: на снегу иначе всё выгорает. */ lantern: number; mood: { cold: Mood; warm: Mood }; water: WaterLook; air: AirLook; plan: { cold: Plan; warm: Plan }; /** Город: какая доля окон горит до маяка. Остальные зажигает его волна. */ panes?: number };
+export type PlaceLook = { /** How many times weaker the hero lantern shines: on snow everything burns out otherwise. */ lantern: number; mood: { cold: Mood; warm: Mood }; water: WaterLook; air: AirLook; plan: { cold: Plan; warm: Plan }; /** City: what share of windows is lit before the beacon. Its wave lights the rest. */ panes?: number };
 
 type Soil = Mood['soil'];
 const F = FOREST, GLOW_WARM = F.warm.glow;
@@ -47,11 +47,11 @@ const tinted = (s: Soil, k: C3): Soil => s.map((c): C3 => [c[0] * k[0], c[1] * k
 const MARSH: Soil = [[0.03, 0.085, 0.055], [0.13, 0.215, 0.085], [0.03, 0.115, 0.115], [0.26, 0.23, 0.09], [0.12, 0.09, 0.075], [0.27, 0.2, 0.15], [0.06, 0.055, 0.055], [0.14, 0.125, 0.11]];
 const DAWN: Soil = [[0.045, 0.16, 0.08], [0.17, 0.34, 0.11], [0.07, 0.19, 0.15], [0.36, 0.36, 0.17], [0.2, 0.135, 0.105], [0.42, 0.3, 0.22], [0.085, 0.065, 0.06], [0.21, 0.16, 0.13]];
 const SLATE: Soil = [[0.1, 0.09, 0.13], [0.19, 0.17, 0.23], [0.085, 0.095, 0.15], [0.21, 0.16, 0.17], [0.16, 0.13, 0.15], [0.29, 0.24, 0.25], [0.09, 0.08, 0.11], [0.18, 0.15, 0.19]];
-/** Снег с тёплыми и лиловыми проплешинами; тропа натоптана до бурой земли, поэтому её видно издалека. */
+/** Snow with warm and purple bare patches; the path is trodden to brown earth, so it shows from afar. */
 const SNOW: Soil = [[0.4, 0.45, 0.6], [0.66, 0.67, 0.74], [0.4, 0.44, 0.62], [0.67, 0.61, 0.6], [0.2, 0.165, 0.175], [0.4, 0.33, 0.32], [0.27, 0.31, 0.42], [0.44, 0.48, 0.58]];
-/** Пепел Бездны: светлый и почти без цвета, на нём читаются и герой, и чёрное стекло. */
+/** Abyss ash: light and nearly colorless, both hero and black glass read on it. */
 const CINDER: Soil = [[0.15, 0.125, 0.165], [0.3, 0.255, 0.31], [0.17, 0.165, 0.215], [0.36, 0.3, 0.32], [0.2, 0.165, 0.185], [0.42, 0.355, 0.36], [0.06, 0.045, 0.065], [0.17, 0.135, 0.17]];
-/** Мостовая: сизый камень, замшелые дворы, кирпичные пятна; путь светлее и теплее. */
+/** Pavement: blue-gray stone, mossy yards, brick spots; the path lighter and warmer. */
 const STREET: Soil = [[0.075, 0.1, 0.1], [0.165, 0.165, 0.195], [0.075, 0.12, 0.115], [0.2, 0.14, 0.13], [0.22, 0.19, 0.175], [0.4, 0.345, 0.3], [0.09, 0.09, 0.105], [0.16, 0.15, 0.16]];
 
 const RIVER: WaterLook = {
@@ -69,8 +69,8 @@ const forest: PlaceLook = {
   lantern: 1,
   mood: F, water: RIVER, air: AIR,
   plan: {
-    cold: [['туман', 50, { mist: 0.65, motes: 0.8, leaves: 0.15 }], ['ясно', 40, { mist: 0.25, motes: 1, leaves: 0.25 }], ['дождь', 55, { mist: 0.45, rain: 0.7, motes: 0.15, leaves: 0.2, breeze: 0.4 }]],
-    warm: [['ясно', 70, { mist: 0.12, motes: 1, leaves: 0.7 }], ['листопад', 45, { mist: 0.1, motes: 0.7, leaves: 1, breeze: 0.5 }]],
+    cold: [['fog', 50, { mist: 0.65, motes: 0.8, leaves: 0.15 }], ['clear', 40, { mist: 0.25, motes: 1, leaves: 0.25 }], ['rain', 55, { mist: 0.45, rain: 0.7, motes: 0.15, leaves: 0.2, breeze: 0.4 }]],
+    warm: [['clear', 70, { mist: 0.12, motes: 1, leaves: 0.7 }], ['leaf fall', 45, { mist: 0.1, motes: 0.7, leaves: 1, breeze: 0.5 }]],
   },
 };
 
@@ -89,8 +89,8 @@ const swamp: PlaceLook = {
     leaves: [[[0.1, 0.14, 0.05], [0.16, 0.15, 0.05]], [[0.62, 0.36, 0.12], [0.75, 0.4, 0.33]]], fall: [0.45, 0.6, 0.72],
   },
   plan: {
-    cold: [['туман', 60, { mist: 0.5, motes: 0.8 }], ['морось', 45, { mist: 0.4, rain: 0.4, motes: 0.3 }], ['светлячки', 45, { mist: 0.3, motes: 1 }]],
-    warm: [['рассвет', 80, { mist: 0.35, motes: 1, leaves: 0.2 }], ['ясно', 50, { mist: 0.18, motes: 0.8, leaves: 0.3 }]],
+    cold: [['fog', 60, { mist: 0.5, motes: 0.8 }], ['drizzle', 45, { mist: 0.4, rain: 0.4, motes: 0.3 }], ['fireflies', 45, { mist: 0.3, motes: 1 }]],
+    warm: [['dawn', 80, { mist: 0.35, motes: 1, leaves: 0.2 }], ['clear', 50, { mist: 0.18, motes: 0.8, leaves: 0.3 }]],
   },
 };
 
@@ -108,7 +108,7 @@ const mines: PlaceLook = {
     ...AIR, mist: [[0.045, 0.028, 0.1], [0.3, 0.16, 0.09]], motes: [[[0.55, 0.42, 1.3], [0.3, 0.75, 1.4]], [[1.7, 1.1, 0.5], [1.3, 0.8, 0.9]]], leaves: [[[0.1, 0.09, 0.13], [0.1, 0.09, 0.13]], [[0.3, 0.2, 0.12], [0.3, 0.2, 0.12]]],
     dark: [0.24, 0.18, 0.4], rainbow: [0.1, 0.65], clouds: [0, 0],
   },
-  plan: { cold: [['тьма', 60, { mist: 0.4, motes: 0.7 }], ['сквозняк', 25, { mist: 0.55, motes: 1, breeze: 0.6 }]], warm: [['лампы', 80, { mist: 0.18, motes: 1 }]] },
+  plan: { cold: [['dark', 60, { mist: 0.4, motes: 0.7 }], ['draft', 25, { mist: 0.55, motes: 1, breeze: 0.6 }]], warm: [['lamps', 80, { mist: 0.18, motes: 1 }]] },
 };
 
 const pass: PlaceLook = {
@@ -129,8 +129,8 @@ const pass: PlaceLook = {
     fall: [0.86, 0.92, 1], aurora: [0, 1], clouds: [0.3, 0],
   },
   plan: {
-    cold: [['снег', 50, { mist: 0.6, snow: 0.6, breeze: 0.3 }], ['метель', 35, { mist: 0.9, snow: 1, breeze: 0.8 }], ['мгла', 40, { mist: 1, snow: 0.35 }]],
-    warm: [['сияние', 80, { mist: 0.15, snow: 0.22, motes: 0.5 }]],
+    cold: [['snow', 50, { mist: 0.6, snow: 0.6, breeze: 0.3 }], ['blizzard', 35, { mist: 0.9, snow: 1, breeze: 0.8 }], ['haze', 40, { mist: 1, snow: 0.35 }]],
+    warm: [['aurora', 80, { mist: 0.15, snow: 0.22, motes: 0.5 }]],
   },
 };
 
@@ -138,7 +138,7 @@ const city: PlaceLook = {
   lantern: 0.95, panes: 0.12,
   mood: {
     cold: mood(F.cold, { sun: { color: '#a9b6e0', power: 1.35, from: [-9, 15, -6], shade: 0.5 }, sky: '#6278b4', ground: '#2c2a44', hemi: 0.8, haze: '#283056', fog: 0.0145, exposure: 1.12, env: 0.36, grade: [0.98, 0.99, 1.04], soil: STREET,
-      // погасшие окна отсвечивают небом: дома стоят слепыми
+      // dead windows reflect the sky: houses stand blind
       glow: F.cold.glow.map((g, i): [typeof g[0], number] => (i === 2 ? ['#4a6296', 0.62] : [g[0], g[1]])) }),
     warm: mood(F.warm, { sun: { color: '#ffb27c', power: 2.3, from: [-15, 10, -7], shade: 0.5 }, sky: '#7f86dc', ground: '#54345a', hemi: 0.95, haze: '#7c4a78', fog: 0.0125, exposure: 0.98, env: 0.32, grade: [1.03, 0.98, 0.99], soil: tinted(STREET, [1.2, 1.12, 1.08]) }),
   },
@@ -151,12 +151,12 @@ const city: PlaceLook = {
     leaves: [[[0.14, 0.13, 0.12], [0.24, 0.12, 0.05]], [[0.7, 0.26, 0.1], [0.55, 0.2, 0.25]]], fall: [0.5, 0.6, 0.8],
   },
   plan: {
-    cold: [['дождь', 60, { mist: 0.45, rain: 0.75, breeze: 0.25 }], ['ливень', 35, { mist: 0.6, rain: 1, breeze: 0.6, storm: 1 }], ['морось', 40, { mist: 0.65, rain: 0.3, leaves: 0.15 }]],
-    warm: [['вечер', 80, { mist: 0.15, motes: 0.8, leaves: 0.3 }]],
+    cold: [['rain', 60, { mist: 0.45, rain: 0.75, breeze: 0.25 }], ['downpour', 35, { mist: 0.6, rain: 1, breeze: 0.6, storm: 1 }], ['drizzle', 40, { mist: 0.65, rain: 0.3, leaves: 0.15 }]],
+    warm: [['evening', 80, { mist: 0.15, motes: 0.8, leaves: 0.3 }]],
   },
 };
 
-/** Поздний вечер: светят костёр, окна и гирлянды. Холодное: почти ночь у одинокого костра, тёплое: последний луч над обжитым двором. Доли по этапам в src/view/camp. */
+/** Late evening: campfire, windows and garlands shine. Cold: near night by a lone fire, warm: last ray over a lived-in yard. Shares by stage in src/view/camp. */
 const camp: PlaceLook = {
   lantern: 0.8,
   mood: {
@@ -165,10 +165,10 @@ const camp: PlaceLook = {
   },
   water: { ...RIVER, deep: [[0.005, 0.03, 0.062], [0.02, 0.055, 0.1]], shallow: [[0.014, 0.105, 0.135], [0.06, 0.13, 0.17]], foam: [[0.24, 0.4, 0.52], [0.6, 0.45, 0.42]], glint: [[1.1, 1.5, 2.3], [2.6, 1.5, 0.8]] },
   air: { ...AIR, mist: [[0.03, 0.07, 0.17], [0.24, 0.13, 0.13]] },
-  plan: { cold: [['тихо', 90, { mist: 0.3, motes: 0.7, leaves: 0.2 }]], warm: [['вечер', 60, { mist: 0.15, motes: 1, leaves: 0.4 }], ['листопад', 40, { mist: 0.12, motes: 0.8, leaves: 0.9, breeze: 0.4 }]] },
+  plan: { cold: [['still', 90, { mist: 0.3, motes: 0.7, leaves: 0.2 }]], warm: [['evening', 60, { mist: 0.15, motes: 1, leaves: 0.4 }], ['leaf fall', 40, { mist: 0.12, motes: 0.8, leaves: 0.9, breeze: 0.4 }]] },
 };
 
-/** Бездна: бледный пепел под чёрным стеклом, багровая мгла по краям, ледяные огоньки. После маяка огоньки и свет янтарные, тени остаются лиловыми. */
+/** Abyss: pale ash under black glass, crimson haze at edges, icy lights. After the beacon lights are amber, shadows stay purple. */
 const abyss: PlaceLook = {
   lantern: 0.72,
   mood: {
@@ -186,7 +186,7 @@ const abyss: PlaceLook = {
     ...AIR, mist: [[0.12, 0.05, 0.09], [0.36, 0.18, 0.16]], motes: [[[0.8, 1.7, 2.4], [1.9, 0.6, 0.3]], [[2.7, 1.5, 0.5], [2.4, 0.9, 0.4]]],
     leaves: [[[0.34, 0.3, 0.37], [0.2, 0.17, 0.22]], [[0.45, 0.36, 0.36], [0.7, 0.28, 0.09]]], dark: [0.09, 0.03, 0.06], clouds: [0.35, 0.25],
   },
-  plan: { cold: [['пепел', 60, { mist: 0.45, motes: 0.9, leaves: 1, breeze: 0.3 }], ['мгла', 40, { mist: 0.8, motes: 0.6, leaves: 0.5 }]], warm: [['угли', 80, { mist: 0.2, motes: 1, leaves: 0.6 }]] },
+  plan: { cold: [['ash', 60, { mist: 0.45, motes: 0.9, leaves: 1, breeze: 0.3 }], ['haze', 40, { mist: 0.8, motes: 0.6, leaves: 0.5 }]], warm: [['embers', 80, { mist: 0.2, motes: 1, leaves: 0.6 }]] },
 };
 
 export const PLACES: Record<Place, PlaceLook> = { forest, swamp, mines, pass, city, camp, abyss };

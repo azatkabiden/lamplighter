@@ -10,7 +10,7 @@ import { makeState } from './state.ts';
 
 const at = { x: 3, z: -2 };
 
-test('ходьба: длина 1 по диагонали, встречные клавиши гасят друг друга', () => {
+test('walking: length 1 diagonally, opposite keys cancel out', () => {
   const s = makeState();
   s.down('KeyW'); s.down('KeyD');
   const i = s.read(at);
@@ -21,7 +21,7 @@ test('ходьба: длина 1 по диагонали, встречные к�
   assert.deepEqual([s.read(at).moveX, s.read(at).moveZ], [0, 0]);
 });
 
-test('касание короче шага не теряется и отдаётся один раз', () => {
+test('a tap shorter than a tick is not lost and is delivered once', () => {
   const s = makeState();
   s.down('Space'); s.up('Space'); s.down('KeyA'); s.up('KeyA');
   const i = s.read(at), next = s.read(at);
@@ -29,7 +29,7 @@ test('касание короче шага не теряется и отдаёт
   assert.deepEqual([next.pressed, next.moveX], [[], 0]);
 });
 
-test('повтор клавиши не нажимает заново, но возвращает ходьбу после потери фокуса', () => {
+test('key repeat does not press again, but restores walking after focus loss', () => {
   const s = makeState();
   s.down('KeyQ'); s.down('KeyQ', true); s.down('KeyW');
   assert.deepEqual(s.read(at).pressed, ['flash']);
@@ -40,7 +40,7 @@ test('повтор клавиши не нажимает заново, но во�
   assert.deepEqual([i.moveZ, i.held.flash, i.pressed], [-1, false, []]);
 });
 
-test('потеря фокуса бросает и несъеденные нажатия', () => {
+test('focus loss also drops unconsumed presses', () => {
   const s = makeState();
   s.down('Mouse0'); s.down('Space');
   s.release();
@@ -48,7 +48,7 @@ test('потеря фокуса бросает и несъеденные наж�
   assert.deepEqual([i.pressed, i.held.melee], [[], false]);
 });
 
-test('Cmd бросает все клавиши и при нажатии, и при отпускании', () => {
+test('Cmd releases all keys on press and on release', () => {
   for (const cmd of ['MetaLeft', 'MetaRight']) {
     const s = makeState();
     s.down('KeyW'); s.down('Mouse0'); s.down(cmd);
@@ -62,7 +62,7 @@ test('Cmd бросает все клавиши и при нажатии, и пр
   }
 });
 
-test('режим «нажатие»: включил, выключил, другая рука перехватывает, E отпускается сама', () => {
+test('“press” mode: on, off, the other hand takes over, E releases itself', () => {
   const s = makeState();
   s.controls = { ...controls(), mode: 'press' };
   const tap = (code: string): void => { s.down(code); s.up(code); };
@@ -83,7 +83,7 @@ test('режим «нажатие»: включил, выключил, друг�
   assert.equal(s.read(at).held.melee, false);
 });
 
-test('переназначение: новая клавиша работает, старая нет, двойные видны и срабатывают обе', () => {
+test('rebinding: new key works, old one does not, duplicates are visible and both fire', () => {
   const s = makeState(), c = controls();
   assert.deepEqual(doubles(c.keys), []);
   c.keys.dodge = 'KeyE';
@@ -94,25 +94,25 @@ test('переназначение: новая клавиша работает, 
   assert.equal(DEFAULTS.dodge, 'Space');
 });
 
-test('настройки из файла: негодное заменяется обычным', () => {
-  const c = readControls({ keys: { up: 'ArrowUp', dodge: 'MetaLeft', flash: 5, лишнее: 'KeyZ' }, mode: 'press', assist: 'да' });
+test('settings from file: invalid ones are replaced with defaults', () => {
+  const c = readControls({ keys: { up: 'ArrowUp', dodge: 'MetaLeft', flash: 5, extra: 'KeyZ' }, mode: 'press', assist: 'yes' });
   assert.deepEqual(c, { keys: { ...DEFAULTS, up: 'ArrowUp' }, mode: 'press', assist: true });
   for (const raw of [null, undefined, 1, 'x', [], { keys: null }]) assert.deepEqual(readControls(raw), controls());
   assert.ok(['KeyA', 'Mouse4', 'ShiftRight', 'Escape', 'Numpad0', 'ArrowUp'].every(bindable));
   assert.ok(!['MetaLeft', 'CapsLock', 'F5', 'F12', '', 'Unidentified'].some(bindable));
 });
 
-test('Ctrl+клик это правая кнопка, пока Ctrl свободен', () => {
+test('Ctrl+click is the right button while Ctrl is free', () => {
   assert.equal(mouseCode(0, true, DEFAULTS), 'Mouse2');
   assert.equal(mouseCode(0, false, DEFAULTS), 'Mouse0');
   assert.equal(mouseCode(2, true, DEFAULTS), 'Mouse2');
   assert.equal(mouseCode(0, true, { ...DEFAULTS, dodge: 'ControlLeft' }), 'Mouse0');
 });
 
-test('подписи: русская раскладка узнаётся по одной клавише, латинская возвращается', () => {
+test('labels: Russian layout is recognized by one key, Latin comes back', () => {
   let changes = 0;
   const l = makeLabels(() => changes++);
-  assert.deepEqual(['KeyQ', 'Space', 'Mouse2', 'Digit1', 'ShiftRight', 'Numpad4', 'Mouse3', 'ArrowUp'].map(l.label), ['Q', 'Пробел', 'ПКМ', '1', 'Правый Shift', 'Цифр. 4', 'Мышь 4', '↑']);
+  assert.deepEqual(['KeyQ', 'Space', 'Mouse2', 'Digit1', 'ShiftRight', 'Numpad4', 'Mouse3', 'ArrowUp'].map(l.label), ['Q', 'Space', 'RMB', '1', 'Right Shift', 'Num 4', 'Mouse 4', '↑']);
   l.learn('KeyW', 'ц');
   assert.deepEqual(['KeyW', 'KeyQ', 'KeyM'].map(l.label), ['Ц', 'Й', 'Ь']);
   l.learn('KeyQ', 'й'); l.learn('Digit1', '!'); l.learn('KeyE', 'Dead');
@@ -123,7 +123,7 @@ test('подписи: русская раскладка узнаётся по о
   assert.deepEqual(['KeyQ', 'KeyA', 'KeyW', 'KeyD'].map(l.label), ['A', 'Q', 'Z', 'D']);
 });
 
-test('замедление боя: только в бою, от 80%, без рывка', () => {
+test('combat slowdown: only in combat, from 80%, no jerk', () => {
   assert.deepEqual([0.5, 0.9, 2, NaN, 'x'].map(paceSetting), [0.8, 0.9, 1, 1, 1]);
   const pace = makePace();
   let last = 1;
@@ -133,7 +133,7 @@ test('замедление боя: только в бою, от 80%, без ры
   assert.equal(last, 1);
 });
 
-test('настоящий цикл и бой: на бегу герой не дрожит в кадре при 30–144 к/с и на скорости 80%', () => {
+test('real loop and fight: running hero does not jitter in frame at 30–144 fps and 80% speed', () => {
   for (const fps of [30, 45, 60, 75, 90, 120, 144]) for (const speed of [1, 0.8]) {
     const s = quiet(), me = s.hero.actor(), rig = makeRig(), i = { ...emptyInput(), moveX: 1 };
     s.place(me, -19, 13);
@@ -145,13 +145,13 @@ test('настоящий цикл и бой: на бегу герой не др�
     });
     loop.speed = speed;
     for (; now < 5000; now += 1000 / fps) loop.frame(now);
-    assert.ok(me.x > 0, 'герой бежал');
-    // 0,001 м это 0,1 точки на 4K.
-    assert.ok(high - low < 0.001, `${fps} к/с, скорость ${speed}: ${high - low} м`);
+    assert.ok(me.x > 0, 'hero ran');
+    // 0.001 m is 0.1 pixel on 4K.
+    assert.ok(high - low < 0.001, `${fps} fps, speed ${speed}: ${high - low} m`);
   }
 });
 
-test('негодный код не остаётся на действии ни из файла, ни из настроек на ходу', () => {
+test('invalid code does not stay on an action, from file or live settings', () => {
   for (const code of ['Foo', 'KeyAB', 'Mouse9', 'Mouse', 'Digit10', 'Numpad', 'BrowserBack', 'AudioVolumeUp', 'Power']) {
     assert.ok(!bindable(code), code);
     assert.equal(readControls({ keys: { dodge: code } }).keys.dodge, 'Space');

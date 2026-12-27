@@ -38,14 +38,14 @@ if(process.argv.includes('--all')) {
 const built = await build({configFile:false,logLevel:'error',build:{write:false,
   lib:{entry:'tools/audio/scenes.ts',name:'scenes',formats:['iife']}}})
 const bundle = Array.isArray(built) ? built[0] : built
-if(!('output' in bundle)) throw Error('Сборка')
+if(!('output' in bundle)) throw Error('Build')
 const browser = await chromium.launch({executablePath:CHROME,
   env:{...process.env,TMPDIR:dir,XDG_CACHE_HOME:dir,XDG_CONFIG_HOME:dir}})
 try {
   const page = await browser.newPage()
   await page.addScriptTag({content:bundle.output[0].code})
   const result = await page.evaluate('scenes.render()') as {ms:number,bytes:number,pcm:string,burst:string,errors:string[],levels:number[],fights:string[],drop:number,repeated:string,matches:unknown[],five:string}
-  console.log(result.ms,'мс',result.bytes,'байт')
+  console.log(result.ms,'ms',result.bytes,'bytes')
   const path = 'shots/T31/demo.wav'
   writeFileSync(path,wav(Buffer.from(result.pcm,'base64'),48000,2))
   console.log(result.errors,result.levels,result.drop)

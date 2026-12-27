@@ -10,37 +10,37 @@ import type { Skill } from './skill.ts';
 import { STAY } from './words.ts';
 
 interface Goal { key: string; id: Id; kind: 'use' | 'hit' | 'drop' | 'foe' | 'edge' | 'look' | 'ride'; x: number; z: number; r: number }
-/** Общие предметы уровня: насколько к ним тянет, м пути. Остальное с подсказкой E — по дороге. */
+/** Common level props: how much they pull, m of path. The rest with an E prompt — on the way. */
 const PULL: Record<string, number> = { rest: 25, rescue: 12, 'forest.lift': 12, watchfire: 14, chest: 12, 'swamp.rescue': 12, 'mines.rescue': 12, 'swamp.bell': 8, 'mines.switch': 14, 'swamp.raft': 12, 'mines.cage': 12, 'pass.rescue': 12, 'pass.gondola': 12, 'pass.mirror': 14, 'pass.brazier': 8, 'city.portal.forest': 16, 'city.portal.swamp': 16, 'city.portal.mines': 16, 'city.portal.pass': 16, 'city.tram-light': 14, 'city.tram': 12, 'city.window': 6 };
-/** Без них дальше не пройти или житель не спасён: берут всегда, остальное по любопытству. */
+/** Without them you can't go on or a townsperson isn't saved: always taken, the rest by curiosity. */
 const MUST = new Set(['rest', 'rescue', 'forest.lift', 'swamp.rescue', 'mines.rescue', 'pass.rescue', 'watchfire', 'city.tram-light']);
-/** Спуск Бездны: сначала находки поблизости, потом дальше вниз. */
+/** Abyss descent: first nearby finds, then further down. */
 const DOWN = -15;
-/** Отвоёванный плот: только когда на этом берегу больше некуда. Проехал: столько секунд обходится без него. */
+/** Reclaimed raft: only when nowhere else on this shore. Rode: does without it this many seconds. */
 const AGAIN = { pull: -1000, rest: 120 };
 
 const SINGER = 'mines.singer.';
 
-/** Меньше стольких клеток вокруг — это карман, а не место. */
+/** Fewer than this many cells around — a pocket, not a place. */
 const BOXED = 100;
 
-/** На сколько можно не дойти до самой цели. Предмету — его размер и рука. */
+/** How short of the target is acceptable. For a prop — its size and arm. */
 const NEAR: Partial<Record<Goal['kind'], number>> = { foe: 2.5, edge: 0.4, look: 0.4, ride: 0.4, drop: 1.2 };
 
-/** Обход: находки, предметы, враги, край известного. Память общая на вылазку. */
+/** Walkthrough: finds, props, foes, edge of the known. Memory shared for the run. */
 export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory: { skip: Map<string, number>; fails: Map<string, number>; ask: Map<string, boolean> }) {
   const { road, things, foes } = eyes, { skip, fails, ask } = memory;
-  /** Состояние предмета, когда к нему пошли: сменилось — дело сделано. */
+  /** Prop state when headed to it: changed — done. */
   let mark = '';
   let goal: Goal | null = null, way: Vec[] = [], until = 0, bestLeft = 1e9, bestAt = 0, farAt = 1e9, roam = { dir: STAY, until: 0 };
 
-  /** Путь к цели после flood. false — туда больше не дойти. */
+  /** Path to goal after flood. false — no longer reachable. */
   function lay(g: Goal): boolean {
     const c = road.cell(g.x, g.z, NEAR[g.kind] ?? g.r + 1.2);
     way = c < 0 ? [] : road.path(c, s.hero.actor());
     return c >= 0;
   }
-  /** Далёкую цель держат, пока путь до неё сокращается: две дальние иначе перебивали бы друг друга без конца. Находку по дороге подберут. */
+  /** A far goal is kept while the path shrinks: two distant ones would interrupt each other endlessly otherwise. A find is picked up on the way. */
   function keep(): boolean {
     const g = goal!;
     if (g.id || (g.kind === 'edge' && !road.dim(g.x, g.z)) || !road.flood(s.hero.actor())) return false;
@@ -52,7 +52,7 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
   }
 
   const tuned = (id: Id, def: string): boolean => { const m = s.w.mod.mines?.songs[s.prop(id)?.data.room ?? 0]; return !!m && m.melody[m.at] === Number(def.slice(SINGER.length)); };
-  /** Колокол, рычаг и сигнал можно дёргать без конца: одного раза хватит. */
+  /** Bell, lever and signal can be pulled endlessly: once is enough. */
   function used(): boolean {
     const p = goal?.kind === 'use' ? s.prop(goal.id) : null;
     if (!p || p.state === mark || p.def.startsWith(SINGER)) return false;
@@ -62,7 +62,7 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
   const wants = (key: string): boolean => { let v = ask.get(key); if (v === undefined) ask.set(key, v = chance(rng, skill.curious)); return v; };
   const banned = (key: string): boolean => (skip.get(key) ?? 0) > s.w.time;
 
-  /** close — только вещи и враги и только ближе limit: край известного уже выбран. */
+  /** close — only items and foes and only closer than limit: edge of known already picked. */
   function choose(close = false, limit = 1e9): Goal | null {
     const me = s.hero.actor();
     if (!road.flood(me)) return null;
@@ -74,11 +74,11 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
     };
     for (const t of things.values()) {
       const key = `${t.kind}${t.id}`;
-      // Пока где-то идёт бой, спуск закрыт: сначала найти недобитых.
+      // While a fight goes somewhere, the descent is closed: first find stragglers.
       if (t.def === 'descent' && s.w.mod.level.rooms.some((r) => r.state === 'fight')) continue;
       if (t.kind === 'use' && t.def !== 'descent' && !MUST.has(t.def) && !t.def.startsWith(SINGER) && !wants(key)) continue;
       if (t.kind === 'hit' && t.r <= 0) continue;
-      // Поющие кристаллы: следующая нота показанной мелодии.
+      // Singing crystals: next note of the shown melody.
       if (t.def.startsWith(SINGER) && !tuned(t.id, t.def)) continue;
       offer({ key, id: t.id, kind: t.kind, x: t.x, z: t.z, r: t.r }, t.kind === 'drop' ? 1.2 : t.kind === 'ride' ? 0.6 : t.r + 1.2, t.kind === 'drop' ? 14 : t.def === 'descent' ? DOWN : t.kind === 'ride' && s.platform(t.id)?.data.done ? AGAIN.pull : (PULL[t.def] ?? 4));
     }
@@ -86,14 +86,14 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
     for (const m of foes.values()) offer({ key: `foe${m.id}`, id: m.id, kind: 'foe', x: m.x, z: m.z, r: m.r }, 2.5, 6);
     let n = 0;
     if (!close) for (const c of road.edge()) {
-      // Край идёт от ближних к дальним, дальше смысла нет.
+      // Edge goes near to far, no point beyond.
       if (road.far(c) >= low || n > 400) break;
       if (road.far(c) < 1.5) continue;
       n++;
       const at = road.at(c), key = `edge${Math.floor(at.x / 2)},${Math.floor(at.z / 2)}`;
       if (!banned(key)) { low = road.far(c); best = { key, id: 0, kind: 'edge', x: at.x, z: at.z, r: 0 }; break; }
     }
-    // Всё известно, а конца нет: обойти места, куда не смотрел дольше всего. Враг мог отойти.
+    // All known but no end: visit places looked at longest ago. A foe may have moved off.
     if (!best && !close) {
       let old = 6;
       for (const c of road.reached()) {
@@ -101,13 +101,13 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
         if (age > old && !banned(`look${tile}`)) { old = age; best = { key: `look${tile}`, id: 0, kind: 'look', x: at.x, z: at.z, r: 0 }; }
       }
     }
-    // Ту же площадку выбрал снова: ждёт с прежней минуты, иначе в стоящем вагоне сидел бы вечно.
+    // Picked the same platform again: waits since the earlier minute, or it'd sit in a standing car forever.
     if (best) { mark = s.prop((best as Goal).id)?.state ?? ''; lay(best); const c = road.cell((best as Goal).x, (best as Goal).z, 0.4); farAt = c < 0 ? 1e9 : road.far(c); if ((best as Goal).kind !== 'ride' || (best as Goal).key !== goal?.key) { bestLeft = 1e9; bestAt = s.w.time; } }
     return best;
   }
 
   function quit(): void {
-    // Другой дороги нет: к спуску, клети и плоту возвращаются, сколько бы раз ни сорвались.
+    // No other road: returns to descent, cage and raft however many times it broke off.
     if (goal) { const n = (fails.get(goal.key) ?? 0) + 1, only = goal.kind === 'ride' || things.get(goal.id)?.def === 'descent'; fails.set(goal.key, n); skip.set(goal.key, s.w.time + (only ? 5 : n > 2 ? 600 : 10 * n)); }
     goal = null;
     roam = { dir: int(rng, 0, 8), until: s.w.time + 0.5 };
@@ -115,7 +115,7 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
 
   return {
     goal: (): string => goal?.key ?? '',
-    /** null — идти больше некуда. */
+    /** null — nowhere else to go. */
     act(): Act | null {
       const me = s.hero.actor(), now = s.w.time, out: Act = { dir: STAY, aim: { x: me.x, z: me.z }, held: [], pressed: [] };
       const deck = me.platform ? s.platform(me.platform) : null;
@@ -125,7 +125,7 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
       if (goal?.kind === 'foe' && !foes.has(goal.id)) goal = null;
       if (!goal || (now > until && !s.w.hero.useLeft)) { if (!goal || !keep()) goal = choose(); until = now + (goal?.kind === 'edge' ? 1.5 : goal?.kind === 'look' ? 6 : 3); }
       if (!goal) {
-        // По сетке заперт в кармане, куда протиснулся: толкаться во все стороны.
+        // Locked by the grid in a pocket it squeezed into: push in all directions.
         if (road.reached().length < BOXED) roam = { dir: int(rng, 0, 8), until: now + 1 };
         return null;
       }
@@ -138,11 +138,11 @@ export function makeWalk(s: Sim, eyes: Eyes, skill: Skill, rng: RngState, memory
         return out;
       }
       if (goal.kind === 'hit' && d < 0.9) { out.held = ['melee']; if (now - bestAt > 8) quit(); return out; }
-      // На плоту и в клети ждать отправления.
+      // On raft and cage wait for departure.
       if (goal.kind === 'ride' && me.platform === goal.id && d < 0.6) { if (now - bestAt > 6) quit(); return out; }
       if (!goal.id && (d < 0.3 || (goal.kind === 'look' && eyes.visible(goal.x, goal.z) && d < 5))) {
         skip.set(goal.key, now + 5);
-        // Середины клетки может быть не видно ниоткуда: был здесь, значит осмотрел.
+        // A cell middle may be visible from nowhere: was here, so seen.
         if (goal.kind === 'look') eyes.looked.set(tileOf(goal.x, goal.z), now);
         goal = null;
         return out;

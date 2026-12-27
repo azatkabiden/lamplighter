@@ -1,4 +1,4 @@
-// Созвездие: тёмно-синяя звезда с двенадцатью лучами. На концах горят огни, между ними золотые нити.
+// Constellation: a dark blue star with twelve rays. Fires burn at the tips, golden threads between them.
 import { flail } from './deck.ts';
 import { stars } from './stars.ts';
 

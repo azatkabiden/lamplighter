@@ -28,7 +28,7 @@ export function* paint(ctx:BaseAudioContext,name:keyof typeof extra,base:number,
   const rng=makeRng(base,name)
   const freq=440*2**((base-69)/12)
   let low=0,mid=0,pop=0,age=0,tone=0
-  // счёт в обычной функции: внутри генератора каждый отсчёт оставлял мусор
+  // compute in a plain function: inside a generator every sample left garbage
   const fill=(from:number,to:number)=>{
     for(let i=from;i<to;i++) {
       const t=i/hz,noise=next(rng)*2-1
@@ -87,10 +87,10 @@ export function* paint(ctx:BaseAudioContext,name:keyof typeof extra,base:number,
 }
 
 const voices={
-  zakhar:['bass',.083,[43,38],[0,.24]],
+  zahar:['bass',.083,[43,38],[0,.24]],
   galka:['wood',.12,[57,63,61,68],[0,.091,.272,.328]],
-  myata:['flute',.095,[71,74,76],[0,.105,.215]],
-  iskra:['bell',.102,[67,71,74],[0,.165,.33]],
+  mint:['flute',.095,[71,74,76],[0,.105,.215]],
+  spark:['bell',.102,[67,71,74],[0,.165,.33]],
   tikhon:['strings',.116,[52,59,57],[0,.24,.51]],
   ignat:['guitar',.114,[62,55],[0,.34]]
 } as const
@@ -98,5 +98,5 @@ export type Resident=keyof typeof voices
 export function syllables(who:Resident,variant:number):Note[] {
   const [voice,gain,pitches,times]=voices[who]
   return pitches.map((pitch,i)=>({voice,gain,pan:0,time:times[i],
-    pitch:pitch+[0,2,-2,5][variant&3],length:who==='myata'?.065:who==='tikhon'?.2:.112}))
+    pitch:pitch+[0,2,-2,5][variant&3],length:who==='mint'?.065:who==='tikhon'?.2:.112}))
 }

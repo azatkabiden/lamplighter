@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { LIMIT, Store } from './store.js';
+import { LIMIT, pickFolder, Store } from './store.js';
 
 const fresh = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lantern é ')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return new Store(path.join(dir, 'saves')); };
 const all = (s) => [0, 1, 2, 3].map((n) => s.load('slot1', n));
@@ -35,4 +35,13 @@ test('a cut between the copy and the replacement makes no duplicate copies', (t)
   fs.copyFileSync(s.file('slot1'), s.file('slot1', 1));
   s.save('slot1', 'three');
   assert.deepEqual(all(s).slice(0, 3), ['three', 'two', null]);
+});
+
+test('saves of version 1.0.0 are found under the old name, a new folder wins', (t) => {
+  const { dir } = fresh(t), now = path.join(dir, 'new'), old = path.join(dir, 'old');
+  assert.equal(pickFolder(now, old), now);
+  fs.mkdirSync(old, { recursive: true });
+  assert.equal(pickFolder(now, old), old);
+  fs.mkdirSync(now);
+  assert.equal(pickFolder(now, old), now);
 });

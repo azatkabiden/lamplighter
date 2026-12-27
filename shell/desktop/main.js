@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen } from 'ele
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Store } from './store.js';
+import { pickFolder, Store } from './store.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = fs.realpathSync(app.isPackaged ? path.join(process.resourcesPath, 'dist') : path.join(here, '../../dist'));
 const TITLE = 'Lamplighter', HOME = 'game://app/', testAt = process.argv.indexOf('--selftest'), testing = testAt > 0;
@@ -13,9 +13,9 @@ const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=
 function savesFolder() {
   if (process.env.FONAR_SAVES) return path.resolve(process.env.FONAR_SAVES);
   if (testing) return path.join(app.getPath('temp'), `lamplighter-test-${process.pid}`);
-  if (process.platform !== 'linux') return path.join(app.getPath('appData'), TITLE);
-  const base = process.env.XDG_DATA_HOME ?? '';
-  return path.join(path.isAbsolute(base) ? base : path.join(app.getPath('home'), '.local/share'), 'lamplighter');
+  const linux = process.platform === 'linux', xdg = process.env.XDG_DATA_HOME ?? '';
+  const base = !linux ? app.getPath('appData') : path.isAbsolute(xdg) ? xdg : path.join(app.getPath('home'), '.local/share');
+  return pickFolder(path.join(base, linux ? 'lamplighter' : TITLE), path.join(base, linux ? 'fonarshchik' : 'Fonarshchik'));
 }
 const store = new Store(savesFolder());
 // Browser cache lives apart from saves. The system also recognizes a second copy of the game by this folder.

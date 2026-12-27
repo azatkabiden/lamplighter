@@ -8,6 +8,9 @@ const disk = (e) => new Error(FULL.has(e.code) ? 'nospace' : 'io', { cause: e })
 /** Windows antivirus or indexer holds the file for a split second: replacing works on the second try. */
 const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']), WAIT = new Int32Array(new SharedArrayBuffer(4));
 
+/** Version 1.0.0 kept saves under the game's old name: a player who has that folder and no new one stays in it. */
+export const pickFolder = (now, old) => (!fs.existsSync(now) && fs.existsSync(old) ? old : now);
+
 export class Store {
   constructor(dir) { this.dir = dir; }
 
